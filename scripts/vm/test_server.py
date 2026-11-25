@@ -1,0 +1,102 @@
+# Tests of the VM channel server's rules (no VM needed). Run: python -I scripts/vm/test_server.py -v
+import http.client
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+_state = tempfile.TemporaryDirectory()
+os.environ["KOSVM_STATE"] = _state.name
+sys.path.insert(0, str(HERE))
+import server  # noqa: E402  (reads KOSVM_STATE at import)
+
+
+class ServerRules(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The handler is exercised on loopback with an ephemeral port: check_bind (below) is what keeps the real server off it.
+        cls.httpd = server.http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.H)
+        cls.port = cls.httpd.server_address[1]
+        server.BIND, server.PORT = "192.168.235.1", 8765
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+
+    def call(self, method, path, token=True, body=b""):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        headers = {"X-Token": server.TOKEN} if token else {}
+        c.request(method, path, body=body, headers=headers)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, data
+
+    def test_every_request_needs_the_token(self):
+        for method, path in (("GET", "/next"), ("GET", "/a"), ("GET", "/agent"), ("GET", "/f/x"), ("POST", "/result?id=1"), ("POST", "/up?name=x"), ("POST", "/hb")):
+            self.assertEqual(self.call(method, path, token=False, body=b"x" if method == "POST" else b"")[0], 401, path)
+        self.assertFalse((server.STATE / "results" / "1.txt").exists())
+
+    def test_wrong_token_is_refused(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request("GET", "/next", headers={"X-Token": server.TOKEN[:-1] + "x"})
+        self.assertEqual(c.getresponse().status, 401)
+
+    def test_bootstrap_has_token_and_address_filled_in(self):
+        status, body = self.call("GET", "/a")
+        self.assertEqual(status, 200)
+        self.assertIn(server.TOKEN.encode(), body)
+        self.assertIn(b"http://192.168.235.1:8765", body)
+        self.assertNotIn(b"__TOKEN__", body)
+        self.assertNotIn(b"__BASE__", body)
+
+    def test_a_queued_job_is_handed_out_once(self):
+        (server.STATE / "queue" / "job1.ps1").write_bytes(b"whoami")
+        status, body = self.call("GET", "/next")
+        self.assertEqual((status, body), (200, b"job1\nwhoami"))
+        self.assertEqual(self.call("GET", "/next")[0], 204)
+
+    def test_a_job_name_that_is_not_a_plain_id_is_never_handed_out(self):
+        (server.STATE / "queue" / "bad name.ps1").write_bytes(b"whoami")
+        self.assertEqual(self.call("GET", "/next")[0], 204)
+        self.assertTrue((server.STATE / "queue" / "bad name.bad").exists())
+
+    def test_result_ids_cannot_leave_the_results_folder(self):
+        self.assertEqual(self.call("POST", "/result?id=..%2f..%2fpwn", body=b"x")[0], 400)
+        self.assertEqual(self.call("POST", "/result?id=job1", body=b"out")[0], 200)
+        self.assertEqual((server.STATE / "results" / "job1.txt").read_bytes(), b"out")
+
+    def test_a_result_id_with_a_trailing_newline_is_refused(self):
+        self.assertEqual(self.call("POST", "/result?id=x%0A", body=b"x")[0], 400)
+        self.assertEqual(list((server.STATE / "results").glob("x*")), [])
+
+    def test_files_are_only_served_from_the_files_folder(self):
+        (server.STATE / "files").mkdir(exist_ok=True)
+        (server.STATE / "files" / "a.ps1").write_bytes(b"ok")
+        self.assertEqual(self.call("GET", "/f/a.ps1"), (200, b"ok"))
+        for p in ("/f/..%2ftoken.txt", "/f/..%5ctoken.txt", "/f/.hidden"):
+            self.assertEqual(self.call("GET", p)[0], 404, p)
+
+
+class StartupRules(unittest.TestCase):
+    def test_only_a_private_non_loopback_ipv4_may_be_bound(self):
+        for bad in ("0.0.0.0", "127.0.0.1", "8.8.8.8", "::", "::1"):
+            with self.assertRaises(SystemExit, msg=bad):
+                server.check_bind(bad)
+
+    def test_the_state_folder_cannot_be_inside_the_repository(self):
+        inside = HERE.parent.parent / "queue-test-should-never-exist"
+        env = dict(os.environ, KOSVM_STATE=str(inside))
+        r = subprocess.run([sys.executable, "-I", str(HERE / "server.py")], env=env, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("inside the repository", r.stderr)
+        self.assertFalse(inside.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'phase-*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # No third-party binary in Git, manifest well formed, THIRD-PARTY.md complete.
+      # (Phase 0: the manifest lists files that are not in a clone; only the Git-side checks can run here.)
+      - name: Repository checks
+        shell: pwsh
+        run: ./scripts/check-repo.ps1
+
+      - name: VM channel server rules
+        shell: pwsh
+        run: python -I -B scripts/vm/test_server.py -v
+
+      - name: Build (Release)
+        shell: pwsh
+        run: |
+          dotnet build toolbox/KosToolbox.sln -c Release --nologo -v q
+          dotnet build governor/KosGovernor.sln -c Release --nologo -v q
+          dotnet build scripts/vm/vmallow -c Release --nologo -v q
+
+      # ImageImportTests read the checkout itself (pinned script hashes, CRLF, BOMs, kos-expected copy).
+      - name: Test
+        shell: pwsh
+        run: |
+          dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q
+          dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q

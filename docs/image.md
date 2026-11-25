@@ -1,0 +1,105 @@
+# The KOS image
+
+The scripts, presets and checks of the KOS Windows build live in `image/` (formerly the KOS-W11 repository). This page is that README, updated for the monorepo.
+
+KOS-W11 is an experimental, community-driven project based on Windows 11, aimed at performance, low latency, privacy and customization. The repository holds the image build preset, post-install scripts, system tweaks, diagnostic utilities and support resources.
+
+> [!WARNING]
+> This project makes deep modifications to Windows, including removing components and changing services, policies, devices and security mechanisms. It is recommended only for experienced users, test machines and environments where data loss or incompatibilities can be recovered from. Do not use it on a production machine without reviewing the scripts and keeping a full backup.
+
+## Project status
+
+- Current development base: **Windows 11 Pro 26H2 x64 (en-US)**, always on the latest build available when the ISO is generated.
+- Identification present after installation: **KOS-W11 4.0.0**.
+- The project is under development and the build process is not yet fully automated.
+
+KOS-W11 is not affiliated with, endorsed by or maintained by Microsoft.
+
+## Goals
+
+- Reduce processes and components considered unnecessary for the project's usage profile.
+- Offer tweaks for gaming, latency, power, networking and responsiveness.
+- Automate the initial setup and the installation of essential components.
+- Centralize diagnostic, maintenance and support tools.
+- Let advanced users study and customize their own Windows image.
+
+## Main features
+
+- NTLite preset for customizing Windows 11.
+- Post-install script that runs on first logon.
+- Registry, services, BCD, power, network and interface tweaks.
+- Separate settings for AMD, Intel and NVIDIA GPUs.
+- Browser installation and configuration.
+- Power plans and optional experimental tweaks.
+- Tools for diagnostics, cleanup, drivers and monitoring.
+- Support scripts to restore specific services and features.
+
+## Layout
+
+```text
+image/
+|- building/   build.cmd -> build.ps1, steps/{install,boot,extras}, ntlite.xml, prepareiso.cmd, Generate-KosExpected.ps1
+|- src/        files copied into the Windows image
+|  |- ProgramData/TheKOS/  Setup/ (menu: installers, drivers, support, tweaks, cleanup), bin/ (post-setup scripts)
+|  `- Windows/             RunOnce.cmd and files integrated into the system
+`- tests/      verify-iso.ps1 and the check-kos-*.ps1 scripts
+```
+
+Third-party programs (`tools/`, installers, drivers, DirectX, runtimes) are **not in Git**: they are listed in `manifests/dependencies.json` (see [THIRD-PARTY.md](../THIRD-PARTY.md)) and `scripts/restore-dependencies.ps1` puts them back under `image/`. Images are in `docs/assets/`.
+
+The configuration menu installed in `ProgramData\TheKOS\Setup` has these steps:
+
+1. Browser installation and configuration.
+2. Driver installation and tweaks.
+3. Support, fixes and Windows features.
+4. Tweaks for apps, games, network and power.
+5. System cleanup.
+6. Miscellaneous resources.
+
+## Post-install
+
+The `src/Windows/RunOnce.cmd` file holds most of the initial configuration. Among other actions, it installs dependencies, applies registry settings, changes services, configures the BCD, adjusts devices and removes temporary files.
+
+Before testing a change:
+
+- Read the corresponding block in `RunOnce.cmd`.
+- Check that the tweak is compatible with your hardware.
+- Keep only one logical change per commit.
+- Test the clean installation and also a later restart.
+- Record the result and any regression found.
+
+The boot order is as follows. On the 1st logon, `boot.bat` (all users' Startup folder) imports `TheKOS_reg.reg`, schedules `RunOnce.cmd` and restarts. On the 2nd logon, `RunOnce.cmd` runs and ends with another restart. Both run as administrator without a prompt because the NTLite preset leaves UAC off in the image; in the Basic profile, `RunOnce` itself turns UAC on at the end, and it takes effect on the 3rd boot. From then on, on every logon, the scheduled task `\TheKOS\Startup` (Users group, highest privileges) runs `bin\3\startup.vbs` as administrator, which the `Run` key cannot do with UAC on.
+
+## Downloads and integrity
+
+Some scripts and the legacy updater download files directly from the internet. Before distributing a release, the project must:
+
+- Pin each download to an immutable version.
+- Publish and validate SHA-256 hashes.
+- Verify Authenticode signatures when available.
+- Abort the installation when a download or validation fails.
+- Avoid running content fetched directly from a mutable branch.
+
+Until these validations are implemented, manually review the origin and integrity of each file.
+
+## Recommended testing
+
+Every release must be validated first in a virtual machine, covering at least the following. Most of the system state is checked by `tests/verify-iso.ps1` (read-only; `[OK]`/`[FAIL]` per item, exit code = number of failures).
+
+- Clean installation and first boot, in both security profiles.
+- Restart and shutdown.
+- Ethernet and Wi-Fi networking.
+- Audio, GPU and USB devices.
+- Windows Update.
+- AMD, Intel and NVIDIA driver installation.
+- Relevant games and anticheats.
+- Sleep, hibernation and power plans.
+- `sfc /scannow` and `DISM /Online /Cleanup-Image /ScanHealth`.
+- Update from the previous version.
+- Backup and restore procedure.
+
+Benchmarks must report hardware, Windows version, drivers, methodology and multiple runs. Average FPS alone is not sufficient evidence; include 1% low, frametime, memory usage, DPC latency and possible regressions.
+
+## License and credits
+
+The original work is MIT-licensed ([LICENSE](../LICENSE)); third-party software keeps its own terms ([THIRD-PARTY.md](../THIRD-PARTY.md)). Project created and maintained by [vzsxytsxs](https://github.com/vzsxytsxs), with tools and components belonging to their respective authors.
