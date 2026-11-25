@@ -37,7 +37,7 @@ public sealed class KosWindowsBuild
 }
 
 /// <summary>
-/// What the KOS keys held at one moment: the setup's baseline (KOS-W11 bin\2\Capture-KosBaseline.ps1, before the first restart)
+/// What the KOS keys held at one moment: the setup's baseline (the image's bin\2\Capture-KosBaseline.ps1, before the first restart)
 /// or the last good state the toolbox saved. Same file format for both.
 /// </summary>
 public sealed class KosSnapshot

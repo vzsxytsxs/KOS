@@ -73,7 +73,7 @@ public sealed class KosExpectedFile
 }
 
 /// <summary>
-/// What a KOS install leaves on the system, generated from the KOS files by KOS-W11's building\Generate-KosExpected.ps1 and
+/// What a KOS install leaves on the system, generated from the KOS files by the image's building\Generate-KosExpected.ps1 and
 /// embedded here (the KOS this toolbox came with). SnapshotKeys are every key the KOS writes, the hardware and profile ones
 /// included; Ignore holds "ROOT\key|name" patterns of values Windows changes by itself.
 /// </summary>
