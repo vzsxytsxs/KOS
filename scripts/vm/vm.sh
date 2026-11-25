@@ -10,7 +10,7 @@ if [ "$1" = "-" ]; then cat > "$D/queue/$id.tmp"; else cp "$1" "$D/queue/$id.tmp
 mv "$D/queue/$id.tmp" "$D/queue/$id.ps1"
 t=${2:-600}
 for ((i = 0; i < t * 2; i++)); do
-  if [ -f "$D/results/$id.txt" ]; then tr -d '\000-\010\013\014\016-\037\177' < "$D/results/$id.txt"; exit 0; fi
+  if [ -f "$D/results/$id.txt" ]; then tr -d '\000-\010\013-\037\177' < "$D/results/$id.txt"; exit 0; fi
   sleep 0.5
 done
 echo "TIMEOUT waiting for job $id"; exit 1

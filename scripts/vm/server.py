@@ -56,7 +56,8 @@ def check_bind(text):
         probe.close()
     # The README promises "VMnet8 only": a private address of the home LAN would pass the checks above, so ask Windows which adapter owns it.
     if os.environ.get("KOSVM_ALLOW_ANY_ADAPTER") != "1":
-        out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", f"(Get-NetIPAddress -IPAddress '{ip}').InterfaceAlias"],
+        ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+        out = subprocess.run([ps,"-NoProfile", "-Command", f"(Get-NetIPAddress -IPAddress '{ip}').InterfaceAlias"],
                              capture_output=True, text=True, timeout=30).stdout.strip()
         if "vmnet" not in out.lower():
             sys.exit(f"{text} belongs to the adapter '{out}', not to a VMware VMnet adapter (set KOSVM_ALLOW_ANY_ADAPTER=1 only if you know why)")
@@ -85,6 +86,8 @@ def safe(name):
 
 
 class H(http.server.BaseHTTPRequestHandler):
+    timeout = 30  # a peer that connects and says nothing must not hold a thread for ever
+
     def log_message(self, *a):
         pass
 
@@ -145,14 +148,16 @@ class H(http.server.BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", 0))
         except ValueError:
             return self.send(400)
-        if size > MAX_UPLOAD:
+        if size < 0 or size > MAX_UPLOAD:
             return self.send(413)
         data = self.rfile.read(size)
         try:
             if u.path == "/result":
                 if not JOB_ID.fullmatch(q["id"][0]):
                     return self.send(400)
-                (STATE / "results" / (q["id"][0] + ".txt")).write_bytes(data)
+                part = STATE / "results" / (q["id"][0] + ".part")
+                part.write_bytes(data)
+                os.replace(part, STATE / "results" / (q["id"][0] + ".txt"))  # vm.sh never sees half a result
                 return self.send(200)
             if u.path == "/up":
                 (STATE / "uploads" / safe(q["name"][0])).write_bytes(data)

@@ -25,8 +25,12 @@ $manifestPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([Strin
 foreach ($d in $manifest.dependencies) { foreach ($f in $d.files) { [void]$manifestPaths.Add('image/' + $f.path) } }
 if ($manifestPaths.Count -eq 0) { throw 'manifests\dependencies.json lists no files.' }
 $trackedPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-foreach ($t in (& git -C $root -c core.quotepath=off ls-files -- image/src/ProgramData/TheKOS)) { [void]$trackedPaths.Add($t) }
+[Console]::OutputEncoding = [Text.Encoding]::UTF8   # git prints names as UTF-8
+$listed = @(& git -C $root -c core.quotepath=off ls-files -- image/src/ProgramData/TheKOS)
+if ($LASTEXITCODE -ne 0 -or $listed.Count -eq 0) { throw "git ls-files failed ($LASTEXITCODE): the release can't tell which files are tracked." }
+foreach ($t in $listed) { [void]$trackedPaths.Add($t) }
 $dirty = @(& git -C $root -c core.quotepath=off status --porcelain -- image/src)
+if ($LASTEXITCODE -ne 0) { throw "git status failed ($LASTEXITCODE): the release can't tell whether image\src is clean." }
 if ($dirty.Count -gt 0) { throw "image\src has uncommitted changes (a release is built from committed scripts):`n$($dirty -join "`n")" }
 foreach ($dir in 'Setup', 'tools') {
     $base = Join-Path $theKos $dir
@@ -53,8 +57,8 @@ $parts = @(
 )
 
 function Get-ContentId([string]$dir) {
-    $lines = Get-ChildItem $dir -Recurse -File | Sort-Object FullName | ForEach-Object {
-        $_.FullName.Substring($dir.Length).TrimStart('\').ToLowerInvariant() + ':' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+    $lines = Get-ChildItem -LiteralPath $dir -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
+        $_.FullName.Substring($dir.Length).TrimStart('\').ToLowerInvariant() + ':' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
     }
     $sha = [Security.Cryptography.SHA256]::Create()
     -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($lines -join "`n")) | ForEach-Object { $_.ToString('x2') })

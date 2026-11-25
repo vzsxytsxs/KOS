@@ -85,5 +85,5 @@ files from `/f/<name>` (files in `STATE/files`) and send files to `/up?name=<nam
    privileges), turns on autologon without a password and starts the agent (`agent started`). After a restart the task comes back by itself.
 4. Check: `echo 'whoami' | bash scripts/vm/vm.sh - 30`.
 
-When done: `bash scripts/vm/vm.sh scripts/vm/cleanup.ps1 30` (removes the task, autologon off, shuts the guest down in 15 s), end `server.py` and `vmallow`,
+When done: `bash scripts/vm/vm.sh scripts/vm/cleanup.ps1 30` (removes the task, autologon off, deletes `C:\kosagent`, shuts the guest down in 25 s), end `server.py` and `vmallow`,
 and close the VMware window.
