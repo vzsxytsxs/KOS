@@ -4,6 +4,8 @@
 #  3. image/.gitignore ignores every path of the manifest (so a restore never shows up as changes).
 #  4. THIRD-PARTY.md mentions every manifest id.
 $ErrorActionPreference = 'Stop'
+# git prints file names as UTF-8 (a few image files have non-ASCII names); Windows PowerShell would decode them with the OEM code page.
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $root = Split-Path $PSScriptRoot
 Set-Location $root
 $fail = 0
