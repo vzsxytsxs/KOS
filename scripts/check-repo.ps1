@@ -39,6 +39,13 @@ Check 'no manifest path is tracked by Git' ($inGit.Count -eq 0) ("-> " + ($inGit
 $badPath = @($allFiles | Where-Object { $_.path -match '(^|/)\.\.(/|$)' -or $_.path -match '^[/\\]' -or $_.path -match ':' -or $_.path -match '\\' })
 Check 'manifest paths are relative and stay inside image/' ($badPath.Count -eq 0) ("-> " + ($badPath | Select-Object -First 3 | ForEach-Object { $_.path }) -join ', ')
 
+# 2b: first-party binaries (tracked on purpose) must still be what the manifest says
+$bad1p = @($doc.firstParty | Where-Object {
+        $p = Join-Path $root ('image\' + ($_.path -replace '/', '\'))
+        -not ((Test-Path -LiteralPath $p) -and $trackedSet.Contains('image/' + $_.path) -and ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -eq $_.sha256))
+    })
+Check 'first-party binaries are tracked and match the manifest' ($bad1p.Count -eq 0 -and @($doc.firstParty).Count -gt 0) ("-> " + ($bad1p | ForEach-Object { $_.path }) -join ', ')
+
 # 3a: whatever Git ignores under image/ on this disk must be a manifest path (an ignored stray file would be zipped into a release unseen)
 $manifestSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 foreach ($f in $allFiles) { [void]$manifestSet.Add('image/' + $f.path) }
