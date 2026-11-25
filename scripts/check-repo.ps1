@@ -1,0 +1,56 @@
+# Repository checks that run in CI and before a commit. Exit code = number of failed checks.
+#  1. No third-party binary is tracked by Git (extensions below), except the allow-list.
+#  2. manifests/dependencies.json is well formed: unique ids, SHA-256 on every file, no manifest path tracked by Git.
+#  3. image/.gitignore ignores every path of the manifest (so a restore never shows up as changes).
+#  4. THIRD-PARTY.md mentions every manifest id.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+Set-Location $root
+$fail = 0
+function Check([string]$name, [bool]$ok, [string]$detail = '') {
+    if ($ok) { Write-Output "[OK]   $name" } else { Write-Output "[FAIL] $name $detail"; $script:fail++ }
+}
+$tracked = @(& git -c core.quotepath=off ls-files)
+
+# 1
+$binRe = '\.(exe|dll|sys|cab|msi|zip|pfs|skin7|pdb|lng|chm|cpl|7z|rar)$'
+# PawnIO.Modules .bin files are LGPL-2.1 and embedded on purpose (toolbox/src/KosToolbox.Core/SystemInfo/PawnIO/COPYING): not matched here.
+$bins = @($tracked | Where-Object { $_ -match $binRe })
+Check 'no third-party binary is tracked' ($bins.Count -eq 0) ("-> " + ($bins | Select-Object -First 5) -join ', ')
+
+# 2
+$doc = Get-Content -LiteralPath (Join-Path $root 'manifests\dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$ids = @($doc.dependencies | ForEach-Object { $_.id })
+Check 'manifest ids are unique' ($ids.Count -eq @($ids | Sort-Object -Unique).Count)
+$allFiles = @($doc.dependencies | ForEach-Object { $_.files } | ForEach-Object { $_ })
+$badHash = @($allFiles | Where-Object { $_.sha256 -notmatch '^[0-9a-f]{64}$' })
+Check 'every manifest file has a SHA-256' ($badHash.Count -eq 0 -and $allFiles.Count -gt 0)
+$trackedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($t in $tracked) { [void]$trackedSet.Add($t) }
+$inGit = @($allFiles | Where-Object { $trackedSet.Contains('image/' + $_.path) })
+Check 'no manifest path is tracked by Git' ($inGit.Count -eq 0) ("-> " + ($inGit | Select-Object -First 3 | ForEach-Object { $_.path }) -join ', ')
+
+# 3: ask git itself, with NUL-separated paths (PowerShell pipes would add CR characters).
+$psi = New-Object Diagnostics.ProcessStartInfo 'git', 'check-ignore --no-index --stdin -z'
+$psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.WorkingDirectory = $root
+$psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+$p = [Diagnostics.Process]::Start($psi)
+$reader = $p.StandardOutput.ReadToEndAsync() # read while writing: both pipes fill up otherwise and git and this script wait for each other
+$bytes = [Text.Encoding]::UTF8.GetBytes((($allFiles | ForEach-Object { 'image/' + $_.path }) -join "`0") + "`0")
+$p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $p.StandardInput.Close()
+$ignored = @($reader.Result -split "`0" | Where-Object { $_ })
+$p.WaitForExit()
+$ignoredSet = New-Object 'System.Collections.Generic.HashSet[string]'
+foreach ($i in $ignored) { [void]$ignoredSet.Add($i.TrimStart([char]0xFEFF)) }
+# The batch call can drop the first path (the process's stdin preamble); anything it did not report is asked again alone.
+$notIgnored = @($allFiles | ForEach-Object { 'image/' + $_.path } | Where-Object { -not $ignoredSet.Contains($_) } |
+    Where-Object { & git check-ignore --no-index -q -- $_; $LASTEXITCODE -ne 0 })
+Check 'image/.gitignore ignores every manifest path' ($notIgnored.Count -eq 0) ("-> " + ($notIgnored | Select-Object -First 3) -join ', ')
+
+# 4
+$tp = Get-Content -LiteralPath (Join-Path $root 'THIRD-PARTY.md') -Raw -Encoding UTF8
+$missing = @($ids | Where-Object { $tp.IndexOf('`' + $_ + '`') -lt 0 })
+Check 'THIRD-PARTY.md lists every manifest id' ($missing.Count -eq 0) ("-> " + ($missing | Select-Object -First 5) -join ', ')
+
+Write-Output "failed checks: $fail"
+exit $fail
