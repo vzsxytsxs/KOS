@@ -15,5 +15,8 @@
 *.cmd text eol=crlf
 *.bat text eol=crlf
 
+# Shell scripts run under bash: CR characters break them.
+/scripts/**/*.sh text eol=lf
+
 # The toolbox embeds a copy of the image's kos-expected.json and a test compares the two byte for byte.
 /toolbox/src/KosToolbox.Core/KosState/kos-expected.json -text

@@ -19,7 +19,8 @@ foreach ($dep in $doc.dependencies) {
     if ($Only -and $Only -notcontains $dep.id) { continue }
     foreach ($f in $dep.files) {
         $rel = $f.path -replace '/', '\'
-        $dest = Join-Path $ImageRoot $rel
+        $dest = [IO.Path]::GetFullPath((Join-Path $ImageRoot $rel))
+        if (-not $dest.StartsWith([IO.Path]::GetFullPath($ImageRoot).TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { Write-Output "PATH OUTSIDE image\ $($f.path)"; $problems++; continue }
         if (Test-Path -LiteralPath $dest) {
             if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -eq $f.sha256) { $already++; continue }
             if ($VerifyOnly) { Write-Output "MISMATCH $($f.path)"; $problems++; continue }

@@ -13,13 +13,17 @@ function Check([string]$name, [bool]$ok, [string]$detail = '') {
 $tracked = @(& git -c core.quotepath=off ls-files)
 
 # 1
-$binRe = '\.(exe|dll|sys|cab|msi|zip|pfs|skin7|pdb|lng|chm|cpl|7z|rar)$'
+$binRe = '\.(exe|dll|sys|cab|msi|zip|pfs|skin7|pdb|lng|chm|cpl|7z|rar|pyc)$'
 # PawnIO.Modules .bin files are LGPL-2.1 and embedded on purpose (toolbox/src/KosToolbox.Core/SystemInfo/PawnIO/COPYING): not matched here.
 $bins = @($tracked | Where-Object { $_ -match $binRe })
 Check 'no third-party binary is tracked' ($bins.Count -eq 0) ("-> " + ($bins | Select-Object -First 5) -join ', ')
 
+# 1b: no key, certificate or token file is tracked
+$secrets = @($tracked | Where-Object { $_ -match '\.(isprivatekey|pfx|p12|pem|key|snk)$' -or $_ -match '(^|/)token\.txt$' })
+Check 'no key, certificate or token file is tracked' ($secrets.Count -eq 0) ("-> " + ($secrets | Select-Object -First 5) -join ', ')
+
 # 2
-$doc = Get-Content -LiteralPath (Join-Path $root 'manifests\dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$doc =Get-Content -LiteralPath (Join-Path $root 'manifests\dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $ids = @($doc.dependencies | ForEach-Object { $_.id })
 Check 'manifest ids are unique' ($ids.Count -eq @($ids | Sort-Object -Unique).Count)
 $allFiles = @($doc.dependencies | ForEach-Object { $_.files } | ForEach-Object { $_ })
@@ -29,6 +33,15 @@ $trackedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringCo
 foreach ($t in $tracked) { [void]$trackedSet.Add($t) }
 $inGit = @($allFiles | Where-Object { $trackedSet.Contains('image/' + $_.path) })
 Check 'no manifest path is tracked by Git' ($inGit.Count -eq 0) ("-> " + ($inGit | Select-Object -First 3 | ForEach-Object { $_.path }) -join ', ')
+
+$badPath = @($allFiles | Where-Object { $_.path -match '(^|/)\.\.(/|$)' -or $_.path -match '^[/\\]' -or $_.path -match ':' -or $_.path -match '\\' })
+Check 'manifest paths are relative and stay inside image/' ($badPath.Count -eq 0) ("-> " + ($badPath | Select-Object -First 3 | ForEach-Object { $_.path }) -join ', ')
+
+# 3a: whatever Git ignores under image/ on this disk must be a manifest path (an ignored stray file would be zipped into a release unseen)
+$manifestSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($f in $allFiles) { [void]$manifestSet.Add('image/' + $f.path) }
+$strays = @(& git -c core.quotepath=off ls-files --others --ignored --exclude-standard -- image | Where-Object { -not $manifestSet.Contains($_) })
+Check 'every ignored file under image/ is a manifest path' ($strays.Count -eq 0) ("-> " + ($strays | Select-Object -First 3) -join ', ')
 
 # 3: ask git itself, with NUL-separated paths (PowerShell pipes would add CR characters).
 $psi = New-Object Diagnostics.ProcessStartInfo 'git', 'check-ignore --no-index --stdin -z'

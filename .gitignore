@@ -33,5 +33,12 @@ coverage/
 /shell/**/*.log
 /scripts/**/*.log
 
-# Local VM job channel secrets (scripts/vm): the token lives in KOS-private, never here.
-/scripts/vm/token.txt
+# Secrets and compiled Python: the VM channel token lives in KOS-private, signing keys never enter the repository.
+**/token.txt
+*.isprivatekey
+*.pfx
+*.p12
+*.pem
+*.key
+__pycache__/
+*.pyc

@@ -18,6 +18,26 @@ if (-not (Test-Path $theKos)) { throw "image folder not found: $theKos" }
 # Nothing third-party is shipped unless it is exactly what the dependency manifest lists (SHA-256 of every file).
 & (Join-Path $root 'scripts\restore-dependencies.ps1') -VerifyOnly
 if ($LASTEXITCODE -ne 0) { throw "The third-party files under image\ don't match manifests\dependencies.json: run scripts\restore-dependencies.ps1 -Source <folder>." }
+# -VerifyOnly only walks the manifest. The zips take the WHOLE Setup and tools folders (git-ignored in part), so every file in them must be
+# either tracked by Git with no local change, or a manifest path (hash checked above). Anything else, and any link, stops the release.
+$manifest = Get-Content -LiteralPath (Join-Path $root 'manifests\dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$manifestPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($d in $manifest.dependencies) { foreach ($f in $d.files) { [void]$manifestPaths.Add('image/' + $f.path) } }
+if ($manifestPaths.Count -eq 0) { throw 'manifests\dependencies.json lists no files.' }
+$trackedPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($t in (& git -C $root -c core.quotepath=off ls-files -- image/src/ProgramData/TheKOS)) { [void]$trackedPaths.Add($t) }
+$dirty = @(& git -C $root -c core.quotepath=off status --porcelain -- image/src)
+if ($dirty.Count -gt 0) { throw "image\src has uncommitted changes (a release is built from committed scripts):`n$($dirty -join "`n")" }
+foreach ($dir in 'Setup', 'tools') {
+    $base = Join-Path $theKos $dir
+    if (-not (Test-Path $base)) { continue }
+    foreach ($item in (Get-ChildItem -LiteralPath $base -Recurse -Force)) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "A link is not allowed in a release folder: $($item.FullName)" }
+        if ($item.PSIsContainer) { continue }
+        $rel =$item.FullName.Substring($root.Length + 1).Replace('\', '/')
+        if (-not ($trackedPaths.Contains($rel) -or $manifestPaths.Contains($rel))) { throw "Not in Git and not in the dependency manifest, so it will not be released: $rel" }
+    }
+}
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found.' }
 
