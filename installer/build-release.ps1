@@ -1,19 +1,23 @@
 # Builds a KOS release into release\: one zip per part, kos-release.ini (each part's file, SHA-256, size and content id) and
 # KOS-Setup.exe (Inno Setup 6.7, installer\KOS-Setup.iss). The apps come from their publish folders: run the /publish skill
-# first. The KOS scripts and tools come from the KOS-W11 repository beside this one (src\ProgramData\TheKOS).
+# first. The KOS scripts and tools come from image\src\ProgramData\TheKOS in this repository
+# (the third-party files there are not in Git: scripts\restore-dependencies.ps1 puts them back and this script checks them).
 # The content id is a SHA-256 over every file's path and SHA-256: the installer downloads a part again only when it changed
 # (a zip's own hash changes with every build).
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-release.ps1 [-Version 2026.11.22] [-KosW11 <path>]
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-release.ps1 [-Version 2026.11.22]
 # kos-release.ini is signed with the private key (-SigningKey; never in the repository). -TestBuild: an installer that also
 # takes an http or local /SOURCE (VM tests); never publish it.
-param([string]$Version = (Get-Date -Format 'yyyy.M.d'), [string]$KosW11 = (Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'KOS-W11'),
+param([string]$Version = (Get-Date -Format 'yyyy.M.d'),
     [string]$SigningKey = (Join-Path $env:USERPROFILE 'Documents\KOS-private\keys\kos-release.isprivatekey'), [switch]$TestBuild)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'release'
-$theKos = Join-Path $KosW11 'src\ProgramData\TheKOS'
-if (-not (Test-Path $theKos)) { throw "KOS-W11 not found: $theKos" }
+$theKos = Join-Path $root 'image\src\ProgramData\TheKOS'
+if (-not (Test-Path $theKos)) { throw "image folder not found: $theKos" }
+# Nothing third-party is shipped unless it is exactly what the dependency manifest lists (SHA-256 of every file).
+& (Join-Path $root 'scripts\restore-dependencies.ps1') -VerifyOnly
+if ($LASTEXITCODE -ne 0) { throw "The third-party files under image\ don't match manifests\dependencies.json: run scripts\restore-dependencies.ps1 -Source <folder>." }
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found.' }
 
