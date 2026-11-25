@@ -89,6 +89,20 @@ class StartupRules(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=bad):
                 server.check_bind(bad)
 
+    def test_loopback_is_refused_by_its_own_rule_not_only_by_the_adapter_check(self):
+        # With the VMnet adapter check switched off, the address rules alone must still refuse loopback and unspecified addresses.
+        old = os.environ.get("KOSVM_ALLOW_ANY_ADAPTER")
+        os.environ["KOSVM_ALLOW_ANY_ADAPTER"] = "1"
+        try:
+            for bad in ("127.0.0.1", "0.0.0.0", "8.8.8.8"):
+                with self.assertRaises(SystemExit, msg=bad):
+                    server.check_bind(bad)
+        finally:
+            if old is None:
+                del os.environ["KOSVM_ALLOW_ANY_ADAPTER"]
+            else:
+                os.environ["KOSVM_ALLOW_ANY_ADAPTER"] = old
+
     def test_the_state_folder_cannot_be_inside_the_repository(self):
         inside = HERE.parent.parent / "queue-test-should-never-exist"
         env = dict(os.environ, KOSVM_STATE=str(inside))
