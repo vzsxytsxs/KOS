@@ -1,0 +1,19 @@
+# Text in the apps is normalised by Git (LF in the repository, the platform's line ending on checkout).
+* text=auto
+*.png binary
+*.ico binary
+*.jpg binary
+*.webp binary
+*.bin binary
+
+# image/ is imported and shipped byte for byte: hash-pinned scripts, UTF-8 BOMs, UTF-16 .reg files and LF-only scripts must
+# come out of any clone exactly as they went in, whatever core.autocrlf says on that machine (the Windows default is "true").
+/image/** -text
+
+# cmd's call/goto label lookup breaks on LF-only scripts: every checkout and archive gets CRLF. These two lines must stay
+# after the rule above. Converting a hash-pinned script changes its SHA-256 in KosCatalog.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# The toolbox embeds a copy of the image's kos-expected.json and a test compares the two byte for byte.
+/toolbox/src/KosToolbox.Core/KosState/kos-expected.json -text
