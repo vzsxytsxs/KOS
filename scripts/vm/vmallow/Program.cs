@@ -14,9 +14,26 @@ if (string.IsNullOrEmpty(python))
 }
 if (python is null || !File.Exists(python)) { Console.Error.WriteLine("python.exe not found: pass its path or set KOSVM_PYTHON."); return 2; }
 
+const string Name = "KOS test: VM agent server inbound";
+WfpFilter Permit() => new(Name, Wfp.LayerAcceptV4, WfpAction.Permit, FirewallPolicy.WeightAllow,
+    [WfpCondition.App(python), WfpCondition.Protocol(6), WfpCondition.LocalPort(8765), WfpCondition.RemoteNetwork(IPAddress.Parse("192.168.235.0"), 24)]);
+
 using var s = WfpSession.Open(dynamic: true);
-var id = s.Add(new WfpFilter("KOS test: VM agent server inbound", Wfp.LayerAcceptV4, WfpAction.Permit, FirewallPolicy.WeightAllow,
-    [WfpCondition.App(python), WfpCondition.Protocol(6), WfpCondition.LocalPort(8765), WfpCondition.RemoteNetwork(IPAddress.Parse("192.168.235.0"), 24)]));
+var id = s.Add(Permit());
 Console.WriteLine($"permit added (filter {id}) for {python}; Ctrl+C or kill to remove");
-Thread.Sleep(TimeSpan.FromHours(3));
+// The permit sits in KOS Firewall's provider and sublayer, so every rebuild of KOS Firewall's filters (a config change, a network change
+// such as a VM rebooting on VMnet8) deletes it. A test run saw exactly that: the guest lost the server after a reboot. Put it back when it is gone.
+var end = DateTime.UtcNow.AddHours(3);
+while (DateTime.UtcNow < end)
+{
+    Thread.Sleep(TimeSpan.FromSeconds(2));
+    try
+    {
+        if (s.Filters().Any(f => f.Name == Name)) continue;
+        s.EnsureProvider();
+        id = s.Add(Permit());
+        Console.WriteLine($"{DateTime.Now:T} permit was removed (KOS Firewall rebuilt its filters): added again (filter {id})");
+    }
+    catch (Exception ex) { Console.Error.WriteLine($"{DateTime.Now:T} could not check or add the permit: {ex.Message}"); }
+}
 return 0;

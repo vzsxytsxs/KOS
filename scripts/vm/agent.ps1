@@ -14,7 +14,7 @@ while ($true) {
             [IO.File]::WriteAllText($f, $text.Substring($nl + 1), (New-Object Text.UTF8Encoding $true))
             # The job runs in its own PowerShell with the token as a default header, so its own Invoke-WebRequest calls to the
             # server (/f downloads, /up uploads) carry it without each script having to.
-            $wrapper = "`$PSDefaultParameterValues['Invoke-WebRequest:Headers'] = @{ 'X-Token' = '$token' }; & '$f'; exit `$LASTEXITCODE"
+            $wrapper = "`$PSDefaultParameterValues['Invoke-WebRequest:Headers'] = @{ 'X-Token' = '$token' }; & '$f' *>&1 | Out-String -Width 400; exit `$LASTEXITCODE"   # formatted objects (select, Format-Table) must become text inside the job, or they are lost
             $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $wrapper 2>&1 | Out-String -Width 400
             $out += "`nEXIT=$LASTEXITCODE"
             Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue   # a job file never stays around to be swapped or read

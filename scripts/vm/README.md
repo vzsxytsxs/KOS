@@ -53,7 +53,7 @@ scripts\vm\vmallow\bin\Release\net8.0-windows10.0.19041.0\vmallow.exe     # opti
 ```
 
 It adds one permit (python.exe, TCP 8765, from 192.168.235.0/24: change both if VMware gave VMnet8 another subnet) in a dynamic WFP session. End the
-process to remove it. Check with `netsh wfp show filters` (look for "KOS test: VM agent server inbound": present while open, gone after).
+process to remove it. The permit lives in KOS Firewall's own provider and sublayer, so a rebuild of KOS Firewall's filters deletes it: `vmallow` checks every 2 s and adds it back (it prints a line each time). Check with `netsh wfp show filters` (look for "KOS test: VM agent server inbound": present while open, gone after).
 
 ## Start the VM, send a job, read the result
 
@@ -65,7 +65,7 @@ echo 'whoami' | bash scripts/vm/vm.sh - 30
 ```
 
 `vm.sh` copies the script into `queue/<id>.ps1`; the agent takes it (`.ps1` becomes `.sent`), runs it in a new PowerShell as the guest user with the
-token as a default header for its own `Invoke-WebRequest` calls, and the output plus `EXIT=<code>` lands in `results/<id>.txt`. Guest scripts fetch host
+token as a default header for its own `Invoke-WebRequest` calls, and the output plus `EXIT=<code>` lands in `results/<id>.txt`. Job output is formatted to text inside the job (`Out-String`): two `select` calls that return the same object type print the second as a blank row (a PowerShell habit, not lost output), so give each its own `| Out-String` or build one string. Guest scripts fetch host
 files from `/f/<name>` (files in `STATE/files`) and send files to `/up?name=<name>` (saved in `STATE/uploads`).
 `python -I scripts/vm/vnc.py 5913 shot out.png key win+r type "text" click 100 200 wait 2` drives the screen (typing is slow, single keys are safer).
 
