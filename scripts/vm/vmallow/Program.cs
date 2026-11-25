@@ -30,7 +30,9 @@ while (DateTime.UtcNow < end)
     try
     {
         if (s.Filters().Any(f => f.Name == Name)) continue;
-        s.EnsureProvider();
+        // KOS Firewall's provider gone = KOS Firewall is off and Windows Firewall applies: no permit is needed, and recreating the provider
+        // here (as a dynamic object) would make KOS Firewall's next TurnOn fail. A rebuild never deletes the provider.
+        if (!s.ProviderExists()) continue;
         id = s.Add(Permit());
         Console.WriteLine($"{DateTime.Now:T} permit was removed (KOS Firewall rebuilt its filters): added again (filter {id})");
     }

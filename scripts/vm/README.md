@@ -53,7 +53,7 @@ scripts\vm\vmallow\bin\Release\net8.0-windows10.0.19041.0\vmallow.exe     # opti
 ```
 
 It adds one permit (python.exe, TCP 8765, from 192.168.235.0/24: change both if VMware gave VMnet8 another subnet) in a dynamic WFP session. End the
-process to remove it. The permit lives in KOS Firewall's own provider and sublayer, so a rebuild of KOS Firewall's filters deletes it: `vmallow` checks every 2 s and adds it back (it prints a line each time). Check with `netsh wfp show filters` (look for "KOS test: VM agent server inbound": present while open, gone after).
+process to remove it. The permit lives in KOS Firewall's own provider and sublayer, so a rebuild of KOS Firewall's filters deletes it: `vmallow` checks every 2 s and adds it back while KOS Firewall's provider exists (it prints a line each time). A KOS Firewall change made while `vmallow` runs can fail once if the poll lands between its commit and its read-back: retry. Check with `netsh wfp show filters` (look for "KOS test: VM agent server inbound": present while open, gone after).
 
 ## Start the VM, send a job, read the result
 
