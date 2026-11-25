@@ -28,16 +28,20 @@ jobs:
         shell: pwsh
         run: python -I -B scripts/vm/test_server.py -v
 
-      - name: Build (Release)
-        shell: pwsh
-        run: |
-          dotnet build toolbox/KosToolbox.sln -c Release --nologo -v q
-          dotnet build governor/KosGovernor.sln -c Release --nologo -v q
-          dotnet build scripts/vm/vmallow -c Release --nologo -v q
+# One command per step: in a pwsh step only the exit code of the LAST native command decides, so a red build or test followed by a green one would pass.
+      - name: Build toolbox (Release)
+        run: dotnet build toolbox/KosToolbox.sln -c Release --nologo -v q
+
+      - name: Build governor (Release)
+        run: dotnet build governor/KosGovernor.sln -c Release --nologo -v q
+
+      - name: Build vmallow (Release)
+        run: dotnet build scripts/vm/vmallow -c Release --nologo -v q
 
       # ImageImportTests read the checkout itself (pinned script hashes, CRLF, BOMs, kos-expected copy).
-      - name: Test
-        shell: pwsh
-        run: |
-          dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q
-          dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q
+      # The console logger prints the assertion message of a failure (quiet verbosity prints only its name).
+      - name: Test toolbox
+        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
+
+      - name: Test governor
+        run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
