@@ -7,6 +7,17 @@
                    "commit":  "7f8001eede1628c6f25e0b1f54bca3fe1a6dae3a",
                    "note":  "Working-tree bytes of the checkout on 2026-11-25 (two files had uncommitted changes, neither of them third-party)."
                },
+    "firstParty":  [
+                       {
+                           "path":  "src/Windows/co.pow",
+                           "size":  8192,
+                           "sha256":  "6318f64e5e503f29b0a6a397b023f62dcf482476d229987e1675c9d8530efac3",
+                           "origin":  "KOS project (the KOS desktop power plan, exported with powercfg)",
+                           "license":  "MIT (this repository)",
+                           "inGit":  true,
+                           "note":  "A binary power-plan export that is KOS's own work: tracked on purpose, so it is listed here and not in dependencies. Provenance confirmed by the maintainer on 2026-11-25."
+                       }
+                   ],
     "dependencies":  [
                          {
                              "id":  "bin/4-TCPOptimizer",

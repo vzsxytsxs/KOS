@@ -98,6 +98,7 @@ Why some groups are marked `uncertain`:
 |---|---|---|
 | `toolbox/src/KosToolbox.Core/SystemInfo/PawnIO/` (`IntelMSR.bin`, `AMDFamily17.bin`) | PawnIO.Modules 0.2.11, signed modules embedded in the toolbox as PawnIO's documentation asks; source at github.com/namazso/PawnIO.Modules | LGPL-2.1 (`COPYING` in the same folder) |
 | `image/src/ProgramData/TheKOS/bin/2/PhotoViewer-FTA.ps1` | File type association helper derived from Danysys's work | MIT (`PhotoViewer-FTA-LICENSE.txt` beside it) |
+| `image/src/Windows/co.pow` | KOS's own desktop power plan (a binary `powercfg` export). First-party work, listed in `manifests/dependencies.json` under `firstParty`, not under `dependencies` | MIT (this repository) |
 | `image/src/ProgramData/TheKOS/Setup/**/credits to ...` | Empty marker files that credit the people whose tweaks inspired some scripts | - |
 
 ## Not yet classified
