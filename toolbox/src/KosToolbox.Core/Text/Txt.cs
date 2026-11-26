@@ -58,7 +58,7 @@ public static partial class Txt
     public const string AntiCheatFaceitHvci = "FACEIT is installed: it asks for memory integrity only on some accounts, and tells you when it does.";
 
     public const string DefenderRemoved = "Microsoft Defender was removed from this image (its services are gone): that cannot be undone from the Toolbox. A build that keeps Defender installed (off by default) has this control.";
-    public const string DefenderTamperProtection = "Tamper Protection is on: Windows reverts changes to Defender's settings while it is. Turn it off in Windows Security › Virus & threat protection › Manage settings first, then try again.";
+    public const string DefenderTamperProtection = "Tamper Protection is on, or its state can't be read: Windows reverts changes to Defender's settings while it is on. Turn it off in Windows Security › Virus & threat protection › Manage settings first, then try again.";
     public const string DefenderRisk = "Turning Microsoft Defender and SmartScreen off leaves this PC without real-time protection: malware and unsafe downloads are no longer blocked or reported. A restart finishes it. Windows or a Defender update can turn it on again; KOS turns it off again at the next sign-in while you leave it off, and you can turn it on here at any time.";
     public const string DefenderSecurityNote = "Defender and SmartScreen are off: files and downloads are no longer scanned.";
 

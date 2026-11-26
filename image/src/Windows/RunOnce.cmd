@@ -390,10 +390,6 @@ powerrun "schtasks.exe" /change /disable /TN "\Microsoft\Windows\AppxDeploymentC
 cls
 
 echo [K?] Deleting Windows Defender Services
-:: HKLM\SOFTWARE\TheKOS\DefenderMode: Disabled (set before this runs, by a build that keeps Defender installed) skips the removal; anything else removes Defender, which cannot be undone.
-set "defMode=Removed"
-for /f "tokens=2*" %%A in ('reg query "HKLM\SOFTWARE\TheKOS" /v DefenderMode 2^>nul') do if /i "%%A"=="REG_SZ" set "defMode=%%B"
-if /i "!defMode!"=="Disabled" goto :kosDefenderKept
 for %%z in (
     Sense
     WinDefend
@@ -413,8 +409,8 @@ for %%z in (
     PowerRun.exe /SW:0 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%%z" /v "Start" /t REG_DWORD /d "4" /f
     PowerRun.exe /SW:0 Reg.exe delete "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%%z" /f    
 )
-:kosDefenderKept
-reg add "HKLM\SOFTWARE\TheKOS" /v "DefenderMode" /t REG_SZ /d "!defMode!" /f >nul 2>&1
+:: HKLM\SOFTWARE\TheKOS\DefenderMode: this image removes Defender (irreversible), so the Toolbox control is unavailable. A build that keeps Defender installed (off) sets it to Disabled instead (Phase 4: the builder, this removal and prepareiso.cmd must follow the marker).
+reg add "HKLM\SOFTWARE\TheKOS" /v "DefenderMode" /t REG_SZ /d "Removed" /f >nul 2>&1
 :: Windows Update
 echo [K?] Windows Update - VantageOS/RaxOS
 Reg.exe add "HKLM\SOFTWARE\TheKOS" /v "forceDisableWup" /t REG_SZ /d "1" /f >nul 2>&1

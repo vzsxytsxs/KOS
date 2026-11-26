@@ -1179,7 +1179,7 @@ public static partial class KosCatalog
         new(WinFeatures + "Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = arg };
 
     static ScriptRef DefenderScript(string arg) =>
-        new(WinFeatures + "Defender Enable-Disable.cmd", "9040EEA3D8343A9B2C860A94C16675CBC86B448F2FCB61B6D5A4EB029D0C1120") { Args = arg };
+        new(WinFeatures + "Defender Enable-Disable.cmd", "F6B5A07F75AD80369B44F2DF1A00FD553DFFB52E7F60996B0C8CBB13CD5B8299") { Args = arg };
 
     static ScriptRef XhciScript(string args) =>
         new(@"bin\3\XHCI-IMOD-Interval.ps1", "8355F3CC06B04F669642AD856D2AF13A29ACCB867FEF5F92B368D1A9E5E87D94") { Args = args };

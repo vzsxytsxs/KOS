@@ -157,7 +157,7 @@ public static partial class KosCatalog
             yield return new()
             {
                 Id = $"nvpi-{id}", Name = name, Page = Pages.Gpu, Group = Profiles, ButtonText = "Import",
-                Description = $"Imports the bundled {id}.nip (checked against its pinned SHA-256; nothing is downloaded) into the driver, replacing the settings of the profile it targets (like Profile Inspector's Replace). The previous settings are saved as a .nip backup first.",
+                Description = $"Imports the bundled {id}.nip (checked against its pinned SHA-256; nothing is downloaded) into the driver, replacing the settings of the profile it targets, the global Base profile (like Profile Inspector's Replace): it turns G-SYNC/VRR and V-Sync off, sets the power mode to maximum performance, limits pre-rendered frames to 1, removes the shader cache size limit, zeroes the driver's event-log thresholds and, in the latency and FPS profiles, changes texture LOD bias. The previous settings are saved as a .nip backup first.",
                 Run = ct => ImportNipAsync(id, ct), Source = NvTool + $" (Nvidia Profile Inspector › {label})",
             };
 
@@ -189,10 +189,10 @@ public static partial class KosCatalog
     {
         var bytes = NipProfiles.Read(name);
         var dir = Path.Combine(AppPaths.DataRoot, "nip");
-        // Always "Replace" (without Profile Inspectors prompt): the profile goes back to default and receives only what the .nip has.
+        // Always "Replace" (without Profile Inspector's prompt): the profile goes back to default and receives only what the .nip has.
         var (applied, refused, backups) = await Task.Run(() => DriverSettings.ReplaceFromNip(bytes, Path.Combine(dir, "backups")), ct);
         Log.Info($"Driver profile {name}.nip imported (replace): {applied} setting(s); refused: {string.Join(", ", refused)}; backup: {string.Join(", ", backups)}");
-        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profiles previous settings (backup in {Path.Combine(dir, "backups")})."
+        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profile's previous settings (backup in {Path.Combine(dir, "backups")})."
                + (refused.Count > 0 ? $" Not in this driver: {string.Join(", ", refused)}." : "");
     }
     static Task<string> ClearNvidiaShaderCacheAsync(CancellationToken ct)

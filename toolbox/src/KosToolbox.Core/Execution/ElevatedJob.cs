@@ -204,6 +204,8 @@ public sealed class ElevatedJob
         var tweak = FindTweak(TweakId!) ?? throw new InvalidOperationException($"Unknown setting: {TweakId}");
         if (Option is null || tweak.Options.All(o => o.Key != Option))
             throw new InvalidOperationException($"Invalid option for {tweak.Id}: {Option}");
+        // A forged job must not change what this PC says is unavailable (for example Defender on an image that removed it).
+        if (tweak.Compatibility?.Invoke() is { } unavailable) throw new InvalidOperationException($"{tweak.Id} is unavailable: {unavailable}");
         if (tweak.Refuse?.Invoke(Option) is { } refused) throw new InvalidOperationException(refused);
         if (!Confirmed && tweak.ConfirmationFor(Option) is not null)
             throw new InvalidOperationException($"{tweak.Id}: the option '{Option}' needs the user's confirmation.");

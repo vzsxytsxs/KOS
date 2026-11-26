@@ -101,7 +101,9 @@ public static class KosCheck
             var want = Want(e);
             if (setting.ValueEquals(now, want)) continue;
             var section = ByToolbox(left, setting, now) ? KosSection.Toolbox : KosSection.Outside;
-            items.Add(ValueItem($"e:{i}", section, e.Root, e.Key, e.Name, e.Type, want, now, e.Source));
+            var item = ValueItem($"e:{i}", section, e.Root, e.Key, e.Name, e.Type, want, now, e.Source);
+            // A setting of a high-risk entry is changed on that entry's page, which asks first: here it is shown, not offered.
+            items.Add(HighRiskNotFixable(setting) is { } own ? item with { NotFixable = own } : item);
         }
 
         for (var i = 0; i < expected.KeysAbsent.Count; i++)
@@ -166,6 +168,7 @@ public static class KosCheck
                 var section = setting is not null && ByToolbox(left, setting, nowText) ? KosSection.Toolbox : KosSection.Other;
                 var item = ValueItem($"s:{i}|{d.Name}", section, sk.Root, sk.Key, d.Name, type,
                     d.Before is null ? null : KosReg.Text(d.Before.Data), nowText, null);
+                if (HighRiskNotFixable(setting) is { } own) item = item with { NotFixable = own };
                 items.Add(d.Before is not null && KosReg.Kind(d.Before.Type) is null ? item with { NotFixable = Txt.KosCantWriteType(d.Before.Type) } : item);
             }
         }
@@ -284,9 +287,23 @@ public static class KosCheck
     internal static readonly Lazy<HashSet<string>> HighRiskSettings = new(() => KosCatalog.Tweaks.Where(t => t.Risk == TweakRisk.High)
         .SelectMany(t => t.Specs).Select(s => s.Setting.Key).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
-    /// <summary>Keys of the catalog settings with a KOS default: their values are checked as that setting (its default knows the profile and the hardware).</summary>
-    internal static readonly Lazy<HashSet<string>> Owned = new(() => KosCatalog.Tweaks.Where(t => t.DefaultFor(KosProfiles.Current) is not null)
-        .SelectMany(t => t.Specs).Select(s => s.Setting.Key).ToHashSet(StringComparer.OrdinalIgnoreCase));
+    /// <summary>
+    /// Keys of the catalog settings with a KOS default: their values are checked as that setting (its default knows the profile and the hardware).
+    /// An entry that is unavailable on this PC (for example Defender on an image that removed it) owns nothing: its values are checked as plain values.
+    /// </summary>
+    internal static readonly Lazy<HashSet<string>> Owned = new(BuildOwned);
+
+    internal static HashSet<string> BuildOwned() => KosCatalog.Tweaks.Where(t => t.DefaultFor(KosProfiles.Current) is not null && Available(t))
+        .SelectMany(t => t.Specs).Select(s => s.Setting.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Why a raw item of this setting is shown but not offered (it belongs to a high-risk entry), or null.</summary>
+    internal static string? HighRiskNotFixable(ISetting? setting) => setting is not null && HighRiskSettings.Value.Contains(setting.Key) ? Txt.KosHighRiskOwnPage : null;
+
+    static bool Available(Tweak t)
+    {
+        try { return t.Compatibility?.Invoke() is null; }
+        catch (Exception ex) { Log.Warn($"{t.Id}: availability couldn't be read: {ex.Message}"); return true; } // read failure: owned, as before
+    }
 
     /// <summary>The value applies on this PC: its guard key exists, and so does the service or autologger it configures.</summary>
     internal static bool Applies(KosExpectedValue e) => (e.IfKeyExists is not { } guard || KeyExists(guard)) && !KosReg.OwnerMissing(e.Root, e.Key);

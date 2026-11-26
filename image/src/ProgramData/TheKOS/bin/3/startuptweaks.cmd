@@ -26,6 +26,6 @@ wmic process where name="ctfmon.exe" call setpriority "below normal" >nul 2>&1
 call "%programdata%\TheKOS\bin\3\windows-update-policy.cmd"
 
 :: Defender: when it is installed and was left off, turn it off again if Windows or a Defender update turned it back on (it does nothing otherwise).
-call "%programdata%\TheKOS\Setup\3-Support\Windows Features\Defender Enable-Disable.cmd" reapply >nul 2>&1
+fltmc >nul 2>&1 && call "%programdata%\TheKOS\Setup\3-Support\Windows Features\Defender Enable-Disable.cmd" reapply >nul 2>&1
 
 exit

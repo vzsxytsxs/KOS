@@ -9,33 +9,42 @@ public enum DefenderModeKind
 {
     /// <summary>Defender is installed and off by default; the Toolbox can turn it on and off (Defender Enable-Disable.cmd).</summary>
     Disabled,
-    /// <summary>Defender was removed from the image (its services are gone): irreversible, the Toolbox control is unavailable.</summary>
+    /// <summary>Defender was removed from the image: irreversible, the Toolbox control is unavailable.</summary>
     Removed,
 }
 
 /// <summary>
-/// Reads the Defender mode and Tamper Protection from the registry. An image from before the marker existed is <see cref="DefenderModeKind.Removed"/>
-/// when its WinDefend service key is gone, and <see cref="DefenderModeKind.Disabled"/> otherwise. Anything else in the marker counts as Disabled
-/// only when the service is there (a marker that says something unknown never makes a removed Defender look installed).
+/// Reads the Defender mode and Tamper Protection from the registry. The marker counts only as a REG_SZ of exactly Disabled or Removed (the same
+/// rule as Defender Enable-Disable.cmd). Without a usable marker (an image from before it) Defender counts as installed only when its WinDefend
+/// service key AND its engine (MsMpEng.exe) are on disk: a leftover key without the files is a removed Defender.
 /// </summary>
 public static class DefenderMode
 {
     public const string MarkerKey = @"SOFTWARE\TheKOS", MarkerValue = "DefenderMode";
 
     /// <summary>Test seams: the raw reads (null = absent). Nothing in the product replaces them.</summary>
-    internal static Func<string?> ReadMarker { get; set; } = () => Read(Registry.LocalMachine, MarkerKey, MarkerValue) as string;
+    internal static Func<string?> ReadMarker { get; set; } = () =>
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(MarkerKey);
+        return key is not null && key.GetValueKind(MarkerValue) == RegistryValueKind.String ? key.GetValue(MarkerValue) as string : null;
+    };
     internal static Func<bool> WinDefendServiceExists { get; set; } = () =>
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WinDefend");
         return key is not null;
     };
-    internal static Func<object?> ReadTamperProtection { get; set; } = () => Read(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows Defender\Features", "TamperProtection");
-
-    static object? Read(RegistryKey hive, string path, string name)
+    internal static Func<bool> EngineOnDisk { get; set; } = () =>
     {
-        using var key = hive.OpenSubKey(path);
-        return key?.GetValue(name);
-    }
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        if (File.Exists(Path.Combine(programFiles, "Windows Defender", "MsMpEng.exe"))) return true;
+        var platform = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Windows Defender", "Platform");
+        return Directory.Exists(platform) && Directory.EnumerateDirectories(platform).Any(d => File.Exists(Path.Combine(d, "MsMpEng.exe")));
+    };
+    internal static Func<object?> ReadTamperProtection { get; set; } = () =>
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Defender\Features");
+        return key?.GetValue("TamperProtection");
+    };
 
     public static DefenderModeKind Current()
     {
@@ -44,7 +53,7 @@ public static class DefenderMode
             var marker = ReadMarker();
             if (marker is not null && marker.Equals("Removed", StringComparison.OrdinalIgnoreCase)) return DefenderModeKind.Removed;
             if (marker is not null && marker.Equals("Disabled", StringComparison.OrdinalIgnoreCase)) return DefenderModeKind.Disabled;
-            return WinDefendServiceExists() ? DefenderModeKind.Disabled : DefenderModeKind.Removed;
+            return WinDefendServiceExists() && EngineOnDisk() ? DefenderModeKind.Disabled : DefenderModeKind.Removed;
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -53,14 +62,18 @@ public static class DefenderMode
         }
     }
 
-    /// <summary>Tamper Protection is on (HKLM\SOFTWARE\Microsoft\Windows Defender\Features\TamperProtection = 5): Windows reverts changes to Defender's settings.</summary>
+    /// <summary>
+    /// True unless Tamper Protection is explicitly off (HKLM\SOFTWARE\Microsoft\Windows Defender\Features\TamperProtection = 4 or 0). On (5), absent,
+    /// unreadable or any other value counts as on: Windows reverts changes to Defender's settings while it is, so nothing is turned off blind.
+    /// Defender Enable-Disable.cmd uses the same rule.
+    /// </summary>
     public static bool TamperProtectionOn()
     {
-        try { return ReadTamperProtection() is int v && v == 5; }
+        try { return ReadTamperProtection() is not (int and (0 or 4)); }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
             Log.Warn($"Tamper Protection couldn't be read: {ex.Message}");
-            return true; // unreadable: counts as on, so nothing is turned off blind
+            return true;
         }
     }
 

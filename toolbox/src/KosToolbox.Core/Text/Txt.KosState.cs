@@ -64,6 +64,7 @@ public static partial class Txt
     }
     public static string KosSourceDetail(string? source) => string.IsNullOrEmpty(source) ? "" : $"Set by {source}";
     public static string KosCantWriteType(string type) => $"A {type} value can't be written back.";
+    public const string KosHighRiskOwnPage = "This setting belongs to a high-risk entry: change it on that entry's own page, which asks first.";
 
     public static string KosReferenceText(KosReference? machine, KosReference? user)
     {

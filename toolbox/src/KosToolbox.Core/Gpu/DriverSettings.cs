@@ -225,10 +225,7 @@ public static class DriverSettings
     /// <paramref name="backupDir"/> (.nip), resets its settings to NVIDIA's default and writes the file's.
     /// Returns how many were written and the ones the driver refused.
     /// </summary>
-    public static (int Applied, List<string> Refused, List<string> Backups) ReplaceFromNip(string path, string backupDir) =>
-        ReplaceFrom(ImportNip(path), backupDir);
-
-    /// <summary>The same from the bytes of a .nip already checked (the file is never read back from a folder the user can write in).</summary>
+    /// <summary>From the bytes of a .nip already checked (the file is never read back from a folder the user can write in).</summary>
     public static (int Applied, List<string> Refused, List<string> Backups) ReplaceFromNip(byte[] nipBytes, string backupDir) =>
         ReplaceFrom(ImportNip(new MemoryStream(nipBytes)), backupDir);
 

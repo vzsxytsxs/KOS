@@ -3,6 +3,8 @@ setlocal EnableExtensions EnableDelayedExpansion
 :: cmd skips the current folder when looking for programs: a powershell.exe or reg.bat dropped next to this script is not run.
 set "NoDefaultCurrentDirectoryInExePath=1"
 fltmc >nul 2>&1 && goto KOS_ADMIN
+:: The sign-in hook starts this for every user, most of them standard users: "reapply" never raises a UAC prompt, it just does nothing without rights.
+if /i "%~1"=="reapply" exit /b 0
 set "KOS_SCRIPT=%~f0"
 set "KOS_SCRIPT_ARGS=%*"
 powershell.exe -NoProfile -Command "try { $a=@{}; if ($env:KOS_SCRIPT_ARGS) { $a.ArgumentList=$env:KOS_SCRIPT_ARGS }; $p=Start-Process -FilePath $env:KOS_SCRIPT -Verb RunAs -Wait -PassThru @a; exit $p.ExitCode } catch { exit 1 }"
@@ -14,7 +16,8 @@ exit /b %errorlevel%
 ::   off     the policies RunOnce.cmd writes for "Windows Defender - Ancel" and the service start values set to disabled; remembers it in DefenderOff = 1.
 ::   reapply (every sign-in, from startuptweaks.cmd) turns it off again when it was left off and Windows or a Defender platform update turned it back on.
 :: Exit codes: 0 done, 2 bad usage, 3 Defender was removed from this image (DefenderMode = Removed: irreversible, nothing is changed),
-::             4 Tamper Protection is on (Windows reverts these changes while it is on: turn it off in Windows Security first; "off" is refused).
+::             4 Tamper Protection is on, or its state can't be read (Windows reverts these changes while it is on: turn it off in Windows Security first;
+::               "off" is refused; only an explicit 0x0 or 0x4 lets it go on).
 :: Restart afterwards for the services and drivers.
 set "TK=HKLM\SOFTWARE\TheKOS"
 set "POL=HKLM\SOFTWARE\Policies\Microsoft"
@@ -28,9 +31,16 @@ exit /b 2
 :readmode
 set "mode="
 for /f "tokens=2*" %%A in ('reg query "%TK%" /v DefenderMode 2^>nul') do if /i "%%A"=="REG_SZ" set "mode=%%B"
-:: No marker: an image from before the marker is Removed when its Defender service is gone, otherwise Defender is there.
-if not defined mode reg query "%svc%\WinDefend" >nul 2>&1 || set "mode=Removed"
-if not defined mode set "mode=Disabled"
+:: Only Disabled or Removed (REG_SZ) count as a marker. No usable marker (an image from before it): Defender is there only when its service key AND
+:: its engine (MsMpEng.exe) are on disk; a leftover key without the files is a removed Defender.
+if /i not "!mode!"=="Disabled" if /i not "!mode!"=="Removed" set "mode="
+if not defined mode (
+    set "mode=Removed"
+    reg query "%svc%\WinDefend" >nul 2>&1 && (
+        if exist "%ProgramFiles%\Windows Defender\MsMpEng.exe" set "mode=Disabled"
+        for /d %%D in ("%ProgramData%\Microsoft\Windows Defender\Platform\*") do if exist "%%D\MsMpEng.exe" set "mode=Disabled"
+    )
+)
 if /i "!mode!"=="Removed" (
     if /i not "%action%"=="reapply" echo Defender was removed from this image: nothing to turn %action%.
     exit /b 3
@@ -45,9 +55,13 @@ if /i "%action%"=="reapply" (
 :off
 set "tamper="
 for /f "tokens=3" %%A in ('reg query "HKLM\SOFTWARE\Microsoft\Windows Defender\Features" /v TamperProtection 2^>nul') do set "tamper=%%A"
-if /i "!tamper!"=="0x5" (
+:: Only an explicit "off" (0x0 or 0x4) lets it go on: on (0x5), absent, unreadable or anything else stops, here and at the sign-in hook.
+set "tamperOff="
+if /i "!tamper!"=="0x0" set "tamperOff=1"
+if /i "!tamper!"=="0x4" set "tamperOff=1"
+if not defined tamperOff (
     if /i "%action%"=="reapply" exit /b 0
-    echo Tamper Protection is on: turn it off in Windows Security first, or Windows undoes this.
+    echo Tamper Protection is on or its state cannot be read: turn it off in Windows Security first, or Windows undoes this.
     exit /b 4
 )
 reg add "%POL%\Windows Defender" /v DisableAntiSpyware /t REG_DWORD /d 1 /f >nul
