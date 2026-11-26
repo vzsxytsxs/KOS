@@ -64,7 +64,7 @@ public static class Cpuz
             try { await p.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                try { p.Kill(); } catch { } // it ended by itself in the meantime
+                try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } // it ended by itself in the meantime (or is not ours to kill: the timeout below still reports)
                 throw new TimeoutException("CPU-Z didn't finish its report in 2 minutes.");
             }
             if (!File.Exists(file)) throw new IOException("CPU-Z didn't write its report.");

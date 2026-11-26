@@ -6,7 +6,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 Set-Location $root
 # catch [(type [name])] [when (...)] { <only whitespace, or one comment> } [// trailing comment]
-$pattern = '(?s)\bcatch\b\s*(\([^)]*\))?\s*(when\s*\([^)]*\)\s*)?\{\s*(//[^\r\n]*|/\*.*?\*/)?\s*\}([ \t]*//[^\r\n]*)?'
+# The filter's parentheses may nest: when (F(ex)) / when (ex is A or B && !g()) (a balancing group counts them).
+$pattern = '(?s)\bcatch\b\s*(\([^)]*\))?\s*(when\s*\((?>[^()]+|\((?<d>)|\)(?<-d>))*(?(d)(?!))\)\s*)?\{\s*(//[^\r\n]*|/\*.*?\*/)?\s*\}([ \t]*//[^\r\n]*)?'
 $bad = 0; $total = 0
 foreach ($f in (& git -c core.quotepath=off ls-files -- '*.cs')) {
     if ($f -match '(^|/)(bin|obj)/') { continue }

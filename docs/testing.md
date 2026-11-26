@@ -55,6 +55,7 @@ $dotnet = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe"
 python -I -B scripts\vm\test_server.py                              # rules of the VM job channel server
 powershell -File scripts\check-repo.ps1                             # repository hygiene (see below)
 powershell -File scripts\check-links.ps1                            # broken links in README and docs
+powershell -File scripts\check-empty-catch.ps1                      # every empty C# catch has its reason beside it
 ```
 
 ## What CI checks
@@ -66,12 +67,13 @@ hidden by a green one):
 |---|---|
 | Repository checks (`scripts/check-repo.ps1`) | a third-party binary, key or token file is tracked; the dependency manifest is malformed or not covered by `image/.gitignore`; `THIRD-PARTY.md` misses an entry; a first-party binary changed |
 | Links (`scripts/check-links.ps1`) | a relative link or `#anchor` in a Markdown file (outside `image/`) points to nothing |
+| Empty catch blocks (`scripts/check-empty-catch.ps1`) | a C# `catch` has no statement and no comment (an empty catch needs its reason beside it) |
 | VM channel server rules | `scripts/vm/test_server.py` fails |
 | Builds (toolbox, governor, `vmallow`) | the Release build has an error, or NuGet reports a known high-severity package (`NU1903`) |
 | Engine Native AOT compile check | the engine does not compile with the AOT compiler |
 | KOS Shell (C++) | `shell\build.cmd` fails |
 | Tests (toolbox, governor) | any test fails; the assertion message is printed |
-| Coverage | never fails: it **publishes** the measured line and branch coverage in the job summary and as an artifact. No target is set |
+| Coverage | no coverage **target**: it publishes the measured line and branch coverage in the job summary and as an artifact. (It runs even after a failure, and turns red only when no coverage report exists because the tests did not run.) |
 
 `ImageImportTests` (in the toolbox tests) read the checkout itself: pinned script hashes, CRLF in every `.cmd`/`.bat` of the image,
 UTF-8 and UTF-16 BOMs, and the `kos-expected.json` copy. Third-party files are not in a clone, so these checks only use files Git delivers.

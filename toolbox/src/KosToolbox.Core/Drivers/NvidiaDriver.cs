@@ -290,7 +290,7 @@ public static class NvidiaDriver
         var (path, _) = await Downloader.DownloadAsync(release.Url, release.FileName, Downloader.Folder, progress, ct).ConfigureAwait(false);
         if (await Task.Run(() => Installer.Signer(path), ct).ConfigureAwait(false) != Publisher)
         {
-            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // a refused download left in the folder: the next run replaces it
+            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"NVIDIA driver: couldn't delete the refused download {Path.GetFileName(path)}: {ex.Message}"); }
             throw new InvalidOperationException(Txt.NvidiaNotSigned(Path.GetFileName(path)));
         }
         return path;

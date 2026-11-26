@@ -26,8 +26,8 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
     the registry. *Safe* turns off AMD telemetry and notifications, Chill, Radeon Boost, PCIe link power saving and spread spectrum, removes the ULPS and D3cold
     overrides, sets the AMD crash defender and logging services (`AMD Crash Defender Service`, `amdfendr`, `amdfendrmgr`, `amdlog`) to disabled and turns off Multi-Plane
     Overlay (`HKLM\SOFTWARE\Microsoft\Windows\Dwm`, `OverlayTestMode` = 5). *Experimental* adds clock gating, power gating and deep sleep off and forces the highest power
-    state (more heat and power use; asks for confirmation; not advised on RX 7000 and RX 9000 cards). *Full* adds about 230 more overrides, including the driver's thermal
-    management and the hardware thermal protection (marked less secure, with a warning). A restart is needed; *Driver default* removes every override.
+    state (more heat and power use; a warning shows after applying; not advised on RX 7000 and RX 9000 cards). *Full* adds about 250 more overrides, including the driver's thermal
+    management and the hardware thermal protection (marked less secure, with a warning). A restart is needed; *Driver default* removes the overrides, puts the four services back to automatic start and leaves the ULPS and D3cold values as they are.
   - *AMD Software extras*: a toggle for AMD Software's update checks, tray icon, web content, toast notifications and animations (`HKCU\Software\AMD\CN`, this user).
   - *Radeon Software Slimmer*: opens the tool from the KOS `tools` folder (it must be owned by SYSTEM or Administrators).
   The tests cover that the section appears only when an AMD adapter is present, using synthetic registry keys; the settings were not verified on a Radeon card.

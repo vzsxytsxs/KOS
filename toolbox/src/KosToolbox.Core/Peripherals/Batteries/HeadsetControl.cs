@@ -77,7 +77,7 @@ public static class HeadsetControl
                 list.Add(new HeadsetControlDevice(vid, pid, string.IsNullOrWhiteSpace(name) ? "Headset" : name!, battery));
             }
         }
-        catch (JsonException) { } // output that is not JSON means the tool reported no devices
+        catch (JsonException ex) { Persistence.Log.Warn($"HeadsetControl: its output isn't JSON, no devices listed: {ex.Message}"); }
         return list;
     }
 

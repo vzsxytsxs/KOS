@@ -171,7 +171,7 @@ public static partial class BluetoothDriver
         var ok = await Task.Run(() => Sha256Base64(path) == package.Sha256 && Installer.Signer(path) == Publisher, ct).ConfigureAwait(false);
         if (!ok)
         {
-            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // a refused download left in the folder: the next run replaces it
+            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Bluetooth driver: couldn't delete the refused download {Path.GetFileName(path)}: {ex.Message}"); }
             throw new InvalidOperationException(Txt.BluetoothDriverBadFile);
         }
         return path;
