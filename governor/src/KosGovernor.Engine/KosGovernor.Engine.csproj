@@ -16,9 +16,11 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\KosGovernor.Core\KosGovernor.Core.csproj" />
-    <!-- The AOT compiler and its runtime pack are pinned to a patched version: the SDK's own default (8.0.32) carries GHSA-p3jp-9v83-76w9
-         (Brotli decoder, fixed in 8.0.33). Raise it with each .NET 8 servicing release; NuGet audit warns when it is old. -->
-    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="8.0.33" />    <!-- KOS Shell (shell/, built by build.cmd) goes beside the exe: the engine loads it into Explorer from there. -->
+    <!-- An SDK whose bundled runtime is older than 8.0.33 would restore a Native AOT compiler that carries GHSA-p3jp-9v83-76w9 (Brotli decoder,
+         fixed in 8.0.33): use the patched compiler then. A newer SDK (the CI runner's 8.0.428 bundles 8.0.34) already defaults to a patched one,
+         and pinning 8.0.33 there fails ("Overriding System.Private.CoreLib.dll with a newer version"), so the pin only applies to older SDKs. -->
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="8.0.33"
+                         Condition="$([MSBuild]::VersionLessThan('$(BundledNETCoreAppPackageVersion)', '8.0.33'))" />    <!-- KOS Shell (shell/, built by build.cmd) goes beside the exe: the engine loads it into Explorer from there. -->
     <None Include="..\..\..\shell\bin\KosShell.dll" Condition="Exists('..\..\..\shell\bin\KosShell.dll')" Link="KosShell.dll"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
