@@ -95,6 +95,11 @@ public sealed class Tweak
     /// null = allowed. <see cref="TweakEngine"/> checks it and the elevated process checks it again.
     /// </summary>
     public Func<string?, string?>? Refuse { get; set; }
+    /// <summary>
+    /// Runs right before an option is applied, on the side that applies it (the elevated process when the toolbox isn't elevated), and
+    /// returns why the option can't be applied (null = ready). For work the option needs first, such as putting a pinned file in place.
+    /// </summary>
+    public Func<string, string?>? Prepare { get; set; }
 
     public bool NeedsAdmin => Specs.Any(s => s.Setting.MachineWide) || Scripts.Values.Any(s => s.RequiresAdmin);
     public string SearchText => $"{Name} {Description} {Tab} {Group}";

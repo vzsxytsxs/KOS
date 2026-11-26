@@ -18,6 +18,19 @@
                            "note":  "A binary power-plan export that is KOS's own work: tracked on purpose, so it is listed here and not in dependencies. Provenance confirmed by the maintainer on 2026-11-25."
                        }
                    ],
+    "onDemand":  [
+                     {
+                         "id":  "rw-everything",
+                         "name":  "RW-Everything (Rw.exe)",
+                         "version":  "1.7.0.0",
+                         "path":  "Rw.exe",
+                         "size":  12587935,
+                         "sha256":  "5e009cdfc283d7f0d3dd777d40bcd23ecd78d8d7e93fc9cedcfb6d9dbe0b7701",
+                         "url":  null,
+                         "inImage":  false,
+                         "why":  "Not in the image. The KOS Toolbox option USB interrupt moderation off installs it on demand, only when this SHA-256 matches (RwPackage in the toolbox; the download URL stays empty until it is verified against the vendor page). Its driver, RwDrv.sys, is on Microsoft's vulnerable driver blocklist."
+                     }
+                 ],
     "dependencies":  [
                          {
                              "id":  "bin/4-TCPOptimizer",
@@ -2175,95 +2188,6 @@
                                                "sha256":  "d74183e7ae630f72cd3690be0373ecbfdc6cbb86578148aab8fa2a7166068f34",
                                                "signature":  "Valid",
                                                "signer":  "Intel Corporation"
-                                           }
-                                       ]
-                         },
-                         {
-                             "id":  "rw-everything",
-                             "name":  "RW-Everything",
-                             "version":  "1.7.0.0",
-                             "vendor":  null,
-                             "copyright":  null,
-                             "license":  null,
-                             "licenseStatus":  "unverified",
-                             "redistribution":  "uncertain",
-                             "url":  null,
-                             "urlStatus":  "to be filled from the vendor page",
-                             "inGit":  false,
-                             "root":  "src/ProgramData/TheKOS/bin/3/rw/",
-                             "why":  "third-party tool and config, redistribution uncertain",
-                             "files":  [
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/25308086.IRW",
-                                               "size":  1275,
-                                               "sha256":  "6d959fbe7e2ccac42c1a009da4a765c1bce16c2d10c19f781df8f03b6a350475"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/ATA.IRW",
-                                               "size":  17624,
-                                               "sha256":  "51b3a89c458e6061fe331c7be59c3eec3a1a25a899390b4b88a2a5132c4e7c71"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/ATAPI.IRW",
-                                               "size":  16382,
-                                               "sha256":  "09a41416ca90bd244b439b7370183ab4602de7f3dc7b0988c344fa8630ecb4af"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/DDR2SPD.IRW",
-                                               "size":  14418,
-                                               "sha256":  "0814c9e571fbbd6cd8457670a05f42af802ffecdba88dfaf3d6caa984c50f0cb"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/DDR3SPD.IRW",
-                                               "size":  13467,
-                                               "sha256":  "e6d1b1876793a0392dd20477bc689638fd86fce3f76b3b73fb7d7815217509cc"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/DDRSPD.IRW",
-                                               "size":  14425,
-                                               "sha256":  "0422ed6bf2b0c1bf4790994c0c9987cc9ee0550e2daad3b88493ce0b430c6a02"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/PCIBRI.IRW",
-                                               "size":  17536,
-                                               "sha256":  "a2c34083bab9141872f3ae7f9d01961ba4989cf9eae3f8f44272ba7eabed5690"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/PCISTD.IRW",
-                                               "size":  16249,
-                                               "sha256":  "e26d64aa8ebfab62665d24e3a737cd6d23f39347184917548954aeade05526ef"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/rw.chm",
-                                               "size":  151482,
-                                               "sha256":  "53644f83d61c36d31e6e481b692cbce82e71a9aa2be291fa8ccd32cc80fb4841"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/Rw.exe",
-                                               "size":  12587935,
-                                               "sha256":  "5e009cdfc283d7f0d3dd777d40bcd23ecd78d8d7e93fc9cedcfb6d9dbe0b7701",
-                                               "signature":  "NotSigned",
-                                               "fileVersion":  "1.7.0.0"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/RwDebug.rw",
-                                               "size":  345,
-                                               "sha256":  "664e5fc7afef38dc26cb22ca0236880b1638e4362b2bfa625bb3da88e3a03055"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/RwWeb.url",
-                                               "size":  134,
-                                               "sha256":  "742b170b125576ba684c63780f09be48f9ddafc049e528392d8e0dd124407f5a"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/SDRSPD.IRW",
-                                               "size":  6055,
-                                               "sha256":  "7dbcddceb54ce9a90292787fddcb18434bdbc9fceee5c4c113e7fd18ecee27d1"
-                                           },
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/3/rw/W697HF0.IRW",
-                                               "size":  4356,
-                                               "sha256":  "c2918cc313b845e77dbffbd0844157500c788e76b3b18c25981d2a9c23ccec5d"
                                            }
                                        ]
                          },

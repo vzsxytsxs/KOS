@@ -308,6 +308,7 @@ public sealed class ElevatedJob
         }
 
         var tweak = Catalog.KosCatalog.Find(TweakId!)!;
+        if (tweak.Prepare?.Invoke(Option!) is { } notReady) throw new InvalidOperationException(notReady);
         // The tweak scripts' exit code is not used: what confirms is re-reading the state.
         if (tweak.Scripts.TryGetValue(Option!, out var tweakScript))
         {

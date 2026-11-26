@@ -86,9 +86,12 @@ public sealed class TweakEngine
                     var problem = script.Problem();
                     if (problem is not null) return new(false, problem, before);
                     if (script.RequiresAdmin && !Elevation.IsAdmin)
-                        await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option, Confirmed = confirmed }, ct);
+                        await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option, Confirmed = confirmed }, ct); // prepares there
                     else
+                    {
+                        if (tweak.Prepare?.Invoke(option) is { } notReady) return new(false, notReady, before);
                         await script.RunAsync(ct);
+                    }
                 }
                 else
                 {
@@ -96,7 +99,10 @@ public sealed class TweakEngine
                     if (machine.Count > 0 && !Elevation.IsAdmin)
                         await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option, Confirmed = confirmed }, ct);
                     else
+                    {
+                        if (tweak.Prepare?.Invoke(option) is { } notReady) return new(false, notReady, before);
                         foreach (var (s, v) in machine) Write(s, v);
+                    }
                     foreach (var (s, v) in UserWrites(tweak, option)) Write(s, v);
                 }
             }

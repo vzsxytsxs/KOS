@@ -261,7 +261,7 @@ Inside each Windows tab the settings are in groups, in the order of `Pages.Windo
 | Power Throttling | Disabled / Enabled | C# | yes | Disabled | Setup\4-Tweaking\Bats\PowerThrottling.cmd (the toolbox doesn't force a restart) |
 | Threaded DPC | Disabled / Enabled | C# | yes | — | Setup\4-Tweaking\Bats\ThreadDPC.cmd |
 | Interrupt Steering | Disabled / Enabled | C# | yes | — | Setup\4-Tweaking\Bats\InterruptSteering.bat |
-| USB interrupt moderation off (XHCI IMOD) | Disabled / Enabled (`HKLM\SOFTWARE\TheKOS\XhciImod`, absent = enabled) | C# flag; the sign-in script applies it through RW | yes | Enabled | bin\3\XHCI-IMOD-Interval.ps1 (startuptweaks.cmd). Unavailable while the vulnerable driver blocklist, VBS or memory integrity is on, since Windows blocks RW's driver |
+| USB interrupt moderation off (XHCI IMOD) | Disabled / Enabled (`HKLM\SOFTWARE\TheKOS\XhciImod`, absent = disabled) | the pinned script `bin\3\XHCI-IMOD-Interval.ps1` (`-Mode Enable` / `-Mode Disable`); a sign-in task applies it through RW | yes | Disabled (opt-in, high risk: asks first) | `bin\3\XHCI-IMOD-Interval.ps1`, task `\TheKOS\XhciImod`. RW is not in the image: turning it on installs the pinned `Rw.exe` first (`RwPackage`). Refused while the vulnerable driver blocklist, Smart App Control, VBS or memory integrity is on, or when that can't be read, since Windows blocks RW's driver |
 | Global timer resolution requests | Disabled / Enabled | C# | yes | — | Registry (`GlobalTimerResolutionRequests`) |
 | Serialize timer expiration | Disabled / Enabled | C# | yes | — | Registry (`kernel\SerializeTimerExpiration` absent / 1) |
 | Per-CPU clock tick scheduling | Disabled / Enabled | C# | yes | — | Registry (`kernel\EnablePerCpuClockTickScheduling` absent / 1) |

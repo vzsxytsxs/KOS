@@ -619,11 +619,22 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.Source = Bats + "InterruptSteering.bat"; }),
 
         Toggle("xhci-imod", "USB interrupt moderation off (XHCI IMOD)",
-                "At every sign-in, a KOS script sets the interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input " +
-                "reaches Windows without being batched. Windows refuses RW's driver while the vulnerable driver blocklist, VBS or memory integrity is on: then it can't be turned on.",
+                "Off by default. Turned on, it installs RW-Everything (not part of KOS: the toolbox puts the pinned Rw.exe in place first) and a sign-in task that sets the " +
+                "interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input reaches Windows without being batched. RW's driver is on Microsoft's " +
+                "vulnerable driver blocklist: Windows refuses it, and so does this, while the blocklist, Smart App Control, VBS or memory integrity is on.",
                 Pages.Windows, Pages.Performance, "Interrupts and DPC")
-            .Add(R(LocalMachine, @"SOFTWARE\TheKOS", "XhciImod"), (On, Target.SetOrAbsent("1")), (Off, S("0")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = On; t.Compatibility = Devices.RwDriver.Blocked; t.Source = @"bin\3\XHCI-IMOD-Interval.ps1 (startuptweaks.cmd)"; }),
+            .Add(R(LocalMachine, @"SOFTWARE\TheKOS", "XhciImod"), (On, S("1")), (Off, Target.SetOrAbsent("0")))
+            .Script(On, XhciScript("-Mode Enable")).Script(Off, XhciScript("-Mode Disable"))
+            .With(t =>
+            {
+                t.RequiresReboot = true; t.KosDefault = Off; t.Restorable = false; t.LessSecureOption = On;
+                // The central check (blocklist, Smart App Control, VBS, HVCI, unreadable) decides; the elevated process asks it again.
+                t.Refuse = o => o == On ? Devices.RwDriver.Blocked() : null;
+                t.Prepare = o => o == On ? Devices.RwPackage.Prepare() : null;
+                t.SecurityNote = Txt.RwSecurityNote;
+                t.Source = @"bin\3\XHCI-IMOD-Interval.ps1 (task \TheKOS\XhciImod); Rw.exe from RwPackage";
+            })
+            .HighRisk(Txt.RwRiskNote),
 
         Toggle("global-timer-resolution", "Global timer resolution requests",
                 "Since Windows 10 2004, a program's timer resolution request applies only to that program. Enabling brings back the old behavior, where one request raises the resolution for every process (Windows 11 and Server 2022 or later).",
@@ -1141,6 +1152,9 @@ public static partial class KosCatalog
 
     static ScriptRef WuScript(string arg) =>
         new(WinFeatures + "Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = arg };
+
+    static ScriptRef XhciScript(string args) =>
+        new(@"bin\3\XHCI-IMOD-Interval.ps1", "E94D12DF6C9686D4F1690E65B1D36769EAC78EA13F06832A41D44076299DAEDA") { Args = args };
 
     static ScriptRef StartMenuScript(string arg) =>
         new(WinFeatures + "Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039") { Args = arg };

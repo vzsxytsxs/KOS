@@ -62,7 +62,11 @@ public static partial class Txt
     /// <summary>Why Windows refuses the RW driver (RwDrv.sys); null when it can load.</summary>
     public static string RwBlocked(string reason) => $"Windows blocks the RW driver this needs: {reason}. Turn that off on the Security tab first.";
     public const string RwBlocklistOn = "the vulnerable driver blocklist is on", RwVbsRunning = "virtualization-based security (VBS) is running",
-        RwHvciRunning = "memory integrity (HVCI) is running";
+        RwHvciRunning = "memory integrity (HVCI) is running", RwUnreadable = "the driver blocklist or Smart App Control state couldn't be read";
+    public static string RwNotInstalled(string dropFile) => $"RW (Rw.exe) isn't installed. Put the file with SHA-256 {Devices.RwPackage.Sha256} at {dropFile} and try again.";
+    public static string RwWrongFile(string what) => $"The Rw.exe offered doesn't match the pinned file ({what}); it was not installed.";
+    public const string RwRiskNote = "This installs RW-Everything and, at every sign-in, loads its driver (RwDrv.sys) to write USB controller registers. That driver is on Microsoft's vulnerable driver blocklist: any program that can talk to it can read and write memory and hardware as the system. It only loads while the blocklist, Smart App Control, virtualization-based security and memory integrity are all off. You can turn this option off again here.",
+        RwSecurityNote = "RW's driver (RwDrv.sys) is loaded at every sign-in while this is on.";
 
     // ---------- Start menu ----------
     public const string StartSearchOpenShell = "Open-Shell is the active Start menu and has its own search. To change this, set \"Start menu\" to Windows first.";

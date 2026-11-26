@@ -20,7 +20,7 @@ At the start of `RunOnce.cmd`, KOS asks for the security profile. With no answer
 
 Both profiles get the same debloat, the same privacy, service and performance tweaks, and the laptop/desktop profile. An unknown chassis gets the desktop options. Defender and SmartScreen are removed in both. Some anticheats, such as FACEIT and Vanguard, may refuse to run on Advanced. When going back from Advanced to Basic, the script restores the default firewall rules with `netsh advfirewall reset`, which also deletes rules created by programs.
 
-The exception is the USB tweak applied on every logon (XHCI interrupt moderation, through RW). The RW driver is on Microsoft's vulnerable driver list, so `XHCI-IMOD-Interval.ps1` doesn't start RW while the list is on, while VBS or memory integrity runs, while the Device Guard state can't be read, or when the KOS Toolbox option *USB interrupt moderation off* wrote `HKLM\SOFTWARE\TheKOS\XhciImod = 0`. On Basic, on hardware where Windows turns VBS or memory integrity on, the tweak is left out.
+The exception is the USB tweak applied on every logon (XHCI interrupt moderation, through RW). It is off in both profiles: RW is not in the image, and nothing starts at logon until the user turns on *USB interrupt moderation off* in the KOS Toolbox (a high-risk option that asks first). The RW driver is on Microsoft's vulnerable driver list, so the option installs the pinned `Rw.exe` and creates the sign-in task `\TheKOS\XhciImod` only while the vulnerable driver blocklist, Smart App Control, VBS and memory integrity are all off and their state can be read; `XHCI-IMOD-Interval.ps1` checks the same rules, and the file's SHA-256, at every sign-in, and does nothing unless the option wrote `HKLM\SOFTWARE\TheKOS\XhciImod = 1`.
 
 Advanced turns CFG off system-wide. When going back to Basic, the script removes that override and Windows resumes its default. Games such as Valorant may stop working with CFG off.
 
@@ -45,6 +45,6 @@ The Basic and Advanced profiles let you choose the protections during installati
 ## Decisions for the next phases
 
 - Defender and SmartScreen will be installed but turned off by default, with a switch in the Toolbox; the builder will offer removing them as an irreversible option (`HKLM\SOFTWARE\TheKOS\DefenderMode` = `Disabled` or `Removed`).
-- The RW driver is leaving the image: the Toolbox will offer it as an opt-in feature that downloads it on demand after a central check (blocklist, Smart App Control, VBS, HVCI).
+- The RW driver has left the image (Phase 1): the Toolbox offers it as an opt-in, high-risk feature. One check (`RwDriver.Blocked`: blocklist, Smart App Control, VBS, HVCI, unreadable) gates it; `Rw.exe` is installed on demand from a pinned SHA-256 (`RwPackage`; the download URL is empty until it is verified, so the file is placed by hand in `%ProgramData%\TheKOS\Toolbox\RwDrop`).
 - KOS Shell is off by default.
 - High-risk changes (VBS and memory integrity, Windows Firewall to KOS Firewall, Windows Update off or paused, Defender, Utilman to cmd, CFG, mitigations, DEP) will ask for one confirmation.
