@@ -47,7 +47,7 @@ public sealed class MicMonitor : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        try { _task?.Wait(3000); } catch { }
+        try { _task?.Wait(3000); } catch { } // the loop stored its own failure in "problem"; nothing to add while disposing
         _stop.Dispose();
     }
 

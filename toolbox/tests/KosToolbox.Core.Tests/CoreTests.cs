@@ -156,7 +156,7 @@ public class EngineTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-tests-" + Guid.NewGuid().ToString("N"));
     public EngineTests() { AppPaths.DataRoot = _dir; }
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { /* temp folder cleanup: a locked folder is left to the OS */ } }
 
     [Fact]
     public async Task ApplyVerifiesBacksUpAndRestores()

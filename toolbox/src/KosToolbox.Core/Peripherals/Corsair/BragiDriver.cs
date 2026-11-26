@@ -221,7 +221,7 @@ public sealed class BragiDriver : PeripheralDriver
                     return Verify(l, target, writes);
                 });
             }
-            catch (Exception ex) when (ex is Win32Exception or IOException or PeripheralAsleepException) { }
+            catch (Exception ex) when (ex is Win32Exception or IOException or PeripheralAsleepException) { } // the device is still restarting: try again (8 attempts, then the method reports the failure)
         }
         throw new PeripheralException("The device didn't answer after the change: it may have restarted. Read it again to see what it has.");
     }

@@ -609,7 +609,7 @@ public sealed class RoyuanDriver : PeripheralDriver
         {
             Mutex? mutex = null;
             try { mutex = new Mutex(false, name); }
-            catch (UnauthorizedAccessException) { }
+            catch (UnauthorizedAccessException) { } // another account owns the mutex: the loop retries until its deadline
             if (mutex is not null)
                 using (mutex)
                 {

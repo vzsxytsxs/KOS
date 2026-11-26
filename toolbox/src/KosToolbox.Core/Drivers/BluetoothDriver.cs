@@ -171,7 +171,7 @@ public static partial class BluetoothDriver
         var ok = await Task.Run(() => Sha256Base64(path) == package.Sha256 && Installer.Signer(path) == Publisher, ct).ConfigureAwait(false);
         if (!ok)
         {
-            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // a refused download left in the folder: the next run replaces it
             throw new InvalidOperationException(Txt.BluetoothDriverBadFile);
         }
         return path;
@@ -202,7 +202,7 @@ public static partial class BluetoothDriver
             done = await Task.Run(() => HasVendorDriver(adapter.InstanceId), ct).ConfigureAwait(false);
             if (!done) await Task.Delay(1000, ct).ConfigureAwait(false);
         }
-        try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // the installed package file: a leftover in the download folder is harmless
         return done ? Txt.BluetoothDriverInstalled(package.Driver.Model, package.Driver.Version) : Txt.BluetoothDriverNotConfirmed;
     }
 

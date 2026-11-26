@@ -54,8 +54,7 @@ public static class FolderCompression
                 if (low != uint.MaxValue || Marshal.GetLastWin32Error() == 0) onDisk += ((long)high << 32) | low;
                 files++;
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // a file that cannot be read is not counted
         }
         return new FolderSize(logical, onDisk, files);
     }

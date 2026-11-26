@@ -323,7 +323,7 @@ public sealed class SetupPageViewModel : PageViewModel
             Log.Info($"Setup: opening {run}");
             await Installer.RunAsync(run, app.App.Arguments, portable: true, CancellationToken.None);
         }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { } // the user cancelled the UAC prompt: not an error
         catch (Exception ex) { Toasts.Show($"{app.Name}: {ex.Message}", ToastKind.Error); }
     }
 

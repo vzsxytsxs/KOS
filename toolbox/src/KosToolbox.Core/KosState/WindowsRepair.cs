@@ -100,7 +100,7 @@ public static class WindowsRepair
         }
         finally
         {
-            try { File.Delete(ProgressFile(job.Tool)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { File.Delete(ProgressFile(job.Tool)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // the progress file is only shown: a leftover is overwritten by the next run
         }
         JsonFile.Save(ResultFile(job.Tool), result);
         return result;

@@ -117,7 +117,7 @@ public sealed class FanCurveController
             _cts?.Cancel();
             loop = _loop;
         }
-        try { loop?.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
+        try { loop?.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { } // the loop was cancelled just above: its cancellation (or a failure it already logged) is all that surfaces
     }
 
     async Task LoopAsync(string busId, List<FanPoint> points, int hysteresis, bool nvapi, CancellationTokenSource cts)
@@ -146,7 +146,7 @@ public sealed class FanCurveController
                 await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { } // stopped on purpose
         catch (Exception ex)
         {
             LastError = ex.Message;

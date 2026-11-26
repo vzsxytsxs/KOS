@@ -10,7 +10,7 @@ public class StorageTests : IDisposable
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-storage-" + Guid.NewGuid().ToString("N"));
 
     public StorageTests() => Directory.CreateDirectory(_dir);
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { /* temp folder cleanup: a locked folder is left to the OS */ } }
 
     string File(string relative, int bytes, TimeSpan? age = null)
     {

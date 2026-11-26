@@ -64,7 +64,7 @@ public static class FrameCapture
         }
         finally
         {
-            try { File.Delete(csv); } catch (IOException) { }
+            try { File.Delete(csv); } catch (IOException) { } // the capture file is in the temp folder: a leftover is overwritten by the next run
             if (guarded) Setup.Installer.Discard(exe);
         }
     }

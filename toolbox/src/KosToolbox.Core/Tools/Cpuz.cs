@@ -64,7 +64,7 @@ public static class Cpuz
             try { await p.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                try { p.Kill(); } catch { }
+                try { p.Kill(); } catch { } // it ended by itself in the meantime
                 throw new TimeoutException("CPU-Z didn't finish its report in 2 minutes.");
             }
             if (!File.Exists(file)) throw new IOException("CPU-Z didn't write its report.");
@@ -72,7 +72,7 @@ public static class Cpuz
         }
         finally
         {
-            try { File.Delete(file); } catch { }
+            try { File.Delete(file); } catch { } // the report is in the temp folder: a leftover is overwritten by the next run
         }
     }
 

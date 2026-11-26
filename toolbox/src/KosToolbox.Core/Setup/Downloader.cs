@@ -193,7 +193,7 @@ public static class Downloader
         }
         catch (OperationCanceledException)
         {
-            try { p.Kill(entireProcessTree: true); p.WaitForExit(5000); } catch { }
+            try { p.Kill(entireProcessTree: true); p.WaitForExit(5000); } catch { } // already exited, or not ours to kill: the partial file is deleted next either way
             TryDelete(path);
             TryDelete(path + ".aria2");
             throw;
@@ -222,7 +222,7 @@ public static class Downloader
 
     static void TryDelete(string path)
     {
-        try { File.Delete(path); } catch { }
+        try { File.Delete(path); } catch { } // best effort: a leftover partial file is replaced by the next download
     }
 
     [DllImport("shell32.dll")]

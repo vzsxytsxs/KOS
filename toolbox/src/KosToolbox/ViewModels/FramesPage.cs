@@ -59,7 +59,7 @@ public sealed partial class FramesViewModel : ObservableObject
         foreach (var p in Process.GetProcesses())
             using (p)
                 try { if (p.MainWindowHandle != IntPtr.Zero && p.SessionId != 0) names.Add(p.ProcessName + ".exe"); }
-                catch (InvalidOperationException) { }
+                catch (InvalidOperationException) { } // the process exited while it was being read: not a candidate
         Programs = names.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 

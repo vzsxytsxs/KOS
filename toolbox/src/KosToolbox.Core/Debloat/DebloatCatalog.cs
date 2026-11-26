@@ -146,7 +146,7 @@ public static class DebloatCatalog
         var session = Process.GetCurrentProcess().SessionId;
         var running = app.Processes.SelectMany(Process.GetProcessesByName).Where(p => p.SessionId == session).ToList();
         if (running.Count == 0) return;
-        foreach (var p in running) { try { p.CloseMainWindow(); } catch (InvalidOperationException) { } }
+        foreach (var p in running) { try { p.CloseMainWindow(); } catch (InvalidOperationException) { /* already exited */ } }
         using var grace = CancellationTokenSource.CreateLinkedTokenSource(ct);
         grace.CancelAfter(TimeSpan.FromSeconds(5));
         foreach (var p in running)
@@ -157,7 +157,7 @@ public static class DebloatCatalog
                 ct.ThrowIfCancellationRequested();
                 if (p.HasExited) continue;
                 if (!app.ForceClose) throw new InvalidOperationException(Txt.DebloatStillOpen(app.Name));
-                try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } // gone already, or not allowed: the wait that follows tells whether it still runs
                 using var killed = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 killed.CancelAfter(TimeSpan.FromSeconds(10));
                 await WaitAsync(p, killed.Token);
@@ -170,6 +170,6 @@ public static class DebloatCatalog
     static async Task WaitAsync(Process p, CancellationToken token)
     {
         try { await p.WaitForExitAsync(token); }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { } // the grace period ran out: the caller checks HasExited
     }
 }

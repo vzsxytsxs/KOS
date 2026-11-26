@@ -27,6 +27,9 @@ jobs:
       - name: Broken links in README and docs
         run: ./scripts/check-links.ps1
 
+      - name: Empty catch blocks need a reason
+        run: ./scripts/check-empty-catch.ps1
+
       - name: VM channel server rules
         run: python -I -B scripts/vm/test_server.py -v
 

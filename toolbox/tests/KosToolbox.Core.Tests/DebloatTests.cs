@@ -22,7 +22,7 @@ public sealed class DebloatTests : IDisposable
 
     public void Dispose()
     {
-        try { SpotifyDebloat.UnblockUpdates(Spotify); } catch (Exception) { }
+        try { SpotifyDebloat.UnblockUpdates(Spotify); } catch (Exception) { } // test cleanup must not hide the test result
         Directory.Delete(_root, recursive: true);
     }
 
