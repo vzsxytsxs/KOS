@@ -53,8 +53,10 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
   confirm (the dialog starts on *Cancel*). The rule is enforced in the engine, not only in the pages: `TweakEngine.ApplyAsync`, `RestoreAsync` and
   `UndoAsync` refuse the risky option unless the caller passes `confirmed`, and the elevated process refuses it too (`ElevatedJob.Confirmed`). The pages
   that ask: the option list, *Apply*, the *KOS default* command, *Restore previous/original* and *Undo* in the history when the state they put back is the
-  risky one, the switch of KOS Firewall, and restoring services of a High-risk entry (Windows Update, the firewall) from a service snapshot. *Apply
-  checked* on KOS state never writes a raw value of a High-risk entry's settings. The option that keeps or restores the protection never asks.
+  risky one, the switch of KOS Firewall, and disabling or restoring services of a High-risk entry (Windows Update, the firewall) on the Startup and
+  Services pages (those two are asked by the page only; the elevated job does not carry the confirmation). *Apply checked* on KOS state never writes a
+  raw value of the catalog settings of a High-risk entry, and asks once before it changes Defender or SmartScreen items; the other values the entry's
+  scripts write (some update policies and scheduled tasks) are still plain items of the KOS list. The option that keeps or restores the protection never asks.
   High-risk entries today: virtualization-based security, memory integrity, Windows Firewall to KOS Firewall (and the firewall off), Windows Update
   paused, store only or off, the command prompt on the sign-in screen (Utilman), Control Flow Guard, process mitigations, Spectre/Meltdown mitigations
   and DEP. Tests: `HighRiskCatalogTests`, `HighRiskEngineTests`, `HighRiskServicesTests` and `KosStateTests` (Core) and `RiskConfirmationTests` (view models).

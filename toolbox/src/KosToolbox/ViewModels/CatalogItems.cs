@@ -226,7 +226,8 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     {
         var snap = target == RestoreTarget.Previous ? _backup?.Previous : _backup?.Original;
         if (snap is null) return;
-        if (!Confirmed(Tweak.ConfirmationForSaved(snap.Option))) return; // putting back a risky state asks like applying it
+        // Asked from the engine's own reading of the saved state, so the question is about what it will restore.
+        if (!Confirmed(Engine.ConfirmationFor(Tweak, target))) return;
         var ok = await RunAsync(async (ct, started) =>
         {
             var r = await _restore(Tweak, target, ct, started, true);

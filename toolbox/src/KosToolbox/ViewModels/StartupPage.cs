@@ -4,6 +4,7 @@ using System.Windows.Media;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Startup;
 using KosToolbox.Core.Text;
+using KosToolbox.Core.Tweaks;
 using KosToolbox.Views;
 
 namespace KosToolbox.ViewModels;
@@ -367,6 +368,9 @@ public sealed class StartupPageViewModel : PageViewModel
         var kind = e.Group switch { StartupGroup.Drivers => Txt.WordDriver, StartupGroup.Services => Txt.WordService, StartupGroup.ScheduledTasks => Txt.WordTask, _ => Txt.WordEntry };
         // Disabling something critical or part of Windows itself: applies and warns in a notification.
         var warning = enable ? null : e.CriticalReason is { } critical ? Txt.CriticalWarning(kind, critical) : e.WindowsComponent ? Txt.WindowsComponentWarning(kind) : null;
+        // A service of a High-risk entry (Windows Update, the firewall) is disabled here around that entry's own confirmation: ask here.
+        if (!enable && e.ServiceName is { } service && TweakEngine.HighRiskNotesForServices([service]) is { Count: > 0 } notes
+            && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle(e.Name), Txt.RiskMessage(string.Join("\n\n", notes)), Txt.RiskApply)) return;
 
         _busy = true;
         IsError = false;

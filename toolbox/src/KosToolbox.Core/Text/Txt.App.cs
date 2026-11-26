@@ -7,6 +7,8 @@ public static partial class Txt
 {
     // ---------- confirmation of high-risk changes ----------
     public const string RiskApply = "Apply anyway", RiskRestore = "Restore anyway", ServicesRiskName = "restoring services";
+    public const string KosDefenderRiskName = "Defender and SmartScreen",
+        KosDefenderRisk = "The selected items change Windows Defender or SmartScreen settings, services or tasks to match the KOS list. Some of them turn protection off, and removing Defender's service keys cannot be undone.";
     public static string RiskTitle(string name) => $"High-risk change: {name}";
     /// <summary>The engine's answer when a risky option arrives without the user's confirmation.</summary>
     public static string ConfirmationRequired(string consequence) => $"Not applied: this change needs a confirmation first. {consequence}";

@@ -50,7 +50,7 @@ public sealed class StartupEntry
     internal string? ApprovedSubKey { get; init; }
     internal string? ValueName { get; init; }
     internal string? TaskPath { get; init; }
-    internal string? ServiceName { get; init; }
+    public string? ServiceName { get; init; }
     internal int? Start { get; init; }
     internal bool Delayed { get; init; }
 }
