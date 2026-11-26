@@ -1,19 +1,47 @@
 # Builds a KOS release into release\: one zip per part, kos-release.ini (each part's file, SHA-256, size and content id) and
 # KOS-Setup.exe (Inno Setup 6.7, installer\KOS-Setup.iss). The apps come from their publish folders: run the /publish skill
-# first. The KOS scripts and tools come from the KOS-W11 repository beside this one (src\ProgramData\TheKOS).
+# first. The KOS scripts and tools come from image\src\ProgramData\TheKOS in this repository
+# (the third-party files there are not in Git: scripts\restore-dependencies.ps1 puts them back and this script checks them).
 # The content id is a SHA-256 over every file's path and SHA-256: the installer downloads a part again only when it changed
 # (a zip's own hash changes with every build).
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-release.ps1 [-Version 2026.11.22] [-KosW11 <path>]
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-release.ps1 [-Version 2026.11.22]
 # kos-release.ini is signed with the private key (-SigningKey; never in the repository). -TestBuild: an installer that also
 # takes an http or local /SOURCE (VM tests); never publish it.
-param([string]$Version = (Get-Date -Format 'yyyy.M.d'), [string]$KosW11 = (Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'KOS-W11'),
+param([string]$Version = (Get-Date -Format 'yyyy.M.d'),
     [string]$SigningKey = (Join-Path $env:USERPROFILE 'Documents\KOS-private\keys\kos-release.isprivatekey'), [switch]$TestBuild)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'release'
-$theKos = Join-Path $KosW11 'src\ProgramData\TheKOS'
-if (-not (Test-Path $theKos)) { throw "KOS-W11 not found: $theKos" }
+$theKos = Join-Path $root 'image\src\ProgramData\TheKOS'
+if (-not (Test-Path $theKos)) { throw "image folder not found: $theKos" }
+# Nothing third-party is shipped unless it is exactly what the dependency manifest lists (SHA-256 of every file).
+& (Join-Path $root 'scripts\restore-dependencies.ps1') -VerifyOnly
+if ($LASTEXITCODE -ne 0) { throw "The third-party files under image\ don't match manifests\dependencies.json: run scripts\restore-dependencies.ps1 -Source <folder>." }
+# -VerifyOnly only walks the manifest. The zips take the WHOLE Setup and tools folders (git-ignored in part), so every file in them must be
+# either tracked by Git with no local change, or a manifest path (hash checked above). Anything else, and any link, stops the release.
+$manifest = Get-Content -LiteralPath (Join-Path $root 'manifests\dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$manifestPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($d in $manifest.dependencies) { foreach ($f in $d.files) { [void]$manifestPaths.Add('image/' + $f.path) } }
+if ($manifestPaths.Count -eq 0) { throw 'manifests\dependencies.json lists no files.' }
+$trackedPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+[Console]::OutputEncoding = [Text.Encoding]::UTF8   # git prints names as UTF-8
+$listed = @(& git -C $root -c core.quotepath=off ls-files -- image/src/ProgramData/TheKOS)
+if ($LASTEXITCODE -ne 0 -or $listed.Count -eq 0) { throw "git ls-files failed ($LASTEXITCODE): the release can't tell which files are tracked." }
+foreach ($t in $listed) { [void]$trackedPaths.Add($t) }
+$dirty = @(& git -C $root -c core.quotepath=off status --porcelain -- image/src)
+if ($LASTEXITCODE -ne 0) { throw "git status failed ($LASTEXITCODE): the release can't tell whether image\src is clean." }
+if ($dirty.Count -gt 0) { throw "image\src has uncommitted changes (a release is built from committed scripts):`n$($dirty -join "`n")" }
+foreach ($dir in 'Setup', 'tools') {
+    $base = Join-Path $theKos $dir
+    if (-not (Test-Path $base)) { continue }
+    foreach ($item in (Get-ChildItem -LiteralPath $base -Recurse -Force)) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "A link is not allowed in a release folder: $($item.FullName)" }
+        if ($item.PSIsContainer) { continue }
+        $rel =$item.FullName.Substring($root.Length + 1).Replace('\', '/')
+        if (-not ($trackedPaths.Contains($rel) -or $manifestPaths.Contains($rel))) { throw "Not in Git and not in the dependency manifest, so it will not be released: $rel" }
+    }
+}
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found.' }
 
@@ -29,8 +57,8 @@ $parts = @(
 )
 
 function Get-ContentId([string]$dir) {
-    $lines = Get-ChildItem $dir -Recurse -File | Sort-Object FullName | ForEach-Object {
-        $_.FullName.Substring($dir.Length).TrimStart('\').ToLowerInvariant() + ':' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+    $lines = Get-ChildItem -LiteralPath $dir -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
+        $_.FullName.Substring($dir.Length).TrimStart('\').ToLowerInvariant() + ':' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
     }
     $sha = [Security.Cryptography.SHA256]::Create()
     -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($lines -join "`n")) | ForEach-Object { $_.ToString('x2') })

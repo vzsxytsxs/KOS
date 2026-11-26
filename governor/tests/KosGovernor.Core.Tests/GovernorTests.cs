@@ -273,12 +273,24 @@ public class LiveReadTests
         Assert.Equal(Process.GetCurrentProcess().ProcessName + ".exe", self.Name, ignoreCase: true);
         Assert.Contains(self.Threads, t => t.Tid > 0);
         var d = ProcessControl.Read(Environment.ProcessId, true, CpuTopology.Current);
-        Assert.Equal(CpuPriority.Normal, d.Priority);
-        Assert.Equal(CpuTopology.Current.AllMask, d.Affinity);
+        // What the test process really has depends on whoever started it (a CI runner starts jobs at BelowNormal, a job object can narrow the
+        // affinity): compare with what System.Diagnostics reports for this same process, not with the values of a developer's PC.
+        var me = Process.GetCurrentProcess();
+        var expectedPriority = me.PriorityClass switch
+        {
+            ProcessPriorityClass.Idle => CpuPriority.Idle,
+            ProcessPriorityClass.BelowNormal => CpuPriority.BelowNormal,
+            ProcessPriorityClass.Normal => CpuPriority.Normal,
+            ProcessPriorityClass.AboveNormal => CpuPriority.AboveNormal,
+            ProcessPriorityClass.High => CpuPriority.High,
+            _ => CpuPriority.Realtime,
+        };
+        Assert.Equal(expectedPriority, d.Priority);
+        Assert.Equal((ulong)(long)me.ProcessorAffinity, d.Affinity);
         Assert.Equal(0UL, d.CpuSets);
         Assert.NotNull(d.ImagePath);
         // The snapshot's start time matches the opened process; another start time is refused before anything is written.
-        var keep = new ProcessRule { Exe = self.Name, Priority = CpuPriority.Normal };
+        var keep = new ProcessRule { Exe = self.Name, Priority = expectedPriority };
         Assert.Empty(ProcessControl.Apply(self.Pid, keep, new List<CpuMask>(), CpuTopology.Current, self.CreateTime));
         Assert.Single(ProcessControl.Apply(self.Pid, keep, new List<CpuMask>(), CpuTopology.Current, self.CreateTime + 1));
     }

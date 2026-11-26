@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'phase-*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # No third-party binary in Git, manifest well formed, THIRD-PARTY.md complete.
+      # (Phase 0: the manifest lists files that are not in a clone; only the Git-side checks can run here.)
+      - name: Repository checks
+        shell: pwsh
+        run: ./scripts/check-repo.ps1
+
+      - name: VM channel server rules
+        shell: pwsh
+        run: python -I -B scripts/vm/test_server.py -v
+
+# One command per step: in a pwsh step only the exit code of the LAST native command decides, so a red build or test followed by a green one would pass.
+      - name: Build toolbox (Release)
+        run: dotnet build toolbox/KosToolbox.sln -c Release --nologo -v q
+
+      - name: Build governor (Release)
+        run: dotnet build governor/KosGovernor.sln -c Release --nologo -v q
+
+      - name: Build vmallow (Release)
+        run: dotnet build scripts/vm/vmallow -c Release --nologo -v q
+
+      # ImageImportTests read the checkout itself (pinned script hashes, CRLF, BOMs, kos-expected copy).
+      # The console logger prints the assertion message of a failure (quiet verbosity prints only its name).
+      - name: Test toolbox
+        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
+
+      - name: Test governor
+        run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"

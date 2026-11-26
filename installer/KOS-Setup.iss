@@ -9,7 +9,7 @@
 #ifndef SetupVersion
   #define SetupVersion "0.0.0"
 #endif
-#define Repo "vzsxytsxs/KOS-Tools"
+#define Repo "vzsxytsxs/KOS"
 
 [ISSigKeys]
 Name: "kos"; KeyFile: "kos-release.ispublickey"

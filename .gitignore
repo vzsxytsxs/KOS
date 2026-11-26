@@ -1,15 +1,44 @@
-# Build output
-bin/
-obj/
-publish/
+# Build output. Every pattern is anchored to the app it belongs to: the image legitimately has folders called
+# bin/ (image/src/ProgramData/TheKOS/bin) and a root-level pattern like "bin/" would silently ignore them.
+/toolbox/**/bin/
+/toolbox/**/obj/
+/governor/**/bin/
+/governor/**/obj/
+/builder/**/bin/
+/builder/**/obj/
+/shell/bin/
+/scripts/**/bin/
+/scripts/**/obj/
+
+# Publish output (the /publish skill writes <app>/publish/win-x64; the engine goes to /engine/) and release packages.
+/*/publish/
+/toolbox/**/publish/
+/release/
+
+# Visual Studio, test and coverage output
 *.user
 *.suo
 .vs/
 TestResults/
 *.binlog
+coverage/
 
-# Crash dumps, logs and stray error output
-*.log
+# Crash dumps, logs and stray error output (only where tools write them; image/ has none to ignore)
 *.dmp
 *.err.txt
-release/
+/toolbox/**/*.log
+/governor/**/*.log
+/installer/**/*.log
+/builder/**/*.log
+/shell/**/*.log
+/scripts/**/*.log
+
+# Secrets and compiled Python: the VM channel token lives in KOS-private, signing keys never enter the repository.
+**/token.txt
+*.isprivatekey
+*.pfx
+*.p12
+*.pem
+*.key
+__pycache__/
+*.pyc

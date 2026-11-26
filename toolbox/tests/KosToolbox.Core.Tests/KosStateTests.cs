@@ -22,16 +22,13 @@ public class KosStateTests(ITestOutputHelper output)
         Assert.Null(KosReg.SharedNative("HKCU", @"SOFTWARE\WOW6432Node\Policies\Microsoft\Windows"));
     }
 
-    /// <summary>The embedded copy is KOS-W11's (when that repository sits next to this one).</summary>
+    /// <summary>The embedded copy is the image's own list (image/src/ProgramData/TheKOS/bin/2). A missing image folder fails the test.</summary>
     [Fact]
     public void EmbeddedListIsTheKosOne()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "KOS-W11"))) dir = dir.Parent;
-        var kos = dir is null ? null : Path.Combine(dir.FullName, @"KOS-W11\src\ProgramData\TheKOS\bin\2\kos-expected.json");
-        if (kos is null || !File.Exists(kos)) { output.WriteLine("KOS-W11 not found next to this repository; not compared."); return; }
+        var kos = Path.Combine(ImageImportTests.ImageRoot(), @"src\ProgramData\TheKOS\bin\2\kos-expected.json");
         Assert.True(File.ReadAllBytes(kos).AsSpan().SequenceEqual(KosExpected.EmbeddedBytes),
-            @"toolbox\src\KosToolbox.Core\KosState\kos-expected.json differs from KOS-W11's: copy it again.");
+            @"toolbox\src\KosToolbox.Core\KosState\kos-expected.json differs from image\src\ProgramData\TheKOS\bin\2\kos-expected.json: copy it again (byte for byte).");
     }
 
     [Fact]
