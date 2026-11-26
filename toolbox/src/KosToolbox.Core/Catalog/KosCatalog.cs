@@ -623,14 +623,17 @@ public static partial class KosCatalog
                 "interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input reaches Windows without being batched. RW's driver is on Microsoft's " +
                 "vulnerable driver blocklist: Windows refuses it, and so does this, while the blocklist, Smart App Control, VBS or memory integrity is on.",
                 Pages.Windows, Pages.Performance, "Interrupts and DPC")
-            .Add(R(LocalMachine, @"SOFTWARE\TheKOS", "XhciImod"), (On, S("1")), (Off, Target.SetOrAbsent("0")))
-            .Script(On, XhciScript("-Mode Enable")).Script(Off, XhciScript("-Mode Disable"))
+            // A missing flag reads as on only where an old image left its Rw.exe (see XhciImodSetting).
+            .Add(new Settings.XhciImodSetting(), (On, S("1")), (Off, Target.SetOrAbsent("0")))
+            // Turning it on runs the pinned script; turning it off needs no script (it writes the 0 that the sign-in task and the old script
+            // honour) and always works, even where the script isn't on disk: Prepare removes the task and Rw.exe first.
+            .Script(On, XhciScript("-Mode Enable"))
             .With(t =>
             {
                 t.RequiresReboot = true; t.KosDefault = Off; t.Restorable = false; t.LessSecureOption = On;
                 // The central check (blocklist, Smart App Control, VBS, HVCI, unreadable) decides; the elevated process asks it again.
                 t.Refuse = o => o == On ? Devices.RwDriver.Blocked() : null;
-                t.Prepare = o => o == On ? Devices.RwPackage.Prepare() : null;
+                t.Prepare = o => o == On ? Devices.RwPackage.Prepare() : Devices.RwPackage.Remove();
                 t.SecurityNote = Txt.RwSecurityNote;
                 t.Source = @"bin\3\XHCI-IMOD-Interval.ps1 (task \TheKOS\XhciImod); Rw.exe from RwPackage";
             })
@@ -1154,7 +1157,7 @@ public static partial class KosCatalog
         new(WinFeatures + "Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = arg };
 
     static ScriptRef XhciScript(string args) =>
-        new(@"bin\3\XHCI-IMOD-Interval.ps1", "E94D12DF6C9686D4F1690E65B1D36769EAC78EA13F06832A41D44076299DAEDA") { Args = args };
+        new(@"bin\3\XHCI-IMOD-Interval.ps1", "7B522607A9264F094A46DE53264787FFDD2A7B289145C84E6AEDD79FBB45C098") { Args = args };
 
     static ScriptRef StartMenuScript(string arg) =>
         new(WinFeatures + "Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039") { Args = arg };

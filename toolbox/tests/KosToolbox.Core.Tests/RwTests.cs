@@ -263,7 +263,6 @@ public class XhciImodCatalogTests : IDisposable
             Assert.Equal("blocked by test", Entry.Refuse!(Tweak.On));
             Assert.Equal("blocked by test", Entry.Prepare!(Tweak.On)); // nothing is installed while it is blocked
             Assert.Null(Entry.Refuse!(Tweak.Off));                    // turning it off is always possible
-            Assert.Null(Entry.Prepare!(Tweak.Off));
 
             RwDriver.BlockedOverride = () => null;
             Assert.Null(Entry.Refuse!(Tweak.On));
@@ -272,25 +271,86 @@ public class XhciImodCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task TheElevatedProcessPreparesAndStopsWhenBlocked()
+    public async Task TheElevatedSideChecksTheScriptBeforeItInstallsAnything()
     {
+        var asked = 0;
         try
         {
-            RwDriver.BlockedOverride = () => "blocked by test";
+            RwDriver.BlockedOverride = () => { asked++; return "blocked by test"; };
             var job = new ElevatedJob { TweakId = "xhci-imod", Option = Tweak.On, Confirmed = true };
+            // Where the pinned script isn't in place (as here) or has changed, the job stops on the script, before the preparation
+            // could put Rw.exe on disk.
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(job.ExecuteAsync);
-            Assert.Equal("blocked by test", ex.Message); // not "script not found": the preparation ran first and said no
-            Assert.Throws<InvalidOperationException>(() => job.Validate()); // and validation refuses the same request up front
+            Assert.DoesNotContain("blocked by test", ex.Message);
+            Assert.Equal(0, asked);
+            Assert.Throws<InvalidOperationException>(() => job.Validate()); // and validation refuses the same request up front while it is blocked
         }
         finally { RwDriver.BlockedOverride = null; }
     }
 
-    [Fact]
-    public void BothOptionsRunThePinnedScriptWithTheirOwnMode()
+    static (Tweak, FakeSetting, List<string>) Machine(Func<string, string?> prepare)
     {
+        var setting = new FakeSetting("rw-job", "0") { Machine = true };
+        var t = Tweak.Toggle("rw-job-" + Guid.NewGuid().ToString("N"), "RW job", "d", "p").Add(setting, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")));
+        var prepared = new List<string>();
+        t.Prepare = o => { prepared.Add(o); return prepare(o); };
+        return (t, setting, prepared);
+    }
+
+    [Fact]
+    public async Task TheElevatedProcessPreparesBeforeItWrites_AndAProblemStopsTheWrite()
+    {
+        var saved = ElevatedJob.FindTweak;
+        try
+        {
+            var (t, setting, prepared) = Machine(_ => "Rw.exe is missing");
+            ElevatedJob.FindTweak = id => id == t.Id ? t : null;
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(new ElevatedJob { TweakId = t.Id, Option = Tweak.On }.ExecuteAsync);
+            Assert.Equal("Rw.exe is missing", ex.Message);
+            Assert.Equal("0", setting.Value);
+            Assert.Equal([Tweak.On], prepared);
+
+            var (ok, okSetting, okPrepared) = Machine(_ => null);
+            ElevatedJob.FindTweak = id => id == ok.Id ? ok : null;
+            Assert.Equal(ElevatedJob.ExitOk, await new ElevatedJob { TweakId = ok.Id, Option = Tweak.On }.ExecuteAsync());
+            Assert.Equal("1", okSetting.Value);
+            Assert.Equal([Tweak.On], okPrepared);
+        }
+        finally { ElevatedJob.FindTweak = saved; }
+    }
+
+    [Fact]
+    public void AnOldImageWithItsRwExeAndNoFlagReadsAsOn_SoTheOptionShowsWhatReallyHappens()
+    {
+        var savedRoot = AppPaths.TheKosRoot;
+        var root = Path.Combine(Path.GetTempPath(), "kos-legacy-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            AppPaths.TheKosRoot = root;
+            var setting = new Settings.XhciImodSetting();
+            Assert.False(Settings.XhciImodSetting.LegacyRwPresent());
+            var flag = new Settings.RegistrySetting(Settings.Hive.LocalMachine, @"SOFTWARE\TheKOS", "XhciImod", Microsoft.Win32.RegistryValueKind.DWord).Read();
+            Assert.Equal(flag, setting.Read()); // no old Rw.exe: the flag is what it is
+
+            Directory.CreateDirectory(Path.GetDirectoryName(Settings.XhciImodSetting.LegacyRwExe)!);
+            File.WriteAllBytes(Settings.XhciImodSetting.LegacyRwExe, [1]);
+            Assert.True(Settings.XhciImodSetting.LegacyRwPresent());
+            Assert.Equal(flag ?? "1", setting.Read()); // an old image's missing flag means ON
+            if (flag is null) Assert.Equal(Tweak.On, TweakEvaluator.Evaluate(Entry).Option);
+        }
+        finally
+        {
+            AppPaths.TheKosRoot = savedRoot;
+            try { Directory.Delete(root, true); } catch (IOException) { /* temp folder cleanup: a locked folder is left to the OS */ }
+        }
+    }
+
+    [Fact]
+    public void OnlyTurningItOnRunsTheScript_TurningItOffNeedsNoFileOnDisk()
+    {
+        Assert.Equal(Tweak.On, Assert.Single(Entry.Scripts).Key);
         Assert.Equal("-Mode Enable", Entry.Scripts[Tweak.On].Args);
-        Assert.Equal("-Mode Disable", Entry.Scripts[Tweak.Off].Args);
-        Assert.All(Entry.Scripts.Values, s => Assert.Equal(@"bin\3\XHCI-IMOD-Interval.ps1", s.RelativePath));
+        Assert.Equal(@"bin\3\XHCI-IMOD-Interval.ps1", Entry.Scripts[Tweak.On].RelativePath);
     }
 
     [Fact]

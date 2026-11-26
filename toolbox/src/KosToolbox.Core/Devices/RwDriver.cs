@@ -26,7 +26,7 @@ public static class RwDriver
             using var ci = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\CI\Config");
             using var policy = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\CI\Policy");
             blocklist = ci?.GetValue("VulnerableDriverBlocklistEnable") as int?;
-            smartAppControl = policy?.GetValue("VerifiedAndReputablePolicyState") as int?;
+            smartAppControl = Dword(policy?.GetValue("VerifiedAndReputablePolicyState"), whenNotDword: 1);
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -35,6 +35,9 @@ public static class RwDriver
         }
         return Reason(blocklist, smartAppControl, IsolationFlags());
     }
+
+    /// <summary>A registry value as a DWORD: null when absent; <paramref name="whenNotDword"/> when something else is there (the script blocks on any non-zero value).</summary>
+    internal static int? Dword(object? raw, int whenNotDword) => raw is int i ? i : raw is null ? null : whenNotDword;
 
     /// <summary>
     /// <paramref name="blocklist"/>: VulnerableDriverBlocklistEnable (only a DWORD 0 turns it off); <paramref name="smartAppControl"/>:

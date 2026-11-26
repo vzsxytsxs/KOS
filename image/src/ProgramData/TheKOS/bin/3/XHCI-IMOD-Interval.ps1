@@ -1,10 +1,11 @@
 # USB interrupt moderation off (XHCI IMOD) through RW. Opt-in: the KOS Toolbox option runs this script with -Mode Enable (installs the
-# logon task \TheKOS\XhciImod and writes XhciImod = 1) and -Mode Disable (removes the task, XhciImod = 0). The task runs it with -Mode Apply
+# logon task \TheKOS\XhciImod and writes XhciImod = 1). Turning the option off is done by the toolbox itself (it deletes the task and Rw.exe
+# and writes XhciImod = 0, which this script and the script of older images honour). The task runs this script with -Mode Apply
 # at every sign-in. Rw.exe is not part of the image: the toolbox installs it on demand, and this script only starts the copy whose SHA-256
 # is the one below. Rw.exe loads RwDrv.sys, which is on Microsoft's vulnerable driver blocklist, so Windows refuses it (and so do we) while
 # the blocklist, Smart App Control, VBS or memory integrity is on, or when the Device Guard state can't be read.
 param(
-    [ValidateSet('Apply', 'Enable', 'Disable', 'Reason')] [string]$Mode = 'Apply',
+    [ValidateSet('Apply', 'Enable', 'Reason')] [string]$Mode = 'Apply',
     # Reason only (used by the toolbox tests): "blocklist,smartAppControl,isolation;..." with - for an absent value.
     [string]$Cases = ''
 )
@@ -58,6 +59,20 @@ function RwBlocked() {
 
 function RwFileProblem() {
     if (-not (Test-Path $RWE_PATH -PathType Leaf)) { return "$RWE_PATH is not installed (the KOS Toolbox installs it when the option is turned on)" }
+    # Rw.exe runs as the system: its folder must be a real folder that only the system and administrators can write in (by SID, so it
+    # doesn't depend on the language of Windows).
+    $dir = Split-Path $RWE_PATH
+    if ((Get-Item $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return "$dir is a link" }
+    $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0')
+    $acl = Get-Acl $dir
+    $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($trusted -notcontains $owner) { return "$dir is owned by $owner" }
+    $write = [Security.AccessControl.FileSystemRights]'WriteData, AppendData, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($rule.AccessControlType -eq 'Allow' -and ($rule.FileSystemRights -band $write) -and ($trusted -notcontains $rule.IdentityReference.Value)) {
+            return "$($rule.IdentityReference.Value) can write in $dir"
+        }
+    }
     if ((Get-FileHash $RWE_PATH -Algorithm SHA256).Hash -ne $RWE_SHA256) { return "$RWE_PATH is not the pinned Rw.exe (SHA-256 mismatch)" }
     return $null
 }
@@ -77,22 +92,12 @@ function Enable-Tweak() {
     if ($problem) { Write-Host "error: $problem"; return 1 }
     $problem = RwFileProblem
     if ($problem) { Write-Host "error: $problem"; return 1 }
-    $run = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+    $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $run = "`"$powershell`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`""
     & schtasks.exe /Create /TN $TASK_NAME /SC ONLOGON /RU SYSTEM /RL HIGHEST /TR $run /F | Write-Host
     if ($LASTEXITCODE -ne 0) { Write-Host "error: schtasks /Create failed ($LASTEXITCODE)"; return 1 }
     Set-Flag 1
     Write-Host "turned on: $TASK_NAME runs at every sign-in"
-    return 0
-}
-
-function Disable-Tweak() {
-    & schtasks.exe /Query /TN $TASK_NAME 2>&1 | Out-Null
-    if ($LASTEXITCODE -eq 0) {
-        & schtasks.exe /Delete /TN $TASK_NAME /F | Write-Host
-        if ($LASTEXITCODE -ne 0) { Write-Host "error: schtasks /Delete failed ($LASTEXITCODE)"; return 1 }
-    }
-    Set-Flag 0
-    Write-Host "turned off"
     return 0
 }
 
@@ -103,7 +108,6 @@ function main() {
     }
 
     if ($Mode -eq 'Enable') { return Enable-Tweak }
-    if ($Mode -eq 'Disable') { return Disable-Tweak }
 
     # Apply (the sign-in task): only when the user turned it on, and only when everything above still holds.
     if ((Get-ItemProperty "HKLM:\SOFTWARE\TheKOS" -ErrorAction SilentlyContinue).XhciImod -ne 1) {
