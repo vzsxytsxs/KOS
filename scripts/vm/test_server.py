@@ -126,8 +126,10 @@ class DumpRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as outside:
             r = self.run_script(outside)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(pathlib.Path(r.stdout.strip()), pathlib.Path(outside) / "dumps")
-
+            # Compared by folder name: the runner's temp path has an 8.3 short form (RUNNER~1) that Python and PowerShell spell differently.
+            dumps = pathlib.Path(r.stdout.strip())
+            self.assertEqual(dumps.name, "dumps")
+            self.assertEqual(dumps.parent.name, pathlib.Path(outside).name)
     def test_a_state_folder_inside_the_repository_is_refused_and_nothing_is_created(self):
         inside = HERE.parent.parent / "dump-test-should-never-exist"
         r = self.run_script(inside)
