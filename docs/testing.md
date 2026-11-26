@@ -18,24 +18,60 @@ Minimum level by kind of change:
 - image script, `RunOnce.cmd`, build, ISO: L3 in a **new** VM created from the generated ISO, plus `image/tests/verify-iso.ps1`;
 - partitioning or DISM apply: L2 on a VHDX + L3 with a second virtual disk;
 - peripherals: L1 with recorded or synthetic packets; real hardware only through L4;
-- UI: view models with fakes (L1) + the app opened in the VM with a screenshot (L3).
+- UI: view models with fakes (L1) + the app opened in the VM with a screenshot (L3), or `/ui-shot` for the page layout.
 
 ## Rules
 
-1. A test that cannot fail does not count: break the code on purpose once, see the test fail, restore it.
-2. Record the full-suite baseline (tests and passes) at the start of a piece of work; at the end the totals are equal or higher.
-   Never disable, skip, delete or loosen a test to get green.
-3. Release-build every solution you touched; `shell\build.cmd` if C++ changed; publish what changed.
-4. CI (GitHub Actions, `windows-latest`) must be green before a phase closes.
-5. **Host safety:** never apply tweaks, services, `bcdedit`, firewall, driver, policy or partition changes on the PC you develop on.
-   Only inside a VM, on a VHDX or in a temporary hive. Check free disk space before generating an ISO.
-6. VMs: the test VM is `KOS-test`; new ones are named `kos-test-*`. Other VMs are never touched. The job-channel agent exists only
-   in test VMs, never in a release image.
-7. Reports are honest: failures, skipped tests and half-done work are listed, not hidden.
+1. **No claim without evidence.** A change report shows the commands that were run, the relevant output and the pass/fail counts. Anything
+   that could not be run is listed as *not verified* with the reason.
+2. **A test that cannot fail does not count.** For each important new test, break the code on purpose, see the test fail, restore the code,
+   and say so in the report.
+3. **No regressions.** Record the full-suite baseline (tests, passed, failed, skipped) before you start; at the end the totals are equal or
+   higher. Never disable, skip, delete or loosen a test to get green. If an old test is wrong (for example it assumes your PC's defaults),
+   explain why and get the maintainer's approval before changing it.
+4. **Build everything you touched** in Release (toolbox and governor solutions), `shell\build.cmd` if C++ changed, and publish what
+   changed (the Native AOT engine too when it was touched). Zero errors; a new warning needs a reason.
+5. **CI must be green** (GitHub Actions, `windows-latest`) before a phase closes. Never change the workflow to hide a failure.
+6. **Host safety.** Never apply tweaks, services, `bcdedit`, firewall, driver, policy or partition changes on the PC you develop on. Only
+   inside a VM, on a virtual disk or in a temporary hive. On the host you only read. Check free disk space before generating an ISO.
+7. **VMs.** The test VM is `KOS-test`; new ones are named `kos-test-*`. Other VMs are never touched. The job-channel agent exists only in
+   test VMs, never in a release image. A new ISO is validated in a new VM.
+8. **Secrets and releases.** Development uses a test signing key; the release key is only used by `installer\build-release.ps1`, only when
+   the maintainer says "release".
+9. **Honest reports.** Failures, skipped tests and half-done work are listed, not hidden.
 
-## Repository checks
+An independent review (a second reader that sees the git range and the commands, not the author's conclusion) closes every work item;
+changes to the updater, the manifest, drivers, firewall, ACLs, release scripts or elevated jobs also get a security review.
 
-`scripts/check-repo.ps1` (also run by CI) fails when a third-party binary is tracked, when the dependency manifest is malformed or
-not covered by `image/.gitignore`, or when `THIRD-PARTY.md` misses a manifest entry. The xUnit tests in
-`toolbox/tests/KosToolbox.Core.Tests/ImageImportTests.cs` check the imported image byte for byte (pinned script hashes, CRLF in
-`.cmd`/`.bat`, UTF-8 BOMs, the `kos-expected.json` copy).
+## Run it yourself
+
+The SDK is in `%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe` (the `dotnet` in Program Files is runtime only).
+
+```powershell
+$dotnet = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe"
+& $dotnet test toolbox\tests\KosToolbox.Core.Tests -c Release --nologo -v q
+& $dotnet test governor\tests\KosGovernor.Core.Tests -c Release --nologo -v q
+& $dotnet build toolbox\src\KosToolbox -c Release -v q --nologo     # the tests don't compile the WPF app
+python -I -B scripts\vm\test_server.py                              # rules of the VM job channel server
+powershell -File scripts\check-repo.ps1                             # repository hygiene (see below)
+powershell -File scripts\check-links.ps1                            # broken links in README and docs
+```
+
+## What CI checks
+
+Every push to `main` or a `phase-*` branch, and every pull request, runs one step per command on `windows-latest` (a red step is never
+hidden by a green one):
+
+| Step | Fails when |
+|---|---|
+| Repository checks (`scripts/check-repo.ps1`) | a third-party binary, key or token file is tracked; the dependency manifest is malformed or not covered by `image/.gitignore`; `THIRD-PARTY.md` misses an entry; a first-party binary changed |
+| Links (`scripts/check-links.ps1`) | a relative link or `#anchor` in a Markdown file (outside `image/`) points to nothing |
+| VM channel server rules | `scripts/vm/test_server.py` fails |
+| Builds (toolbox, governor, `vmallow`) | the Release build has an error, or NuGet reports a known high-severity package (`NU1903`) |
+| Engine Native AOT compile check | the engine does not compile with the AOT compiler |
+| KOS Shell (C++) | `shell\build.cmd` fails |
+| Tests (toolbox, governor) | any test fails; the assertion message is printed |
+| Coverage | never fails: it **publishes** the measured line and branch coverage in the job summary and as an artifact. No target is set |
+
+`ImageImportTests` (in the toolbox tests) read the checkout itself: pinned script hashes, CRLF in every `.cmd`/`.bat` of the image,
+UTF-8 and UTF-16 BOMs, and the `kos-expected.json` copy. Third-party files are not in a clone, so these checks only use files Git delivers.
