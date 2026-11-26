@@ -225,9 +225,15 @@ public static class DriverSettings
     /// <paramref name="backupDir"/> (.nip), resets its settings to NVIDIA's default and writes the file's.
     /// Returns how many were written and the ones the driver refused.
     /// </summary>
-    public static (int Applied, List<string> Refused, List<string> Backups) ReplaceFromNip(string path, string backupDir)
+    public static (int Applied, List<string> Refused, List<string> Backups) ReplaceFromNip(string path, string backupDir) =>
+        ReplaceFrom(ImportNip(path), backupDir);
+
+    /// <summary>The same from the bytes of a .nip already checked (the file is never read back from a folder the user can write in).</summary>
+    public static (int Applied, List<string> Refused, List<string> Backups) ReplaceFromNip(byte[] nipBytes, string backupDir) =>
+        ReplaceFrom(ImportNip(new MemoryStream(nipBytes)), backupDir);
+
+    static (int Applied, List<string> Refused, List<string> Backups) ReplaceFrom(List<(string Profile, List<NipSetting> Settings)> nip, string backupDir)
     {
-        var nip = ImportNip(path);
         var refused = new List<string>();
         var backups = new List<string>();
         var applied = 0;
@@ -255,7 +261,16 @@ public static class DriverSettings
     /// <summary>Profiles of a .nip: name and settings (DWORD and text; binary ones are ignored).</summary>
     public static List<(string Profile, List<NipSetting> Settings)> ImportNip(string path)
     {
-        var doc = XDocument.Load(path);
+        using var file = File.OpenRead(path);
+        return ImportNip(file);
+    }
+
+    public static List<(string Profile, List<NipSetting> Settings)> ImportNip(Stream nip)
+    {
+        // Read as text (the BOM decides): the KOS .nip files are UTF-8 with a BOM but declare encoding="utf-16", which an XML reader on the raw stream refuses.
+        using var text = new StreamReader(nip, detectEncodingFromByteOrderMarks: true);
+        using var xml = System.Xml.XmlReader.Create(text, new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+        var doc = XDocument.Load(xml);
         return doc.Descendants("Profile").Select(p => ((string?)p.Element("ProfileName") ?? "",
             p.Descendants("ProfileSetting").Select(s =>
             {

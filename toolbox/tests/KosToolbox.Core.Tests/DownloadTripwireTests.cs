@@ -102,7 +102,6 @@ public class DownloadTripwireTests
     /// </summary>
     static readonly string[] KnownMutableDownloads =
     [
-        "toolbox/src/KosToolbox.Core/Catalog/KosCatalog.Nvidia.cs|https://raw.githubusercontent.com/vzsxytsxs/host/refs/heads/main/nv/",
         "toolbox/src/KosToolbox.Core/Drivers/NvidiaDriver.cs|https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids",
         "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://raw.githubusercontent.com/SpotX-Official/SpotX/main/run.ps1",
         "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/{path}/{version}/{id}.installer.yaml",

@@ -1,5 +1,3 @@
-using System.Net.Http;
-using System.Xml;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Persistence;
@@ -23,7 +21,6 @@ public static partial class KosCatalog
     const string NvTool = "former KOS NVIDIA tool (nvidia_tool.cmd, removed)";
     const string Nvlddmkm = @"SYSTEM\CurrentControlSet\Services\nvlddmkm";
     const string NvSoftware = @"SOFTWARE\NVIDIA Corporation";
-    const string NipHost = "https://raw.githubusercontent.com/vzsxytsxs/host/refs/heads/main/nv/";
 
     /// <summary>Driver class key values of "Driver registry tweaks › Optimized": power and clock gating, ASPM, idle slowdown, ECC, DSC, HDCP 2.2, flips.</summary>
     static (string Name, uint Value)[] NvRegistryTweaks() => new (string, uint)[]
@@ -160,7 +157,7 @@ public static partial class KosCatalog
             yield return new()
             {
                 Id = $"nvpi-{id}", Name = name, Page = Pages.Gpu, Group = Profiles, ButtonText = "Import",
-                Description = $"Downloads {id}.nip from github.com/vzsxytsxs/host and imports it into the driver, replacing the settings of the profile it targets (like Profile Inspector's Replace). The previous settings are saved as a .nip backup first.",
+                Description = $"Imports the bundled {id}.nip (checked against its pinned SHA-256; nothing is downloaded) into the driver, replacing the settings of the profile it targets (like Profile Inspector's Replace). The previous settings are saved as a .nip backup first.",
                 Run = ct => ImportNipAsync(id, ct), Source = NvTool + $" (Nvidia Profile Inspector › {label})",
             };
 
@@ -187,33 +184,17 @@ public static partial class KosCatalog
         };
     }
 
-    /// <summary>Downloads a .nip profile from the KOS repository and imports it into the driver (replaces the profile; backup first).</summary>
+    /// <summary>Imports an embedded KOS driver profile into the driver (replaces the profile; backup first). The bytes are checked against the pinned SHA-256; nothing is downloaded.</summary>
     static async Task<string> ImportNipAsync(string name, CancellationToken ct)
     {
-        var url = NipHost + name + ".nip";
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1 << 20 };
-        var bytes = await http.GetByteArrayAsync(url, ct);
-        // Only a Profile Inspector profile (XML with an ArrayOfProfile root) goes on to it; any other response is refused.
-        // Read as text (BOM decides): the repository's .nip files are UTF-8 but declare encoding="utf-16".
-        try
-        {
-            using var text = new StreamReader(new MemoryStream(bytes), detectEncodingFromByteOrderMarks: true);
-            using var reader = XmlReader.Create(new StringReader(text.ReadToEnd()), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            reader.MoveToContent();
-            if (reader.LocalName != "ArrayOfProfile") throw new XmlException("unexpected root element");
-        }
-        catch (XmlException ex) { throw new InvalidOperationException($"{url} isn't an NVIDIA Profile Inspector profile ({ex.Message})."); }
+        var bytes = NipProfiles.Read(name);
         var dir = Path.Combine(AppPaths.DataRoot, "nip");
-        Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, name + ".nip");
-        await File.WriteAllBytesAsync(file, bytes, ct);
-        // Always "Replace" (without Profile Inspector's prompt): the profile goes back to default and receives only what the .nip has.
-        var (applied, refused, backups) = await Task.Run(() => DriverSettings.ReplaceFromNip(file, Path.Combine(dir, "backups")), ct);
+        // Always "Replace" (without Profile Inspectors prompt): the profile goes back to default and receives only what the .nip has.
+        var (applied, refused, backups) = await Task.Run(() => DriverSettings.ReplaceFromNip(bytes, Path.Combine(dir, "backups")), ct);
         Log.Info($"Driver profile {name}.nip imported (replace): {applied} setting(s); refused: {string.Join(", ", refused)}; backup: {string.Join(", ", backups)}");
-        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profile's previous settings (backup in {Path.Combine(dir, "backups")})."
+        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profiles previous settings (backup in {Path.Combine(dir, "backups")})."
                + (refused.Count > 0 ? $" Not in this driver: {string.Join(", ", refused)}." : "");
     }
-
     static Task<string> ClearNvidiaShaderCacheAsync(CancellationToken ct)
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
