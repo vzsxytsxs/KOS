@@ -27,6 +27,15 @@
 | `manifests/` | Third-party programs the image uses: official URL, version, SHA-256, license (they are not in Git) | [THIRD-PARTY.md](THIRD-PARTY.md) |
 | `data/`, `builder/`, `scripts/` | Shared data (planned), the image builder (planned), developer tools | |
 
+## Screenshots
+
+**TODO:** no screenshots have been taken yet. The placeholders below say what goes where (images will live in `docs/assets/`).
+
+| | |
+|---|---|
+| TODO: KOS Toolbox, Home page | TODO: KOS Toolbox, Windows tweaks (with the KOS default and a restore button) |
+| TODO: KOS Governor, process rules and gamemode | TODO: KOS Firewall, allow-list and event log |
+
 ## Install
 
 Download **`KOS-Setup.exe`** from the [latest release](https://github.com/vzsxytsxs/KOS/releases/latest) and run it. It is an
