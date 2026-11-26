@@ -99,7 +99,8 @@ public static partial class KosCatalog
             .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoUpdate"), ("on", Del), ("manual", S("1")), ("paused", S("1")), ("store", S("1")), ("off", S("1")))
             .Add(Sz(LocalMachine, WuUx, "PauseUpdatesExpiryTime"), ("on", Del), ("manual", Del), ("paused", S("2038-01-19T03:14:07Z")), ("store", Del), ("off", Del))
             .Script("on", WuScript("1")).Script("manual", WuScript("2")).Script("paused", WuScript("5")).Script("off", WuScript("3")).Script("store", WuScript("4"))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; }),
+            .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
+            .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "store", "off"),
 
         Toggle("wu-drivers", "Driver updates through Windows Update",
                 "Windows Update and device setup download drivers by themselves, and can replace a GPU driver installed by hand. Off excludes drivers from quality updates and stops the driver search on Windows Update.",
@@ -618,11 +619,25 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.Source = Bats + "InterruptSteering.bat"; }),
 
         Toggle("xhci-imod", "USB interrupt moderation off (XHCI IMOD)",
-                "At every sign-in, a KOS script sets the interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input " +
-                "reaches Windows without being batched. Windows refuses RW's driver while the vulnerable driver blocklist, VBS or memory integrity is on: then it can't be turned on.",
+                "Off by default. Turned on, it installs RW-Everything (not part of KOS: the toolbox puts the pinned Rw.exe in place first) and a sign-in task that sets the " +
+                "interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input reaches Windows without being batched. RW's driver is on Microsoft's " +
+                "vulnerable driver blocklist: Windows refuses it, and so does this, while the blocklist, Smart App Control, VBS or memory integrity is on.",
                 Pages.Windows, Pages.Performance, "Interrupts and DPC")
-            .Add(R(LocalMachine, @"SOFTWARE\TheKOS", "XhciImod"), (On, Target.SetOrAbsent("1")), (Off, S("0")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = On; t.Compatibility = Devices.RwDriver.Blocked; t.Source = @"bin\3\XHCI-IMOD-Interval.ps1 (startuptweaks.cmd)"; }),
+            // A missing flag reads as on only where an old image left its Rw.exe (see XhciImodSetting).
+            .Add(new Settings.XhciImodSetting(), (On, S("1")), (Off, Target.SetOrAbsent("0")))
+            // Turning it on runs the pinned script; turning it off needs no script (it writes the 0 that the sign-in task and the old script
+            // honour) and always works, even where the script isn't on disk: Prepare removes the task and Rw.exe first.
+            .Script(On, XhciScript("-Mode Enable"))
+            .With(t =>
+            {
+                t.RequiresReboot = true; t.KosDefault = Off; t.Restorable = false; t.LessSecureOption = On;
+                // The central check (blocklist, Smart App Control, VBS, HVCI, unreadable) decides; the elevated process asks it again.
+                t.Refuse = o => o == On ? Devices.RwDriver.Blocked() : null;
+                t.Prepare = o => o == On ? Devices.RwPackage.Prepare() : Devices.RwPackage.Remove();
+                t.SecurityNote = Txt.RwSecurityNote;
+                t.Source = @"bin\3\XHCI-IMOD-Interval.ps1 (task \TheKOS\XhciImod); Rw.exe from RwPackage";
+            })
+            .HighRisk(Txt.RwRiskNote),
 
         Toggle("global-timer-resolution", "Global timer resolution requests",
                 "Since Windows 10 2004, a program's timer resolution request applies only to that program. Enabling brings back the old behavior, where one request raises the resolution for every process (Windows 11 and Server 2022 or later).",
@@ -767,7 +782,8 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = WinFeatures + "DEP-Disable-Enable.bat; " + ProfileScript;
                 t.SecurityNote = "Without DEP, memory exploits that Windows would block can run code.";
-            }),
+            })
+            .HighRisk("Data Execution Prevention stops code from running in data memory. Turning it off makes memory-corruption exploits easier and breaks the protections that depend on it. A restart applies it."),
 
         Toggle("cfg", "Control Flow Guard (CFG)",
                 "System-wide control-flow protection. The Basic profile uses the Windows default; Advanced disables it.",
@@ -780,7 +796,8 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = ProfileScript + "; " + WinFeatures + "CFG Enable-Disable.cmd";
                 t.SecurityNote = "Without CFG, memory corruption attacks can redirect program execution. Some games and anti-cheats may also stop working.";
-            }),
+            })
+            .HighRisk("Control Flow Guard stops a class of memory-corruption exploits. Turning it off for the whole system removes that protection, and some anti-cheat systems refuse to run without it. A restart applies it."),
 
         Toggle("process-mitigations", "Process mitigations",
                 "Mitigation masks for dwm.exe, lsass.exe, csrss.exe and seven other Windows processes. The Basic profile removes KOS overrides; Advanced disables them.",
@@ -792,7 +809,8 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = ProfileScript + "; " + WinFeatures + "Security Feature Toggle.ps1";
                 t.SecurityNote = "Without these mitigations, memory corruption attacks against Windows processes are easier.";
-            }),
+            })
+            .HighRisk("These exploit mitigations are on for the system processes (dwm, lsass, csrss, svchost and others). Turning them off leaves those processes easier to attack. A restart applies it."),
 
         Toggle("spectre-meltdown", "Spectre/Meltdown mitigations",
                 "CPU mitigations controlled by FeatureSettingsOverride. Enabling writes the documented values that turn them on (override 0, mask 3). The KOS Advanced profile disables them only on Intel processors.",
@@ -806,7 +824,8 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.WindowsDefault = On; t.ProfileDefaults = (Basic: On, Advanced: null); t.LessSecureOption = Off;
                 t.Source = ProfileScript;
                 t.SecurityNote = "Without these mitigations, malicious programs can read other processes' memory through side-channel attacks.";
-            }),
+            })
+            .HighRisk("Turning the Spectre and Meltdown mitigations off lets other code running on this PC read memory it should not see, in exchange for a little speed. A restart applies it."),
 
         Toggle("lsa-protection", "LSA protection",
                 "Runs the Local Security Authority (lsass.exe) as a protected process, which blocks credential-dumping tools. Plug-ins that aren't signed for it (some smart card or VPN software) stop loading. A value of 1 (enabled with the UEFI lock) shows as Unknown.",
@@ -859,15 +878,16 @@ public static partial class KosCatalog
             }),
 
         Toggle("driver-blocklist", "Vulnerable driver blocklist",
-                "Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list. " +
-                "So does the KOS sign-in tweak that turns off USB interrupt moderation (XHCI IMOD, through RW): while the blocklist is on, that tweak is skipped.",
+                "On by default, as in Windows. Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list, " +
+                "and so does RW, which the opt-in option USB interrupt moderation off (XHCI IMOD) installs: that option can only be turned on while this is off, VBS and memory integrity are off, and Smart App Control is off.",
                 Pages.Windows, Pages.Security, "Windows protections")
             .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\CI\Config", "VulnerableDriverBlocklistEnable", RegistryValueKind.DWord, "1", "0")
             .With(t =>
             {
-                t.RequiresReboot = true; t.WindowsDefault = On; t.LessSecureOption = Off; t.Source = "VulnerableDriverBlocklistEnable";
+                t.RequiresReboot = true; t.KosDefault = On; t.WindowsDefault = On; t.LessSecureOption = Off; t.Source = "VulnerableDriverBlocklistEnable (TheKOS_reg.reg)";
                 t.SecurityNote = "Without the blocklist, malware running as administrator can load a known vulnerable driver to take over the kernel.";
-            }),
+            })
+            .HighRisk("Turning the vulnerable driver blocklist off lets Windows load drivers that Microsoft lists as vulnerable or malicious. Malware that runs as administrator can use one of them to take over the kernel. A restart applies it."),
 
         Choice("firewall", "Firewall",
                 "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
@@ -884,7 +904,8 @@ public static partial class KosCatalog
                 // KOS Firewall on with BFE disabled (each value alone is one an option writes).
                 t.Refuse = o => o == KosFirewallOption ? Firewall.KosFirewall.BfeProblem() : null;
                 t.Restorable = false;
-            }),
+            })
+            .HighRisk("KOS Firewall replaces Windows Firewall and blocks everything its own rules do not allow: programs and services can lose network access until you allow them. Turning the firewall off leaves services that listen on the network exposed.", KosFirewallOption),
 
         Toggle("firewall-rules", "Windows Firewall rules",
                 "Whether the default Windows Firewall rules are kept. Advanced clears the rules while leaving the firewall service running. Only the Windows default rules are compared: rules that apps add later don't change the state.",
@@ -923,7 +944,8 @@ public static partial class KosCatalog
                 t.Source = WinFeatures + "HVCI-VBS Enable-Disable.cmd; " + ProfileScript;
                 t.SecurityNote = "Without VBS, memory integrity and Credential Guard stop too, and some anti-cheats refuse to run.";
                 t.SecurityDetail = () => SystemInfo.AntiCheats.Note(SystemInfo.AntiCheats.Installed(), memoryIntegrity: false);
-            }),
+            })
+            .HighRisk("Turning virtualization-based security off removes the hardware-isolated layer that memory integrity, Credential Guard and other protections rely on. They stop working until it is turned back on and the PC restarts."),
 
         Toggle("hvci", "Memory integrity (HVCI)",
                 "Core isolation › Memory integrity: VBS checks every kernel driver before it runs, which blocks vulnerable and unsigned drivers. Works only with VBS on. " +
@@ -938,7 +960,8 @@ public static partial class KosCatalog
                 t.Source = WinFeatures + "HVCI-VBS Enable-Disable.cmd; " + ProfileScript;
                 t.SecurityNote = "Without memory integrity, malicious or vulnerable drivers can modify the kernel.";
                 t.SecurityDetail = () => SystemInfo.AntiCheats.Note(SystemInfo.AntiCheats.Installed(), memoryIntegrity: true);
-            }),
+            })
+            .HighRisk("Turning memory integrity off lets unsigned or vulnerable drivers load into the kernel, and malware that gets that far can take over the system. A restart applies it."),
 
         Toggle("hyper-v", "Hyper-V",
                 "Everything virtual machines, WSL 2, Docker and Android emulators need: the optional features (Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform), the Hyper-V drivers and services, the virtualization infrastructure device and the hypervisor at boot. " +
@@ -1009,7 +1032,8 @@ public static partial class KosCatalog
                 t.KosDefault = Off; t.WindowsDefault = Off; t.LessSecureOption = On;
                 t.Source = WinFeatures + "Utilman Enable-Disable.cmd";
                 t.SecurityNote = "This allows anyone with physical access to open a SYSTEM command prompt at the sign-in screen, without knowing a password.";
-            }),
+            })
+            .HighRisk("Anyone with physical access to this PC can open a command prompt with SYSTEM rights on the sign-in screen, without knowing a password."),
 
         // ======================= WINDOWS › CONNECTIVITY =======================
         Toggle("wifi", "Wi-Fi", "WLAN service and the virtual Wi-Fi filter. Enabling also turns on netprofm and NlaSvc. On first boot, KOS enables it on laptops and disables it on desktops.",
@@ -1132,6 +1156,9 @@ public static partial class KosCatalog
 
     static ScriptRef WuScript(string arg) =>
         new(WinFeatures + "Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = arg };
+
+    static ScriptRef XhciScript(string args) =>
+        new(@"bin\3\XHCI-IMOD-Interval.ps1", "8355F3CC06B04F669642AD856D2AF13A29ACCB867FEF5F92B368D1A9E5E87D94") { Args = args };
 
     static ScriptRef StartMenuScript(string arg) =>
         new(WinFeatures + "Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039") { Args = arg };

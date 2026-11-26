@@ -55,6 +55,14 @@ scripts\vm\vmallow\bin\Release\net8.0-windows10.0.19041.0\vmallow.exe     # opti
 It adds one permit (python.exe, TCP 8765, from 192.168.235.0/24: change both if VMware gave VMnet8 another subnet) in a dynamic WFP session. End the
 process to remove it. The permit lives in KOS Firewall's own provider and sublayer, so a rebuild of KOS Firewall's filters deletes it: `vmallow` checks every 2 s and adds it back while KOS Firewall's provider exists (it prints a line each time). A KOS Firewall change made while `vmallow` runs can fail once if the poll lands between its commit and its read-back: retry. Check with `netsh wfp show filters` (look for "KOS test: VM agent server inbound": present while open, gone after).
 
+## Host-side dumps stay out of the repository (`wfp-dump.ps1`)
+
+To look at the WFP filters or state on the host (for example to see whether the `vmallow` permit is in place), run `scripts\vm\wfp-dump.ps1` from an
+elevated shell. It writes `wfp-filters-<time>.xml` and `wfp-state-<time>.xml` to `<KOSVM_STATE>\dumps` (default `~\Documents\KOS-private\vm\dumps`) and refuses a
+state folder inside the repository. Never run `netsh wfp show ...` by hand with a bare file name: it writes `filters.xml` / `wfpstate.xml` into the current folder,
+which is how they once appeared in the repository root. `test_server.py` checks the folder rule and that nothing else under `scripts\vm` calls `netsh wfp`. Every dump,
+screenshot or result from a VM run goes under `%TEMP%\kos-vm-results\<run-id>\` or `KOSVM_STATE`, and `git status` must show nothing new after a run.
+
 ## Start the VM, send a job, read the result
 
 ```bash

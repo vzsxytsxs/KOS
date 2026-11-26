@@ -94,7 +94,7 @@ public static class PingTest
                         list.Add((g.Address, v4Index == best));
             }
         }
-        catch (NetworkInformationException) { }
+        catch (NetworkInformationException) { } // adapter information is unavailable: the gateways found so far are used
         return list.OrderBy(g => g.Best ? 0 : 1).ThenBy(g => g.Address.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).Select(g => g.Address).ToList();
     }
 

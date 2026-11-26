@@ -277,6 +277,13 @@ public static class KosCheck
     internal static bool ByToolbox(IReadOnlyDictionary<string, string?> left, ISetting setting, string? now) =>
         left.TryGetValue(setting.Key, out var v) && setting.ValueEquals(now, v);
 
+    /// <summary>
+    /// Keys of the settings of High-risk catalog entries: "apply checked" never writes a raw value there (the entry's own page asks for
+    /// confirmation first), whether or not the entry has a KOS default.
+    /// </summary>
+    internal static readonly Lazy<HashSet<string>> HighRiskSettings = new(() => KosCatalog.Tweaks.Where(t => t.Risk == TweakRisk.High)
+        .SelectMany(t => t.Specs).Select(s => s.Setting.Key).ToHashSet(StringComparer.OrdinalIgnoreCase));
+
     /// <summary>Keys of the catalog settings with a KOS default: their values are checked as that setting (its default knows the profile and the hardware).</summary>
     internal static readonly Lazy<HashSet<string>> Owned = new(() => KosCatalog.Tweaks.Where(t => t.DefaultFor(KosProfiles.Current) is not null)
         .SelectMany(t => t.Specs).Select(s => s.Setting.Key).ToHashSet(StringComparer.OrdinalIgnoreCase));

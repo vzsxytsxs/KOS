@@ -168,7 +168,7 @@ public sealed class ScheduledTaskProvider : IStartupProvider
                     if (program.Length > 0) list.Add(((string)task.Path, program));
                 }
             }
-            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { } // a task we may not read, or an action without a path: it is left out of this informational list
         }
         dynamic folders = folder.GetFolders(0);
         int subCount = folders.Count;
@@ -178,7 +178,7 @@ public sealed class ScheduledTaskProvider : IStartupProvider
             string path = sub.Path;
             if (path.StartsWith(@"\Microsoft", StringComparison.OrdinalIgnoreCase)) continue;
             try { WalkExec((object)sub, list); }
-            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { } // a task folder we may not read: skipped
         }
     }
 
@@ -248,7 +248,7 @@ public sealed class ScheduledTaskProvider : IStartupProvider
             ((dynamic)service).GetFolder(sep <= 0 ? "\\" : path[..sep]).DeleteTask(path[(sep + 1)..], 0);
             Log.Info($"Scheduled task {path}: deleted");
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { } // already deleted
         catch (COMException ex) when ((uint)ex.HResult == 0x80070005) { throw new UnauthorizedAccessException(ex.Message, ex); }
         finally { Marshal.FinalReleaseComObject(service); }
     }

@@ -60,9 +60,23 @@ public static partial class Txt
     public const string IntelOnly = "Available only on Intel processors.";
     public const string AmdOnly = "Available only on AMD processors.";
     /// <summary>Why Windows refuses the RW driver (RwDrv.sys); null when it can load.</summary>
-    public static string RwBlocked(string reason) => $"Windows blocks the RW driver this needs: {reason}. Turn that off on the Security tab first.";
+    public static string RwBlocked(string reason) => $"Windows blocks the RW driver this needs: {reason}. {RwHow(reason)}";
+
+    /// <summary>What to do about each reason, naming the catalog entry (Windows › Security) that turns it off; each of those asks first.</summary>
+    static string RwHow(string reason) => reason switch
+    {
+        RwBlocklistOn => "Turn off “Vulnerable driver blocklist” under Windows › Security (it asks first, and a restart applies it). Smart App Control, if it is on, keeps the blocklist on and can only be turned off in Windows Security.",
+        RwHvciRunning => "Turn off “Memory integrity (HVCI)” under Windows › Security (it asks first), then restart.",
+        // The same text covers "the secure kernel state couldn't be read": if VBS is not on in Windows, run the toolbox as administrator and try again.
+        RwVbsRunning => "Turn off “Virtualization-based security (VBS)” under Windows › Security (it asks first), then restart. If VBS is not on, Windows would not tell the toolbox its state: run the toolbox as administrator and try again.",
+        _ => "Run the toolbox as administrator and try again.",
+    };
     public const string RwBlocklistOn = "the vulnerable driver blocklist is on", RwVbsRunning = "virtualization-based security (VBS) is running",
-        RwHvciRunning = "memory integrity (HVCI) is running";
+        RwHvciRunning = "memory integrity (HVCI) is running", RwUnreadable = "the driver blocklist or Smart App Control state couldn't be read";
+    public static string RwNotInstalled(string dropFile) => $"RW (Rw.exe) isn't installed. Put the file with SHA-256 {Devices.RwPackage.Sha256} at {dropFile} and try again.";
+    public static string RwWrongFile(string what) => $"The Rw.exe offered doesn't match the pinned file ({what}); it was not installed.";
+    public const string RwRiskNote = "This installs RW-Everything and, at every sign-in, loads its driver (RwDrv.sys) to write USB controller registers. That driver is on Microsoft's vulnerable driver blocklist: any program that can talk to it can read and write memory and hardware as the system. It only loads while the blocklist, Smart App Control, virtualization-based security and memory integrity are all off. You can turn this option off again here.",
+        RwSecurityNote = "RW's driver (RwDrv.sys) is loaded at every sign-in while this is on.";
 
     // ---------- Start menu ----------
     public const string StartSearchOpenShell = "Open-Shell is the active Start menu and has its own search. To change this, set \"Start menu\" to Windows first.";

@@ -58,9 +58,14 @@ public sealed class ElevatedJob
 
     public const int ExitOk = 0, ExitRefused = 2, ExitFailed = 3, ExitScriptCode = 4, ExitPartial = 5;
 
+    /// <summary>Where the elevated side finds a tweak by id: the catalog. Tests replace it; nothing in the product does.</summary>
+    internal static Func<string, Tweaks.Tweak?> FindTweak { get; set; } = Catalog.KosCatalog.Find;
+
     public string? TweakId { get; set; }
     /// <summary>Option of the tweak: runs the option's script or writes the option's machine values.</summary>
     public string? Option { get; set; }
+    /// <summary>The user accepted the consequence of a risky option (<see cref="Tweaks.Tweak.ConfirmationFor"/>); the elevated side refuses that option without it.</summary>
+    public bool Confirmed { get; set; }
     public string? ActionId { get; set; }
     /// <summary>StartupApproved flags in HKLM.</summary>
     public List<JobWrite> Writes { get; set; } = new();
@@ -196,10 +201,12 @@ public sealed class ElevatedJob
         if (Repair is not null) { KosState.WindowsRepair.Validate(Repair); return; }
         if (PrepareLogs) { if (Option is not null) throw new InvalidOperationException("Mixed request."); return; }
 
-        var tweak = Catalog.KosCatalog.Find(TweakId!) ?? throw new InvalidOperationException($"Unknown setting: {TweakId}");
+        var tweak = FindTweak(TweakId!) ?? throw new InvalidOperationException($"Unknown setting: {TweakId}");
         if (Option is null || tweak.Options.All(o => o.Key != Option))
             throw new InvalidOperationException($"Invalid option for {tweak.Id}: {Option}");
         if (tweak.Refuse?.Invoke(Option) is { } refused) throw new InvalidOperationException(refused);
+        if (!Confirmed && tweak.ConfirmationFor(Option) is not null)
+            throw new InvalidOperationException($"{tweak.Id}: the option '{Option}' needs the user's confirmation.");
     }
 
     static void ValidateSnapshot(SnapshotJob s)
@@ -303,13 +310,17 @@ public sealed class ElevatedJob
             }
         }
 
-        var tweak = Catalog.KosCatalog.Find(TweakId!)!;
+        var tweak = FindTweak(TweakId!)!;
         // The tweak scripts' exit code is not used: what confirms is re-reading the state.
         if (tweak.Scripts.TryGetValue(Option!, out var tweakScript))
         {
+            // The script is checked first: a changed script must not leave anything installed by the preparation.
+            if (tweakScript.Problem() is { } scriptProblem) throw new InvalidOperationException(scriptProblem);
+            if (tweak.Prepare?.Invoke(Option!) is { } notReady) throw new InvalidOperationException(notReady);
             await tweakScript.RunAsync().ConfigureAwait(false);
             return ExitOk;
         }
+        if (tweak.Prepare?.Invoke(Option!) is { } notReadyToWrite) throw new InvalidOperationException(notReadyToWrite);
         foreach (var (setting, value) in MachineWrites(tweak, Option!))
         {
             setting.Write(value);

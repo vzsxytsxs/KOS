@@ -19,7 +19,7 @@ public static class EngineHost
         {
             // Already running: opening the engine again shows its status window.
             try { using var show = EventWaitHandle.OpenExisting(Names.ShowStatus); show.Set(); }
-            catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or UnauthorizedAccessException) { } // the running engine is closing or belongs to another account: nothing to show
             return 0;
         }
         // SeProfileSingleProcess: clear the standby list (gamemode); SeIncreaseQuota: empty the working set of other processes.
@@ -594,7 +594,7 @@ internal sealed class Tray : IDisposable
             AllowDarkModeForWindow(hwnd, true);
             FlushMenuThemes();
         }
-        catch (EntryPointNotFoundException) { }
+        catch (EntryPointNotFoundException) { } // a Windows build without the undocumented dark-menu calls: menus stay light
     }
 
     static void SwitchProfile(int index)

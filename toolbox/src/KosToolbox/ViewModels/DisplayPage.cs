@@ -419,7 +419,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     static string Label(MonitorInfo m)
     {
         string? name = null, product = null;
-        try { var e = Edid.Parse(m.Edid); name = e.Name; product = e.ProductId; } catch (FormatException) { }
+        try { var e = Edid.Parse(m.Edid); name = e.Name; product = e.ProductId; } catch (FormatException) { } // an unreadable EDID: the label falls back to the instance id
         return $"{product ?? m.InstanceId.Split('\\')[1]} - {name ?? "Monitor"}{(m.Active ? $" ({Txt.ActiveMonitor.ToLowerInvariant()})" : "")}{(m.Override is not null ? $" · {Txt.OverridePill}" : "")}";
     }
 

@@ -14,8 +14,10 @@ Thanks for helping. KOS changes Windows deeply, so changes are small, tested and
 7. **No third-party binaries in Git** (`.exe .dll .sys .cab .msi .zip` and similar). Add them to `manifests/dependencies.json`
    with the official URL, version, SHA-256, license and expected signature, and to `THIRD-PARTY.md`. A pull request that adds
    an executable without stating its origin, version, license and hash will not be merged.
-8. Scripts in `image/` are imported byte for byte: `.cmd` and `.bat` files must keep CRLF line endings, and scripts whose
+8. A C# `catch` that does nothing needs its reason beside it (`catch (IOException) { } // already deleted`); otherwise handle the error or
+   log it with `Log`. CI runs `scripts/check-empty-catch.ps1` and fails on an empty catch without one.
+9. Scripts in `image/` are imported byte for byte: `.cmd` and `.bat` files must keep CRLF line endings, and scripts whose
    SHA-256 is pinned in `KosCatalog` change their hash when edited (update the pin in the same pull request).
-9. Open the pull request with the goal, the risks, the results and the evidence (commands and output).
+10. Open the pull request with the goal, the risks, the results and the evidence (commands and output).
 
 No telemetry: any new network call must be documented in the pull request and in the docs.

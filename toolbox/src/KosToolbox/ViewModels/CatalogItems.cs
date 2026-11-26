@@ -31,8 +31,22 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     bool _rebootPending, _showRestartExplorer;
     OptionItem? _pending;
 
-    public TweakViewModel(Tweak tweak)
+    readonly IRiskConfirmer _confirmer;
+    /// <summary>Applies one option; the last argument says the user accepted its consequence (the engine refuses a risky option without it).</summary>
+    internal delegate Task<OperationResult> ApplyFunc(Tweak tweak, string option, CancellationToken ct, Action? started, bool confirmed);
+    internal delegate Task<OperationResult> RestoreFunc(Tweak tweak, RestoreTarget target, CancellationToken ct, Action? started, bool confirmed);
+
+    readonly ApplyFunc _apply;
+    readonly RestoreFunc _restore;
+
+    public TweakViewModel(Tweak tweak) : this(tweak, null, null, null) { }
+
+    /// <summary>The confirmation and the engine are replaceable so a test can decline or accept without touching the system.</summary>
+    internal TweakViewModel(Tweak tweak, IRiskConfirmer? confirmer, ApplyFunc? apply, RestoreFunc? restore = null)
     {
+        _confirmer = confirmer ?? new DialogRiskConfirmer();
+        _apply = apply ?? ((t, option, ct, started, confirmed) => Engine.ApplyAsync(t, option, ct, started, confirmed));
+        _restore = restore ?? ((t, target, ct, started, confirmed) => Engine.RestoreAsync(t, target, ct, started, confirmed));
         Tweak = tweak;
         Options = tweak.Options.Select(o => new OptionItem(o.Key, o.Label)).ToList();
         SelectCommand = new AsyncCommand(p => ApplyAsync((string)p!), _ => CanChange);
@@ -159,16 +173,22 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     }
 
     /// <summary>
-    /// Applies directly, without asking. An option that lowers a protection (or deletes something irreversibly) warns in a notification
-    /// afterwards; <paramref name="warn"/> false leaves the warning to whoever applies several at once.
+    /// Applies directly, without asking, except the risky option of a High-risk entry (<see cref="Tweak.ConfirmationFor"/>): that one shows one
+    /// confirmation first and applies nothing unless the user confirms. Any other option that lowers a protection (or deletes something
+    /// irreversibly) warns in a notification afterwards; <paramref name="warn"/> false leaves the warning to whoever applies several at once.
     /// </summary>
     internal async Task<bool> ApplyAsync(string key, bool warn = true)
     {
         if (!CanChange) return false;
+        if (!Confirmed(Tweak.ConfirmationFor(key)))
+        {
+            PendingOption = Options.FirstOrDefault(o => o.IsSelected); // the list returns to the real state: nothing was applied
+            return false;
+        }
         ShowRestartExplorer = false;
         var ok = await RunAsync(async (ct, started) =>
         {
-            var r = await Engine.ApplyAsync(Tweak, key, ct, started);
+            var r = await _apply(Tweak, key, ct, started, true);
             return (r.Success, r.Message);
         }, Txt.Applying);
         await RefreshAsync();
@@ -198,13 +218,19 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
         return $"{tweak.SecurityNote} {detail}".TrimEnd();
     }
 
-    async Task RestoreAsync(RestoreTarget target)
+    /// <summary>No consequence to state, or the user accepted it. The engine also refuses a risky option that was not confirmed.</summary>
+    bool Confirmed(string? consequence) =>
+        consequence is null || _confirmer.Confirm(Txt.RiskTitle(Name), Txt.RiskMessage(consequence), Txt.RiskApply);
+
+    internal async Task RestoreAsync(RestoreTarget target)
     {
         var snap = target == RestoreTarget.Previous ? _backup?.Previous : _backup?.Original;
         if (snap is null) return;
+        // Asked from the engine's own reading of the saved state, so the question is about what it will restore.
+        if (!Confirmed(Engine.ConfirmationFor(Tweak, target))) return;
         var ok = await RunAsync(async (ct, started) =>
         {
-            var r = await Engine.RestoreAsync(Tweak, target, ct, started);
+            var r = await _restore(Tweak, target, ct, started, true);
             return (r.Success, r.Message);
         }, Txt.Restoring);
         await RefreshAsync();

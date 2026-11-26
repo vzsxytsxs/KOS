@@ -40,7 +40,6 @@ KOS uses programs, drivers and data made by other people. Each one stays under i
 | `hosts-lists` | hosts-lists | - | - | unverified | unverified | uncertain |
 | `open-shell-skin` | open-shell-skin | - | - | unverified | unverified | uncertain |
 | `presentmon` | presentmon | - | - | unverified | unverified | unverified |
-| `rw-everything` | RW-Everything | 1.7.0.0 | - | unverified | unverified | uncertain |
 | `tools/Affinity_Checker` | Melody's Interrupts Assignment Checker | 1.0.0.0 | Melody | unverified | unverified | unverified |
 | `tools/Autoruns` | Sysinternals autoruns | 14.3 | Sysinternals - www.sysinternals.com | unverified | unverified | unverified |
 | `tools/Cleanmgr+` | Cleanmgr+ | 1.50.1300 | Builtbybel | unverified | unverified | unverified |
@@ -90,7 +89,10 @@ Why some groups are marked `uncertain`:
 - `hidusbf`: third-party driver package, redistribution uncertain.
 - `hosts-lists`: hosts block lists, source/license uncertain (owner decision: out of Git).
 - `open-shell-skin`: third-party skin, license uncertain (owner decision: out of Git).
-- `rw-everything`: third-party tool and config, redistribution uncertain.
+
+## Not in the image, fetched on demand
+
+- `rw-everything` (RW-Everything 1.7.0.0, `Rw.exe`): not shipped. The KOS Toolbox option *USB interrupt moderation off* installs it only after the user asks, and only when the file matches the SHA-256 pinned in `RwPackage` and in the `onDemand` section of `manifests/dependencies.json`. The download URL is empty until it is verified against the vendor page; until then the file is placed by hand. Its driver (RwDrv.sys) is on Microsoft's vulnerable driver blocklist, so the option checks the blocklist, Smart App Control, VBS and memory integrity first.
 
 ## In Git, with their license
 

@@ -25,8 +25,4 @@ wmic process where name="ctfmon.exe" call setpriority "below normal" >nul 2>&1
 :: Apply the selected Windows Update policy without changing the user's mode.
 call "%programdata%\TheKOS\bin\3\windows-update-policy.cmd"
 
-:: rwe: USB interrupt moderation off through RW. The script checks itself whether Windows would block the RW driver
-:: (vulnerable driver blocklist, VBS or memory integrity) or the toolbox turned the tweak off, and doesn't start RW then.
-powershell.exe -NoProfile -WindowStyle Hidden -File "%programdata%\TheKOS\bin\3\XHCI-IMOD-Interval.ps1" >nul 2>&1
-
 exit

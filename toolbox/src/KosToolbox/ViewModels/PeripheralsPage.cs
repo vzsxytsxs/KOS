@@ -816,7 +816,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             var battery = await Task.Run(driver.ReadBattery);
             Show(_state with { Battery = battery });
         }
-        catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or System.IO.IOException or TimeoutException) { }
+        catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or System.IO.IOException or TimeoutException) { } // the battery line keeps its last value; the next refresh tries again
     }
 
     Task Invalid(string problem = "enter a whole number.")

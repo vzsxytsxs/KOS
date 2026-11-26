@@ -9,7 +9,7 @@ public class LeftoverTests : IDisposable
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-leftovers-" + Guid.NewGuid().ToString("N"));
 
     public LeftoverTests() => Directory.CreateDirectory(_dir);
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { /* temp folder cleanup: a locked folder is left to the OS */ } }
 
     [Theory]
     [InlineData("7-Zip 23.01 (x64)", "7-Zip")]

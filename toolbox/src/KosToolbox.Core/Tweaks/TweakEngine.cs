@@ -52,9 +52,15 @@ public sealed class TweakEngine
     /// <paramref name="ct"/> only cancels while the operation waits in the queue: interrupting a script or a
     /// write midway would leave the system half-configured. <paramref name="started"/> signals when it leaves the queue.
     /// </summary>
-    public async Task<OperationResult> ApplyAsync(Tweak tweak, string option, CancellationToken ct = default, Action? started = null)
+    /// <remarks>
+    /// <paramref name="confirmed"/> is the caller saying the user accepted the consequence of a risky option (<see cref="Tweak.ConfirmationFor"/>):
+    /// without it the risky option is refused here, whoever calls, so no path can skip the question.
+    /// </remarks>
+    public async Task<OperationResult> ApplyAsync(Tweak tweak, string option, CancellationToken ct = default, Action? started = null, bool confirmed = false)
     {
         if (tweak.Options.All(o => o.Key != option)) throw new ArgumentException($"Invalid option: {option}");
+        if (!confirmed && tweak.ConfirmationFor(option) is { } consequence)
+            return new(false, Txt.ConfirmationRequired(consequence), Query(tweak));
         await _gate.WaitAsync(ct);
         started?.Invoke();
         ct = CancellationToken.None;
@@ -80,17 +86,23 @@ public sealed class TweakEngine
                     var problem = script.Problem();
                     if (problem is not null) return new(false, problem, before);
                     if (script.RequiresAdmin && !Elevation.IsAdmin)
-                        await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option }, ct);
+                        await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option, Confirmed = confirmed }, ct); // prepares there
                     else
+                    {
+                        if (tweak.Prepare?.Invoke(option) is { } notReady) return new(false, notReady, before);
                         await script.RunAsync(ct);
+                    }
                 }
                 else
                 {
                     var machine = ElevatedJob.MachineWrites(tweak, option);
                     if (machine.Count > 0 && !Elevation.IsAdmin)
-                        await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option }, ct);
+                        await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option, Confirmed = confirmed }, ct);
                     else
+                    {
+                        if (tweak.Prepare?.Invoke(option) is { } notReady) return new(false, notReady, before);
                         foreach (var (s, v) in machine) Write(s, v);
+                    }
                     foreach (var (s, v) in UserWrites(tweak, option)) Write(s, v);
                 }
             }
@@ -107,23 +119,47 @@ public sealed class TweakEngine
         finally { _gate.Release(); }
     }
 
-    public async Task<OperationResult> RestoreAsync(Tweak tweak, RestoreTarget target, CancellationToken ct = default, Action? started = null)
+    public async Task<OperationResult> RestoreAsync(Tweak tweak, RestoreTarget target, CancellationToken ct = default, Action? started = null, bool confirmed = false)
+    {
+        var snap = SavedState(tweak, target);
+        if (snap is null) return new(false, Txt.NoSavedState, Query(tweak));
+        return await RestoreAsync(tweak, snap, target.ToString(), ct, started, confirmed);
+    }
+
+    Snapshot? SavedState(Tweak tweak, RestoreTarget target)
     {
         var entry = Backups.Get(tweak.Id);
-        var snap = target == RestoreTarget.Original ? entry?.Original : entry?.Previous;
-        if (snap is null) return new(false, Txt.NoSavedState, Query(tweak));
-        return await RestoreAsync(tweak, snap, target.ToString(), ct, started);
+        return target == RestoreTarget.Original ? entry?.Original : entry?.Previous;
     }
+
+    /// <summary>What to confirm before <see cref="RestoreAsync(Tweak, RestoreTarget, CancellationToken, Action?, bool)"/>, or null when it puts back nothing risky.</summary>
+    public string? ConfirmationFor(Tweak tweak, RestoreTarget target) =>
+        SavedState(tweak, target) is { } snap ? tweak.ConfirmationForSaved(snap.Option) : null;
+
+    /// <summary>
+    /// Restoring services from a snapshot writes their Start values outside the catalog: when a service belongs to a High-risk entry
+    /// (Windows Update, the firewall), what that entry warns about, for the page to confirm first. Empty when none does.
+    /// </summary>
+    public static IReadOnlyList<string> HighRiskNotesForServices(IEnumerable<string> serviceNames, IEnumerable<Tweak>? catalog = null)
+    {
+        var keys = serviceNames.Select(n => RegistrySetting.ServiceStart(n).Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (catalog ?? Catalog.KosCatalog.Tweaks)
+            .Where(t => t.Risk == TweakRisk.High && t.Specs.Any(s => keys.Contains(s.Setting.Key)))
+            .Select(t => $"{t.Name}: {t.RiskNote}").ToList();
+    }
+
+    /// <summary>What to confirm before <see cref="UndoAsync"/>, or null when it puts back nothing risky.</summary>
+    public static string? ConfirmationFor(Tweak tweak, HistoryEntry change) => tweak.ConfirmationForSaved(change.Before.Option);
 
     /// <summary>
     /// Undoes a change from the history: puts back the state before it, only if the setting is still as that change left it (the
     /// same option, or the same values when it matched none).
     /// </summary>
-    public async Task<OperationResult> UndoAsync(Tweak tweak, HistoryEntry change, CancellationToken ct = default, Action? started = null)
+    public async Task<OperationResult> UndoAsync(Tweak tweak, HistoryEntry change, CancellationToken ct = default, Action? started = null, bool confirmed = false)
     {
         var now = Query(tweak);
         if (!StillAsLeft(tweak, change, now)) return new(false, Txt.HistoryChangedSince, now);
-        return await RestoreAsync(tweak, change.Before, "undo", ct, started);
+        return await RestoreAsync(tweak, change.Before, "undo", ct, started, confirmed);
     }
 
     /// <summary>The setting is still as <paramref name="change"/> left it: the same option, or the same values when it matched none.</summary>
@@ -134,10 +170,14 @@ public sealed class TweakEngine
         return compared.Count > 0 && compared.All(s => SafeEquals(s.Setting, change.AfterValues[s.Setting.Key]));
     }
 
-    async Task<OperationResult> RestoreAsync(Tweak tweak, Snapshot snap, string what, CancellationToken ct, Action? started)
+    async Task<OperationResult> RestoreAsync(Tweak tweak, Snapshot snap, string what, CancellationToken ct, Action? started, bool confirmed)
     {
         // If the saved state was a known option, re-applies the option (includes the scripts and their side effects).
-        if (snap.Option is not null) return await ApplyAsync(tweak, snap.Option, ct, started);
+        if (snap.Option is not null) return await ApplyAsync(tweak, snap.Option, ct, started, confirmed);
+
+        // A custom state on a High entry may hold the risky values: it asks like the option would.
+        if (!confirmed && tweak.ConfirmationForSaved(null) is { } consequence)
+            return new(false, Txt.ConfirmationRequired(consequence), Query(tweak));
 
         if (!tweak.Restorable || tweak.Scripts.Count > 0)
             return new(false, Txt.CustomStateScriptRestore, Query(tweak));

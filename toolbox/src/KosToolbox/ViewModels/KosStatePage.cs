@@ -278,6 +278,9 @@ public sealed class KosStatePageViewModel : PageViewModel
     {
         var chosen = _sections.SelectMany(s => s.Rows).Where(r => r.IsChecked).Select(r => r.Item).ToList();
         if (chosen.Count == 0) return;
+        // Defender and SmartScreen items are raw values, keys and tasks of the KOS list (no catalog entry yet): ask once before changing them.
+        if (chosen.Any(i => i.Area == KosArea.Defender)
+            && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle(Txt.KosDefenderRiskName), Txt.RiskMessage(Txt.KosDefenderRisk), Txt.RiskApply)) return;
         IsBusy = Applying = true;
         var warned = new List<string>(); // one warning at the end, as "KOS defaults" does
         string? error = null;

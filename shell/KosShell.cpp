@@ -198,7 +198,7 @@ namespace
                 Remember(*p, e, changed);
                 Apply(p);
             }
-            catch (...) { }
+            catch (...) { /* runs inside Explorer: it must never throw out of a callback; the next change applies it again */ }
         });
     }
 
@@ -265,7 +265,7 @@ namespace
                                 if (auto e = p->Element.get()) Log(std::wstring(g_on ? L"on" : L"off") + L": fill " + (p->Mine ? L"set here" : L"own"));
 #endif
                             }
-                            catch (...) { }
+                            catch (...) { /* probe logging only: a failed read must not disturb Explorer */ }
                 });
             Log(on ? L"transparent" : L"own brushes back");
         }

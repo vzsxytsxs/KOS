@@ -412,10 +412,19 @@ public sealed class SettingsViewModel : PageViewModel
         // Checked before queueing: a change still running could leave other values than the ones undo compares.
         if (TweakEngine.Instance.IsBusy) { Toasts.Show(Txt.ChangeInProgress, ToastKind.Warning); return; }
         if (KosCatalog.Find(entry.TweakId) is not { } tweak) { Toasts.Show(Txt.HistoryNotInCatalog, ToastKind.Error); return; }
-        var r = await TweakEngine.Instance.UndoAsync(tweak, entry);
+        var r = await UndoConfirmedAsync(TweakEngine.Instance, tweak, entry, new DialogRiskConfirmer());
+        if (r is null) return; // declined: nothing changed
         Toasts.Show($"{tweak.Name}: {r.Message}", r.Success ? ToastKind.Success : ToastKind.Error);
         if (r.Success && TweakViewModel.WarningFor(tweak, entry.Before.Option) is { } note) Toasts.Show($"{tweak.Name}: {note}", ToastKind.Warning);
         await RefreshAsync();
+    }
+
+    /// <summary>Undoes a change after asking, when the state it puts back is a risky one. Null when the user declined (nothing was changed).</summary>
+    internal static async Task<OperationResult?> UndoConfirmedAsync(TweakEngine engine, Tweak tweak, HistoryEntry entry, IRiskConfirmer confirmer)
+    {
+        if (TweakEngine.ConfirmationFor(tweak, entry) is { } consequence
+            && !confirmer.Confirm(Txt.RiskTitle(tweak.Name), Txt.RiskMessage(consequence), Txt.RiskApply)) return null;
+        return await engine.UndoAsync(tweak, entry, confirmed: true);
     }
 
     public IReadOnlyList<PreferenceViewModel> Preferences { get; }

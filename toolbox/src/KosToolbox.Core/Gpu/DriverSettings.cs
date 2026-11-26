@@ -192,7 +192,11 @@ public static class DriverSettings
                 return XDocument.Load(ms);
             }
         }
-        catch (Exception ex) when (ex is BadImageFormatException or IOException or System.Xml.XmlException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is BadImageFormatException or IOException or System.Xml.XmlException or InvalidOperationException)
+        {
+            // Not an error for the caller (it falls back to no embedded list), but worth a line: a Profile Inspector build we can't read changes what the page shows.
+            Persistence.Log.Warn($"Driver settings: couldn't read the embedded list of {Path.GetFileName(exe)}: {ex.Message}");
+        }
         return null;
     }
 

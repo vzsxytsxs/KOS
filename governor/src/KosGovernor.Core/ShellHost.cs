@@ -81,18 +81,26 @@ internal sealed class ShellHost
         look.State == 2 ? Abgr(look.Color) : 0,
     ];
 
-    static (Look? Look, bool Transparency, uint[]? Parts) Wanted()
+    static object? ReadCurrentUser(string path, string name)
     {
+        using var key = Registry.CurrentUser.OpenSubKey(path);
+        return key?.GetValue(name);
+    }
+
+    /// <summary>
+    /// The taskbar style the user chose. No <c>TransparentTaskbar</c> value means no style: KOS Shell stays off by default, and the
+    /// engine does nothing to Explorer. <paramref name="read"/> reads a value of HKCU (key path, value name); tests replace it.
+    /// </summary>
+    internal static (Look? Look, bool Transparency, uint[]? Parts) Wanted(Func<string, string, object?>? read = null)
+    {
+        read ??= ReadCurrentUser;
         try
         {
-            using var personalize = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            var transparency = personalize?.GetValue("EnableTransparency") is int t && t == 1;
-            using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
-            if (key?.GetValue("TransparentTaskbar") is not { } style) return (null, transparency, null);
-            using var dwm = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
-            var accent = dwm?.GetValue("AccentColor") is int a ? unchecked((uint)a) : 0xFFD47800;
-            var look = LookFor(style, key.GetValue("TaskbarColor"), accent, transparency);
-            return (look, transparency, look is null ? null : PartsFor(look, key.GetValue("TaskbarButtons"), accent));
+            var transparency = read(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency") is int t && t == 1;
+            if (read(KeyPath, "TransparentTaskbar") is not { } style) return (null, transparency, null);
+            var accent = read(@"Software\Microsoft\Windows\DWM", "AccentColor") is int a ? unchecked((uint)a) : 0xFFD47800;
+            var look = LookFor(style, read(KeyPath, "TaskbarColor"), accent, transparency);
+            return (look, transparency, look is null ? null : PartsFor(look, read(KeyPath, "TaskbarButtons"), accent));
         }
         catch { return (null, false, null); }
     }

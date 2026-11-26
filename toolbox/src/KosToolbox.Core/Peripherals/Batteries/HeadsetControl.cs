@@ -45,7 +45,7 @@ public static class HeadsetControl
         var read = p.StandardOutput.ReadBlockAsync(output, 0, MaxOutput);
         if (!read.Wait(TimeoutMs) || !p.WaitForExit(1000))
         {
-            try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } // it exited by itself in the meantime
             return new();
         }
         return Parse(new string(output, 0, read.Result));
@@ -77,7 +77,7 @@ public static class HeadsetControl
                 list.Add(new HeadsetControlDevice(vid, pid, string.IsNullOrWhiteSpace(name) ? "Headset" : name!, battery));
             }
         }
-        catch (JsonException) { }
+        catch (JsonException ex) { Persistence.Log.Warn($"HeadsetControl: its output isn't JSON, no devices listed: {ex.Message}"); }
         return list;
     }
 

@@ -111,7 +111,7 @@ public sealed class FrameStoreTests : IDisposable
     readonly FrameStore _store;
 
     public FrameStoreTests() => _store = new FrameStore(_dir);
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { /* temp folder cleanup: a locked folder is left to the OS */ } }
 
     static FrameReport Report(double ms = 5, int count = 100) =>
         FrameCapture.Parse("game.exe", new[] { "Application,ProcessID,SwapChainAddress,PresentMode,AllowsTearing,MsBetweenPresents" }

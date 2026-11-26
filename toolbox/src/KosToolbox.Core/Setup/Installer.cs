@@ -48,7 +48,7 @@ public static class Installer
         Gpu.GpuTuner.PrepareDirectory(root);
         // One folder per call: a later call for the same name can't replace a copy that already passed its check. Old ones go after a day.
         foreach (var old in new DirectoryInfo(root).EnumerateDirectories().Where(d => d.CreationTimeUtc < DateTime.UtcNow.AddDays(-1)))
-            try { old.Delete(recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { old.Delete(recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // still in use: the next call removes it
         var dir = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName;
         var copy = Path.Combine(dir, Path.GetFileName(path));
         File.Copy(path, copy);
@@ -61,7 +61,7 @@ public static class Installer
     public static void Discard(string? path)
     {
         if (path is null || Path.GetDirectoryName(path) is not { } dir || !string.Equals(Path.GetDirectoryName(dir), GuardFolder, StringComparison.OrdinalIgnoreCase)) return;
-        try { Directory.Delete(dir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { Directory.Delete(dir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // still in use: the next Guard call removes copies older than a day
     }
 
     /// <summary>The signer, when it is the one the catalog requires for this app (<see cref="SetupApp.Publisher"/>); otherwise null, as if unsigned.</summary>

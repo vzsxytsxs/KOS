@@ -290,7 +290,7 @@ public static class NvidiaDriver
         var (path, _) = await Downloader.DownloadAsync(release.Url, release.FileName, Downloader.Folder, progress, ct).ConfigureAwait(false);
         if (await Task.Run(() => Installer.Signer(path), ct).ConfigureAwait(false) != Publisher)
         {
-            try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"NVIDIA driver: couldn't delete the refused download {Path.GetFileName(path)}: {ex.Message}"); }
             throw new InvalidOperationException(Txt.NvidiaNotSigned(Path.GetFileName(path)));
         }
         return path;
@@ -428,7 +428,7 @@ public static class NvidiaDriver
         finally
         {
             Clear(work);
-            try { File.Delete(ProgressFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { File.Delete(ProgressFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // the progress file is only shown: a leftover is rewritten by the next run
         }
     }
 
@@ -441,7 +441,7 @@ public static class NvidiaDriver
             File.WriteAllText(tmp, $"{step}|{percent?.ToString("F0", CultureInfo.InvariantCulture)}");
             File.Move(tmp, ProgressFile, overwrite: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // only shown: a progress update that fails never stops the installation
     }
 
     /// <summary>The running install's step, or null when none is running (or the file can't be read).</summary>

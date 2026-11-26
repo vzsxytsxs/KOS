@@ -21,6 +21,9 @@ public readonly record struct Target(bool Ignore, string? Value, bool AbsentAlso
 
 public sealed record TweakOption(string Key, string Label);
 
+/// <summary>How much a change can hurt. High entries confirm before applying their risky option.</summary>
+public enum TweakRisk { Normal, High }
+
 public sealed class SettingSpec
 {
     public required ISetting Setting { get; init; }
@@ -60,6 +63,14 @@ public sealed class Tweak
     public string? LessSecureOption { get; set; }
     /// <summary>Read when the <see cref="SecurityNote"/> warning shows: what applies to this PC (anti-cheats installed), or null.</summary>
     public Func<string?>? SecurityDetail { get; set; }
+    /// <summary>
+    /// High: applying the risky option (<see cref="LessSecureOption"/> and <see cref="RiskAlsoOptions"/>) asks for confirmation first,
+    /// stating <see cref="RiskNote"/>. Every other change is applied directly, with a warning toast afterwards where one exists.
+    /// </summary>
+    public TweakRisk Risk { get; set; } = TweakRisk.Normal;
+    public string? RiskNote { get; set; }
+    /// <summary>Options that ask for confirmation besides <see cref="LessSecureOption"/> (for example "paused" for Windows Update, which has no less-secure option).</summary>
+    public IReadOnlyList<string> RiskAlsoOptions { get; set; } = Array.Empty<string>();
     /// <summary>Option with an irreversible effect, even without reducing protection (warns with <see cref="ConfirmationNote"/>).</summary>
     public string? ConfirmationOption { get; set; }
     public string? ConfirmationNote { get; set; }
@@ -84,6 +95,11 @@ public sealed class Tweak
     /// null = allowed. <see cref="TweakEngine"/> checks it and the elevated process checks it again.
     /// </summary>
     public Func<string?, string?>? Refuse { get; set; }
+    /// <summary>
+    /// Runs right before an option is applied, on the side that applies it (the elevated process when the toolbox isn't elevated), and
+    /// returns why the option can't be applied (null = ready). For work the option needs first, such as putting a pinned file in place.
+    /// </summary>
+    public Func<string, string?>? Prepare { get; set; }
 
     public bool NeedsAdmin => Specs.Any(s => s.Setting.MachineWide) || Scripts.Values.Any(s => s.RequiresAdmin);
     public string SearchText => $"{Name} {Description} {Tab} {Group}";
@@ -124,6 +140,35 @@ public sealed class Tweak
     }
 
     public Tweak Script(string option, ScriptRef script) { Scripts[option] = script; return this; }
+
+    /// <summary>
+    /// Marks the entry <see cref="TweakRisk.High"/>: applying <see cref="LessSecureOption"/> (and <paramref name="alsoOptions"/>) first shows one
+    /// confirmation that states <paramref name="consequence"/>.
+    /// </summary>
+    public Tweak HighRisk(string consequence, params string[] alsoOptions)
+    {
+        Risk = TweakRisk.High;
+        RiskNote = consequence;
+        RiskAlsoOptions = alsoOptions;
+        return this;
+    }
+
+    /// <summary>
+    /// The consequence to confirm before applying <paramref name="option"/>, or null when it needs no confirmation (a Normal entry,
+    /// or the option that restores or keeps the protection).
+    /// </summary>
+    public string? ConfirmationFor(string option) =>
+        Risk == TweakRisk.High && (option == LessSecureOption || RiskAlsoOptions.Contains(option)) ? RiskNote : null;
+
+    /// <summary>
+    /// The consequence to confirm before putting a saved state back: the risky option it re-applies, or, for a custom state (no option),
+    /// anything on a High entry (the saved values may be the risky ones).
+    /// </summary>
+    public string? ConfirmationForSaved(string? option) =>
+        option is not null ? ConfirmationFor(option) : Risk == TweakRisk.High ? RiskNote : null;
+
+    /// <summary>Every option that asks for confirmation (empty for a Normal entry).</summary>
+    public IEnumerable<string> RiskyOptions => Options.Select(o => o.Key).Where(k => ConfirmationFor(k) is not null);
 
     static Target T(string? v) => v is null ? Target.Delete : Target.Set(v);
 }
