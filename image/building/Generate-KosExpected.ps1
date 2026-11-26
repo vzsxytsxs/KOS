@@ -23,6 +23,7 @@ Set-StrictMode -Version 2
 
 $repo = Split-Path $PSScriptRoot
 $bin2 = Join-Path $repo 'src\ProgramData\TheKOS\bin\2'
+$script:BatchDir = $null # the folder of the batch being read, for %~dp0 calls
 if (-not $Out) { $Out = Join-Path $bin2 'kos-expected.json' }
 
 # Values Windows itself changes over time (state, counters, tips already shown): not a KOS setting, so never "reverted".
@@ -380,8 +381,13 @@ function Invoke-Command1([string]$text, [string]$source, [string]$ifKeyExists, $
     if ($leaf -match '\.(cmd|bat)$') {
         # Another KOS script runs inline: parsed in place (its own if, goto and %1 lines are left out as usual).
         $called = $first
-        if ($called -match '(?i)^%programdata%\\TheKOS\\(.+)$' -and (Test-Path -LiteralPath (Join-Path $repo "src\ProgramData\TheKOS\$($Matches[1])"))) {
-            $path = Join-Path $repo "src\ProgramData\TheKOS\$($Matches[1])"
+        # %programdata%\TheKOS\... or, as the startup scripts do (it runs elevated: no variable a user can override), %~dp0 = the calling script's own folder.
+        $path = $null
+        if ($called -match '(?i)^%programdata%\\TheKOS\\(.+)$') { $path = Join-Path $repo "src\ProgramData\TheKOS\$($Matches[1])" }
+        elseif ($called -match '(?i)^%~dp0(.+)$' -and $script:BatchDir) { $path = [IO.Path]::GetFullPath((Join-Path $script:BatchDir $Matches[1])); $leaf = [IO.Path]::GetFileName($path).ToLowerInvariant() }
+        if ($path -and (Test-Path -LiteralPath $path)) {
+            $outer = $script:BatchDir; $script:BatchDir = Split-Path -Parent $path
+            try {
             if ($leaf -in 'deviceprofile.cmd', 'security profile basic-advanced.cmd') {
                 # Per hardware (desktop or laptop) and per security profile: the toolbox's own settings, with their per-profile
                 # defaults, cover the values; only the keys are noted, for the baseline.
@@ -389,6 +395,7 @@ function Invoke-Command1([string]$text, [string]$source, [string]$ifKeyExists, $
                 $was = $KeysOnly; $script:KeysOnly = $true
                 try { Invoke-Batch (Read-Batch $path) $leaf @{} } finally { $script:KeysOnly = $was }
             } else { Invoke-Batch (Read-Batch $path) $leaf @{} }
+            } finally { $script:BatchDir = $outer }
         } else { $NotParsed[$called] = $source }
         return
     }
@@ -520,7 +527,8 @@ Import-NTLite (Join-Path $PSScriptRoot 'ntlite.xml')
 Invoke-Batch (Read-Batch (Join-Path $repo 'src\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\boot.bat')) 'boot.bat' @{}
 Invoke-Batch (Read-Batch (Join-Path $repo 'src\Windows\RunOnce.cmd')) 'RunOnce.cmd' @{}
 # Every logon after the RunOnce reboot (startup.vbs): what these set last is what stays.
-foreach ($f in 'cleanup.cmd', 'startuptweaks.cmd') { Invoke-Batch (Read-Batch (Join-Path $repo "src\ProgramData\TheKOS\bin\3\$f")) $f @{} }
+foreach ($f in 'cleanup.cmd', 'startuptweaks.cmd') { $script:BatchDir = Join-Path $repo 'src\ProgramData\TheKOS\bin\3'; Invoke-Batch (Read-Batch (Join-Path $repo "src\ProgramData\TheKOS\bin\3\$f")) $f @{} }
+$script:BatchDir = $null
 # The image's folder (prepareiso's %mountDir%) is C: once installed.
 $Locked = @('mountdir')
 Invoke-Batch (Read-Batch (Join-Path $PSScriptRoot 'prepareiso.cmd')) 'prepareiso.cmd' @{ mountdir = 'C:' }

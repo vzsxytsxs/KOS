@@ -376,6 +376,7 @@ public static class ServiceSnapshots
             try
             {
                 if (Firewall.KosFirewall.ServiceStartRefused(n, item.Start) is { } refused) throw new InvalidOperationException(refused);
+                if (Settings.DefenderMode.ServiceStartRefused(n, item.Start) is { } defender) throw new InvalidOperationException(defender);
                 try { RestoreDirect(root, n, item); }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
                 {

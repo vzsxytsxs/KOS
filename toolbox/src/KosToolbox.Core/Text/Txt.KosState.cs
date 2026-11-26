@@ -65,7 +65,8 @@ public static partial class Txt
     public static string KosSourceDetail(string? source) => string.IsNullOrEmpty(source) ? "" : $"Set by {source}";
     public static string KosCantWriteType(string type) => $"A {type} value can't be written back.";
     public const string KosDefenderProtected = "Defender is installed on this PC: its settings change only on the Microsoft Defender and SmartScreen entry, which checks Tamper Protection and asks first.";
-    public const string KosDefenderMarkerProtected = "This marker records how the image treats Defender: it is only written by the image and the Defender script.";
+    public const string DefenderServiceRefused = "Defender is installed: its services are turned off only by the Microsoft Defender and SmartScreen entry (Windows › Security), which checks Tamper Protection and asks first.";
+    public const string KosDefenderMarkerProtected ="This marker records how the image treats Defender: it is only written by the image and the Defender script.";
     public const string KosHighRiskOwnPage ="This setting belongs to a high-risk entry: change it on that entry's own page, which asks first.";
 
     public static string KosReferenceText(KosReference? machine, KosReference? user)

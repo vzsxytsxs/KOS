@@ -81,17 +81,21 @@ public static class KosStateFix
                 if (KosReg.Kind(d.Before.Type) is null || d.Before.Type == "absent") throw Refused(id);
                 return new Change(id, ChangeKind.Value, sk.Root, sk.Key, d.Before.Name, d.Before.Type, KosReg.Text(d.Before.Data));
             case "p":
+                if (KosCheck.DefenderProtected($"{expected.Packages[index].Name} ", "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.Package, "", expected.Packages[index].Name, "", "", null);
             case "c":
+                if (KosCheck.DefenderProtected($"{expected.Components[index].Id} {expected.Components[index].Label}", "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.Package, "", expected.Components[index].Id, "", "", null);
             case "f":
                 var f = expected.Features[index];
                 if (f.Capability && f.Enabled) throw Refused(id); // only removed capabilities are put back
+                if (KosCheck.DefenderProtected(f.Name, "") is not null) throw Refused(id);
                 return f.Capability ? new Change(id, ChangeKind.Capability, "", f.Name, "", "", null)
                     : new Change(id, ChangeKind.Feature, "", f.Name, "", "", f.Enabled ? "enabled" : "disabled");
             case "x":
                 var x = expected.Files[index];
                 if (KosSystemItems.DefenderFile(x.Path)) throw Refused(id); // only with Defender, in Safe Mode
+                if (KosCheck.DefenderProtected(x.Path, "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.File, "", x.Path, x.Kind, "", null);
             default:
                 throw Refused(id);

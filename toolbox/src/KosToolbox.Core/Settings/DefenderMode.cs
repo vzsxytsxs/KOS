@@ -52,21 +52,49 @@ public static class DefenderMode
         return key?.GetValue("TamperProtection");
     };
 
+    /// <summary>Defender's service family: the services of Defender and its security components, by key name.</summary>
+    public static readonly string[] Services = ["WinDefend", "WdFilter", "WdBoot", "WdNisDrv", "WdNisSvc", "Sense", "wscsvc", "SecurityHealthService", "SgrmAgent",
+        "SgrmBroker", "MsSecFlt", "MsSecCore", "MsSecWfp", "MDCoreSvc", "webthreatdefsvc", "webthreatdefusersvc", "WTDS"];
+
+    static DefenderModeKind Read()
+    {
+        var marker = ReadMarker();
+        if (marker is not null && marker.Equals("Removed", StringComparison.OrdinalIgnoreCase)) return DefenderModeKind.Removed;
+        if (marker is not null && marker.Equals("Disabled", StringComparison.OrdinalIgnoreCase)) return DefenderModeKind.Disabled;
+        return WinDefendServiceExists() && EngineOnDisk() ? DefenderModeKind.Disabled : DefenderModeKind.Removed;
+    }
+
+    /// <summary>The mode; unreadable counts as Removed, for the Defender control: nothing is changed.</summary>
     public static DefenderModeKind Current()
     {
-        try
-        {
-            var marker = ReadMarker();
-            if (marker is not null && marker.Equals("Removed", StringComparison.OrdinalIgnoreCase)) return DefenderModeKind.Removed;
-            if (marker is not null && marker.Equals("Disabled", StringComparison.OrdinalIgnoreCase)) return DefenderModeKind.Disabled;
-            return WinDefendServiceExists() && EngineOnDisk() ? DefenderModeKind.Disabled : DefenderModeKind.Removed;
-        }
+        try { return Read(); }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
             Log.Warn($"Defender mode couldn't be read: {ex.Message}");
             return DefenderModeKind.Removed; // unreadable: nothing is changed
         }
     }
+
+    /// <summary>
+    /// Whether Defender's settings must be left to its own entry: it is installed, or the mode can't be read (the guards fail closed, the
+    /// opposite of <see cref="Current"/>, whose Removed means "nothing to change").
+    /// </summary>
+    public static bool ProtectionApplies()
+    {
+        try { return Read() == DefenderModeKind.Disabled; }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            Log.Warn($"Defender mode couldn't be read, so Defender's settings are protected: {ex.Message}");
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Why turning a Defender service off (Start = 4) is refused here, or null. Every page that changes a service's start type asks this, and
+    /// the elevated side again: only the Defender entry (Tamper Protection check, confirmation) turns Defender off while it is installed.
+    /// </summary>
+    public static string? ServiceStartRefused(string service, int start) =>
+        start == 4 && Services.Contains(service, StringComparer.OrdinalIgnoreCase) && ProtectionApplies() ? Txt.DefenderServiceRefused : null;
 
     /// <summary>
     /// True unless Tamper Protection is explicitly off (HKLM\SOFTWARE\Microsoft\Windows Defender\Features\TamperProtection = 4 or 0). On (5), absent,

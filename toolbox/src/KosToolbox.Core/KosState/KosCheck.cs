@@ -216,7 +216,7 @@ public static class KosCheck
             reported.UnionWith(found.Select(p => p.FullName));
             items.Add(new KosItem(id, KosSection.Outside, AreaOf($"{found[0].Name} {label}") ?? KosArea.Apps, label ?? found[0].Name,
                 string.Join(", ", found.Select(p => p.FullName)), Txt.KosRemoved,
-                Txt.KosInstalled(found[0].Version, found.All(p => p.ProvisionedOnly)), Txt.KosSourceDetail(source)) { Machine = true });
+                Txt.KosInstalled(found[0].Version, found.All(p => p.ProvisionedOnly)), Txt.KosSourceDetail(source)) { Machine = true, NotFixable = DefenderProtected($"{pattern} {label}", "") });
         }
         for (var i = 0; i < expected.Packages.Count; i++) Package($"p:{i}", expected.Packages[i].Name, null, expected.Packages[i].Source);
         for (var i = 0; i < expected.Components.Count; i++) Package($"c:{i}", expected.Components[i].Id, expected.Components[i].Label, expected.Components[i].Source);
@@ -245,7 +245,7 @@ public static class KosCheck
             {
                 Machine = true,
                 // Capabilities the KOS image has aren't installed back: only removed ones are put back.
-                NotFixable = f.Capability && f.Enabled ? Txt.KosCapabilityNotInstalled : null,
+                NotFixable = f.Capability && f.Enabled ? Txt.KosCapabilityNotInstalled : DefenderProtected(f.Name, ""),
             });
         }
 
@@ -259,7 +259,7 @@ public static class KosCheck
             var defender = KosSystemItems.DefenderFile(path);
             items.Add(new KosItem($"x:{i}", KosSection.Outside, defender ? KosArea.Defender : AreaOf(path) ?? KosArea.Files, Path.GetFileName(path), path,
                 Txt.KosDeleted, Txt.KosExists, Txt.KosSourceDetail(f.Source))
-            { Machine = true, NotFixable = defender ? Txt.KosDefenderSafeMode : null });
+            { Machine = true, NotFixable = defender ? Txt.KosDefenderSafeMode : DefenderProtected(f.Path, "") });
         }
     }
 
@@ -309,7 +309,7 @@ public static class KosCheck
         if (key.Equals(DefenderMode.MarkerKey, StringComparison.OrdinalIgnoreCase)
             && (name.Equals(DefenderMode.MarkerValue, StringComparison.OrdinalIgnoreCase) || name.Equals("DefenderOff", StringComparison.OrdinalIgnoreCase)))
             return Txt.KosDefenderMarkerProtected;
-        return AreaOf($@"{key}\{name}") == KosArea.Defender && DefenderMode.Current() == DefenderModeKind.Disabled ? Txt.KosDefenderProtected : null;
+        return AreaOf($@"{key}\{name}") == KosArea.Defender && DefenderMode.ProtectionApplies() ? Txt.KosDefenderProtected : null;
     }
 
     static bool Available(Tweak t)
@@ -345,9 +345,8 @@ public static class KosCheck
         }
     }
 
-    static readonly string[] DefenderSegments = { "WinDefend", "WdFilter", "WdBoot", "WdNisDrv", "WdNisSvc", "Sense", "wscsvc", "SgrmAgent",
-        "SgrmBroker", "MsSecFlt", "MsSecCore", "MDCoreSvc", "webthreatdefsvc", "webthreatdefusersvc", "WTDS" };
-    static readonly string[] DefenderWords = { "Defender", "SmartScreen", "SecurityHealth", "SecHealthUI" };
+    static readonly string[] DefenderSegments = DefenderMode.Services;
+    static readonly string[] DefenderWords = { "Defender", "SmartScreen", "SecurityHealth", "SecHealthUI", "PhishingFilter", "EnableWebContentEvaluation" };
     static readonly string[] AiWords = { "WindowsAI", "Copilot", "Recall", "ClickToDo", "CoreAI", "Client.AIX", "AIFabric", "AugLoop" };
 
     /// <summary>Defender and SmartScreen, or AI, from the key, task or setting text; null for anything else.</summary>

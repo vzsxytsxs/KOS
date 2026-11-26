@@ -321,6 +321,76 @@ public class DefenderTests : IDisposable
     }
 
     [Fact]
+    public void PackagesComponentsFeaturesAndFilesOfDefenderAreNotOfferedOrWrittenWhileItIsInstalled()
+    {
+        var expected = KosExpected.Embedded;
+        var package = expected.Packages.FindIndex(p => p.Name.Contains("SecHealthUI", StringComparison.OrdinalIgnoreCase));
+        var component = expected.Components.FindIndex(c => c.Id.Contains("sechealthui", StringComparison.OrdinalIgnoreCase));
+        var file = expected.Files.FindIndex(f => f.Path.Contains("smartscreen.exe", StringComparison.OrdinalIgnoreCase));
+        Assert.True(package >= 0 && component >= 0 && file >= 0, "the embedded list holds the Windows Security app, its component and smartscreen.exe");
+        DefenderMode.ReadMarker = () => "Removed";
+        foreach (var id in new[] { $"p:{package}", $"c:{component}", $"x:{file}" })
+            Assert.Equal(id, KosStateFix.Resolve(id, expected, _ => null).Id); // control: a removed Defender's leftovers are offered as before
+        DefenderMode.ReadMarker = () => "Disabled";
+        foreach (var id in new[] { $"p:{package}", $"c:{component}", $"x:{file}" })
+            Assert.Contains("not allowed", Assert.Throws<InvalidOperationException>(() => KosStateFix.Resolve(id, expected, _ => null)).Message);
+        // a Defender feature by name (f: ids): the embedded list holds none, so a copy with one
+        var tampered = KosExpected.Parse(KosExpected.EmbeddedBytes);
+        tampered.Features.Add(new KosExpectedFeature { Name = "Windows-Defender-Default-Definitions", Enabled = false });
+        var feature = tampered.Features.Count - 1;
+        DefenderMode.ReadMarker = () => "Removed";
+        Assert.Equal("disabled", KosStateFix.Resolve($"f:{feature}", tampered, _ => null).Value);
+        DefenderMode.ReadMarker = () => "Disabled";
+        Assert.Throws<InvalidOperationException>(() => KosStateFix.Resolve($"f:{feature}", tampered, _ => null));
+    }
+
+    [Fact]
+    public void MoreSecurityComponentsAreRecognizedAsDefender()
+    {
+        foreach (var text in new[] { @"SYSTEM\CurrentControlSet\Services\MsSecWfp", @"SYSTEM\CurrentControlSet\Services\MsSecFlt\Start",
+                                     @"SOFTWARE\Policies\Microsoft\MicrosoftEdge\PhishingFilter\EnabledV9", @"Software\Microsoft\Windows\CurrentVersion\AppHost\EnableWebContentEvaluation" })
+            Assert.Equal(KosArea.Defender, KosCheck.AreaOf(text));
+    }
+
+    [Fact]
+    public void WhenTheModeCannotBeReadTheGuardsFailClosed_WhileTheControlStaysUnavailable()
+    {
+        DefenderMode.ReadMarker = () => throw new UnauthorizedAccessException("denied");
+        Assert.Equal(DefenderModeKind.Removed, DefenderMode.Current());                       // the control: nothing is changed
+        Assert.True(DefenderMode.ProtectionApplies());                                         // the guards: Defender's settings are left alone
+        Assert.NotNull(KosCheck.DefenderProtected(@"SOFTWARE\Policies\Microsoft\Windows Defender", "DisableAntiSpyware"));
+        Assert.NotNull(DefenderMode.ServiceStartRefused("WinDefend", 4));
+    }
+
+    [Fact]
+    public void ADefenderServiceIsNotTurnedOffOutsideTheEntryWhileDefenderIsInstalled()
+    {
+        DefenderMode.ReadMarker = () => "Disabled";
+        foreach (var service in new[] { "WinDefend", "windefend", "WdFilter", "Sense", "MsSecWfp", "SecurityHealthService" })
+            Assert.Equal(Txt.DefenderServiceRefused, DefenderMode.ServiceStartRefused(service, 4));
+        Assert.Null(DefenderMode.ServiceStartRefused("WinDefend", 2));   // turning it on is fine
+        Assert.Null(DefenderMode.ServiceStartRefused("Spooler", 4));     // another service
+        DefenderMode.ReadMarker = () => "Removed";
+        Assert.Null(DefenderMode.ServiceStartRefused("WinDefend", 4));   // nothing installed to protect
+        // both places that write a service's start type ask, before they touch the service (not run here: it would change this PC)
+        var core = Path.Combine(Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), "..")), "toolbox", "src", "KosToolbox.Core");
+        foreach (var (file, call) in new[] { (@"Startup\ServiceProviders.cs", "ServiceControl.SetStartType(c.Name"), (@"Services\ServiceSnapshots.cs", "RestoreDirect(root, n, item)") })
+        {
+            var text = File.ReadAllText(Path.Combine(core, file));
+            var ask = text.IndexOf("DefenderMode.ServiceStartRefused", StringComparison.Ordinal);
+            Assert.True(ask > 0 && ask < text.IndexOf(call, StringComparison.Ordinal), $"{file} asks DefenderMode.ServiceStartRefused before it writes");
+        }
+    }
+
+    [Fact]
+    public void TheStartupScriptsRunFromTheirOwnFolder_NotFromAVariableTheUserCanOverride()
+    {
+        foreach (var name in new[] { "startup.vbs", "startuptweaks.cmd" })
+            Assert.DoesNotContain("%programdata%", File.ReadAllText(Path.Combine(ImageScripts(), "bin", "3", name)), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("WScript.ScriptFullName", File.ReadAllText(Path.Combine(ImageScripts(), "bin", "3", "startup.vbs")));
+    }
+
+    [Fact]
     public void TheMarkerAndDefenderOffAreNeverWrittenByTheKosStateCheck_InAnyMode()
     {
         var expected = KosExpected.Embedded;
