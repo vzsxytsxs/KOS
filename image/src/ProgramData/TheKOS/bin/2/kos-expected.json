@@ -1129,7 +1129,7 @@
     {"root":"HKLM","key":"SOFTWARE\\Wow6432Node\\Policies\\Microsoft\\Windows\\Windows Error Reporting","name":"LoggingDisabled","type":"dword","data":"1","source":"TheKOS_reg.reg:1391"},
     {"root":"HKLM","key":"SOFTWARE\\Wow6432Node\\Policies\\Microsoft\\WindowsMediaPlayer","name":"PreventLibrarySharing","type":"dword","data":"1","source":"TheKOS_reg.reg:1407"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Control\\BitLocker","name":"PreventDeviceEncryption","type":"dword","data":"1","source":"TheKOS_reg.reg:1697"},
-    {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Control\\CI\\Config","name":"VulnerableDriverBlocklistEnable","type":"dword","data":"0","source":"TheKOS_reg.reg:1754"},
+    {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Control\\CI\\Config","name":"VulnerableDriverBlocklistEnable","type":"dword","data":"1","source":"TheKOS_reg.reg:1754"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Control\\CI\\Policy","name":"VerifiedAndReputablePolicyState","type":"dword","data":"0","source":"TheKOS_reg.reg:2219"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Control\\Class\\{36FC9E60-C465-11CF-8056-444553540000}","name":"LowerFilters","type":"absent","data":null,"source":"RunOnce.cmd:248"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Control\\Class\\{36FC9E60-C465-11CF-8056-444553540000}","name":"UpperFilters","type":"absent","data":null,"source":"RunOnce.cmd:249"},

@@ -878,15 +878,16 @@ public static partial class KosCatalog
             }),
 
         Toggle("driver-blocklist", "Vulnerable driver blocklist",
-                "Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list. " +
-                "So does the KOS sign-in tweak that turns off USB interrupt moderation (XHCI IMOD, through RW): while the blocklist is on, that tweak is skipped.",
+                "On by default, as in Windows. Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list, " +
+                "and so does RW, which the opt-in option USB interrupt moderation off (XHCI IMOD) installs: that option can only be turned on while this is off, VBS and memory integrity are off, and Smart App Control is off.",
                 Pages.Windows, Pages.Security, "Windows protections")
             .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\CI\Config", "VulnerableDriverBlocklistEnable", RegistryValueKind.DWord, "1", "0")
             .With(t =>
             {
-                t.RequiresReboot = true; t.WindowsDefault = On; t.LessSecureOption = Off; t.Source = "VulnerableDriverBlocklistEnable";
+                t.RequiresReboot = true; t.KosDefault = On; t.WindowsDefault = On; t.LessSecureOption = Off; t.Source = "VulnerableDriverBlocklistEnable (TheKOS_reg.reg)";
                 t.SecurityNote = "Without the blocklist, malware running as administrator can load a known vulnerable driver to take over the kernel.";
-            }),
+            })
+            .HighRisk("Turning the vulnerable driver blocklist off lets Windows load drivers that Microsoft lists as vulnerable or malicious. Malware that runs as administrator can use one of them to take over the kernel. A restart applies it."),
 
         Choice("firewall", "Firewall",
                 "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",

@@ -422,7 +422,7 @@ For the tweaks marked "Basic / Advanced", the KOS default depends on the install
 | PowerShell script execution policy | Restricted (Windows) / RemoteSigned / Unrestricted (KOS) | C# | no | Unrestricted | RunOnce.cmd (`Set-ExecutionPolicy`); bin\2\TheKOS_reg.reg (machine and user `ExecutionPolicy`) |
 | LSA protection | Disabled / Enabled | C# | yes | — | Registry (`RunAsPPL` 0/2; 2 = without the UEFI lock) |
 | Exception chain validation (SEHOP) | Disabled / Enabled | C# | yes | — | Registry (`DisableExceptionChainValidation`) |
-| Vulnerable driver blocklist | Disabled / Enabled | C# | yes | — | Registry (`VulnerableDriverBlocklistEnable`) |
+| Vulnerable driver blocklist | Disabled / Enabled | C# | yes | Enabled (turning it off is high risk: asks first) | Registry (`VulnerableDriverBlocklistEnable`; `bin\2\TheKOS_reg.reg` sets 1, as the Windows default) |
 | Firewall | Enabled / KOS Firewall / Disabled | C# | yes | — | Setup\3-Support\Windows Features\Firewall Enable-Disable.bat; KOS Firewall |
 | Windows Firewall rules | Disabled / Enabled | KOS script | no | Basic: Enabled · Advanced: Disabled | Setup\3-Support\Windows Features\Security Feature Toggle.ps1; Security Profile Basic-Advanced.cmd |
 | Virtualization-based security (VBS) | Disabled / Enabled | C# | yes | Basic: — (as Windows left it) · Advanced: Disabled | Setup\3-Support\Windows Features\HVCI-VBS Enable-Disable.cmd; Security Profile Basic-Advanced.cmd |

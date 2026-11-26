@@ -60,7 +60,16 @@ public static partial class Txt
     public const string IntelOnly = "Available only on Intel processors.";
     public const string AmdOnly = "Available only on AMD processors.";
     /// <summary>Why Windows refuses the RW driver (RwDrv.sys); null when it can load.</summary>
-    public static string RwBlocked(string reason) => $"Windows blocks the RW driver this needs: {reason}. Turn that off on the Security tab first.";
+    public static string RwBlocked(string reason) => $"Windows blocks the RW driver this needs: {reason}. {RwHow(reason)}";
+
+    /// <summary>What to do about each reason, naming the catalog entry (Windows › Security) that turns it off; each of those asks first.</summary>
+    static string RwHow(string reason) => reason switch
+    {
+        RwBlocklistOn => "Turn off “Vulnerable driver blocklist” under Windows › Security (it asks first, and a restart applies it). Smart App Control, if it is on, keeps the blocklist on and can only be turned off in Windows Security.",
+        RwHvciRunning => "Turn off “Memory integrity (HVCI)” under Windows › Security (it asks first), then restart.",
+        RwVbsRunning => "Turn off “Virtualization-based security (VBS)” under Windows › Security (it asks first), then restart.",
+        _ => "Run the toolbox as administrator and try again.",
+    };
     public const string RwBlocklistOn = "the vulnerable driver blocklist is on", RwVbsRunning = "virtualization-based security (VBS) is running",
         RwHvciRunning = "memory integrity (HVCI) is running", RwUnreadable = "the driver blocklist or Smart App Control state couldn't be read";
     public static string RwNotInstalled(string dropFile) => $"RW (Rw.exe) isn't installed. Put the file with SHA-256 {Devices.RwPackage.Sha256} at {dropFile} and try again.";

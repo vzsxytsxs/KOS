@@ -14,6 +14,7 @@ public class HighRiskCatalogTests
     static readonly string[] Expected =
     [
         "vbs", "hvci", "firewall", "windows-update", "login-screen-command-prompt", "cfg", "process-mitigations", "spectre-meltdown", "dep",
+        "driver-blocklist", "xhci-imod",
     ];
 
     static IEnumerable<Tweak> High => KosCatalog.Tweaks.Where(t => t.Risk == TweakRisk.High);
@@ -51,6 +52,10 @@ public class HighRiskCatalogTests
     [InlineData("login-screen-command-prompt", "on", true)]
     [InlineData("login-screen-command-prompt", "off", false)]
     [InlineData("hvci", "off", true)]
+    [InlineData("driver-blocklist", "off", true)]
+    [InlineData("driver-blocklist", "on", false)]
+    [InlineData("xhci-imod", "on", true)]
+    [InlineData("xhci-imod", "off", false)]
     [InlineData("hvci", "on", false)]
     public void OnlyTheRiskyOptionAsksForConfirmation(string id, string option, bool asks)
     {
