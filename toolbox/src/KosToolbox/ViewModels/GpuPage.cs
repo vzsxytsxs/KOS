@@ -75,7 +75,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         new GpuTab("driver", Txt.GpuTabDriver, ""),
     };
     public ICommand SelectTabCommand { get; private set; } = null!;
-    /// <summary>Functions of the KOS NVIDIA tool (nvidia_tool.cmd), as catalog tweaks; they live in the Main tab.</summary>
+    /// <summary>Functions of the former KOS NVIDIA tool (nvidia_tool.cmd, no longer in the image), as catalog tweaks; they live in the Main tab.</summary>
     public CatalogPageViewModel Tweaks { get; }
 
     /// <summary>
