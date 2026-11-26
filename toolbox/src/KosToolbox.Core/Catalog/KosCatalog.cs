@@ -99,7 +99,8 @@ public static partial class KosCatalog
             .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoUpdate"), ("on", Del), ("manual", S("1")), ("paused", S("1")), ("store", S("1")), ("off", S("1")))
             .Add(Sz(LocalMachine, WuUx, "PauseUpdatesExpiryTime"), ("on", Del), ("manual", Del), ("paused", S("2038-01-19T03:14:07Z")), ("store", Del), ("off", Del))
             .Script("on", WuScript("1")).Script("manual", WuScript("2")).Script("paused", WuScript("5")).Script("off", WuScript("3")).Script("store", WuScript("4"))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; }),
+            .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
+            .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "off"),
 
         Toggle("wu-drivers", "Driver updates through Windows Update",
                 "Windows Update and device setup download drivers by themselves, and can replace a GPU driver installed by hand. Off excludes drivers from quality updates and stops the driver search on Windows Update.",
@@ -767,7 +768,8 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = WinFeatures + "DEP-Disable-Enable.bat; " + ProfileScript;
                 t.SecurityNote = "Without DEP, memory exploits that Windows would block can run code.";
-            }),
+            })
+            .HighRisk("Data Execution Prevention stops code from running in data memory. Turning it off makes memory-corruption exploits easier and breaks the protections that depend on it. A restart applies it."),
 
         Toggle("cfg", "Control Flow Guard (CFG)",
                 "System-wide control-flow protection. The Basic profile uses the Windows default; Advanced disables it.",
@@ -780,7 +782,8 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = ProfileScript + "; " + WinFeatures + "CFG Enable-Disable.cmd";
                 t.SecurityNote = "Without CFG, memory corruption attacks can redirect program execution. Some games and anti-cheats may also stop working.";
-            }),
+            })
+            .HighRisk("Control Flow Guard stops a class of memory-corruption exploits. Turning it off for the whole system removes that protection, and some anti-cheat systems refuse to run without it. A restart applies it."),
 
         Toggle("process-mitigations", "Process mitigations",
                 "Mitigation masks for dwm.exe, lsass.exe, csrss.exe and seven other Windows processes. The Basic profile removes KOS overrides; Advanced disables them.",
@@ -792,7 +795,8 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = ProfileScript + "; " + WinFeatures + "Security Feature Toggle.ps1";
                 t.SecurityNote = "Without these mitigations, memory corruption attacks against Windows processes are easier.";
-            }),
+            })
+            .HighRisk("These exploit mitigations are on for the system processes (dwm, lsass, csrss, svchost and others). Turning them off leaves those processes easier to attack. A restart applies it."),
 
         Toggle("spectre-meltdown", "Spectre/Meltdown mitigations",
                 "CPU mitigations controlled by FeatureSettingsOverride. Enabling writes the documented values that turn them on (override 0, mask 3). The KOS Advanced profile disables them only on Intel processors.",
@@ -806,7 +810,8 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.WindowsDefault = On; t.ProfileDefaults = (Basic: On, Advanced: null); t.LessSecureOption = Off;
                 t.Source = ProfileScript;
                 t.SecurityNote = "Without these mitigations, malicious programs can read other processes' memory through side-channel attacks.";
-            }),
+            })
+            .HighRisk("Turning the Spectre and Meltdown mitigations off lets other code running on this PC read memory it should not see, in exchange for a little speed. A restart applies it."),
 
         Toggle("lsa-protection", "LSA protection",
                 "Runs the Local Security Authority (lsass.exe) as a protected process, which blocks credential-dumping tools. Plug-ins that aren't signed for it (some smart card or VPN software) stop loading. A value of 1 (enabled with the UEFI lock) shows as Unknown.",
@@ -884,7 +889,8 @@ public static partial class KosCatalog
                 // KOS Firewall on with BFE disabled (each value alone is one an option writes).
                 t.Refuse = o => o == KosFirewallOption ? Firewall.KosFirewall.BfeProblem() : null;
                 t.Restorable = false;
-            }),
+            })
+            .HighRisk("KOS Firewall replaces Windows Firewall and blocks everything its own rules do not allow: programs and services can lose network access until you allow them. Turning the firewall off leaves services that listen on the network exposed.", KosFirewallOption),
 
         Toggle("firewall-rules", "Windows Firewall rules",
                 "Whether the default Windows Firewall rules are kept. Advanced clears the rules while leaving the firewall service running. Only the Windows default rules are compared: rules that apps add later don't change the state.",
@@ -923,7 +929,8 @@ public static partial class KosCatalog
                 t.Source = WinFeatures + "HVCI-VBS Enable-Disable.cmd; " + ProfileScript;
                 t.SecurityNote = "Without VBS, memory integrity and Credential Guard stop too, and some anti-cheats refuse to run.";
                 t.SecurityDetail = () => SystemInfo.AntiCheats.Note(SystemInfo.AntiCheats.Installed(), memoryIntegrity: false);
-            }),
+            })
+            .HighRisk("Turning virtualization-based security off removes the hardware-isolated layer that memory integrity, Credential Guard and other protections rely on. They stop working until it is turned back on and the PC restarts."),
 
         Toggle("hvci", "Memory integrity (HVCI)",
                 "Core isolation › Memory integrity: VBS checks every kernel driver before it runs, which blocks vulnerable and unsigned drivers. Works only with VBS on. " +
@@ -938,7 +945,8 @@ public static partial class KosCatalog
                 t.Source = WinFeatures + "HVCI-VBS Enable-Disable.cmd; " + ProfileScript;
                 t.SecurityNote = "Without memory integrity, malicious or vulnerable drivers can modify the kernel.";
                 t.SecurityDetail = () => SystemInfo.AntiCheats.Note(SystemInfo.AntiCheats.Installed(), memoryIntegrity: true);
-            }),
+            })
+            .HighRisk("Turning memory integrity off lets unsigned or vulnerable drivers load into the kernel, and malware that gets that far can take over the system. A restart applies it."),
 
         Toggle("hyper-v", "Hyper-V",
                 "Everything virtual machines, WSL 2, Docker and Android emulators need: the optional features (Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform), the Hyper-V drivers and services, the virtualization infrastructure device and the hypervisor at boot. " +
@@ -1009,7 +1017,8 @@ public static partial class KosCatalog
                 t.KosDefault = Off; t.WindowsDefault = Off; t.LessSecureOption = On;
                 t.Source = WinFeatures + "Utilman Enable-Disable.cmd";
                 t.SecurityNote = "This allows anyone with physical access to open a SYSTEM command prompt at the sign-in screen, without knowing a password.";
-            }),
+            })
+            .HighRisk("Anyone with physical access to this PC can open a command prompt with SYSTEM rights on the sign-in screen, without knowing a password."),
 
         // ======================= WINDOWS › CONNECTIVITY =======================
         Toggle("wifi", "Wi-Fi", "WLAN service and the virtual Wi-Fi filter. Enabling also turns on netprofm and NlaSvc. On first boot, KOS enables it on laptops and disables it on desktops.",

@@ -15,6 +15,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false # test code in this job must not find the token in .git/config
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
@@ -55,6 +57,10 @@ jobs:
       # The console logger prints the assertion message of a failure (quiet verbosity prints only its name).
       - name: Test toolbox
         run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox
+
+      # View models of the WPF app (they get a fake confirmation and a fake engine: nothing is shown or changed).
+      - name: Test toolbox app (view models)
+        run: dotnet test toolbox/tests/KosToolbox.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox-app
 
       - name: Test governor
         run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor

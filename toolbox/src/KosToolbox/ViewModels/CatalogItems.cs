@@ -31,8 +31,16 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     bool _rebootPending, _showRestartExplorer;
     OptionItem? _pending;
 
-    public TweakViewModel(Tweak tweak)
+    readonly IRiskConfirmer _confirmer;
+    readonly Func<Tweak, string, CancellationToken, Action?, Task<OperationResult>> _apply;
+
+    public TweakViewModel(Tweak tweak) : this(tweak, null, null) { }
+
+    /// <summary>The confirmation and the engine are replaceable so a test can decline or accept without touching the system.</summary>
+    internal TweakViewModel(Tweak tweak, IRiskConfirmer? confirmer, Func<Tweak, string, CancellationToken, Action?, Task<OperationResult>>? apply)
     {
+        _confirmer = confirmer ?? new DialogRiskConfirmer();
+        _apply = apply ?? ((t, option, ct, started) => Engine.ApplyAsync(t, option, ct, started));
         Tweak = tweak;
         Options = tweak.Options.Select(o => new OptionItem(o.Key, o.Label)).ToList();
         SelectCommand = new AsyncCommand(p => ApplyAsync((string)p!), _ => CanChange);
@@ -159,16 +167,22 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     }
 
     /// <summary>
-    /// Applies directly, without asking. An option that lowers a protection (or deletes something irreversibly) warns in a notification
-    /// afterwards; <paramref name="warn"/> false leaves the warning to whoever applies several at once.
+    /// Applies directly, without asking, except the risky option of a High-risk entry (<see cref="Tweak.ConfirmationFor"/>): that one shows one
+    /// confirmation first and applies nothing unless the user confirms. Any other option that lowers a protection (or deletes something
+    /// irreversibly) warns in a notification afterwards; <paramref name="warn"/> false leaves the warning to whoever applies several at once.
     /// </summary>
     internal async Task<bool> ApplyAsync(string key, bool warn = true)
     {
         if (!CanChange) return false;
+        if (Tweak.ConfirmationFor(key) is { } consequence && !_confirmer.Confirm(Txt.RiskTitle(Name), Txt.RiskMessage(consequence), Txt.RiskApply))
+        {
+            PendingOption = Options.FirstOrDefault(o => o.IsSelected); // the list returns to the real state: nothing was applied
+            return false;
+        }
         ShowRestartExplorer = false;
         var ok = await RunAsync(async (ct, started) =>
         {
-            var r = await Engine.ApplyAsync(Tweak, key, ct, started);
+            var r = await _apply(Tweak, key, ct, started);
             return (r.Success, r.Message);
         }, Txt.Applying);
         await RefreshAsync();

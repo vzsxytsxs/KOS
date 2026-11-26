@@ -48,6 +48,13 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
 - **Declarative catalog.** Each tweak declares the exact settings it touches and the value of each per option. The state you see is computed from those reads; nothing is guessed from a saved flag.
 - **Least privilege.** The toolbox can run as a normal user. When something needs admin rights, it starts an elevated copy of itself with a validated request (the tweak id and option, never raw values or commands).
 - **Scripts are pinned.** The only scripts it runs are the KOS scripts listed in the catalog, under `%ProgramData%\TheKOS`, checked by SHA-256 and by file owner when elevated.
+- **High-risk changes ask first.** A change is applied directly, and a warning appears afterwards where one exists, except for the risky option of an
+  entry marked *High risk* in the catalog (`Tweak.Risk`): that one shows one confirmation that states the consequence, and applies nothing unless you
+  confirm (the dialog starts on *Cancel*). Every way of applying goes through it: the option list, *Apply*, the *KOS default* command and *Apply checked*
+  on KOS state. The option that keeps or restores the protection never asks. High-risk entries today: virtualization-based security, memory integrity,
+  Windows Firewall to KOS Firewall (and the firewall off), Windows Update paused or off, the command prompt on the sign-in screen (Utilman), Control Flow
+  Guard, process mitigations, Spectre/Meltdown mitigations and DEP. Restoring a saved previous or original state is not asked: it puts back what you had.
+  Tests: `HighRiskCatalogTests` (the list and what each entry asks) and `RiskConfirmationTests` (declining applies nothing) in the toolbox test projects.
 - **Backups and logs.** Per-user data in `%LocalAppData%\KOS\Toolbox`, logs in `%ProgramData%\TheKOS\Logs\Toolbox` (30 days).
 
 ---

@@ -5,6 +5,12 @@ namespace KosToolbox.Core.Text;
 /// <summary>UI texts (window, pages, dialogs). The XAML uses {x:Static t:Txt.Name}.</summary>
 public static partial class Txt
 {
+    // ---------- confirmation of high-risk changes ----------
+    public const string RiskApply = "Apply anyway";
+    public static string RiskTitle(string name) => $"High-risk change: {name}";
+    /// <summary>The dialog's text: the consequence first, then how to go back.</summary>
+    public static string RiskMessage(string consequence) => $"{consequence}\n\nYou can set it back later from this page.";
+
     // ---------- window and navigation ----------
     public const string WindowTitle = "KOS Toolbox", WindowTitleAdmin = "KOS Toolbox (Administrator)", Navigation = "Navigation", Tabs = "Tabs";
     public const string SearchPlaceholder = "Search settings (Ctrl+F)", SearchSettings = "Search settings", ClearSearch = "Clear search",
