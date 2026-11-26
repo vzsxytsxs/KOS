@@ -894,7 +894,7 @@ public static partial class KosCatalog
                 t.Compatibility = DefenderMode.Unavailable;       // Removed: the control says why it is unavailable
                 t.Refuse = o => o == Off ? DefenderMode.RefuseOff() : null; // Tamper Protection on: Windows would revert it
                 t.SecurityNote = Txt.DefenderSecurityNote;
-                t.Source = WinFeatures + "Defender Enable-Disable.cmd; RunOnce.cmd (Windows Defender - Ancel)";
+                t.Source = WinFeatures + "Defender Enable-Disable.cmd; RunOnce.cmd (Defender policies)";
             })
             .HighRisk(Txt.DefenderRisk),
 
