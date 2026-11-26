@@ -68,6 +68,42 @@ public class NipProfilesTests
     }
 
     [Fact]
+    public async Task TheCatalogActionRefusesTamperedBytesBeforeItTouchesTheDriver()
+    {
+        var saved = NipProfiles.Load;
+        try
+        {
+            var genuine = saved("basic");
+            NipProfiles.Load = _ => [.. genuine, (byte)'x'];
+            var action = KosToolbox.Core.Catalog.KosCatalog.Actions.Single(a => a.Id == "nvpi-basic").Run!;
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => action(CancellationToken.None));
+            Assert.Contains("pinned SHA-256", ex.Message);
+        }
+        finally { NipProfiles.Load = saved; }
+    }
+
+    [Fact]
+    public void TheBackupOfAnAdministratorGoesToAFolderOnlyAdministratorsCanWrite_AndIsNeverOverwritten()
+    {
+        var admin = KosToolbox.Core.Catalog.KosCatalog.NipBackupFolder(administrator: true);
+        Assert.StartsWith(KosToolbox.Core.Persistence.AppPaths.TheKosRoot, admin, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(KosToolbox.Core.Persistence.AppPaths.DataRoot, admin, StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith(KosToolbox.Core.Persistence.AppPaths.DataRoot, KosToolbox.Core.Catalog.KosCatalog.NipBackupFolder(administrator: false), StringComparison.OrdinalIgnoreCase);
+        // the elevated import prepares both folders with the helper that refuses links and foreign owners
+        var source = File.ReadAllText(Path.Combine(SourceFolder(), "..", "..", "Catalog", "KosCatalog.Nvidia.cs"));
+        Assert.Contains("GpuTuner.PrepareDirectory(backupDir)", source);
+        // a backup never opens an existing file
+        var path = Path.Combine(Path.GetTempPath(), "kos-nip-" + Guid.NewGuid().ToString("N") + ".nip");
+        try
+        {
+            File.WriteAllText(path, "existing");
+            Assert.Throws<IOException>(() => DriverSettings.ExportNip(path, "x", []));
+            Assert.Equal("existing", File.ReadAllText(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void TheToolboxNoLongerDownloadsFromTheHostRepository()
     {
         var root = Path.Combine(ImageImportTests.ImageRoot(), "..", "toolbox", "src");

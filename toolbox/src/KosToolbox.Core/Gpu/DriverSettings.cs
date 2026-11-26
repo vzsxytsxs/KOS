@@ -216,7 +216,9 @@ public static class DriverSettings
                         new XElement("SettingID", s.Id),
                         new XElement("SettingValue", s.IsString ? s.Text ?? "" : s.Dword.ToString(CultureInfo.InvariantCulture)),
                         new XElement("ValueType", s.IsString ? "String" : "Dword")))))));
-        using var writer = new StreamWriter(path, false, System.Text.Encoding.Unicode);
+        // CreateNew: a name that exists (or a link planted there) is never opened and truncated; the caller is often administrator.
+        using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var writer = new StreamWriter(file, System.Text.Encoding.Unicode);
         doc.Save(writer);
     }
 
@@ -242,7 +244,7 @@ public static class DriverSettings
                     ?? throw new InvalidOperationException($"The driver has no profile named \"{name}\".");
             var stored = Stored(s, p);
             Directory.CreateDirectory(backupDir);
-            var backup = Path.Combine(backupDir, $"{string.Concat(name.Split(Path.GetInvalidFileNameChars()))}-{DateTime.Now:yyyyMMdd-HHmmss}.nip");
+            var backup = Path.Combine(backupDir, $"{string.Concat(name.Split(Path.GetInvalidFileNameChars()))}-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}.nip");
             ExportNip(backup, p.Name, stored.Values.Where(v => v.Type is DrsType.Dword or DrsType.String or DrsType.WString)
                 .Select(v => new NipSetting(v.Id, Nvapi.DrsSettingName(v.Id) ?? $"0x{v.Id:X8}", v.Type != DrsType.Dword, v.Dword, v.Text)));
             backups.Add(backup);

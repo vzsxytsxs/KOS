@@ -185,14 +185,23 @@ public static partial class KosCatalog
     }
 
     /// <summary>Imports an embedded KOS driver profile into the driver (replaces the profile; backup first). The bytes are checked against the pinned SHA-256; nothing is downloaded.</summary>
+    /// <summary>
+    /// Where the backup of the replaced profile goes: as administrator, a folder only administrators can write (TheKOS\Toolbox\nip-backups); the
+    /// user's own data folder in a standard process, where nothing is raised by it. The data folder of an administrator is never used: the same
+    /// user's unelevated programs can write there (a link planted in it would make the elevated write go anywhere).
+    /// </summary>
+    internal static string NipBackupFolder(bool administrator) => administrator
+        ? Path.Combine(AppPaths.TheKosRoot, "Toolbox", "nip-backups") : Path.Combine(AppPaths.DataRoot, "nip", "backups");
+
     static async Task<string> ImportNipAsync(string name, CancellationToken ct)
     {
         var bytes = NipProfiles.Read(name);
-        var dir = Path.Combine(AppPaths.DataRoot, "nip");
+        var backupDir = NipBackupFolder(Execution.Elevation.IsAdmin);
+        if (Execution.Elevation.IsAdmin) { Gpu.GpuTuner.PrepareDirectory(Path.GetDirectoryName(backupDir)!); Gpu.GpuTuner.PrepareDirectory(backupDir); } // administrators-only, born protected, never a link
         // Always "Replace" (without Profile Inspector's prompt): the profile goes back to default and receives only what the .nip has.
-        var (applied, refused, backups) = await Task.Run(() => DriverSettings.ReplaceFromNip(bytes, Path.Combine(dir, "backups")), ct);
+        var (applied, refused, backups) = await Task.Run(() => DriverSettings.ReplaceFromNip(bytes, backupDir), ct);
         Log.Info($"Driver profile {name}.nip imported (replace): {applied} setting(s); refused: {string.Join(", ", refused)}; backup: {string.Join(", ", backups)}");
-        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profile's previous settings (backup in {Path.Combine(dir, "backups")})."
+        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profile's previous settings (backup in {backupDir})."
                + (refused.Count > 0 ? $" Not in this driver: {string.Join(", ", refused)}." : "");
     }
     static Task<string> ClearNvidiaShaderCacheAsync(CancellationToken ct)
