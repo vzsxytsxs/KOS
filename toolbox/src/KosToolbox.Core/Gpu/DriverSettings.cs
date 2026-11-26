@@ -204,7 +204,12 @@ public static class DriverSettings
 
     public sealed record NipSetting(uint Id, string Name, bool IsString, uint Dword, string? Text);
 
-    public static void ExportNip(string path, string profileName, IEnumerable<NipSetting> settings)
+    /// <summary>
+    /// Writes a .nip. A file that exists is never opened and truncated (the caller is often administrator and the name could be a link): it is an
+    /// error, unless <paramref name="replaceExisting"/>, which the Export dialog sets after the user confirmed replacing it: the old file (or link) is
+    /// deleted first, then the new one is created.
+    /// </summary>
+    public static void ExportNip(string path, string profileName, IEnumerable<NipSetting> settings, bool replaceExisting = false)
     {
         var doc = new XDocument(new XDeclaration("1.0", "utf-16", null),
             new XElement("ArrayOfProfile",
@@ -216,7 +221,7 @@ public static class DriverSettings
                         new XElement("SettingID", s.Id),
                         new XElement("SettingValue", s.IsString ? s.Text ?? "" : s.Dword.ToString(CultureInfo.InvariantCulture)),
                         new XElement("ValueType", s.IsString ? "String" : "Dword")))))));
-        // CreateNew: a name that exists (or a link planted there) is never opened and truncated; the caller is often administrator.
+        if (replaceExisting) File.Delete(path); // deleting a link removes the link, not what it points to
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         using var writer = new StreamWriter(file, System.Text.Encoding.Unicode);
         doc.Save(writer);

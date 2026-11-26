@@ -99,6 +99,8 @@ public class NipProfilesTests
             File.WriteAllText(path, "existing");
             Assert.Throws<IOException>(() => DriverSettings.ExportNip(path, "x", []));
             Assert.Equal("existing", File.ReadAllText(path));
+            DriverSettings.ExportNip(path, "x", [], replaceExisting: true); // the Export dialog, after the user agreed to replace it
+            Assert.Contains("ArrayOfProfile", File.ReadAllText(path));
         }
         finally { File.Delete(path); }
     }

@@ -184,7 +184,6 @@ public static partial class KosCatalog
         };
     }
 
-    /// <summary>Imports an embedded KOS driver profile into the driver (replaces the profile; backup first). The bytes are checked against the pinned SHA-256; nothing is downloaded.</summary>
     /// <summary>
     /// Where the backup of the replaced profile goes: as administrator, a folder only administrators can write (TheKOS\Toolbox\nip-backups); the
     /// user's own data folder in a standard process, where nothing is raised by it. The data folder of an administrator is never used: the same
@@ -193,6 +192,7 @@ public static partial class KosCatalog
     internal static string NipBackupFolder(bool administrator) => administrator
         ? Path.Combine(AppPaths.TheKosRoot, "Toolbox", "nip-backups") : Path.Combine(AppPaths.DataRoot, "nip", "backups");
 
+    /// <summary>Imports an embedded KOS driver profile into the driver (replaces the profile; backup first). The bytes are checked against the pinned SHA-256; nothing is downloaded.</summary>
     static async Task<string> ImportNipAsync(string name, CancellationToken ct)
     {
         var bytes = NipProfiles.Read(name);
