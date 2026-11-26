@@ -102,6 +102,18 @@ public class RwScriptParityTests
     }
 
     [Fact]
+    public void TheScriptWritesOnlyToXhciControllersAndOnlyAfterCheckingWhatItRead()
+    {
+        // Found in the VM: UHCI and EHCI controllers are listed too, and the old script went on writing to wrong physical addresses after a
+        // failed read. (L3 shows the behaviour; this keeps the guards from being removed.)
+        var script = File.ReadAllText(Script());
+        Assert.Contains("-notmatch 'xHCI|eXtensible'", script);
+        Assert.Contains("$HCSPARAMS_bitmask.Length -lt 16", script);
+        Assert.Contains("nothing more was written for this controller", script);
+        Assert.True(script.IndexOf("-notmatch 'xHCI|eXtensible'", StringComparison.Ordinal) < script.IndexOf("W32 $interrupter_address", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TheScriptPinsTheSameRwExeAsTheToolbox() =>
         Assert.Contains($"$RWE_SHA256 = \"{RwPackage.Sha256}\"", File.ReadAllText(Script()));
 

@@ -1157,7 +1157,7 @@ public static partial class KosCatalog
         new(WinFeatures + "Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = arg };
 
     static ScriptRef XhciScript(string args) =>
-        new(@"bin\3\XHCI-IMOD-Interval.ps1", "7B522607A9264F094A46DE53264787FFDD2A7B289145C84E6AEDD79FBB45C098") { Args = args };
+        new(@"bin\3\XHCI-IMOD-Interval.ps1", "8355F3CC06B04F669642AD856D2AF13A29ACCB867FEF5F92B368D1A9E5E87D94") { Args = args };
 
     static ScriptRef StartMenuScript(string arg) =>
         new(WinFeatures + "Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039") { Args = arg };

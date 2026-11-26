@@ -155,31 +155,48 @@ function main() {
 
         Write-Host "$($xhci_controller.Caption) - ${device_ID}"
 
+        # Win32_USBController also lists UHCI and EHCI controllers, whose registers are laid out differently: the interrupter registers
+        # below exist only on xHCI, and writing them through RW on another controller would write to the wrong physical addresses.
+        if ($xhci_controller.Name -notmatch 'xHCI|eXtensible') {
+            Write-Host "skipped: not an xHCI controller`n"
+            continue
+        }
+
         # skip if entry is null
         if (-not $device_map.Contains($device_ID)) {
             Write-Host "error: could not obtain base address`n"
             continue
         }
 
-        $capability_address = $device_map[$device_ID]
-        $HCSPARAMS_value = GetValueFromAddress($capability_address + 0x4)
-        $HCSPARAMS_bitmask = [Convert]::ToString($HCSPARAMS_value, 2)
-        $max_intrs = [Convert]::ToInt32($HCSPARAMS_bitmask.Substring($HCSPARAMS_bitmask.Length - 16, 8), 2)
-        $RTSOFF_value = GetValueFromAddress($capability_address + 0x18)
-        $runtime_address = $capability_address + $RTSOFF_value
+        # Nothing is written for a controller unless every value read from it is plausible; a failure never reuses a value of the previous one.
+        try {
+            $capability_address = $device_map[$device_ID]
+            $HCSPARAMS_value = GetValueFromAddress($capability_address + 0x4)
+            $HCSPARAMS_bitmask = [Convert]::ToString($HCSPARAMS_value, 2)
+            if ($HCSPARAMS_bitmask.Length -lt 16) { throw "unexpected HCSPARAMS1 value $HCSPARAMS_value" }
+            $max_intrs = [Convert]::ToInt32($HCSPARAMS_bitmask.Substring($HCSPARAMS_bitmask.Length - 16, 8), 2)
+            $RTSOFF_value = GetValueFromAddress($capability_address + 0x18)
+            if ($max_intrs -lt 1 -or $RTSOFF_value -eq 0 -or $RTSOFF_value -ge 0x100000 -or ($RTSOFF_value -band 0x1F) -ne 0) {
+                throw "unexpected controller registers (interrupters $max_intrs, runtime offset $RTSOFF_value)"
+            }
+            $runtime_address = $capability_address + $RTSOFF_value
 
-        $desired_interval = $GLOBAL_INTERVAL
+            $desired_interval = $GLOBAL_INTERVAL
 
-        foreach ($hwid in $INDIVIDUAL_INTERVALS.Keys) {
-            if ($device_ID -match $hwid) {
-                $desired_interval = $INDIVIDUAL_INTERVALS[$hwid]
+            foreach ($hwid in $INDIVIDUAL_INTERVALS.Keys) {
+                if ($device_ID -match $hwid) {
+                    $desired_interval = $INDIVIDUAL_INTERVALS[$hwid]
+                }
+            }
+
+            for ($i = 0; $i -lt $max_intrs; $i++) {
+                # calculate address and convert address to hex string
+                $interrupter_address = "0x$(([uint64]($runtime_address + 0x24 + (0x20 * $i))).ToString("X2"))"
+                & $RWE_PATH /Min /NoLogo /Stdout /Command="W32 $interrupter_address $desired_interval" | Write-Host
             }
         }
-
-        for ($i = 0; $i -lt $max_intrs; $i++) {
-            # calculate address and convert address to hex string
-            $interrupter_address = "0x$(([uint64]($runtime_address + 0x24 + (0x20 * $i))).ToString("X2"))"
-            & $RWE_PATH /Min /NoLogo /Stdout /Command="W32 $interrupter_address $desired_interval" | Write-Host
+        catch {
+            Write-Host "error: $($_.Exception.Message); nothing more was written for this controller"
         }
 
         # new line
