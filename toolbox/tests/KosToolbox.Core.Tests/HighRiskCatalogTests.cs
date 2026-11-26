@@ -60,6 +60,15 @@ public class HighRiskCatalogTests
     }
 
     [Fact]
+    public void ADefenderOrSmartScreenEntryMustBeHighRisk()
+    {
+        // The Defender entry arrives with the Defender work (it is not in the catalog yet): when it does, it cannot be added as a Normal entry.
+        var defender = KosCatalog.Tweaks.Where(t => (t.Id + " " + t.Name).Contains("defender", StringComparison.OrdinalIgnoreCase)
+            || (t.Id + " " + t.Name).Contains("smartscreen", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.All(defender, t => Assert.True(t.Risk == TweakRisk.High, $"{t.Id}: a Defender or SmartScreen entry must be High-risk."));
+    }
+
+    [Fact]
     public void ANormalEntryNeverAsks()
     {
         foreach (var t in KosCatalog.Tweaks.Where(x => x.Risk == TweakRisk.Normal))

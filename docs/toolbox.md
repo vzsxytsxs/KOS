@@ -50,12 +50,14 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
 - **Scripts are pinned.** The only scripts it runs are the KOS scripts listed in the catalog, under `%ProgramData%\TheKOS`, checked by SHA-256 and by file owner when elevated.
 - **High-risk changes ask first.** A change is applied directly, and a warning appears afterwards where one exists, except for the risky option of an
   entry marked *High risk* in the catalog (`Tweak.Risk`): that one shows one confirmation that states the consequence, and applies nothing unless you
-  confirm (the dialog starts on *Cancel*). The rule is enforced in the engine, not only in the pages: `TweakEngine.ApplyAsync`, `RestoreAsync` and
-  `UndoAsync` refuse the risky option unless the caller passes `confirmed`, and the elevated process refuses it too (`ElevatedJob.Confirmed`). The pages
+  confirm (the dialog starts on *Cancel*). For catalog entries the rule is enforced in the engine, not only in the pages: `TweakEngine.ApplyAsync`,
+  `RestoreAsync` and `UndoAsync` refuse the risky option unless the caller passes `confirmed`, and the elevated process refuses it too
+  (`ElevatedJob.Confirmed`). The Defender catalog entry does not exist yet: it must be High-risk when it is added (a test enforces it). The pages
   that ask: the option list, *Apply*, the *KOS default* command, *Restore previous/original* and *Undo* in the history when the state they put back is the
   risky one, the switch of KOS Firewall, and disabling or restoring services of a High-risk entry (Windows Update, the firewall) on the Startup and
-  Services pages (those two are asked by the page only; the elevated job does not carry the confirmation). *Apply checked* on KOS state never writes a
-  raw value of the catalog settings of a High-risk entry, and asks once before it changes Defender or SmartScreen items; the other values the entry's
+  Services pages. Only the page asks for the KOS Firewall switch, the Startup and Services pages and the Defender question of KOS state: there is no
+  engine or elevated backstop for those four. *Apply checked* on KOS state never writes a raw value of the catalog settings of a High-risk entry,
+  and asks once before it changes Defender or SmartScreen items; the other values the entry's
   scripts write (some update policies and scheduled tasks) are still plain items of the KOS list. The option that keeps or restores the protection never asks.
   High-risk entries today: virtualization-based security, memory integrity, Windows Firewall to KOS Firewall (and the firewall off), Windows Update
   paused, store only or off, the command prompt on the sign-in screen (Utilman), Control Flow Guard, process mitigations, Spectre/Meltdown mitigations

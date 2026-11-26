@@ -12,6 +12,7 @@ namespace KosToolbox.App.Tests;
 /// A High-risk entry never applies its risky option unless the user confirms. The view model gets a fake confirmation and a fake
 /// engine: nothing is written to the system (the setting it reads is a registry value that does not exist).
 /// </summary>
+[Collection("AppPaths.DataRoot")] // the data folder is a static: classes that point it at a temp folder run one at a time
 public sealed class RiskConfirmationTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-apptests-" + Guid.NewGuid().ToString("N"));
@@ -179,5 +180,65 @@ public sealed class RiskConfirmationTests : IDisposable
     {
         // The default confirmer, with no Application running (as in a test or a background job): the answer is "no".
         Assert.False(new DialogRiskConfirmer().Confirm("Title", "Message", "Apply"));
+    }
+}
+
+/// <summary>The history's Undo goes through the real engine: declining leaves the setting alone, accepting puts the state back.</summary>
+[Collection("AppPaths.DataRoot")]
+public sealed class UndoConfirmationTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-apptests-undo-" + Guid.NewGuid().ToString("N"));
+    public UndoConfirmationTests() { Directory.CreateDirectory(_dir); AppPaths.DataRoot = _dir; }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { /* temp folder cleanup: a locked folder is left to the OS */ } }
+
+    sealed class Memory(string value) : ISetting
+    {
+        public string Value = value;
+        public string Key => "test:undo";
+        public string Display => "test";
+        public bool MachineWide => false;
+        public string? Unavailable() => null;
+        public string? Read() => Value;
+        public void Write(string? v) => Value = v!;
+    }
+
+    sealed class Answer(bool yes) : IRiskConfirmer
+    {
+        public int Asked;
+        public bool Confirm(string title, string consequence, string applyText) { Asked++; return yes; }
+    }
+
+    static (Tweak, Memory, TweakEngine, HistoryEntry) AppliedFromRisky()
+    {
+        var setting = new Memory("0"); // "0" is the risky option (off)
+        var tweak = Tweak.Toggle("undo-" + Guid.NewGuid().ToString("N"), "Protection", "d", "p").Add(setting, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")));
+        tweak.LessSecureOption = Tweak.Off;
+        tweak.HighRisk("The protection is removed.");
+        var engine = new TweakEngine { VerifyDelay = TimeSpan.Zero };
+        Assert.True(engine.ApplyAsync(tweak, Tweak.On).GetAwaiter().GetResult().Success);
+        return (tweak, setting, engine, engine.History.Load().Last());
+    }
+
+    [Fact]
+    public async Task DecliningTheUndoToARiskyStateChangesNothing()
+    {
+        var (tweak, setting, engine, change) = AppliedFromRisky();
+        var answer = new Answer(false);
+
+        Assert.Null(await SettingsViewModel.UndoConfirmedAsync(engine, tweak, change, answer));
+
+        Assert.Equal(1, answer.Asked);
+        Assert.Equal("1", setting.Value);
+    }
+
+    [Fact]
+    public async Task AcceptingTheUndoPutsTheRiskyStateBack()
+    {
+        var (tweak, setting, engine, change) = AppliedFromRisky();
+
+        var r = await SettingsViewModel.UndoConfirmedAsync(engine, tweak, change, new Answer(true));
+
+        Assert.True(r!.Success, r.Message);
+        Assert.Equal("0", setting.Value);
     }
 }
