@@ -180,6 +180,7 @@ public class RwPackageTests : IDisposable
         Assert.Null(Run(_good));
         Assert.Equal(_good, File.ReadAllBytes(RwPackage.InstalledPath));
         Assert.False(File.Exists(RwPackage.InstalledPath + ".tmp"));
+        Assert.False(File.Exists(RwPackage.DropPath)); // one copy of the driver loader on disk, not two
     }
 
     [Fact]
@@ -335,10 +336,12 @@ public class XhciImodCatalogTests : IDisposable
     public void AnOldImageWithItsRwExeAndNoFlagReadsAsOn_SoTheOptionShowsWhatReallyHappens()
     {
         var savedRoot = AppPaths.TheKosRoot;
+        var savedOwner = Settings.XhciImodSetting.OwnerCheck;
         var root = Path.Combine(Path.GetTempPath(), "kos-legacy-" + Guid.NewGuid().ToString("N"));
         try
         {
             AppPaths.TheKosRoot = root;
+            Settings.XhciImodSetting.OwnerCheck = _ => null; // the file belongs to the system
             var setting = new Settings.XhciImodSetting();
             Assert.False(Settings.XhciImodSetting.LegacyRwPresent());
             var flag = new Settings.RegistrySetting(Settings.Hive.LocalMachine, @"SOFTWARE\TheKOS", "XhciImod", Microsoft.Win32.RegistryValueKind.DWord).Read();
@@ -349,6 +352,39 @@ public class XhciImodCatalogTests : IDisposable
             Assert.True(Settings.XhciImodSetting.LegacyRwPresent());
             Assert.Equal(flag ?? "1", setting.Read()); // an old image's missing flag means ON
             if (flag is null) Assert.Equal(Tweak.On, TweakEvaluator.Evaluate(Entry).Option);
+
+            // A file of that name that a standard user dropped (not owned by the system) changes nothing.
+            Settings.XhciImodSetting.OwnerCheck = _ => "owned by a standard user";
+            Assert.False(Settings.XhciImodSetting.LegacyRwPresent());
+            Assert.Equal(flag, setting.Read());
+        }
+        finally
+        {
+            AppPaths.TheKosRoot = savedRoot;
+            Settings.XhciImodSetting.OwnerCheck = savedOwner;
+            try { Directory.Delete(root, true); } catch (IOException) { /* temp folder cleanup: a locked folder is left to the OS */ }
+        }
+    }
+
+    [Fact]
+    public void ARwExeLeftOnDiskWhileTheOptionIsNotOnReadsAsLeftover_SoTurningItOffCanCleanUp()
+    {
+        var savedRoot = AppPaths.TheKosRoot;
+        var root = Path.Combine(Path.GetTempPath(), "kos-leftover-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            AppPaths.TheKosRoot = root;
+            var flag = new Settings.RegistrySetting(Settings.Hive.LocalMachine, @"SOFTWARE\TheKOS", "XhciImod", Microsoft.Win32.RegistryValueKind.DWord).Read();
+            Directory.CreateDirectory(RwPackage.InstallFolder);
+            File.WriteAllBytes(RwPackage.InstalledPath, [1]);
+
+            var read = new Settings.XhciImodSetting().Read();
+            Assert.Equal(flag == "1" ? "1" : Settings.XhciImodSetting.Leftover, read);
+            if (flag != "1")
+            {
+                var state = TweakEvaluator.Evaluate(Entry);
+                Assert.NotEqual(TweakStatus.Matched, state.Status); // neither On nor Off: "off" is not "already set", so it applies and cleans up
+            }
         }
         finally
         {

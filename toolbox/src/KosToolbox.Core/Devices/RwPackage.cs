@@ -90,7 +90,9 @@ public static class RwPackage
         {
             Log.Warn($"RW: the task {TaskPath} couldn't be checked: {ex.Message}");
         }
-        foreach (var file in new[] { InstalledPath, XhciImodSetting.LegacyRwExe })
+        // The old image's copy is only touched when it belongs to the system (a file a standard user dropped there is not ours to delete).
+        var files = XhciImodSetting.LegacyRwPresent() ? new[] { InstalledPath, XhciImodSetting.LegacyRwExe } : new[] { InstalledPath };
+        foreach (var file in files)
         {
             try
             {
@@ -145,6 +147,9 @@ public static class RwPackage
         File.Move(temp, InstalledPath, overwrite: true);
         if (Problem(File.ReadAllBytes(InstalledPath), sha256, size) is { } after) { File.Delete(InstalledPath); return after; }
         Log.Info("RW: Rw.exe installed (SHA-256 verified)");
+        // The copy the user dropped has done its job: one copy of the driver loader on disk, not two.
+        try { File.Delete(DropPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"RW: {DropPath} couldn't be deleted: {ex.Message}"); }
         return null;
     }
     static byte[] Download(string url)

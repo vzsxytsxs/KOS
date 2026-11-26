@@ -30,11 +30,21 @@ public class RwCleanupTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(XhciImodSetting.LegacyRwExe)!);
         File.WriteAllBytes(XhciImodSetting.LegacyRwExe, [1]);
         var calls = new List<string>();
+        var savedOwner = XhciImodSetting.OwnerCheck;
+        try
+        {
+            XhciImodSetting.OwnerCheck = _ => "owned by a standard user"; // a file a user dropped there is not ours to delete
+            Assert.Null(RwPackage.Remove(args => { calls.Add(args); return 0; }));
+            Assert.False(File.Exists(RwPackage.InstalledPath));
+            Assert.True(File.Exists(XhciImodSetting.LegacyRwExe));
 
-        Assert.Null(RwPackage.Remove(args => { calls.Add(args); return 0; }));
+            XhciImodSetting.OwnerCheck = _ => null; // the system's own copy goes
+            calls.Clear();
+            Assert.Null(RwPackage.Remove(args => { calls.Add(args); return 0; }));
+            Assert.False(File.Exists(XhciImodSetting.LegacyRwExe));
+        }
+        finally { XhciImodSetting.OwnerCheck = savedOwner; }
 
-        Assert.False(File.Exists(RwPackage.InstalledPath));
-        Assert.False(File.Exists(XhciImodSetting.LegacyRwExe));
         Assert.Equal(2, calls.Count);
         Assert.StartsWith("/Query /TN", calls[0]);
         Assert.StartsWith("/Delete /TN", calls[1]);
