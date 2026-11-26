@@ -1,6 +1,6 @@
 # KOS Shell
 
-A C++ DLL that KOS Engine loads into Explorer: a transparent, blurred or acrylic taskbar with an optional tint, dark mode for classic apps (Registry Editor, management consoles, Notepad, Control Panel dialogs) and File Explorer fixes. **It is off by default.** Build it with `shell\build.cmd` (Visual Studio 2022 Build Tools, C++ workload). The settings, from [toolbox/README.md](../toolbox/README.md):
+A C++ DLL that KOS Engine loads into Explorer: a transparent, blurred or acrylic taskbar with an optional tint, dark mode for classic apps (Registry Editor, management consoles, Notepad, Control Panel dialogs) and File Explorer fixes. **It is off by default.** What *off* means: every setting that feeds it (the taskbar style, tint and buttons, the dark mode switches, the folder fix and the context menu icons, all under `HKCU\Software\TheKOS\Shell`) defaults to off or absent in the toolbox, the image and the installer write none of them, and KOS Engine loads `KosShell.dll` into nothing until one of them is set. The DLL ships beside the engine so the switches work when you choose them. Tests: `ShellOffByDefaultTests` in the toolbox and governor test projects. Build it with `shell\build.cmd` (Visual Studio 2022 Build Tools, C++ workload). The settings, from [toolbox/README.md](../toolbox/README.md):
 
 | Setting | Values | Applied by | Takes effect |
 |---|---|---|---|
