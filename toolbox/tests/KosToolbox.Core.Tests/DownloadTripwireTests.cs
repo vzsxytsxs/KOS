@@ -105,7 +105,7 @@ public class DownloadTripwireTests
         "toolbox/src/KosToolbox.Core/Catalog/KosCatalog.Nvidia.cs|https://raw.githubusercontent.com/vzsxytsxs/host/refs/heads/main/nv/",
         "toolbox/src/KosToolbox.Core/Drivers/NvidiaDriver.cs|https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids",
         "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://raw.githubusercontent.com/SpotX-Official/SpotX/main/run.ps1",
-        "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/",
+        "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/{path}/{version}/{id}.installer.yaml",
         "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://api.github.com/repos/{repo}/releases/latest",
         "toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs|https://github.com/GooseMod/OpenAsar/releases/download/nightly/app.asar",
         "toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs|https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli.exe",
@@ -131,8 +131,9 @@ public class DownloadTripwireTests
                     + "|https?://api\\.github\\.com/repos/[^\"'\\s)]*/releases/latest"))
                 {
                     var rel = Path.GetRelativePath(repo, f).Replace('\\', '/');
-                    // the entries are matched by their prefix, so a changed file name inside the same folder is one entry
-                    var known = KnownMutableDownloads.Select(k => k.Split('|')).FirstOrDefault(k => k[0] == rel && m.Value.StartsWith(k[1], StringComparison.Ordinal));
+                    // Exact match with the literal in the source: a prefix match would let a second file from the same folder through
+                    // (for example the nvidiaProfileInspector.exe that the removed NVIDIA tool downloaded from the same host).
+                    var known = KnownMutableDownloads.Select(k => k.Split('|')).FirstOrDefault(k => k[0] == rel && m.Value == k[1]);
                     found.Add(known is null ? rel + "|" + m.Value : known[0] + "|" + known[1]);
                 }
             }
