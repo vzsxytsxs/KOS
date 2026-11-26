@@ -1,7 +1,7 @@
 using System.Text.Json;
-using System.Runtime.Intrinsics.X86;
 using System.Text.RegularExpressions;
 using KosToolbox.Core.Apps;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.Core.Setup;
 
@@ -42,6 +42,17 @@ public sealed record SetupApp(string Id, string Name, string Category, string De
     public string? DetectFile { get; init; }
     /// <summary>Expression over the installed version that must also match (e.g. the old-theme SpotX pins Spotify 1.2.13).</summary>
     public string? DetectVersion { get; init; }
+
+    /// <summary>
+    /// Why the program can't be downloaded or installed, or null: a Chocolatey package (community packages KOS can't verify), a download the
+    /// manifest hasn't pinned, or a card whose versions are all unavailable. The Microsoft Store card only opens the Store.
+    /// </summary>
+    public string? UnavailableReason =>
+        StoreUrl is not null ? null
+        : Variants.Length > 0 ? (Variants.All(v => v.UnavailableReason is not null) ? Txt.SetupVersionsUnavailable : null)
+        : Choco is not null ? Txt.ChocoCommunityPackages
+        : Resolve is not null ? DownloadManifest.Unavailable(Id)
+        : null;
 }
 
 public static class SetupCatalog
@@ -49,13 +60,18 @@ public static class SetupCatalog
     const string Browsers = "Browsers", Social = "Communication and music", Launchers = "Game launchers", Tools = "Tools", Peripherals = "Peripherals",
         Versions = "Versions", ModClients = "Mod clients", SpotXGroup = "SpotX";
 
-    static Func<HttpClient, CancellationToken, Task<string>> Direct(string url) => (_, _) => Task.FromResult(url);
+    /// <summary>The link is the download manifest's (pinned with its SHA-256 and publisher): an app that is not pinned throws and is shown as unavailable. Nothing is resolved from a vendor's "latest".</summary>
+    static Func<HttpClient, CancellationToken, Task<string>> PinnedLink(string id) => (_, _) => Task.FromResult(DownloadManifest.Require(id).Url!);
+
+    /// <summary>The version KOS pinned, for Install › Updates.</summary>
+    static Func<HttpClient, CancellationToken, Task<string>> PinnedVersion(string id) =>
+        (_, _) => Task.FromResult(DownloadManifest.Require(id).Version ?? throw new DownloadUnavailableException(Txt.DownloadNotPinned(id)));
 
     static SetupApp DiscordChannel(string channel, string label, string suffix, string? choco = null) =>
         new($"discord-{channel}", $"Discord {label}", Versions, $"Official Discord, {label.ToLowerInvariant()} channel.")
         {
             // The channels with a Chocolatey package install through it; the others download from Discord.
-            Resolve = choco is null ? Direct($"https://discord.com/api/downloads/distributions/app/installers/latest?channel={channel}&platform=win&arch=x64") : null,
+            Resolve = choco is null ? PinnedLink($"discord-{channel}") : null,
             FileName = $"Discord{suffix.Trim()}Setup.exe", Detect = new[] { $"^Discord{suffix}$" }, Icon = "discord", Choco = choco,
         };
 
@@ -66,7 +82,7 @@ public static class SetupCatalog
     static SetupApp SpotX(string id, string name, string version, params string[] themeArgs) =>
         new(id, name, SpotXGroup, "Spotify patched by SpotX.")
         {
-            Resolve = Direct("https://raw.githubusercontent.com/SpotX-Official/SpotX/main/run.ps1"), FileName = "SpotX-run.ps1", Icon = "spotify", Unsigned = true,
+            Resolve = PinnedLink(id), FileName = "SpotX-run.ps1", Icon = "spotify", Unsigned = true,
             Arguments = themeArgs.Concat(new[] { "-podcasts_off", "-adsections_off", "-no_pause" }).ToArray(),
             Detect = new[] { "^Spotify$" }, DetectFile = @"%APPDATA%\Spotify\Apps\xpui.bak", DetectVersion = version,
         };
@@ -77,9 +93,9 @@ public static class SetupCatalog
         new("firefox", "Mozilla Firefox", Browsers, "Mozilla's browser.") { Choco = "firefox", Detect = new[] { "^Mozilla Firefox" } },
         new("brave", "Brave", Browsers, "Chromium browser with a built-in ad blocker.") { Choco = "brave", Detect = new[] { "^Brave$" } },
         new("edge", "Microsoft Edge", Browsers, "Microsoft's browser.") { Choco = "microsoft-edge", Detect = new[] { "^Microsoft Edge$" } },
-        new("thorium", "Thorium", Browsers, "Chromium fork tuned for speed. Picks the build for this CPU (AVX-512, AVX2, AVX, SSE4 or SSE3).") { Resolve = ThoriumUrl, Latest = (h, ct) => GitHubTag(h, "gz83/thorium", ct), FileName = "thorium_mini_installer.exe", Detect = new[] { "^Thorium$" }, Unsigned = true },
+        new("thorium", "Thorium", Browsers, "Chromium fork tuned for speed. Picks the build for this CPU (AVX-512, AVX2, AVX, SSE4 or SSE3).") { Resolve = PinnedLink("thorium"), Latest = PinnedVersion("thorium"), FileName = "thorium_mini_installer.exe", Detect = new[] { "^Thorium$" }, Unsigned = true },
         new("librewolf", "LibreWolf", Browsers, "Firefox fork focused on privacy, with uBlock Origin.") { Choco = "librewolf", Detect = new[] { "^LibreWolf" }, Unsigned = true },
-        new SetupApp("ungoogled-chromium", "Ungoogled Chromium", Browsers, "Chromium without Google services and background requests.") { FileName = "ungoogled-chromium_installer_x64.exe", Detect = new[] { "^Chromium$", "^Ungoogled" }, Unsigned = true }.GitHub("ungoogled-software/ungoogled-chromium-windows", @"_installer_x64\.exe$"),
+        new SetupApp("ungoogled-chromium", "Ungoogled Chromium", Browsers, "Chromium without Google services and background requests.") { FileName = "ungoogled-chromium_installer_x64.exe", Detect = new[] { "^Chromium$", "^Ungoogled" }, Unsigned = true }.Pinned(),
         new("chromium", "Chromium", Browsers, "The open-source browser Google Chrome is built on, without Google's branding.") { Choco = "chromium", Detect = new[] { "^Chromium$" }, Icon = "ungoogled-chromium" },
 
         new("discord", "Discord", Social, "Voice and text chat. Pick the release channels and mod clients to install; they can be installed side by side.")
@@ -87,9 +103,9 @@ public static class SetupCatalog
             Variants = new[]
             {
                 DiscordChannel("stable", "Stable", "", "discord"), DiscordChannel("ptb", "PTB", " PTB"), DiscordChannel("canary", "Canary", " Canary", "discord-canary"), DiscordChannel("development", "Development", " Development"),
-                new SetupApp("vesktop", "Vesktop", ModClients, "Discord client with Vencord built in.") { FileName = "Vesktop-Setup.exe", Detect = new[] { "^Vesktop" }, Unsigned = true }.GitHub("Vencord/Vesktop", @"^Vesktop-Setup-[\d.]+\.exe$"),
-                new SetupApp("equibop", "Equibop", ModClients, "Discord client with Equicord built in.") { FileName = "Equibop-Setup.exe", Detect = new[] { "^Equibop" }, Unsigned = true }.GitHub("Equicord/Equibop", @"^Equibop-Setup-[\d.]+\.exe$"),
-                new SetupApp("legcord", "Legcord", ModClients, "Lightweight Discord client.") { FileName = "Legcord-win-x64.exe", Detect = new[] { "^Legcord" }, Unsigned = true }.GitHub("Legcord/Legcord", @"^Legcord-[\d.]+-win-x64\.exe$"),
+                new SetupApp("vesktop", "Vesktop", ModClients, "Discord client with Vencord built in.") { FileName = "Vesktop-Setup.exe", Detect = new[] { "^Vesktop" }, Unsigned = true }.Pinned(),
+                new SetupApp("equibop", "Equibop", ModClients, "Discord client with Equicord built in.") { FileName = "Equibop-Setup.exe", Detect = new[] { "^Equibop" }, Unsigned = true }.Pinned(),
+                new SetupApp("legcord", "Legcord", ModClients, "Lightweight Discord client.") { FileName = "Legcord-win-x64.exe", Detect = new[] { "^Legcord" }, Unsigned = true }.Pinned(),
             },
         },
         new("spotify", "Spotify", Social, "Music streaming. SpotX patches the Spotify client (no ads, podcasts hidden from the home page); pick one.")
@@ -97,7 +113,7 @@ public static class SetupCatalog
             SingleVariant = true,
             Variants = new[]
             {
-                new SetupApp("spotify-stable", "Spotify", Versions, "Official client.") { Resolve = Direct("https://download.scdn.co/SpotifySetup.exe"), FileName = "SpotifySetup.exe", Detect = new[] { "^Spotify$" }, Icon = "spotify" },
+                new SetupApp("spotify-stable", "Spotify", Versions, "Official client.") { Resolve = PinnedLink("spotify-stable"), FileName = "SpotifySetup.exe", Detect = new[] { "^Spotify$" }, Icon = "spotify" },
                 SpotX("spotx-new", "SpotX (new UI)", @"^(?!1\.2\.13\.)", "-new_theme"),
                 SpotX("spotx-old", "SpotX (old UI)", @"^1\.2\.13\.", "-v", "1.2.13.661.ga588f749", "-confirm_spoti_recomended_over", "-block_update_on"),
             },
@@ -106,17 +122,17 @@ public static class SetupCatalog
         new("steam", "Steam", Launchers, "Valve's store and launcher.") { Choco = "steam", Detect = new[] { "^Steam$" } },
         new("epic", "Epic Games Launcher", Launchers, "Epic Games Store and Unreal games.") { Choco = "epicgameslauncher", Detect = new[] { "^Epic Games Launcher$" } },
         new("rare", "Rare", Launchers, "Open-source Epic Games Store client (uses Legendary), an alternative to the Epic launcher.") { Choco = "rare", Detect = new[] { "^Rare( |$)" }, Unsigned = true },
-        new("riot", "Riot Client", Launchers, "League of Legends, VALORANT and the other Riot games. The installer sets up the Riot Client with League of Legends; the other games install from the client.") { Resolve = Direct("https://lol.secure.dyn.riotcdn.net/channels/public/x/installer/current/live.na.exe"), FileName = "Install League of Legends.exe", Detect = new[] { "^Riot Client", "^League of Legends", "^VALORANT" } },
+        new("riot", "Riot Client", Launchers, "League of Legends, VALORANT and the other Riot games. The installer sets up the Riot Client with League of Legends; the other games install from the client.") { Resolve = PinnedLink("riot"), FileName = "Install League of Legends.exe", Detect = new[] { "^Riot Client", "^League of Legends", "^VALORANT" } },
         new("gog", "GOG GALAXY", Launchers, "GOG's launcher.") { Choco = "goggalaxy", Detect = new[] { "^GOG GALAXY" } },
         new("rockstar", "Rockstar Games Launcher", Launchers, "GTA V, RDR2 and other Rockstar games.") { Choco = "rockstar-launcher", Detect = new[] { "^Rockstar Games Launcher" } },
         new("ubisoft", "Ubisoft Connect", Launchers, "Ubisoft's launcher.") { Choco = "ubisoft-connect", Detect = new[] { "^Ubisoft Connect" } },
         new("ea", "EA app", Launchers, "Electronic Arts' launcher.") { Choco = "ea-app", Detect = new[] { "^EA app$" } },
-        new("battlenet", "Battle.net", Launchers, "Blizzard's launcher.") { Resolve = Direct("https://downloader.battle.net/download/getInstaller?os=win&installer=Battle.net-Setup.exe"), FileName = "Battle.net-Setup.exe", Detect = new[] { "^Battle\\.net" } },
+        new("battlenet", "Battle.net", Launchers, "Blizzard's launcher.") { Resolve = PinnedLink("battlenet"), FileName = "Battle.net-Setup.exe", Detect = new[] { "^Battle\\.net" } },
 
-        new SetupApp("afterburner", "MSI Afterburner", Tools, "GPU overclocking and the RivaTuner on-screen display.") { FileName = "MSIAfterburnerSetup.zip", ZipEntry = @"^MSIAfterburnerSetup.*\.exe$", Detect = new[] { "^MSI Afterburner" } }.Winget("g/Guru3D/Afterburner"),
-        new SetupApp("capframex", "CapFrameX", Tools, "Frame-time capture and analysis with an overlay, reports and comparisons. Latency › Frames does a quick check without it.") { FileName = "CapFrameX_installer.zip", ZipEntry = @"^CapFrameXBootstrapper\.exe$", Detect = new[] { "^CapFrameX" } }.GitHub("CXWorld/CapFrameX", @"^release_[\d.]+_installer\.zip$"),
-        new SetupApp("frameview", "NVIDIA FrameView", Tools, "NVIDIA's frame-time and power capture with an overlay; works with any GPU.") { FileName = "FrameViewSetup.exe", Detect = new[] { "^(NVIDIA )?FrameView" } }.Winget("n/Nvidia/FrameView"),
-        new SetupApp("specialk", "Special K", Tools, "Game modding and frame pacing toolkit.") { FileName = "SpecialK.exe", Detect = new[] { "^Special K" } }.Winget("s/SpecialK/SpecialK"),
+        new SetupApp("afterburner", "MSI Afterburner", Tools, "GPU overclocking and the RivaTuner on-screen display.") { FileName = "MSIAfterburnerSetup.zip", ZipEntry = @"^MSIAfterburnerSetup.*\.exe$", Detect = new[] { "^MSI Afterburner" } }.Pinned(),
+        new SetupApp("capframex", "CapFrameX", Tools, "Frame-time capture and analysis with an overlay, reports and comparisons. Latency › Frames does a quick check without it.") { FileName = "CapFrameX_installer.zip", ZipEntry = @"^CapFrameXBootstrapper\.exe$", Detect = new[] { "^CapFrameX" } }.Pinned(),
+        new SetupApp("frameview", "NVIDIA FrameView", Tools, "NVIDIA's frame-time and power capture with an overlay; works with any GPU.") { FileName = "FrameViewSetup.exe", Detect = new[] { "^(NVIDIA )?FrameView" } }.Pinned(),
+        new SetupApp("specialk", "Special K", Tools, "Game modding and frame pacing toolkit.") { FileName = "SpecialK.exe", Detect = new[] { "^Special K" } }.Pinned(),
         new("libreoffice", "LibreOffice", Tools, "Free office suite (documents, spreadsheets, presentations).") { Choco = "libreoffice-fresh", Detect = new[] { "^LibreOffice" } },
         new("vscode", "Visual Studio Code", Tools, "Microsoft's code editor.") { Choco = "vscode", Detect = new[] { "^Microsoft Visual Studio Code" } },
         new("github-desktop", "GitHub Desktop", Tools, "GitHub's Git client.") { Choco = "github-desktop", Detect = new[] { "^GitHub Desktop" } },
@@ -136,12 +152,12 @@ public static class SetupCatalog
             },
         },
         new("anydesk", "AnyDesk", Tools, "Remote desktop: control another PC, or let someone help on this one.") { Choco = "anydesk.install", Detect = new[] { "^AnyDesk" } },
-        new SetupApp("pawnio", "PawnIO", Tools, "Signed driver for reading hardware sensors without a vulnerable driver. With it, KOS Governor's gamemode session reports also record the CPU temperature, package power and thermal throttling.") { FileName = "PawnIO_setup.exe", Detect = new[] { "^PawnIO$" }, Publisher = "namazso.eu" }.GitHub("namazso/PawnIO.Setup", @"^PawnIO_setup\.exe$"),
+        new SetupApp("pawnio", "PawnIO", Tools, "Signed driver for reading hardware sensors without a vulnerable driver. With it, KOS Governor's gamemode session reports also record the CPU temperature, package power and thermal throttling.") { FileName = "PawnIO_setup.exe", Detect = new[] { "^PawnIO$" }, Publisher = "namazso.eu" }.Pinned(),
         new("warp", "Cloudflare WARP", Tools, "Cloudflare's free VPN and 1.1.1.1 DNS client.") { Choco = "warp", Detect = new[] { "^Cloudflare WARP" } },
 
         new("ghub", "Logitech G HUB", Peripherals, "Logitech G mice, keyboards and headsets.") { Choco = "lghub", Detect = new[] { "^Logitech G HUB" } },
-        new SetupApp("logitech-omm", "Logitech Onboard Memory Manager", Peripherals, "Saves settings to Logitech mice without G HUB running. Portable: the download is the program.") { FileName = "OnboardMemoryManager.exe", Portable = true, Publisher = "Logitech Inc" }.Winget("l/Logitech/OnboardMemoryManager"),
-        new("synapse", "Razer Synapse", Peripherals, "Razer devices (Synapse 4).") { Resolve = Direct("https://rzr.to/synapse-4-pc-download"), FileName = "RazerSynapseInstaller.exe", Detect = new[] { "^Razer Synapse" } },
+        new SetupApp("logitech-omm", "Logitech Onboard Memory Manager", Peripherals, "Saves settings to Logitech mice without G HUB running. Portable: the download is the program.") { FileName = "OnboardMemoryManager.exe", Portable = true, Publisher = "Logitech Inc" }.Pinned(),
+        new("synapse", "Razer Synapse", Peripherals, "Razer devices (Synapse 4).") { Resolve = PinnedLink("synapse"), FileName = "RazerSynapseInstaller.exe", Detect = new[] { "^Razer Synapse" } },
         new("icue", "Corsair iCUE", Peripherals, "Corsair devices and RGB.") { Choco = "icue", Detect = new[] { "iCUE" } },
         new("ngenuity", "HyperX NGENUITY", Peripherals, "HyperX devices. Only distributed through the Microsoft Store.") { StoreUrl = "https://apps.microsoft.com/detail/9P1TBXR6QDCX" },
     };
@@ -157,50 +173,10 @@ public static class SetupCatalog
             : programs.FirstOrDefault(p => app.Detect.Any(d => Regex.IsMatch(p.Name, d, RegexOptions.IgnoreCase))
                                            && (app.DetectVersion is null || Regex.IsMatch(p.Version ?? "", app.DetectVersion)));
 
-    // ---------- links that change with each version ----------
+    // ---------- links and versions come from the download manifest ----------
 
-    /// <summary>Installer from the repository's latest GitHub release; its tag is the newest version.</summary>
-    static SetupApp GitHub(this SetupApp app, string repo, string pattern) =>
-        app with { Resolve = (h, ct) => GitHubAsset(h, repo, pattern, ct), Latest = (h, ct) => GitHubTag(h, repo, ct) };
-
-    /// <summary>Installer from the newest winget manifest; its folder name is the newest version.</summary>
-    static SetupApp Winget(this SetupApp app, string path) =>
-        app with { Resolve = (h, ct) => WingetUrl(h, path, ct), Latest = (h, ct) => WingetVersion(h, path, ct) };
-
-    internal static async Task<string> GitHubTag(HttpClient http, string repo, CancellationToken ct)
-    {
-        using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{repo}/releases/latest", ct));
-        return doc.RootElement.GetProperty("tag_name").GetString() ?? throw new InvalidOperationException($"The latest release of {repo} has no tag.");
-    }
-
-    /// <summary>Latest release on GitHub: the first file whose name matches <paramref name="pattern"/>.</summary>
-    internal static async Task<string> GitHubAsset(HttpClient http, string repo, string pattern, CancellationToken ct)
-    {
-        using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{repo}/releases/latest", ct));
-        foreach (var a in doc.RootElement.GetProperty("assets").EnumerateArray())
-            if (Regex.IsMatch(a.GetProperty("name").GetString() ?? "", pattern, RegexOptions.IgnoreCase))
-                return a.GetProperty("browser_download_url").GetString()!;
-        throw new InvalidOperationException($"The latest release of {repo} has no installer matching {pattern}.");
-    }
-
-    /// <summary>
-    /// Installer link in the newest winget manifest (public microsoft/winget-pkgs repository), which points to
-    /// the vendor's site. Used where the vendor only has links with the version in the name.
-    /// </summary>
-    internal static async Task<string> WingetUrl(HttpClient http, string path, CancellationToken ct)
-    {
-        var version = await WingetVersion(http, path, ct);
-        var id = string.Join('.', path.Split('/').Skip(1));
-        var yaml = await http.GetStringAsync($"https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/{path}/{version}/{id}.installer.yaml", ct);
-        return InstallerUrl(yaml) ?? throw new InvalidOperationException($"The winget manifest of {id} {version} has no installer link.");
-    }
-
-    static async Task<string> WingetVersion(HttpClient http, string path, CancellationToken ct)
-    {
-        using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/{path}", ct));
-        return NewestVersion(doc.RootElement.EnumerateArray().Where(e => e.GetProperty("type").GetString() == "dir").Select(e => e.GetProperty("name").GetString()!))
-               ?? throw new InvalidOperationException($"No released version of {path} in winget-pkgs.");
-    }
+    /// <summary>The installer and its newest version are the ones the download manifest pins (the link, SHA-256 and publisher): not resolved from GitHub or winget.</summary>
+    static SetupApp Pinned(this SetupApp app) => app with { Resolve = PinnedLink(app.Id), Latest = PinnedVersion(app.Id) };
 
     /// <summary>
     /// <paramref name="available"/> is newer than <paramref name="installed"/>, comparing the numbers both have ("v1.7.2" vs "1.7.1.0",
@@ -230,19 +206,9 @@ public static class SetupCatalog
     });
 
     /// <summary>
-    /// Thorium for this processor's instruction set: the AVX-512 (x86-64-v4) and AVX2 (x86-64-v3) builds don't
-    /// start on CPUs without those instructions.
+    /// The winget manifest's InstallerUrl: the x64 one; otherwise the neutral one or the first. A parser kept for the maintainer who pins a download
+    /// (shortcut: the Toolbox itself no longer reads winget at run time; delete it with NewestVersion when nobody uses it).
     /// </summary>
-    static Task<string> ThoriumUrl(HttpClient http, CancellationToken ct)
-    {
-        var build = Avx512F.IsSupported && Avx512F.VL.IsSupported && Avx512BW.IsSupported && Avx512CD.IsSupported && Avx512DQ.IsSupported ? "AVX512"
-            : Avx2.IsSupported && Fma.IsSupported && Bmi1.IsSupported && Bmi2.IsSupported && Lzcnt.IsSupported ? "AVX2"
-            : Avx.IsSupported ? "AVX"
-            : Sse42.IsSupported && Popcnt.IsSupported ? "SSE4" : "SSE3";
-        return GitHubAsset(http, "gz83/thorium", $@"^thorium_{build}_mini_installer\.exe$", ct);
-    }
-
-    /// <summary>The manifest's InstallerUrl: the x64 one; otherwise the neutral one or the first.</summary>
     internal static string? InstallerUrl(string yaml)
     {
         string? arch = null, first = null;

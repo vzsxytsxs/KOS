@@ -42,6 +42,18 @@ public static partial class Txt
         ? "The Chocolatey installer isn't signed, so it wasn't run."
         : $"The Chocolatey installer is signed by {signer}, not by Chocolatey, so it wasn't run.";
     public static string ChocoNotInstalled(int? code) => $"Chocolatey isn't installed after its installer closed (code {code?.ToString() ?? "none"}).";
+    // ---------- the download manifest (manifests/downloads.json): what is not pinned is not offered ----------
+    public static string DownloadNotPinned(string name) => $"{name} isn't available: KOS has not pinned this download yet (the download manifest has no link, SHA-256 and publisher for it), so it can't be checked. See docs/network.md.";
+    public static string DownloadNotHttps(string name) => $"{name} isn't available: its link in the download manifest isn't https.";
+    public static string DownloadMovingLink(string name) => $"{name} isn't available: its link in the download manifest moves (a branch, latest or nightly), so no fixed file can be pinned.";
+    public static string DownloadBadHash(string name) => $"{name} isn't available: its SHA-256 in the download manifest isn't 64 hexadecimal digits.";
+    public static string DownloadNotInManifest(string id) => $"{id} isn't in the download manifest, so it isn't downloaded.";
+    public static string DownloadHashMismatch(string name, string expected, string actual) => $"{name}: the downloaded file does not match the SHA-256 KOS pinned (expected {expected}, got {actual}). It was deleted and nothing was run.";
+    public static string DownloadSizeMismatch(string name, long expected, long actual) => $"{name}: the downloaded file is {actual:N0} bytes, not the {expected:N0} KOS pinned. It was deleted and nothing was run.";
+    public static string DownloadWrongPublisher(string name, string expected, string? actual) => $"{name}: the file is signed by {actual ?? "nobody"}, not by {expected}. Nothing was run.";
+    public const string SetupUnavailable = "Unavailable";
+    public const string ChocoCommunityPackages = "Installs through Chocolatey, whose community packages KOS cannot verify (no pinned hash and publisher), so it isn't offered. See docs/network.md.";
+    public const string SetupVersionsUnavailable = "None of its versions can be downloaded: KOS has not pinned them yet. See docs/network.md.";
     public static string SetupProgress(long received, long? total, double speed, bool aria2) =>
         (total is > 0 ? $"{Size(received)} of {Size(total.Value)}" : Size(received)) + (speed > 0 ? $" · {Size((long)speed)}/s" : "") + (aria2 ? " · aria2" : "");
 }

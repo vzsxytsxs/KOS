@@ -167,7 +167,7 @@ public static partial class BluetoothDriver
     {
         if (!IsValidUrl(package.Url)) throw new InvalidOperationException(Txt.BluetoothDriverBadUrl(package.Url));
         var name = "Bluetooth-" + package.Driver.UpdateId + ".cab";
-        var (path, _) = await Downloader.DownloadAsync(package.Url, name, Downloader.Folder, progress, ct).ConfigureAwait(false);
+        var (path, _) = await Downloader.DownloadUnverifiedAsync(package.Url, name, Downloader.Folder, progress, ct).ConfigureAwait(false);
         var ok = await Task.Run(() => Sha256Base64(path) == package.Sha256 && Installer.Signer(path) == Publisher, ct).ConfigureAwait(false);
         if (!ok)
         {

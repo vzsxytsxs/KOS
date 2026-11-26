@@ -98,7 +98,7 @@ function main() {
         $remote_version = $version
     }
 
-    $download_url = "http://releases.mozilla.org/pub/${product}firefox/releases/$remote_version/win64/$lang/Firefox%20Setup%20$remote_version.exe"
+    $download_url = "https://releases.mozilla.org/pub/${product}firefox/releases/$remote_version/win64/$lang/Firefox%20Setup%20$remote_version.exe"
     $install_dir = "C:\Program Files\$folder_name"
     $hash_source = "https://ftp.mozilla.org/pub/${product}firefox/releases/$remote_version/SHA512SUMS"
 

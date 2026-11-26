@@ -34,7 +34,9 @@ public sealed class SetupAppViewModel : ObservableObject
     public bool HasVariants => Variants.Count > 0;
     public string Name => App.Name;
     public string Description => App.Description;
-    public bool CanSelect => App.StoreUrl is null;
+    /// <summary>Why this program can't be downloaded (not pinned in the download manifest, or a Chocolatey community package), or null.</summary>
+    public string? Unavailable => App.UnavailableReason;
+    public bool CanSelect => App.StoreUrl is null && Unavailable is null;
     public string SearchText => $"{Name} {Description} {App.Category} {string.Join(' ', Variants.Select(v => v.Name))}";
     public string Icon => $"pack://application:,,,/KosToolbox;component/Assets/Setup/{App.Icon ?? App.Id}.png";
 
@@ -61,13 +63,14 @@ public sealed class SetupAppViewModel : ObservableObject
     }
 
     public string Status =>
-        App.StoreUrl is not null ? Txt.SetupStoreOnly
+        Unavailable is { } why ? why
+        : App.StoreUrl is not null ? Txt.SetupStoreOnly
         : App.Portable ? (_existing is { } f ? Txt.SetupPortableDownloaded(Path.GetFileName(f)) : Txt.SetupPortable)
         : HasVariants ? (_checked && Variants.Any(v => v.IsChecked) ? Txt.SetupSelectedVariants(Names(Variants.Where(v => v.IsChecked)))
             : IsInstalled ? Txt.SetupInstalled(Names(InstalledVariants)) : Txt.SetupNotInstalled)
         : _installed is { } p ? Txt.SetupInstalled(p.Version) : Txt.SetupNotInstalled;
 
-    public string ActionText => App.StoreUrl is not null ? Txt.SetupOpenStore : HasVariants ? Txt.SetupChoose
+    public string ActionText => Unavailable is not null ? Txt.SetupUnavailable : App.StoreUrl is not null ? Txt.SetupOpenStore : HasVariants ? Txt.SetupChoose
         : IsInstalled ? Txt.SetupReinstall : App.Portable ? (_existing is not null ? Txt.Open : Txt.SetupDownload) : Txt.SetupInstall;
 
     /// <summary>
@@ -368,6 +371,7 @@ public sealed class SetupPageViewModel : PageViewModel
 
     void Install(SetupAppViewModel app)
     {
+        if (app.Unavailable is { } why) { Toasts.Show(why, ToastKind.Warning); return; }
         if (app.App.StoreUrl is { } store) { SelectTab(StoreTab); Store.Open(store); return; }
         if (app.ExistingFile is { } existing) { MainViewModel.Fire(OpenPortableAsync(app, existing)); return; }
         if (!app.HasVariants) Start(new List<SetupAppViewModel> { app });
@@ -392,7 +396,8 @@ public sealed class SetupPageViewModel : PageViewModel
     /// <summary>Puts the chosen ones in the Downloads tab; already installed ones too (the installer updates or repairs).</summary>
     void Start(List<SetupAppViewModel> apps)
     {
-        apps.RemoveAll(a => a.App.StoreUrl is not null || Downloads.Any(d => d.App == a && d.IsBusy));
+        if (apps.FirstOrDefault(a => a.Unavailable is not null) is { } blocked) Toasts.Show($"{blocked.Name}: {blocked.Unavailable}", ToastKind.Warning); // Updates and the selection can reach one
+        apps.RemoveAll(a => a.App.StoreUrl is not null || a.Unavailable is not null || Downloads.Any(d => d.App == a && d.IsBusy));
         if (apps.Count == 0) return;
         foreach (var a in apps)
         {
@@ -410,6 +415,7 @@ public sealed class SetupPageViewModel : PageViewModel
     {
         var app = d.App.App;
         var ct = d.Cts.Token;
+        if (app.UnavailableReason is { } why) { d.Finish(why, error: true); return; } // defense in depth: Start already leaves these out
         if (app.Choco is { } package) { await ChocoAsync(d, package); return; }
         try
         {
@@ -417,13 +423,13 @@ public sealed class SetupPageViewModel : PageViewModel
             try
             {
                 d.Step(Txt.SetupResolving);
-                var url = await Downloader.ResolveAsync(app, ct);
+                var entry = DownloadManifest.Require(app.Id); // the pinned link, SHA-256 and publisher; not pinned: nothing is downloaded
                 d.Step(Txt.SetupDownloading);
                 var progress = new Progress<DownloadProgress>(d.Report); // created here: reports arrive on the UI thread
                 var folder = app.Portable ? Downloader.PortableFolder : Downloader.Folder;
-                var (file, aria2) = await Task.Run(() => Downloader.DownloadAsync(url, app.FileName, folder, progress, ct), ct);
+                var (file, aria2) = await Task.Run(() => Downloader.DownloadPinnedAsync(entry, app.FileName, folder, progress, ct), ct);
                 d.File = file;
-                Log.Info($"Setup: downloaded {app.Name} from {url} to {file}{(aria2 ? " (aria2)" : "")}");
+                Log.Info($"Setup: downloaded {app.Name} from {entry.Url} to {file}, SHA-256 matches the pin{(aria2 ? " (aria2)" : "")}");
             }
             finally { DownloadSlots.Release(); }
 

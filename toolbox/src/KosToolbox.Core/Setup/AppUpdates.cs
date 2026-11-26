@@ -8,7 +8,7 @@ public sealed record AppUpdate(SetupApp App, string Installed, string Available,
 
 /// <summary>
 /// Install › Updates: the catalog programs with a newer version. Chocolatey's own list for what it installed, and for downloaded
-/// programs the installed version ("Programs and Features") against the newest GitHub release or winget manifest. Programs that
+/// programs the installed version ("Programs and Features") against the version the download manifest pins. Programs that
 /// update themselves through a fixed link (Discord, Steam's own updater) aren't listed.
 /// </summary>
 public static class AppUpdates

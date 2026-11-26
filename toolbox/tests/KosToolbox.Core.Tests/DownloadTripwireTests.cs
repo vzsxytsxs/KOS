@@ -25,7 +25,7 @@ public class DownloadTripwireTests
     static readonly string[] FirefoxInstallerUrls =
     [
         "https://product-details.mozilla.org/1.0/firefox_versions.json",
-        "http://releases.mozilla.org/pub/${product}firefox/releases/$remote_version/win64/$lang/Firefox%20Setup%20$remote_version.exe",
+        "https://releases.mozilla.org/pub/${product}firefox/releases/$remote_version/win64/$lang/Firefox%20Setup%20$remote_version.exe",
         "https://ftp.mozilla.org/pub/${product}firefox/releases/$remote_version/SHA512SUMS",
         "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/11423598-latest.xpi",
         "https://addons.mozilla.org/firefox/downloads/file/4177101/fastforwardteam-0.2334.xpi",
@@ -95,19 +95,14 @@ public class DownloadTripwireTests
     }
 
     /// <summary>
-    /// Downloads from a mutable place in the toolbox's source (a branch: main, master, refs/heads; or a moving release: latest, nightly): known
-    /// debt, one entry each. A new one fails the test; so does an entry that no longer exists (remove it from the list when the download is
-    /// pinned). Phase 2, item 2 empties this list, except the Setup program's own manifest, which is protected by its signature.
+    /// Downloads from a mutable place in the source of the toolbox and the other programs (a branch: main, master, refs/heads; or a moving release:
+    /// latest, nightly). Since Phase 2 item 2 every download the Toolbox runs or installs goes through the download manifest (a pinned link,
+    /// SHA-256 and publisher), so the only one left is the Setup program's own manifest, which is protected by its signature. A new one fails the
+    /// test; so does an entry that no longer exists.
     /// It is a tripwire, not a proof: a URL built from pieces at runtime, or on another host, is not seen.
     /// </summary>
     static readonly string[] KnownMutableDownloads =
     [
-        "toolbox/src/KosToolbox.Core/Drivers/NvidiaDriver.cs|https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids",
-        "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://raw.githubusercontent.com/SpotX-Official/SpotX/main/run.ps1",
-        "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/{path}/{version}/{id}.installer.yaml",
-        "toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs|https://api.github.com/repos/{repo}/releases/latest",
-        "toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs|https://github.com/GooseMod/OpenAsar/releases/download/nightly/app.asar",
-        "toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs|https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli.exe",
         "installer/KOS-Setup.iss|https://github.com/{#Repo}/releases/latest/download/", // by design: only the signed manifest is read from there
     ];
 

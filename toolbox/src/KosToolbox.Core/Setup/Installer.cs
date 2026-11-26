@@ -68,8 +68,10 @@ public static class Installer
     public static string? Signer(SetupApp app, string path)
     {
         var signer = Signer(path);
-        if (app.Publisher is null || signer == app.Publisher) return signer;
-        Persistence.Log.Warn($"Setup: {path} is signed by {signer ?? "nobody"}, not {app.Publisher}; refused.");
+        // The catalog's publisher, or the one the download manifest pins for this program.
+        var required = app.Publisher ?? DownloadManifest.Find(app.Id)?.Publisher;
+        if (required is null || signer == required) return signer;
+        Persistence.Log.Warn($"Setup: {path} is signed by {signer ?? "nobody"}, not {required}; refused.");
         return null;
     }
 

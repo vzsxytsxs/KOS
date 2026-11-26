@@ -125,7 +125,7 @@ public static class StoreDownloader
                       .FirstOrDefault(l => l.Elements().FirstOrDefault(e => e.Name.LocalName == "FileDigest")?.Value == p.Sha1)
                       ?.Elements().FirstOrDefault(e => e.Name.LocalName == "Url")?.Value
                   ?? throw new InvalidOperationException($"The service gave no link for {p.FullName}.");
-        var (file, _) = await Downloader.DownloadAsync(url, p.FullName + p.Extension, Downloader.Folder, progress, ct).ConfigureAwait(false);
+        var (file, _) = await Downloader.DownloadUnverifiedAsync(url, p.FullName + p.Extension, Downloader.Folder, progress, ct).ConfigureAwait(false);
         // The link is plain HTTP: the hash came over HTTPS, so a changed file is caught here (and the package signature at install).
         await using (var stream = File.OpenRead(file))
         {
