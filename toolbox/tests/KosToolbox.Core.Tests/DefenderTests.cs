@@ -368,6 +368,9 @@ public class DefenderTests : IDisposable
         DefenderMode.ReadMarker = () => "Disabled";
         foreach (var service in new[] { "WinDefend", "windefend", "WdFilter", "Sense", "MsSecWfp", "SecurityHealthService" })
             Assert.Equal(Txt.DefenderServiceRefused, DefenderMode.ServiceStartRefused(service, 4));
+        foreach (var service in new[] { "WinDefend", "WdFilter", "WdBoot" })
+            Assert.Equal(Txt.DefenderServiceRefused, DefenderMode.ServiceStartRefused(service, 3)); // manual stops what Windows starts by itself
+        Assert.Null(DefenderMode.ServiceStartRefused("Sense", 3));       // manual is its default
         Assert.Null(DefenderMode.ServiceStartRefused("WinDefend", 2));   // turning it on is fine
         Assert.Null(DefenderMode.ServiceStartRefused("Spooler", 4));     // another service
         DefenderMode.ReadMarker = () => "Removed";

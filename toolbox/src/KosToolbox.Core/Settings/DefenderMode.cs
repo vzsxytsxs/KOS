@@ -94,7 +94,11 @@ public static class DefenderMode
     /// the elevated side again: only the Defender entry (Tamper Protection check, confirmation) turns Defender off while it is installed.
     /// </summary>
     public static string? ServiceStartRefused(string service, int start) =>
-        start == 4 && Services.Contains(service, StringComparer.OrdinalIgnoreCase) && ProtectionApplies() ? Txt.DefenderServiceRefused : null;
+        (start == 4 || (start == 3 && AutoStarted.Contains(service, StringComparer.OrdinalIgnoreCase)))
+        && Services.Contains(service, StringComparer.OrdinalIgnoreCase) && ProtectionApplies() ? Txt.DefenderServiceRefused : null;
+
+    /// <summary>The services Windows starts by itself (boot driver, ELAM, the engine): manual (3) stops them from loading just as disabled does.</summary>
+    static readonly string[] AutoStarted = ["WinDefend", "WdFilter", "WdBoot"];
 
     /// <summary>
     /// True unless Tamper Protection is explicitly off (HKLM\SOFTWARE\Microsoft\Windows Defender\Features\TamperProtection = 4 or 0). On (5), absent,
