@@ -131,9 +131,21 @@ class DumpRules(unittest.TestCase):
     def test_a_state_folder_inside_the_repository_is_refused_and_nothing_is_created(self):
         inside = HERE.parent.parent / "dump-test-should-never-exist"
         r = self.run_script(inside)
-        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("inside the repository", r.stderr)
         self.assertFalse(inside.exists())
+
+    def test_a_state_folder_that_is_a_link_is_refused(self):
+        with tempfile.TemporaryDirectory() as base:
+            target = pathlib.Path(base) / "target"
+            target.mkdir()
+            link = pathlib.Path(base) / "link"
+            made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
+            self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+            r = self.run_script(link)
+            self.assertEqual(r.returncode, 3, r.stderr)
+            self.assertIn("is a link", r.stderr)
+            self.assertEqual(list(target.iterdir()), [])  # nothing was created through the junction
 
     def test_no_script_or_agent_asks_netsh_for_a_bare_file_name(self):
         # `netsh wfp show filters` (no file=<full path>) drops filters.xml in the current folder: only wfp-dump.ps1 may call it, with a full path.

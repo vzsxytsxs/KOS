@@ -67,7 +67,8 @@ public static partial class Txt
     {
         RwBlocklistOn => "Turn off “Vulnerable driver blocklist” under Windows › Security (it asks first, and a restart applies it). Smart App Control, if it is on, keeps the blocklist on and can only be turned off in Windows Security.",
         RwHvciRunning => "Turn off “Memory integrity (HVCI)” under Windows › Security (it asks first), then restart.",
-        RwVbsRunning => "Turn off “Virtualization-based security (VBS)” under Windows › Security (it asks first), then restart.",
+        // The same text covers "the secure kernel state couldn't be read": if VBS is not on in Windows, run the toolbox as administrator and try again.
+        RwVbsRunning => "Turn off “Virtualization-based security (VBS)” under Windows › Security (it asks first), then restart. If VBS is not on, Windows would not tell the toolbox its state: run the toolbox as administrator and try again.",
         _ => "Run the toolbox as administrator and try again.",
     };
     public const string RwBlocklistOn = "the vulnerable driver blocklist is on", RwVbsRunning = "virtualization-based security (VBS) is running",

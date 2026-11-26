@@ -20,7 +20,13 @@ public class BlocklistDefaultTests
     [Fact]
     public void TheImageTurnsTheBlocklistOn()
     {
-        var m = Regex.Matches(File.ReadAllText(RegFile()), "\"VulnerableDriverBlocklistEnable\"=dword:([0-9a-fA-F]{8})");
+        var text = File.ReadAllText(RegFile());
+        // The name appears once in the whole file, whatever its case (a second, lower-case line later in the file would win in regedit)...
+        Assert.Equal(1, Regex.Matches(text, "VulnerableDriverBlocklistEnable", RegexOptions.IgnoreCase).Count);
+        // ... and it sits under the CI\Config key with the value 1.
+        var section = Regex.Match(text, @"^\[HKEY_LOCAL_MACHINE\\SYSTEM\\ControlSet001\\Control\\CI\\Config\]\s*\r?\n(?<body>(?:(?!\[).*\r?\n?)*)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        Assert.True(section.Success, "the CI\\Config section is missing");
+        var m = Regex.Matches(section.Groups["body"].Value, "\"VulnerableDriverBlocklistEnable\"=dword:([0-9a-fA-F]{8})", RegexOptions.IgnoreCase);
         Assert.Equal("00000001", Assert.Single(m).Groups[1].Value);
     }
 
