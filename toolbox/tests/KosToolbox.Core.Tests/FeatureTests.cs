@@ -340,11 +340,10 @@ public class EnglishTextTests
     [Fact]
     public void SmartScreenAndDefenderAreGone()
     {
-        // Since Phase 2 one catalog entry is about Defender and SmartScreen (the "defender" control, for images that keep Defender installed):
-        // it is the only one allowed to name them; nothing else in the catalog may.
-        var text = string.Join("\n", KosCatalog.Tweaks.Where(t => t.Id != "defender").Select(t => $"{t.Id} {t.Name} {t.Description}")
-            .Concat(KosCatalog.Actions.Select(a => $"{a.Id} {a.Name} {a.Description}")));
-        Assert.DoesNotContain("smartscreen", text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("defender", text, StringComparison.OrdinalIgnoreCase);
+        // Since Phase 2 exactly one catalog entry is about Defender and SmartScreen: the "defender" control, for images that keep Defender
+        // installed. No other setting and no action may name them (the old assertion, now stated as "the set of entries that do is just that one").
+        static bool Names(string text) => text.Contains("smartscreen", StringComparison.OrdinalIgnoreCase) || text.Contains("defender", StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(["defender"], KosCatalog.Tweaks.Where(t => Names($"{t.Id} {t.Name} {t.Description}")).Select(t => t.Id).ToList());
+        Assert.Empty(KosCatalog.Actions.Where(a => Names($"{a.Id} {a.Name} {a.Description}")).Select(a => a.Id));
     }
 }
