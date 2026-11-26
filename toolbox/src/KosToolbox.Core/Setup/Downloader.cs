@@ -43,6 +43,12 @@ public static class Downloader
     /// <summary>Portable programs (the file is the program): the user's Downloads folder.</summary>
     public static string PortableFolder => KnownDownloads();
 
+    /// <summary>
+    /// Where a portable program is downloaded: the user's Downloads folder in a standard process; when elevated, the administrators-only downloads folder
+    /// instead (the hash check, the delete on a mismatch and the move would otherwise follow a link the user's own programs can plant in Downloads).
+    /// </summary>
+    public static string PortablePlace => Elevation.IsAdmin ? Folder : PortableFolder;
+
     /// <summary>The downloads folder, created as the downloads create it (admin-only when elevated); for opening it in Explorer.</summary>
     public static string EnsureFolder()
     {
@@ -67,7 +73,7 @@ public static class Downloader
         try
         {
             var pattern = Path.GetFileNameWithoutExtension(app.FileName) + "*" + Path.GetExtension(app.FileName);
-            return new DirectoryInfo(PortableFolder).EnumerateFiles(pattern).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName;
+            return new DirectoryInfo(PortablePlace).EnumerateFiles(pattern).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
@@ -85,7 +91,7 @@ public static class Downloader
     public static async Task<(string Path, bool Aria2)> DownloadPinnedAsync(DownloadEntry entry, string fileName, string folder, IProgress<DownloadProgress> progress, CancellationToken ct)
     {
         if (entry.Problem is { } problem) throw new DownloadUnavailableException(problem);
-        var (path, aria2) = await DownloadUnverifiedAsync(entry.Url!, fileName, folder, progress, ct).ConfigureAwait(false);
+        var (path, aria2) = await DownloadUnverifiedAsync(entry.Url!, fileName, folder, progress, ct, fixedName: true).ConfigureAwait(false);
         try { await Task.Run(() => VerifyFile(entry, path), ct).ConfigureAwait(false); }
         catch { TryDelete(path); throw; }
         return (path, aria2);
@@ -111,8 +117,19 @@ public static class Downloader
         using var response = await Http.GetAsync(entry.Url!, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > maxBytes) throw new IOException($"{entry.Name} is larger than the {maxBytes:N0} bytes allowed.");
-        var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-        if (bytes.Length > maxBytes) throw new IOException($"{entry.Name} is larger than the {maxBytes:N0} bytes allowed.");
+        // Read in chunks and stop at the limit: a server that does not announce its length cannot make the Toolbox hold more than that.
+        using var buffer = new MemoryStream();
+        await using (var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+        {
+            var chunk = new byte[1 << 16];
+            int n;
+            while ((n = await body.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + n > maxBytes) throw new IOException($"{entry.Name} is larger than the {maxBytes:N0} bytes allowed.");
+                buffer.Write(chunk, 0, n);
+            }
+        }
+        var bytes = buffer.ToArray();
         Verify(entry, bytes.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
         return bytes;
     }
@@ -121,7 +138,7 @@ public static class Downloader
     /// Downloads a file without a pin of KOS's own, for the flows that verify it another way: NVIDIA drivers and Microsoft Store packages (the
     /// publisher's signature, and the Store's own digest) and Bluetooth drivers (Microsoft's SHA-256 and signature). A test lists the only callers.
     /// </summary>
-    internal static async Task<(string Path, bool Aria2)> DownloadUnverifiedAsync(string url, string fileName, string folder, IProgress<DownloadProgress> progress, CancellationToken ct)
+    internal static async Task<(string Path, bool Aria2)> DownloadUnverifiedAsync(string url, string fileName, string folder, IProgress<DownloadProgress> progress, CancellationToken ct, bool fixedName = false)
     {
         PrepareFolder(folder);
         var aria = DisableAria2 ? null : Aria2;
@@ -133,7 +150,8 @@ public static class Downloader
         {
             response.EnsureSuccessStatusCode();
             var disposition = response.Content.Headers.ContentDisposition;
-            path = Path.Combine(folder, FileNameFor(disposition?.FileNameStar ?? disposition?.FileName, response.RequestMessage?.RequestUri, fileName));
+            // A pinned download always has the catalog's own name: a server's name could make two pinned files share one path between the check and the run.
+            path = Path.Combine(folder, fixedName ? FileNameFor(null, null, fileName) : FileNameFor(disposition?.FileNameStar ?? disposition?.FileName, response.RequestMessage?.RequestUri, fileName));
             if (aria is null) { await CopyAsync(response, path, progress, ct); return (path, false); }
             url = response.RequestMessage!.RequestUri!.AbsoluteUri; // aria2 gets the final link (without the redirects)
         }

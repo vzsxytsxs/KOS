@@ -321,8 +321,9 @@ public sealed class SetupPageViewModel : PageViewModel
         try
         {
             var run = await Task.Run(() => Installer.Guard(file));
+            await Task.Run(() => Installer.CheckPin(app.App, run)); // the portable in Downloads can be any file: only the pinned one opens
             var signer = await Task.Run(() => Installer.Signer(app.App, run));
-            if (signer is null && !app.App.Unsigned) { Installer.Discard(run); Toasts.Show($"{Path.GetFileName(file)}: {Txt.SetupUnsigned}", ToastKind.Error); return; }
+            if (signer is null && !Installer.AllowsUnsigned(app.App)) { Installer.Discard(run); Toasts.Show($"{Path.GetFileName(file)}: {Txt.SetupUnsigned}", ToastKind.Error); return; }
             Log.Info($"Setup: opening {run}");
             await Installer.RunAsync(run, app.App.Arguments, portable: true, CancellationToken.None);
         }
@@ -426,7 +427,7 @@ public sealed class SetupPageViewModel : PageViewModel
                 var entry = DownloadManifest.Require(app.Id); // the pinned link, SHA-256 and publisher; not pinned: nothing is downloaded
                 d.Step(Txt.SetupDownloading);
                 var progress = new Progress<DownloadProgress>(d.Report); // created here: reports arrive on the UI thread
-                var folder = app.Portable ? Downloader.PortableFolder : Downloader.Folder;
+                var folder = app.Portable ? Downloader.PortablePlace : Downloader.Folder;
                 var (file, aria2) = await Task.Run(() => Downloader.DownloadPinnedAsync(entry, app.FileName, folder, progress, ct), ct);
                 d.File = file;
                 Log.Info($"Setup: downloaded {app.Name} from {entry.Url} to {file}, SHA-256 matches the pin{(aria2 ? " (aria2)" : "")}");
@@ -435,12 +436,14 @@ public sealed class SetupPageViewModel : PageViewModel
 
             d.Step(Txt.SetupVerifying);
             d.Target = await Task.Run(() => Installer.Guard(Installer.Prepare(app, d.File)), ct);
+            try { await Task.Run(() => Installer.CheckPin(app, d.Target), ct); }
+            catch (DownloadUnavailableException ex) { Installer.Discard(d.Target); d.Finish(ex.Message, error: true); return; }
             d.Signer = await Task.Run(() => Installer.Signer(app, d.Target), ct);
             if (d.Signer is null)
             {
                 Log.Warn($"Setup: {d.Target} has no valid signature; not opened.");
                 Installer.Discard(d.Target);
-                if (app.Unsigned) d.Finish(Txt.SetupUnsignedByDeveloper);
+                if (Installer.AllowsUnsigned(app)) d.Finish(Txt.SetupUnsignedByDeveloper);
                 else d.Finish(Txt.SetupUnsigned, error: true);
                 return;
             }
@@ -523,8 +526,10 @@ public sealed class SetupPageViewModel : PageViewModel
         if (!System.IO.File.Exists(d.Target)) { d.Target = null; d.Finish(Txt.SetupFailed(Txt.ToolMissing(d.File ?? "")), error: true); return; }
         // A portable starts again from the downloaded file: the protected copy Guard makes is the one checked and opened.
         if (d.App.App.Portable && d.File is { } downloaded && System.IO.File.Exists(downloaded)) d.Target = await Task.Run(() => Installer.Guard(downloaded));
+        try { await Task.Run(() => Installer.CheckPin(d.App.App, d.Target!)); }
+        catch (DownloadUnavailableException ex) { Installer.Discard(d.Target); d.Finish(ex.Message, error: true); return; }
         d.Signer = await Task.Run(() => Installer.Signer(d.App.App, d.Target));
-        if (d.Signer is null && !d.App.App.Unsigned) { Installer.Discard(d.Target); d.Finish(Txt.SetupUnsigned, error: true); return; }
+        if (d.Signer is null && !Installer.AllowsUnsigned(d.App.App)) { Installer.Discard(d.Target); d.Finish(Txt.SetupUnsigned, error: true); return; }
         d.Begin();
         await InstallAsync(d);
     }

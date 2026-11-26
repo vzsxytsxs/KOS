@@ -8,7 +8,7 @@ namespace KosToolbox.Core.Setup;
 
 /// <summary>
 /// Chocolatey, for the Setup programs that have a package (<see cref="SetupApp.Choco"/>). It is installed on first use from
-/// its own signed MSI (the latest chocolatey/choco release on GitHub); packages install with "choco upgrade id -y", which also
+/// its own signed MSI (the one the download manifest pins: unavailable until it is); packages install with "choco upgrade id -y", which also
 /// installs what is missing, as administrator.
 /// </summary>
 public static partial class Chocolatey

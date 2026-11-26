@@ -8,7 +8,7 @@ Nothing runs by itself in the background: the Toolbox contacts a host only when 
 
 Everything the Toolbox downloads **and installs or runs** (Setup page programs, the Chocolatey bootstrap, Discord's OpenAsar and Vencord installer, the OBS theme) is listed in [`manifests/downloads.json`](../manifests/downloads.json), which is embedded in the Toolbox. An entry is **available only with**:
 
-- an `https` link that does not move (no branch, `latest`, `nightly` or `current`),
+- an `https` link that does not obviously move (the Toolbox refuses a link with `/main/`, `/master/`, `latest`, `nightly` or `current` in it; this is a heuristic, the hash is the guarantee),
 - the **SHA-256** of the file, checked on the final file before anything opens or unpacks it (a file that does not match is deleted),
 - the **Authenticode publisher** expected on what runs (a Setup program with a different signer is refused).
 
@@ -27,11 +27,13 @@ An entry missing any of them is shown as unavailable, with the reason, and **no 
 |---|---|---|---|---|
 | `www.nvidia.com`, `gfwsl.geforce.com` | GPU › Driver (`NvidiaDriver`) | Finds the newest NVIDIA drivers for the card and downloads the one you choose | The GPU's name and PCI device id, laptop or desktop, Game Ready or Studio | The downloaded driver must be signed by NVIDIA (Authenticode, publisher pinned) before it is opened; **no KOS-pinned hash** (NVIDIA publishes none that the lookup returns). |
 | `www.catalog.update.microsoft.com` and Microsoft's download servers | Devices › Bluetooth driver (`BluetoothDriver`) | Searches the Microsoft Update Catalog for a driver by hardware id and downloads the `.cab` | The device's hardware id | Microsoft's SHA-256 from the catalog page, and the Microsoft signature, before it is used. |
-| `storeedgefd.dsx.mp.microsoft.com`, `displaycatalog.mp.microsoft.com`, `fe3.delivery.mp.microsoft.com` | Install › Microsoft Store (`StoreDownloader`) | Searches the Store, reads a product and downloads its packages | The search text, a product id and a locale | The Store's own digest of each package (SHA-1 and SHA-256 when given) before it is used; **no KOS-pinned hash**. |
+| `storeedgefd.dsx.mp.microsoft.com`, `displaycatalog.mp.microsoft.com`, `fe3.delivery.mp.microsoft.com` | Install › Microsoft Store (`StoreDownloader`) | Searches the Store, reads a product and downloads its packages | The search text, a product id and a locale | The Store's own digest of each package (SHA-256 when the service gives one, otherwise SHA-1) before it is used; the package links are plain `http` (a download from `download.windowsupdate.com`-style delivery hosts the service names) and only the digest protects them; **no KOS-pinned hash**. |
 | `www.nvidia.com`, `www.amd.com`, `www.intel.com`, `apps.microsoft.com`, `github.com` (Toolbox author page) | Links in the Toolbox | Open in your browser; the Toolbox makes no request | Nothing | Not applicable. |
 | `1.1.1.1`, `8.8.8.8` and any host you type | Latency › Ping | ICMP echo to measure latency | An ICMP echo | Not applicable. |
 | Windows Update servers | Windows Update page | The page uses Windows' own Update Agent API: the traffic is Windows', not the Toolbox's | Windows' own | Windows' own. |
 | `time` servers `0.pool.ntp.org` … `3.pool.ntp.org` | `startuptweaks.cmd` in the image (`w32tm /manualpeerlist`) | Windows' clock sync when the setting is on | Windows' own NTP | Windows' own. |
+
+Hosts that only appear in the answers of the services above (NVIDIA's `download.nvidia.com`, Microsoft's download and delivery hosts, the place `aka.ms` redirects to) are contacted too; the Setup program's `aka.ms` link is covered below. `choco outdated`, which asks Chocolatey's community feed, is no longer run (the Chocolatey programs are unavailable).
 
 Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pci.ids` on a branch of a third-party repository, the newest-release lookups through the GitHub and winget APIs (`api.github.com`), and the NVIDIA profiles downloaded from the owner's GitHub (now embedded and pinned, see `Gpu\NipProfiles.cs`).
 
@@ -46,7 +48,7 @@ Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pc
 
 | Host | Script | Why | Checked |
 |---|---|---|---|
-| `product-details.mozilla.org`, `releases.mozilla.org`, `ftp.mozilla.org`, `addons.mozilla.org` | `Setup\1-Install-Browser\Firefox Installer.ps1` | Downloads Firefox's installer (over https since Phase 2 item 2) and the uBlock Origin and FastForward add-ons | The installer's SHA-512 against `SHA512SUMS` from Mozilla; the script stops on a mismatch. |
+| `product-details.mozilla.org`, `releases.mozilla.org`, `ftp.mozilla.org`, `addons.mozilla.org` | `Setup\1-Install-Browser\Firefox Installer.ps1` | Downloads Firefox's installer (over https, with TLS 1.2, since Phase 2 item 2) and the uBlock Origin and FastForward add-ons | The installer's SHA-512 against `SHA512SUMS` from Mozilla; the script stops on a mismatch. The uBlock Origin add-on link is a moving `latest` one: Mozilla's add-on signature is what protects it. |
 | `filters.adtidy.org`, `gitlab.com`, `hg.adblockplus.org`, `raw.githubusercontent.com`, `www.i-dont-care-about-cookies.eu`, `google.com` | Browser policy scripts and `BrowserPolicies.Data.cs` | Filter-list addresses and search-engine settings written into the browsers' policies: the **browser** (uBlock Origin) fetches them, the Toolbox and the scripts never do | Not applicable. |
 
 ## Not network calls

@@ -65,7 +65,7 @@ function main() {
 
     try {
         # not available on Windows 7 by default
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls2
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     } catch {
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls

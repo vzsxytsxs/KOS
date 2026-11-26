@@ -193,7 +193,59 @@ public class DownloadManifestTests : IDisposable
         DownloadManifest.Source = () => Encoding.UTF8.GetBytes(json);
         DownloadManifest.Reset();
         Assert.Null(Installer.Signer(app, file));                                                            // the manifest's publisher applies
-        Assert.Equal(signer, Installer.Signer(app with { Publisher = signer }, file));                       // the catalog's own wins when set
+        Assert.Null(Installer.Signer(app with { Publisher = signer }, file));                                // the catalog and the manifest name different publishers: refused
+        var agree = $$"""{"entries":[{"id":"vesktop","name":"V","url":"https://example.com/v.exe","sha256":"{{new string('c', 64)}}","publisher":"{{signer}}"}]}""";
+        DownloadManifest.Source = () => Encoding.UTF8.GetBytes(agree);
+        DownloadManifest.Reset();
+        Assert.Equal(signer, Installer.Signer(app with { Publisher = signer }, file));                       // both name the same one
+    }
+
+    [Fact]
+    public void ARequiredPublisherIsNeverWaivedByTheUnsignedFlag()
+    {
+        var unsigned = new SetupApp("vesktop", "Vesktop", "x", "x") { Unsigned = true };
+        Assert.True(Installer.AllowsUnsigned(unsigned));                                                      // nothing names a publisher: the developer does not sign it
+        Assert.False(Installer.AllowsUnsigned(unsigned with { Publisher = "Someone" }));                      // the catalog names one
+        var json = $$"""{"entries":[{"id":"vesktop","name":"V","url":"https://example.com/v.exe","sha256":"{{new string('c', 64)}}","publisher":"Someone"}]}""";
+        DownloadManifest.Source = () => Encoding.UTF8.GetBytes(json);
+        DownloadManifest.Reset();
+        Assert.False(Installer.AllowsUnsigned(unsigned));                                                     // the manifest names one
+        Assert.False(Installer.AllowsUnsigned(new SetupApp("x", "X", "x", "x")));                              // not marked unsigned at all
+        // artifacts the Toolbox cannot check a signature on have no publisher in the shipped manifest (one would be a field nothing checks)
+        DownloadManifest.Source = _source;
+        DownloadManifest.Reset();
+        var unsignedIds = SetupCatalog.All.Where(a => a.Unsigned).Select(a => a.Id).Concat(new[] { "openasar", "obs-theme-fluent-dark-grey", "spotx-new", "spotx-old", "vencord-installer-cli" });
+        Assert.All(unsignedIds, id => Assert.Null(DownloadManifest.Find(id)?.Publisher));
+    }
+
+    [Fact]
+    public void TheFileThatRunsMustBeExactlyThePinnedOne()
+    {
+        Directory.CreateDirectory(_folder);
+        var file = Path.Combine(_folder, "OnboardMemoryManager.exe");
+        File.WriteAllText(file, "the program");
+        var app = SetupCatalog.Find("logitech-omm")!;                                                         // portable: the file itself runs
+        Assert.Throws<DownloadUnavailableException>(() => Installer.CheckPin(app, file));                      // not pinned: nothing opens
+        var json = $$"""{"entries":[{"id":"logitech-omm","name":"L","url":"https://example.com/o.exe","sha256":"{{HashOf("the program")}}","publisher":"Logitech Inc"}]}""";
+        DownloadManifest.Source = () => Encoding.UTF8.GetBytes(json);
+        DownloadManifest.Reset();
+        Installer.CheckPin(app, file);                                                                        // the pinned file
+        File.WriteAllText(file, "another program swapped in");
+        Assert.Throws<DownloadUnavailableException>(() => Installer.CheckPin(app, file));                      // swapped after the download
+        Installer.CheckPin(SetupCatalog.Find("afterburner")!, file);                                          // a zip's installer is covered by the zip's hash
+    }
+
+    [Fact]
+    public async Task APinnedDownloadKeepsTheCatalogsFileNameWhateverTheServerSays()
+    {
+        Downloader.Http = new HttpClient(new FakeHandler(_ =>
+        {
+            var r = Ok("the installer");
+            r.Content.Headers.ContentDisposition = new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment") { FileName = "evil.exe" };
+            return r;
+        }));
+        var (path, _) = await Downloader.DownloadPinnedAsync(Pinned with { Sha256 = HashOf("the installer") }, "x.exe", _folder, new Progress<DownloadProgress>(), CancellationToken.None);
+        Assert.Equal("x.exe", Path.GetFileName(path));
     }
 
     // ---------- what may call the network ----------
@@ -216,7 +268,10 @@ public class DownloadManifestTests : IDisposable
         // the flows that run or install what they download use the pinned gate
         foreach (var (file, needle) in new[] { ("toolbox/src/KosToolbox.Core/Setup/Chocolatey.cs", "DownloadPinnedAsync"), ("toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs", "GetPinnedBytesAsync"),
                                                ("toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs", "DownloadPinnedAsync"), ("toolbox/src/KosToolbox.Core/Debloat/ObsDebloat.cs", "GetPinnedBytesAsync"),
-                                               ("toolbox/src/KosToolbox/ViewModels/SetupPage.cs", "DownloadPinnedAsync") })
+                                               ("toolbox/src/KosToolbox/ViewModels/SetupPage.cs", "DownloadPinnedAsync"), ("toolbox/src/KosToolbox/ViewModels/SetupPage.cs", "Downloader.PortablePlace"),
+                                               ("toolbox/src/KosToolbox/ViewModels/SetupPage.cs", "Installer.CheckPin") })
             Assert.Contains(needle, File.ReadAllText(Path.Combine(Repo(), file.Replace('/', Path.DirectorySeparatorChar))));
+        // the three places that open a Setup file check the pin on it: after the download, on "run again" and on a portable already in a folder
+        Assert.Equal(3, Regex.Matches(File.ReadAllText(Path.Combine(Repo(), "toolbox", "src", "KosToolbox", "ViewModels", "SetupPage.cs")), @"Installer\.CheckPin\(").Count);
     }
 }
