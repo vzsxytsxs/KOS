@@ -54,7 +54,7 @@ if /i "%action%"=="reapply" (
 
 :off
 set "tamper="
-for /f "tokens=3" %%A in ('reg query "HKLM\SOFTWARE\Microsoft\Windows Defender\Features" /v TamperProtection 2^>nul') do set "tamper=%%A"
+for /f "tokens=2,3" %%A in ('reg query "HKLM\SOFTWARE\Microsoft\Windows Defender\Features" /v TamperProtection 2^>nul') do if /i "%%A"=="REG_DWORD" set "tamper=%%B"
 :: Only an explicit "off" (0x0 or 0x4) lets it go on: on (0x5), absent, unreadable or anything else stops, here and at the sign-in hook.
 set "tamperOff="
 if /i "!tamper!"=="0x0" set "tamperOff=1"

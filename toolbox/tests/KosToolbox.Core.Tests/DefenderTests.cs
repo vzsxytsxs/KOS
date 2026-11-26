@@ -234,6 +234,121 @@ public class DefenderTests : IDisposable
         var marker = runOnce.IndexOf(@"/v ""DefenderMode"" /t REG_SZ /d ""Removed""", StringComparison.Ordinal);
         Assert.True(removal > 0 && marker > removal, "the marker is written after the removal it describes");
         var startup = File.ReadAllText(Path.Combine(ImageScripts(), "bin", "3", "startuptweaks.cmd"));
-        Assert.Contains(@"fltmc >nul 2>&1 && call ""%programdata%\TheKOS\Setup\3-Support\Windows Features\Defender Enable-Disable.cmd"" reapply", startup); // never a UAC prompt for a standard user
+        // never a UAC prompt for a standard user; and the path is this file's own location, not an environment variable a user can override
+        Assert.Contains(@"fltmc >nul 2>&1 && call ""%~dp0..\..\Setup\3-Support\Windows Features\Defender Enable-Disable.cmd"" reapply", startup);
+        Assert.DoesNotContain("%programdata%", startup.Split('\n').Single(l => l.Contains("Defender Enable-Disable.cmd")), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheScriptReadsTamperProtectionOnlyAsADword()
+    {
+        // A REG_SZ "0x0" or a REG_QWORD would read as "off" if only the data column were looked at.
+        Assert.Contains(@"""tokens=2,3""", ScriptText().Split('\n').Single(l => l.Contains("TamperProtection") && l.Contains("for /f")));
+        Assert.Contains(@"""%%A""==""REG_DWORD""", ScriptText());
+    }
+
+    // ---------- the real marker reader, and the KOS state check ----------
+
+    [Fact]
+    public void TheMarkerReaderSeesAnAbsentValueInAKeyThatExistsAsNoMarker_AndOnlyARegSzAsOne()
+    {
+        // SOFTWARE\TheKOS exists on every KOS image: GetValueKind throws for a missing value, and that used to skip the files fallback.
+        var path = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path))
+            {
+                Assert.Null(DefenderMode.MarkerIn(key));                                   // key there, value absent
+                key.SetValue("Other", "x");
+                Assert.Null(DefenderMode.MarkerIn(key));
+                key.SetValue(DefenderMode.MarkerValue, 1, Microsoft.Win32.RegistryValueKind.DWord);
+                Assert.Null(DefenderMode.MarkerIn(key));                                   // wrong type
+                key.SetValue(DefenderMode.MarkerValue, "Disabled", Microsoft.Win32.RegistryValueKind.String);
+                Assert.Equal("Disabled", DefenderMode.MarkerIn(key));
+            }
+            Assert.Null(DefenderMode.MarkerIn(null));
+            // ... and with no marker the files decide, as in the script
+            DefenderMode.ReadMarker = () => DefenderMode.MarkerIn(null);
+            DefenderMode.WinDefendServiceExists = () => true;
+            DefenderMode.EngineOnDisk = () => true;
+            Assert.Equal(DefenderModeKind.Disabled, DefenderMode.Current());
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
+    }
+
+    static IEnumerable<string> RawDefenderIds()
+    {
+        var expected = KosExpected.Embedded;
+        for (var i = 0; i < expected.Registry.Count; i++)
+        {
+            var e = expected.Registry[i];
+            if (KosCheck.AreaOf($@"{e.Key}\{e.Name}") == KosArea.Defender || e.Name is "DefenderMode" or "DefenderOff") yield return $"e:{i}";
+        }
+        for (var i = 0; i < expected.KeysAbsent.Count; i++)
+            if (KosCheck.AreaOf(expected.KeysAbsent[i].Key) == KosArea.Defender) yield return $"k:{i}";
+        for (var i = 0; i < expected.Tasks.Count; i++)
+            if (KosCheck.AreaOf(expected.Tasks[i].Path) == KosArea.Defender) yield return $"t:{i}";
+    }
+
+    [Fact]
+    public void WhileDefenderIsInstalledTheKosStateCheckNeitherOffersNorWritesAnyDefenderItem()
+    {
+        DefenderMode.ReadMarker = () => "Disabled";
+        var ids = RawDefenderIds().ToList();
+        Assert.True(ids.Count > 20, "the embedded list has many Defender values, keys and tasks");
+        Assert.Contains(ids, id => id.StartsWith("k:")); // the WinDefend and WdFilter service keys
+        foreach (var id in ids)
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => KosStateFix.Resolve(id, KosExpected.Embedded, _ => null));
+            Assert.Contains("not allowed", ex.Message);
+        }
+    }
+
+    [Fact]
+    public void ASnapshotValueUnderDefenderIsNotRestoredWhileItIsInstalled_ButIsOnARemovedImage()
+    {
+        var tampered = KosExpected.Parse(KosExpected.EmbeddedBytes);
+        var key = @"SOFTWARE\Microsoft\Windows Defender\KosTestKey";
+        tampered.SnapshotKeys.Add(new KosKey { Root = "HKLM", Key = key });
+        var index = tampered.SnapshotKeys.Count - 1;
+        var now = KosSnapshots.CaptureKey(tampered, "HKLM", key);
+        var gone = new KosSnapshotValue { Name = "kosTestGone", Type = "dword", Data = System.Text.Json.JsonSerializer.SerializeToElement("5") };
+        var reference = new KosSnapshot { Keys = { new KosSnapshotKey { Root = "HKLM", Key = key, Exists = true, Values = (now.Values ?? new()).Append(gone).ToList() } } };
+        DefenderMode.ReadMarker = () => "Removed";
+        Assert.Equal("kosTestGone", KosStateFix.Resolve($"s:{index}|kosTestGone", tampered, _ => reference).Name); // control: the check does offer it
+        DefenderMode.ReadMarker = () => "Disabled";
+        Assert.Throws<InvalidOperationException>(() => KosStateFix.Resolve($"s:{index}|kosTestGone", tampered, _ => reference));
+    }
+
+    [Fact]
+    public void TheMarkerAndDefenderOffAreNeverWrittenByTheKosStateCheck_InAnyMode()
+    {
+        var expected = KosExpected.Embedded;
+        var marker = expected.Registry.FindIndex(e => e.Name == "DefenderMode");
+        Assert.True(marker >= 0, "the embedded list holds the marker");
+        foreach (var mode in new[] { "Disabled", "Removed" })
+        {
+            DefenderMode.ReadMarker = () => mode;
+            Assert.Throws<InvalidOperationException>(() => KosStateFix.Resolve($"e:{marker}", expected, _ => null));
+        }
+        Assert.NotNull(KosCheck.DefenderProtected(DefenderMode.MarkerKey, "DefenderOff"));
+        Assert.NotNull(KosCheck.DefenderProtected(DefenderMode.MarkerKey, DefenderMode.MarkerValue));
+        Assert.Null(KosCheck.DefenderProtected(DefenderMode.MarkerKey, "Profile")); // another value of the same key is not covered
+    }
+
+    [Fact]
+    public void OnARemovedImageTheDefenderItemsOfTheListAreStillOfferedAsBefore()
+    {
+        DefenderMode.ReadMarker = () => "Removed";
+        Assert.Null(KosCheck.DefenderProtected(@"SYSTEM\CurrentControlSet\Services\WinDefend", ""));
+        Assert.Null(KosCheck.DefenderProtected(@"SOFTWARE\Policies\Microsoft\Windows Defender", "DisableAntiSpyware"));
+    }
+
+    [Fact]
+    public void RestoringAServiceOfTheDefenderFamilyFromASnapshotAsksFirst()
+    {
+        foreach (var service in new[] { "WinDefend", "WdFilter", "Sense", "WdNisSvc" })
+            Assert.Contains(TweakEngine.HighRiskNotesForServices([service]), n => n.StartsWith(Entry.Name));
+        Assert.DoesNotContain(TweakEngine.HighRiskNotesForServices(["Spooler"]), n => n.StartsWith(Entry.Name));
     }
 }

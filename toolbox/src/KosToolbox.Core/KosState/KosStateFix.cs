@@ -55,12 +55,15 @@ public static class KosStateFix
                 var e = expected.Registry[index];
                 if (KosReg.Setting(e.Root, e.Key, e.Name, e.Type) is not { } setting || KosCheck.Owned.Value.Contains(setting.Key) || KosCheck.HighRiskSettings.Value.Contains(setting.Key) || !KosCheck.Applies(e))
                     throw Refused(id);
+                if (KosCheck.DefenderProtected(e.Key, e.Name) is not null) throw Refused(id);
                 return new Change(id, ChangeKind.Value, e.Root, e.Key, e.Name, e.Type, KosCheck.Want(e)) { Expanded = e.ExpandData };
             case "k":
                 var k = expected.KeysAbsent[index];
+                if (KosCheck.DefenderProtected(k.Key, "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.DeleteKey, k.Root, k.Key, "", "", null);
             case "t":
                 var t = expected.Tasks[index];
+                if (KosCheck.DefenderProtected(t.Path, "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.Task, "", t.Path, "", "", t.State);
             case "s" when bar > 0:
                 var sk = expected.SnapshotKeys[index];
@@ -73,6 +76,7 @@ public static class KosStateFix
                 var d = KosCheck.OtherDifferences(expected, sk, before, now).FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                     ?? throw Refused(id);
                 if (KosReg.Setting(sk.Root, sk.Key, d.Name, "sz") is { } guarded && KosCheck.HighRiskSettings.Value.Contains(guarded.Key)) throw Refused(id);
+                if (KosCheck.DefenderProtected(sk.Key, d.Name) is not null) throw Refused(id);
                 if (d.Before is null) return new Change(id, ChangeKind.Value, sk.Root, sk.Key, d.Now!.Name, "sz", null); // appeared since: deleted
                 if (KosReg.Kind(d.Before.Type) is null || d.Before.Type == "absent") throw Refused(id);
                 return new Change(id, ChangeKind.Value, sk.Root, sk.Key, d.Before.Name, d.Before.Type, KosReg.Text(d.Before.Data));

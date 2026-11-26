@@ -136,15 +136,20 @@ public sealed class TweakEngine
     public string? ConfirmationFor(Tweak tweak, RestoreTarget target) =>
         SavedState(tweak, target) is { } snap ? tweak.ConfirmationForSaved(snap.Option) : null;
 
+    static readonly string[] DefenderServices = ["WinDefend", "Sense", "WdFilter", "WdBoot", "WdNisDrv", "WdNisSvc"];
+
     /// <summary>
     /// Restoring services from a snapshot writes their Start values outside the catalog: when a service belongs to a High-risk entry
-    /// (Windows Update, the firewall), what that entry warns about, for the page to confirm first. Empty when none does.
+    /// (Windows Update, the firewall, Defender), what that entry warns about, for the page to confirm first. Empty when none does.
     /// </summary>
     public static IReadOnlyList<string> HighRiskNotesForServices(IEnumerable<string> serviceNames, IEnumerable<Tweak>? catalog = null)
     {
-        var keys = serviceNames.Select(n => RegistrySetting.ServiceStart(n).Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var names = serviceNames.ToList();
+        var keys = names.Select(n => RegistrySetting.ServiceStart(n).Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // The Defender entry only reads WinDefend's Start, but the script turns the whole family off and on: any of them counts.
+        var defender = names.Any(n => DefenderServices.Contains(n, StringComparer.OrdinalIgnoreCase));
         return (catalog ?? Catalog.KosCatalog.Tweaks)
-            .Where(t => t.Risk == TweakRisk.High && t.Specs.Any(s => keys.Contains(s.Setting.Key)))
+            .Where(t => t.Risk == TweakRisk.High && (t.Specs.Any(s => keys.Contains(s.Setting.Key)) || (defender && t.Id == "defender")))
             .Select(t => $"{t.Name}: {t.RiskNote}").ToList();
     }
 

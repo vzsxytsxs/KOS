@@ -208,7 +208,9 @@ public class KosStateTests(ITestOutputHelper output)
         var user = Offered("HKCU", "dword");
         var machine = Offered("HKLM", "dword");
         Assert.Throws<InvalidOperationException>(() => KosStateFix.Validate(new KosFixJob { Ids = { $"e:{machine}", $"e:{user}" } }));
-        Assert.Single(KosStateFix.Validate(new KosFixJob { Ids = { $"e:{machine}", "t:0" } }), c => c.Kind == KosStateFix.ChangeKind.Value);
+        // (a task that is not Defender's: those are refused on a PC where Defender is installed, whatever this test host has)
+        var task = Expected.Tasks.FindIndex(t => KosCheck.AreaOf(t.Path) != KosArea.Defender);
+        Assert.Single(KosStateFix.Validate(new KosFixJob { Ids = { $"e:{machine}", $"t:{task}" } }), c => c.Kind == KosStateFix.ChangeKind.Value);
         Assert.Throws<InvalidOperationException>(() => KosStateFix.Validate(new KosFixJob()));
     }
 

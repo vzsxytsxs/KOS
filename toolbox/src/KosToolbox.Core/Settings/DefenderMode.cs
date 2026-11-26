@@ -26,8 +26,14 @@ public static class DefenderMode
     internal static Func<string?> ReadMarker { get; set; } = () =>
     {
         using var key = Registry.LocalMachine.OpenSubKey(MarkerKey);
-        return key is not null && key.GetValueKind(MarkerValue) == RegistryValueKind.String ? key.GetValue(MarkerValue) as string : null;
+        return MarkerIn(key);
     };
+
+    /// <summary>The marker's text when it is a REG_SZ in this key; null when the key or the value is absent or of another type.</summary>
+    internal static string? MarkerIn(RegistryKey? key) =>
+        // GetValueKind throws for a value that isn't there (SOFTWARE\TheKOS exists on every KOS image, marker or not): absent means no marker.
+        key is not null && key.GetValueNames().Contains(MarkerValue, StringComparer.OrdinalIgnoreCase) && key.GetValueKind(MarkerValue) == RegistryValueKind.String
+            ? key.GetValue(MarkerValue) as string : null;
     internal static Func<bool> WinDefendServiceExists { get; set; } = () =>
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WinDefend");
