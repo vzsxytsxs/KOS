@@ -8,40 +8,63 @@ on:
 permissions:
   contents: read
 
+# One command per step: in a pwsh step only the exit code of the LAST native command decides, so a red step followed by a green one
+# in the same step would pass. Actions are pinned by commit SHA (the tag is in the comment).
 jobs:
   build-test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 8.0.x
 
-      # No third-party binary in Git, manifest well formed, THIRD-PARTY.md complete.
-      # (Phase 0: the manifest lists files that are not in a clone; only the Git-side checks can run here.)
+      # No third-party binary in Git, manifest well formed, THIRD-PARTY.md complete (only the Git-side checks can run in a clone).
       - name: Repository checks
-        shell: pwsh
         run: ./scripts/check-repo.ps1
 
+      - name: Broken links in README and docs
+        run: ./scripts/check-links.ps1
+
       - name: VM channel server rules
-        shell: pwsh
         run: python -I -B scripts/vm/test_server.py -v
 
-# One command per step: in a pwsh step only the exit code of the LAST native command decides, so a red build or test followed by a green one would pass.
+      # NU1903 (a known high-severity package) fails the build: the Native AOT engine's compiler is pinned to a patched version.
       - name: Build toolbox (Release)
-        run: dotnet build toolbox/KosToolbox.sln -c Release --nologo -v q
+        run: dotnet build toolbox/KosToolbox.sln -c Release --nologo -v q -p:WarningsAsErrors=NU1903
 
       - name: Build governor (Release)
-        run: dotnet build governor/KosGovernor.sln -c Release --nologo -v q
+        run: dotnet build governor/KosGovernor.sln -c Release --nologo -v q -p:WarningsAsErrors=NU1903
 
       - name: Build vmallow (Release)
-        run: dotnet build scripts/vm/vmallow -c Release --nologo -v q
+        run: dotnet build scripts/vm/vmallow -c Release --nologo -v q -p:WarningsAsErrors=NU1903
+
+      # The regular build does not run the AOT compiler: compile the engine once so a bad pin or a missing linker shows up here.
+      - name: Engine Native AOT compile check
+        run: dotnet publish governor/src/KosGovernor.Engine -c Release -r win-x64 -o engine-aot --nologo -v q -p:WarningsAsErrors=NU1903
+
+      - name: Build KOS Shell (C++)
+        shell: cmd
+        run: shell\build.cmd
 
       # ImageImportTests read the checkout itself (pinned script hashes, CRLF, BOMs, kos-expected copy).
       # The console logger prints the assertion message of a failure (quiet verbosity prints only its name).
       - name: Test toolbox
-        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
+        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox
 
       - name: Test governor
-        run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
+        run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor
+
+      # Coverage is measured and published, not enforced: no target is set.
+      - name: Coverage summary
+        if: always()
+        run: ./scripts/coverage-summary.ps1 -Root coverage -SummaryFile $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage
+          path: coverage/**/coverage.cobertura.xml
+          if-no-files-found: warn
