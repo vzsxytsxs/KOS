@@ -112,5 +112,36 @@ class StartupRules(unittest.TestCase):
         self.assertFalse(inside.exists())
 
 
+class DumpRules(unittest.TestCase):
+    """wfp-dump.ps1 is the only way host-side WFP dumps are made, and it never writes inside the repository."""
+
+    SCRIPT = HERE / "wfp-dump.ps1"
+
+    def run_script(self, state):
+        env = dict(os.environ, KOSVM_STATE=str(state))
+        return subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.SCRIPT), "-PathOnly"],
+                              env=env, capture_output=True, text=True, timeout=60)
+
+    def test_the_dumps_folder_is_under_the_state_folder_outside_the_repository(self):
+        with tempfile.TemporaryDirectory() as outside:
+            r = self.run_script(outside)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(pathlib.Path(r.stdout.strip()), pathlib.Path(outside) / "dumps")
+
+    def test_a_state_folder_inside_the_repository_is_refused_and_nothing_is_created(self):
+        inside = HERE.parent.parent / "dump-test-should-never-exist"
+        r = self.run_script(inside)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("inside the repository", r.stderr)
+        self.assertFalse(inside.exists())
+
+    def test_no_script_or_agent_asks_netsh_for_a_bare_file_name(self):
+        # `netsh wfp show filters` (no file=<full path>) drops filters.xml in the current folder: only wfp-dump.ps1 may call it, with a full path.
+        for p in HERE.rglob("*"):
+            if p.is_file() and p.suffix in {".ps1", ".sh", ".py", ".cs", ".md"} and p.name not in {"wfp-dump.ps1", "test_server.py", "README.md"}:
+                text = p.read_text(encoding="utf-8", errors="replace").lower()
+                self.assertNotIn("wfp show", text, str(p))
+
+
 if __name__ == "__main__":
     unittest.main()
