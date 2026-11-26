@@ -106,7 +106,7 @@ public static partial class KosCatalog
                 "Driver overrides for Radeon cards. Safe turns off AMD telemetry, Chill, Boost, PCIe link power saving and spread spectrum, removes the ULPS overrides, " +
                 "disables the AMD crash defender and logging services, and turns off Multi-Plane Overlay. Experimental also turns off clock gating, power gating and deep sleep " +
                 "and forces the highest power state: more heat and power use, and not advised on RX 7000 and RX 9000 cards. Full (not recommended) adds about 250 more overrides, " +
-                "including turning off the driver's thermal management and the hardware thermal protection. Driver default removes all of it. Applied to every AMD adapter.",
+                "including turning off the driver's thermal management and the hardware thermal protection. Driver default removes the overrides the other modes write and sets the four AMD services back to automatic; it leaves the ULPS and D3cold values as they are. Applied to every AMD adapter.",
                 Pages.Gpu, null, AmdGroup, ("default", "Driver default"), ("safe", "Safe"), ("experimental", "Experimental"), ("full", "Full (not recommended)"));
         var full = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["MclkDownHyst"] = "2147483647" }; // 0x7FFFFFFF
         foreach (var n in AmdFullOne) full[n] = "1";

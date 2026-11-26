@@ -33,10 +33,20 @@ public sealed class RiskConfirmationTests : IDisposable
     sealed class FakeEngine
     {
         public List<string> Applied { get; } = new();
-        public Task<OperationResult> ApplyAsync(Tweak t, string option, CancellationToken ct, Action? started)
+        public List<RestoreTarget> Restored { get; } = new();
+        /// <summary>What the view model said about the user's confirmation on each call: it must always be "confirmed" when it reaches the engine.</summary>
+        public List<bool> Confirmed { get; } = new();
+        public Task<OperationResult> ApplyAsync(Tweak t, string option, CancellationToken ct, Action? started, bool confirmed)
         {
             Applied.Add(option);
+            Confirmed.Add(confirmed);
             return Task.FromResult(new OperationResult(true, "applied (fake)", default!));
+        }
+        public Task<OperationResult> RestoreAsync(Tweak t, RestoreTarget target, CancellationToken ct, Action? started, bool confirmed)
+        {
+            Restored.Add(target);
+            Confirmed.Add(confirmed);
+            return Task.FromResult(new OperationResult(true, "restored (fake)", default!));
         }
     }
 
@@ -53,7 +63,7 @@ public sealed class RiskConfirmationTests : IDisposable
 
     static async Task<TweakViewModel> Loaded(Tweak tweak, FakeConfirmer confirmer, FakeEngine engine)
     {
-        var vm = new TweakViewModel(tweak, confirmer, engine.ApplyAsync);
+        var vm = new TweakViewModel(tweak, confirmer, engine.ApplyAsync, engine.RestoreAsync);
         await vm.RefreshAsync();
         Assert.True(vm.CanChange, "the test entry should be readable and changeable");
         return vm;
@@ -84,6 +94,45 @@ public sealed class RiskConfirmationTests : IDisposable
 
         Assert.Equal([Tweak.Off], engine.Applied);
         Assert.Single(confirmer.Asked);
+        Assert.Equal([true], engine.Confirmed); // the engine is told the user accepted
+    }
+
+    // Saves a state the way the engine does, so the view model's "restore" commands have something to put back.
+    static async Task<TweakViewModel> WithSavedState(Tweak tweak, string? savedOption, FakeConfirmer confirmer, FakeEngine engine)
+    {
+        TweakEngine.Instance.Backups.Record(tweak.Id, new Snapshot { TakenAt = DateTime.Now, Option = savedOption });
+        return await Loaded(tweak, confirmer, engine);
+    }
+
+    [Fact]
+    public async Task RestoringARiskyStateAsksFirst_AndDecliningRestoresNothing()
+    {
+        var (confirmer, engine) = (new FakeConfirmer(false), new FakeEngine());
+        var tweak = Entry(TweakRisk.High);
+        var vm = await WithSavedState(tweak, Tweak.Off, confirmer, engine); // the saved state is the risky option
+
+        await vm.RestoreAsync(RestoreTarget.Previous);
+        await vm.RestoreAsync(RestoreTarget.Original);
+
+        Assert.Empty(engine.Restored);
+        Assert.Equal(2, confirmer.Asked.Count);
+    }
+
+    [Fact]
+    public async Task RestoringARiskyStateConfirmedTellsTheEngine_AProtectiveOneDoesNotAsk()
+    {
+        var (confirmer, engine) = (new FakeConfirmer(true), new FakeEngine());
+        var risky = await WithSavedState(Entry(TweakRisk.High), Tweak.Off, confirmer, engine);
+        await risky.RestoreAsync(RestoreTarget.Previous);
+        Assert.Equal([RestoreTarget.Previous], engine.Restored);
+        Assert.Equal([true], engine.Confirmed);
+        Assert.Single(confirmer.Asked);
+
+        var (quiet, engine2) = (new FakeConfirmer(false), new FakeEngine());
+        var safe = await WithSavedState(Entry(TweakRisk.High), Tweak.On, quiet, engine2);
+        await safe.RestoreAsync(RestoreTarget.Previous);
+        Assert.Equal([RestoreTarget.Previous], engine2.Restored);
+        Assert.Empty(quiet.Asked);
     }
 
     [Fact]

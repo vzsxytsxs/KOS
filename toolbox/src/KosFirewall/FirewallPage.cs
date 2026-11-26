@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Windows.Data;
 using System.Windows.Input;
 using KosToolbox.Core.Apps;
+using KosToolbox.Core.Catalog;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Firewall;
 using KosToolbox.Core.Gpu;
@@ -467,9 +468,16 @@ public sealed class FirewallPageViewModel : PageViewModel
     Task ChangeAsync(Action<FirewallConfig> change, Func<string> done) =>
         RunAsync(async () => (await Task.Run(() => KosFirewall.Change(change)))?.Skipped, () => done() + " " + Txt.FwSaved(_config.Enabled ? Status : null));
 
-    Task ToggleKosAsync() => _config.Enabled
-        ? RunAsync(async () => { await Task.Run(() => KosFirewall.TurnOff(restoreWindows: true)); return null; }, () => Txt.FwTurnedOff(WindowsState), () => _anyWindowsOff)
-        : RunAsync(async () => (await Task.Run(KosFirewall.TurnOn)).Skipped, () => Txt.FwTurnedOn(Status));
+    Task ToggleKosAsync()
+    {
+        if (_config.Enabled)
+            return RunAsync(async () => { await Task.Run(() => KosFirewall.TurnOff(restoreWindows: true)); return null; }, () => Txt.FwTurnedOff(WindowsState), () => _anyWindowsOff);
+        // Turning KOS Firewall on turns Windows Firewall off: the same High-risk change the toolbox's Firewall entry asks about.
+        if (KosCatalog.Find("firewall")?.ConfirmationFor(KosCatalog.KosFirewallOption) is { } consequence
+            && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle("KOS Firewall"), Txt.RiskMessage(consequence), Txt.RiskApply))
+            return Task.CompletedTask;
+        return RunAsync(async () => (await Task.Run(KosFirewall.TurnOn)).Skipped, () => Txt.FwTurnedOn(Status));
+    }
 
     Task TogglePopupsAsync()
     {

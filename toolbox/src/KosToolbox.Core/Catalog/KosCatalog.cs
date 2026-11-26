@@ -100,7 +100,7 @@ public static partial class KosCatalog
             .Add(Sz(LocalMachine, WuUx, "PauseUpdatesExpiryTime"), ("on", Del), ("manual", Del), ("paused", S("2038-01-19T03:14:07Z")), ("store", Del), ("off", Del))
             .Script("on", WuScript("1")).Script("manual", WuScript("2")).Script("paused", WuScript("5")).Script("off", WuScript("3")).Script("store", WuScript("4"))
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
-            .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "off"),
+            .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "store", "off"),
 
         Toggle("wu-drivers", "Driver updates through Windows Update",
                 "Windows Update and device setup download drivers by themselves, and can replace a GPU driver installed by hand. Off excludes drivers from quality updates and stops the driver search on Windows Update.",

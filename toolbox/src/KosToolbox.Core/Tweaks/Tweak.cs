@@ -155,6 +155,13 @@ public sealed class Tweak
     public string? ConfirmationFor(string option) =>
         Risk == TweakRisk.High && (option == LessSecureOption || RiskAlsoOptions.Contains(option)) ? RiskNote : null;
 
+    /// <summary>
+    /// The consequence to confirm before putting a saved state back: the risky option it re-applies, or, for a custom state (no option),
+    /// anything on a High entry (the saved values may be the risky ones).
+    /// </summary>
+    public string? ConfirmationForSaved(string? option) =>
+        option is not null ? ConfirmationFor(option) : Risk == TweakRisk.High ? RiskNote : null;
+
     /// <summary>Every option that asks for confirmation (empty for a Normal entry).</summary>
     public IEnumerable<string> RiskyOptions => Options.Select(o => o.Key).Where(k => ConfirmationFor(k) is not null);
 

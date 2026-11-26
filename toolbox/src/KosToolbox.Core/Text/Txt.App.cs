@@ -6,8 +6,10 @@ namespace KosToolbox.Core.Text;
 public static partial class Txt
 {
     // ---------- confirmation of high-risk changes ----------
-    public const string RiskApply = "Apply anyway";
+    public const string RiskApply = "Apply anyway", RiskRestore = "Restore anyway", ServicesRiskName = "restoring services";
     public static string RiskTitle(string name) => $"High-risk change: {name}";
+    /// <summary>The engine's answer when a risky option arrives without the user's confirmation.</summary>
+    public static string ConfirmationRequired(string consequence) => $"Not applied: this change needs a confirmation first. {consequence}";
     /// <summary>The dialog's text: the consequence first, then how to go back.</summary>
     public static string RiskMessage(string consequence) => $"{consequence}\n\nYou can set it back later from this page.";
 

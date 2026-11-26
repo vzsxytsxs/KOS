@@ -32,15 +32,21 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     OptionItem? _pending;
 
     readonly IRiskConfirmer _confirmer;
-    readonly Func<Tweak, string, CancellationToken, Action?, Task<OperationResult>> _apply;
+    /// <summary>Applies one option; the last argument says the user accepted its consequence (the engine refuses a risky option without it).</summary>
+    internal delegate Task<OperationResult> ApplyFunc(Tweak tweak, string option, CancellationToken ct, Action? started, bool confirmed);
+    internal delegate Task<OperationResult> RestoreFunc(Tweak tweak, RestoreTarget target, CancellationToken ct, Action? started, bool confirmed);
 
-    public TweakViewModel(Tweak tweak) : this(tweak, null, null) { }
+    readonly ApplyFunc _apply;
+    readonly RestoreFunc _restore;
+
+    public TweakViewModel(Tweak tweak) : this(tweak, null, null, null) { }
 
     /// <summary>The confirmation and the engine are replaceable so a test can decline or accept without touching the system.</summary>
-    internal TweakViewModel(Tweak tweak, IRiskConfirmer? confirmer, Func<Tweak, string, CancellationToken, Action?, Task<OperationResult>>? apply)
+    internal TweakViewModel(Tweak tweak, IRiskConfirmer? confirmer, ApplyFunc? apply, RestoreFunc? restore = null)
     {
         _confirmer = confirmer ?? new DialogRiskConfirmer();
-        _apply = apply ?? ((t, option, ct, started) => Engine.ApplyAsync(t, option, ct, started));
+        _apply = apply ?? ((t, option, ct, started, confirmed) => Engine.ApplyAsync(t, option, ct, started, confirmed));
+        _restore = restore ?? ((t, target, ct, started, confirmed) => Engine.RestoreAsync(t, target, ct, started, confirmed));
         Tweak = tweak;
         Options = tweak.Options.Select(o => new OptionItem(o.Key, o.Label)).ToList();
         SelectCommand = new AsyncCommand(p => ApplyAsync((string)p!), _ => CanChange);
@@ -174,7 +180,7 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     internal async Task<bool> ApplyAsync(string key, bool warn = true)
     {
         if (!CanChange) return false;
-        if (Tweak.ConfirmationFor(key) is { } consequence && !_confirmer.Confirm(Txt.RiskTitle(Name), Txt.RiskMessage(consequence), Txt.RiskApply))
+        if (!Confirmed(Tweak.ConfirmationFor(key)))
         {
             PendingOption = Options.FirstOrDefault(o => o.IsSelected); // the list returns to the real state: nothing was applied
             return false;
@@ -182,7 +188,7 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
         ShowRestartExplorer = false;
         var ok = await RunAsync(async (ct, started) =>
         {
-            var r = await _apply(Tweak, key, ct, started);
+            var r = await _apply(Tweak, key, ct, started, true);
             return (r.Success, r.Message);
         }, Txt.Applying);
         await RefreshAsync();
@@ -212,13 +218,18 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
         return $"{tweak.SecurityNote} {detail}".TrimEnd();
     }
 
-    async Task RestoreAsync(RestoreTarget target)
+    /// <summary>No consequence to state, or the user accepted it. The engine also refuses a risky option that was not confirmed.</summary>
+    bool Confirmed(string? consequence) =>
+        consequence is null || _confirmer.Confirm(Txt.RiskTitle(Name), Txt.RiskMessage(consequence), Txt.RiskApply);
+
+    internal async Task RestoreAsync(RestoreTarget target)
     {
         var snap = target == RestoreTarget.Previous ? _backup?.Previous : _backup?.Original;
         if (snap is null) return;
+        if (!Confirmed(Tweak.ConfirmationForSaved(snap.Option))) return; // putting back a risky state asks like applying it
         var ok = await RunAsync(async (ct, started) =>
         {
-            var r = await Engine.RestoreAsync(Tweak, target, ct, started);
+            var r = await _restore(Tweak, target, ct, started, true);
             return (r.Success, r.Message);
         }, Txt.Restoring);
         await RefreshAsync();

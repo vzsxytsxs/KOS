@@ -2,6 +2,7 @@ using System.Text.Json;
 using KosToolbox.Core.KosState;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Settings;
+using KosToolbox.Core.SystemInfo;
 using Microsoft.Win32;
 using Xunit;
 using Xunit.Abstractions;
@@ -66,6 +67,8 @@ public class KosStateTests(ITestOutputHelper output)
     public void DefenderAndAiItemsAreGroupedByTheirKeys(string text, KosArea? area) => Assert.Equal(area, KosCheck.AreaOf(text));
 
     /// <summary>A listed value the check offers on this PC (not a catalog setting's, and it applies here).</summary>
+    static bool Dispose(IDisposable d) { d.Dispose(); return true; }
+
     static int Offered(string root, string type) => Expected.Registry.FindIndex(x => x.Root == root && x.Type == type && KosCheck.Applies(x)
         && !KosCheck.Owned.Value.Contains(KosReg.Setting(x.Root, x.Key, x.Name, x.Type)!.Key));
 
@@ -160,6 +163,34 @@ public class KosStateTests(ITestOutputHelper output)
             }
         }
         Assert.True(found);
+    }
+
+    [Fact]
+    public void ARawValueOfAHighRiskSettingIsNeverApplied_EvenWithNoKosDefault()
+    {
+        // A High-risk entry with no KOS default in either profile: its setting is not "owned", so only the High-risk guard stops the
+        // list entry or the snapshot difference from writing it around the confirmation of the entry's own page.
+        var rs = KosToolbox.Core.Catalog.KosCatalog.Tweaks
+            .Where(t => t.Risk == KosToolbox.Core.Tweaks.TweakRisk.High)
+            .SelectMany(t => t.Specs).Select(s => s.Setting).OfType<RegistrySetting>()
+            .First(r => r.Hive == Hive.LocalMachine && r.Kind == RegistryValueKind.DWord && !r.Path.Contains(@"\Services\", StringComparison.OrdinalIgnoreCase)
+                && !KosCheck.Owned.Value.Contains(r.Key) // whatever the profile of this PC, at least one has no KOS default
+                && !Expected.Listed("HKLM", r.Path, r.Name) && !Expected.Ignored("HKLM", r.Path, r.Name) // the check would offer it as another change
+                && Registry.LocalMachine.OpenSubKey(r.Path) is { } existing && Dispose(existing)); // and its key exists, so the snapshot has something to compare
+        Assert.Contains(rs.Key, KosCheck.HighRiskSettings.Value);
+
+        var tampered = KosExpected.Parse(KosExpected.EmbeddedBytes);
+        tampered.Registry.Add(new KosExpectedValue { Root = "HKLM", Key = rs.Path, Name = rs.Name, Type = "dword", Data = JsonDocument.Parse("0").RootElement });
+        Assert.Throws<InvalidOperationException>(() => KosStateFix.Resolve($"e:{tampered.Registry.Count - 1}", tampered, _ => null));
+
+        // The same value as a snapshot difference: the reference holds another data for it than the system has now.
+        // (a copy without the list entry added above: a listed value is never an "other" difference)
+        tampered = KosExpected.Parse(KosExpected.EmbeddedBytes);
+        tampered.SnapshotKeys.Add(new KosKey { Root = "HKLM", Key = rs.Path });
+        var now = KosSnapshots.CaptureKey(tampered, "HKLM", rs.Path);
+        var others = (now.Values ?? new()).Where(v => !v.Name.Equals(rs.Name, StringComparison.OrdinalIgnoreCase));
+        var reference = new KosSnapshot { Keys = { new KosSnapshotKey { Root = "HKLM", Key = rs.Path, Exists = true, Values = others.Append(V(rs.Name, "dword", "12345")).ToList() } } };
+        Assert.Throws<InvalidOperationException>(() => KosStateFix.Resolve($"s:{tampered.SnapshotKeys.Count - 1}|{rs.Name}", tampered, _ => reference));
     }
 
     [Fact]

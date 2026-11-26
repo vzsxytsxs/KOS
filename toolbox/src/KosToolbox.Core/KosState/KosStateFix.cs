@@ -53,7 +53,7 @@ public static class KosStateFix
         {
             case "e":
                 var e = expected.Registry[index];
-                if (KosReg.Setting(e.Root, e.Key, e.Name, e.Type) is not { } setting || KosCheck.Owned.Value.Contains(setting.Key) || !KosCheck.Applies(e))
+                if (KosReg.Setting(e.Root, e.Key, e.Name, e.Type) is not { } setting || KosCheck.Owned.Value.Contains(setting.Key) || KosCheck.HighRiskSettings.Value.Contains(setting.Key) || !KosCheck.Applies(e))
                     throw Refused(id);
                 return new Change(id, ChangeKind.Value, e.Root, e.Key, e.Name, e.Type, KosCheck.Want(e)) { Expanded = e.ExpandData };
             case "k":
@@ -72,6 +72,7 @@ public static class KosStateFix
                 if (now.Unreadable == true) throw Refused(id);
                 var d = KosCheck.OtherDifferences(expected, sk, before, now).FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                     ?? throw Refused(id);
+                if (KosReg.Setting(sk.Root, sk.Key, d.Name, "sz") is { } guarded && KosCheck.HighRiskSettings.Value.Contains(guarded.Key)) throw Refused(id);
                 if (d.Before is null) return new Change(id, ChangeKind.Value, sk.Root, sk.Key, d.Now!.Name, "sz", null); // appeared since: deleted
                 if (KosReg.Kind(d.Before.Type) is null || d.Before.Type == "absent") throw Refused(id);
                 return new Change(id, ChangeKind.Value, sk.Root, sk.Key, d.Before.Name, d.Before.Type, KosReg.Text(d.Before.Data));

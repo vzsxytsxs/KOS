@@ -50,11 +50,14 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
 - **Scripts are pinned.** The only scripts it runs are the KOS scripts listed in the catalog, under `%ProgramData%\TheKOS`, checked by SHA-256 and by file owner when elevated.
 - **High-risk changes ask first.** A change is applied directly, and a warning appears afterwards where one exists, except for the risky option of an
   entry marked *High risk* in the catalog (`Tweak.Risk`): that one shows one confirmation that states the consequence, and applies nothing unless you
-  confirm (the dialog starts on *Cancel*). Every way of applying goes through it: the option list, *Apply*, the *KOS default* command and *Apply checked*
-  on KOS state. The option that keeps or restores the protection never asks. High-risk entries today: virtualization-based security, memory integrity,
-  Windows Firewall to KOS Firewall (and the firewall off), Windows Update paused or off, the command prompt on the sign-in screen (Utilman), Control Flow
-  Guard, process mitigations, Spectre/Meltdown mitigations and DEP. Restoring a saved previous or original state is not asked: it puts back what you had.
-  Tests: `HighRiskCatalogTests` (the list and what each entry asks) and `RiskConfirmationTests` (declining applies nothing) in the toolbox test projects.
+  confirm (the dialog starts on *Cancel*). The rule is enforced in the engine, not only in the pages: `TweakEngine.ApplyAsync`, `RestoreAsync` and
+  `UndoAsync` refuse the risky option unless the caller passes `confirmed`, and the elevated process refuses it too (`ElevatedJob.Confirmed`). The pages
+  that ask: the option list, *Apply*, the *KOS default* command, *Restore previous/original* and *Undo* in the history when the state they put back is the
+  risky one, the switch of KOS Firewall, and restoring services of a High-risk entry (Windows Update, the firewall) from a service snapshot. *Apply
+  checked* on KOS state never writes a raw value of a High-risk entry's settings. The option that keeps or restores the protection never asks.
+  High-risk entries today: virtualization-based security, memory integrity, Windows Firewall to KOS Firewall (and the firewall off), Windows Update
+  paused, store only or off, the command prompt on the sign-in screen (Utilman), Control Flow Guard, process mitigations, Spectre/Meltdown mitigations
+  and DEP. Tests: `HighRiskCatalogTests`, `HighRiskEngineTests`, `HighRiskServicesTests` and `KosStateTests` (Core) and `RiskConfirmationTests` (view models).
 - **Backups and logs.** Per-user data in `%LocalAppData%\KOS\Toolbox`, logs in `%ProgramData%\TheKOS\Logs\Toolbox` (30 days).
 
 ---

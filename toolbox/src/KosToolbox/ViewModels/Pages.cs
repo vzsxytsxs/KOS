@@ -412,7 +412,9 @@ public sealed class SettingsViewModel : PageViewModel
         // Checked before queueing: a change still running could leave other values than the ones undo compares.
         if (TweakEngine.Instance.IsBusy) { Toasts.Show(Txt.ChangeInProgress, ToastKind.Warning); return; }
         if (KosCatalog.Find(entry.TweakId) is not { } tweak) { Toasts.Show(Txt.HistoryNotInCatalog, ToastKind.Error); return; }
-        var r = await TweakEngine.Instance.UndoAsync(tweak, entry);
+        if (TweakEngine.ConfirmationFor(tweak, entry) is { } consequence
+            && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle(tweak.Name), Txt.RiskMessage(consequence), Txt.RiskApply)) return;
+        var r = await TweakEngine.Instance.UndoAsync(tweak, entry, confirmed: true);
         Toasts.Show($"{tweak.Name}: {r.Message}", r.Success ? ToastKind.Success : ToastKind.Error);
         if (r.Success && TweakViewModel.WarningFor(tweak, entry.Before.Option) is { } note) Toasts.Show($"{tweak.Name}: {note}", ToastKind.Warning);
         await RefreshAsync();

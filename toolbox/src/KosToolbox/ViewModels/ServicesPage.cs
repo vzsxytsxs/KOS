@@ -8,6 +8,7 @@ using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Services;
 using KosToolbox.Core.Text;
+using KosToolbox.Core.Tweaks;
 using KosToolbox.Views;
 
 namespace KosToolbox.ViewModels;
@@ -220,6 +221,9 @@ public sealed class ServicesPageViewModel : PageViewModel
         var rows = _rows.Where(r => r.IsChecked && r.Restorable).ToList();
         if (snap is null || rows.Count == 0) return;
         var names = rows.Select(r => r.Name).ToList();
+        // A service of a High-risk entry (Windows Update, the firewall) is put back outside that entry's own confirmation: ask here.
+        if (TweakEngine.HighRiskNotesForServices(names) is { Count: > 0 } notes
+            && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle(Txt.ServicesRiskName), Txt.RiskMessage(string.Join("\n\n", notes)), Txt.RiskRestore)) return;
         List<ServiceRestoreItem>? items = null;
         string? safety = null;
         await RunAsync(Txt.Restoring, async _ =>

@@ -61,6 +61,8 @@ public sealed class ElevatedJob
     public string? TweakId { get; set; }
     /// <summary>Option of the tweak: runs the option's script or writes the option's machine values.</summary>
     public string? Option { get; set; }
+    /// <summary>The user accepted the consequence of a risky option (<see cref="Tweaks.Tweak.ConfirmationFor"/>); the elevated side refuses that option without it.</summary>
+    public bool Confirmed { get; set; }
     public string? ActionId { get; set; }
     /// <summary>StartupApproved flags in HKLM.</summary>
     public List<JobWrite> Writes { get; set; } = new();
@@ -200,6 +202,8 @@ public sealed class ElevatedJob
         if (Option is null || tweak.Options.All(o => o.Key != Option))
             throw new InvalidOperationException($"Invalid option for {tweak.Id}: {Option}");
         if (tweak.Refuse?.Invoke(Option) is { } refused) throw new InvalidOperationException(refused);
+        if (!Confirmed && tweak.ConfirmationFor(Option) is not null)
+            throw new InvalidOperationException($"{tweak.Id}: the option '{Option}' needs the user's confirmation.");
     }
 
     static void ValidateSnapshot(SnapshotJob s)

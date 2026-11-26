@@ -152,6 +152,7 @@ public class EvaluatorTests
     }
 }
 
+[Collection("AppPaths.DataRoot")] // the data folder is a static: classes that point it at a temp folder run one at a time
 public class EngineTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-tests-" + Guid.NewGuid().ToString("N"));
@@ -219,7 +220,8 @@ public class EngineTests : IDisposable
             Assert.Null(tweak.Refuse!(Tweak.Off));
             Assert.False(tweak.Restorable);
             Assert.Null(tweak.Refuse(Tweak.On));
-            new ElevatedJob { TweakId = "firewall", Option = Tweak.Off }.Validate();
+            // Off is High-risk (Windows Firewall off): the elevated side takes it only with the user's confirmation, and the point here is that Refuse lets it through.
+            new ElevatedJob { TweakId = "firewall", Option = Tweak.Off, Confirmed = true }.Validate();
             new ElevatedJob { TweakId = "firewall", Option = Tweak.On }.Validate();
             // The Startup page and a service snapshot restore ask the same: BFE disabled, nothing else.
             Assert.Equal(Txt.FirewallToggleRefused, KosToolbox.Core.Firewall.KosFirewall.ServiceStartRefused("bfe", 4));
@@ -227,7 +229,7 @@ public class EngineTests : IDisposable
             Assert.Null(KosToolbox.Core.Firewall.KosFirewall.ServiceStartRefused("mpssvc", 4));
 
             KosToolbox.Core.Firewall.KosFirewall.IsOn = () => false;
-            new ElevatedJob { TweakId = "firewall", Option = Tweak.Off }.Validate();
+            new ElevatedJob { TweakId = "firewall", Option = Tweak.Off, Confirmed = true }.Validate();
             Assert.Null(KosToolbox.Core.Firewall.KosFirewall.ServiceStartRefused("BFE", 4));
         }
         finally { KosToolbox.Core.Firewall.KosFirewall.IsOn = saved; }
