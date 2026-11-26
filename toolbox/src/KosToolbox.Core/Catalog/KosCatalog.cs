@@ -877,6 +877,27 @@ public static partial class KosCatalog
                 t.SecurityNote = "Without this mitigation, a program can remap a drive letter so that an elevated process loads its files instead of the real ones.";
             }),
 
+        Toggle("defender", "Microsoft Defender and SmartScreen",
+                "Whether Windows' antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets " +
+                @"HKLM\SOFTWARE\TheKOS\DefenderMode to Disabled and this control turns it on and off; an image that removed it (DefenderMode Removed) cannot get it back, and this says so. " +
+                "Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. " +
+                "Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on: while you leave it off, KOS turns it off again at every sign-in (startuptweaks.cmd).",
+                Pages.Windows, Pages.Security, "Windows protections")
+            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender", "DisableAntiSpyware", RegistryValueKind.DWord, null, "1")
+            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring", RegistryValueKind.DWord, null, "1")
+            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "EnableSmartScreen", RegistryValueKind.DWord, null, "0")
+            .AddSpec(RegistrySetting.ServiceStart("WinDefend"), true, (On, S("2")), (Off, S("4")))
+            .Script(On, DefenderScript("on")).Script(Off, DefenderScript("off"))
+            .With(t =>
+            {
+                t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Restorable = false; t.LessSecureOption = Off;
+                t.Compatibility = DefenderMode.Unavailable;       // Removed: the control says why it is unavailable
+                t.Refuse = o => o == Off ? DefenderMode.RefuseOff() : null; // Tamper Protection on: Windows would revert it
+                t.SecurityNote = Txt.DefenderSecurityNote;
+                t.Source = WinFeatures + "Defender Enable-Disable.cmd; RunOnce.cmd (Windows Defender - Ancel)";
+            })
+            .HighRisk(Txt.DefenderRisk),
+
         Toggle("driver-blocklist", "Vulnerable driver blocklist",
                 "On by default, as in Windows. Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list, " +
                 "and so does RW, which the opt-in option USB interrupt moderation off (XHCI IMOD) installs: that option can only be turned on while this is off, VBS and memory integrity are off, and Smart App Control is off.",
@@ -1156,6 +1177,9 @@ public static partial class KosCatalog
 
     static ScriptRef WuScript(string arg) =>
         new(WinFeatures + "Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = arg };
+
+    static ScriptRef DefenderScript(string arg) =>
+        new(WinFeatures + "Defender Enable-Disable.cmd", "9040EEA3D8343A9B2C860A94C16675CBC86B448F2FCB61B6D5A4EB029D0C1120") { Args = arg };
 
     static ScriptRef XhciScript(string args) =>
         new(@"bin\3\XHCI-IMOD-Interval.ps1", "8355F3CC06B04F669642AD856D2AF13A29ACCB867FEF5F92B368D1A9E5E87D94") { Args = args };

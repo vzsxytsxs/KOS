@@ -52,7 +52,7 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
   entry marked *High risk* in the catalog (`Tweak.Risk`): that one shows one confirmation that states the consequence, and applies nothing unless you
   confirm (the dialog starts on *Cancel*). For catalog entries the rule is enforced in the engine, not only in the pages: `TweakEngine.ApplyAsync`,
   `RestoreAsync` and `UndoAsync` refuse the risky option unless the caller passes `confirmed`, and the elevated process refuses it too
-  (`ElevatedJob.Confirmed`). The Defender catalog entry does not exist yet: it must be High-risk when it is added (a test enforces it). The pages
+  (`ElevatedJob.Confirmed`). The Defender entry (*Microsoft Defender and SmartScreen*) is High-risk too, and a test requires any Defender or SmartScreen entry to be. The pages
   that ask: the option list, *Apply*, the *KOS default* command, *Restore previous/original* and *Undo* in the history when the state they put back is the
   risky one, the switch of KOS Firewall, and disabling or restoring services of a High-risk entry (Windows Update, the firewall) on the Startup and
   Services pages. Only the page asks for the KOS Firewall switch, the Startup and Services pages and the Defender question of KOS state: there is no

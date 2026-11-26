@@ -18,7 +18,7 @@ At the start of `RunOnce.cmd`, KOS asks for the security profile. With no answer
 | Driver DMA remapping (`DmaRemappingCompatible`) | driver values | 0; the originals are kept in `HKLM\SOFTWARE\TheKOS\ProfileBackup\DmaRemapping` for Basic to restore |
 | Firewall rules | Windows' own, plus KOS's telemetry blocks | deleted (the firewall stays on) |
 
-Both profiles get the same debloat, the same privacy, service and performance tweaks, and the laptop/desktop profile. An unknown chassis gets the desktop options. Defender and SmartScreen are removed in both. Some anticheats, such as FACEIT and Vanguard, may refuse to run on Advanced. When going back from Advanced to Basic, the script restores the default firewall rules with `netsh advfirewall reset`, which also deletes rules created by programs.
+Both profiles get the same debloat, the same privacy, service and performance tweaks, and the laptop/desktop profile. An unknown chassis gets the desktop options. Microsoft Defender and SmartScreen are off in both (see [Microsoft Defender and SmartScreen](#microsoft-defender-and-smartscreen)). Some anticheats, such as FACEIT and Vanguard, may refuse to run on Advanced. When going back from Advanced to Basic, the script restores the default firewall rules with `netsh advfirewall reset`, which also deletes rules created by programs.
 
 The vulnerable driver blocklist is on in both profiles (`bin\2\TheKOS_reg.reg` sets `VulnerableDriverBlocklistEnable = 1`, as Windows does by default; older images set it to 0 for RW). Turning it off in the toolbox is a high-risk change that asks first.
 
@@ -28,7 +28,7 @@ Advanced turns CFG off system-wide. When going back to Basic, the script removes
 
 ## Security and compatibility warnings
 
-The current configuration contains aggressive options. In all profiles, Microsoft Defender and SmartScreen are removed. In the Advanced profile, UAC, DEP, CFG, the hypervisor, other mitigations and VBS are also turned off (see [Security profiles](#security-profiles)). The Windows recovery environment (WinRE, with automatic startup repair) is kept, unless the ISO is generated with the `winre` extra.
+The current configuration contains aggressive options. In all profiles, Microsoft Defender and SmartScreen are off, and in the images built so far they are also removed (see [Microsoft Defender and SmartScreen](#microsoft-defender-and-smartscreen)). In the Advanced profile, UAC, DEP, CFG, the hypervisor, other mitigations and VBS are also turned off (see [Security profiles](#security-profiles)). The Windows recovery environment (WinRE, with automatic startup repair) is kept, unless the ISO is generated with the `winre` extra.
 
 These changes may:
 
@@ -40,13 +40,31 @@ These changes may:
 
 The preparation script preserves the original `Utilman.exe`. The toolbox offers replacing it with `cmd.exe` as an explicit option: when on, anyone with physical access can get a SYSTEM-privileged prompt on the sign-in screen. To go back to the original application, turn the option off.
 
-KOS's tweaks focus on performance and compatibility. Today the image is built with Microsoft Defender and SmartScreen removed in every profile; that changes in the next phases (see the end of this page).
+KOS's tweaks focus on performance and compatibility. Today the image is built with Microsoft Defender removed in every profile (mode `Removed`); a build that keeps it installed but off (mode `Disabled`, the product default) comes with the builder in Phase 4. The Toolbox already handles both modes (see below).
+
+## Microsoft Defender and SmartScreen
+
+This is a fixed product decision: the builder offers two modes, recorded in `HKLM\SOFTWARE\TheKOS\DefenderMode`.
+
+| Mode | What the image has | What the Toolbox does |
+|---|---|---|
+| `Disabled` (the default) | Defender is installed and off: the policies of the KOS setup are written and its services are disabled. | The *Microsoft Defender and SmartScreen* control (Windows › Security) reads the real state (the policies and the `WinDefend` start value) and turns it on or off through the pinned script `Setup\3-Support\Windows Features\Defender Enable-Disable.cmd`. It is a **high-risk** change: turning it off shows one confirmation. |
+| `Removed` | Defender's services and components are gone (irreversible). | The control is unavailable and says why. |
+
+`RunOnce.cmd` records the mode: it removes Defender unless the marker already says `Disabled` (a build that keeps Defender sets it before RunOnce runs), and writes `Removed` otherwise. An image from before the marker is `Removed` when its `WinDefend` service key is gone. In the images built so far the removal still happens, so the mode is `Removed`.
+
+Two things can undo "off", and both are handled:
+
+- **Tamper Protection.** While it is on, Windows reverts changes to Defender's settings. The control refuses *off* while `TamperProtection` is 5 (or cannot be read) and tells you to turn it off in Windows Security first; the script exits with code 4 and changes nothing.
+- **Windows Update and Defender platform updates** can re-enable the services or remove the policies. While the control is left *off* (`DefenderOff = 1`), `startuptweaks.cmd` runs the script with `reapply` at every sign-in and turns it off again (it does nothing in `Removed` mode, with Tamper Protection on, or when the control is on).
+
+What is **not** verified: the script was exercised in a test VM only at registry level (the VM's image has Defender removed), never against a real, running Defender; see the Phase 2 report.
 
 The Basic and Advanced profiles let you choose the protections during installation and change them later. An optional *game mode* and other installation choices are still planned.
 
 ## Decisions for the next phases
 
-- Defender and SmartScreen will be installed but turned off by default, with a switch in the Toolbox; the builder will offer removing them as an irreversible option (`HKLM\SOFTWARE\TheKOS\DefenderMode` = `Disabled` or `Removed`).
+- Defender and SmartScreen: installed but off by default, with a switch in the Toolbox; the builder offers removing them as an irreversible option (`HKLM\SOFTWARE\TheKOS\DefenderMode` = `Disabled` or `Removed`). The marker, the script and the Toolbox control exist since Phase 2; the builder option comes in Phase 4.
 - The RW driver has left the image (Phase 1): the Toolbox offers it as an opt-in, high-risk feature. One check (`RwDriver.Blocked`: blocklist, Smart App Control, VBS, HVCI, unreadable) gates it; `Rw.exe` is installed on demand from a pinned SHA-256 (`RwPackage`; the download URL is empty until it is verified, so the file is placed by hand in `%ProgramData%\TheKOS\Toolbox\RwDrop`).
 - KOS Shell is off by default.
 - High-risk changes (VBS and memory integrity, Windows Firewall to KOS Firewall, Windows Update off or paused, Defender, Utilman to cmd, CFG, mitigations, DEP) will ask for one confirmation.

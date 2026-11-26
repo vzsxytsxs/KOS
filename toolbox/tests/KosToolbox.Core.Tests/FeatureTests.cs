@@ -340,7 +340,9 @@ public class EnglishTextTests
     [Fact]
     public void SmartScreenAndDefenderAreGone()
     {
-        var text = string.Join("\n", KosCatalog.Tweaks.Select(t => $"{t.Id} {t.Name} {t.Description}")
+        // Since Phase 2 one catalog entry is about Defender and SmartScreen (the "defender" control, for images that keep Defender installed):
+        // it is the only one allowed to name them; nothing else in the catalog may.
+        var text = string.Join("\n", KosCatalog.Tweaks.Where(t => t.Id != "defender").Select(t => $"{t.Id} {t.Name} {t.Description}")
             .Concat(KosCatalog.Actions.Select(a => $"{a.Id} {a.Name} {a.Description}")));
         Assert.DoesNotContain("smartscreen", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("defender", text, StringComparison.OrdinalIgnoreCase);
