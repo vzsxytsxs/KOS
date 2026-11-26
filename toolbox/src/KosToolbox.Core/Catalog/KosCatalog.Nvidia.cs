@@ -12,13 +12,15 @@ using static KosToolbox.Core.Tweaks.Tweak;
 namespace KosToolbox.Core.Catalog;
 
 /// <summary>
-/// Tab GPU › Tweaks: the functions of nvidia_tool.cmd (the KOS NVIDIA tool). Per-card tweaks use the connected NVIDIA
+/// Tab GPU › Tweaks: the functions of the former KOS NVIDIA tool (nvidia_tool.cmd, removed from the image in Phase 2: every
+/// function is a catalog entry here, and the tool downloaded an executable without a hash). Per-card tweaks use the connected NVIDIA
 /// cards; with none, they are unavailable.
 /// Only constants and methods here: static initializers across partial files have no guaranteed order.
 /// </summary>
 public static partial class KosCatalog
 {
-    const string NvTool = @"Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd";
+    /// <summary>Where these functions came from (shown as the entry's source); the script itself is no longer in the image.</summary>
+    const string NvTool = "former KOS NVIDIA tool (nvidia_tool.cmd, removed)";
     const string Nvlddmkm = @"SYSTEM\CurrentControlSet\Services\nvlddmkm";
     const string NvSoftware = @"SOFTWARE\NVIDIA Corporation";
     const string NipHost = "https://raw.githubusercontent.com/vzsxytsxs/host/refs/heads/main/nv/";

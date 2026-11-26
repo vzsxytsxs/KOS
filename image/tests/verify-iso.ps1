@@ -46,6 +46,13 @@ Invoke-Check 'KOS version' {
     Test-Item 'KOS version' ($ver -eq '400') "HKLM\SOFTWARE\TheKOS currentver = $ver (expected 400)"
 }
 
+# The legacy updater (it ran a script fetched from a mutable branch) and the old NVIDIA tool (it downloaded an executable without a hash) are not in the image any more.
+Invoke-Check 'Legacy updater' {
+    foreach ($rel in 'Setup\3-Support\Windows Features\TheKOS Updater.cmd', 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd', 'bin\update.cmd') {
+        Test-Item 'Legacy updater' (-not (Test-Path -LiteralPath (Join-Path $env:ProgramData ('TheKOS\' + $rel)))) "$rel is not on disk"
+    }
+}
+
 # ---------- post-setup logs ----------
 Invoke-Check 'Post-setup' {
     $root = Join-Path $env:ProgramData 'TheKOS\Logs\PostSetup'
