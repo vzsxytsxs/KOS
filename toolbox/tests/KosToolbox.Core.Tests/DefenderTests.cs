@@ -305,6 +305,20 @@ public class DefenderTests : IDisposable
     }
 
     [Fact]
+    public void WhileDefenderIsInstalledTheItemsThatAreNotDefenderAreStillOffered()
+    {
+        DefenderMode.ReadMarker = () => "Disabled";
+        var expected = KosExpected.Embedded;
+        var plain = expected.Registry.FindIndex(e => e.Root == "HKLM" && e.Type == "dword" && KosCheck.AreaOf($@"{e.Key}\{e.Name}") is not KosArea.Defender && KosCheck.Applies(e)
+            && !KosCheck.Owned.Value.Contains(KosReg.Setting(e.Root, e.Key, e.Name, e.Type)!.Key) && !KosCheck.HighRiskSettings.Value.Contains(KosReg.Setting(e.Root, e.Key, e.Name, e.Type)!.Key));
+        Assert.True(plain >= 0);
+        Assert.Equal($"e:{plain}", KosStateFix.Resolve($"e:{plain}", expected, _ => null).Id);
+        var key = expected.KeysAbsent.FindIndex(k => KosCheck.AreaOf(k.Key) is not KosArea.Defender);
+        Assert.Equal($"k:{key}", KosStateFix.Resolve($"k:{key}", expected, _ => null).Id);
+        Assert.Null(KosCheck.DefenderProtected(@"SOFTWARE\Policies\Microsoft\Windows\Explorer", "NoDriveTypeAutoRun"));
+    }
+
+    [Fact]
     public void ASnapshotValueUnderDefenderIsNotRestoredWhileItIsInstalled_ButIsOnARemovedImage()
     {
         var tampered = KosExpected.Parse(KosExpected.EmbeddedBytes);
