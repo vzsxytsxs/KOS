@@ -53,7 +53,12 @@ public static class UpdateInstaller
         var entry = Pin(release, source);
         var (path, _) = await Downloader.DownloadUnverifiedAsync(entry.Url!, ReleaseManifest.InstallerName, folder, new Progress<DownloadProgress>(), ct, fixedName: true).ConfigureAwait(false);
         try { Downloader.VerifyFile(entry, path); }
-        catch { try { File.Delete(path); } catch (IOException) { } /* in use: the next download replaces it */ throw; }
+        catch
+        {
+            try { File.Delete(path); }
+            catch (IOException) { } // in use: the next download replaces it
+            throw;
+        }
         return path;
     }
 
