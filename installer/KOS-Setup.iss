@@ -598,8 +598,7 @@ begin
       RaiseException(Info(Part, 'name') + ' wasn''t installed: ' + PartExe(Part) + ' is missing after extracting.');
     RegWriteStringValue(HKLM64, InstallerKey, Part, Info(Part, 'id'));
   end;
-  if DirExists(ExpandConstant('{commonappdata}\TheKOS')) then RemoveLegacyUpdater;
-  Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
+  // Checked again before the legacy files are deleted by path: a link a user planted in bin after the first check (L3: bin absent at the start) is refused here, so\n  // no path goes through it.\n  if DirExists(ExpandConstant('{commonappdata}\TheKOS')) then begin\n    CheckTheKos;\n    RemoveLegacyUpdater;\n  end;\n  Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   if WizardIsComponentSelected('engine') and FileExists(Engine) then begin
     Status('Starting KOS Engine...');
     if WizardIsTaskSelected('signin') then begin
