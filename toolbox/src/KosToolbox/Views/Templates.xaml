@@ -456,6 +456,34 @@
     </DataTemplate>
 
     <!-- ===== Home inspector: system sections (the DataContext is HomeViewModel) ===== -->
+    <!-- KOS update: an update found (version, what's new, the Update button) or a release that was refused. -->
+    <DataTemplate x:Key="HomeUpdateSection">
+        <Border Style="{StaticResource Card}">
+            <StackPanel DataContext="{Binding Update}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Status}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UpdateNote}" Margin="0,3,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{x:Static t:Txt.UpdateInstallButton}" Command="{Binding InstallCommand}" Margin="0,0,8,0" Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{x:Static t:Txt.UpdateCheckAgain}" Command="{Binding CheckCommand}" />
+                    </StackPanel>
+                </Grid>
+                <StackPanel Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.UpdateWhatsNew}" Margin="0,0,0,6" />
+                    <ItemsControl ItemsSource="{Binding Notes}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" TextWrapping="Wrap" Margin="0,0,0,4" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <!-- KOS state: only after a Windows update put KOS items back (read-only check on Home). -->
     <DataTemplate x:Key="HomeKosSection">
         <Border Style="{StaticResource Card}">
@@ -566,6 +594,7 @@
                 <ContentControl.Style>
                     <Style TargetType="ContentControl">
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding Key}" Value="update"><Setter Property="ContentTemplate" Value="{StaticResource HomeUpdateSection}" /></DataTrigger>
                             <DataTrigger Binding="{Binding Key}" Value="kos"><Setter Property="ContentTemplate" Value="{StaticResource HomeKosSection}" /></DataTrigger>
                             <DataTrigger Binding="{Binding Key}" Value="post"><Setter Property="ContentTemplate" Value="{StaticResource HomePostSetupSection}" /></DataTrigger>
                             <DataTrigger Binding="{Binding Key}" Value="pending"><Setter Property="ContentTemplate" Value="{StaticResource HomePendingSection}" /></DataTrigger>
@@ -623,6 +652,19 @@
         <StackPanel>
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.SectionPreferences}" Margin="2,0,0,8" />
             <ItemsControl ItemsSource="{Binding Preferences}" Focusable="False" />
+            <Border Style="{StaticResource Card}">
+                <Grid DataContext="{Binding Update}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.UpdateHomeTitle}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" Text="{Binding Status}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{x:Static t:Txt.UpdateCheckNow}" VerticalAlignment="Center" Command="{Binding CheckCommand}" />
+                </Grid>
+            </Border>
 
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.SectionData}" Margin="2,12,0,8" />
             <ContentControl Content="{Binding Logs}" ContentTemplate="{StaticResource LogProblem}" Focusable="False" />

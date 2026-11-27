@@ -68,7 +68,6 @@ const
   PartCount = 7;
   InstallerKey = 'SOFTWARE\KOS\Installer';
   DefaultSource = 'https://github.com/{#Repo}/releases/latest/download/';
-  RuntimeUrl = 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe';
 
 var
   Parts: array[0..PartCount - 1] of String;
@@ -157,6 +156,13 @@ begin
   if Length(Result) <> 64 then RaiseException(Part + ': the release lists no valid SHA-256.');
   for I := 1 to 64 do
     if Pos(Result[I], '0123456789abcdef') = 0 then RaiseException(Part + ': the release lists no valid SHA-256.');
+end;
+
+{ The .NET Desktop Runtime the signed manifest lists: a versioned https link and its SHA-256 (the download is checked against it), and the exact signer.
+  A release that lists none installs no runtime: the user is told to install it. (Nothing is downloaded from a link that always serves the latest.) }
+function RuntimeListed: Boolean;
+begin
+  Result := (Info('runtime', 'url') <> '') and (Info('runtime', 'signer') <> '') and (Pos('https://', Lowercase(Info('runtime', 'url'))) = 1) and (Pos('aka.ms', Lowercase(Info('runtime', 'url'))) = 0) and (Pos('"', Info('runtime', 'signer')) = 0);
 end;
 
 function SizeText(Bytes: String): String;
@@ -312,8 +318,13 @@ begin
     Result := False;
     Exit;
   end;
+  if NeedRuntime and not RuntimeListed then begin
+    SuppressibleMsgBox('This KOS release lists no verified .NET 8 Desktop Runtime download, so KOS Setup does not download one. Install the .NET 8 Desktop Runtime from Microsoft (dotnet.microsoft.com) and run KOS Setup again.', mbCriticalError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
   if NeedRuntime then begin
-    DownloadPage.Add(RuntimeUrl, 'windowsdesktop-runtime.exe', '');
+    DownloadPage.Add(Info('runtime', 'url'), 'windowsdesktop-runtime.exe', PartSha('runtime'));
     Count := Count + 1;
   end;
   if (Count = 0) or not IsUrl(Source) then begin
@@ -328,7 +339,7 @@ begin
     end;
     if not NeedRuntime then Exit;
     DownloadPage.Clear;
-    DownloadPage.Add(RuntimeUrl, 'windowsdesktop-runtime.exe', '');
+    DownloadPage.Add(Info('runtime', 'url'), 'windowsdesktop-runtime.exe', PartSha('runtime'));
   end;
   DownloadPage.Show;
   try
@@ -421,18 +432,20 @@ end;
 
 procedure InstallRuntime;
 var
-  Exe, Quoted: String;
+  Exe, Quoted, Signer: String;
   Code: Integer;
 begin
   Exe := ExpandConstant('{tmp}\windowsdesktop-runtime.exe');
   Quoted := Exe;
   StringChangeEx(Quoted, '''', '''''', True); // inside a PowerShell single-quoted string
   Status('Checking the .NET Desktop Runtime''s signature...');
-  // The runtime link always gives the latest 8.0 build, so there's no fixed SHA-256: its Microsoft signature is checked instead.
+  // Its SHA-256 (from the signed manifest) was checked by the download; the signature is checked too, against the exact signer the manifest names.
+  Signer := Info('runtime', 'signer');
+  StringChangeEx(Signer, '''', '''''', True);
   if Run(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -NonInteractive -Command "$s = Get-AuthenticodeSignature -LiteralPath ''' + Quoted + '''; ' +
-      'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.Subject -match ''O=Microsoft Corporation'') { exit 0 } else { exit 1 }"') <> 0 then
-    RaiseException('The downloaded .NET Desktop Runtime isn''t signed by Microsoft.');
+      'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.GetNameInfo(''SimpleName'', $false) -ceq ''' + Signer + ''') { exit 0 } else { exit 1 }"') <> 0 then
+    RaiseException('The downloaded .NET Desktop Runtime isn''t signed by ' + Info('runtime', 'signer') + '.');
   Status('Installing the .NET 8 Desktop Runtime...');
   Code := Run(Exe, '/install /quiet /norestart');
   if (Code <> 0) and (Code <> 3010) and (Code <> 1641) then RaiseException(Format('The .NET Desktop Runtime setup failed (exit code %d).', [Code]));
@@ -475,6 +488,36 @@ begin
   if IsInstalled('engine') and FileExists(Engine) then Result := Run(Engine, Params) else Result := -2;
 end;
 
+{ The legacy updater is gone from the image and from the scripts part, but extracting only adds files: an installed PC may still have it, and it ran a script
+  fetched from a moving branch as administrator. Deleted here (bin\update.cmd is not in any part). }
+procedure RemoveLegacyUpdater;
+var
+  Root: String;
+begin
+  Root := ExpandConstant('{commonappdata}\TheKOS\');
+  DeleteFile(Root + 'Setup\3-Support\Windows Features\TheKOS Updater.cmd');
+  DeleteFile(Root + 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd');
+  DeleteFile(Root + 'bin\update.cmd');
+end;
+
+{ bin and Setup hold scripts that run as administrator (at sign-in, from the Toolbox): only SYSTEM and Administrators may write there; Users read and run.
+  By SID, so it works in any language. }
+procedure LockOne(Name: String);
+var
+  Dir: String;
+begin
+  Dir := ExpandConstant('{commonappdata}\TheKOS\') + Name;
+  if DirExists(Dir) then
+    if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX') <> 0 then
+      Log('The permissions of TheKOS\' + Name + ' couldn''t be tightened.');
+end;
+
+procedure LockTheKosFolders;
+begin
+  LockOne('bin');
+  LockOne('Setup');
+end;
+
 procedure InstallParts;
 var
   I: Integer;
@@ -513,6 +556,10 @@ begin
     if (PartExe(Part) <> '') and not FileExists(AddBackslash(PartDir(Part)) + PartExe(Part)) then
       RaiseException(Info(Part, 'name') + ' wasn''t installed: ' + PartExe(Part) + ' is missing after extracting.');
     RegWriteStringValue(HKLM64, InstallerKey, Part, Info(Part, 'id'));
+  end;
+  if Download[1] or Download[2] then begin
+    RemoveLegacyUpdater;
+    LockTheKosFolders;
   end;
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   if WizardIsComponentSelected('engine') and FileExists(Engine) then begin

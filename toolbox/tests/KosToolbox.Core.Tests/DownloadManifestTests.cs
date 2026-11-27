@@ -261,7 +261,8 @@ public class DownloadManifestTests : IDisposable
     public void OnlyTheKnownFlowsDownloadWithoutAPin_AndNoCodeIsFetchedAsRawBytesAnywhereElse()
     {
         // These verify the file another way (publisher signature, the Store's digest, Microsoft's SHA-256): documented in docs/network.md.
-        var unpinned = new[] { "toolbox/src/KosToolbox.Core/Drivers/NvidiaDriver.cs", "toolbox/src/KosToolbox.Core/Drivers/BluetoothDriver.cs", "toolbox/src/KosToolbox.Core/Apps/StoreDownloader.cs", "toolbox/src/KosToolbox.Core/Setup/Downloader.cs" };
+        var unpinned = new[] { "toolbox/src/KosToolbox.Core/Drivers/NvidiaDriver.cs", "toolbox/src/KosToolbox.Core/Drivers/BluetoothDriver.cs", "toolbox/src/KosToolbox.Core/Apps/StoreDownloader.cs", "toolbox/src/KosToolbox.Core/Setup/Downloader.cs",
+                        "toolbox/src/KosToolbox.Core/Update/UpdateInstaller.cs" }; // the last: KOS Setup, checked against the SHA-256 in the signed release manifest
         var callers = CoreSources().Where(s => s.Text.Contains("DownloadUnverifiedAsync(", StringComparison.Ordinal)).Select(s => s.Rel).OrderBy(x => x, StringComparer.Ordinal).ToList();
         Assert.Equal(unpinned.OrderBy(x => x, StringComparer.Ordinal).ToList(), callers);
         // raw bytes or text from the network only in the pinned helper (the metadata lookups use GetStringAsync, which is never run or installed)

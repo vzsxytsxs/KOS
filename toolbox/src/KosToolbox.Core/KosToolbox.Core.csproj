@@ -2,12 +2,17 @@
   <PropertyGroup>
     <RootNamespace>KosToolbox.Core</RootNamespace>
   </PropertyGroup>
+  <PropertyGroup>
+    <!-- The KOS release key the update check trusts (an ISSig public key). A test build for the VM may name another file (-p:KosReleaseKey=...) and define KOS_TESTUPDATE; a release never does. -->
+    <KosReleaseKey Condition="'$(KosReleaseKey)' == ''">$(MSBuildThisFileDirectory)..\..\..\installer\kos-release.ispublickey</KosReleaseKey>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="KosToolbox.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- What a KOS install leaves on the system: a copy of the image's bin\2\kos-expected.json (image\src\ProgramData\TheKOS; a test checks they match byte for byte). -->
     <EmbeddedResource Include="KosState\kos-expected.json" LogicalName="kos-expected.json" />
+    <EmbeddedResource Include="$(KosReleaseKey)" LogicalName="kos-release.ispublickey" />
     <!-- What the Toolbox may download and run (a link to the file in manifests\, not a copy: nothing to keep in step). -->
     <EmbeddedResource Include="..\..\..\manifests\downloads.json" LogicalName="downloads.json" />
     <!-- The KOS driver profiles (NVIDIA Profile Inspector .nip, the owner's own files, copied from the former download host): embedded, and only used when their SHA-256 matches the one pinned in Gpu\NipProfiles.cs. -->

@@ -22,3 +22,6 @@
 
 # The toolbox embeds a copy of the image's kos-expected.json and a test compares the two byte for byte.
 /toolbox/src/KosToolbox.Core/KosState/kos-expected.json -text
+
+# Signature fixtures made with Inno Setup's ISSigTool and a throwaway test key (test.ispublickey: its private half is not in the repository): the bytes are what was signed.
+/toolbox/tests/KosToolbox.Core.Tests/Fixtures/issig/* -text

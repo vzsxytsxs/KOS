@@ -52,6 +52,23 @@ public static partial class Txt
     public static string DownloadSizeMismatch(string name, long expected, long actual) => $"{name}: the downloaded file is {actual:N0} bytes, not the {expected:N0} KOS pinned. It was deleted and nothing was run.";
     public static string DownloadWrongPublisher(string name, string expected, string? actual) => $"{name}: the file is signed by {actual ?? "nobody"}, not by {expected}. Nothing was run.";
     public const string SetupUnavailable = "Unavailable";
+    // ---------- KOS updates (the signed release manifest) ----------
+    public const string UpdateNotInstalledBySetup = "This KOS wasn't installed by KOS Setup, so there is no release to compare with.";
+    public const string UpdateSourceNotHttps = "The update source isn't https.";
+    public static string UpdateCouldNotRead(string why) => $"The KOS release couldn't be read: {why}";
+    public static string UpdateRejected(string why) => $"The KOS release was refused ({why}). Nothing was used from it.";
+    public static string UpdateAvailable(string version, string installed) => $"KOS {version} is available (installed: {installed}).";
+    public static string UpdateUpToDate(string installed) => $"KOS is up to date ({installed}).";
+    public static string UpdateVersionChanged(string shown, string now) => $"The release changed from {shown} to {now} since it was shown: check again.";
+    public const string UpdateAskTitle = "Check for KOS updates?";
+    public const string UpdateAskText = "KOS can look for a newer release when you open the Toolbox. It downloads only a small signed manifest from github.com/vzsxytsxs/KOS (GitHub sees your address, as for any download); nothing is sent about your PC, and nothing is installed without your click. You can change this in Settings.";
+    public const string UpdateTurnOn = "Turn on";
+    public const string UpdateChecking = "Checking for a KOS update…", UpdateOpening = "Opening KOS Setup…",
+        UpdateSetupOpened = "KOS Setup is open: finish the update there. KOS apps are closed by it.";
+    public const string UpdateHomeTitle = "KOS update", UpdateWhatsNew = "What's new", UpdateInstallButton = "Update", UpdateCheckAgain = "Check again",
+        UpdateNote = "Updating asks for administrator rights and opens KOS Setup, which shows what it will install and waits for you to click Install.",
+        PrefUpdates = "Check for KOS updates", PrefUpdatesDetail = "Looks for a newer KOS release when the Toolbox opens, at most twice a day: only a small signed manifest is downloaded from github.com/vzsxytsxs/KOS. Nothing is installed without your click. Off until you turn it on.",
+        UpdateCheckNow = "Check now";
     public const string ChocoCommunityPackages = "Installs through Chocolatey, whose community packages KOS cannot verify (no pinned hash and publisher), so it isn't offered. See docs/network.md.";
     public const string SetupVersionsUnavailable = "None of its versions can be downloaded: KOS has not pinned them yet. See docs/network.md.";
     public static string SetupProgress(long received, long? total, double speed, bool aria2) =>

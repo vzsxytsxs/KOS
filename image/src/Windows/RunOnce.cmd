@@ -56,6 +56,11 @@ reg add "HKLM\System\CurrentControlSet\Services\Tcpip\Parameters"               
 reg add "HKLM\System\CurrentControlSet\Services\Tcpip\Parameters"               /v "NV Hostname" /t REG_SZ /d "KOS-W11" /f
 cls
 
+:: bin and Setup hold scripts that run as administrator (the sign-in task, the Toolbox): only SYSTEM and Administrators may write there, Users read and run.
+:: By SID (S-1-5-18, S-1-5-32-544, S-1-5-32-545), so it works in any Windows language. Without it ProgramData lets every user create files in them.
+icacls "%ProgramData%\TheKOS\bin" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
+icacls "%ProgramData%\TheKOS\Setup" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
+
 :: startup scripts (bin\3\startup.vbs) at every logon: scheduled task with highest privileges. The Run key does not elevate
 :: when UAC is on (Basic profile), and the startup scripts need administrator.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%programdata%\TheKOS\bin\2\Register-StartupTask.ps1" >nul 2>&1

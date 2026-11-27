@@ -10,4 +10,8 @@
     <Company>KOS</Company>
     <Product>KOS Toolbox</Product>
   </PropertyGroup>
+  <!-- A test build for the VM (-p:KosTestUpdate=true): the update check can read another source and key and a test command line exists. A release never sets it. -->
+  <PropertyGroup Condition="'$(KosTestUpdate)' == 'true'">
+    <DefineConstants>$(DefineConstants);KOS_TESTUPDATE</DefineConstants>
+  </PropertyGroup>
 </Project>

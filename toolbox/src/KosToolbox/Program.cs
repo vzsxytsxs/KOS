@@ -28,6 +28,29 @@ public static class Program
             return 0;
         }
 
+#if KOS_TESTUPDATE
+        // Test build for the VM only: "--update-test check <file>" or "--update-test install <version> <file>" runs the update flow without a window and
+        // writes what happened to <file> (this exe has no console). A release build does not contain this.
+        if (args.Length >= 3 && args[0] == "--update-test")
+        {
+            var outFile = args[^1];
+            try
+            {
+                var result = Core.Update.UpdateChecker.CheckNowAsync(CancellationToken.None).GetAwaiter().GetResult();
+                var lines = new List<string> { $"status={result.Status}", $"message={result.Message}", $"version={result.Release?.Version}" };
+                if (result.Release is { } r) lines.AddRange(r.Notes.Select((n, i) => $"note{i + 1}={n}"));
+                if (args[1] == "install" && args.Length == 4)
+                {
+                    Core.Update.UpdateInstaller.ExecuteAsync(new Core.Update.UpdateJob { Version = args[2] }).GetAwaiter().GetResult();
+                    lines.Add("install=started");
+                }
+                System.IO.File.WriteAllLines(outFile, lines);
+                return result.Status == Core.Update.UpdateStatus.Available || args[1] == "check" ? 0 : 1;
+            }
+            catch (Exception ex) { System.IO.File.WriteAllText(outFile, "error=" + ex.Message); return 2; }
+        }
+#endif
+
         // Logon task of the GPU page: applies the saved values (revalidated) and exits.
         if (args.Length == 1 && args[0] == "--gpu-apply")
             return Core.Gpu.GpuTuner.RunAtSignIn();

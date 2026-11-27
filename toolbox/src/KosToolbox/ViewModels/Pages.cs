@@ -155,9 +155,10 @@ public sealed partial class HomeViewModel : PageViewModel
         SelectCommand = new RelayCommand(p => { if (p is not null) Select(p); });
         Logs = new LogStatusViewModel();
         Logs.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LogStatusViewModel.HasProblem)) UpdateSystemRows(); };
+        Update.PropertyChanged += (_, _) => UpdateSystemRows();
         SystemRows = new[]
         {
-            new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
+            new HomeSystemRow("update", Txt.UpdateHomeTitle, this), new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
             new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("status", Txt.HomeSystemStatus, this),
             new HomeSystemRow("logs", Txt.LogProblemTitle, this),
         };
@@ -199,6 +200,7 @@ public sealed partial class HomeViewModel : PageViewModel
             var r = SystemRows.First(x => x.Key == key);
             (r.IsVisible, r.Sub, r.Level) = (visible, sub, level);
         }
+        Row("update", Update.HasNews, Update.Status, Update.IsError ? HomeLevel.Warning : HomeLevel.Normal);
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
         Row("pending", true, Txt.HomePending(_pending.Count), HasPending ? HomeLevel.Normal : HomeLevel.Muted);
@@ -219,6 +221,8 @@ public sealed partial class HomeViewModel : PageViewModel
     public string? KosNotice { get => _kosNotice; private set { Set(ref _kosNotice, value); Raise(nameof(ShowKosNotice)); } }
     public bool ShowKosNotice => _kosNotice is not null;
     public ICommand OpenKosStateCommand { get; }
+    /// <summary>KOS updates (opt-in): the row is shown only when there is an update or a refused release.</summary>
+    public UpdateViewModel Update => UpdateViewModel.Shared;
 
     public override async Task RefreshAsync()
     {
@@ -379,6 +383,7 @@ public sealed class SettingsViewModel : PageViewModel
         {
             new PreferenceViewModel(Txt.PrefAnimations, Txt.PrefAnimationsDetail, () => s.EnableAnimations, v => s.EnableAnimations = v),
             new PreferenceViewModel(Txt.PrefMemoryRead, Txt.PrefMemoryReadDetail, () => s.ReadMemoryOnStart, v => s.ReadMemoryOnStart = v),
+            new PreferenceViewModel(Txt.PrefUpdates, Txt.PrefUpdatesDetail, () => UpdateViewModel.Shared.Enabled, v => UpdateViewModel.Shared.Enabled = v),
         };
         Logs = new LogStatusViewModel();
         OpenDataCommand = new RelayCommand(() =>
@@ -391,6 +396,8 @@ public sealed class SettingsViewModel : PageViewModel
     }
 
     public const string GitHubUrl = "https://github.com/vzsxytsxs";
+    /// <summary>KOS updates: the status line and <i>Check now</i> (the switch is the first preference).</summary>
+    public UpdateViewModel Update => UpdateViewModel.Shared;
     const int Shown = 40;
     IReadOnlyList<HistoryRowViewModel> _history = Array.Empty<HistoryRowViewModel>();
     string? _historyMore;

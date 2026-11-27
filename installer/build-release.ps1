@@ -7,8 +7,13 @@
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-release.ps1 [-Version 2026.11.22]
 # kos-release.ini is signed with the private key (-SigningKey; never in the repository). -TestBuild: an installer that also
 # takes an http or local /SOURCE (VM tests); never publish it.
+# What's new: -NotesFile is a text file, one note per line (ASCII, at most 300 characters each), shown by the Toolbox's update notice; it is part of the signed
+# manifest. The .NET Desktop Runtime the installer may download: -RuntimeUrl (a versioned https link, not aka.ms), -RuntimeSha256 and -RuntimeSigner (the exact
+# signer's certificate name) are written to the signed manifest; verify them against Microsoft's page yourself: nothing here guesses them. Without them the
+# release lists no runtime and the installer refuses to download one (it tells the user to install it).
 param([string]$Version = (Get-Date -Format 'yyyy.M.d'),
-    [string]$SigningKey = (Join-Path $env:USERPROFILE 'Documents\KOS-private\keys\kos-release.isprivatekey'), [switch]$TestBuild)
+    [string]$SigningKey = (Join-Path $env:USERPROFILE 'Documents\KOS-private\keys\kos-release.isprivatekey'), [switch]$TestBuild,
+    [string]$NotesFile, [string]$RuntimeUrl, [string]$RuntimeSha256, [string]$RuntimeSigner = 'Microsoft Corporation')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path $PSScriptRoot
@@ -80,12 +85,30 @@ foreach ($p in $parts) {
     $ini += ''
     Write-Output ("{0,-10} {1,12:N0} bytes  {2}" -f $p.Key, $file.Length, $p.Zip)
 }
-Set-Content -Path (Join-Path $out 'kos-release.ini') -Value $ini -Encoding ASCII
-# The installer takes only a manifest signed with this key (its public half: installer\kos-release.ispublickey).
-& (Join-Path (Split-Path $iscc) 'ISSigTool.exe') "--key-file=$SigningKey" sign (Join-Path $out 'kos-release.ini')
-if ($LASTEXITCODE -ne 0) { throw "Signing kos-release.ini failed ($LASTEXITCODE)." }
-
+# The installer is compiled first: its SHA-256 and size go into the signed manifest (KOS-Setup.exe has no Authenticode signature; the manifest's signature is
+# what the Toolbox's update trusts it by). It does not embed the manifest, so the order costs nothing.
 $defines = @("/DSetupVersion=$Version") + $(if ($TestBuild) { @('/DTestBuild') } else { @() })
 & $iscc /Q @defines (Join-Path $PSScriptRoot 'KOS-Setup.iss')
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)." }
+$setup = Get-Item (Join-Path $out 'KOS-Setup.exe')
+$extra = @('', '[installer]', 'file=KOS-Setup.exe', "sha256=$((Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant())", "size=$($setup.Length)", '')
+if ($RuntimeUrl -or $RuntimeSha256) {
+    if (-not ($RuntimeUrl -match '^https://') -or $RuntimeUrl -match 'aka\.ms' -or $RuntimeSha256 -notmatch '^[0-9a-fA-F]{64}$' -or -not $RuntimeSigner) { throw '-RuntimeUrl must be a versioned https link (not aka.ms), -RuntimeSha256 64 hex digits and -RuntimeSigner a name.' }
+    $extra += '[runtime]', "url=$RuntimeUrl", "sha256=$($RuntimeSha256.ToLowerInvariant())", "signer=$RuntimeSigner", ''
+}
+if ($NotesFile) {
+    $notes = @(Get-Content -LiteralPath $NotesFile -Encoding UTF8 | Where-Object { $_.Trim() })
+    if ($notes.Count -eq 0 -or $notes.Count -gt 60) { throw '-NotesFile needs 1 to 60 non-empty lines.' }
+    $extra += '[notes]'
+    for ($i = 0; $i -lt $notes.Count; $i++) {
+        if ($notes[$i] -notmatch '^[\x20-\x7E]{1,300}$') { throw "Note $($i + 1) must be printable ASCII, 1 to 300 characters." }
+        $extra += "$($i + 1)=$($notes[$i].Trim())"
+    }
+    $extra += ''
+}
+$ini = $ini[0..1] + $extra + $ini[2..($ini.Count - 1)]
+Set-Content -Path (Join-Path $out 'kos-release.ini') -Value $ini -Encoding ASCII
+# The installer and the Toolbox take only a manifest signed with this key (its public half: installer\kos-release.ispublickey).
+& (Join-Path (Split-Path $iscc) 'ISSigTool.exe') "--key-file=$SigningKey" sign (Join-Path $out 'kos-release.ini')
+if ($LASTEXITCODE -ne 0) { throw "Signing kos-release.ini failed ($LASTEXITCODE)." }
 Get-ChildItem $out | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Output
