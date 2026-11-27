@@ -43,7 +43,7 @@ public static partial class Txt
         : $"The Chocolatey installer is signed by {signer}, not by Chocolatey, so it wasn't run.";
     public static string ChocoNotInstalled(int? code) => $"Chocolatey isn't installed after its installer closed (code {code?.ToString() ?? "none"}).";
     // ---------- the download manifest (manifests/downloads.json): what is not pinned is not offered ----------
-    public static string DownloadNotPinned(string name) => $"{name} isn't available: KOS has not pinned this download yet (the download manifest has no link, SHA-256 and publisher for it), so it can't be checked. See docs/network.md.";
+    public static string DownloadNotPinned(string name) => $"{name} isn't available: KOS has not pinned this download (the download manifest has no link, SHA-256 and publisher for it), so it can't be checked; a program whose installer has no signature to check can't be pinned at all. See docs/network.md.";
     public static string DownloadNotHttps(string name) => $"{name} isn't available: its link in the download manifest isn't https.";
     public static string DownloadMovingLink(string name) => $"{name} isn't available: its link in the download manifest moves (a branch, latest or nightly), so no fixed file can be pinned.";
     public static string DownloadBadHash(string name) => $"{name} isn't available: its SHA-256 in the download manifest isn't 64 hexadecimal digits.";

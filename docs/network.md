@@ -12,7 +12,7 @@ Everything the Toolbox downloads **and installs or runs** (Setup page programs, 
 - the **SHA-256** of the file, checked on the final file before anything opens or unpacks it (a file that does not match is deleted),
 - the **Authenticode publisher** expected on what runs (a Setup program with a different signer is refused).
 
-An entry missing any of them is shown as unavailable, with the reason, and **no request is made**. Nothing is guessed: fields stay empty until someone verifies them against the vendor's page. Today **no entry is pinned**, so none of these downloads is available; the list of what is missing is `manifests/downloads.json` itself (`null` fields), plus every program that installs through Chocolatey, whose community packages cannot be verified at all.
+An entry missing any of them is shown as unavailable, with the reason, and **no request is made**. Nothing is guessed: fields stay empty until someone verifies them against the vendor's page. Artifacts that have no signature to check (the programs the catalog marks as unsigned by their developer, SpotX's script, OpenAsar, Vencord's installer, the OBS theme) cannot name a publisher and so stay unavailable for good unless the design changes. Today **no entry is pinned**, so none of these downloads is available; the list of what is missing is `manifests/downloads.json` itself (`null` fields), plus every program that installs through Chocolatey, whose community packages cannot be verified at all.
 
 | Host | What | Notes |
 |---|---|---|
@@ -35,7 +35,7 @@ An entry missing any of them is shown as unavailable, with the reason, and **no 
 
 Hosts that only appear in the answers of the services above (NVIDIA's `download.nvidia.com`, Microsoft's download and delivery hosts, the place `aka.ms` redirects to) are contacted too; the Setup program's `aka.ms` link is covered below. `choco outdated`, which asks Chocolatey's community feed, is no longer run (the Chocolatey programs are unavailable).
 
-Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pci.ids` on a branch of a third-party repository, the newest-release lookups through the GitHub and winget APIs (`api.github.com`), and the NVIDIA profiles downloaded from the owner's GitHub (now embedded and pinned, see `Gpu\NipProfiles.cs`).
+Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pci.ids` on a branch of a third-party repository, the newest-release lookups through the GitHub and winget APIs, and the NVIDIA profiles downloaded from the owner's GitHub (now embedded and pinned, see `Gpu\NipProfiles.cs`).
 
 ## KOS Setup (the online installer)
 

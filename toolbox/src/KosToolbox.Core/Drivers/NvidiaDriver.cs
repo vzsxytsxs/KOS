@@ -54,7 +54,7 @@ public static class NvidiaDriver
     const string ProductsUrl = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
     const string SeriesUrl = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=2";
     const string ReleasesUrl = "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid={0}&pfid={1}&osID=57&languageCode=1033&dch=1&upCRD={2}&sort1=0&numberOfResults={3}";
-    /// <summary>The public PCI ID database: the card's name by its PCI device id, for a PC without an NVIDIA driver (Windows then calls the card "Microsoft Basic Display Adapter").</summary>
+    /// <summary>NVIDIA's own lookup of the newest driver by PCI device id (the answer for a PC without an NVIDIA driver, whose card Windows calls "Microsoft Basic Display Adapter").</summary>
     const string DeviceUrl = "https://gfwsl.geforce.com/nvidia_web_services/controller.gfeclientcontent.NG.php/com.nvidia.services.GFEClientContent_NG.getDispDrvrByDevid/";
     /// <summary>The newest drivers come back in about 10 s; every driver NVIDIA still lists for the card (hundreds, from the first of its series) takes a minute or two, at about 0.4 s each.</summary>
     public const int RecentCount = 25, AllCount = 500;

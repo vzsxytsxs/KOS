@@ -93,7 +93,7 @@ public static class SetupCatalog
         new("firefox", "Mozilla Firefox", Browsers, "Mozilla's browser.") { Choco = "firefox", Detect = new[] { "^Mozilla Firefox" } },
         new("brave", "Brave", Browsers, "Chromium browser with a built-in ad blocker.") { Choco = "brave", Detect = new[] { "^Brave$" } },
         new("edge", "Microsoft Edge", Browsers, "Microsoft's browser.") { Choco = "microsoft-edge", Detect = new[] { "^Microsoft Edge$" } },
-        new("thorium", "Thorium", Browsers, "Chromium fork tuned for speed. Picks the build for this CPU (AVX-512, AVX2, AVX, SSE4 or SSE3).") { Resolve = PinnedLink("thorium"), Latest = PinnedVersion("thorium"), FileName = "thorium_mini_installer.exe", Detect = new[] { "^Thorium$" }, Unsigned = true },
+        new("thorium", "Thorium", Browsers, "Chromium fork tuned for speed. One pinned build per CPU instruction set would be needed (AVX-512, AVX2, AVX, SSE4 or SSE3); not offered until it is.") { Resolve = PinnedLink("thorium"), Latest = PinnedVersion("thorium"), FileName = "thorium_mini_installer.exe", Detect = new[] { "^Thorium$" }, Unsigned = true },
         new("librewolf", "LibreWolf", Browsers, "Firefox fork focused on privacy, with uBlock Origin.") { Choco = "librewolf", Detect = new[] { "^LibreWolf" }, Unsigned = true },
         new SetupApp("ungoogled-chromium", "Ungoogled Chromium", Browsers, "Chromium without Google services and background requests.") { FileName = "ungoogled-chromium_installer_x64.exe", Detect = new[] { "^Chromium$", "^Ungoogled" }, Unsigned = true }.Pinned(),
         new("chromium", "Chromium", Browsers, "The open-source browser Google Chrome is built on, without Google's branding.") { Choco = "chromium", Detect = new[] { "^Chromium$" }, Icon = "ungoogled-chromium" },

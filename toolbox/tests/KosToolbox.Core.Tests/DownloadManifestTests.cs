@@ -26,7 +26,9 @@ public class DownloadManifestTests : IDisposable
         Downloader.DisableAria2 = false;
         DownloadManifest.Source = _source;
         DownloadManifest.Reset();
-        try { Directory.Delete(_folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try { Directory.Delete(_folder, recursive: true); }
+        catch (IOException) { }                    // a temp folder that could not be removed is cleaned by the system later
+        catch (UnauthorizedAccessException) { }    // same
     }
 
     static string Repo() => Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
