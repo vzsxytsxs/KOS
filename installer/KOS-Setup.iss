@@ -532,10 +532,14 @@ begin
   if not DirExists(Dir) then Exit;
   // The folder itself first (so what is extracted into it afterwards inherits it), then what is already inside: owned by Administrators (a file a user
   // planted keeps no ownership) and with the inherited permissions; /L: a link inside is changed itself, never its target.
+  // /L on every call: if a user made the folder a link in the meantime, the link itself is changed (and then refused below), never its target. Once this folder is
+  // locked a user cannot delete or rename it, so it cannot be swapped for a link afterwards.
   if (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /T /C /L') <> 0) or
-     (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX') <> 0) or
-     (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '\*" /reset /T /C /L') <> 0) then
+     (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /L') <> 0) then
     RaiseException('The permissions of ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
+  CheckFolder(Dir); // a link (the reparse test comes first) or a foreign owner: refused before anything inside or behind it is touched
+  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '\*" /reset /T /C /L') <> 0 then
+    RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
   // Read back: only SYSTEM and Administrators may have anything but read and run; Users may not write, delete, change permissions or take ownership.
   Quoted := Dir;
   StringChangeEx(Quoted, '''', '''''', True);
