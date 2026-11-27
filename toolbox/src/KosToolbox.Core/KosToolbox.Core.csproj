@@ -4,7 +4,8 @@
   </PropertyGroup>
   <PropertyGroup>
     <!-- The KOS release key the update check trusts (an ISSig public key). A test build for the VM may name another file (-p:KosReleaseKey=...) and define KOS_TESTUPDATE; a release never does. -->
-    <KosReleaseKey Condition="'$(KosReleaseKey)' == ''">$(MSBuildThisFileDirectory)..\..\..\installer\kos-release.ispublickey</KosReleaseKey>
+    <!-- Another key is honoured only together with KosTestUpdate=true: a stray KosReleaseKey in a shell or CI variable cannot end up in a release. -->
+    <KosReleaseKey Condition="'$(KosTestUpdate)' != 'true' Or '$(KosReleaseKey)' == ''">$(MSBuildThisFileDirectory)..\..\..\installer\kos-release.ispublickey</KosReleaseKey>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="KosToolbox.Core.Tests" />

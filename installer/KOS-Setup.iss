@@ -160,9 +160,18 @@ end;
 
 { The .NET Desktop Runtime the signed manifest lists: a versioned https link and its SHA-256 (the download is checked against it), and the exact signer.
   A release that lists none installs no runtime: the user is told to install it. (Nothing is downloaded from a link that always serves the latest.) }
-function RuntimeListed: Boolean;
+{ Letters, digits, space and . , & ( ) - only: a name that goes into a PowerShell command line. }
+function PlainText(S: String): Boolean;
+var
+  I: Integer;
 begin
-  Result := (Info('runtime', 'url') <> '') and (Info('runtime', 'signer') <> '') and (Pos('https://', Lowercase(Info('runtime', 'url'))) = 1) and (Pos('aka.ms', Lowercase(Info('runtime', 'url'))) = 0) and (Pos('"', Info('runtime', 'signer')) = 0);
+  Result := Length(S) > 0;
+  for I := 1 to Length(S) do
+    if Pos(S[I], 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,&()-') = 0 then Result := False;
+end;
+
+function RuntimeListed: Boolean;
+begin  Result := (Info('runtime', 'url') <> '') and (Info('runtime', 'signer') <> '') and (Pos('https://', Lowercase(Info('runtime', 'url'))) = 1) and (Pos('aka.ms', Lowercase(Info('runtime', 'url'))) = 0) and PlainText(Info('runtime', 'signer'));
 end;
 
 function SizeText(Bytes: String): String;
@@ -465,19 +474,31 @@ end;
 
 { ProgramData\TheKOS, when it was there before: refused if it's a link or not owned by SYSTEM or Administrators (on a regular
   Windows any user can create it first, and the toolbox runs the scripts in it as administrator). }
+{ A folder, when it is there: refused if it's a link or not owned by SYSTEM or Administrators. }
+procedure CheckFolder(Path: String);
+var
+  Dir: String;
+begin
+  if not DirExists(Path) then Exit;
+  Dir := Path;
+  StringChangeEx(Dir, '''', '''''', True);
+  if Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
+      '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') <> 0 then
+    RaiseException(Path + ' is a link or isn''t owned by the Administrators group or SYSTEM, so KOS Setup doesn''t change it. Remove or fix it and run the setup again.');
+end;
+
+{ ProgramData\TheKOS, and its bin and Setup folders when they are there (on a regular Windows any user can create them first, or make them links, and the
+  toolbox runs the scripts in them as administrator; the permissions of a link's target must never be rewritten). }
 procedure CheckTheKos;
 var
   Dir: String;
 begin
   Dir := ExpandConstant('{commonappdata}\TheKOS');
-  if not DirExists(Dir) then Exit;
-  StringChangeEx(Dir, '''', '''''', True);
-  if Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
-      '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
-      'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') <> 0 then
-    RaiseException(ExpandConstant('{commonappdata}\TheKOS') + ' is a link or isn''t owned by the Administrators group or SYSTEM, so the KOS scripts aren''t put there. Remove or fix it and run the setup again.');
+  CheckFolder(Dir);
+  CheckFolder(Dir + '\bin');
+  CheckFolder(Dir + '\Setup');
 end;
-
 { KOS Engine's setup commands: only an engine this installer put there (an older one doesn't know them and would start as an
   engine and never return). }
 function EngineCommand(Params: String): Integer;
@@ -502,22 +523,35 @@ end;
 
 { bin and Setup hold scripts that run as administrator (at sign-in, from the Toolbox): only SYSTEM and Administrators may write there; Users read and run.
   By SID, so it works in any language. }
-procedure LockOne(Name: String);
+procedure LockOne(Name: String; Create: Boolean);
 var
-  Dir: String;
+  Dir, Quoted: String;
 begin
   Dir := ExpandConstant('{commonappdata}\TheKOS\') + Name;
-  if DirExists(Dir) then
-    if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX') <> 0 then
-      Log('The permissions of TheKOS\' + Name + ' couldn''t be tightened.');
+  if Create then ForceDirectories(Dir);
+  if not DirExists(Dir) then Exit;
+  // The folder itself first (so what is extracted into it afterwards inherits it), then what is already inside: owned by Administrators (a file a user
+  // planted keeps no ownership) and with the inherited permissions; /L: a link inside is changed itself, never its target.
+  if (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /T /C /L') <> 0) or
+     (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX') <> 0) or
+     (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '\*" /reset /T /C /L') <> 0) then
+    RaiseException('The permissions of ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
+  // Read back: only SYSTEM and Administrators may have anything but read and run; Users may not write, delete, change permissions or take ownership.
+  Quoted := Dir;
+  StringChangeEx(Quoted, '''', '''''', True);
+  if Powershell('$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000; ' +
+      'foreach ($r in (Get-Acl -LiteralPath ''' + Quoted + ''').Access) { if ($r.AccessControlType -ne ''Allow'') { continue }; ' +
+      '$s = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if ($s -eq ''S-1-5-32-545'') { if (([int]$r.FileSystemRights -band $w) -ne 0) { exit 1 } } elseif ($s -ne ''S-1-5-18'' -and $s -ne ''S-1-5-32-544'') { exit 1 } }; exit 0') <> 0 then
+    RaiseException('The permissions of ' + Dir + ' are not what KOS Setup set (a user could still write there), so the KOS scripts aren''t put there.');
 end;
 
+{ bin: only when it is there (the image has it; no part contains it). Setup: made here when the scripts are installed, so it is locked before they are extracted. }
 procedure LockTheKosFolders;
 begin
-  LockOne('bin');
-  LockOne('Setup');
+  LockOne('bin', False);
+  LockOne('Setup', Download[1]);
 end;
-
 procedure InstallParts;
 var
   I: Integer;
@@ -535,8 +569,11 @@ begin
   // KOS Firewall unchecked: turned off first (Windows Firewall back on), while KOS Engine is still there to do it.
   if IsInstalled('firewall') and not WizardIsComponentSelected('firewall') and (EngineCommand('--setup firewall-off') <> 0) then
     RaiseException('KOS Firewall couldn''t be turned off, so it isn''t removed. Turn it off in KOS Firewall and run the setup again.');
-  if Download[1] or Download[2] then CheckTheKos;
-  for I := 0 to PartCount - 1 do begin
+  // A TheKOS that is there is checked (links, owners) and its script folders locked whatever is downloaded; one that is not there is only made for the scripts.
+  if DirExists(ExpandConstant('{commonappdata}\TheKOS')) or Download[1] or Download[2] then begin
+    CheckTheKos;
+    if Download[1] or DirExists(ExpandConstant('{commonappdata}\TheKOS\bin')) or DirExists(ExpandConstant('{commonappdata}\TheKOS\Setup')) then LockTheKosFolders;
+  end;  for I := 0 to PartCount - 1 do begin
     Part := Parts[I];
     if IsInstalled(Part) and not WizardIsComponentSelected(Part) then begin
       Status('Removing ' + Part + '...');
@@ -557,10 +594,7 @@ begin
       RaiseException(Info(Part, 'name') + ' wasn''t installed: ' + PartExe(Part) + ' is missing after extracting.');
     RegWriteStringValue(HKLM64, InstallerKey, Part, Info(Part, 'id'));
   end;
-  if Download[1] or Download[2] then begin
-    RemoveLegacyUpdater;
-    LockTheKosFolders;
-  end;
+  if DirExists(ExpandConstant('{commonappdata}\TheKOS')) then RemoveLegacyUpdater;
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   if WizardIsComponentSelected('engine') and FileExists(Engine) then begin
     Status('Starting KOS Engine...');

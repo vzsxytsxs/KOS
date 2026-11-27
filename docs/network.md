@@ -2,7 +2,7 @@
 
 KOS has no telemetry. This page lists every host the KOS programs and the image scripts can contact, why, what is sent and how what comes back is checked. A test (`NetworkDocTests`) fails when a host appears in the source and is missing here, so the list cannot drift; a new call is documented in the same change.
 
-Nothing runs by itself in the background: the Toolbox contacts a host only when its page is opened or a button is pressed, KOS Governor, KOS Engine, KOS Firewall, KOS Equalizer and KOS Shell make no requests, and the update check (Phase 2 item 3) will be opt-in.
+Nothing runs by itself in the background: the Toolbox contacts a host only when its page is opened or a button is pressed, KOS Governor, KOS Engine, KOS Firewall, KOS Equalizer and KOS Shell make no requests, and the update check is opt-in (see below).
 
 ## What the Toolbox downloads and runs: the download manifest
 
@@ -33,7 +33,7 @@ An entry missing any of them is shown as unavailable, with the reason, and **no 
 | Windows Update servers | Windows Update page | The page uses Windows' own Update Agent API: the traffic is Windows', not the Toolbox's | Windows' own | Windows' own. |
 | `time` servers `0.pool.ntp.org` … `3.pool.ntp.org` | `startuptweaks.cmd` in the image (`w32tm /manualpeerlist`) | Windows' clock sync when the setting is on | Windows' own NTP | Windows' own. |
 
-Hosts that only appear in the answers of the services above (NVIDIA's `download.nvidia.com`, Microsoft's download and delivery hosts, the place `aka.ms` redirects to) are contacted too; the Setup program's `aka.ms` link is covered below. `choco outdated`, which asks Chocolatey's community feed, is no longer run (the Chocolatey programs are unavailable).
+Hosts that only appear in the answers of the services above (NVIDIA's `download.nvidia.com`, Microsoft's download and delivery hosts, the place `aka.ms` redirects to) are contacted too; KOS Setup is covered below. `choco outdated`, which asks Chocolatey's community feed, is no longer run (the Chocolatey programs are unavailable).
 
 Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pci.ids` on a branch of a third-party repository, the newest-release lookups through the GitHub and winget APIs, and the NVIDIA profiles downloaded from the owner's GitHub (now embedded and pinned, see `Gpu\NipProfiles.cs`).
 
@@ -42,7 +42,18 @@ Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pc
 | Host | Why | How it is checked |
 |---|---|---|
 | `github.com` (`/<repo>/releases/latest/download/`) | Reads `kos-release.ini` and downloads the release files | The manifest is signed (`kos-release.ispublickey`, an ISSig signature) and every file is checked against the SHA-256 in it; only the signed manifest is read from a moving place. `/SOURCE=` may point to another `https` place; the signature still applies. |
-| `aka.ms` (Microsoft's .NET 8 Desktop Runtime link) | Installs the runtime the apps need when it is missing | The file must be signed by Microsoft (Authenticode); **no pinned hash**. |
+| The versioned .NET 8 Desktop Runtime link that the signed manifest lists (`[runtime]`; Microsoft's own host) | Installs the runtime the apps need when it is missing | The link, the file's SHA-256 and the exact signer come from the signed manifest; the download is checked against the SHA-256 and the signature against the exact signer (not a substring). A release that lists no runtime installs none: Setup tells the user to install it. The `aka.ms` redirector is no longer used. |
+
+## KOS updates (opt-in)
+
+Off until the user turns it on: the Toolbox asks once, on the first run, and remembers the answer (Settings › *Check for KOS updates*). With it on the check runs when the Toolbox opens, at most every twelve hours; *Check now* in Settings always works, because it is the user's own click. Nothing is installed by the check.
+
+| Host | What | Sent | How it is checked |
+|---|---|---|---|
+| `github.com` (`/vzsxytsxs/KOS/releases/latest/download/`) | `kos-release.ini` and `kos-release.ini.issig` (a few KB each, read with a size limit and a 60 s limit) | The request itself: GitHub sees the address, as for any download; nothing about the PC | The `.issig` is Inno Setup's ISSig v2 signature (ECDSA P-256) by the KOS release key, which is embedded in the Toolbox build (`installer\kos-release.ispublickey`): a manifest that was altered, signed by another key or for another file is refused and nothing of it is used. An older or equal release is never offered. |
+| `github.com` (same place) | `KOS-Setup.exe`, only when the user clicks *Update* (an elevated job that checks the signed manifest again, refuses unless it still offers the version the user saw, and downloads into the administrators-only folder) | The request itself | **`KOS-Setup.exe` has no Authenticode signature**: it is trusted only by the SHA-256 (and size) in the signed manifest. A `KOS-Setup.exe` downloaded by hand is not checked until it runs and reads its own signed manifest. KOS Setup's wizard then shows what it will install and waits for the click; it checks every part's SHA-256 against the same manifest. |
+
+KOS Setup deletes `TheKOS Updater.cmd`, `nvidia_tool.cmd` and `bin\update.cmd` on an update (the old updater ran a script fetched from a moving branch as administrator) and locks `TheKOS\bin` and `TheKOS\Setup` so that only SYSTEM and Administrators can write there (by SID, in any language); it refuses to touch a folder that is a link or not owned by SYSTEM or Administrators. An image from before this still has the old files until KOS Setup runs once.
 
 ## The image (the scripts that run while the Windows image is set up)
 

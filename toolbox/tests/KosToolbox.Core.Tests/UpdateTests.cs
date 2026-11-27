@@ -25,6 +25,8 @@ public class UpdateTests : IDisposable
     readonly Func<byte[]> _manifestSource = DownloadManifest.Source;
     readonly Action<string> _launch = UpdateInstaller.Launch;
     readonly Func<CancellationToken, Task<UpdateResult>> _check = UpdateInstaller.Check;
+    readonly Func<string> _downloadFolder = UpdateInstaller.DownloadFolder;
+    readonly TimeSpan _timeout = UpdateChecker.Timeout;
     readonly string _folder = Path.Combine(Path.GetTempPath(), "kos-up-" + Guid.NewGuid().ToString("N"));
 
     public UpdateTests() => Downloader.DisableAria2 = true;
@@ -35,6 +37,8 @@ public class UpdateTests : IDisposable
         Downloader.DisableAria2 = false;
         UpdateInstaller.Launch = _launch;
         UpdateInstaller.Check = _check;
+        UpdateInstaller.DownloadFolder = _downloadFolder;
+        UpdateChecker.Timeout = _timeout;
         try { Directory.Delete(_folder, recursive: true); }
         catch (IOException) { }                    // a temp folder that could not be removed is cleaned by the system later
         catch (UnauthorizedAccessException) { }    // same
@@ -232,7 +236,15 @@ public class UpdateTests : IDisposable
         var installer = Encoding.UTF8.GetBytes("the installer");
         var release = ReleaseManifest.Parse(Ini()) with { Installer = new ReleaseFile("KOS-Setup.exe", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(installer)).ToLowerInvariant(), installer.Length) };
         var launched = new List<string>();
-        UpdateInstaller.Launch = launched.Add;
+        var heldWhenStarted = false;
+        UpdateInstaller.DownloadFolder = () => { Directory.CreateDirectory(_folder); return _folder; };
+        UpdateInstaller.Launch = path =>
+        {
+            launched.Add(path);
+            // the file that was checked is held (nobody can write to it) until the installer has started
+            try { using var w = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None); }
+            catch (IOException) { heldWhenStarted = true; }
+        };
         var fake = new Fake(url => url.EndsWith("KOS-Setup.exe") ? installer : null);
         Downloader.Http = new HttpClient(fake);
         // a rejected check: nothing is requested, nothing starts
@@ -249,7 +261,55 @@ public class UpdateTests : IDisposable
         UpdateInstaller.Check = _ => Task.FromResult(new UpdateResult(UpdateStatus.Available, release, "available"));
         await UpdateInstaller.ExecuteAsync(new UpdateJob { Version = "2026.12.1" });
         Assert.Equal("KOS-Setup.exe", Path.GetFileName(Assert.Single(launched)));
-        try { File.Delete(launched[0]); } catch (IOException) { } catch (UnauthorizedAccessException) { } // the real downloads folder: leave nothing behind
+        Assert.StartsWith(_folder, launched[0]);
+        Assert.True(heldWhenStarted);
+    }
+
+    [Fact]
+    public void ReleaseVersionsAreComparedPartByPart()
+    {
+        Assert.True(ReleaseManifest.IsNewer("2026.12.1.1", "2026.12.1"));    // a four-part hotfix is newer
+        Assert.False(ReleaseManifest.IsNewer("2026.12.1", "2026.12.1.0"));   // a missing part counts as 0
+        Assert.True(ReleaseManifest.IsNewer("2026.12.10", "2026.12.9"));     // numbers, not text
+        Assert.False(ReleaseManifest.IsNewer("2026.11.30", "2026.12.1"));
+        Assert.False(ReleaseManifest.IsNewer("2026.12.1", "2026.12.1"));
+        Assert.True(ReleaseManifest.IsVersion("2026.12.1.2"));
+        Assert.False(ReleaseManifest.IsVersion("1"));
+        Assert.False(ReleaseManifest.IsVersion("1.2.3.4.5"));
+        Assert.False(ReleaseManifest.IsVersion("\u0662\u0660\u0662\u0666.12.1")); // Arabic-Indic digits are not accepted
+        Assert.False(ReleaseManifest.IsVersion("2026.12.1; calc"));
+    }
+
+    [Theory]
+    [InlineData("signer=Microsoft Corporation", "signer=Microsoft 'Corporation'")]
+    [InlineData("signer=Microsoft Corporation", "signer=Microsoft \u2018Corporation\u2019")]
+    [InlineData("signer=Microsoft Corporation", "signer=Microsoft $(calc)")]
+    [InlineData("signer=Microsoft Corporation", "signer=Microsoft`\"Corporation")]
+    [InlineData("windowsdesktop-runtime-8.0.32-win-x64.exe", "windowsdesktop runtime.exe")]
+    public void ARuntimeNameOrLinkThatCouldBeInjectedIsRejected(string from, string to)
+    {
+        var text = Encoding.UTF8.GetString(Ini());
+        Assert.Contains(from, text);
+        Assert.Throws<FormatException>(() => ReleaseManifest.Parse(Encoding.UTF8.GetBytes(text.Replace(from, to))));
+    }
+
+    [Fact]
+    public async Task AServerThatStopsAnsweringEndsTheCheckInTime()
+    {
+        UpdateChecker.Timeout = TimeSpan.FromMilliseconds(150);
+        var slow = new HttpClient(new SlowFake());
+        var r = await UpdateChecker.CheckAsync(slow, Source, Keys, "2026.11.22", CancellationToken.None);
+        Assert.Equal(UpdateStatus.Failed, r.Status);
+        Assert.Contains("no answer in time", r.Message);
+    }
+
+    sealed class SlowFake : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
     }
 
     [Fact]

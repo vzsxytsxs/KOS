@@ -16,6 +16,7 @@ param([string]$Version = (Get-Date -Format 'yyyy.M.d'),
     [string]$NotesFile, [string]$RuntimeUrl, [string]$RuntimeSha256, [string]$RuntimeSigner = 'Microsoft Corporation')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+if ($Version -notmatch '^[0-9]{1,4}(\.[0-9]{1,4}){1,3}$') { throw "-Version must be two to four numbers separated by dots (the Toolbox and KOS Setup refuse anything else): $Version" }
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'release'
 $theKos = Join-Path $root 'image\src\ProgramData\TheKOS'
@@ -46,6 +47,22 @@ foreach ($dir in 'Setup', 'tools') {
         $rel =$item.FullName.Substring($root.Length + 1).Replace('\', '/')
         if (-not ($trackedPaths.Contains($rel) -or $manifestPaths.Contains($rel))) { throw "Not in Git and not in the dependency manifest, so it will not be released: $rel" }
     }
+}
+# A test build (an installer that takes an http or local source and skips the signature there; a Toolbox that trusts another key) must never be signed with
+# the release key, and a release must never contain the test switches: both are checked, not assumed.
+$prodKeyId = ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'kos-release.ispublickey') -Raw) -split "\r?\n" | Where-Object { $_ -like 'key-id *' } | Select-Object -First 1).Substring(7).Trim()
+if ($TestBuild) {
+    $pubTmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N') + '.ispublickey')
+    try {
+        & (Join-Path (Split-Path (@("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1)) 'ISSigTool.exe') "--key-file=$SigningKey" export-public-key $pubTmp | Out-Null
+        if ((Get-Content -LiteralPath $pubTmp -Raw) -match "key-id $prodKeyId") { throw 'A -TestBuild is signed with the KOS release key: use a throwaway test key (-SigningKey).' }
+    } finally { Remove-Item -LiteralPath $pubTmp -ErrorAction SilentlyContinue }
+} else {
+    $exe = Join-Path $root 'toolbox\publish\win-x64\KosToolbox.exe'
+    if (-not (Test-Path $exe)) { throw "$exe is missing (publish first)." }
+    $bytes = [IO.File]::ReadAllBytes($exe)
+    if ([Text.Encoding]::Unicode.GetString($bytes).Contains('KOS_UPDATE_SOURCE') -or [Text.Encoding]::Unicode.GetString($bytes).Contains('--update-test')) { throw 'The published KosToolbox.exe is a test build (it contains the update test switches): publish it again without KosTestUpdate.' }
+    if (-not [Text.Encoding]::GetEncoding(28591).GetString($bytes).Contains($prodKeyId)) { throw 'The published KosToolbox.exe does not embed the KOS release key: publish it again without KosReleaseKey/KosTestUpdate.' }
 }
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found.' }
@@ -93,7 +110,7 @@ if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)." }
 $setup = Get-Item (Join-Path $out 'KOS-Setup.exe')
 $extra = @('', '[installer]', 'file=KOS-Setup.exe', "sha256=$((Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant())", "size=$($setup.Length)", '')
 if ($RuntimeUrl -or $RuntimeSha256) {
-    if (-not ($RuntimeUrl -match '^https://') -or $RuntimeUrl -match 'aka\.ms' -or $RuntimeSha256 -notmatch '^[0-9a-fA-F]{64}$' -or -not $RuntimeSigner) { throw '-RuntimeUrl must be a versioned https link (not aka.ms), -RuntimeSha256 64 hex digits and -RuntimeSigner a name.' }
+    if ($RuntimeUrl -notmatch '^https://[!-~]+$' -or $RuntimeUrl -match 'aka\.ms' -or $RuntimeSha256 -notmatch '^[0-9a-fA-F]{64}$' -or $RuntimeSigner -notmatch '^[A-Za-z0-9 .,&()\-]{1,100}$') { throw '-RuntimeUrl must be a versioned https link without spaces (not aka.ms), -RuntimeSha256 64 hex digits and -RuntimeSigner a plain certificate name (letters, digits, space . , & ( ) -).' }
     $extra += '[runtime]', "url=$RuntimeUrl", "sha256=$($RuntimeSha256.ToLowerInvariant())", "signer=$RuntimeSigner", ''
 }
 if ($NotesFile) {

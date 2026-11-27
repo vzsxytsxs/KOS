@@ -24,6 +24,8 @@ public static class UpdateChecker
     public const string ManifestName = "kos-release.ini";
     public const string DefaultSource = "https://github.com/" + Repo + "/releases/latest/download/";
     const int MaxSignatureBytes = 4096;
+    /// <summary>How long the two small downloads may take together.</summary>
+    internal static TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>The place the release is read from: the project's latest GitHub release. Only a test build (<c>KOS_TESTUPDATE</c>) reads another, from the KOS_UPDATE_SOURCE variable.</summary>
     public static string Source
@@ -97,14 +99,17 @@ public static class UpdateChecker
         if (string.IsNullOrEmpty(installed)) return new(UpdateStatus.Failed, null, Txt.UpdateNotInstalledBySetup);
         if (!SchemeAllowed(source)) return new(UpdateStatus.Failed, null, Txt.UpdateSourceNotHttps);
         byte[] ini, sig;
+        // A server that stops answering must not leave the check (or the elevated job) waiting: the shared client has no timeout of its own.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Timeout);
         try
         {
-            ini = await GetLimitedAsync(http, source + ManifestName, ReleaseManifest.MaxBytes, ct).ConfigureAwait(false);
-            sig = await GetLimitedAsync(http, source + ManifestName + ".issig", MaxSignatureBytes, ct).ConfigureAwait(false);
+            ini = await GetLimitedAsync(http, source + ManifestName, ReleaseManifest.MaxBytes, limit.Token).ConfigureAwait(false);
+            sig = await GetLimitedAsync(http, source + ManifestName + ".issig", MaxSignatureBytes, limit.Token).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !ct.IsCancellationRequested)
         {
-            return new(UpdateStatus.Failed, null, Txt.UpdateCouldNotRead(ex.Message));
+            return new(UpdateStatus.Failed, null, Txt.UpdateCouldNotRead(ex is OperationCanceledException ? "no answer in time" : ex.Message));
         }
         string text;
         try { text = new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetString(sig); }
@@ -114,7 +119,7 @@ public static class UpdateChecker
         ReleaseManifest release;
         try { release = ReleaseManifest.Parse(ini); }
         catch (FormatException ex) { return new(UpdateStatus.Rejected, null, Txt.UpdateRejected(ex.Message)); }
-        return SetupCatalog.IsNewer(release.Version, installed)
+        return ReleaseManifest.IsNewer(release.Version, installed)
             ? new(UpdateStatus.Available, release, Txt.UpdateAvailable(release.Version, installed))
             : new(UpdateStatus.UpToDate, release, Txt.UpdateUpToDate(installed));
     }

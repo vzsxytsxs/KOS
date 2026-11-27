@@ -44,7 +44,7 @@ public sealed record ReleaseManifest(string Version, IReadOnlyList<string> Notes
         string Get(string section, string key) => sections.TryGetValue(section, out var s) && s.TryGetValue(key, out var v) && v.Length > 0 ? v : throw new FormatException($"[{section}] {key} is missing.");
 
         var version = Get("release", "version");
-        if (!Regex.IsMatch(version, @"^\d{1,4}(\.\d{1,4}){1,3}$")) throw new FormatException("The release version is not numbers separated by dots.");
+        if (!IsVersion(version)) throw new FormatException("The release version is not numbers separated by dots.");
 
         var notes = new List<string>();
         if (sections.TryGetValue("notes", out var n))
@@ -63,14 +63,32 @@ public sealed record ReleaseManifest(string Version, IReadOnlyList<string> Notes
         if (sections.ContainsKey("runtime"))
         {
             var url = Get("runtime", "url");
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || url.Contains("aka.ms", StringComparison.OrdinalIgnoreCase)) throw new FormatException("[runtime] url must be a versioned https link (not a redirector).");
-            runtime = new RuntimeFile(url, Sha(Get("runtime", "sha256"), "runtime"), Get("runtime", "signer"));
+            if (!Regex.IsMatch(url, "^https://[!-~]+$") || !Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || url.Contains("aka.ms", StringComparison.OrdinalIgnoreCase)) throw new FormatException("[runtime] url must be a versioned https link (not a redirector).");
+            var signer = Get("runtime", "signer");
+            if (!Regex.IsMatch(signer, @"^[A-Za-z0-9 .,&()\-]{1,100}$")) throw new FormatException("[runtime] signer is not a plain certificate name.");
+            runtime = new RuntimeFile(url, Sha(Get("runtime", "sha256"), "runtime"), signer);
         }
 
         var parts = new Dictionary<string, ReleaseFile>(StringComparer.Ordinal);
         foreach (var key in PartKeys)
             if (sections.ContainsKey(key)) parts[key] = File(key, Get(key, "file"));
         return new ReleaseManifest(version, notes, installer, runtime, parts);
+    }
+
+    /// <summary>Numbers separated by dots (two to four parts, ASCII digits only), as KOS Setup's release versions are.</summary>
+    public static bool IsVersion(string v) => Regex.IsMatch(v, @"^[0-9]{1,4}(\.[0-9]{1,4}){1,3}$");
+
+    /// <summary>True when <paramref name="available"/> is a newer release than <paramref name="installed"/>, comparing every part (missing parts count as 0: 2026.12.1.1 is newer than 2026.12.1).</summary>
+    public static bool IsNewer(string available, string installed)
+    {
+        int[] Parts(string v) => v.Split('.').Select(p => int.TryParse(p, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).ToArray();
+        var (a, b) = (Parts(available), Parts(installed));
+        for (var i = 0; i < Math.Max(a.Length, b.Length); i++)
+        {
+            var (x, y) = (i < a.Length ? a[i] : 0, i < b.Length ? b[i] : 0);
+            if (x != y) return x > y;
+        }
+        return false;
     }
 
     static string Sha(string value, string section) =>
