@@ -26,10 +26,18 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
     string? _status;
     bool _busy, _isError, _searched, _installed;
 
-    public WindowsUpdatePageViewModel() : base("windows-update", "Windows Update", "",
+    readonly IWindowsUpdateService _updates;
+    readonly Func<bool> _isAdmin;
+
+    public WindowsUpdatePageViewModel() : this(new RealWindowsUpdateService(), () => Elevation.IsAdmin) { }
+
+    /// <summary>The service and the administrator check are given so that tests drive the page without Windows Update.</summary>
+    internal WindowsUpdatePageViewModel(IWindowsUpdateService updates, Func<bool> isAdmin) : base("windows-update", "Windows Update", "",
         "Check, install and hide Windows updates one by one while Windows Update stays off.")
     {
-        SearchCommand = new AsyncCommand(SearchAsync, () => !_busy && Elevation.IsAdmin);
+        _updates = updates;
+        _isAdmin = isAdmin;
+        SearchCommand = new AsyncCommand(SearchAsync, () => !_busy && _isAdmin());
         InstallCommand = new AsyncCommand(InstallAsync, () => !_busy && Checked.Any(r => !r.Update.Hidden));
         HideCommand = new AsyncCommand(() => SetHiddenAsync(true), () => !_busy && Checked.Any(r => !r.Update.Hidden && !r.Update.Mandatory));
         ShowCommand = new AsyncCommand(() => SetHiddenAsync(false), () => !_busy && Checked.Any(r => r.Update.Hidden));
@@ -42,7 +50,7 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
     public ICommand ShowCommand { get; }
     public ICommand OpenKosStateCommand { get; }
     public ICommand RestartAsAdminCommand { get; } = new RelayCommand(SettingsViewModel.RestartAsAdmin);
-    public bool NeedsAdmin => !Elevation.IsAdmin;
+    public bool NeedsAdmin => !_isAdmin();
     public IReadOnlyList<WuUpdateRowViewModel> Rows { get => _rows; private set { Set(ref _rows, value); Raise(nameof(HasRows)); } }
     public bool HasRows => _rows.Count > 0;
     public string? Status { get => _status; private set => Set(ref _status, value); }
@@ -63,7 +71,7 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
         Report("Searching Windows Update… This can take a few minutes the first time.");
         try
         {
-            var found = await WindowsUpdates.SearchAsync();
+            var found = await _updates.SearchAsync();
             Rows = found.Select(u => new WuUpdateRowViewModel(u)).ToList();
             _searched = true;
             var hidden = found.Count(u => u.Hidden);
@@ -85,7 +93,7 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
         string? done = null;
         try
         {
-            var result = await WindowsUpdates.InstallAsync(ids, new Progress<string>(s => Report(s)));
+            var result = await _updates.InstallAsync(ids, new Progress<string>(s => Report(s)));
             var failed = result.Updates.Where(u => u.Error is not null).ToList();
             SuggestKosState |= result.Installed > 0;
             var text = $"{result.Installed} of {result.Updates.Count} installed." +
@@ -120,7 +128,7 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
         string? done = null;
         try
         {
-            var changed = await WindowsUpdates.SetHiddenAsync(ids, hidden);
+            var changed = await _updates.SetHiddenAsync(ids, hidden);
             done = hidden ? $"{changed} update(s) hidden: Windows Update won't offer them." : $"{changed} update(s) offered again.";
         }
         catch (Exception ex)
