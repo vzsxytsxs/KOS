@@ -577,7 +577,8 @@ begin
   if DirExists(ExpandConstant('{commonappdata}\TheKOS')) or Download[1] or Download[2] then begin
     CheckTheKos;
     if Download[1] or DirExists(ExpandConstant('{commonappdata}\TheKOS\bin')) or DirExists(ExpandConstant('{commonappdata}\TheKOS\Setup')) then LockTheKosFolders;
-  end;  for I := 0 to PartCount - 1 do begin
+  end;
+  for I := 0 to PartCount - 1 do begin
     Part := Parts[I];
     if IsInstalled(Part) and not WizardIsComponentSelected(Part) then begin
       Status('Removing ' + Part + '...');
@@ -598,7 +599,13 @@ begin
       RaiseException(Info(Part, 'name') + ' wasn''t installed: ' + PartExe(Part) + ' is missing after extracting.');
     RegWriteStringValue(HKLM64, InstallerKey, Part, Info(Part, 'id'));
   end;
-  // Checked again before the legacy files are deleted by path: a link a user planted in bin after the first check (L3: bin absent at the start) is refused here, so\n  // no path goes through it.\n  if DirExists(ExpandConstant('{commonappdata}\TheKOS')) then begin\n    CheckTheKos;\n    RemoveLegacyUpdater;\n  end;\n  Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
+  // Checked again before the legacy files are deleted by path: a link a user planted in bin after the first check (L3: bin absent at the start) is refused here, so
+  // no path goes through it.
+  if DirExists(ExpandConstant('{commonappdata}\TheKOS')) then begin
+    CheckTheKos;
+    RemoveLegacyUpdater;
+  end;
+  Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   if WizardIsComponentSelected('engine') and FileExists(Engine) then begin
     Status('Starting KOS Engine...');
     if WizardIsTaskSelected('signin') then begin
