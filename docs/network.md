@@ -46,7 +46,7 @@ Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pc
 
 ## KOS updates (opt-in)
 
-Off until the user turns it on: the Toolbox asks once, on the first run, and remembers the answer (Settings › *Check for KOS updates*). With it on the check runs when the Toolbox opens, at most every twelve hours; *Check now* in Settings always works, because it is the user's own click. Nothing is installed by the check.
+Off until the user turns it on: Home shows a card on the first run (*Turn on* / *Not now*; no window pops up, and nothing is requested until it is answered) and the answer is remembered (Settings › *Check for KOS updates*). With it on the check runs when the Toolbox opens, at most every twelve hours; *Check now* in Settings always works, because it is the user's own click. Nothing is installed by the check.
 
 | Host | What | Sent | How it is checked |
 |---|---|---|---|

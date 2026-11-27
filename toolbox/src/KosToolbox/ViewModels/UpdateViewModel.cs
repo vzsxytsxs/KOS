@@ -29,8 +29,8 @@ sealed class SignedReleaseSource : IUpdateSource
 }
 
 /// <summary>
-/// KOS updates on Home and in Settings. Opt-in: the first run asks once and remembers the answer; with it off (or not answered) nothing is requested
-/// from the network unless the user clicks <i>Check now</i>. An update found is only shown (version, what's new); it is applied only by a click on
+/// KOS updates on Home and in Settings. Opt-in: until it is answered, Home shows a card that asks (Turn on / Not now: no modal window at start) and nothing is
+/// requested from the network; with it off nothing is requested unless the user clicks <i>Check now</i>. An update found is only shown (version, what's new); it is applied only by a click on
 /// <i>Update</i>, which asks for administrator rights and opens KOS Setup, whose wizard is the last step.
 /// </summary>
 public sealed class UpdateViewModel : ObservableObject
@@ -39,31 +39,26 @@ public sealed class UpdateViewModel : ObservableObject
 
     readonly IUpdateSource _source;
     readonly AppSettings _settings;
-    readonly Func<bool> _askOptIn;
     readonly Action _save;
     readonly Func<DateTime> _now;
     UpdateResult? _result;
     string _status = "";
     bool _busy;
 
-    public UpdateViewModel(IUpdateSource source, AppSettings settings, Func<bool> askOptIn, Action save, Func<DateTime>? now = null)
+    public UpdateViewModel(IUpdateSource source, AppSettings settings, Action save, Func<DateTime>? now = null)
     {
-        (_source, _settings, _askOptIn, _save, _now) = (source, settings, askOptIn, save, now ?? (() => DateTime.UtcNow));
+        (_source, _settings, _save, _now) = (source, settings, save, now ?? (() => DateTime.UtcNow));
+        AcceptCommand = new AsyncCommand(async () => { Enabled = true; await CheckAsync(); });
+        DeclineCommand = new RelayCommand(() => Enabled = false);
         CheckCommand = new AsyncCommand(() => CheckAsync(), () => !_busy);
         InstallCommand = new AsyncCommand(InstallAsync, () => !_busy && IsAvailable);
     }
 
     /// <summary>The one the Toolbox uses: real source, the real settings.</summary>
-    public static UpdateViewModel Shared { get; } = new(new SignedReleaseSource(), AppSettings.Current, AskOptIn, AppSettings.Current.Save);
+    public static UpdateViewModel Shared { get; } = new(new SignedReleaseSource(), AppSettings.Current, AppSettings.Current.Save);
 
-    static bool AskOptIn()
-    {
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher is null) return false; // nothing to ask with: off
-        return dispatcher.CheckAccess() ? Dialog.Confirm(Txt.UpdateAskTitle, Txt.UpdateAskText, Txt.UpdateTurnOn)
-                                         : dispatcher.Invoke(() => Dialog.Confirm(Txt.UpdateAskTitle, Txt.UpdateAskText, Txt.UpdateTurnOn));
-    }
-
+    public ICommand AcceptCommand { get; }
+    public ICommand DeclineCommand { get; }
     public ICommand CheckCommand { get; }
     public ICommand InstallCommand { get; }
 
@@ -76,22 +71,22 @@ public sealed class UpdateViewModel : ObservableObject
     public bool HasNews => _result is { Status: UpdateStatus.Available or UpdateStatus.Rejected };
     public bool IsError => _result is { Status: UpdateStatus.Rejected or UpdateStatus.Failed };
 
-    /// <summary>The Settings switch: on, off, or (null) not answered yet.</summary>
+    /// <summary>The first run has not been answered: Home shows the card that asks. Nothing is requested while it is pending.</summary>
+    public bool AskPending => _settings.UpdateChecks is null;
+    public bool ShowRow => HasNews || AskPending;
+    public string AskTitle => Txt.UpdateAskTitle;
+    public string AskText => Txt.UpdateAskText;
+
+    /// <summary>The Settings switch (also the answer of the Home card): on, or off; not answered yet reads as off.</summary>
     public bool Enabled
     {
         get => _settings.UpdateChecks == true;
-        set { _settings.UpdateChecks = value; _save(); Raise(); }
+        set { _settings.UpdateChecks = value; _save(); Raise(); Raise(nameof(AskPending)); Raise(nameof(ShowRow)); }
     }
 
-    /// <summary>At the Toolbox's start: asks once (opt-in), and when it is on, checks if the last check is old enough. With it off, nothing is requested.</summary>
+    /// <summary>At the Toolbox's start: when the switch is on, checks if the last check is old enough. Not answered or off: nothing is requested.</summary>
     public async Task StartupAsync()
     {
-        if (_settings.UpdateChecks is null)
-        {
-            _settings.UpdateChecks = _askOptIn();
-            _save();
-            Raise(nameof(Enabled));
-        }
         if (_settings.UpdateChecks != true) return;
         if (_settings.LastUpdateCheck is { } last && _now() - last < Every) return;
         await CheckAsync();
@@ -116,7 +111,7 @@ public sealed class UpdateViewModel : ObservableObject
             Status = _result.Message;
         }
         finally { IsBusy = false; }
-        Raise(nameof(IsAvailable)); Raise(nameof(Version)); Raise(nameof(Notes)); Raise(nameof(HasNews)); Raise(nameof(IsError));
+        Raise(nameof(IsAvailable)); Raise(nameof(Version)); Raise(nameof(Notes)); Raise(nameof(HasNews)); Raise(nameof(ShowRow)); Raise(nameof(IsError));
     }
 
     /// <summary>The click on <i>Update</i>: only for the update that was found, and only the version that was shown.</summary>

@@ -460,7 +460,18 @@
     <DataTemplate x:Key="HomeUpdateSection">
         <Border Style="{StaticResource Card}">
             <StackPanel DataContext="{Binding Update}">
-                <Grid>
+                <Grid Visibility="{Binding AskPending, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding AskTitle}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding AskText}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{x:Static t:Txt.UpdateTurnOn}" Command="{Binding AcceptCommand}" Margin="0,0,8,0" />
+                        <Button Content="{x:Static t:Txt.UpdateNotNow}" Command="{Binding DeclineCommand}" />
+                    </StackPanel>
+                </Grid>
+                <Grid Visibility="{Binding HasNews, Converter={StaticResource BoolToVis}}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,16,0">
                         <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Status}" TextWrapping="Wrap" />

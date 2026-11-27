@@ -1,12 +1,13 @@
-using KosToolbox.Core.Update;
+﻿using KosToolbox.Core.Update;
 using KosToolbox.ViewModels;
 using Xunit;
 
 namespace KosToolbox.App.Tests;
 
 /// <summary>
-/// KOS updates are opt-in and never applied by themselves: the first run asks once, with the switch off nothing is requested, a check only shows
-/// what it found, and an update is installed only by the click on Update, for the version that was shown. The source is a fake: no network.
+/// KOS updates are opt-in and never applied by themselves: until it is answered Home shows a card that asks (no modal window) and nothing is requested, with
+/// the switch off nothing is requested, a check only shows what it found, and an update is installed only by the click on Update, for the version that was
+/// shown. The source is a fake: no network.
 /// </summary>
 public sealed class UpdateViewModelTests
 {
@@ -38,10 +39,9 @@ public sealed class UpdateViewModelTests
     sealed class Harness
     {
         public AppSettings Settings = new();
-        public int Asked, Saved;
-        public bool Answer;
+        public int Saved;
         public DateTime Clock = Now;
-        public UpdateViewModel Make(FakeSource source) => new(source, Settings, () => { Asked++; return Answer; }, () => Saved++, () => Clock);
+        public UpdateViewModel Make(FakeSource source) => new(source, Settings, () => Saved++, () => Clock);
     }
 
     static UpdateResult Available(string v = "2026.12.1") => new(UpdateStatus.Available, Release(v), $"KOS {v} is available");
@@ -52,36 +52,72 @@ public sealed class UpdateViewModelTests
         Assert.False(vm.IsBusy);
     }
 
-    [Fact]
-    public async Task TheFirstRunAsksOnce_AndDecliningMeansNothingIsEverRequested()
+    static async Task WaitUntilAsync(Func<bool> done)
     {
-        var h = new Harness { Answer = false };
+        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(10);
+        Assert.True(done());
+    }
+
+    [Fact]
+    public async Task UntilItIsAnsweredTheCardAsksAndNothingIsRequested()
+    {
+        var h = new Harness();
         var source = new FakeSource(Available());
         var vm = h.Make(source);
         await vm.StartupAsync();
-        await vm.StartupAsync();                     // the next start does not ask again
-        Assert.Equal(1, h.Asked);
-        Assert.False(h.Settings.UpdateChecks);
+        await vm.StartupAsync();
+        Assert.True(vm.AskPending);
+        Assert.True(vm.ShowRow);                     // Home shows the card
+        Assert.Null(h.Settings.UpdateChecks);
         Assert.False(vm.Enabled);
         Assert.Equal(0, source.Checks);              // no request at all
-        Assert.True(h.Saved >= 1);                   // the answer is remembered
         Assert.False(vm.HasNews);
     }
 
     [Fact]
-    public async Task AcceptingChecksOnceAtStart_AndShowsWhatItFoundWithoutInstallingAnything()
+    public async Task DecliningMeansNothingIsEverRequested_AndTheCardDoesNotComeBack()
     {
-        var h = new Harness { Answer = true };
+        var h = new Harness();
         var source = new FakeSource(Available());
         var vm = h.Make(source);
+        vm.DeclineCommand.Execute(null);
+        Assert.False(h.Settings.UpdateChecks);
+        Assert.False(vm.AskPending);
+        Assert.False(vm.ShowRow);
+        Assert.True(h.Saved >= 1);                   // the answer is remembered
         await vm.StartupAsync();
+        Assert.Equal(0, source.Checks);
+        Assert.False(h.Make(source).AskPending);     // the next start does not ask again
+    }
+
+    [Fact]
+    public async Task AcceptingTurnsItOnAndChecksOnce_ShowingWhatItFoundWithoutInstallingAnything()
+    {
+        var h = new Harness();
+        var source = new FakeSource(Available());
+        var vm = h.Make(source);
+        vm.AcceptCommand.Execute(null);
+        await WaitUntilAsync(() => source.Checks == 1 && !vm.IsBusy);
         Assert.True(h.Settings.UpdateChecks);
-        Assert.Equal(1, source.Checks);
-        Assert.True(vm.IsAvailable && vm.HasNews);
+        Assert.False(vm.AskPending);
+        Assert.True(vm.IsAvailable && vm.HasNews && vm.ShowRow);
         Assert.Equal("2026.12.1", vm.Version);
         Assert.Equal(2, vm.Notes.Count);
         Assert.Equal(Now, h.Settings.LastUpdateCheck);
         Assert.Equal(0, source.Installs);            // found is not installed
+    }
+
+    [Fact]
+    public async Task WithTheSwitchOnTheStartChecksOnce()
+    {
+        var h = new Harness();
+        h.Settings.UpdateChecks = true;
+        var source = new FakeSource(Available());
+        var vm = h.Make(source);
+        await vm.StartupAsync();
+        Assert.Equal(1, source.Checks);
+        Assert.True(vm.IsAvailable);
+        Assert.Equal(0, source.Installs);
     }
 
     [Fact]
@@ -91,7 +127,6 @@ public sealed class UpdateViewModelTests
         h.Settings.UpdateChecks = false;
         var source = new FakeSource(Available());
         await h.Make(source).StartupAsync();
-        Assert.Equal(0, h.Asked);
         Assert.Equal(0, source.Checks);
     }
 
@@ -129,7 +164,8 @@ public sealed class UpdateViewModelTests
     [Fact]
     public async Task AnUpdateIsInstalledOnlyByTheClick_ForTheVersionThatWasShown()
     {
-        var h = new Harness { Answer = true };
+        var h = new Harness();
+        h.Settings.UpdateChecks = true;
         var source = new FakeSource(Available("2026.12.1"));
         var vm = h.Make(source);
         Assert.False(vm.InstallCommand.CanExecute(null));    // nothing found yet: the button does nothing
@@ -146,7 +182,8 @@ public sealed class UpdateViewModelTests
     [Fact]
     public async Task ARefusedReleaseOrAFailedCheckOffersNothingToInstall()
     {
-        var h = new Harness { Answer = true };
+        var h = new Harness();
+        h.Settings.UpdateChecks = true;
         var refused = new FakeSource(new UpdateResult(UpdateStatus.Rejected, null, "refused: the signature doesn't verify"));
         var vm = h.Make(refused);
         await vm.StartupAsync();
@@ -167,7 +204,8 @@ public sealed class UpdateViewModelTests
     [Fact]
     public async Task AFailedInstallIsShownAndTheCheckStillStandsForARetry()
     {
-        var h = new Harness { Answer = true };
+        var h = new Harness();
+        h.Settings.UpdateChecks = true;
         var source = new FakeSource(Available(), installThrows: new InvalidOperationException("the release changed"));
         var vm = h.Make(source);
         await vm.StartupAsync();

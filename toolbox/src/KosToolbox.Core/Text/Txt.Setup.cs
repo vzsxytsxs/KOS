@@ -62,7 +62,7 @@ public static partial class Txt
     public static string UpdateVersionChanged(string shown, string now) => $"The release changed from {shown} to {now} since it was shown: check again.";
     public const string UpdateAskTitle = "Check for KOS updates?";
     public const string UpdateAskText = "KOS can look for a newer release when you open the Toolbox. It downloads only a small signed manifest from github.com/vzsxytsxs/KOS (GitHub sees your address, as for any download); nothing is sent about your PC, and nothing is installed without your click. You can change this in Settings.";
-    public const string UpdateTurnOn = "Turn on";
+    public const string UpdateTurnOn = "Turn on", UpdateNotNow = "Not now";
     public const string UpdateChecking = "Checking for a KOS update…", UpdateOpening = "Opening KOS Setup…",
         UpdateSetupOpened = "KOS Setup is open: finish the update there. KOS apps are closed by it.";
     public const string UpdateHomeTitle = "KOS update", UpdateWhatsNew = "What's new", UpdateInstallButton = "Update", UpdateCheckAgain = "Check again",

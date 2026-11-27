@@ -200,7 +200,7 @@ public sealed partial class HomeViewModel : PageViewModel
             var r = SystemRows.First(x => x.Key == key);
             (r.IsVisible, r.Sub, r.Level) = (visible, sub, level);
         }
-        Row("update", Update.HasNews, Update.Status, Update.IsError ? HomeLevel.Warning : HomeLevel.Normal);
+        Row("update", Update.ShowRow, Update.AskPending ? Txt.UpdateAskTitle : Update.Status, Update.IsError ? HomeLevel.Warning : HomeLevel.Normal);
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
         Row("pending", true, Txt.HomePending(_pending.Count), HasPending ? HomeLevel.Normal : HomeLevel.Muted);
