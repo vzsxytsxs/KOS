@@ -28,9 +28,13 @@ public static class Toasts
     const int MaxVisible = 4;
     public static ObservableCollection<ToastItem> Items { get; } = new();
 
+    /// <summary>Tests set it to see every toast without a window (null in the app).</summary>
+    internal static Action<string, ToastKind>? Observer { get; set; }
+
     public static void Show(string? message, ToastKind kind = ToastKind.Success)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
+        Observer?.Invoke(message, kind);
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is null) return;
         if (!dispatcher.CheckAccess()) { dispatcher.BeginInvoke(() => Show(message, kind)); return; }

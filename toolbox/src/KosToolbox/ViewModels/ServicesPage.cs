@@ -45,8 +45,24 @@ public sealed class ServicesPageViewModel : PageViewModel
     string? _message, _loadError, _rowsFor;
     int _serviceCount, _checked, _legacy;
 
-    public ServicesPageViewModel(IEnumerable<ICatalogItem> options) : base("services", Txt.PageServices, "", Txt.PageServicesSubtitle)
+    readonly IServiceSnapshotStore _store;
+    readonly IRiskConfirmer _confirmer;
+    readonly Func<bool> _isAdmin;
+    readonly NamePrompt _prompt;
+    readonly Func<ElevatedJob, Task> _runElevated;
+
+    public ServicesPageViewModel(IEnumerable<ICatalogItem> options) : this(options, new RealServiceSnapshotStore(), new DialogRiskConfirmer(),
+        () => Elevation.IsAdmin, Dialog.Prompt, job => ElevatedRunner.RunAsync(job)) { }
+
+    /// <summary>What the page uses besides the catalog, given so that tests run it without the registry, dialogs or the elevated process.</summary>
+    internal ServicesPageViewModel(IEnumerable<ICatalogItem> options, IServiceSnapshotStore store, IRiskConfirmer confirmer, Func<bool> isAdmin,
+        NamePrompt prompt, Func<ElevatedJob, Task> runElevated) : base("services", Txt.PageServices, "", Txt.PageServicesSubtitle)
     {
+        _store = store;
+        _confirmer = confirmer;
+        _isAdmin = isAdmin;
+        _prompt = prompt;
+        _runElevated = runElevated;
         Options = options.GroupBy(i => i.Group ?? "").Select(g => new GroupViewModel(g.Key, g.ToList())).ToList();
         Tabs = new[] { new OptionItem("options", Txt.TabServiceOptions) { IsSelected = true }, new OptionItem("snapshots", Txt.TabServiceSnapshots) };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
@@ -118,7 +134,7 @@ public sealed class ServicesPageViewModel : PageViewModel
     {
         foreach (var item in Options.SelectMany(g => g.Items)) await item.RefreshAsync();
         var keep = _selected?.Name;
-        var (list, legacy) = await Task.Run(() => (ServiceSnapshots.List(), ServiceSnapshots.LegacyFiles().Count));
+        var (list, legacy) = await Task.Run(() => (_store.List(), _store.LegacyCount()));
         Snapshots.Clear();
         foreach (var s in list) Snapshots.Add(s);
         _legacy = legacy;
@@ -147,8 +163,8 @@ public sealed class ServicesPageViewModel : PageViewModel
         {
             var (diffs, count) = await Task.Run(() =>
             {
-                var data = ServiceSnapshots.Load(snap.Name);
-                return (ServiceSnapshots.Compare(data, ServiceSnapshots.Load(ServiceSnapshots.Current)), data.Services.Count);
+                var data = _store.Load(snap.Name);
+                return (ServiceSnapshots.Compare(data, _store.Load(ServiceSnapshots.Current)), data.Services.Count);
             });
             if (_selected != snap) return;
             _comparing = false;
@@ -192,7 +208,7 @@ public sealed class ServicesPageViewModel : PageViewModel
     async Task NewSnapshotAsync()
     {
         var suggested = "Custom." + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture);
-        var (ok, name, full) = Dialog.Prompt(Txt.NewSnapshotTitle, Txt.NewSnapshotPrompt, suggested,
+        var (ok, name, full) = _prompt(Txt.NewSnapshotTitle, Txt.NewSnapshotPrompt, suggested,
             n => ServiceSnapshots.IsValidName(n) && n != ServiceSnapshots.Current ? null : Txt.InvalidSnapshotName, Txt.FullExportOption);
         if (!ok) return;
         // A name that already exists replaces the snapshot (the previous files are kept as .previous).
@@ -201,12 +217,12 @@ public sealed class ServicesPageViewModel : PageViewModel
         await RunAsync(Txt.Capturing, async progress =>
         {
             CaptureResult r;
-            try { r = await Task.Run(() => ServiceSnapshots.Capture(name, full, force, progress)); }
-            catch (UnauthorizedAccessException) when (!Elevation.IsAdmin)
+            try { r = await Task.Run(() => _store.Capture(name, full, force, progress)); }
+            catch (UnauthorizedAccessException) when (!_isAdmin())
             {
                 HasProgress = false;
                 Message = Txt.WaitingForElevation;
-                await ElevatedRunner.RunAsync(new ElevatedJob { Snapshot = new SnapshotJob { Mode = SnapshotJob.Capture, Name = name, Full = full, Force = force } });
+                await _runElevated(new ElevatedJob { Snapshot = new SnapshotJob { Mode = SnapshotJob.Capture, Name = name, Full = full, Force = force } });
                 return (true, Txt.SnapshotCapturedElevated(name));
             }
             return (true, r.KeptExistingBaseline ? Txt.BaselineKept : Txt.SnapshotCaptured(name, r.Count, full, r.SkippedKeys));
@@ -223,24 +239,24 @@ public sealed class ServicesPageViewModel : PageViewModel
         var names = rows.Select(r => r.Name).ToList();
         // A service of a High-risk entry (Windows Update, the firewall) is put back outside that entry's own confirmation: ask here.
         if (TweakEngine.HighRiskNotesForServices(names) is { Count: > 0 } notes
-            && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle(Txt.ServicesRiskName), Txt.RiskMessage(string.Join("\n\n", notes)), Txt.RiskRestore)) return;
+            && !_confirmer.Confirm(Txt.RiskTitle(Txt.ServicesRiskName), Txt.RiskMessage(string.Join("\n\n", notes)), Txt.RiskRestore)) return;
         List<ServiceRestoreItem>? items = null;
         string? safety = null;
         await RunAsync(Txt.Restoring, async _ =>
         {
-            if (Elevation.IsAdmin)
+            if (_isAdmin())
             {
-                var result = await Task.Run(() => ServiceSnapshots.Restore(snap.Name, names));
+                var result = await Task.Run(() => _store.Restore(snap.Name, names));
                 safety = result.SafetySnapshot;
                 items = result.Items.ToList();
             }
             else
             {
                 Message = Txt.WaitingForElevation;
-                await ElevatedRunner.RunAsync(new ElevatedJob { Snapshot = new SnapshotJob { Mode = SnapshotJob.Restore, Name = snap.Name, Services = names } });
+                await _runElevated(new ElevatedJob { Snapshot = new SnapshotJob { Mode = SnapshotJob.Restore, Name = snap.Name, Services = names } });
             }
             // Confirmation by re-reading the Registry, service by service; the write result alone is not enough.
-            var verified = await Task.Run(() => ServiceSnapshots.Verify(ServiceSnapshots.Load(snap.Name), names));
+            var verified = await Task.Run(() => _store.Verify(_store.Load(snap.Name), names));
             items = verified.Select(v => items?.FirstOrDefault(i => i.Name == v.Name) is { Ok: false } failed ? failed : v).ToList();
             var ok = items.Count(i => i.Ok);
             return (ok == items.Count, Txt.RestoreSummary(ok, items.Count));
@@ -255,10 +271,10 @@ public sealed class ServicesPageViewModel : PageViewModel
     {
         await RunAsync(Txt.Moving, async _ =>
         {
-            try { return (true, Txt.LegacyMoved(await Task.Run(ServiceSnapshots.Organize))); }
-            catch (UnauthorizedAccessException) when (!Elevation.IsAdmin)
+            try { return (true, Txt.LegacyMoved(await Task.Run(_store.Organize))); }
+            catch (UnauthorizedAccessException) when (!_isAdmin())
             {
-                await ElevatedRunner.RunAsync(new ElevatedJob { Snapshot = new SnapshotJob { Mode = SnapshotJob.Organize } });
+                await _runElevated(new ElevatedJob { Snapshot = new SnapshotJob { Mode = SnapshotJob.Organize } });
                 return (true, Txt.LegacyMovedElevated);
             }
         });
