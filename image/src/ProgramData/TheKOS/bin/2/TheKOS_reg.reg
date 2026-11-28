@@ -147,8 +147,8 @@ Windows Registry Editor Version 5.00
 "Position"="middle"
 
 [HKEY_CLASSES_ROOT\Directory\shell\TakeOwnership\command]
-@="powershell -windowstyle hidden -command \"Start-Process cmd -ArgumentList '/c takeown /f \\\"%1\\\" /r /d y && icacls \\\"%1\\\" /grant *S-1-3-4:F /t /c /l /q' -Verb runAs\""
-"IsolatedCommand"="powershell -windowstyle hidden -command \"Start-Process cmd -ArgumentList '/c takeown /f \\\"%1\\\" /r /d y && icacls \\\"%1\\\" /grant *S-1-3-4:F /t /c /l /q' -Verb runAs\""
+@="powershell -windowstyle hidden -command \"$c=cmd /c 'choice <nul 2>nul'; $y='Y'; if (\\\"$c\\\" -match '^\\[(\\w),') {$y=$Matches[1]}; Start-Process cmd -ArgumentList ('/c takeown /f \\\"%1\\\" /r /d '+$y+' && icacls \\\"%1\\\" /grant *S-1-3-4:F /t /c /l /q') -Verb runAs\""
+"IsolatedCommand"="powershell -windowstyle hidden -command \"$c=cmd /c 'choice <nul 2>nul'; $y='Y'; if (\\\"$c\\\" -match '^\\[(\\w),') {$y=$Matches[1]}; Start-Process cmd -ArgumentList ('/c takeown /f \\\"%1\\\" /r /d '+$y+' && icacls \\\"%1\\\" /grant *S-1-3-4:F /t /c /l /q') -Verb runAs\""
 
 [HKEY_CLASSES_ROOT\Drive\shell\runas]
 @="Take Ownership"
@@ -159,8 +159,8 @@ Windows Registry Editor Version 5.00
 "AppliesTo"="NOT (System.ItemPathDisplay:=\"C:\\\")"
 
 [HKEY_CLASSES_ROOT\Drive\shell\runas\command]
-@="cmd.exe /c takeown /f \"%1\\\" /r /d y && icacls \"%1\\\" /grant *S-1-3-4:F /t /c"
-"IsolatedCommand"="cmd.exe /c takeown /f \"%1\\\" /r /d y && icacls \"%1\\\" /grant *S-1-3-4:F /t /c"
+@="powershell -windowstyle hidden -command \"$c=cmd /c 'choice <nul 2>nul'; $y='Y'; if (\\\"$c\\\" -match '^\\[(\\w),') {$y=$Matches[1]}; Start-Process cmd -ArgumentList ('/c takeown /f \\\"%1\\\\\\\\\" /r /d '+$y+' && icacls \\\"%1\\\\\\\\\" /grant *S-1-3-4:F /t /c')\""
+"IsolatedCommand"="powershell -windowstyle hidden -command \"$c=cmd /c 'choice <nul 2>nul'; $y='Y'; if (\\\"$c\\\" -match '^\\[(\\w),') {$y=$Matches[1]}; Start-Process cmd -ArgumentList ('/c takeown /f \\\"%1\\\\\\\\\" /r /d '+$y+' && icacls \\\"%1\\\\\\\\\" /grant *S-1-3-4:F /t /c')\""
 
 ; remove network in explorer
 

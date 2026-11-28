@@ -19,6 +19,11 @@ if /i not "%~1"=="keepapp" if /i not "%~1"=="removeapp" (
     exit /b 2
 )
 set "REPO=%SystemRoot%\System32\DriverStore\FileRepository"
+:: takeown /d takes the "Yes" letter of the Windows language (S on pt-BR): choice with no input prints it as [S,N]?. Y when that is not readable.
+set "KOS_YES=Y"
+set "KOS_CH=?"
+for /f "delims=" %%c in ('cmd /c "choice <nul 2>nul"') do set "KOS_CH=%%c"
+if "%KOS_CH:~0,1%%KOS_CH:~2,1%"=="[," set "KOS_YES=%KOS_CH:~1,1%"
 
 if /i "%~1"=="removeapp" (
     echo [+] Removing GeForce components
@@ -66,7 +71,7 @@ exit /b 0
 :rd
 if not exist "%~1\" exit /b 0
 echo     %~1
-takeown /f "%~1" /r /d Y >nul 2>&1
+takeown /f "%~1" /r /d "%KOS_YES%" >nul 2>&1
 icacls "%~1" /grant *S-1-5-32-544:F /t >nul 2>&1
 rmdir /s /q "%~1" >nul 2>&1
 exit /b 0

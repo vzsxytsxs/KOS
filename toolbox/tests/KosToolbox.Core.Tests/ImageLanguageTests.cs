@@ -90,4 +90,105 @@ public class ImageLanguageTests
         var line = ScriptLines(Src("Windows", "RunOnce.cmd")).Single(l => l.Contains("SearchHost.exe\" /grant", StringComparison.Ordinal));
         Assert.EndsWith("/grant *S-1-5-32-544:F", line.TrimEnd());
     }
+
+    // ---- takeown /d: the "Yes" letter is the one of the Windows language (S on pt-BR); `choice` prints it, e.g. "[S,N]?" ----
+
+    /// <summary>What `choice` prints when it has no input, from this machine's own language (read-only call): "[Y,N]?" on English.</summary>
+    static string RealYesLetter()
+    {
+        var o = Run("cmd.exe", "/c \"choice <nul 2>nul\"");
+        var m = Regex.Match(o, @"^\[(\w),");
+        return m.Success ? m.Groups[1].Value : "Y";
+    }
+
+    static string Run(string file, string args, string? stdin = null)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(file, args) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var o = p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+        Assert.True(p.WaitForExit(60_000), file + " did not finish");
+        return o.TrimEnd('\r', '\n');
+    }
+
+    /// <summary>The value of the default (@=) or the IsolatedCommand of a section of TheKOS_reg.reg, unescaped like regedit does.</summary>
+    static string RegCommand(string section, string name)
+    {
+        var lines = File.ReadAllLines(Src("ProgramData", "TheKOS", "bin", "2", "TheKOS_reg.reg"));
+        var at = Array.IndexOf(lines, "[" + section + "]");
+        Assert.True(at >= 0, section + " is missing");
+        var prefix = name == "@" ? "@=\"" : "\"" + name + "\"=\"";
+        var line = lines.Skip(at + 1).TakeWhile(l => !l.StartsWith('[')).Single(l => l.StartsWith(prefix, StringComparison.Ordinal));
+        return line[prefix.Length..^1].Replace("\\\\", "\0").Replace("\\\"", "\"").Replace("\0", "\\");
+    }
+
+    /// <summary>
+    /// Runs the verb exactly as Explorer would (one real powershell.exe command line, %1 filled in), except that the elevated Start-Process is
+    /// replaced by Write-Output so the argument string it would have used is printed, and `choice` can be replaced by a stub answer.
+    /// </summary>
+    static string RunVerb(string command, string path, string? choiceStub)
+    {
+        Assert.StartsWith("powershell ", command);
+        var c = command.Replace("%1", path);
+        if (choiceStub is not null) c = c.Replace("cmd /c 'choice <nul 2>nul'", choiceStub);
+        c = c.Replace("Start-Process cmd -ArgumentList", "Write-Output").Replace(" -Verb runAs", "");
+        Assert.DoesNotContain("Start-Process", c);
+        return Run("powershell.exe", c["powershell ".Length..]);
+    }
+
+    public static IEnumerable<object[]> TakeOwnershipVerbs() =>
+    [
+        [@"HKEY_CLASSES_ROOT\Directory\shell\TakeOwnership\command", @"C:\Some Dir\x", "/c takeown /f \"C:\\Some Dir\\x\" /r /d {0} && icacls \"C:\\Some Dir\\x\" /grant *S-1-3-4:F /t /c /l /q"],
+        // a drive root ends in a backslash: the command keeps the extra one it always had so the closing quote isn't escaped
+        [@"HKEY_CLASSES_ROOT\Drive\shell\runas\command", @"D:\", "/c takeown /f \"D:\\\\\" /r /d {0} && icacls \"D:\\\\\" /grant *S-1-3-4:F /t /c"],
+    ];
+
+    [Theory, MemberData(nameof(TakeOwnershipVerbs))]
+    public void TheTakeOwnershipVerbUsesTheLocalizedYesLetter(string section, string path, string expected)
+    {
+        var cmd = RegCommand(section, "@");
+        Assert.Equal(cmd, RegCommand(section, "IsolatedCommand"));
+        Assert.DoesNotContain("/d y", cmd, StringComparison.OrdinalIgnoreCase);
+        // SYNTHETIC answers: what `choice` would print on a Portuguese / German Windows, and unusable output
+        Assert.Equal(string.Format(expected, "S"), RunVerb(cmd, path, "'[S,N]?'"));
+        Assert.Equal(string.Format(expected, "J"), RunVerb(cmd, path, "'[J,N]?'"));
+        Assert.Equal(string.Format(expected, "Y"), RunVerb(cmd, path, "''"));
+        Assert.Equal(string.Format(expected, "Y"), RunVerb(cmd, path, "'no brackets here'"));
+        // this machine's real `choice`
+        Assert.Equal(string.Format(expected, RealYesLetter()), RunVerb(cmd, path, null));
+    }
+
+    /// <summary>The five lines of nvidia-debloat.cmd that derive KOS_YES, with the `for /f ... choice` line swapped for a stub when given.</summary>
+    static string RunYesDerivation(string? stub)
+    {
+        var script = Src("ProgramData", "TheKOS", "Setup", "2-Install-Drivers", "Nvidia", "nvidia-debloat.cmd");
+        var lines = File.ReadAllLines(script).ToList();
+        var first = lines.FindIndex(l => l.StartsWith("set \"KOS_YES=Y\"", StringComparison.Ordinal));
+        Assert.True(first >= 0, "the KOS_YES derivation is gone from nvidia-debloat.cmd");
+        var block = lines.Skip(first).Take(4).ToList();
+        Assert.Contains("choice <nul 2>nul", block[2]);
+        if (stub is not null) block[2] = stub;
+        var dir = Directory.CreateTempSubdirectory("kos-yes-").FullName;
+        try
+        {
+            var bat = Path.Combine(dir, "t.cmd");
+            File.WriteAllText(bat, "@echo off\r\nsetlocal EnableExtensions\r\n" + string.Join("\r\n", block) + "\r\necho YES=%KOS_YES%\r\n");
+            return Run("cmd.exe", "/c \"" + bat + "\"");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void NvidiaDebloatTakesOwnershipWithTheLocalizedYesLetter()
+    {
+        var text = File.ReadAllText(Src("ProgramData", "TheKOS", "Setup", "2-Install-Drivers", "Nvidia", "nvidia-debloat.cmd"));
+        Assert.DoesNotContain("/d Y", text);
+        Assert.Contains("takeown /f \"%~1\" /r /d \"%KOS_YES%\"", text);
+        // SYNTHETIC `choice` answers (the real one is run last)
+        Assert.Equal("YES=S", RunYesDerivation("set \"KOS_CH=[S,N]?\""));
+        Assert.Equal("YES=J", RunYesDerivation("set \"KOS_CH=[J,N]?\""));
+        Assert.Equal("YES=Y", RunYesDerivation("rem choice printed nothing"));
+        Assert.Equal("YES=Y", RunYesDerivation("set \"KOS_CH=[\""));
+        Assert.Equal("YES=Y", RunYesDerivation("set \"KOS_CH=something else\""));
+        Assert.Equal("YES=" + RealYesLetter(), RunYesDerivation(null));
+    }
 }
