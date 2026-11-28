@@ -9,7 +9,7 @@ namespace KosGovernor.Core.Tests;
 /// </summary>
 public class AntiCheatPolicyTests
 {
-    static GamemodeSystemSettings Everything() => new()
+    internal static GamemodeSystemSettings Everything() => new()
     {
         PowerPlan = true, StopWindowsUpdate = true, StopSearch = true, TransparencyOff = true, CStatesOff = true, PurgeStandby = true, KeepAwake = true, WifiLowLatency = true,
         RestrainBackground = true, LowLatencyAudio = true, DwmMmcss = true, BackgroundEfficiency = true, GameCores = true, GameCoresSpec = "p-cores",
@@ -131,12 +131,11 @@ public class AntiCheatPolicyTests
         // Two reads of the profile's own settings: the definition of Sys, and the log line of what the switch skips. Everything else reads Sys,
         // so a gate can't be bypassed by a stray read of the raw settings.
         Assert.Equal(2, Regex.Matches(source, @"\.System\b(?!\w)").Count);
-        Assert.Contains("AntiCheatPolicy.Effective(Config.Active.System, _compat)", source);
-        Assert.Contains("AntiCheatPolicy.Skipped(Config.Active.System)", source);
+        Assert.Contains("_anti.Effective(Config.Active.System)", source);
+        Assert.Contains("_anti.Refresh(AntiCheatCompat.IsOn, Config.Active.System,", source);
         Assert.DoesNotContain("profile.System", source);
         // The switch is read when the configuration loads and when gamemode turns on, before the settings are used.
         Assert.Equal(2, Regex.Matches(source, @"\bRefreshCompat\(\);").Count);
-        Assert.Contains("AntiCheatCompat.IsOn()", source);
         // Every gated feature reads Sys.
         foreach (var gated in new[] { "!Sys.RtssKeepRunning", "Gamemode && Sys.RtssOsd", "if (Sys.ThreadDirector) Direct(", "GamemodeSystem.Apply(Sys)", "_director.Tick(state, Sys,", "var s = Sys;" })
             Assert.Contains(gated, source);

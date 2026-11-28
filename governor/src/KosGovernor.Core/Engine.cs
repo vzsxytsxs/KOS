@@ -55,10 +55,8 @@ public sealed class Engine
     /// Anti-cheat compatibility as read when the configuration loads and when gamemode turns on (docs/anticheat.md), and the profile's gamemode settings with it
     /// applied: this is what every gamemode feature below reads, so what the switch skips is decided in one place.
     /// </summary>
-    bool _compat;
-    string? _compatLogged;
-    GamemodeSystemSettings? _sys;
-    GamemodeSystemSettings Sys => _sys ??= AntiCheatPolicy.Effective(Config.Active.System, _compat);
+    readonly AntiCheatState _anti = new();
+    GamemodeSystemSettings Sys => _anti.Effective(Config.Active.System);
     public bool Gamemode { get; private set; }
     public string Tooltip { get; private set; } = "KOS Engine";
     // For the status window (read from the tray's thread: plain values, a stale one is fine)
@@ -399,7 +397,7 @@ public sealed class Engine
         Log.Info($"Gamemode {(Gamemode ? "on" : "off")} (profile \"{profile.Name}\"{(automatic is null ? "" : $", automatic: {automatic}")}).");
         if (Gamemode)
         {
-            RefreshCompat(); // the switch may have changed since the configuration loaded; it holds for this session
+            RefreshCompat(); // read again at each gamemode start (and at every configuration reload, a mid-session change included)
             _gamemodeFlag ??= new EventWaitHandle(false, EventResetMode.ManualReset, Names.GamemodeOn);
             // Windows changes (plan, services, transparency...): the previous state is saved so it can be undone.
             if (_system is null) _system = GamemodeSystem.Apply(Sys);
@@ -472,16 +470,7 @@ public sealed class Engine
     }
 
     /// <summary>Reads the switch and rebuilds <see cref="Sys"/>; logs what it skips once per change (the rules for a program's own priority and CPU sets stay).</summary>
-    void RefreshCompat()
-    {
-        _compat = AntiCheatCompat.IsOn();
-        _sys = null;
-        var line = _compat ? AntiCheatPolicy.LogLine(AntiCheatPolicy.Skipped(Config.Active.System)) : null;
-        if (line == _compatLogged) return;
-        if (line is null) Log.Info("Anti-cheat compatibility is off: RTSS control, the thread director and the memory clean work as configured.");
-        else Log.Info(line);
-        _compatLogged = line;
-    }
+    void RefreshCompat() => _anti.Refresh(AntiCheatCompat.IsOn, Config.Active.System, m => Log.Info(m), m => Log.Warn(m)); // never throws: a failed read counts as on
 
     /// <summary>"Keep RTSS running": starts it when it isn't (once per trigger: closing it by hand isn't fought every second).</summary>
     void KeepRtss()
