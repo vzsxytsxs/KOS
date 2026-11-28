@@ -43,6 +43,47 @@ public class ImageLanguageTests
         Assert.True(bad.Count == 0, "A well-known account is named in English (use its SID, e.g. *S-1-5-32-544):\n" + string.Join("\n", bad));
     }
 
+    // English device name (kept, it still matches on an English Windows) -> the instance id pattern read with Get-PnpDevice on an English Windows 11
+    // (the audit's table). ACPI\PNP0200 and ACPI\PNP0800 are the standard ACPI ids of the DMA controller and the system speaker (not on the audit machine).
+    static readonly (string Name, string Pattern)[] DeviceIds =
+    [
+        ("Microsoft Virtual Drive Enumerator", @"ROOT\VDRVROOT\*"),
+        ("Microsoft Hyper-V Virtualization Infrastructure Driver", @"ROOT\VID\*"),
+        ("Communications Port (COM1)", @"ACPI\PNP0501\*"),
+        ("Direct memory access Controller", @"ACPI\PNP0200\*"),
+        ("High Precision Event Timer", @"ACPI\PNP0103\*"),
+        ("Remote Desktop Device Redirector Bus", @"ROOT\RDPBUS\*"),
+        ("NDIS Virtual Network Adapter Enumerator", @"ROOT\NDISVIRTUALBUS\*"),
+        ("UMBus Root Bus Enumerator", @"ROOT\UMBUS\*"),
+        ("Programmable interrupt controller", @"ACPI\PNP0000\*"),
+        ("Numeric data processor", @"ACPI\PNP0C04\*"),
+        ("System Speaker", @"ACPI\PNP0800\*"),
+        ("System Timer", @"ACPI\PNP0100\*"),
+    ];
+
+    [Fact]
+    public void EveryDeviceWithAFixedInstanceIdIsAlsoDisabledByThatId()
+    {
+        var lines = ScriptLines(Src("Windows", "RunOnce.cmd")).Select(l => l.TrimEnd()).ToList();
+        foreach (var (name, pattern) in DeviceIds)
+        {
+            var at = lines.IndexOf($"devmanview /disable \"{name}\"");
+            Assert.True(at >= 0, $"the by-name line for '{name}' is gone (it still matches on an English Windows)");
+            Assert.True(at + 1 < lines.Count && lines[at + 1] == $"devmanview /disable \"{pattern}\" /use_wildcard",
+                $"'{name}' has no instance id line ({pattern}) right under it");
+        }
+    }
+
+    [Fact]
+    public void EveryWildcardDeviceLineIsAnInstanceIdWithEnoughFixedCharacters()
+    {
+        var wild = ScriptLines(Src("Windows", "RunOnce.cmd")).Where(l => l.StartsWith("devmanview ", StringComparison.Ordinal) && l.Contains("/use_wildcard", StringComparison.Ordinal)).ToList();
+        Assert.Equal(DeviceIds.Length, wild.Count);
+        // ROOT\<enumerator>\* or ACPI\<id>\*: never a bare "*" or a name; DevManView ignores a wildcard of fewer than 5 characters.
+        var shape = new Regex(@"^devmanview /disable ""(ROOT|ACPI)\\[A-Z0-9_]{3,}\\\*"" /use_wildcard\s*$");
+        Assert.All(wild, l => Assert.Matches(shape, l));
+    }
+
     [Fact]
     public void TheSearchHostGrantUsesTheAdministratorsSid()
     {
