@@ -488,9 +488,10 @@ begin
     RaiseException(Path + ' is a link or isn''t owned by the Administrators group or SYSTEM, so KOS Setup doesn''t change it. Remove or fix it and run the setup again.');
 end;
 
-{ Everything inside a folder: refused if anything is a link or a folder not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
-  can create a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)), and a link that survived the lock would send
-  icacls, the extraction and the deletes somewhere else. Files don't matter here: they can't hold a link, and the lock gives them to the Administrators. }
+{ Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
+  can create a file, a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)). A link that survived the lock would send
+  icacls, the extraction and the deletes somewhere else, and a file of a user that /setowner then gave to the Administrators would pass the Toolbox's owner checks
+  (ToolDiscovery.OwnerProblem) and run as administrator. So ownership is never changed by force: what isn't already theirs stops the install. }
 procedure CheckTree(Path: String);
 var
   Dir: String;
@@ -500,8 +501,8 @@ begin
   if Powershell('$ErrorActionPreference = ''Stop''; $ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
       '$st = New-Object System.Collections.Stack; $st.Push(''' + Dir + '''); ' +
       'while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { if ($e.Attributes -band 0x400) { exit 2 }; ' +
-      'if ($e.PSIsContainer) { if ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value) { exit 1 }; $st.Push($e.FullName) } } }; exit 0') <> 0 then
-    RaiseException(Path + ' holds a link or a folder that isn''t owned by SYSTEM or the Administrators group, so KOS Setup doesn''t change it. Remove it and run the setup again.');
+      'if ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value) { exit 1 }; if ($e.PSIsContainer) { $st.Push($e.FullName) } } }; exit 0') <> 0 then
+    RaiseException(Path + ' holds a link, or a file or folder that isn''t owned by SYSTEM or the Administrators group, so KOS Setup doesn''t change it. Remove it and run the setup again.');
 end;
 
 { ProgramData\TheKOS, and its bin and Setup folders when they are there (on a regular Windows any user can create them first, or make them links, and the
@@ -571,6 +572,7 @@ begin
     RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
   if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '\*" /reset /T /C /L') <> 0 then
     RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
+  CheckTree(Dir); // again: an explicit permission of a folder of the Administrators lasted until the reset, and nothing can be written anywhere in the tree now
   // Read back: only SYSTEM and Administrators may have anything but read and run; Users may not write, delete, change permissions or take ownership.
   Quoted := Dir;
   StringChangeEx(Quoted, '''', '''''', True);
