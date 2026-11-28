@@ -500,7 +500,8 @@ begin
       'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') = 0);
 end;
 
-{ Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
+{ A hard link (a file with more than one name: not a reparse point, and it reports its target's owner) counts as a link: before the lock a user could add one in the folder, pointing at
+  a file of the Administrators that the user can write. Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
   can create a file, a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)). A link that survived the lock would send
   icacls, the extraction and the deletes somewhere else, and a file of a user that /setowner then gave to the Administrators would pass the Toolbox's owner checks
   (ToolDiscovery.OwnerProblem) and run as administrator. So ownership is never changed by force: what isn't already theirs stops the install. }
@@ -521,7 +522,7 @@ begin
       '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
       '$st = New-Object System.Collections.Stack; $st.Push(''' + Dir + '''); ' +
       'try { while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
-      'if ($e.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if (($e.Attributes -band 0x400) -or $e.LinkType -eq ''HardLink'') { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
       'if ($own -and ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value)) { Set-Content -LiteralPath $f -Value (''not owned by SYSTEM or the Administrators group: '' + $e.FullName) -Encoding Default; exit 1 }; ' +
       'if ($e.PSIsContainer) { $st.Push($e.FullName) } } } } catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
   begin
