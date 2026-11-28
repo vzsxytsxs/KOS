@@ -5,6 +5,7 @@ using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Power;
 using KosToolbox.Core.Services;
+using KosToolbox.Core.Settings;
 using KosToolbox.Core.Startup;
 using KosToolbox.Core.Text;
 using KosToolbox.Core.Tools;
@@ -345,5 +346,16 @@ public class EnglishTextTests
         static bool Names(string text) => text.Contains("smartscreen", StringComparison.OrdinalIgnoreCase) || text.Contains("defender", StringComparison.OrdinalIgnoreCase);
         Assert.Equal(["defender"], KosCatalog.Tweaks.Where(t => Names($"{t.Id} {t.Name} {t.Description}")).Select(t => t.Id).ToList());
         Assert.Empty(KosCatalog.Actions.Where(a => Names($"{a.Id} {a.Name} {a.Description}")).Select(a => a.Id));
+        // Not only by name: no other entry may write a registry value that turns SmartScreen or Defender on or off (a second control for it would be
+        // a way for SmartScreen to come back under another label). The one entry owns the SmartScreen policy and the Defender policy keys.
+        static bool TouchesProtection(RegistrySetting r) =>
+            r.Path.Contains("SmartScreen", StringComparison.OrdinalIgnoreCase) || r.Name.Contains("SmartScreen", StringComparison.OrdinalIgnoreCase) ||
+            r.Path.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) || r.Path.Contains(@"Microsoft\Windows Security Health", StringComparison.OrdinalIgnoreCase) ||
+            (r.Name.StartsWith("DisableAntiSpyware", StringComparison.OrdinalIgnoreCase)) || r.Name.Equals("DisableRealtimeMonitoring", StringComparison.OrdinalIgnoreCase);
+        var others = KosCatalog.Tweaks.Where(t => t.Id != "defender")
+            .Where(t => t.Specs.Select(s => s.Setting).OfType<RegistrySetting>().Any(TouchesProtection)).Select(t => t.Id).ToList();
+        Assert.Empty(others);
+        // and the one entry still owns the SmartScreen policy: if it stops writing it, the control no longer turns SmartScreen off.
+        Assert.Contains(KosCatalog.Find("defender")!.Specs.Select(s => s.Setting).OfType<RegistrySetting>(), r => r.Name == "EnableSmartScreen");
     }
 }
