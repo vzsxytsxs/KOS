@@ -25,31 +25,41 @@ public static class NetGlobals
 {
     static readonly string[] OnOff = { "enabled", "disabled" };
 
-    // Exact label in netsh's English output → "set global" parameter.
-    static readonly (string Key, string Label, string Protocol, string[] Options, int Min, int Max)[] Known =
+    /// <summary>One row: <see cref="Label"/> is netsh's English label, <see cref="Index"/> its position in the section on the validated build (0 for the PowerShell ones).</summary>
+    internal readonly record struct KnownGlobal(string Key, string Label, string Protocol, string[] Options, int Min, int Max, int Index);
+
+    // Exact label in netsh's English output (and its position in the section) -> "set global" parameter.
+    internal static readonly KnownGlobal[] Known =
     {
-        ("rss", "Receive-Side Scaling State", "tcp", OnOff, 0, 0),
-        ("autotuninglevel", "Receive Window Auto-Tuning Level", "tcp", new[] { "disabled", "highlyrestricted", "restricted", "normal", "experimental" }, 0, 0),
-        // The supplemental "internet" template (set global's "Add-On Congestion Control Provider" no longer applies on Windows 10/11).
-        ("congestion", "Congestion Control Provider", "supp", new[] { "cubic", "newreno", "ctcp", "dctcp", "bbr2", "default" }, 0, 0),
-        ("ecncapability", "ECN Capability", "tcp", new[] { "enabled", "disabled", "default" }, 0, 0),
-        ("timestamps", "RFC 1323 Timestamps", "tcp", new[] { "enabled", "disabled", "allowed", "default" }, 0, 0),
-        ("initialrto", "Initial RTO", "tcp", Array.Empty<string>(), 300, 3000),
-        ("rsc", "Receive Segment Coalescing State", "tcp", OnOff, 0, 0),
-        ("nonsackrttresiliency", "Non Sack Rtt Resiliency", "tcp", OnOff, 0, 0),
-        ("maxsynretransmissions", "Max SYN Retransmissions", "tcp", Array.Empty<string>(), 2, 8),
-        ("fastopen", "Fast Open", "tcp", OnOff, 0, 0),
-        ("fastopenfallback", "Fast Open Fallback", "tcp", OnOff, 0, 0),
-        ("hystart", "HyStart", "tcp", OnOff, 0, 0),
-        ("prr", "Proportional Rate Reduction", "tcp", OnOff, 0, 0),
-        ("pacingprofile", "Pacing Profile", "tcp", new[] { "off", "initialwindow", "slowstart", "always", "default" }, 0, 0),
-        ("uro", "Receive Offload State", "udp", OnOff, 0, 0),
-        ("uso", "Send Offload State", "udp", OnOff, 0, 0),
+        new("rss", "Receive-Side Scaling State", "tcp", OnOff, 0, 0, 0),
+        new("autotuninglevel", "Receive Window Auto-Tuning Level", "tcp", new[] { "disabled", "highlyrestricted", "restricted", "normal", "experimental" }, 0, 0, 1),
+        // The supplemental "internet" template (set global's "Add-On Congestion Control Provider", tcp row 2, no longer applies on Windows 10/11).
+        new("congestion", "Congestion Control Provider", "supp", new[] { "cubic", "newreno", "ctcp", "dctcp", "bbr2", "default" }, 0, 0, 2),
+        new("ecncapability", "ECN Capability", "tcp", new[] { "enabled", "disabled", "default" }, 0, 0, 3),
+        new("timestamps", "RFC 1323 Timestamps", "tcp", new[] { "enabled", "disabled", "allowed", "default" }, 0, 0, 4),
+        new("initialrto", "Initial RTO", "tcp", Array.Empty<string>(), 300, 3000, 5),
+        new("rsc", "Receive Segment Coalescing State", "tcp", OnOff, 0, 0, 6),
+        new("nonsackrttresiliency", "Non Sack Rtt Resiliency", "tcp", OnOff, 0, 0, 7),
+        new("maxsynretransmissions", "Max SYN Retransmissions", "tcp", Array.Empty<string>(), 2, 8, 8),
+        new("fastopen", "Fast Open", "tcp", OnOff, 0, 0, 9),
+        new("fastopenfallback", "Fast Open Fallback", "tcp", OnOff, 0, 0, 10),
+        new("hystart", "HyStart", "tcp", OnOff, 0, 0, 11),
+        new("prr", "Proportional Rate Reduction", "tcp", OnOff, 0, 0, 12),
+        new("pacingprofile", "Pacing Profile", "tcp", new[] { "off", "initialwindow", "slowstart", "always", "default" }, 0, 0, 13),
+        new("uro", "Receive Offload State", "udp", OnOff, 0, 0, 0),
+        new("uso", "Send Offload State", "udp", OnOff, 0, 0, 1),
         // Set-NetOffloadGlobalSetting (PowerShell).
-        ("taskoffload", "Task Offload", "offload", OnOff, 0, 0),
-        ("packetcoalescingfilter", "Packet Coalescing Filter", "offload", OnOff, 0, 0),
-        ("networkdirect", "NetworkDirect (RDMA)", "offload", OnOff, 0, 0),
+        new("taskoffload", "Task Offload", "offload", OnOff, 0, 0, 0),
+        new("packetcoalescingfilter", "Packet Coalescing Filter", "offload", OnOff, 0, 0, 0),
+        new("networkdirect", "NetworkDirect (RDMA)", "offload", OnOff, 0, 0, 0),
         // NetworkDirectAcrossIPSubnets is left out: on client Windows, Set answers "available on servers only".
+    };
+
+    /// <summary>Row key -> property of MSFT_NetOffloadGlobalSetting, for what CIM can say about a row (rss and rsc are the same state netsh shows).</summary>
+    static readonly Dictionary<string, string> CimOffloadProperties = new()
+    {
+        ["rss"] = "ReceiveSideScaling", ["rsc"] = "ReceiveSegmentCoalescing",
+        ["taskoffload"] = "TaskOffload", ["packetcoalescingfilter"] = "PacketCoalescingFilter", ["networkdirect"] = "NetworkDirect",
     };
 
     /// <summary>Parameter name in Set-NetOffloadGlobalSetting.</summary>
@@ -67,9 +77,11 @@ public static class NetGlobals
     static string PowerShell => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
 
     /// <summary>
-    /// Reads everything at once, in parallel: the three "netsh … show" calls and a single PowerShell call with the global
-    /// offloads and the adapter's bindings (starting PowerShell is the slowest part). On a Windows in another language
-    /// the netsh labels change: the value stays null. Without <paramref name="instanceId"/>, bindings are not read.
+    /// Reads everything at once, in parallel: the three "netsh … show" calls and a single PowerShell call with the TCP settings, the
+    /// global offloads and the adapter's bindings (starting PowerShell is the slowest part). CIM answers in numbers, so what it knows is
+    /// read from it; the rest comes from the netsh text by label or, on a Windows in another language, by position
+    /// (<see cref="NetGlobalsParser"/>): a row that can't be understood has a null value. Without <paramref name="instanceId"/>,
+    /// bindings are not read.
     /// </summary>
     public static async Task<(List<NetGlobal> Globals, List<NetBinding> Bindings)> ReadAllAsync(string? instanceId)
     {
@@ -78,8 +90,13 @@ public static class NetGlobals
         var bindingsScript = instanceId is null ? "" :
             $"$a = Get-CimInstance -Namespace $ns -ClassName MSFT_NetAdapter | Where-Object PnPDeviceID -eq {PsQuote(instanceId)} | Select-Object -First 1; " +
             "if ($a) { 'BINDINGS=' + (Get-CimInstance -Namespace $ns -ClassName MSFT_NetAdapterBindingSettingData | Where-Object Name -eq $a.Name | Select-Object ComponentID,DisplayName,Enabled | ConvertTo-Json -Compress) }; ";
+        // The Internet row of MSFT_NetTCPSetting is the template netsh's global and supplemental output shows (see NetGlobalsParser.FromTcpSetting).
+        // CimInstanceProperties gives the number itself even in a session where the NetTCPIP module has turned the enums into names.
+        const string tcpScript = "$t = Get-CimInstance -Namespace $ns -ClassName MSFT_NetTCPSetting | Where-Object SettingName -eq 'Internet' | Select-Object -First 1; " +
+            "if ($t) { $h = @{}; foreach ($n in 'AutoTuningLevelLocal','AutoTuningLevelEffective','AutoTuningLevelGroupPolicy','EcnCapability','Timestamps','InitialRto'," +
+            "'MaxSynRetransmissions','NonSackRttResiliency','CongestionProvider') { $h[$n] = $t.CimInstanceProperties[$n].Value }; 'TCP=' + (ConvertTo-Json -Compress -InputObject $h) }; ";
         var psScript = "$ns = 'root/StandardCimv2'; $o = Get-CimInstance -Namespace $ns -ClassName MSFT_NetOffloadGlobalSetting; " +
-                       string.Join("; ", OffloadNames.Values.Select(n => $"'{n}=' + ('Disabled','Enabled')[$o.{n}]")) + "; " + bindingsScript;
+                       string.Join("; ", CimOffloadProperties.Values.Select(n => $"'{n}=' + ('Disabled','Enabled')[$o.{n}]")) + "; " + tcpScript + bindingsScript;
         var tasks = new[]
         {
             ProcessRunner.RunAsync(Netsh, "int tcp show global", timeout: TimeSpan.FromSeconds(15)),
@@ -89,22 +106,19 @@ public static class NetGlobals
         };
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
 
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (protocol, r) in new[] { ("tcp", results[0]), ("udp", results[1]), ("supp", results[2]) })
-            foreach (var line in r.Output.Split('\n'))
-            {
-                var i = line.IndexOf(':');
-                if (i > 0) values[$"{protocol}|{line[..i].Trim()}"] = line[(i + 1)..].Trim();
-            }
+        var cim = new Dictionary<string, string>();
         var bindings = new List<NetBinding>();
         foreach (var line in results[3].Output.Split('\n').Select(l => l.Trim()))
         {
             if (line.StartsWith("BINDINGS=", StringComparison.Ordinal)) bindings = ParseBindings(line["BINDINGS=".Length..]);
-            else if (line.Split('=', 2) is [var name, var value] && OffloadNames.FirstOrDefault(o => o.Value == name.Trim()).Key is { } key)
-                values[$"offload|{Known.First(k => k.Key == key).Label}"] = value.Trim();
+            else if (line.StartsWith("TCP=", StringComparison.Ordinal))
+                foreach (var (key, value) in NetGlobalsParser.FromTcpSetting(line["TCP=".Length..])) cim[key] = value;
+            else if (line.Split('=', 2) is [var name, var value] && CimOffloadProperties.FirstOrDefault(o => o.Value == name.Trim()).Key is { } key
+                     && value.Trim().ToLowerInvariant() is "enabled" or "disabled")
+                cim[key] = value.Trim().ToLowerInvariant();
         }
-        var globals = Known.Select(k => new NetGlobal(k.Key, k.Label, k.Protocol, k.Options, k.Min, k.Max,
-            values.TryGetValue($"{k.Protocol}|{k.Label}", out var v) ? v.ToLowerInvariant() : null)).ToList();
+        var current = NetGlobalsParser.Interpret(results[0].Output, results[1].Output, results[2].Output, cim);
+        var globals = Known.Select(k => new NetGlobal(k.Key, k.Label, k.Protocol, k.Options, k.Min, k.Max, current.GetValueOrDefault(k.Key))).ToList();
         return (globals, bindings);
     }
 
@@ -147,9 +161,19 @@ public static class NetGlobals
         }
         var args = k.Protocol == "supp" ? $"int tcp set supplemental template=internet congestionprovider={value}" : $"int {k.Protocol} set global {key}={value}";
         var r = ProcessRunner.Run(Netsh, args, TimeSpan.FromSeconds(20));
-        if (r.ExitCode != 0 || !r.Output.Contains("Ok.", StringComparison.OrdinalIgnoreCase) && r.Output.Trim().Length > 0)
-            throw new InvalidOperationException($"{k.Label}: {r.Output.Trim()}");
+        // The exit code says whether netsh accepted it (its "Ok." is in the language of Windows); then the same section is read back.
+        var readBack = r.ExitCode == 0 ? ReadBack(k) : null;
+        if (NetGlobalsParser.SetProblem(k.Label, value, r.ExitCode, r.Output, readBack) is { } failure) throw new InvalidOperationException(failure);
         Log.Info($"netsh {args}");
+    }
+
+    /// <summary>What netsh reports for a row now (its section only), null when that can't be understood in this language.</summary>
+    static string? ReadBack(KnownGlobal k)
+    {
+        var show = ProcessRunner.Run(Netsh, k.Protocol == "supp" ? "int tcp show supplemental" : $"int {k.Protocol} show global", TimeSpan.FromSeconds(15));
+        if (show.ExitCode != 0) return null;
+        var (tcp, udp, supp) = (k.Protocol == "tcp" ? show.Output : "", k.Protocol == "udp" ? show.Output : "", k.Protocol == "supp" ? show.Output : "");
+        return NetGlobalsParser.Interpret(tcp, udp, supp, new Dictionary<string, string>()).GetValueOrDefault(k.Key);
     }
 
     // ---------- bindings ----------
