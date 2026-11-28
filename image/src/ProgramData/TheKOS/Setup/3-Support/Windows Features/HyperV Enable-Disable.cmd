@@ -46,6 +46,14 @@ for %%F in (Microsoft-Hyper-V-All HypervisorPlatform VirtualMachinePlatform) do 
 pnputil.exe /disable-device "ROOT\VID\0000" >nul 2>&1
 pnputil.exe /disable-device "ROOT\VID\0001" >nul 2>&1
 for %%S in (vid bttflt vpci gencounter hyperkbd hypervideo spaceparser storflt vmgid hvservice HvHost) do call :svc %%S 4
+:: "on" set hypervisorlaunchtype to Auto: off takes that back (the element is deleted: no hypervisor at boot, the Windows default) unless virtualization-based security
+:: or memory integrity is turned on, which need the hypervisor.
+set "needhv="
+for %%K in ("HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard" "HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard") do (
+    for /f "tokens=3" %%V in ('reg query %%K /v EnableVirtualizationBasedSecurity 2^>nul ^| find "EnableVirtualizationBasedSecurity"') do if "%%V"=="0x1" set "needhv=1"
+)
+for /f "tokens=3" %%V in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity" /v Enabled 2^>nul ^| find "Enabled"') do if "%%V"=="0x1" set "needhv=1"
+if not defined needhv bcdedit /deletevalue {current} hypervisorlaunchtype >nul 2>&1
 
 :done
 echo Done, restart your computer.

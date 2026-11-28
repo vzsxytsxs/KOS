@@ -994,7 +994,7 @@ public static partial class KosCatalog
             .With(t => { foreach (var (svc, start) in new[] { ("vid", "1"), ("hvservice", "3"), ("HvHost", "3"), ("gencounter", "3"), ("hyperkbd", "3"), ("hypervideo", "3"),
                 ("spaceparser", "3"), ("storflt", "3"), ("vmgid", "3"), ("bttflt", "0"), ("vpci", "0") })
                 t.AddSpec(RegistrySetting.ServiceStart(svc), true, (On, S(start)), (Off, Any)); })
-            .AddSpec(new BcdSetting("hypervisorlaunchtype"), false, (On, Target.SetOrAbsent("Auto")), (Off, Any))
+            .AddSpec(new BcdSetting("hypervisorlaunchtype"), false, (On, S("Auto")), (Off, Any))   // absent means no hypervisor at boot: not "on"
             .Script(On, HyperVScript("on")).Script(Off, HyperVScript("off"))
             .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = Off; t.Source = WinFeatures + "HyperV Enable-Disable.cmd; RunOnce.cmd (gencounter, storflt, hvservice, HvHost)"; }),
 
@@ -1191,7 +1191,7 @@ public static partial class KosCatalog
         new(WinFeatures + "Windows Search Enable-Disable.cmd", "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90") { Args = arg };
 
     static ScriptRef HyperVScript(string arg) =>
-        new(WinFeatures + "HyperV Enable-Disable.cmd", "4F922AF38E974A0DCBC375509E8D4326A435983FADD59E9743061A394F5F29F6") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
+        new(WinFeatures + "HyperV Enable-Disable.cmd", "373749E06DD5A7A05D93EC94CC0D92053562B5EB1220D734633514CF2F2DCABB") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
 
     static ScriptRef SerialScript(string arg) =>
         new(WinFeatures + "Serial Ports Enable-Disable.cmd", "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5") { Args = arg };
