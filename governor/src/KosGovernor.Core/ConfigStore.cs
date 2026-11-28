@@ -1,5 +1,4 @@
-using System.Security.AccessControl;
-using System.Security.Principal;
+using KosToolbox.Core.Persistence;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -65,45 +64,12 @@ public static class ConfigStore
         Names.Signal(Names.Reload);
     }
 
-    internal static void PrepareDirectory()
-    {
-        System.IO.Directory.CreateDirectory(Root);
-        if (FolderProblem() is { } problem) throw new InvalidOperationException(problem);
-        if (System.IO.Directory.Exists(Directory)) return;
-        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
-        const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-        var acl = new DirectorySecurity();
-        acl.SetOwner(admins);
-        acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        acl.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-        acl.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-        acl.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize, inherit, PropagationFlags.None, AccessControlType.Allow));
-        new DirectoryInfo(Directory).Create(acl);
-        if (FolderProblem() is { } after) throw new InvalidOperationException(after);
-    }
+    internal static void PrepareDirectory() => AdminFolder.Prepare(Root, Directory);
 
-    /// <summary>Null if the root and the folder are not links and the folder (when it exists) belongs to SYSTEM or Administrators.</summary>
-    public static string? FolderProblem()
-    {
-        foreach (var p in new[] { Root, Directory })
-            if (System.IO.Directory.Exists(p) && new DirectoryInfo(p).Attributes.HasFlag(FileAttributes.ReparsePoint))
-                return $"{p} is a link; the governor won't use it.";
-        return System.IO.Directory.Exists(Directory) ? OwnerProblem(Directory) : null;
-    }
+    /// <summary>Null if the root and the folder are not links and the folder (when it exists) belongs to SYSTEM, Administrators or TrustedInstaller.</summary>
+    public static string? FolderProblem() => AdminFolder.Problem(Root, Directory);
 
-    internal static string? OwnerProblem(string path)
-    {
-        try
-        {
-            var owner = (System.IO.Directory.Exists(path) ? (FileSystemSecurity)new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl())
-                .GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
-            if (owner is not null && (owner.IsWellKnown(WellKnownSidType.LocalSystemSid) || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid))) return null;
-            return $"{path} isn't owned by SYSTEM or Administrators ({owner?.Value ?? "unknown"}); the governor won't use it.";
-        }
-        catch (Exception ex) { return $"The owner of {path} can't be read: {ex.Message}"; }
-    }
+    internal static string? OwnerProblem(string path) => AdminFolder.OwnerProblem(path);
 
     // ---------- exported profile ----------
 

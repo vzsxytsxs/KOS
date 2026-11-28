@@ -54,6 +54,6 @@ public class NetworkTests
     {
         Assert.ThrowsAny<Exception>(() => new ElevatedJob { NetAdapter = new NetAdapterJob { InstanceId = @"PCI\VEN_FFFF&DEV_FFFF\0", Writes = { new() { Keyword = "*JumboPacket", Value = "1514" } } } }.Validate());
         Assert.ThrowsAny<Exception>(() => new ElevatedJob { NetAdapter = new NetAdapterJob { InstanceId = @"PCI\VEN_FFFF&DEV_FFFF\0" } }.Validate()); // no values
-        Assert.ThrowsAny<Exception>(() => new ElevatedJob { NetAdapter = new NetAdapterJob(), PrepareLogs = true }.Validate());
+        Assert.ThrowsAny<Exception>(() => new ElevatedJob { NetAdapter = new NetAdapterJob(), TweakId = "any-other-kind" }.Validate());
     }
 }

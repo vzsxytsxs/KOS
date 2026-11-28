@@ -5,21 +5,6 @@ using System.Windows.Interop;
 
 namespace KosGovernor.Views;
 
-static class DarkTitleBar
-{
-    [DllImport("dwmapi.dll")]
-    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
-    /// <summary>Dark (Windows 10 20H1+) and black (Windows 11) title bar; ignored where unsupported.</summary>
-    public static void Apply(Window window)
-    {
-        var hwnd = new WindowInteropHelper(window).Handle;
-        int dark = 1, black = 0;
-        DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));  // DWMWA_USE_IMMERSIVE_DARK_MODE
-        DwmSetWindowAttribute(hwnd, 35, ref black, sizeof(int)); // DWMWA_CAPTION_COLOR
-    }
-}
-
 /// <summary>Visibility from the parameter: "false" (value false), "text" (text filled in), "empty" (empty list).</summary>
 public sealed class VisibleIf : System.Windows.Data.IValueConverter
 {

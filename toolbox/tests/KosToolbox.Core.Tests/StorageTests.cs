@@ -89,7 +89,7 @@ public class StorageTests : IDisposable
         Assert.ThrowsAny<Exception>(() => new ElevatedJob { CleanJunk = { "user-temp" } }.Validate());      // user's: never elevated
         Assert.ThrowsAny<Exception>(() => new ElevatedJob { CleanJunk = { @"C:\Windows" } }.Validate());    // a path is not an id
         Assert.ThrowsAny<Exception>(() => new ElevatedJob { CleanJunk = { "prefetch", "prefetch" } }.Validate());
-        Assert.ThrowsAny<Exception>(() => new ElevatedJob { CleanJunk = { "prefetch" }, PrepareLogs = true }.Validate());
+        Assert.ThrowsAny<Exception>(() => new ElevatedJob { CleanJunk = { "prefetch" }, TweakId = "any-other-kind" }.Validate());
     }
 
     [Theory]

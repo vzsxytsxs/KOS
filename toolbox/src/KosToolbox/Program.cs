@@ -11,7 +11,7 @@ public static class Program
         // WPF loads this assembly only when the window closes (controls telemetry). Loaded now, from inside the .exe:
         // if the .exe is replaced or renamed while the toolbox is open, closing does not crash with FileNotFoundException.
         System.Reflection.Assembly.Load("System.Diagnostics.Tracing");
-        // Prepares Logs\Toolbox and applies retention; a failure is kept in Log.Problem and does not prevent startup.
+        // Prepares this process's log folder (the administrators' one when elevated, %LOCALAPPDATA%\KOS\Toolbox\Logs otherwise) and applies retention; a failure is kept in Log.Problem and does not prevent startup.
         Log.Initialize();
 
         // Elevated child process: runs a request validated against the catalog and exits. It does not load WPF and

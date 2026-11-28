@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- KOS WPF building blocks shared by the toolbox, KOS Firewall, KOS Equalizer and the governor interface (view-model base classes,
+       window helpers). Public types, so no InternalsVisibleTo to the apps. Never referenced by KosToolbox.Core, KosGovernor.Core or
+       the AOT engine (WPF must not load into the engine). Built with the toolbox's Directory.Build.props, the same framework and language
+       settings as the governor's. -->
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>KosToolbox.Wpf</RootNamespace>
+    <AssemblyName>KosToolbox.Wpf</AssemblyName>
+  </PropertyGroup>
+</Project>

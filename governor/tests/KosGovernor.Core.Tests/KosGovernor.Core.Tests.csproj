@@ -11,4 +11,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\KosGovernor.Core\KosGovernor.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- One source file, compiled into each test project that needs it. -->
+    <Compile Include="..\..\..\toolbox\tests\KosToolbox.Core.Tests\TestTokenOwner.cs" Link="TestTokenOwner.cs" />
+  </ItemGroup>
 </Project>

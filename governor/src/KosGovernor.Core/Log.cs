@@ -1,39 +1,24 @@
+using KosToolbox.Core.Persistence;
+
 namespace KosGovernor.Core;
 
-/// <summary>Daily log in %ProgramData%\TheKOS\Logs\Governor (interface and engine, both elevated). Keeps 30 days.</summary>
+/// <summary>
+/// The governor's log (governor-yyyyMMdd.log; interface and engine, both elevated): the governor's instance of <see cref="LogSink"/>, which holds the
+/// folder rules (administrators only under %ProgramData%\TheKOS\ElevatedLogs\Governor, never through a link), rotation and retention.
+/// </summary>
 public static class Log
 {
-    static readonly object Gate = new();
-    public static string Directory => Path.Combine(ConfigStore.Root, "Logs", "Governor");
+    internal static readonly LogSink Sink = new("Governor", "governor", () => ConfigStore.Root, () => AppPaths.UserLogsDirectory);
 
-    public static void Info(string message) => Write("INFO", message);
-    public static void Warn(string message) => Write("WARN", message);
-    public static void Error(string message, Exception? ex = null) => Write("ERROR", ex is null ? message : $"{message}: {ex}");
+    /// <summary>The folder this process writes.</summary>
+    public static string Directory => Sink.Directory;
+    /// <summary>Null when the log is being written; otherwise the reason.</summary>
+    public static string? Problem => Sink.Problem;
 
-    public static void Prune()
-    {
-        try
-        {
-            foreach (var f in new DirectoryInfo(Directory).EnumerateFiles("governor-*.log").Where(f => f.LastWriteTime < DateTime.Now.AddDays(-30)))
-                f.Delete();
-        }
-        catch { /* folder doesn't exist yet or file in use */ }
-    }
+    public static void Info(string message) => Sink.Info(message);
+    public static void Warn(string message) => Sink.Warn(message);
+    public static void Error(string message, Exception? ex = null) => Sink.Error(message, ex);
 
-    static void Write(string level, string message)
-    {
-        var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] [pid {Environment.ProcessId}] {message}{Environment.NewLine}";
-        lock (Gate)
-            for (var attempt = 0; attempt < 5; attempt++)
-            {
-                try
-                {
-                    System.IO.Directory.CreateDirectory(Directory);
-                    File.AppendAllText(Path.Combine(Directory, $"governor-{DateTime.Now:yyyyMMdd}.log"), line);
-                    return;
-                }
-                catch (IOException) { Thread.Sleep(20); } // the other process is writing
-                catch (UnauthorizedAccessException) { return; }
-            }
-    }
+    /// <summary>Applies the retention to this process's folder (nothing is created; the first line prepares it).</summary>
+    public static void Prune() => Sink.Prune();
 }

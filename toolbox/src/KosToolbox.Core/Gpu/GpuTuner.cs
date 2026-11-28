@@ -1,5 +1,3 @@
-using System.Security.AccessControl;
-using System.Security.Principal;
 using KosToolbox.Core.Devices;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
@@ -734,38 +732,13 @@ public static class GpuTuner
 
     static void PrepareDirectory() => PrepareDirectory(SignInDirectory);
 
-    /// <summary>
-    /// Folder in TheKOS writable only by administrators (TheKOS\Toolbox, TheKOS\Governor): what lives in it is applied with
-    /// privileges. The folder is born protected and the ACL of an existing folder is never rewritten (between the check and the
-    /// write the path could become a link); an existing folder not owned by SYSTEM or Administrators is refused.
-    /// </summary>
-    internal static void PrepareDirectory(string dir)
-    {
-        Directory.CreateDirectory(AppPaths.TheKosRoot);
-        if (FolderProblem(AppPaths.TheKosRoot, dir) is { } problem) throw new InvalidOperationException(problem);
-        if (Directory.Exists(dir)) return;
-        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
-        const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-        var acl = new DirectorySecurity();
-        acl.SetOwner(admins);
-        acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        acl.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-        acl.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-        acl.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize, inherit, PropagationFlags.None, AccessControlType.Allow));
-        // Created already with the protected descriptor; if another process creates the folder first, nothing changes and the re-read refuses.
-        new DirectoryInfo(dir).Create(acl);
-        if (FolderProblem(AppPaths.TheKosRoot, dir) is { } after) throw new InvalidOperationException(after);
-    }
+    /// <summary>Folder in TheKOS writable only by administrators (TheKOS\Toolbox, TheKOS\Governor): see <see cref="AdminFolder"/>.</summary>
+    internal static void PrepareDirectory(string dir) => AdminFolder.Prepare(AppPaths.TheKosRoot, dir);
 
     static string? FolderProblem() => FolderProblem(AppPaths.TheKosRoot, SignInDirectory);
 
     /// <summary>Null if the root and folder are not links and the folder (when it exists) belongs to SYSTEM or Administrators.</summary>
-    internal static string? FolderProblem(string root, string dir) =>
-        (new[] { root, dir }.FirstOrDefault(p => Directory.Exists(p) && new DirectoryInfo(p).Attributes.HasFlag(FileAttributes.ReparsePoint)) is { } link
-            ? Txt.GpuFolderIsLink(link) : null)
-        ?? (Directory.Exists(dir) ? ToolDiscovery.OwnerProblem(dir) : null);
+    internal static string? FolderProblem(string root, string dir) => AdminFolder.Problem(root, dir);
 
     /// <summary>"--gpu-apply" mode (logon task): loads the protected file, revalidates against the device and applies.</summary>
     public static int RunAtSignIn()

@@ -26,6 +26,7 @@ internal static class TestSandbox
 #pragma warning restore CA2255
     internal static void Install()
     {
+        TestTokenOwner.Apply(); // before anything is created: the owner of what the tests make is the same on every PC (see TestTokenOwner)
         Directory.CreateDirectory(Root);
         AppPaths.TheKosRoot = TheKosRoot;
         AppPaths.DataRoot = DataRoot;
