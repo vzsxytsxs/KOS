@@ -234,8 +234,13 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
             return (r.Success, r.Message);
         }, Txt.Restoring);
         await RefreshAsync();
-        if (ok) Warn(snap.Option);
+        // The warning is about what the PC reads now, not about the option named in the saved file (an unelevated program can edit that file): a state that matches no option
+        // may hold the less secure values, so it warns like that option does.
+        if (ok) Warn(OptionToWarnAboutAfterRestore(Tweak, _state));
     }
+
+    /// <summary>The option a restore warns about: the one the PC reads now, or, for a state that matches none, the less secure one.</summary>
+    internal static string? OptionToWarnAboutAfterRestore(Tweak tweak, TweakState? now) => now is { Status: TweakStatus.Matched } ? now.Option : tweak.LessSecureOption;
 
     async Task ShowDetailsAsync()
     {

@@ -149,6 +149,25 @@ public sealed class RiskConfirmationTests : IDisposable
     }
 
     [Fact]
+    public void ARestoreWarnsAboutWhatThePcReadsNotAboutTheOptionNamedInTheSavedFile()
+    {
+        var tweak = Entry(TweakRisk.Normal); // Off is the less secure option
+        tweak.SecurityNote = "The protection is off.";
+        string? WarnAfterRestore(TweakState? now) => TweakViewModel.WarningFor(tweak, TweakViewModel.OptionToWarnAboutAfterRestore(tweak, now));
+
+        // matched: the option read now (a tampered snapshot that names On while the PC reads Off warns like Off; the PC reading On warns about nothing)
+        Assert.Contains("The protection is off.", WarnAfterRestore(new TweakState(TweakStatus.Matched, Tweak.Off, null)));
+        Assert.Null(WarnAfterRestore(new TweakState(TweakStatus.Matched, Tweak.On, null)));
+        // no option matches (custom values, a value of another shape, an unreadable state): it warns like the less secure option
+        foreach (var status in new[] { TweakStatus.Partial, TweakStatus.NotConfigured, TweakStatus.Unknown })
+            Assert.Contains("The protection is off.", WarnAfterRestore(new TweakState(status, null, null)));
+        Assert.Contains("The protection is off.", WarnAfterRestore(null));
+        // an entry with no less secure option never warns
+        var plain = Tweak.Toggle("plain-" + Guid.NewGuid().ToString("N"), "Plain", "d", "Windows");
+        Assert.Null(TweakViewModel.WarningFor(plain, TweakViewModel.OptionToWarnAboutAfterRestore(plain, new TweakState(TweakStatus.Partial, null, null))));
+    }
+
+    [Fact]
     public async Task ANormalEntryNeverAsksEvenForItsLessSecureOption()
     {
         var (confirmer, engine) = (new FakeConfirmer(false), new FakeEngine());
