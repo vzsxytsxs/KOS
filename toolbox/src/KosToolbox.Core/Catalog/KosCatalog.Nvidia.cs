@@ -168,7 +168,7 @@ public static partial class KosCatalog
             Run = ClearNvidiaShaderCacheAsync, Source = NvTool + " (Clear Shader Cache)",
         };
 
-        var debloat = new ScriptRef(@"Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd", "35A811F9885E5CFFFC4E0D75E68A33D63222F91441333BDA07254BD5A4C050BB") { Timeout = TimeSpan.FromMinutes(10) };
+        var debloat = new ScriptRef(@"Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd", "CECBCE195C6E195C6331F591ED96C80AEEFBBFE766CDCCEF2D5CFE1824CF9706") { Timeout = TimeSpan.FromMinutes(10) };
         const string Removes = "telemetry (NvTelemetry64), NvCamera, NVWMI, the CUDA PTX JIT compiler, NVENC/NVDEC Media Foundation encoders (nvEncMFT/nvDevMFT), nvtopps, the profile updater and debug tools. Deleted driver files only come back by reinstalling the driver.";
         yield return new()
         {

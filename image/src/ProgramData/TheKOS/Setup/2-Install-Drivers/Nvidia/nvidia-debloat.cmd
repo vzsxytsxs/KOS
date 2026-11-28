@@ -19,10 +19,10 @@ if /i not "%~1"=="keepapp" if /i not "%~1"=="removeapp" (
     exit /b 2
 )
 set "REPO=%SystemRoot%\System32\DriverStore\FileRepository"
-:: takeown /d takes the "Yes" letter of the Windows language (S on pt-BR): choice with no input prints it as [S,N]?. Y when that is not readable.
+:: takeown /d takes the "Yes" letter of the Windows language (S on pt-BR): choice with no input prints it as [S,N]?. Y when that is not readable. Full paths and cmd /d: this runs elevated, and an AutoRun command of the user must not run in it.
 set "KOS_YES=Y"
 set "KOS_CH=?"
-for /f "delims=" %%c in ('cmd /c "choice <nul 2>nul"') do set "KOS_CH=%%c"
+for /f "delims=" %%c in ('%SystemRoot%\System32\cmd.exe /d /c ""%SystemRoot%\System32\choice.exe" <nul 2>nul"') do set "KOS_CH=%%c"
 if "%KOS_CH:~0,1%%KOS_CH:~2,1%"=="[," set "KOS_YES=%KOS_CH:~1,1%"
 
 if /i "%~1"=="removeapp" (
