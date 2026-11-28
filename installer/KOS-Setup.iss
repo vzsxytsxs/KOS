@@ -586,6 +586,9 @@ begin
   // planted keeps no ownership) and with the inherited permissions; /L: a link inside is changed itself, never its target.
   // /L on every call: if a user made the folder a link in the meantime, the link itself is changed (and then refused below), never its target. Once this folder is
   // locked a user cannot delete or rename it, so it cannot be swapped for a link afterwards.
+  // The recursive icacls calls below (/T) DO follow a junction that sits below the folder, even with /L (L3 ut9 P9: files behind a junction in a subfolder were re-owned and
+  // got their DACL rewritten); only the call on the named folder and the propagation of the inherited permissions stop at it. They are safe here because CheckTree has just shown
+  // that nothing below is a link and that every folder below belongs to the Administrators (a user can't plant anything after the lock), and a second CheckTree follows.
   CheckFolder(Dir); // a link (the reparse test comes first) or a foreign owner: refused before anything is changed
   if (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /L') <> 0) or
      (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /L') <> 0) then
