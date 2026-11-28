@@ -154,6 +154,60 @@ public class ImageLanguageTests
         }
     }
 
+    // ---- 40-boot-2023.ps1: the efisys_EX.bin language folder ----
+
+    /// <summary>Runs the real build step against a throw-away "mounted boot.wim" and ISO folder (temp folders only); returns exit code, the efisys_ex.bin it put in the ISO (or null) and the output.</summary>
+    static (int Exit, string? Copied, string Output) RunBootStep(params (string Folder, string Content)[] efisys)
+    {
+        var root = Directory.CreateTempSubdirectory("kos-boot-").FullName;
+        try
+        {
+            var mount = Path.Combine(root, "mount"); var iso = Path.Combine(root, "iso");
+            var boot = Path.Combine(mount, "Windows", "Boot");
+            Directory.CreateDirectory(Path.Combine(boot, "EFI_EX")); Directory.CreateDirectory(Path.Combine(boot, "FONTS_EX")); Directory.CreateDirectory(Path.Combine(boot, "DVD_EX", "EFI"));
+            File.WriteAllText(Path.Combine(boot, "EFI_EX", "bootmgfw_EX.efi"), "bootmgfw");
+            File.WriteAllText(Path.Combine(boot, "FONTS_EX", "segoe_EX.ttf"), "font");
+            foreach (var (folder, content) in efisys)
+            {
+                Directory.CreateDirectory(Path.Combine(boot, "DVD_EX", "EFI", folder));
+                if (content.Length > 0) File.WriteAllText(Path.Combine(boot, "DVD_EX", "EFI", folder, "efisys_EX.bin"), content);
+            }
+            Directory.CreateDirectory(Path.Combine(iso, "efi", "boot")); Directory.CreateDirectory(Path.Combine(iso, "efi", "microsoft", "boot", "fonts"));
+            var script = Path.Combine(ImageRoot(), "building", "steps", "boot", "40-boot-2023.ps1");
+            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -Mount \"{mount}\" -Iso \"{iso}\"")
+            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            var o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+            Assert.True(p.WaitForExit(60_000), "the step did not finish");
+            var copied = Path.Combine(iso, "efi", "microsoft", "boot", "efisys_ex.bin");
+            return (p.ExitCode, File.Exists(copied) ? File.ReadAllText(copied) : null, o);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void TheBootStepTakesEfisysFromEnUsAndOtherwiseFromTheFirstLanguageFolderThatHasIt()
+    {
+        // SYNTHETIC boot.wim trees: the folder name is in the content so the copy says where it came from
+        Assert.Equal((0, "en-US"), Pick(RunBootStep(("en-US", "en-US"))));
+        Assert.Equal((0, "en-US"), Pick(RunBootStep(("pt-BR", "pt-BR"), ("en-US", "en-US"))));
+        Assert.Equal((0, "pt-BR"), Pick(RunBootStep(("pt-BR", "pt-BR"))));
+        Assert.Equal((0, "de-DE"), Pick(RunBootStep(("pt-BR", "pt-BR"), ("de-DE", "de-DE"))));
+        Assert.Equal((0, "pt-BR"), Pick(RunBootStep(("de-DE", ""), ("pt-BR", "pt-BR")))); // a language folder without the file is skipped
+        Assert.Equal((0, "en-US"), Pick(RunBootStep(("en-US", "en-US"), ("de-DE", "de-DE"))));
+        static (int, string?) Pick((int Exit, string? Copied, string Output) r) => (r.Exit, r.Copied);
+    }
+
+    [Fact]
+    public void TheBootStepFailsClearlyWhenNoLanguageFolderHasEfisys()
+    {
+        var r = RunBootStep(("de-DE", ""), ("pt-BR", ""));
+        Assert.NotEqual(0, r.Exit);
+        Assert.Null(r.Copied);
+        Assert.Contains("no efisys_EX.bin", r.Output);
+        Assert.Contains(@"DVD_EX\EFI", r.Output);
+    }
+
     // ---- XHCI-IMOD-Interval.ps1: an xHCI controller is told by its PCI class code, not by the (translated) description ----
 
     static string XhciScript() => Src("ProgramData", "TheKOS", "bin", "3", "XHCI-IMOD-Interval.ps1");
