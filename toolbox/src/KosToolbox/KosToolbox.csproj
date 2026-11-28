@@ -26,4 +26,8 @@
     <InternalsVisibleTo Include="KosEqualizer" />
     <InternalsVisibleTo Include="KosToolbox.App.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The shared WPF building blocks (view-model base classes, window helpers) are in scope everywhere in the app. -->
+    <Using Include="KosToolbox.Wpf" />
+  </ItemGroup>
 </Project>

@@ -37,6 +37,7 @@ toolbox/
 │  ├─ Persistence/             logs, backups.json, startup-backups.json, atomic JSON
 │  └─ Tweaks/                  model, state evaluation, engine (apply/verify/restore)
 ├─ src/KosFirewall/            KOS Firewall: its page and templates, in the toolbox's AppWindow (references src/KosToolbox)
+├─ src/KosToolbox.Wpf/         WPF building blocks the toolbox, Firewall, Equalizer and the governor interface share (view-model base classes, window helpers); never referenced by the Cores or the engine
 ├─ src/KosEqualizer/           KOS Equalizer: its page, response graph and templates, in the toolbox's AppWindow (references src/KosToolbox)
 ├─ src/KosToolbox/             WPF interface (MVVM with no external libraries)
 │  ├─ Themes/Theme.xaml        black/white/gray palette, styles and animations

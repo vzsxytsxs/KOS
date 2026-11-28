@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
-namespace KosGovernor.ViewModels;
+namespace KosToolbox.Wpf;
 
 public abstract class ObservableObject : INotifyPropertyChanged
 {
@@ -34,7 +34,7 @@ public sealed class RelayCommand(Action<object?> execute, Func<object?, bool>? c
     public void Execute(object? parameter) => execute(parameter);
 }
 
-/// <summary>Async command that stays disabled while it runs.</summary>
+/// <summary>Asynchronous command that stays disabled while it runs.</summary>
 public sealed class AsyncCommand(Func<object?, Task> execute, Func<object?, bool>? canExecute = null) : ICommand
 {
     bool _running;

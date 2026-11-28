@@ -18,4 +18,8 @@
     <ProjectReference Include="..\KosGovernor.Core\KosGovernor.Core.csproj" />
     <ProjectReference Include="..\..\..\toolbox\src\KosToolbox.Wpf\KosToolbox.Wpf.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The shared WPF building blocks (view-model base classes, window helpers) are in scope everywhere in the app. -->
+    <Using Include="KosToolbox.Wpf" />
+  </ItemGroup>
 </Project>
