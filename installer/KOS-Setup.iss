@@ -488,18 +488,6 @@ begin
     RaiseException(Path + ' is a link or isn''t owned by the Administrators group or SYSTEM, so KOS Setup doesn''t change it. Remove or fix it and run the setup again.');
 end;
 
-{ True when the folder is there, is not a link and is owned by the Administrators group or SYSTEM (the same test as CheckFolder, which stops the setup; this one lets a caller decide). }
-function OwnedByAdmins(Path: String): Boolean;
-var
-  Dir: String;
-begin
-  Dir := Path;
-  StringChangeEx(Dir, '''', '''''', True);
-  Result := DirExists(Path) and (Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
-      '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
-      'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') = 0);
-end;
-
 { A hard link (a file with more than one name: not a reparse point, and it reports its target's owner) counts as a link: before the lock a user could add one in the folder, pointing at
   a file of the Administrators that the user can write. Best effort: PowerShell 5.1's LinkType reads nothing when it can't open the file (a user who holds the target open with no sharing
   can hide the link from it); counting the links with FILE_READ_ATTRIBUTES would fail closed (BACKLOG). Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
@@ -616,10 +604,10 @@ end;
 
 { ProgramData\TheKOS itself: only SYSTEM and Administrators may write there, Users read. Otherwise a user could create bin, Setup or tools (or a link) before KOS Setup
   does, and make every later setup stop, or hand administrator code a folder of their own. Looked at for links first, because the permissions are passed down the whole
-  tree. Logs\Toolbox keeps Users modify: the normal Toolbox writes its log there. Nothing is deleted. }
+  tree. Nothing is deleted. The elevated apps log to ElevatedLogs (made by them, administrators only) and the normal Toolbox to the user's profile. }
 procedure LockRoot;
 var
-  Dir, Logs: String;
+  Dir: String;
 begin
   Dir := ExpandConstant('{commonappdata}\TheKOS');
   ForceDirectories(Dir);
@@ -628,21 +616,6 @@ begin
   if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /L') <> 0 then
     RaiseException('The permissions of ' + Dir + ' couldn''t be tightened, so KOS Setup stops.');
   CheckFolder(Dir);
-  // Logs\Toolbox is opened to users only through folders of the Administrators: on a PC where the normal Toolbox made Logs, its owner could swap Logs\Toolbox (or Logs
-  // itself) for a link between the check and this grant, and the grant would land on the link's target. Logs is made here when it isn't there.
-  Logs := Dir + '\Logs';
-  if not DirExists(Logs) then ForceDirectories(Logs);
-  if not OwnedByAdmins(Logs) then
-  begin
-    Log('TheKOS\Logs isn''t owned by the Administrators group or SYSTEM: Logs\Toolbox is not opened to users. Remove or re-own that folder to let the normal Toolbox write its log there.');
-    Exit;
-  end;
-  Logs := Logs + '\Toolbox';
-  ForceDirectories(Logs);
-  if not OwnedByAdmins(Logs) then
-    Log('TheKOS\Logs\Toolbox isn''t owned by the Administrators group or SYSTEM: it is not opened to users.')
-  else if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Logs + '" /grant *S-1-5-32-545:(OI)(CI)M /L') <> 0 then
-    Log('The Toolbox log folder couldn''t be opened to users: the normal Toolbox will say its log can''t be written.');
 end;
 
 { bin: only when it is there (the image has it; no part contains it). Setup: made here when the scripts are installed, so it is locked before they are extracted. }
@@ -787,9 +760,9 @@ begin
   // KOS's data goes too. On a KOS Windows install, what its setup put in TheKOS (scripts, tools, bin, the baseline) stays.
   if RegValueExists(HKLM64, 'SOFTWARE\TheKOS', 'Profile') or DirExists(Data + '\bin') then begin
     if not KeepEqualizer then DelIf(Data + '\Audio');
-    DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelIf(Data + '\Logs'); DelIf(Data + '\Toolbox');
+    DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelIf(Data + '\Logs'); DelIf(Data + '\ElevatedLogs'); DelIf(Data + '\Toolbox');
   end else if KeepEqualizer then begin
-    DelIf(Data + '\Setup'); DelIf(Data + '\tools'); DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelIf(Data + '\Logs'); DelIf(Data + '\Toolbox');
+    DelIf(Data + '\Setup'); DelIf(Data + '\tools'); DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelIf(Data + '\Logs'); DelIf(Data + '\ElevatedLogs'); DelIf(Data + '\Toolbox');
   end else
     DelIf(Data);
   DelIf(ExpandConstant('{localappdata}\KOS'));

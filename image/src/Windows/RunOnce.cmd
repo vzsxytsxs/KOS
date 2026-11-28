@@ -57,10 +57,8 @@ reg add "HKLM\System\CurrentControlSet\Services\Tcpip\Parameters"               
 cls
 
 :: TheKOS itself: only SYSTEM and Administrators may write there, Users read (without it ProgramData lets every user create folders in it, and so create bin, Setup or tools first).
-:: What is inside inherits it. Logs\Toolbox stays open to users on purpose: the normal (not elevated) Toolbox writes its log there.
+:: What is inside inherits it. Nothing under it is writable by users: the normal (not elevated) Toolbox logs to the user's own profile.
 icacls "%ProgramData%\TheKOS" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
-mkdir "%ProgramData%\TheKOS\Logs\Toolbox" >nul 2>&1
-icacls "%ProgramData%\TheKOS\Logs\Toolbox" /grant *S-1-5-32-545:(OI)(CI)M >nul 2>&1
 :: bin and Setup hold scripts that run as administrator (the sign-in task, the Toolbox): only SYSTEM and Administrators may write there, Users read and run.
 :: By SID (S-1-5-18, S-1-5-32-544, S-1-5-32-545), so it works in any Windows language. Without it ProgramData lets every user create files in them.
 icacls "%ProgramData%\TheKOS\bin" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
