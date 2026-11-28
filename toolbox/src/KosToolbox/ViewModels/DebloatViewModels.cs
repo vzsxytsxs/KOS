@@ -14,11 +14,15 @@ namespace KosToolbox.ViewModels;
 public sealed class DebloatOptionViewModel(DebloatApp app, DebloatOption option, Func<Task> refreshAll) : OperationViewModel
 {
     DebloatState _state = DebloatState.NotApplied;
+    DebloatHost _host = DebloatHost.Real;
+
+    /// <summary>With the host that tests give: whether the user is an administrator and what runs an option in this process.</summary>
+    internal DebloatOptionViewModel(DebloatApp app, DebloatOption option, Func<Task> refreshAll, DebloatHost host) : this(app, option, refreshAll) => _host = host;
 
     public string Name => option.Name;
     public string Description => option.ClosesApp ? $"{option.Description} {Txt.DebloatClosesApp}" : option.Description;
     public bool IsPreset => option.IsPreset;
-    public bool ShowAdminBadge => option.NeedsAdmin && !Elevation.IsAdmin;
+    public bool ShowAdminBadge => option.NeedsAdmin && !_host.IsAdmin();
     /// <summary>Applied with no undo (what comes back only by reinstalling): nothing left to do on the box.</summary>
     public bool CanClick => !IsBusy && !(_state == DebloatState.Applied && option.Undo is null);
 
@@ -51,9 +55,9 @@ public sealed class DebloatOptionViewModel(DebloatApp app, DebloatOption option,
             return await TweakEngine.Instance.RunExclusiveAsync<(bool, string)>(async () =>
             {
                 started();
-                if (option.NeedsAdmin && !Elevation.IsAdmin)
+                if (option.NeedsAdmin && !_host.IsAdmin())
                     await ElevatedRunner.RunAsync(new ElevatedJob { Debloat = new DebloatJob { App = app.Id, Option = option.Id, Undo = undo } }, ct);
-                else await DebloatCatalog.RunAsync(app, option, undo, ct);
+                else await _host.RunHere(app, option, undo, ct);
                 // Only what reading it back confirms is reported as done.
                 after = option.Read();
                 Log.Info($"Debloat {app.Id}/{option.Id}{(undo ? " (undo)" : "")}: {after}");
@@ -138,12 +142,14 @@ public sealed class DebloatAppViewModel : ObservableObject
     bool _isExpanded;
     string _header;
 
-    public DebloatAppViewModel(DebloatApp app, string? version, bool expanded)
+    public DebloatAppViewModel(DebloatApp app, string? version, bool expanded) : this(app, version, expanded, DebloatHost.Real) { }
+
+    internal DebloatAppViewModel(DebloatApp app, string? version, bool expanded, DebloatHost host)
     {
         App = app;
         _header = Txt.DebloatHeader(app.Name, version);
         _isExpanded = expanded;
-        Options = app.Options.Select(o => new DebloatOptionViewModel(app, o, RefreshAsync)).ToList();
+        Options = app.Options.Select(o => new DebloatOptionViewModel(app, o, RefreshAsync, host)).ToList();
         ObsProfile = app.Id == "obs" ? new ObsProfileViewModel(app) : null;
     }
 
@@ -171,9 +177,20 @@ public sealed class DebloatAppViewModel : ObservableObject
 }
 
 /// <summary>Debloat page: the supported apps that are installed, each with its functions (formerly a tab of Setup).</summary>
-public sealed class DebloatPageViewModel() : PageViewModel("debloat", Txt.PageDebloat, "\uE71C", Txt.PageDebloatSubtitle)
+public sealed class DebloatPageViewModel : PageViewModel
 {
+    readonly Func<IReadOnlyList<DebloatApp>> _apps;
+    readonly DebloatHost _host;
     IReadOnlyList<DebloatAppViewModel> _debloatApps = Array.Empty<DebloatAppViewModel>();
+
+    public DebloatPageViewModel() : this(() => DebloatCatalog.Apps, DebloatHost.Real) { }
+
+    /// <summary>The apps to look for and what runs an option, given so that tests use fake apps and never touch an installed one.</summary>
+    internal DebloatPageViewModel(Func<IReadOnlyList<DebloatApp>> apps, DebloatHost host) : base("debloat", Txt.PageDebloat, "\uE71C", Txt.PageDebloatSubtitle)
+    {
+        _apps = apps;
+        _host = host;
+    }
 
     public IReadOnlyList<DebloatAppViewModel> DebloatApps { get => _debloatApps; private set { if (Set(ref _debloatApps, value)) Raise(nameof(HasDebloatApps)); } }
     public bool HasDebloatApps => _debloatApps.Count > 0;
@@ -183,11 +200,17 @@ public sealed class DebloatPageViewModel() : PageViewModel("debloat", Txt.PageDe
     /// <summary>Only the installed apps appear; the states are read again on every visit, because an app update can undo them.</summary>
     async Task RefreshDebloaterAsync()
     {
-        var found = await Task.Run(() => DebloatCatalog.Apps.Select(a => (App: a, Exe: a.Executable())).Where(x => x.Exe is not null)
+        var found = await Task.Run(() => _apps().Select(a => (App: a, Exe: a.Executable())).Where(x => x.Exe is not null)
             .Select(x => (x.App, Version: x.App.InstalledVersion(x.Exe!))).ToList());
         if (!found.Select(f => f.App.Id).SequenceEqual(_debloatApps.Select(a => a.App.Id)))
-            DebloatApps = found.Select((f, i) => new DebloatAppViewModel(f.App, f.Version, expanded: i == 0)).ToList();
+            DebloatApps = found.Select((f, i) => new DebloatAppViewModel(f.App, f.Version, expanded: i == 0, _host)).ToList();
         else for (var i = 0; i < found.Count; i++) _debloatApps[i].Header = Txt.DebloatHeader(found[i].App.Name, found[i].Version);
         foreach (var app in _debloatApps) await app.RefreshAsync();
     }
+}
+
+/// <summary>What the Debloat view models ask of the system besides the app's own functions. <see cref="Real"/> is the one in the app.</summary>
+internal sealed record DebloatHost(Func<bool> IsAdmin, Func<DebloatApp, DebloatOption, bool, CancellationToken, Task> RunHere)
+{
+    public static DebloatHost Real { get; } = new(() => Elevation.IsAdmin, DebloatCatalog.RunAsync);
 }
