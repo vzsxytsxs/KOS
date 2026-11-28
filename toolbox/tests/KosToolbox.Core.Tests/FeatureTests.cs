@@ -351,11 +351,21 @@ public class EnglishTextTests
         static bool TouchesProtection(RegistrySetting r) =>
             r.Path.Contains("SmartScreen", StringComparison.OrdinalIgnoreCase) || r.Name.Contains("SmartScreen", StringComparison.OrdinalIgnoreCase) ||
             r.Path.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) || r.Path.Contains(@"Microsoft\Windows Security Health", StringComparison.OrdinalIgnoreCase) ||
-            (r.Name.StartsWith("DisableAntiSpyware", StringComparison.OrdinalIgnoreCase)) || r.Name.Equals("DisableRealtimeMonitoring", StringComparison.OrdinalIgnoreCase);
+            r.Path.Contains("SecurityHealth", StringComparison.OrdinalIgnoreCase) || r.Path.Contains("SecHealthUI", StringComparison.OrdinalIgnoreCase) ||
+            r.Path.Contains("PhishingProtection", StringComparison.OrdinalIgnoreCase) ||
+            // SmartScreen for Store apps and for the shell's web content check: AppHost\EnableWebContentEvaluation / PreventOverride.
+            r.Name.Equals("EnableWebContentEvaluation", StringComparison.OrdinalIgnoreCase) || r.Name.Equals("PreventOverride", StringComparison.OrdinalIgnoreCase) ||
+            (r.Name.StartsWith("DisableAntiSpyware", StringComparison.OrdinalIgnoreCase)) || r.Name.Equals("DisableRealtimeMonitoring", StringComparison.OrdinalIgnoreCase) ||
+            // the Defender / Security Center services' Start values (WinDefend and the family the Defender script turns off and on)
+            DefenderMode.Services.Any(s => r.Path.Equals($@"SYSTEM\CurrentControlSet\Services\{s}", StringComparison.OrdinalIgnoreCase));
         var others = KosCatalog.Tweaks.Where(t => t.Id != "defender")
             .Where(t => t.Specs.Select(s => s.Setting).OfType<RegistrySetting>().Any(TouchesProtection)).Select(t => t.Id).ToList();
         Assert.Empty(others);
-        // and the one entry still owns the SmartScreen policy: if it stops writing it, the control no longer turns SmartScreen off.
-        Assert.Contains(KosCatalog.Find("defender")!.Specs.Select(s => s.Setting).OfType<RegistrySetting>(), r => r.Name == "EnableSmartScreen");
+        // and the one entry still owns the SmartScreen policy, with the right values: Off writes EnableSmartScreen = 0, On puts the policy back to absent (SmartScreen runs).
+        var spec = Assert.Single(KosCatalog.Find("defender")!.Specs, s => s.Setting is RegistrySetting { Name: "EnableSmartScreen" });
+        Assert.Equal("0", spec.Targets[KosToolbox.Core.Tweaks.Tweak.Off].Value);
+        Assert.False(spec.Targets[KosToolbox.Core.Tweaks.Tweak.Off].Ignore);
+        Assert.Null(spec.Targets[KosToolbox.Core.Tweaks.Tweak.On].Value);
+        Assert.False(spec.Targets[KosToolbox.Core.Tweaks.Tweak.On].Ignore);
     }
 }
