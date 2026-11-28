@@ -20,6 +20,9 @@ public static class RwDriver
     public static string? Blocked()
     {
         if (BlockedOverride is { } forced) return forced();
+        // Anti-cheat compatibility: KOS doesn't install or load a driver Microsoft lists as vulnerable. Not part of Reason(): that mirrors Windows' own rules
+        // (and the sign-in script's), this is KOS's. It stops turning the option on; an RW that is already installed is the sign-in task's to load (the check reports it).
+        if (SystemInfo.AntiCheatCompat.IsOn()) return Txt.RwAntiCheatCompat;
         int? blocklist, smartAppControl;
         try
         {

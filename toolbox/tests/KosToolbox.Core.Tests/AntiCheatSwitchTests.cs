@@ -9,7 +9,7 @@ using Xunit;
 namespace KosToolbox.Core.Tests;
 
 /// <summary>The anti-cheat compatibility switch as a catalog entry: where it lives, what it writes, its per-profile default, and that it is no High-risk entry.</summary>
-[Collection("AntiCheatCompat.OnOverride")] // the override seam is a static: one test class at a time
+[Collection("AppPaths.DataRoot")] // the override seam is a static shared with the RW gate tests: one test class at a time
 public sealed class AntiCheatSwitchTests
 {
     static Tweak Entry => KosCatalog.Tweaks.Single(t => t.Id == "anticheat-compat");
