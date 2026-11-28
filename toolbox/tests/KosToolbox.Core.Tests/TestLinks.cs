@@ -62,6 +62,46 @@ internal static class TestLinks
         return true;
     }
 
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 4)]
+    struct TokenPrivilege { public uint Count; public long Luid; public uint Attributes; }
+
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(nint process, uint access, out nint token);
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool LookupPrivilegeValue(string? system, string name, out long luid);
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(nint token, bool disableAll, ref TokenPrivilege state, uint length, out TokenPrivilege previous, out uint returned);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern nint GetCurrentProcess();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(nint handle);
+
+    sealed class PrivilegeScope(List<(string Name, bool WasEnabled)> changed) : IDisposable
+    {
+        public void Dispose() { foreach (var (name, was) in changed) if (was) SetPrivilege(name, true); }
+    }
+
+    /// <summary>Sets the enabled state of a privilege of this process's token and returns whether it was enabled before (false too when the token doesn't hold it).</summary>
+    static bool SetPrivilege(string name, bool enable)
+    {
+        if (!OpenProcessToken(GetCurrentProcess(), 0x20 | 0x08, out var token)) return false; // TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY
+        try
+        {
+            if (!LookupPrivilegeValue(null, name, out var luid)) return false;
+            var state = new TokenPrivilege { Count = 1, Luid = luid, Attributes = enable ? 2u : 0u }; // SE_PRIVILEGE_ENABLED
+            if (!AdjustTokenPrivileges(token, false, ref state, (uint)System.Runtime.InteropServices.Marshal.SizeOf<TokenPrivilege>(), out var previous, out _)) return false;
+            return previous.Count == 1 && (previous.Attributes & 2) != 0;
+        }
+        finally { CloseHandle(token); }
+    }
+
+    /// <summary>
+    /// For the tests that deny an entry's access to everyone: with SeBackupPrivilege or SeRestorePrivilege enabled in the token (it depends on how the test runner was started; a
+    /// child process inherits the state) Windows lets a directory listing through a Deny entry, so "an entry that can't be read" would not exist. KOS Setup's own process has them
+    /// disabled. The privileges are switched off for this process until the scope is disposed.
+    /// </summary>
+    public static IDisposable WithoutBackupPrivileges()
+    {
+        var changed = new List<(string, bool)>();
+        foreach (var name in new[] { "SeBackupPrivilege", "SeRestorePrivilege" }) changed.Add((name, SetPrivilege(name, false)));
+        return new PrivilegeScope(changed);
+    }
+
     /// <summary>Runs icacls (the only way to write an entry with the generic rights GA or GW: FileSystemAccessRule refuses them).</summary>
     public static void Icacls(string arguments)
     {

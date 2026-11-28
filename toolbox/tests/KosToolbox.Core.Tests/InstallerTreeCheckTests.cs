@@ -123,6 +123,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
     public void An_entry_that_cannot_be_read_stops_the_check_with_its_own_exit_code()
     {
         if (TestLinks.NotElevated(_out)) return;
+        using var noBackupPrivilege = TestLinks.WithoutBackupPrivileges(); // else the listing ignores the Deny entry (see the helper)
         var logs = Folder("Logs");
         var closed = Folder(@"Logs\closed");
         var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
