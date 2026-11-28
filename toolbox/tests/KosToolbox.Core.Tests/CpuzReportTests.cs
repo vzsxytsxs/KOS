@@ -11,7 +11,7 @@ public class CpuzReportTests : IDisposable
 {
     readonly string _file = Path.Combine(Path.GetTempPath(), "kos-cpuz-report-test-" + Guid.NewGuid().ToString("N") + ".txt");
 
-    public void Dispose() { try { File.Delete(_file); } catch (IOException) { } }
+    public void Dispose() { try { File.Delete(_file); } catch (IOException) { /* a temp file that is still open is left to the OS */ } }
 
     [Fact]
     public void AReportWrittenAfterTheRunStartedIsFresh()
