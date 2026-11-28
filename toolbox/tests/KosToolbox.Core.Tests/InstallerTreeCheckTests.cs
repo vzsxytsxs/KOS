@@ -62,9 +62,12 @@ public sealed class InstallerTreeCheckTests : IDisposable
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
             "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(Script(dir, found)))) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         using var p = Process.Start(psi)!;
-        p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
         p.WaitForExit();
-        return (p.ExitCode, File.Exists(found) ? File.ReadAllText(found).Trim() : "");
+        var offender = File.Exists(found) ? File.ReadAllText(found).Trim() : "";
+        if (p.ExitCode is not (0 or 2)) offender += $" [stdout: {stdout.Trim()}] [stderr: {stderr.Trim()}]"; // an exit that isn't a verdict: show what PowerShell said
+        return (p.ExitCode, offender);
     }
 
     string Folder(string relative)
@@ -107,7 +110,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
 
         var (exit, offender) = Check(logs);
 
-        Assert.Equal(0, exit);
+        Assert.True(exit == 0, $"exit {exit}: {offender}");
         Assert.Equal("", offender);
     }
 
@@ -135,7 +138,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
 
         var (exit, offender) = Check(logs);
 
-        Assert.Equal(2, exit);
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
         Assert.Contains(inner, offender);
         Assert.Contains("not owned", offender);
     }
@@ -151,7 +154,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
 
         var (exit, offender) = Check(logs);
 
-        Assert.Equal(2, exit);
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
         Assert.Contains(Path.Combine(b, "c"), offender);
     }
 
@@ -170,7 +173,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
         {
             var (exit, offender) = Check(logs);
 
-            Assert.Equal(3, exit); // not 0: what can't be read is not trusted
+            Assert.True(exit == 3, $"exit {exit}: {offender}"); // not 0: what can't be read is not trusted
             Assert.Contains("could not be read", offender);
         }
         finally
@@ -190,7 +193,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
 
         var (exit, offender) = Check(logs);
 
-        Assert.Equal(2, exit);
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
         Assert.Contains(logs, offender);
     }
 
@@ -207,7 +210,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
 
         var (exit, offender) = Check(logs);
 
-        Assert.Equal(2, exit);
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
         Assert.Contains(toolbox, offender);
         Assert.Contains("can still write", offender);
     }
@@ -227,7 +230,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
 
         var (exit, offender) = Check(tree);
 
-        Assert.Equal(2, exit);
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
         Assert.Contains(tree, offender);
     }
 
@@ -240,14 +243,14 @@ public sealed class InstallerTreeCheckTests : IDisposable
         var link = Path.Combine(logs, "j");
         TestLinks.Junction(link, target);
         var inside = Check(logs);
-        Assert.Equal(2, inside.Exit);
+        Assert.True(inside.Exit == 2, $"exit {inside.Exit}: {inside.Offender}");
         Assert.Contains("a link", inside.Offender);
         Assert.Contains(link, inside.Offender);
 
         var top = Path.Combine(_root, "Linked");
         TestLinks.Junction(top, target);
         var asTree = Check(top);
-        Assert.Equal(2, asTree.Exit);
+        Assert.True(asTree.Exit == 2, $"exit {asTree.Exit}: {asTree.Offender}");
         Assert.Contains("a link", asTree.Offender);
     }
 
@@ -263,7 +266,7 @@ public sealed class InstallerTreeCheckTests : IDisposable
 
         var (exit, offender) = Check(logs);
 
-        Assert.Equal(2, exit);
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
         Assert.Contains("hard.log", offender);
     }
 }
