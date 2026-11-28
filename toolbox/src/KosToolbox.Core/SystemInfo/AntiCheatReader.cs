@@ -21,6 +21,12 @@ public sealed class SystemReader : ISystemReader
     }
 
     public int? MachineDword(string path, string name) => Dword(Registry.LocalMachine, path, name);
+    public object? MachineRaw(string path, string name)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(path);
+        return key?.GetValue(name);
+    }
+
     public int? UserDword(string path, string name) => Dword(Registry.CurrentUser, path, name);
 
     public bool ServiceExists(string name)
@@ -53,7 +59,7 @@ public sealed class SystemReader : ISystemReader
     }
 
     /// <summary>The active profile's System settings out of config.json (the names are the Governor's own property names); anything missing is off.</summary>
-    internal static GovernorUse ParseGovernor(string json)
+    public static GovernorUse ParseGovernor(string json)
     {
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("Profiles", out var profiles) || profiles.ValueKind != JsonValueKind.Array || profiles.GetArrayLength() == 0)

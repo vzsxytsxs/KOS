@@ -8,8 +8,9 @@ namespace KosToolbox.Core.Devices;
 /// <summary>
 /// RW (RwDrv.sys) is on Microsoft's vulnerable driver blocklist: Windows refuses to load it while the blocklist is on (value absent =
 /// on), while Smart App Control is on, and while VBS or memory integrity runs. <see cref="Blocked"/> is the one place that decides it:
-/// the catalog entry, the installer of Rw.exe and the elevated process all ask it, and bin\3\XHCI-IMOD-Interval.ps1 repeats the same rules
-/// (<c>Get-RwBlockReason</c>; a test compares the two over every combination). Anything that couldn't be read counts as blocked.
+/// the catalog entry, the installer of Rw.exe and the elevated process all ask it. bin\3\XHCI-IMOD-Interval.ps1 (the sign-in script) repeats Windows' rules
+/// (<c>Get-RwBlockReason</c>; a test compares the two over every combination), not KOS's own anti-cheat compatibility refusal below: that one stops turning
+/// the option on, while an RW that is already installed is still loaded by the sign-in script until the option is turned off. Anything that couldn't be read counts as blocked.
 /// </summary>
 public static class RwDriver
 {
@@ -20,8 +21,9 @@ public static class RwDriver
     public static string? Blocked()
     {
         if (BlockedOverride is { } forced) return forced();
-        // Anti-cheat compatibility: KOS doesn't install or load a driver Microsoft lists as vulnerable. Not part of Reason(): that mirrors Windows' own rules
-        // (and the sign-in script's), this is KOS's. It stops turning the option on; an RW that is already installed is the sign-in task's to load (the check reports it).
+        // Anti-cheat compatibility: KOS doesn't install a driver Microsoft lists as vulnerable. Not part of Reason(): that mirrors Windows' own rules (and the sign-in
+        // script's), this is KOS's. It stops turning the option on only: an RW that is already installed keeps loading from the pinned sign-in script until the option is
+        // turned off (the check reports it as rw-installed).
         if (SystemInfo.AntiCheatCompat.IsOn()) return Txt.RwAntiCheatCompat;
         int? blocklist, smartAppControl;
         try

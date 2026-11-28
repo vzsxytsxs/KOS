@@ -29,6 +29,9 @@ public sealed class AntiCheatCompatTests
 
         T Guard<T>(string name, Func<T> read) => Throws.Contains(name) ? throw new IOException("boom: " + name) : read();
         public int? MachineDword(string path, string name) => Guard(nameof(MachineDword), () => Machine.TryGetValue(path + "|" + name, out var v) ? v : (int?)null);
+        /// <summary>Values stored as something other than a DWORD (text, QWORD, binary), by "path|name".</summary>
+        public Dictionary<string, object> Raw { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public object? MachineRaw(string path, string name) => Guard(nameof(MachineRaw), () => Raw.TryGetValue(path + "|" + name, out var o) ? o : Machine.TryGetValue(path + "|" + name, out var v) ? v : null);
         public int? UserDword(string path, string name) => Guard(nameof(UserDword), () => User.TryGetValue(path + "|" + name, out var v) ? v : (int?)null);
         public bool ServiceExists(string name) => Guard(nameof(ServiceExists), () => Services.Contains(name));
         public string? Bcd(string element) => Guard(nameof(Bcd), () => Bcds.TryGetValue(element, out var v) ? v : null);
@@ -372,7 +375,9 @@ public sealed class AntiCheatCompatTests
     [InlineData(null, KosProfile.Basic, true, false)]
     [InlineData(null, KosProfile.Advanced, false, false)]
     [InlineData(null, null, true, false)]
-    [InlineData(2, KosProfile.Advanced, false, false)] // not a 0 or 1: the profile decides
+    [InlineData(2, KosProfile.Advanced, true, true)]  // a value somebody wrote is never read like an absent one: any DWORD but 0 is on
+    [InlineData(1, KosProfile.Basic, true, true)]
+    [InlineData(0, KosProfile.Advanced, false, true)]
     public void TheReportCarriesTheEffectiveSwitch(int? value, KosProfile? profile, bool on, bool set)
     {
         var f = Clean();
@@ -384,10 +389,54 @@ public sealed class AntiCheatCompatTests
         Assert.Equal(on, AntiCheatCompat.Effective(value, profile));
     }
 
+    [Theory]
+    [InlineData("1")]
+    [InlineData("0")]
+    [InlineData("off")]
+    [InlineData("")]
+    public void ATextValueIsPresentSoItIsOnWhateverTheProfileSays(string text)
+    {
+        var f = Clean();
+        f.Prof = KosProfile.Advanced; // where an absent value would be off
+        f.Raw[Switch] = text;
+        var r = AntiCheatCompat.Check(f);
+        Assert.True(r.SwitchOn);
+        Assert.True(r.SwitchSet);
+    }
+
+    [Fact]
+    public void OtherStoredKindsArePresentToo()
+    {
+        foreach (var raw in new object[] { 0L, 1L, new byte[] { 0 }, new[] { "0" } })
+        {
+            var f = Clean();
+            f.Prof = KosProfile.Advanced;
+            f.Raw[Switch] = raw;
+            Assert.True(AntiCheatCompat.Check(f).SwitchOn, raw.GetType().Name);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, KosProfile.Basic, true)]       // absent follows the profile
+    [InlineData(null, KosProfile.Advanced, false)]
+    [InlineData(null, null, true)]                   // absent and the profile couldn't be read
+    [InlineData(0, KosProfile.Basic, false)]         // a DWORD 0 is off whatever the profile
+    [InlineData(0, KosProfile.Advanced, false)]
+    [InlineData(0, null, false)]
+    [InlineData(1, KosProfile.Basic, true)]
+    [InlineData(1, KosProfile.Advanced, true)]
+    [InlineData(2, KosProfile.Advanced, true)]       // any other present DWORD is on
+    [InlineData(-1, KosProfile.Advanced, true)]
+    [InlineData("1", KosProfile.Advanced, true)]     // text is present: on
+    [InlineData("0", KosProfile.Advanced, true)]
+    [InlineData(0L, KosProfile.Advanced, true)]      // a QWORD 0 isn't a DWORD 0
+    public void EveryCaseOfTheSwitchValue(object? raw, KosProfile? profile, bool expected) => Assert.Equal(expected, AntiCheatCompat.Effective(raw, profile));
+
     // ---------- never throws ----------
 
     [Theory]
     [InlineData(nameof(Fake.MachineDword))]
+    [InlineData(nameof(Fake.MachineRaw))]
     [InlineData(nameof(Fake.UserDword))]
     [InlineData(nameof(Fake.ServiceExists))]
     [InlineData(nameof(Fake.Bcd))]
@@ -410,7 +459,7 @@ public sealed class AntiCheatCompatTests
     public void EveryReaderFailingAtOnceStillReturnsAReport()
     {
         var f = Everything("vgc");
-        foreach (var m in new[] { nameof(Fake.MachineDword), nameof(Fake.UserDword), nameof(Fake.ServiceExists), nameof(Fake.Bcd), nameof(Fake.FileExists), nameof(Fake.ProcessRunning),
+        foreach (var m in new[] { nameof(Fake.MachineDword), nameof(Fake.MachineRaw), nameof(Fake.UserDword), nameof(Fake.ServiceExists), nameof(Fake.Bcd), nameof(Fake.FileExists), nameof(Fake.ProcessRunning),
             nameof(Fake.IsolationFlags), nameof(Fake.Governor), nameof(Fake.KosFirewallOn), nameof(Fake.Profile) }) f.Throws.Add(m);
         var r = AntiCheatCompat.Check(f);
         Assert.NotEmpty(r.Findings);

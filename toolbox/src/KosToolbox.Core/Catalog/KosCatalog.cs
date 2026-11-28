@@ -912,7 +912,7 @@ public static partial class KosCatalog
 
         // Anti-cheat compatibility (docs/anticheat.md): Basic on, Advanced off; an absent value follows the profile (IsOn). Applies at once, no restart: KOS Governor reads it when gamemode turns on.
         Toggle(SystemInfo.AntiCheatCompat.TweakId, Txt.AntiCheatToggleName, Txt.AntiCheatToggleDescription, Pages.Windows, Pages.Security, "Anti-cheat compatibility")
-            .Reg(LocalMachine, SystemInfo.AntiCheatCompat.KeyPath, SystemInfo.AntiCheatCompat.ValueName, RegistryValueKind.DWord, "1", "0")
+            .Add(new AntiCheatCompatSetting(), (On, S("1")), (Off, S("0"))) // reads the effective value: absent follows the profile
             .With(t => { t.ProfileDefaults = (Basic: On, Advanced: Off); t.Source = Txt.AntiCheatToggleSource; }),
 
         Choice("firewall", "Firewall",

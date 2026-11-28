@@ -26,6 +26,8 @@ public interface ISystemReader
 {
     /// <summary>A DWORD under HKLM; null when absent or not a DWORD.</summary>
     int? MachineDword(string path, string name);
+    /// <summary>A value under HKLM as stored (null when absent).</summary>
+    object? MachineRaw(string path, string name);
     /// <summary>A DWORD under HKCU; null when absent or not a DWORD.</summary>
     int? UserDword(string path, string name);
     bool ServiceExists(string name);
@@ -62,25 +64,30 @@ public static class AntiCheatCompat
     internal static Func<bool>? OnOverride { get; set; }
 
     /// <summary>
-    /// The switch as KOS programs read it. A DWORD 1 is on and 0 is off; absent (or anything else) follows the profile: on in Basic, off in
-    /// Advanced; a profile that couldn't be read counts as Basic, and so does a registry that couldn't be read (skipping features is the cautious side).
+    /// The switch as KOS programs read it (docs/anticheat.md lists every case). Fails closed: anything that goes wrong reading the value or the profile, whatever the
+    /// exception, counts as on (skipping features is the cautious side, as the RW check treats what it can't read as blocked).
     /// </summary>
-    public static bool IsOn()
+    public static bool IsOn() => IsOn(ReadValue, () => KosProfiles.Current);
+
+    /// <summary>The same with the two reads supplied, so a test can make either fail.</summary>
+    internal static bool IsOn(Func<object?> readValue, Func<KosProfile?> profile)
     {
-        if (OnOverride is { } forced) return forced();
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(KeyPath);
-            return Effective(key?.GetValue(ValueName) as int?, KosProfiles.Current);
-        }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
-        {
-            return true; // unreadable: the cautious side, as the RW check treats what it can't read as blocked
-        }
+        try { return OnOverride is { } forced ? forced() : Effective(readValue(), profile()); }
+        catch (Exception) { return true; } // fail closed, not only for the registry's own exceptions
     }
 
-    /// <summary>The value (null when absent or not a DWORD) and the profile (null when unknown) as the switch.</summary>
-    internal static bool Effective(int? value, KosProfile? profile) => value switch { 1 => true, 0 => false, _ => profile != KosProfile.Advanced };
+    /// <summary>The registry value as it is stored (null when the key or the value is absent).</summary>
+    internal static object? ReadValue()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(KeyPath);
+        return key?.GetValue(ValueName);
+    }
+
+    /// <summary>
+    /// <paramref name="raw"/>: the registry value as stored. Absent follows the profile (on in Basic, off in Advanced, on when the profile couldn't be read); a DWORD 0 is off;
+    /// any other value that is present (a DWORD 1 or 2, a text "1" or "0", a QWORD, binary) is on: a value somebody wrote is never read like an absent one.
+    /// </summary>
+    internal static bool Effective(object? raw, KosProfile? profile) => raw switch { null => profile != KosProfile.Advanced, int i => i != 0, _ => true };
 
     // Where each statement comes from. "GENERIC" marks a caution that names no vendor and has no source in the project's own text.
     const string SrcVbs = "KosCatalog entries vbs and hvci; Txt.AntiCheatVanguard, Txt.AntiCheatFaceitVbs, Txt.AntiCheatFaceitHvci; docs/security-profiles.md",
@@ -112,7 +119,7 @@ public static class AntiCheatCompat
         IReadOnlyList<string> installed = Array.Empty<string>();
         var (on, set) = (true, false);
 
-        void Unknown(string id, string text) => findings.Add(new(id, AntiCheatSeverity.Info, text, Array.Empty<string>(), null, "not read", false));
+        void Unknown(string id, string text) => findings.Add(new(id, AntiCheatSeverity.Info, text, Array.Empty<string>(), null, Txt.AntiCheatSrcNotRead, false));
         void Guard(string id, string what, Action check, Func<string, string>? text = null)
         {
             try { check(); }
@@ -126,11 +133,11 @@ public static class AntiCheatCompat
         }
         static AntiCheatFix Fix(string text, string id, string option) => new(text, id, option);
 
-        Guard("installed", "The installed anti-cheats", () => installed = AntiCheats.Installed(r.ServiceExists));
-        Guard("switch", "The compatibility switch", () => { var raw = r.MachineDword(KeyPath, ValueName); (on, set) = (Effective(raw, r.Profile()), raw is 0 or 1); });
+        Guard("installed", Txt.AntiCheatWhatInstalled, () => installed = AntiCheats.Installed(r.ServiceExists));
+        Guard("switch", Txt.AntiCheatWhatSwitch, () => { var raw = r.MachineRaw(KeyPath, ValueName); (on, set) = (Effective(raw, r.Profile()), raw is not null); });
         Add(installed.Count == 0 ? "none-installed" : "installed", AntiCheatSeverity.Info, installed.Count == 0 ? Txt.AntiCheatNoneInstalled : Txt.AntiCheatInstalledList(installed), NoOne, null, SrcInstalled);
 
-        Guard("vbs", "The state of VBS and memory integrity", () =>
+        Guard("vbs", Txt.AntiCheatWhatVbs, () =>
         {
             if (r.IsolationFlags() is not { } flags) { Unknown("vbs-unknown", Txt.AntiCheatIsolationUnknown); return; }
             var names = installed.Where(i => VbsAnticheats.Contains(i)).ToArray();
@@ -139,31 +146,31 @@ public static class AntiCheatCompat
             else if ((flags & 2) == 0) Add("hvci-off", AntiCheatSeverity.MayBlock, Text(Txt.AntiCheatHvciOff, true), VbsAnticheats, Fix(Txt.AntiCheatHvciFix, "hvci", Tweaks.Tweak.On), SrcVbs);
         });
 
-        Guard("blocklist", "The vulnerable driver blocklist", () =>
+        Guard("blocklist", Txt.AntiCheatWhatBlocklist, () =>
         {
             if (r.MachineDword(CiConfig, "VulnerableDriverBlocklistEnable") == 0)
                 Add("blocklist-off", AntiCheatSeverity.MayBlock, Txt.AntiCheatBlocklistOff, null, Fix(Txt.AntiCheatBlocklistFix, "driver-blocklist", Tweaks.Tweak.On), SrcBlocklist, generic: true);
         });
 
-        Guard("signing", "Test signing", () =>
+        Guard("signing", Txt.AntiCheatWhatSigning, () =>
         {
             var unsigned = IsYes(r.Bcd("testsigning")) || IsYes(r.Bcd("nointegritychecks"))
                 || r.Bcd("loadoptions")?.Contains("DISABLE_INTEGRITY_CHECKS", StringComparison.OrdinalIgnoreCase) == true;
             if (unsigned) Add("signing-off", AntiCheatSeverity.MayBlock, Txt.AntiCheatSigningOn, null, new(Txt.AntiCheatSigningFix), SrcSigning, generic: true);
         }, why => Txt.AntiCheatSigningUnknown(why));
 
-        Guard("rw", "RW", () =>
+        Guard("rw", Txt.AntiCheatWhatRw, () =>
         {
             if (r.FileExists(RwPackage.InstalledPath) || r.FileExists(XhciImodSetting.LegacyRwExe) || r.MachineDword(KeyPath, "XhciImod") == 1)
                 Add("rw-installed", AntiCheatSeverity.MayBlock, Txt.AntiCheatRwInstalled, null, Fix(Txt.AntiCheatRwFix, "xhci-imod", Tweaks.Tweak.Off), SrcRw, generic: true);
         });
 
-        Guard("rtss-running", "Whether RTSS is running", () =>
+        Guard("rtss-running", Txt.AntiCheatWhatRtss, () =>
         {
             if (r.ProcessRunning("RTSS")) Add("rtss-running", AntiCheatSeverity.MayBlock, Txt.AntiCheatRtssRunning, null, new(Txt.AntiCheatRtssRunningFix), SrcRtss);
         });
 
-        Guard("governor", "KOS Governor's settings", () =>
+        Guard("governor", Txt.AntiCheatWhatGovernor, () =>
         {
             if (r.Governor() is not { } g) return;
             // With the switch on, KOS skips these: they are reported as skipped, not as a problem.
@@ -173,19 +180,19 @@ public static class AntiCheatCompat
             if (g.CleanMemory) Add("clean-memory", level, on ? Txt.AntiCheatMemorySkipped : Txt.AntiCheatMemory, null, on ? null : new(Txt.AntiCheatMemoryFix, TweakId, Tweaks.Tweak.On), SrcMemory, generic: true);
         });
 
-        Guard("shell", "KOS Shell's switches", () =>
+        Guard("shell", Txt.AntiCheatWhatShell, () =>
         {
             var style = r.UserDword(ShellKey, "TransparentTaskbar");
             if (style is >= 1 and <= 3 || ShellSwitches.Any(s => r.UserDword(ShellKey, s) == 1))
                 Add("kos-shell", AntiCheatSeverity.Info, Txt.AntiCheatShell, NoOne, new(Txt.AntiCheatShellFix), SrcShell);
         });
 
-        Guard("firewall", "KOS Firewall's state", () =>
+        Guard("firewall", Txt.AntiCheatWhatFirewall, () =>
         {
             if (r.KosFirewallOn()) Add("kos-firewall", AntiCheatSeverity.MayBlock, Txt.AntiCheatFirewall, null, new(Txt.AntiCheatFirewallFix), SrcFirewall, generic: true);
         });
 
-        Guard("secure-boot", "Secure Boot", () =>
+        Guard("secure-boot", Txt.AntiCheatWhatSecureBoot, () =>
         {
             if (r.MachineDword(SecureBootState, "UEFISecureBootEnabled") != 1) Add("secure-boot-off", AntiCheatSeverity.Info, Txt.AntiCheatSecureBootOff, NoOne, null, SrcSecureBoot, generic: true);
         });

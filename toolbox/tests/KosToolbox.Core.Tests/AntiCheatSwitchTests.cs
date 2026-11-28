@@ -29,13 +29,10 @@ public sealed class AntiCheatSwitchTests
     public void ItWritesTheMachineWideDwordTheEngineAndTheCheckRead()
     {
         var spec = Assert.Single(Entry.Specs);
-        var setting = Assert.IsType<RegistrySetting>(spec.Setting);
-        Assert.Equal(Hive.LocalMachine, setting.Hive);
-        Assert.Equal(@"SOFTWARE\TheKOS", setting.Path);
-        Assert.Equal("AntiCheatCompat", setting.Name);
-        Assert.Equal(RegistryValueKind.DWord, setting.Kind);
-        Assert.Equal(AntiCheatCompat.KeyPath, setting.Path);
-        Assert.Equal(AntiCheatCompat.ValueName, setting.Name);
+        var setting = Assert.IsType<AntiCheatCompatSetting>(spec.Setting); // reads the effective value, writes the registry DWORD
+        Assert.Equal(@"reg:HKLM\SOFTWARE\TheKOS\AntiCheatCompat", setting.Key);
+        Assert.Equal(new RegistrySetting(Hive.LocalMachine, AntiCheatCompat.KeyPath, AntiCheatCompat.ValueName, RegistryValueKind.DWord).Key, setting.Key);
+        Assert.True(setting.MachineWide);
         Assert.Equal("1", spec.Targets[Tweak.On].Value);
         Assert.Equal("0", spec.Targets[Tweak.Off].Value);
         Assert.True(Entry.NeedsAdmin);
@@ -97,4 +94,60 @@ public sealed class AntiCheatSwitchTests
         }
         finally { AntiCheatCompat.OnOverride = saved; }
     }
+
+    // ---------- IsOn fails closed ----------
+
+    static bool WithoutOverride(Func<bool> act)
+    {
+        var saved = AntiCheatCompat.OnOverride;
+        try { AntiCheatCompat.OnOverride = null; return act(); }
+        finally { AntiCheatCompat.OnOverride = saved; }
+    }
+
+    public static TheoryData<Exception> Failures => new()
+    {
+        new IOException("io"), new UnauthorizedAccessException("denied"), new System.Security.SecurityException("security"),
+        new InvalidOperationException("other"), new NullReferenceException(), new ObjectDisposedException("key"), new Win32ExceptionLike(),
+    };
+
+    sealed class Win32ExceptionLike : Exception { }
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public void AnUnreadableRegistryIsOnWhateverTheException(Exception failure)
+    {
+        // The profile would say off (Advanced) if the value were absent: it is the failure that makes it on.
+        Assert.True(WithoutOverride(() => AntiCheatCompat.IsOn(() => throw failure, () => KosProfile.Advanced)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public void AnUnreadableProfileIsOnWhateverTheException(Exception failure) =>
+        Assert.True(WithoutOverride(() => AntiCheatCompat.IsOn(() => null, () => throw failure)));
+
+    [Fact]
+    public void AnOverrideThatThrowsIsOnToo()
+    {
+        var saved = AntiCheatCompat.OnOverride;
+        try
+        {
+            AntiCheatCompat.OnOverride = () => throw new InvalidOperationException("boom");
+            Assert.True(AntiCheatCompat.IsOn());
+        }
+        finally { AntiCheatCompat.OnOverride = saved; }
+    }
+
+    [Fact]
+    public void ReadableValuesAreNotJustOn()
+    {
+        // The positive controls: the fail-closed tests above are not satisfied by an IsOn that always says on.
+        Assert.False(WithoutOverride(() => AntiCheatCompat.IsOn(() => null, () => KosProfile.Advanced)));
+        Assert.False(WithoutOverride(() => AntiCheatCompat.IsOn(() => 0, () => KosProfile.Basic)));
+        Assert.True(WithoutOverride(() => AntiCheatCompat.IsOn(() => null, () => KosProfile.Basic)));
+        Assert.True(WithoutOverride(() => AntiCheatCompat.IsOn(() => 1, () => KosProfile.Advanced)));
+        Assert.True(WithoutOverride(() => AntiCheatCompat.IsOn(() => "1", () => KosProfile.Advanced)));
+    }
+
+    [Fact]
+    public void AnUnknownProfileWithAnAbsentValueIsOn() => Assert.True(WithoutOverride(() => AntiCheatCompat.IsOn(() => null, () => null)));
 }

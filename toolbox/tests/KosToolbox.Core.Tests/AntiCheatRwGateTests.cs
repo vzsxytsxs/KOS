@@ -29,6 +29,10 @@ public sealed class AntiCheatRwGateTests
         Assert.Contains("Anti-cheat compatibility", reason);
         Assert.Contains("Windows › Security", reason);
         Assert.DoesNotContain("Windows blocks", reason); // it isn't Windows that refuses here
+        // It says what it does and what it does not: KOS stops installing RW, an RW that is already installed keeps loading until the option is turned off.
+        Assert.Contains("does not install RW", reason);
+        Assert.DoesNotContain("or load RW", reason);
+        Assert.Contains("already installed keeps loading at sign-in until USB interrupt moderation off is turned off", reason);
     }
 
     [Fact]

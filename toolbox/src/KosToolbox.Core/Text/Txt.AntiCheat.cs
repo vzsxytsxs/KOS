@@ -22,7 +22,7 @@ public static partial class Txt
         AntiCheatToggleDescription = "While on, KOS skips what could conflict with an anti-cheat: KOS Governor's RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director " +
             "(cores of their own for the game's threads, moving other programs off the game's cores, lowering other programs' priorities), gamemode's memory clean, and the RW driver option " +
             "(USB interrupt moderation off). Rules you set for a game's own priority and CPU sets stay as you configured them. Nothing is removed: turn it off and they work again. " +
-            "When the value is absent this shows Not configured, and KOS follows the security profile: on in Basic, off in Advanced (Home shows the effective state). " +
+            "This shows the state KOS acts on: with the value absent it follows the security profile (on in Basic, off in Advanced), a DWORD 0 is off and any other value that is present is on. " +
             "It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on.";
 
     public const string AntiCheatToggleSource = "HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; absent = the security profile's default, Basic on, Advanced off)";
@@ -71,8 +71,15 @@ public static partial class Txt
     public static string AntiCheatUnknown(string what, string why) => $"{what} couldn't be read ({why}).";
     public const string AntiCheatIsolationUnknown = "The state of VBS and memory integrity couldn't be read (Windows tells only an administrator when VBS is off). Run the Toolbox as administrator to check it.";
 
+    // ---------- what the check was reading when a read fails ----------
+    public const string AntiCheatSrcNotRead = "not read",
+        AntiCheatWhatInstalled = "The installed anti-cheats", AntiCheatWhatSwitch = "The compatibility switch", AntiCheatWhatVbs = "The state of VBS and memory integrity",
+        AntiCheatWhatBlocklist = "The vulnerable driver blocklist", AntiCheatWhatSigning = "Test signing", AntiCheatWhatRw = "RW", AntiCheatWhatRtss = "Whether RTSS is running",
+        AntiCheatWhatGovernor = "KOS Governor's settings", AntiCheatWhatShell = "KOS Shell's switches", AntiCheatWhatFirewall = "KOS Firewall's state", AntiCheatWhatSecureBoot = "Secure Boot";
+
     // ---------- RW gate ----------
-    public const string RwAntiCheatCompat = "Anti-cheat compatibility is on, so KOS does not install or load RW: its driver is on Microsoft's vulnerable driver blocklist and kernel anti-cheats may refuse a vulnerable driver. " +
+    public const string RwAntiCheatCompat = "Anti-cheat compatibility is on, so KOS does not install RW: its driver is on Microsoft's vulnerable driver blocklist and kernel anti-cheats may refuse a vulnerable driver. " +
+        "An RW that is already installed keeps loading at sign-in until USB interrupt moderation off is turned off. " +
         "Turn Anti-cheat compatibility off under Windows › Security to use this option.";
 
     // ---------- Home row ----------
