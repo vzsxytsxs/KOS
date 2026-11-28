@@ -47,12 +47,15 @@ public static class Cpuz
         // When elevated, the toolbox would run CPU-Z as administrator: only if the file is owned by SYSTEM/Administrators.
         if (Elevation.IsAdmin && ToolDiscovery.OwnerProblem(exe) is { } problem) throw new InvalidOperationException(problem);
         // CPU-Z doesn't accept a quoted path and writes a folderless name next to its own exe: the report goes there
-        // and is deleted after being read.
+        // and is deleted after being read. The tools folder is locked (only administrators write there): CPU-Z runs as administrator, so it can write
+        // the report, but a Toolbox that isn't elevated can't delete it afterwards. A leftover is then overwritten by the next run, and only a report written
+        // after this run started is read (ReportIsFresh).
         const string name = "kos-memory-report";
         var file = Path.Combine(Path.GetDirectoryName(exe)!, name + ".txt");
+        var started = DateTime.UtcNow;
         try
         {
-            File.Delete(file);
+            TryDelete(file);
             var psi = new ProcessStartInfo(exe, "-txt=" + name)
             {
                 UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(exe)!,
@@ -67,13 +70,22 @@ public static class Cpuz
                 try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } // it ended by itself in the meantime (or is not ours to kill: the timeout below still reports)
                 throw new TimeoutException("CPU-Z didn't finish its report in 2 minutes.");
             }
-            if (!File.Exists(file)) throw new IOException("CPU-Z didn't write its report.");
+            if (!File.Exists(file) || !ReportIsFresh(file, started)) throw new IOException("CPU-Z didn't write its report.");
             return Parse(await File.ReadAllLinesAsync(file, ct));
         }
         finally
         {
-            try { File.Delete(file); } catch { } // the report is in the temp folder: a leftover is overwritten by the next run
+            TryDelete(file); // a leftover (this process may not be allowed to delete it) is overwritten by the next run
         }
+    }
+
+    /// <summary>The report was written after the run started (not an old one that a non-elevated Toolbox couldn't delete).</summary>
+    internal static bool ReportIsFresh(string file, DateTime startedUtc) => File.GetLastWriteTimeUtc(file) >= startedUtc.AddSeconds(-2);
+
+    static void TryDelete(string file)
+    {
+        try { File.Delete(file); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { } // locked folder or in use: see ReadMemoryAsync
     }
 
     internal static CpuzMemory Parse(IReadOnlyList<string> lines)
