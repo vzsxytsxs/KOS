@@ -44,15 +44,26 @@ public sealed class LatencyPageViewModel : PageViewModel
     static readonly TimeSpan Settled = TimeSpan.FromSeconds(30);
 
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    LatencyTrace? _trace;
+    ILatencyTrace? _trace;
+    readonly ILatencyService _svc;
+    readonly Func<bool> _isAdmin;
     LatencyReport? _report;
     bool _shown, _namesHidden;
 
-    public LatencyPageViewModel() : base("latency", Txt.PageLatency, "", Txt.PageLatencySubtitle) // Stopwatch
+    public LatencyPageViewModel() : this(new RealLatencyService(), () => Elevation.IsAdmin) { }
+
+    /// <summary>What the page and its tabs use, given so that tests run them without the kernel trace, raw input, PresentMon or the network.</summary>
+    internal LatencyPageViewModel(ILatencyService service, Func<bool> isAdmin) : base("latency", Txt.PageLatency, "", Txt.PageLatencySubtitle) // Stopwatch
     {
+        _svc = service;
+        _isAdmin = isAdmin;
+        Frames = new FramesViewModel(service, isAdmin);
+        Mouse = new MouseTestViewModel(service);
+        Timer = new TimerBenchViewModel(service);
+        Ping = new PingTestViewModel(service);
         Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", "") };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
-        ToggleCommand = new AsyncCommand(ToggleAsync, () => Elevation.IsAdmin);
+        ToggleCommand = new AsyncCommand(ToggleAsync, () => _isAdmin());
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
         _timer.Tick += (_, _) => Update();
     }
@@ -66,10 +77,12 @@ public sealed class LatencyPageViewModel : PageViewModel
     public bool IsTimerTab => Tabs[2].IsSelected;
     public bool IsFramesTab => Tabs[3].IsSelected;
     public bool IsPingTab => Tabs[4].IsSelected;
-    public FramesViewModel Frames { get; } = new();
-    public MouseTestViewModel Mouse { get; } = new();
-    public TimerBenchViewModel Timer { get; } = new();
-    public PingTestViewModel Ping { get; } = new();
+    public FramesViewModel Frames { get; }
+    public MouseTestViewModel Mouse { get; }
+    public TimerBenchViewModel Timer { get; }
+    public PingTestViewModel Ping { get; }
+    /// <summary>The once-a-second refresh is running (tests read it: the timer is never pumped).</summary>
+    internal bool IsRefreshing => _timer.IsEnabled;
 
     void SelectTab(string key)
     {
@@ -85,7 +98,7 @@ public sealed class LatencyPageViewModel : PageViewModel
         if (IsFramesTab) { Frames.RefreshPrograms(); Frames.ReloadCaptures(); }
         if (IsPingTab) Ping.RefreshHosts();
     }
-    public bool NeedsAdmin => !Elevation.IsAdmin;
+    public bool NeedsAdmin => !_isAdmin();
     public bool IsRunning => _trace is not null;
     public string ToggleText => IsRunning ? Txt.LatencyStop : Txt.LatencyStart;
     public bool HasReport => _report is not null;
@@ -141,7 +154,7 @@ public sealed class LatencyPageViewModel : PageViewModel
         {
             try
             {
-                _trace = await Task.Run(LatencyTrace.Start);
+                _trace = await Task.Run(_svc.StartTrace);
                 _namesHidden = _trace.Modules == 0;
                 Raise(nameof(NoDriverNames));
                 Update();
@@ -157,7 +170,8 @@ public sealed class LatencyPageViewModel : PageViewModel
         Raise(nameof(ToggleText));
     }
 
-    void Update()
+    /// <summary>Reads the trace's totals and refreshes every figure. The timer's tick; tests call it directly.</summary>
+    internal void Update()
     {
         if (_trace is null) return;
         _report = _trace.Report();
