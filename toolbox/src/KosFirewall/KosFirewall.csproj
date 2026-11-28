@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\KosToolbox\KosToolbox.csproj" />
+    <ProjectReference Include="..\KosToolbox.Wpf\KosToolbox.Wpf.csproj" />
     <!-- The toolbox's templates use "/Assets/..." relative to the running app: the same files go in this one. -->
     <Resource Include="..\KosToolbox\Assets\*.png;..\KosToolbox\Assets\*.ico" Link="Assets\%(Filename)%(Extension)" />
   </ItemGroup>

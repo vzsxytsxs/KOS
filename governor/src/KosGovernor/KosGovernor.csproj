@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\KosGovernor.Core\KosGovernor.Core.csproj" />
+    <ProjectReference Include="..\..\..\toolbox\src\KosToolbox.Wpf\KosToolbox.Wpf.csproj" />
   </ItemGroup>
 </Project>
