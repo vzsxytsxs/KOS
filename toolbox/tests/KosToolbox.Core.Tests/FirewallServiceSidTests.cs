@@ -47,6 +47,19 @@ public class FirewallServiceSidTests
         Assert.Null(FirewallIdentity.ServiceSid("x/y"));
     }
 
+    [Theory]
+    [InlineData("Dnscach\u00E9")]
+    [InlineData("Dnscache\u0131")] // dotless i: upper-cases differently by culture
+    [InlineData("\u0414nscache")]
+    [InlineData("Dnscache\u2018")]
+    public void ANameWithALetterOutsideAsciiIsRefusedEvenForAnInstalledService(string name)
+    {
+        // exists: _ => true stands for "such a service is installed": the refusal must come from the name, not from the registry
+        Assert.Null(FirewallIdentity.ServiceSid(name, _ => true));
+        Assert.Equal(FirewallIdentity.ComputeServiceSid("Dnscache"), FirewallIdentity.ServiceSid("Dnscache", _ => true));
+        Assert.Null(FirewallIdentity.ServiceSid("Dnscache", _ => false));
+    }
+
     /// <summary>The way the SID used to be found: the account name lookup. Kept here only to compare on this machine.</summary>
     static string? LookedUp(string service)
     {

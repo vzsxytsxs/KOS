@@ -13,11 +13,22 @@ namespace KosToolbox.Core.Firewall;
 public static class FirewallIdentity
 {
     /// <summary>The S-1-5-80-... SID of a service (NT SERVICE\name, what <c>sc showsid</c> prints); null if there is no such service.</summary>
-    public static string? ServiceSid(string service)
+    public static string? ServiceSid(string service) => ServiceSid(service, ServiceExists);
+
+    static bool ServiceExists(string service)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + service);
+        return key is not null;
+    }
+
+    /// <summary><paramref name="exists"/> says whether a service of that name is installed (the tests give their own answer).</summary>
+    internal static string? ServiceSid(string service, Func<string, bool> exists)
     {
         if (string.IsNullOrWhiteSpace(service) || service.IndexOfAny(['\\', '/', '"']) >= 0) return null;
+        // The name is upper-cased before it is hashed, and what upper case means for a letter outside ASCII is Windows' own table: not computed here.
+        if (service.Any(c => c > 127)) return null;
         // The SID is computed, so a name that isn't a service has to be refused here (the account lookup used to answer null for it).
-        using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + service)) if (key is null) return null;
+        if (!exists(service)) return null;
         return ComputeServiceSid(service);
     }
 
