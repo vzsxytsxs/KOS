@@ -1,4 +1,8 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Win32;
 
 namespace KosToolbox.Core.Firewall;
 
@@ -8,21 +12,25 @@ namespace KosToolbox.Core.Firewall;
 /// </summary>
 public static class FirewallIdentity
 {
-    /// <summary>The S-1-5-80-... SID of a service (NT SERVICE\name); null if there is no such service.</summary>
+    /// <summary>The S-1-5-80-... SID of a service (NT SERVICE\name, what <c>sc showsid</c> prints); null if there is no such service.</summary>
     public static string? ServiceSid(string service)
     {
         if (string.IsNullOrWhiteSpace(service) || service.IndexOfAny(['\\', '/', '"']) >= 0) return null;
-        int sidSize = 0, domainSize = 0;
-        LookupAccountNameW(null, @"NT SERVICE\" + service, IntPtr.Zero, ref sidSize, null, ref domainSize, out _);
-        if (sidSize == 0) return null;
-        var sid = Marshal.AllocHGlobal(sidSize);
-        try
-        {
-            var domain = new char[Math.Max(1, domainSize)];
-            if (!LookupAccountNameW(null, @"NT SERVICE\" + service, sid, ref sidSize, domain, ref domainSize, out _)) return null;
-            return SidString(sid) is { } s && FirewallPolicy.IsSid(s, "S-1-5-80-") ? s : null;
-        }
-        finally { Marshal.FreeHGlobal(sid); }
+        // The SID is computed, so a name that isn't a service has to be refused here (the account lookup used to answer null for it).
+        using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + service)) if (key is null) return null;
+        return ComputeServiceSid(service);
+    }
+
+    /// <summary>
+    /// The service SID Windows derives from the name alone: S-1-5-80- plus the SHA-1 of the upper-case name in UTF-16LE as five little-endian
+    /// DWORDs. No account lookup, so the language of Windows (and the LSA) has no say in it.
+    /// </summary>
+    public static string ComputeServiceSid(string service)
+    {
+        var hash = SHA1.HashData(Encoding.Unicode.GetBytes(service.ToUpperInvariant()));
+        var sid = new StringBuilder("S-1-5-80");
+        for (var i = 0; i < 5; i++) sid.Append('-').Append(BinaryPrimitives.ReadUInt32LittleEndian(hash.AsSpan(i * 4)));
+        return sid.ToString();
     }
 
     /// <summary>The S-1-15-2-... SID of a Store app, from its package family name; null if it can't be derived.</summary>
@@ -71,8 +79,6 @@ public static class FirewallIdentity
         return null;
     }
 
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern bool LookupAccountNameW(string? system, string account, IntPtr sid, ref int sidSize, [Out] char[]? domain, ref int domainSize, out int use);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ConvertSidToStringSidW(IntPtr sid, out IntPtr text);
     [DllImport("userenv.dll", CharSet = CharSet.Unicode)] static extern int DeriveAppContainerSidFromAppContainerName(string name, out IntPtr sid);
     [DllImport("advapi32.dll")] static extern IntPtr FreeSid(IntPtr sid);
