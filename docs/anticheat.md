@@ -5,28 +5,38 @@ Two things, both about the same question: *does this PC show something an anti-c
 - a **check** (read only, in KOS Toolbox: Home › System › *Anti-cheat compatibility*) that lists what it finds and what to do about it;
 - a **switch** (machine-wide, Windows › Security › *Anti-cheat compatibility*) that makes KOS skip the features that could conflict.
 
-It does **not** guarantee that any anti-cheat accepts this PC. Nothing here knows which game or anti-cheat you play, and no vendor publishes a list that this project could check against. Every statement below is either quoted from this project's own text (marked *project text*) or is a general caution that names no vendor (marked **GENERIC**: "kernel anti-cheats may refuse X", with no source in the project's text).
+It does **not** guarantee that any anti-cheat accepts this PC. Nothing here knows which game or anti-cheat you play; the project's own text names only two anti-cheats (Riot Vanguard and FACEIT) and what they can ask for. Every statement below is either quoted from this project's own text (marked *project text*) or is a general caution that names no vendor (marked **GENERIC**: "kernel anti-cheats may refuse X", with no source in the project's text).
 
 ## The switch
 
-`HKLM\SOFTWARE\TheKOS\AntiCheatCompat` (DWORD): `1` on, `0` off, absent = the security profile's default.
+`HKLM\SOFTWARE\TheKOS\AntiCheatCompat`. KOS reads it in one place (`AntiCheatCompat.IsOn`, and the same rule drives the catalog card and Home). Every case:
 
-| | Basic | Advanced |
+| The value | Basic | Advanced |
 |---|---|---|
-| Absent value | on | off |
+| absent (key or value) | on | off |
+| DWORD `0` | off | off |
+| DWORD `1` | on | on |
+| any other DWORD (`2`, `-1`, ...) | on | on |
+| present but not a DWORD (text `"1"` or `"0"`, QWORD, binary, multi-string) | on | on |
 
-The catalog entry (`anticheat-compat`, Windows › Security, group *Anti-cheat compatibility*) writes `1` / `0`. With the value absent it reads *Not configured* there; Home shows the effective state (*On (the Basic profile's default)*). An unreadable profile or registry counts as on (the cautious side, as the RW check treats what it can't read as blocked). The image sets nothing: the absent rule needs no image change. It needs no restart; KOS Governor reads it when its configuration loads and when gamemode turns on, so a change takes effect the next time gamemode turns on. It is a Normal-risk entry (no confirmation): turning it on only makes KOS do less.
+A value somebody wrote is never read like an absent one: the only way to turn the switch off is a DWORD `0` (or the toggle, which writes it). Only an absent value follows the profile.
+
+**The profile.** `HKLM\SOFTWARE\TheKOS\Profile`: `basic` is Basic; any other text, a missing `Profile` value (KOS 4.0.0 or earlier, which behave like Advanced) or the old name `extreme` is parsed as **Advanced** (`KosProfiles.Parse`). That is different from a profile that **couldn't be read at all** (an exception reading the key): then the profile is unknown and an absent switch counts as **on**. The profile is read once per process (a profile change needs a restart).
+
+**Failures.** `IsOn` fails closed: any exception while reading the value or the profile, whatever its type, counts as on. KOS Governor's state (`AntiCheatState`) does the same if its read throws (and logs a warning), so the engine's configuration reload never stops because of it, and a state that has never read the switch is on.
+
+The catalog entry (`anticheat-compat`, Windows › Security, group *Anti-cheat compatibility*) shows the effective option (a small setting reads the value as above, so the card says *Enabled* or *Disabled*, not *Not configured*) and writes the explicit DWORD `1` / `0`. Home shows the same state with where it comes from (*On (the Basic profile's default)*). The image sets nothing: the absent rule needs no image change. It needs no restart; KOS Governor reads it when its configuration loads (a profile switch is a reload) and when gamemode turns on, so a change takes effect the next time either happens. It is a Normal-risk entry (no confirmation): turning it on only makes KOS do less.
 
 ### What it skips
 
-When it is on, KOS Governor acts on the profile's settings without these (`AntiCheatPolicy.Effective`, read through one property of the engine); nothing is removed from the profile, and with the switch off they work again.
+When it is on, KOS Governor acts on the profile's settings without these (`AntiCheatPolicy.Effective`, kept by `AntiCheatState`, which the engine reads through one property); nothing is removed from the profile, and with the switch off they work again.
 
 | Skipped | Where it is decided | Source of the claim |
 |---|---|---|
 | **RTSS control**: starting RTSS (*Keep RTSS running*), the on-screen display, the global and per-game frame limits and the limiter mode | `Engine.KeepRtss`, `Engine.SyncOsd`, `GamemodeSystem.Apply` | *project text*: `governor/README.md` ("RTSS hooks into the game to draw and limit, which some anti-cheats refuse"), `Rtss.cs`, the Governor window's RTSS text |
 | **The thread director** as a whole: cores of their own for the game's threads, moving other programs off the game's cores, lowering other programs' Realtime priority | `Engine.Tick` (`Direct` / `_director.Stop`), `SampleInterrupts` | the isolation: *project text*, `governor/README.md` known limits ("A game whose anti-cheat refuses thread access gets no isolated threads") and `ThreadDirector.cs` ("an anti-cheat may protect them"). Moving or lowering **other** programs: **GENERIC**; the project's text ties it to no anti-cheat (the director is one feature with one gate, so these go with it) |
 | **Gamemode's memory clean** | `Engine.Memory` | **GENERIC** for trimming other programs' memory around a running anti-cheat. *Project text*: `GamemodeSystem.IsAntiCheat` says emptying an anti-cheat's own memory can make it end the game; those processes were already always skipped |
-| **The RW option** (*USB interrupt moderation off*): turning it on is refused with its own reason | `RwDriver.Blocked()` (the catalog entry, the installer of `Rw.exe` and the elevated process all ask it) | **GENERIC**: kernel anti-cheats may refuse a vulnerable driver. *Project text*: RW's driver is on Microsoft's vulnerable driver blocklist (`Txt.RwRiskNote`) |
+| **The RW option** (*USB interrupt moderation off*): turning it on is refused with its own reason (an RW that is already installed keeps loading at sign-in until the option is turned off) | `RwDriver.Blocked()` (the catalog entry, the installer of `Rw.exe` and the elevated process all ask it) | **GENERIC**: kernel anti-cheats may refuse a vulnerable driver. *Project text*: RW's driver is on Microsoft's vulnerable driver blocklist (`Txt.RwRiskNote`) |
 
 The log says once, when it takes effect, what is skipped and that rules that only set a program's own priority or CPU sets still apply as configured.
 
