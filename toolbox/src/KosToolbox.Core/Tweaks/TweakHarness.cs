@@ -4,7 +4,10 @@ using KosToolbox.Core.Settings;
 
 namespace KosToolbox.Core.Tweaks;
 
-/// <summary>Inexact: every option applied and read back, and the restore put the tweak back to the same option, but a value is written explicitly where it was absent (or the other way round).</summary>
+/// <summary>
+/// Inexact: every option applied and read back, and the restore put the tweak back to the same option; the only differences are a value the catalog says is the same as absent
+/// (<see cref="Target.AbsentAlsoMatches"/>) that is written explicitly where nothing was. A value that changed to another value is a Fail, even when the state reads the same.
+/// </summary>
 public enum HarnessStatus { Pass, Inexact, Fail, Refused, Unavailable, Skipped, Error }
 
 /// <summary>What happened to one option of a tweak: applied, read back.</summary>
@@ -52,16 +55,33 @@ public static class TweakHarness
     }
 
     /// <summary>The settings whose raw value differs between two reads (key, before, after); empty when the restore put everything back.</summary>
-    public static IReadOnlyList<string> Differences(IReadOnlyDictionary<string, string?> before, IReadOnlyDictionary<string, string?> after)
+    internal static IReadOnlyList<(string Key, string? Before, string? After)> DifferenceList(IReadOnlyDictionary<string, string?> before, IReadOnlyDictionary<string, string?> after)
     {
-        var list = new List<string>();
+        var list = new List<(string, string?, string?)>();
         foreach (var key in before.Keys.Union(after.Keys).OrderBy(k => k, StringComparer.Ordinal))
         {
             before.TryGetValue(key, out var b);
             after.TryGetValue(key, out var a);
-            if (!string.Equals(b, a, StringComparison.Ordinal)) list.Add($"{key}: {b ?? "(absent)"} -> {a ?? "(absent)"}");
+            if (!string.Equals(b, a, StringComparison.Ordinal)) list.Add((key, b, a));
         }
         return list;
+    }
+
+    /// <summary>The same list as text, one "key: before -> after" per difference.</summary>
+    public static IReadOnlyList<string> Differences(IReadOnlyDictionary<string, string?> before, IReadOnlyDictionary<string, string?> after) =>
+        DifferenceList(before, after).Select(x => $"{x.Key}: {x.Before ?? "(absent)"} -> {x.After ?? "(absent)"}").ToList();
+
+    /// <summary>
+    /// A difference that is only the form: the option the tweak was in says that absent counts as it (<see cref="Target.AbsentAlsoMatches"/>) and the value written is that option's own, or the
+    /// other way round. Anything else (a value that became another value, a setting the option ignores, an option that does not treat absent as itself) is a real change.
+    /// </summary>
+    internal static bool IsOnlyTheForm(Tweak tweak, string? option, (string Key, string? Before, string? After) diff)
+    {
+        if (option is null) return false;
+        var spec = tweak.Specs.FirstOrDefault(s => s.Setting.Key == diff.Key);
+        if (spec is null || !spec.Targets.TryGetValue(option, out var target) || target.Ignore || !target.AbsentAlsoMatches || target.Value is null) return false;
+        bool IsTarget(string? v) => v is not null && spec.Setting.ValueEquals(v, target.Value);
+        return (diff.Before is null && IsTarget(diff.After)) || (IsTarget(diff.Before) && diff.After is null);
     }
 
     public static async Task<HarnessRow> RunOneAsync(Tweak tweak, ITweakHarnessOps ops)
@@ -93,10 +113,12 @@ public static class TweakHarness
                 var back = await ops.RestoreOriginalAsync(tweak);
                 var raw1 = ops.ReadRaw(tweak);
                 var diff = Differences(raw0, raw1);
+                var changes = DifferenceList(raw0, raw1);
                 var state1 = ops.Query(tweak);
                 var sameState = state1.Status == state0.Status && state1.Option == state0.Option;
                 if (!back.Success && diff.Count > 0) { restore = $"restore refused ({back.Message}); settings left changed: {string.Join("; ", diff)}"; failed = !IsKnownLimit(tweak, back.Message) || failed; }
-                else if (diff.Count > 0 && sameState) { restore = $"inexact: back to the same option, but the values differ in form: {string.Join("; ", diff)}"; inexact = true; }
+                else if (diff.Count > 0 && sameState && changes.All(c => IsOnlyTheForm(tweak, state0.Option, c))) { restore = $"inexact: back to the same option, but a value is written explicitly where it was absent: {string.Join("; ", diff)}"; inexact = true; }
+                else if (diff.Count > 0 && sameState) { restore = $"the state reads the same, but a value changed to another value: {string.Join("; ", diff)}"; failed = true; }
                 else if (diff.Count > 0) { restore = $"restore left settings changed: {string.Join("; ", diff)}"; failed = true; }
                 else if (!sameState) { restore = $"values equal but the state reads {state1.Status} {state1.Option} instead of {state0.Status} {state0.Option}"; failed = true; }
                 else restore = back.Success ? "restored: every value read as before" : $"restore refused ({back.Message}) but every value reads as before";

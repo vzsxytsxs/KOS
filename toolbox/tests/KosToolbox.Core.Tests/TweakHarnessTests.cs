@@ -25,6 +25,7 @@ public class TweakHarnessTests
     sealed class FakeOps : ITweakHarnessOps
     {
         public bool ApplyWritesNothing, RestoreWritesNothing, RefuseApply, Throw, RestoreRefuses, StateOddAfterRestore, RestoreWritesTheOptionExplicitly;
+        public MemSetting? RestoreLeavesAnIgnoredSettingChanged;
         Dictionary<string, string?>? _original;
         bool _restored;
 
@@ -42,7 +43,12 @@ public class TweakHarnessTests
         {
             if (RestoreRefuses) return Task.FromResult(new OperationResult(false, "can't restore", Query(tweak)));
             _restored = true;
-            if (RestoreWritesTheOptionExplicitly)
+            if (RestoreLeavesAnIgnoredSettingChanged is { } ignored)
+            {
+                foreach (var s in tweak.Specs) if (_original is not null && s.Setting is not MemSetting { Key: "other" }) s.Setting.Write(_original[s.Setting.Key]);
+                ignored.Write("9");
+            }
+            else if (RestoreWritesTheOptionExplicitly)
             {
                 // like TweakEngine re-applying the option that the absent original matched: the option's own value is written, where nothing was
                 foreach (var s in tweak.Specs) if (s.Targets.TryGetValue("off", out var t) && !t.Ignore) s.Setting.Write(t.Value);
@@ -111,6 +117,41 @@ public class TweakHarnessTests
         var row = await TweakHarness.RunOneAsync(Make(new MemSetting("k", "0")), new FakeOps { StateOddAfterRestore = true });
         Assert.Equal(HarnessStatus.Fail, row.Status);
         Assert.Contains("values equal but the state reads", row.Restore);
+    }
+
+    [Fact]
+    public async Task ARestoredTweakWhoseStateReadsTheSameButWhoseValueChangedToAnotherValueIsAFailure()
+    {
+        // the hyper-v / transparent-taskbar pattern: the option's own setting reads the same, but another value was left at something else
+        var a = new MemSetting("k", "0");
+        var other = new MemSetting("other", "0");
+        var tweak = Tweak.Toggle("t", "Test tweak", "d", "Windows").Add(a, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")))
+            .Add(other, (Tweak.On, Target.Any), (Tweak.Off, Target.Any));
+        var row = await TweakHarness.RunOneAsync(tweak, new FakeOps { RestoreLeavesAnIgnoredSettingChanged = other });
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains("changed to another value", row.Restore);
+        Assert.Contains("other: 0 -> 9", row.Restore);
+    }
+
+    [Fact]
+    public async Task AnOriginalThatMatchedNoOptionIsNeverJudgedAsInexact_AChangedIgnoredSettingIsAFailure()
+    {
+        var k = new MemSetting("k", null);            // nothing set: the state matches no option, so there is no option whose form could explain a difference
+        var other = new MemSetting("other", "0");
+        var tweak = Tweak.Toggle("t", "Test tweak", "d", "Windows").Add(k, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")))
+            .Add(other, (Tweak.On, Target.Any), (Tweak.Off, Target.Any));
+        var row = await TweakHarness.RunOneAsync(tweak, new FakeOps { RestoreLeavesAnIgnoredSettingChanged = other });
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains("changed to another value", row.Restore);
+    }
+
+    [Fact]
+    public async Task ARefusedRestoreOfARestorableTweakThatLeftValuesChangedIsAFailure()
+    {
+        var row = await TweakHarness.RunOneAsync(Make(new MemSetting("k", "0")), new FakeOps { RestoreRefuses = true });
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains("restore refused", row.Restore);
+        Assert.Contains("settings left changed", row.Restore);
     }
 
     [Fact]
