@@ -62,14 +62,18 @@ public sealed class InstallerLogGuardTests
         Assert.DoesNotContain("DelIf(Data + '\\Logs')", elsewhere);
         Assert.DoesNotContain("DelIf(Data + '\\ElevatedLogs')", elsewhere);
         Assert.DoesNotContain("DelTree(Data + '\\Logs'", elsewhere);
-        Assert.Contains("SafeToDelete(Data + '\\Logs')", iss);
+        var logsSafe = Procedure(iss, "LogsSafeToDelete");
+        Assert.Contains("SafeToDelete(Data + '\\Logs')", logsSafe);
         var safe = Procedure(iss, "SafeToDelete");
         Assert.Contains("OwnedByAdmins(Path)", safe);
-        Assert.Contains("CheckTree(Path, False)", safe);
-        Assert.Contains("except", safe);
-        // the third branch (the whole TheKOS folder) goes through the same check
+        Assert.Contains("FolderTreeProblem(Path)", safe); // every folder's owner and permissions, and no link anywhere inside
+        Assert.DoesNotContain("CheckTree", safe); // the old check looked at links only
+        // the third branch (the whole TheKOS folder of a Windows that is not a KOS install) goes through the same check, folder by folder
         Assert.DoesNotContain("    DelIf(Data);\n  DelIf(ExpandConstant('{localappdata}", iss);
-        Assert.Contains("DelDataKeepingUnsafeLogs(Data);", iss);
+        Assert.Contains("DelDataGuarded(Data);", iss);
+        var guarded = Procedure(iss, "DelDataGuarded");
+        Assert.Contains("if SafeToDelete(Path) then DelIf(Path);", guarded);
+        Assert.DoesNotContain("DelIf(Data)", guarded);
     }
 
     [Fact]

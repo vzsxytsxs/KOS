@@ -33,9 +33,10 @@ public sealed class ConfigStoreFolderTests : IDisposable
 
     public void Dispose()
     {
+        var link = Path.Combine(_root, "Governor"); // this test's folder, worked out before the root is put back
         ConfigStore.Root = _saved;
-        try { var link = ConfigStore.Directory; if (Directory.Exists(link) && new DirectoryInfo(link).Attributes.HasFlag(FileAttributes.ReparsePoint)) Directory.Delete(link); } catch (IOException) { /* temp cleanup */ }
-        try { Directory.Delete(_root, true); } catch (IOException) { /* temp cleanup: left to the OS */ }
+        try { if (Directory.Exists(link) && new DirectoryInfo(link).Attributes.HasFlag(FileAttributes.ReparsePoint)) Directory.Delete(link); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp cleanup */ }
+        try { Directory.Delete(_root, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp cleanup: left to the OS */ }
     }
 
     [Fact]

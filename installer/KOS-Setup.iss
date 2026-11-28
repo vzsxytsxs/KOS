@@ -749,26 +749,68 @@ begin
   if DirExists(Path) then DelTree(Path, True, True, True);
 end;
 
-{ A log tree is deleted by path only when it is a folder of the Administrators (or SYSTEM), is not a link, and holds no link: a user can own an old TheKOS\Logs (made by
-  the normal Toolbox) or write in Logs\Toolbox (older versions' grant), and DelTree could be sent elsewhere by a link in it. Inno Setup's documentation (whatsnew.htm)
-  says only that Setup and Uninstall turn on Windows' RedirectionGuard where it exists and that its own temp-folder deletion checks for a reparse point; it does not
-  say DelTree never follows a junction, so this check is ours. Otherwise the tree is left, and the uninstall log names it. }
+{ The folders of a tree, looked at before it is deleted by path. Null ('') when: the tree and every FOLDER in it is owned by SYSTEM, the Administrators group or TrustedInstaller
+  (files may belong to a user: the old normal-Toolbox logs do); nothing in it is a link or a hard link; and no folder gives anyone but those three an allow entry that writes, adds,
+  deletes, or changes permissions or owner (the rights LockOne reads back; entries that only apply to what is created later, inherit-only, don't count). So a Logs\Toolbox
+  that still has the old Users modify entry (the grant removal skipped or failed) is refused too. Otherwise the reason, naming the first offender; nothing is changed. }
+function FolderTreeProblem(Path: String): String;
+var
+  Dir, Tmp, Found: String;
+  S: AnsiString;
+begin
+  Result := '';
+  Dir := Path;
+  StringChangeEx(Dir, '''', '''''', True);
+  Tmp := ExpandConstant('{tmp}\kos-offender.txt');
+  DeleteFile(Tmp);
+  Found := Tmp;
+  StringChangeEx(Found, '''', '''''', True);
+  if Powershell('$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; ' +
+      '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
+      '$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000; ' +
+      'function Bad($d) { $o = (Get-Acl -LiteralPath $d).GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if ($ok -notcontains $o) { return ''a folder not owned by SYSTEM or the Administrators group: '' + $d }; ' +
+      'foreach ($r in (Get-Acl -LiteralPath $d).Access) { if ($r.AccessControlType -ne ''Allow'' -or ($r.PropagationFlags -band 2)) { continue }; ' +
+      '$s = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if (($ok -notcontains $s) -and (([int]$r.FileSystemRights -band $w) -ne 0)) { return ''a folder that '' + $r.IdentityReference.Value + '' can still write in: '' + $d } }; return $null }; ' +
+      '$st = New-Object System.Collections.Stack; ' +
+      'try { $i = Get-Item -LiteralPath ''' + Dir + ''' -Force; ' +
+      'if ($i.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $i.FullName) -Encoding Default; exit 2 }; ' +
+      '$why = Bad ''' + Dir + '''; if ($why) { Set-Content -LiteralPath $f -Value $why -Encoding Default; exit 2 }; $st.Push(''' + Dir + '''); ' +
+      'while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
+      'if (($e.Attributes -band 0x400) -or $e.LinkType -eq ''HardLink'') { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if ($e.PSIsContainer) { $why = Bad $e.FullName; if ($why) { Set-Content -LiteralPath $f -Value $why -Encoding Default; exit 2 }; $st.Push($e.FullName) } } } } ' +
+      'catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
+  begin
+    Result := 'an entry that could not be checked';
+    if LoadStringFromFile(Tmp, S) then Result := Trim(String(S));
+  end;
+end;
+
+{ A tree is deleted by path only when it is a folder of the Administrators (or SYSTEM), is not a link, and FolderTreeProblem finds nothing: a user can own an old TheKOS\Logs
+  (made by the normal Toolbox) or write in Logs\Toolbox (older versions' grant), and a link or a folder they can write in could send the delete somewhere else or race it.
+  What Inno Setup does with a junction was tried (KOS-private\phase2-research\item6-deltree-probe.txt: a throwaway installer, temp folders only, Windows 11 build 26200):
+  DelTree removed a junction or directory symbolic link inside the tree, or the tree itself being one, as a link and left the target's files, for junctions made by an elevated
+  and by a non-elevated process. Setup also turns on RedirectionGuard by default there, which was not switched off, so that result may be partly the mitigation's; it says
+  nothing about Windows versions without it, so the check stays. Otherwise the tree is left in place and the uninstall log names the offender. }
 function SafeToDelete(Path: String): Boolean;
+var
+  Why: String;
 begin
   Result := DirExists(Path) and OwnedByAdmins(Path);
   if Result then
-  try
-    CheckTree(Path, False); // raises on a link anywhere inside, a hard link, or an entry it can't read
-  except
-    Result := False;
-  end;
-  if not Result then Log(Path + ' is a link, isn''t owned by the Administrators group or SYSTEM, or holds a link: it is not deleted. An administrator can delete it.');
+  begin
+    Why := FolderTreeProblem(Path);
+    Result := Why = '';
+    if not Result then Log(Path + ' is not deleted: ' + Why + '. An administrator can delete it.');
+  end
+  else Log(Path + ' is not deleted: it is a link or isn''t owned by the Administrators group or SYSTEM. An administrator can delete it.');
 end;
 
-{ Logs is deleted with Logs\Toolbox in it, so both must pass; Logs\Toolbox alone is checked on its own too (its Users grant came from older versions). }
+{ Logs holds Logs\Toolbox: the tree check looks at both. }
 function LogsSafeToDelete(Data: String): Boolean;
 begin
-  Result := (not DirExists(Data + '\Logs')) or (SafeToDelete(Data + '\Logs') and ((not DirExists(Data + '\Logs\Toolbox')) or SafeToDelete(Data + '\Logs\Toolbox')));
+  Result := (not DirExists(Data + '\Logs')) or SafeToDelete(Data + '\Logs');
 end;
 
 procedure DelLogs(Data: String);
@@ -777,21 +819,24 @@ begin
   if DirExists(Data + '\ElevatedLogs') and SafeToDelete(Data + '\ElevatedLogs') then DelIf(Data + '\ElevatedLogs');
 end;
 
-{ The whole TheKOS folder, except the log trees that were not safe to delete (what is left is the user's or an administrator's to remove). }
-procedure DelDataKeepingUnsafeLogs(Data: String);
+{ The whole TheKOS folder of a Windows that is not a KOS install (only KOS's own data folders are in it): each folder in it goes through SafeToDelete, one by one, and what fails is
+  left (it is the user's or an administrator's to remove); files go. }
+procedure DelDataGuarded(Data: String);
 var
   Find: TFindRec;
-  KeepLogs, KeepElevated: Boolean;
+  Path: String;
 begin
-  KeepLogs := DirExists(Data + '\Logs') and not LogsSafeToDelete(Data);
-  KeepElevated := DirExists(Data + '\ElevatedLogs') and not SafeToDelete(Data + '\ElevatedLogs');
-  if not (KeepLogs or KeepElevated) then begin DelIf(Data); Exit; end;
   if FindFirst(Data + '\*', Find) then
   try
     repeat
-      if (Find.Name <> '.') and (Find.Name <> '..') and not (KeepLogs and (CompareText(Find.Name, 'Logs') = 0)) and not (KeepElevated and (CompareText(Find.Name, 'ElevatedLogs') = 0)) then
+      if (Find.Name <> '.') and (Find.Name <> '..') then
       begin
-        if Find.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then DelIf(Data + '\' + Find.Name) else DeleteFile(Data + '\' + Find.Name);
+        Path := Data + '\' + Find.Name;
+        if Find.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+        begin
+          if SafeToDelete(Path) then DelIf(Path);
+        end
+        else DeleteFile(Path);
       end;
     until not FindNext(Find);
   finally
@@ -857,7 +902,7 @@ begin
   end else if KeepEqualizer then begin
     DelIf(Data + '\Setup'); DelIf(Data + '\tools'); DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelLogs(Data); DelIf(Data + '\Toolbox');
   end else
-    DelDataKeepingUnsafeLogs(Data);
+    DelDataGuarded(Data);
   DelIf(ExpandConstant('{localappdata}\KOS'));
   RegDeleteKeyIncludingSubkeys(HKLM64, 'SOFTWARE\KOS');
 end;
