@@ -43,6 +43,14 @@ public static class TweakHarness
 {
     public static ITweakHarnessOps RealOps(TweakEngine? engine = null) => new EngineHarnessOps(engine ?? TweakEngine.Instance);
 
+    /// <summary>
+    /// Why a tweak is not run, or null. Anything that switches the KOS firewall cuts the VM job channel while it is on, so it is skipped unless the run says it may
+    /// (<c>allow-firewall=1</c>): a dedicated run of that one tweak, which applies every option, restores the original and so lets the channel back by itself.
+    /// </summary>
+    public static string? SkipReason(Tweak tweak, bool allowFirewall) =>
+        !allowFirewall && tweak.Specs.Any(s => s.Setting is KosToolbox.Core.Settings.KosFirewallSetting)
+            ? "switches the KOS firewall: it would cut the VM job channel (a dedicated run with allow-firewall=1 and only=<id> does it)" : null;
+
     internal static IReadOnlyDictionary<string, string?> ReadRawFrom(Tweak tweak)
     {
         var map = new SortedDictionary<string, string?>(StringComparer.Ordinal);

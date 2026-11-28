@@ -21,6 +21,7 @@ static class TweakHarnessEntry
         }
         string[] only = [], skip = [];
         int from = 0, count = int.MaxValue;
+        var allowFirewall = false;
         foreach (var a in args.Skip(2))
         {
             var i = a.IndexOf('=');
@@ -30,6 +31,7 @@ static class TweakHarnessEntry
             else if (k == "skip") skip = v.Split(',', StringSplitOptions.RemoveEmptyEntries);
             else if (k == "from") from = int.Parse(v);
             else if (k == "count") count = int.Parse(v);
+            else if (k == "allow-firewall") allowFirewall = v == "1";
         }
 
         var tweaks = KosCatalog.Tweaks.Where(t => only.Length == 0 || only.Contains(t.Id)).ToList();
@@ -43,7 +45,7 @@ static class TweakHarnessEntry
             System.IO.File.WriteAllText(progress, $"{i}\t{t.Id}\t{DateTime.UtcNow:O}");
             HarnessRow row;
             if (skip.Contains(t.Id)) row = new(t.Id, t.Name, HarnessStatus.Skipped, "skipped by the command line", [], null);
-            else if (t.Specs.Any(s => s.Setting is KosFirewallSetting)) row = new(t.Id, t.Name, HarnessStatus.Skipped, "switches the KOS firewall: it would cut the VM job channel", [], null);
+            else if (TweakHarness.SkipReason(t, allowFirewall) is { } why) row = new(t.Id, t.Name, HarnessStatus.Skipped, why, [], null);
             else
             {
                 var task = Task.Run(() => TweakHarness.RunOneAsync(t, ops));

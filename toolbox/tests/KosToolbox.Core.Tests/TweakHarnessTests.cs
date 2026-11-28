@@ -252,6 +252,19 @@ public class TweakHarnessTests
         Assert.Equal("x \"quoted\"", doc.RootElement.GetProperty("options")[0].GetProperty("detail").GetString());
     }
 
+    [Fact]
+    public void TheFirewallTweakIsSkippedUnlessTheRunAllowsIt_OnlyTheTweaksThatSwitchTheKosFirewall()
+    {
+        var firewall = KosToolbox.Core.Catalog.KosCatalog.Find("firewall")!;
+        Assert.Contains("VM job channel", TweakHarness.SkipReason(firewall, allowFirewall: false));
+        Assert.Null(TweakHarness.SkipReason(firewall, allowFirewall: true));
+        var other = KosToolbox.Core.Catalog.KosCatalog.Find("drive-remapping-mitigation")!;
+        Assert.Null(TweakHarness.SkipReason(other, allowFirewall: false));
+        // and nothing else in the catalog is held back by this rule
+        var held = KosToolbox.Core.Catalog.KosCatalog.Tweaks.Where(t => TweakHarness.SkipReason(t, false) is not null).Select(t => t.Id).ToList();
+        Assert.Equal(["firewall"], held);
+    }
+
     [Theory]
     [InlineData("VMware, Inc.", true, true, null)]
     [InlineData("vmware, inc.", true, true, null)]
