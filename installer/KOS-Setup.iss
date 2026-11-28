@@ -516,9 +516,17 @@ var
   Root: String;
 begin
   Root := ExpandConstant('{commonappdata}\TheKOS\');
-  DeleteFile(Root + 'Setup\3-Support\Windows Features\TheKOS Updater.cmd');
-  DeleteFile(Root + 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd');
-  DeleteFile(Root + 'bin\update.cmd');
+  // Only inside a folder that was there when it was checked: an existing folder of the Administrators can't be replaced by a user, an absent one could be
+  // (a link planted in the gap), and a legacy file can't be in a folder that isn't there.
+  if DirExists(Root + 'Setup') then begin
+    CheckFolder(Root + 'Setup');
+    DeleteFile(Root + 'Setup\3-Support\Windows Features\TheKOS Updater.cmd');
+    DeleteFile(Root + 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd');
+  end;
+  if DirExists(Root + 'bin') then begin
+    CheckFolder(Root + 'bin');
+    DeleteFile(Root + 'bin\update.cmd');
+  end;
 end;
 
 { bin and Setup hold scripts that run as administrator (at sign-in, from the Toolbox): only SYSTEM and Administrators may write there; Users read and run.
