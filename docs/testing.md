@@ -54,7 +54,7 @@ KosToolbox.exe --tweak-harness <folder> [only=id,id] [skip=id,id] [from=N] [coun
 ```
 
 It appends one JSON line per tweak to `results.jsonl` (status, per-option results, the restore text), keeps `progress.txt` for the tweak in progress and writes `summary.txt` at the end.
-Statuses: **Pass**; **Inexact** (every option applied and read back, and the restore went back to the same option, but a value is now written explicitly where it was absent);
+Statuses: **Pass**; **Inexact** (every option applied and read back, and the restore went back to the same option; the only differences are a value that the catalog treats as the same as absent, now written explicitly: a value that became another value is a Fail);
 **Fail** (an option did not read back, or the restore refused or left settings changed); **Refused** (the engine refused every option); **Unavailable** (a component is missing, with the
 reason); **Skipped** (what would cut the VM channel, such as the KOS firewall); **Error**. A tweak that does not finish in 15 minutes ends the run with exit code 4 and is started again with
 `from=<index + 1>`: the first servicing (DISM) change after a snapshot revert takes about 14 minutes in the test VM. The harness itself is tested with fakes (`TweakHarnessTests`, with
