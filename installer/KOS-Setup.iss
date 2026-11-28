@@ -488,6 +488,18 @@ begin
     RaiseException(Path + ' is a link or isn''t owned by the Administrators group or SYSTEM, so KOS Setup doesn''t change it. Remove or fix it and run the setup again.');
 end;
 
+{ True when the folder is there, is not a link and is owned by the Administrators group or SYSTEM (the same test as CheckFolder, which stops the setup; this one lets a caller decide). }
+function OwnedByAdmins(Path: String): Boolean;
+var
+  Dir: String;
+begin
+  Dir := Path;
+  StringChangeEx(Dir, '''', '''''', True);
+  Result := DirExists(Path) and (Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
+      '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') = 0);
+end;
+
 { Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
   can create a file, a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)). A link that survived the lock would send
   icacls, the extraction and the deletes somewhere else, and a file of a user that /setowner then gave to the Administrators would pass the Toolbox's owner checks
@@ -611,9 +623,20 @@ begin
   if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /L') <> 0 then
     RaiseException('The permissions of ' + Dir + ' couldn''t be tightened, so KOS Setup stops.');
   CheckFolder(Dir);
-  Logs := Dir + '\Logs\Toolbox';
+  // Logs\Toolbox is opened to users only through folders of the Administrators: on a PC where the normal Toolbox made Logs, its owner could swap Logs\Toolbox (or Logs
+  // itself) for a link between the check and this grant, and the grant would land on the link's target. Logs is made here when it isn't there.
+  Logs := Dir + '\Logs';
+  if not DirExists(Logs) then ForceDirectories(Logs);
+  if not OwnedByAdmins(Logs) then
+  begin
+    Log('TheKOS\Logs isn''t owned by the Administrators group or SYSTEM: Logs\Toolbox is not opened to users. Remove or re-own that folder to let the normal Toolbox write its log there.');
+    Exit;
+  end;
+  Logs := Logs + '\Toolbox';
   ForceDirectories(Logs);
-  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Logs + '" /grant *S-1-5-32-545:(OI)(CI)M /L') <> 0 then
+  if not OwnedByAdmins(Logs) then
+    Log('TheKOS\Logs\Toolbox isn''t owned by the Administrators group or SYSTEM: it is not opened to users.')
+  else if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Logs + '" /grant *S-1-5-32-545:(OI)(CI)M /L') <> 0 then
     Log('The Toolbox log folder couldn''t be opened to users: the normal Toolbox will say its log can''t be written.');
 end;
 
