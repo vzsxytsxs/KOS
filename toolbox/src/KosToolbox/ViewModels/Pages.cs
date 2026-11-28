@@ -285,36 +285,32 @@ public sealed partial class HomeViewModel : PageViewModel
     }
 }
 
-/// <summary>State of the log in ProgramData: an English warning when it cannot be written, and the permissions fix.</summary>
-public sealed class LogStatusViewModel : OperationViewModel
+/// <summary>State of the log: an English warning when it cannot be written, and the two log folders (the normal Toolbox's and the administrator tasks').</summary>
+public sealed class LogStatusViewModel : ObservableObject
 {
     public LogStatusViewModel()
     {
         Log.ProblemChanged += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { Raise(nameof(Problem)); Raise(nameof(HasProblem)); });
-        OpenCommand = new RelayCommand(Open);
-        FixCommand = new AsyncCommand(FixAsync, () => !IsBusy && !Elevation.IsAdmin);
+        OpenUserCommand = new RelayCommand(() => Open(UserDirectory));
+        OpenElevatedCommand = new RelayCommand(() => Open(ElevatedDirectory));
     }
 
+    /// <summary>The folder this process writes.</summary>
     public string Directory => Log.Directory;
+    /// <summary>The normal (not elevated) Toolbox's log, in the user's profile.</summary>
+    public string UserDirectory => Log.UserDirectory;
+    /// <summary>What elevated processes write (administrator tasks, Firewall, Equalizer, the engine): only administrators can change it.</summary>
+    public string ElevatedDirectory => Log.ElevatedDirectory;
     public string? Problem => Log.Problem;
     public bool HasProblem => Log.Problem is not null;
-    public bool CanFix => !Elevation.IsAdmin;
-    public ICommand OpenCommand { get; }
-    public ICommand FixCommand { get; }
+    public ICommand OpenUserCommand { get; }
+    public ICommand OpenElevatedCommand { get; }
 
-    void Open()
+    static void Open(string directory)
     {
-        if (!System.IO.Directory.Exists(Log.Directory)) { Toasts.Show(Txt.FolderNotFound(Log.Directory), ToastKind.Error); return; }
-        Process.Start(new ProcessStartInfo("explorer.exe", ProcessRunner.Quote(Log.Directory)) { UseShellExecute = true })?.Dispose();
+        if (!System.IO.Directory.Exists(directory)) { Toasts.Show(Txt.FolderNotFound(directory), ToastKind.Error); return; }
+        Process.Start(new ProcessStartInfo("explorer.exe", ProcessRunner.Quote(directory)) { UseShellExecute = true })?.Dispose();
     }
-
-    // The elevated process prepares the folder (Log.Initialize) and grants users permission only on Logs\Toolbox.
-    async Task FixAsync() => await RunAsync(async (ct, _) =>
-    {
-        await ElevatedRunner.RunAsync(new ElevatedJob { PrepareLogs = true }, ct);
-        Log.Info("Log folder prepared by the elevated process.");
-        return Log.Problem is null ? (true, Txt.LogsFixed) : (false, Log.Problem);
-    }, Txt.WaitingForElevation, queued: false);
 }
 
 /// <summary>Binary preference of the toolbox itself, shown with the same segmented control as the tweaks.</summary>

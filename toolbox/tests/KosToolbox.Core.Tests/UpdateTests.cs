@@ -318,6 +318,6 @@ public class UpdateTests : IDisposable
         new ElevatedJob { Update = new UpdateJob { Version = "2026.12.1" } }.Validate();
         Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Update = new UpdateJob { Version = "latest" } }.Validate());
         Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Update = new UpdateJob { Version = "1.2.3; calc" } }.Validate());
-        Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Update = new UpdateJob { Version = "2026.12.1" }, PrepareLogs = true }.Validate());
+        Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Update = new UpdateJob { Version = "2026.12.1" }, TweakId = "any-other-kind" }.Validate());
     }
 }

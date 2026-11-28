@@ -10,7 +10,8 @@ public static class AppPaths
     public static string TheKosRoot { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TheKOS");
 
-    public static string LogsDirectory => Path.Combine(TheKosRoot, "Logs", "Toolbox");
+    /// <summary>The normal (not elevated) Toolbox's log, in the user's own profile. The elevated processes write %ProgramData%\TheKOS\ElevatedLogs (see <see cref="LogSink"/>).</summary>
+    public static string UserLogsDirectory => Path.Combine(DataRoot, "Logs");
     public static string Backups => Path.Combine(DataRoot, "backups.json");
     /// <summary>Changes made to catalog settings, before and after (Settings › Change history).</summary>
     public static string History => Path.Combine(DataRoot, "history.json");

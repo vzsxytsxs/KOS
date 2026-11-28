@@ -134,10 +134,11 @@ public static partial class Txt
         PrefMemoryReadDetail = "When the toolbox opens, runs CPU-Z from the KOS tools folder in the background (no window, about 10 seconds) so Home › Memory already shows the SPD and timings. Only as administrator.";
     public const string PrefAnimations = "Enable animations",
         PrefAnimationsDetail = "Short transitions on pages, groups, menus and buttons, and smooth scrolling. Independent of the Windows animation setting (Accessibility › Visual effects).";
-    public const string LogsTitle = "Logs", OpenLogsFolder = "Open logs folder", LogsDetailFormat = "Daily logs, rotated by size and kept for 30 days, in {0}";
+    public const string LogsTitle = "Logs", LogsDetail = "Daily logs, rotated by size and kept for 30 days.",
+        LogsUserFormat = "Normal toolbox: {0}", LogsElevatedFormat = "As administrator: {0}",
+        OpenUserLogs = "Open toolbox logs", OpenElevatedLogs = "Open administrator logs";
     public const string LogProblemTitle = "The log can't be written",
-        LogProblemDetail = "The toolbox keeps working and doesn't write the log anywhere else. Fix permissions prepares only the Logs\\Toolbox folder (one UAC prompt).";
-    public const string FixPermissions = "Fix permissions", LogsFixed = "The log folder is ready.";
+        LogProblemDetail = "The toolbox keeps working and doesn't write the log anywhere else. If the folder belongs to another account, an administrator has to remove it.";
     public const string SavedStatesTitle = "Saved states and preferences";
     public static string DataFolderDetail(string path) => $"backups.json (previous states), history.json (change history), startup-backups.json and settings.json in {path}";
 

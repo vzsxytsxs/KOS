@@ -105,13 +105,11 @@ public sealed class ElevatedJob
     public KosState.KosFixJob? KosFix { get; set; }
     /// <summary>sfc /scannow or DISM /RestoreHealth (only the tool's name; the command line is fixed). Progress and result go to files.</summary>
     public KosState.RepairJob? Repair { get; set; }
-    /// <summary>Only prepares Logs\Toolbox (Log.Initialize runs at the start of the elevated process).</summary>
-    public bool PrepareLogs { get; set; }
     /// <summary>Installs the KOS update the user was shown (its version only): the signed manifest is checked again here.</summary>
     public Update.UpdateJob? Update { get; set; }
 
     string Describe() => TweakId ?? ActionId ?? (Writes.Count > 0 ? "startup entries" : null) ?? (TaskChange is not null ? $"task {TaskChange.Path}" : null)
-        ?? (Service is not null ? $"service {Service.Name}" : null) ?? (Power.Count > 0 ? "power plan" : null) ?? (PowerPlan is not null ? $"power plan {PowerPlan.Op}" : null) ?? (PrepareLogs ? "log folder" : null)
+        ?? (Service is not null ? $"service {Service.Name}" : null) ?? (Power.Count > 0 ? "power plan" : null) ?? (PowerPlan is not null ? $"power plan {PowerPlan.Op}" : null)
         ?? (Interrupts is not null ? $"interrupts {Interrupts.InstanceId}" : null) ?? (InterruptBatch is not null ? $"interrupts of {InterruptBatch.Configs.Count} devices, {InterruptBatch.Restart.Count} restarts" : null) ?? (RemoveDevices.Count > 0 ? $"remove {RemoveDevices.Count} devices" : null) ?? (Gpu is not null ? "GPU tuning" : null) ?? (CleanJunk.Count > 0 ? $"cleanup {string.Join(",", CleanJunk)}" : null) ?? (NetAdapter is not null ? $"network adapter {NetAdapter.InstanceId}" : null) ?? (Drivers is not null ? "driver store" : null) ?? (Display is not null ? "display" : null)
         ?? (Bios is not null ? $"BIOS {Bios.Mode}" : null) ?? (Debloat is not null ? $"debloat {Debloat.App}/{Debloat.Option}" : null) ?? (Ddu is not null ? $"DDU {Ddu.Vendor}" : null) ?? (NvidiaInstall is not null ? "NVIDIA driver install" : null) ?? (BluetoothDriver is not null ? "Bluetooth driver install" : null) ?? (KosFix is not null ? $"KOS state ({KosFix.Ids.Count} items)" : null) ?? (Repair is not null ? $"Windows repair ({Repair.Tool})" : null) ?? (Update is not null ? $"KOS update {Update.Version}" : null) ?? $"service snapshots ({Snapshot?.Mode})";
 
@@ -127,8 +125,8 @@ public sealed class ElevatedJob
         return code switch
         {
             ExitOk or ExitScriptCode or ExitPartial => code,
-            ExitRefused => throw new InvalidOperationException(Text.Txt.ElevatedRefused(Log.Directory)),
-            _ => throw new InvalidOperationException(Text.Txt.ElevatedFailed(code, Log.Directory)),
+            ExitRefused => throw new InvalidOperationException(Text.Txt.ElevatedRefused(Log.ElevatedDirectory)),
+            _ => throw new InvalidOperationException(Text.Txt.ElevatedFailed(code, Log.ElevatedDirectory)),
         };
     }
 
@@ -162,7 +160,7 @@ public sealed class ElevatedJob
         }
     }
 
-    int Kinds() => new[] { TweakId is not null, ActionId is not null, Writes.Count > 0, TaskChange is not null, Service is not null, Power.Count > 0, PowerPlan is not null, Snapshot is not null, PrepareLogs,
+    int Kinds() => new[] { TweakId is not null, ActionId is not null, Writes.Count > 0, TaskChange is not null, Service is not null, Power.Count > 0, PowerPlan is not null, Snapshot is not null,
         Interrupts is not null, InterruptBatch is not null, RemoveDevices.Count > 0, Gpu is not null, CleanJunk.Count > 0, NetAdapter is not null, Drivers is not null, Display is not null,
         Bios is not null, Debloat is not null, Ddu is not null, NvidiaInstall is not null, BluetoothDriver is not null, KosFix is not null, Repair is not null, Update is not null }.Count(b => b);
 
@@ -202,7 +200,6 @@ public sealed class ElevatedJob
         if (KosFix is not null) { KosState.KosStateFix.Validate(KosFix); return; }
         if (Repair is not null) { KosState.WindowsRepair.Validate(Repair); return; }
         if (Update is not null) { KosToolbox.Core.Update.UpdateInstaller.Validate(Update); return; }
-        if (PrepareLogs) { if (Option is not null) throw new InvalidOperationException("Mixed request."); return; }
 
         var tweak = FindTweak(TweakId!) ?? throw new InvalidOperationException($"Unknown setting: {TweakId}");
         if (Option is null || tweak.Options.All(o => o.Key != Option))
@@ -286,7 +283,6 @@ public sealed class ElevatedJob
         if (Service is not null) { ServiceStartupProvider.Apply(Service); return ExitOk; }
         if (Power.Count > 0) { PowerPlans.Apply(Power); return ExitOk; }
         if (PowerPlan is not null) { PowerPlans.Run(PowerPlan); return ExitOk; }
-        if (PrepareLogs) return Log.Problem is null ? ExitOk : ExitFailed;
         if (Interrupts is not null) { Devices.Interrupts.Write(Interrupts); return ExitOk; }
         if (InterruptBatch is not null) return Devices.Interrupts.ExecuteBatch(InterruptBatch);
         if (Gpu is not null) { GpuTuner.Execute(Gpu); return ExitOk; }

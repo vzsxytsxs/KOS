@@ -54,23 +54,14 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- Warning when the log can't be written (in English, without changing the destination), with the permissions fix. -->
+    <!-- Warning when the log can't be written (in English, without changing the destination). -->
     <DataTemplate x:Key="LogProblem">
         <Border Style="{StaticResource Card}" BorderBrush="{StaticResource WarningBrush}" Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.LogProblemTitle}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" Margin="0,3,0,0" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.LogProblemDetail}" Margin="0,3,0,0" />
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
-                </StackPanel>
-                <Button Grid.Column="1" Content="{x:Static t:Txt.FixPermissions}" VerticalAlignment="Center" Command="{Binding FixCommand}"
-                        Visibility="{Binding CanFix, Converter={StaticResource BoolToVis}}" />
-            </Grid>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.LogProblemTitle}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.LogProblemDetail}" Margin="0,3,0,0" TextWrapping="Wrap" />
+            </StackPanel>
         </Border>
     </DataTemplate>
 
@@ -687,9 +678,14 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.LogsTitle}" />
-                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" Text="{Binding Logs.Directory, StringFormat={x:Static t:Txt.LogsDetailFormat}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" Text="{x:Static t:Txt.LogsDetail}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" TextWrapping="Wrap" Text="{Binding Logs.UserDirectory, StringFormat={x:Static t:Txt.LogsUserFormat}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" TextWrapping="Wrap" Text="{Binding Logs.ElevatedDirectory, StringFormat={x:Static t:Txt.LogsElevatedFormat}}" />
                     </StackPanel>
-                    <Button Grid.Column="1" Content="{x:Static t:Txt.OpenLogsFolder}" VerticalAlignment="Center" Command="{Binding Logs.OpenCommand}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <Button Content="{x:Static t:Txt.OpenUserLogs}" Command="{Binding Logs.OpenUserCommand}" />
+                        <Button Content="{x:Static t:Txt.OpenElevatedLogs}" Command="{Binding Logs.OpenElevatedCommand}" Margin="0,6,0,0" />
+                    </StackPanel>
                 </Grid>
             </Border>
             <Border Style="{StaticResource Card}">

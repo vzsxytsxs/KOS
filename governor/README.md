@@ -200,7 +200,7 @@ Process rules in the style of Process Lasso. It used to be the toolbox's Process
   - A folder that is a link, or that isn't owned by SYSTEM/Administrators, is refused.
   - Every change rereads the file, validates and saves right away. The engine rereads on its own.
 - **Gamemode session reports:** `%ProgramData%\TheKOS\Governor\sessions.json`, the newest 20.
-- **Log:** `%ProgramData%\TheKOS\Logs\Governor\governor-YYYYMMDD.log`, kept for 30 days.
+- **Log:** `%ProgramData%\TheKOS\ElevatedLogs\Governor\governor-YYYYMMDD.log` (an administrators-only folder made like the config folder: protected, never through a link), kept for 30 days and rotated every 5 MB. Lines the governor logs through the toolbox's code (GPU, fan curve, devices) go to `ElevatedLogs\Toolbox`. The old `Logs\Governor` folder is no longer used. If the engine runs without administrator, its lines go to `%LocalAppData%\KOS\Toolbox\Logs` instead.
 
 ## Known limits
 

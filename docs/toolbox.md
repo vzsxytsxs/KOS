@@ -62,7 +62,7 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
   High-risk entries today: virtualization-based security, memory integrity, Windows Firewall to KOS Firewall (and the firewall off), Windows Update
   paused, store only or off, the command prompt on the sign-in screen (Utilman), Control Flow Guard, process mitigations, Spectre/Meltdown mitigations
   and DEP. Tests: `HighRiskCatalogTests`, `HighRiskEngineTests`, `HighRiskServicesTests` and `KosStateTests` (Core) and `RiskConfirmationTests` (view models).
-- **Backups and logs.** Per-user data in `%LocalAppData%\KOS\Toolbox`, logs in `%ProgramData%\TheKOS\Logs\Toolbox` (30 days).
+- **Backups and logs.** Per-user data in `%LocalAppData%\KOS\Toolbox`, logs in `%LocalAppData%\KOS\Toolbox\Logs` (the normal Toolbox) and `%ProgramData%\TheKOS\ElevatedLogs\Toolbox` (everything that runs as administrator; only administrators can write it), 30 days. The old `Logs\Toolbox` and `Logs\Governor` folders are no longer used and an administrator can delete them.
 
 ---
 

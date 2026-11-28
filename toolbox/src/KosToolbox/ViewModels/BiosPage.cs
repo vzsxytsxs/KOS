@@ -449,7 +449,7 @@ public sealed class BiosPageViewModel : PageViewModel
             {
                 if (Elevation.IsAdmin) return await Task.Run(() => Scewin.RunAsync(job));
                 await ElevatedRunner.RunAsync(new ElevatedJob { Bios = job });
-                return Scewin.LoadResult(job.RunId) ?? new BiosResult { Error = Txt.BiosNoResult(Log.Directory) };
+                return Scewin.LoadResult(job.RunId) ?? new BiosResult { Error = Txt.BiosNoResult(Log.ElevatedDirectory) };
             });
         }
         catch (ElevationCancelledException ex) { Toasts.Show(ex.Message, ToastKind.Info); return null; }
