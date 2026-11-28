@@ -1182,7 +1182,7 @@ public static partial class KosCatalog
         new(WinFeatures + "Defender Enable-Disable.cmd", "AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7") { Args = arg };
 
     static ScriptRef XhciScript(string args) =>
-        new(@"bin\3\XHCI-IMOD-Interval.ps1", "8355F3CC06B04F669642AD856D2AF13A29ACCB867FEF5F92B368D1A9E5E87D94") { Args = args };
+        new(@"bin\3\XHCI-IMOD-Interval.ps1", "5A00DFA8604EDA6781FFC79D8C7975B5C52DC4C9560D916A3F8791ABB1C8388E") { Args = args };
 
     static ScriptRef StartMenuScript(string arg) =>
         new(WinFeatures + "Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039") { Args = arg };

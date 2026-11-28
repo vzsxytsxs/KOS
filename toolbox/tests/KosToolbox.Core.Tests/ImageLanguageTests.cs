@@ -154,6 +154,47 @@ public class ImageLanguageTests
         }
     }
 
+    // ---- XHCI-IMOD-Interval.ps1: an xHCI controller is told by its PCI class code, not by the (translated) description ----
+
+    static string XhciScript() => Src("ProgramData", "TheKOS", "bin", "3", "XHCI-IMOD-Interval.ps1");
+
+    // Hardware + compatible ids joined with commas. The first two are the ids of the two xHCI controllers of the audit machine (read with
+    // Get-PnpDeviceProperty on an English Windows 11); the others are SYNTHETIC ids of the controller classes that must not be written to.
+    const string NvidiaXhci = @"PCI\VEN_10DE&DEV_1AEC&SUBSYS_139D10DE&REV_A1,PCI\VEN_10DE&DEV_1AEC&CC_0C0330,PCI\VEN_10DE&DEV_1AEC&CC_0C03,PCI\VEN_10DE&CC_0C0330,PCI\CC_0C0330,PCI\CC_0C03";
+    const string IntelXhci = @"PCI\VEN_8086&DEV_A2AF&SUBSYS_7C311462&REV_00,PCI\VEN_8086&DEV_A2AF&CC_0C0330,PCI\VEN_8086&DEV_A2AF&CC_0C03,PCI\VEN_8086&CC_0C0330,PCI\CC_0C0330";
+    const string Uhci = @"PCI\VEN_8086&DEV_2658&SUBSYS_00000000&REV_03,PCI\VEN_8086&DEV_2658&CC_0C0300,PCI\VEN_8086&DEV_2658&CC_0C03,PCI\CC_0C0300,PCI\CC_0C03";
+    const string Ehci = @"PCI\VEN_8086&DEV_2668&CC_0C0320,PCI\VEN_8086&CC_0C0320,PCI\CC_0C0320,PCI\CC_0C03";
+
+    [Fact]
+    public void AnXhciControllerIsRecognisedByItsClassCodeWhateverItsNameSays()
+    {
+        var cases = new (string Ids, string Expected)[]
+        {
+            (NvidiaXhci, "yes"), (IntelXhci, "yes"),
+            (@"PCI\CC_0C0330", "yes"), (@"PCI\VEN_1022&CC_0C0330", "yes"), (@"pci\ven_1022&cc_0c0330", "yes"),
+            (Uhci, "no"), (Ehci, "no"), (@"PCI\VEN_8086&CC_0C0340", "no"), (@"PCI\VEN_8086&ACC_0C0330", "no"), (@"PCI\CC_0C03300", "no"),
+            (@"USB\ROOT_HUB30", "no"), ("-", "no"),
+        };
+        var arg = string.Join(";", cases.Select(c => c.Ids));
+        var got = Run("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{XhciScript()}\" -Mode XhciIds -Cases \"{arg}\"")
+            .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(cases.Length, got.Length);
+        for (var i = 0; i < cases.Length; i++) Assert.Equal($"{cases[i].Ids}={cases[i].Expected}", got[i]);
+    }
+
+    [Fact]
+    public void TheXhciScriptStillChecksBeforeItWritesAndKeepsItsRwGate()
+    {
+        var script = File.ReadAllText(XhciScript());
+        var gate = script.IndexOf("$xhci_controller.Name -notmatch 'xHCI|eXtensible' -and -not (Test-XhciClassCode $xhci_controller)", StringComparison.Ordinal);
+        Assert.True(gate > 0, "the controller test must accept the class code as well as the old name match");
+        Assert.True(gate < script.IndexOf("W32 $interrupter_address", StringComparison.Ordinal));
+        // the early gates: not turned on / blocked driver / file problem all return before the controller loop
+        var loop = script.IndexOf("foreach ($xhci_controller in", StringComparison.Ordinal);
+        foreach (var early in new[] { "XhciImod -ne 1", "$blocked = RwBlocked", "$problem = RwFileProblem" })
+            Assert.True(script.LastIndexOf(early, loop, StringComparison.Ordinal) > 0, early + " must stay before the controller loop");
+    }
+
     // ---- takeown /d: the "Yes" letter is the one of the Windows language (S on pt-BR); `choice` prints it, e.g. "[S,N]?" ----
 
     /// <summary>What `choice` prints when it has no input, from this machine's own language (read-only call): "[Y,N]?" on English.</summary>
