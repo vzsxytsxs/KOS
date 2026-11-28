@@ -91,6 +91,69 @@ public class ImageLanguageTests
         Assert.EndsWith("/grant *S-1-5-32-544:F", line.TrimEnd());
     }
 
+    // ---- Static IP scripts: PowerShell objects instead of netsh text ("Endereco IP:", "Conectado" on pt-BR) ----
+
+    static string StaticIp(string profile, string file) => Src("ProgramData", "TheKOS", "Setup", "4-Tweaking", "Network", profile, "Static IP", file);
+
+    [Theory]
+    [InlineData("Automatically Set Static IP.cmd")]
+    [InlineData("Revert Static IP.cmd")]
+    public void StaticIpScriptsReadTheAdapterThroughPowerShellAndTheTwoCopiesAreTheSame(string file)
+    {
+        var basic = File.ReadAllBytes(StaticIp("Basic", file));
+        Assert.Equal(basic, File.ReadAllBytes(StaticIp("Advanced", file)));
+        var text = System.Text.Encoding.ASCII.GetString(basic);
+        Assert.Contains("Get-NetAdapter -Physical", text);
+        foreach (var textMatch in new[] { "IP Address:", "Default Gateway:", "find \"Connected\"", "tokens=4", "show interface" })
+            Assert.DoesNotContain(textMatch, text);
+    }
+
+    /// <summary>The for /f block of "Automatically Set Static IP.cmd" with its powershell command swapped for `type <file>`, then the four values printed.</summary>
+    static string RunStaticIpParse(string psOutput)
+    {
+        var lines = File.ReadAllLines(StaticIp("Basic", "Automatically Set Static IP.cmd")).ToList();
+        var start = lines.FindIndex(l => l.StartsWith("for /f \"tokens=1-4 delims=|\"", StringComparison.Ordinal));
+        Assert.True(start >= 0, "the for /f block is gone");
+        var block = lines.Skip(start).TakeWhile(l => l != ")").Append(")").ToList();
+        var dir = Directory.CreateTempSubdirectory("kos-sip-").FullName;
+        try
+        {
+            var data = Path.Combine(dir, "ps.txt");
+            File.WriteAllText(data, psOutput + "\r\n");
+            block[0] = Regex.Replace(block[0], @"\('powershell .*""'\) do \(", $"('type \"{data}\"') do (");
+            Assert.Contains("type \"", block[0]);
+            var bat = Path.Combine(dir, "t.cmd");
+            File.WriteAllText(bat, "@echo off\r\n" + string.Join("\r\n", block) + "\r\necho name=[%DeviceName%] ip=[%LocalIP%] mask=[%DHCPSubnetMask%] gw=[%DHCPGateway%]\r\n");
+            return Run("cmd.exe", "/c \"" + bat + "\"");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void StaticIpValuesComeOutOfThePowerShellLineWithSpacesInTheAdapterName()
+    {
+        // SYNTHETIC output of the script's powershell command (what it prints for "Ethernet 2", and when there is no gateway)
+        Assert.Equal("name=[Ethernet 2] ip=[10.0.0.5] mask=[255.255.255.0] gw=[10.0.0.1]", RunStaticIpParse("Ethernet 2|10.0.0.5|255.255.255.0|10.0.0.1"));
+        Assert.Equal("name=[Wi-Fi] ip=[10.0.0.5] mask=[255.255.255.0] gw=[]", RunStaticIpParse("Wi-Fi|10.0.0.5|255.255.255.0|"));
+    }
+
+    [Fact]
+    public void StaticIpMaskIsBuiltFromThePrefixLength()
+    {
+        var text = File.ReadAllText(StaticIp("Basic", "Automatically Set Static IP.cmd"));
+        var expr = Regex.Match(text, @"\$m=\(0\.\.3 \|.*?\) -join '\.'").Value;
+        Assert.NotEmpty(expr);
+        var script = "foreach ($p in 0..32) { " + expr + "; \"$p=$m\" }";
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+        var got = Run("powershell.exe", "-NoProfile -NonInteractive -EncodedCommand " + encoded).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(33, got.Length);
+        for (var p = 0; p <= 32; p++)
+        {
+            var mask = p == 0 ? 0u : 0xFFFFFFFFu << (32 - p);
+            Assert.Equal($"{p}={mask >> 24}.{(mask >> 16) & 255}.{(mask >> 8) & 255}.{mask & 255}", got[p]);
+        }
+    }
+
     // ---- takeown /d: the "Yes" letter is the one of the Windows language (S on pt-BR); `choice` prints it, e.g. "[S,N]?" ----
 
     /// <summary>What `choice` prints when it has no input, from this machine's own language (read-only call): "[Y,N]?" on English.</summary>
