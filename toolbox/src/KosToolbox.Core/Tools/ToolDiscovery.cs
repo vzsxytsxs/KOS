@@ -129,11 +129,41 @@ public static class ToolDiscovery
         if (p.Problem is not null) throw new InvalidOperationException(p.Problem);
         if (!File.Exists(p.Path)) throw new FileNotFoundException(Txt.ToolMissing(p.Path), p.Path);
         Log.Info($"Tools: opening {p.Path}{(Elevation.IsAdmin ? " (as administrator)" : "")}");
-        Process.Start(new ProcessStartInfo(p.Path)
+        var (arguments, workingDirectory, stateFolder) = p.IsShortcut ? ("", "", null) : LaunchFor(p.Path, Elevation.IsAdmin, StateRoot);
+        if (stateFolder is not null) System.IO.Directory.CreateDirectory(stateFolder);
+        Process.Start(new ProcessStartInfo(p.Path, arguments) { UseShellExecute = true, WorkingDirectory = workingDirectory })?.Dispose();
+    }
+
+    /// <summary>Where a tool keeps what it writes when the tools folder is closed to it (%LOCALAPPDATA%\KOS\Toolbox\tools-state).</summary>
+    public static string StateRoot => System.IO.Path.Combine(AppPaths.DataRoot, "tools-state");
+
+    /// <summary>
+    /// The tools folder lets only administrators write. A tool that is not elevated and keeps its settings next to its exe would lose them, so the ones that can be told
+    /// where to write are: DevManView and NetworkLatencyView take /cfg, and y-cruncher writes its validation file to the working directory. Only when the Toolbox is not
+    /// elevated (an elevated tool writes next to its exe as before). The other tools (ServiWin, WizTree, Cleanmgr+, TestMem5) have no such switch: they run, and do not
+    /// keep their settings. Returns the arguments, the working directory and the state folder to create (null: nothing redirected).
+    /// </summary>
+    internal static (string Arguments, string WorkingDirectory, string? StateFolder) LaunchFor(string exePath, bool elevated, string stateRoot)
+    {
+        var folder = System.IO.Path.GetDirectoryName(exePath)!;
+        if (elevated) return ("", folder, null);
+        var name = System.IO.Path.GetFileName(exePath);
+        if (name.Equals("DevManView.exe", StringComparison.OrdinalIgnoreCase))
         {
-            UseShellExecute = true,
-            WorkingDirectory = p.IsShortcut ? "" : System.IO.Path.GetDirectoryName(p.Path)!,
-        })?.Dispose();
+            var state = System.IO.Path.Combine(stateRoot, "DevManView");
+            return ("/cfg " + ProcessRunner.Quote(System.IO.Path.Combine(state, "DevManView.cfg")), folder, state);
+        }
+        if (name.Equals("NetworkLatencyView.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var state = System.IO.Path.Combine(stateRoot, "NetworkLatencyView");
+            return ("/cfg " + ProcessRunner.Quote(System.IO.Path.Combine(state, "NetworkLatencyView.cfg")), folder, state);
+        }
+        if (name.Equals("y-cruncher.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var state = System.IO.Path.Combine(stateRoot, "y-cruncher");
+            return ("", state, state);
+        }
+        return ("", folder, null);
     }
 
     public static void OpenFolder()
