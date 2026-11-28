@@ -102,6 +102,9 @@ public static class AntiCheatCompat
 
     static readonly string[] VbsAnticheats = { AntiCheats.Vanguard, AntiCheats.Faceit };
 
+    /// <summary>For a finding that only reports state: it makes no claim about any anti-cheat, so it applies to none.</summary>
+    static readonly string[] NoOne = Array.Empty<string>();
+
     /// <summary>Runs every check against <paramref name="r"/>. Never throws: what can't be read becomes an Info finding.</summary>
     public static AntiCheatReport Check(ISystemReader r)
     {
@@ -125,7 +128,7 @@ public static class AntiCheatCompat
 
         Guard("installed", "The installed anti-cheats", () => installed = AntiCheats.Installed(r.ServiceExists));
         Guard("switch", "The compatibility switch", () => { var raw = r.MachineDword(KeyPath, ValueName); (on, set) = (Effective(raw, r.Profile()), raw is 0 or 1); });
-        Add(installed.Count == 0 ? "none-installed" : "installed", AntiCheatSeverity.Info, installed.Count == 0 ? Txt.AntiCheatNoneInstalled : Txt.AntiCheatInstalledList(installed), null, null, SrcInstalled);
+        Add(installed.Count == 0 ? "none-installed" : "installed", AntiCheatSeverity.Info, installed.Count == 0 ? Txt.AntiCheatNoneInstalled : Txt.AntiCheatInstalledList(installed), NoOne, null, SrcInstalled);
 
         Guard("vbs", "The state of VBS and memory integrity", () =>
         {
@@ -174,7 +177,7 @@ public static class AntiCheatCompat
         {
             var style = r.UserDword(ShellKey, "TransparentTaskbar");
             if (style is >= 1 and <= 3 || ShellSwitches.Any(s => r.UserDword(ShellKey, s) == 1))
-                Add("kos-shell", AntiCheatSeverity.Info, Txt.AntiCheatShell, null, new(Txt.AntiCheatShellFix), SrcShell);
+                Add("kos-shell", AntiCheatSeverity.Info, Txt.AntiCheatShell, NoOne, new(Txt.AntiCheatShellFix), SrcShell);
         });
 
         Guard("firewall", "KOS Firewall's state", () =>
@@ -184,7 +187,7 @@ public static class AntiCheatCompat
 
         Guard("secure-boot", "Secure Boot", () =>
         {
-            if (r.MachineDword(SecureBootState, "UEFISecureBootEnabled") != 1) Add("secure-boot-off", AntiCheatSeverity.Info, Txt.AntiCheatSecureBootOff, null, null, SrcSecureBoot, generic: true);
+            if (r.MachineDword(SecureBootState, "UEFISecureBootEnabled") != 1) Add("secure-boot-off", AntiCheatSeverity.Info, Txt.AntiCheatSecureBootOff, NoOne, null, SrcSecureBoot, generic: true);
         });
 
         // Worst first; the order inside a level is the order above.

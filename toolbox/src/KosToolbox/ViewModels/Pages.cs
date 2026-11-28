@@ -156,9 +156,11 @@ public sealed partial class HomeViewModel : PageViewModel
         Logs = new LogStatusViewModel();
         Logs.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LogStatusViewModel.HasProblem)) UpdateSystemRows(); };
         Update.PropertyChanged += (_, _) => UpdateSystemRows();
+        AntiCheat.PropertyChanged += (_, _) => UpdateSystemRows();
         SystemRows = new[]
         {
             new HomeSystemRow("update", Txt.UpdateHomeTitle, this), new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
+            new HomeSystemRow("anticheat", Txt.AntiCheatTitle, this),
             new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("status", Txt.HomeSystemStatus, this),
             new HomeSystemRow("logs", Txt.LogProblemTitle, this),
         };
@@ -203,6 +205,7 @@ public sealed partial class HomeViewModel : PageViewModel
         Row("update", Update.ShowRow, Update.AskPending ? Txt.UpdateAskTitle : Update.Status, Update.IsError ? HomeLevel.Warning : HomeLevel.Normal);
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
+        Row("anticheat", true, AntiCheat.Sub, AntiCheat.Level);
         Row("pending", true, Txt.HomePending(_pending.Count), HasPending ? HomeLevel.Normal : HomeLevel.Muted);
         Row("status", true, Txt.HomeStatusCount(SystemStatus.Count), HomeLevel.Muted);
         Row("logs", Logs.HasProblem, Logs.Problem ?? "", HomeLevel.Warning);
@@ -223,6 +226,8 @@ public sealed partial class HomeViewModel : PageViewModel
     public ICommand OpenKosStateCommand { get; }
     /// <summary>KOS updates (opt-in): the row is shown only when there is an update or a refused release.</summary>
     public UpdateViewModel Update => UpdateViewModel.Shared;
+    /// <summary>Anti-cheat compatibility: the read-only check (run in both profiles whenever Home opens) and the switch.</summary>
+    public AntiCheatViewModel AntiCheat { get; } = new(switchTweak: KosCatalog.Find(AntiCheatCompat.TweakId) is { } t ? new TweakViewModel(t) : null);
 
     public override async Task RefreshAsync()
     {
@@ -244,6 +249,7 @@ public sealed partial class HomeViewModel : PageViewModel
         SystemStatus = await Task.Run(ReadStatus);
         KosNotice = await KosNoticeAsync();
         UpdateSystemRows();
+        await AntiCheat.RunAsync(); // read-only, in Basic and Advanced alike
     }
 
     /// <summary>

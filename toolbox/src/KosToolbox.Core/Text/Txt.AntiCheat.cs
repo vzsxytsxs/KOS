@@ -76,6 +76,11 @@ public static partial class Txt
         "Turn Anti-cheat compatibility off under Windows › Security to use this option.";
 
     // ---------- Home row ----------
-    public static string AntiCheatRowSub(int blocks, int mayBlock, bool installedAny) =>
-        blocks > 0 ? $"{blocks} blocking · {mayBlock} may block" : mayBlock > 0 ? $"{mayBlock} may block" : installedAny ? "Nothing found" : "No anti-cheat installed";
+    public const string AntiCheatChecking = "Checking…",
+        AntiCheatSevBlocks = "Blocks", AntiCheatSevMayBlock = "May block", AntiCheatSevInfo = "Info";
+    public static string AntiCheatCheckFailed(string why) => $"The check couldn't run: {why}";
+    /// <summary>The row's second line: what was found, and whether the compatibility switch is on.</summary>
+    public static string AntiCheatRowSub(int blocks, int mayBlock, bool installedAny, bool switchOn) =>
+        (blocks > 0 ? $"{blocks} blocking · {mayBlock} may block" : mayBlock > 0 ? $"{mayBlock} may block" : installedAny ? "Nothing found" : "No anti-cheat installed")
+        + (switchOn ? " · switch on" : " · switch off");
 }

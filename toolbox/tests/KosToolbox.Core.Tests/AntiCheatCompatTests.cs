@@ -119,6 +119,16 @@ public sealed class AntiCheatCompatTests
         Assert.Equal(r.Findings.OrderByDescending(x => x.Severity).Select(x => x.Id), r.Findings.Select(x => x.Id));
     }
 
+    [Fact]
+    public void FindingsThatOnlyReportStateApplyToNoAntiCheat()
+    {
+        var r = AntiCheatCompat.Check(Everything("vgc"));
+        foreach (var id in new[] { "installed", "kos-shell", "secure-boot-off" }) Assert.Empty(Get(r, id).AppliesTo);
+        // The ones that make a claim about anti-cheats say which.
+        Assert.Equal([Txt.AntiCheatAnyKernel], Get(r, "blocklist-off").AppliesTo);
+        Assert.Equal(["Riot Vanguard"], Get(r, "vbs-off").AppliesTo);
+    }
+
     // ---------- VBS and memory integrity ----------
 
     [Fact]
