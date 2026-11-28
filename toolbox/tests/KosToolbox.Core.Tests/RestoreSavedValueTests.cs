@@ -24,14 +24,14 @@ public class RestoreSavedValueTests
     [InlineData(RegistryValueKind.DWord, "4294967296", false)]
     [InlineData(RegistryValueKind.QWord, "18446744073709551615", true)]
     [InlineData(RegistryValueKind.QWord, "1.5", false)]
-    [InlineData(RegistryValueKind.Binary, "0A1B", true)]
-    [InlineData(RegistryValueKind.Binary, "0A1", false)]      // odd length
-    [InlineData(RegistryValueKind.Binary, "0G", false)]
-    [InlineData(RegistryValueKind.String, "Auto", true)]
-    [InlineData(RegistryValueKind.String, "a\r\nb", false)]   // control characters
-    [InlineData(RegistryValueKind.MultiString, "a\nb", true)]
-    [InlineData(RegistryValueKind.MultiString, "a\u0001b", false)]
-    public void ARegistrySettingAcceptsAbsentAndAWellFormedValueOfItsKind(RegistryValueKind kind, string? value, bool accepted)
+    [InlineData(RegistryValueKind.Binary, "0A1B", false)]     // not even well-formed hex: only the tweak's own option values come back
+    [InlineData(RegistryValueKind.String, "Auto", false)]
+    [InlineData(RegistryValueKind.String, @"C:\Users\Public\x.dll", false)]
+    [InlineData(RegistryValueKind.ExpandString, @"%SystemRoot%\evil.dll", false)]   // a service DLL path would be loaded as SYSTEM
+    [InlineData(RegistryValueKind.MultiString, "a\nb", false)]
+    [InlineData(RegistryValueKind.Binary, null, true)]        // absent is still accepted for every kind
+    [InlineData(RegistryValueKind.ExpandString, null, true)]
+    public void ARegistrySettingAcceptsAbsentAndANumberAndNothingThatCouldBeAPath(RegistryValueKind kind, string? value, bool accepted)
     {
         var spec = new SettingSpec { Setting = Reg(kind), Targets = new Dictionary<string, Target> { [Tweak.On] = Target.Set("1"), [Tweak.Off] = Target.Set("0") } };
         Assert.Equal(accepted, TweakEngine.Restorable(spec, value));
@@ -250,6 +250,19 @@ public class RestoreAbsentMatchedOptionTests
     }
 
     [Fact]
+    public async Task ARestoreByValuesAlsoAsksTheCustomStateRefusalSoAForgedLabelCannotDodgeIt()
+    {
+        var (tweak, level, delay) = GpuTdrLike();
+        var engine = new TweakEngine { VerifyDelay = TimeSpan.Zero, IsAdmin = () => true };
+        Assert.True((await engine.ApplyAsync(tweak, Tweak.Off)).Success);
+        tweak.Refuse = o => o is null ? "a custom state is not allowed now" : null;      // refuses only values that match no option; the saved label says "on"
+        var restored = await engine.RestoreAsync(tweak, RestoreTarget.Original);
+        Assert.False(restored.Success);
+        Assert.Contains("custom state", restored.Message);
+        Assert.Equal("0", level.Value);
+    }
+
+    [Fact]
     public async Task ASavedOptionWithItsOwnValuesIsStillReappliedAsTheOption()
     {
         var (tweak, level, delay) = GpuTdrLike();
@@ -288,7 +301,43 @@ public class RestoreAbsentMatchedOptionTests
     }
 
     [Fact]
-    public async Task ARestoreByValuesDoesNotAskTheQuestionOfARiskyOptionWhenTheSavedOptionIsTheSafeOne()
+    public async Task AStringValueOfATweakIsNeverWrittenBackFromTheSavedFileEvenWhenItsOptionsWriteOtherStrings()
+    {
+        // ctfmon-like: a service DLL (REG_EXPAND_SZ) that the options set; a tampered backup names another DLL
+        var dll = new RegistrySetting(Hive.LocalMachine, @"SYSTEM\CurrentControlSet\Services\TextInputManagementService\Parameters", "ServiceDll", RegistryValueKind.ExpandString);
+        var spec = new SettingSpec { Setting = dll, Targets = new Dictionary<string, Target> { [Tweak.On] = Target.Set(@"%SystemRoot%\system32\a.dll"), [Tweak.Off] = Target.Set(@"%SystemRoot%\system32\b.dll") } };
+        Assert.True(TweakEngine.Restorable(spec, @"%SystemRoot%\system32\a.dll"));       // the option's own value
+        Assert.False(TweakEngine.Restorable(spec, @"C:\Users\Public\x.dll"));            // an attacker's
+        Assert.True(TweakEngine.Restorable(spec, null));                                    // deleting the value is fine
+    }
+
+    [Fact]
+    public async Task AForgedSnapshotNamingTheSafeOptionOfAHighRiskTweakStillAsksBeforeWritingItsValues()
+    {
+        // vbs-like: "on" is the safe option; the forged snapshot says Option = "on" but carries the risky values, and an absent one that "on" counts as itself
+        var risky = new Memory("risky", "0");        // starts in the risky state, so that applying "on" records a snapshot
+        var optional = new Memory("optional", "0");
+        var tweak = Tweak.Toggle("g1h-" + Guid.NewGuid().ToString("N"), "T", "d", "p")
+            .Add(risky, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")))
+            .Add(optional, (Tweak.On, Target.SetOrAbsent("1")), (Tweak.Off, Target.Set("0")));
+        tweak.Risk = TweakRisk.High; tweak.RiskNote = "turns protection off"; tweak.LessSecureOption = Tweak.Off;
+        var engine = new TweakEngine { VerifyDelay = TimeSpan.Zero, IsAdmin = () => true };
+        Assert.True((await engine.ApplyAsync(tweak, Tweak.On)).Success);
+        var forged = new KosToolbox.Core.Persistence.Snapshot { TakenAt = DateTime.Now, Option = Tweak.On };
+        forged.Values["risky"] = "0";            // the risky option's value
+        forged.Values["optional"] = null;        // absent: what lets the restore go by values
+        var all = engine.Backups.Load();
+        all[tweak.Id].Original = forged;
+        JsonFile.Save(AppPaths.Backups, all);
+
+        var restored = await new TweakEngine { VerifyDelay = TimeSpan.Zero, IsAdmin = () => true }.RestoreAsync(tweak, RestoreTarget.Original);   // no confirmation given
+        Assert.False(restored.Success);
+        Assert.Contains("turns protection off", restored.Message);
+        Assert.Equal("1", risky.Value);          // nothing was written
+    }
+
+    [Fact]
+    public async Task ARestoreByValuesOnAHighRiskTweakAsksJustLikeACustomStateDoes()
     {
         var level = new Memory("level", null);
         var delay = new Memory("delay", null);
@@ -298,7 +347,9 @@ public class RestoreAbsentMatchedOptionTests
         tweak.Risk = TweakRisk.High; tweak.RiskNote = "less protection"; tweak.LessSecureOption = Tweak.Off;
         var engine = new TweakEngine { VerifyDelay = TimeSpan.Zero, IsAdmin = () => true };
         Assert.True((await engine.ApplyAsync(tweak, Tweak.Off, confirmed: true)).Success);     // the risky option, confirmed
-        var restored = await engine.RestoreAsync(tweak, RestoreTarget.Original);                // back to the safe one: no question, no confirmation given
+        var asked = await engine.RestoreAsync(tweak, RestoreTarget.Original);                   // put back by its values: asked, because the saved label is not trusted
+        Assert.False(asked.Success);
+        var restored = await engine.RestoreAsync(tweak, RestoreTarget.Original, confirmed: true);
         Assert.True(restored.Success, restored.Message);
         Assert.Null(delay.Value);
     }

@@ -1191,7 +1191,7 @@ public static partial class KosCatalog
         new(WinFeatures + "Windows Search Enable-Disable.cmd", "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90") { Args = arg };
 
     static ScriptRef HyperVScript(string arg) =>
-        new(WinFeatures + "HyperV Enable-Disable.cmd", "373749E06DD5A7A05D93EC94CC0D92053562B5EB1220D734633514CF2F2DCABB") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
+        new(WinFeatures + "HyperV Enable-Disable.cmd", "554AA10C949DC27BAF3DE9E976FCE8E515B20835A47CDB53FA9DF7BE8FA5FA0A") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
 
     static ScriptRef SerialScript(string arg) =>
         new(WinFeatures + "Serial Ports Enable-Disable.cmd", "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5") { Args = arg };

@@ -206,8 +206,9 @@ public sealed class TweakEngine
         if (snap.Option is not null && !RestoresByValues(tweak, snap))
             return await ApplyAsync(tweak, snap.Option, ct, started, confirmed);
 
-        // A custom state on a High entry may hold the risky values: it asks like the option would.
-        if (!confirmed && tweak.ConfirmationForSaved(snap.Option) is { } consequence)
+        // A state put back by its values (a custom one, or one that matched an option only through an absent value) on a High entry may hold the risky values, and the option named in
+        // the saved file is only a label an unelevated program can write: it asks like a custom state does, whatever the label says.
+        if (!confirmed && tweak.ConfirmationForSaved(null) is { } consequence)
             return new(false, Txt.ConfirmationRequired(consequence), Query(tweak));
 
         if (!tweak.Restorable || tweak.Scripts.Count > 0)
@@ -218,7 +219,7 @@ public sealed class TweakEngine
         ct = CancellationToken.None;
         try
         {
-            if (tweak.Refuse?.Invoke(snap.Option) is { } refused) return new(false, refused, Query(tweak));
+            if ((tweak.Refuse?.Invoke(snap.Option) ?? tweak.Refuse?.Invoke(null)) is { } refused) return new(false, refused, Query(tweak));
             var wanted = tweak.Specs.Where(s => snap.Values.ContainsKey(s.Setting.Key))
                 .Select(s => (Spec: s, Value: snap.Values[s.Setting.Key])).ToList();
             var writes = wanted.Where(w => Restorable(w.Spec, w.Value)).Select(w => (w.Spec.Setting, w.Value)).ToList();

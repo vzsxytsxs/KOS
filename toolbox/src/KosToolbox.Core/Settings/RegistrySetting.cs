@@ -96,13 +96,15 @@ public sealed class RegistrySetting : ISetting
         key.SetValue(Name, data, Kind);
     }
 
+    /// <summary>
+    /// Only absent (the value is deleted) or a number: a DWORD or QWORD cannot name a file or hold a command line. A string, an expandable string, a multi-string or a binary value comes back only
+    /// when one of the tweak's own options writes it: the saved values live in a file that unelevated programs can edit, and a path (a service DLL, a debugger, an NTP server) written by an elevated
+    /// restore would run as SYSTEM.
+    /// </summary>
     public bool AcceptsSavedValue(string? value) => value is null || Kind switch
     {
         RegistryValueKind.DWord => uint.TryParse(value, out _),
         RegistryValueKind.QWord => ulong.TryParse(value, out _),
-        RegistryValueKind.Binary => value.Length % 2 == 0 && value.All(Uri.IsHexDigit),
-        RegistryValueKind.String or RegistryValueKind.ExpandString => value.Length <= 4096 && !value.Any(char.IsControl),
-        RegistryValueKind.MultiString => value.Length <= 4096 && !value.Any(c => char.IsControl(c) && c != '\n'),
         _ => false,
     };
 
