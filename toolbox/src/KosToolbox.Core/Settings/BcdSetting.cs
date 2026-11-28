@@ -18,6 +18,10 @@ public sealed class BcdSetting : ISetting
     public bool MachineWide => true;
     public string? Unavailable() => null;
 
+    /// <summary>Absent (the element is deleted) or one token of letters, digits, dots and dashes: the value goes to bcdedit as an argument.</summary>
+    public bool AcceptsSavedValue(string? value) =>
+        value is null || (value.Length is > 0 and <= 64 && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'));
+
     public string? Read()
     {
         if (!Elevation.IsAdmin)

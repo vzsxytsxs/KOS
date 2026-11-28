@@ -25,4 +25,11 @@ public interface ISetting
 
     /// <summary>Compares values in this setting's normalized form.</summary>
     bool ValueEquals(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether a value saved from this very setting (the state before a change: absent, or whatever it held) may be written back by "restore": absent (the value is deleted)
+    /// or a well-formed value of the right kind. The saved values come from files that unelevated programs can edit, so a setting only says yes to what it can write safely
+    /// (a number for a DWORD, a single token for a BCD element); the default is no, and then only a value one of the tweak's own options writes comes back.
+    /// </summary>
+    bool AcceptsSavedValue(string? value) => false;
 }

@@ -96,6 +96,16 @@ public sealed class RegistrySetting : ISetting
         key.SetValue(Name, data, Kind);
     }
 
+    public bool AcceptsSavedValue(string? value) => value is null || Kind switch
+    {
+        RegistryValueKind.DWord => uint.TryParse(value, out _),
+        RegistryValueKind.QWord => ulong.TryParse(value, out _),
+        RegistryValueKind.Binary => value.Length % 2 == 0 && value.All(Uri.IsHexDigit),
+        RegistryValueKind.String or RegistryValueKind.ExpandString => value.Length <= 4096 && !value.Any(char.IsControl),
+        RegistryValueKind.MultiString => value.Length <= 4096 && !value.Any(c => char.IsControl(c) && c != '\n'),
+        _ => false,
+    };
+
     public bool ValueEquals(string? a, string? b)
     {
         if (a is null || b is null) return a is null && b is null;

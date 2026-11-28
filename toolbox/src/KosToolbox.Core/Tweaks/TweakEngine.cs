@@ -24,6 +24,8 @@ public sealed class TweakEngine
 
     /// <summary>Delegate for running elevated jobs; replaceable in tests.</summary>
     public Func<ElevatedJob, CancellationToken, Task<int>> RunElevated { get; set; } = ElevatedRunner.RunAsync;
+    /// <summary>Whether this process is elevated; replaceable in tests (the machine-wide paths need it).</summary>
+    public Func<bool> IsAdmin { get; set; } = () => Elevation.IsAdmin;
     /// <summary>Wait between checks; replaceable in tests.</summary>
     public TimeSpan VerifyDelay { get; set; } = TimeSpan.FromSeconds(1);
     public bool IsBusy => _gate.CurrentCount == 0;
@@ -85,7 +87,7 @@ public sealed class TweakEngine
                 {
                     var problem = script.Problem();
                     if (problem is not null) return new(false, problem, before);
-                    if (script.RequiresAdmin && !Elevation.IsAdmin)
+                    if (script.RequiresAdmin && !IsAdmin())
                         await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option, Confirmed = confirmed }, ct); // prepares there
                     else
                     {
@@ -96,7 +98,7 @@ public sealed class TweakEngine
                 else
                 {
                     var machine = ElevatedJob.MachineWrites(tweak, option);
-                    if (machine.Count > 0 && !Elevation.IsAdmin)
+                    if (machine.Count > 0 && !IsAdmin())
                         await RunElevated(new ElevatedJob { TweakId = tweak.Id, Option = option, Confirmed = confirmed }, ct);
                     else
                     {
@@ -165,6 +167,15 @@ public sealed class TweakEngine
         return await RestoreAsync(tweak, change.Before, "undo", ct, started, confirmed);
     }
 
+    /// <summary>A saved state that matched an option is put back by its values (not by applying the option) when an absent value made it match, and no script applies the tweak.</summary>
+    internal static bool RestoresByValues(Tweak tweak, Snapshot snap) => tweak.Scripts.Count == 0 && SavedAbsentMatchedTheOption(tweak, snap);
+
+    /// <summary>The saved state matched <see cref="Snapshot.Option"/> only because a value was absent and that option's target says absent counts as it.</summary>
+    internal static bool SavedAbsentMatchedTheOption(Tweak tweak, Snapshot snap) =>
+        snap.Option is { } option && tweak.Specs.Any(s =>
+            s.Targets.TryGetValue(option, out var t) && !t.Ignore && t.AbsentAlsoMatches && t.Value is not null
+            && snap.Values.TryGetValue(s.Setting.Key, out var saved) && saved is null);
+
     /// <summary>The setting is still as <paramref name="change"/> left it: the same option, or the same values when it matched none.</summary>
     internal static bool StillAsLeft(Tweak tweak, HistoryEntry change, TweakState now)
     {
@@ -175,11 +186,14 @@ public sealed class TweakEngine
 
     async Task<OperationResult> RestoreAsync(Tweak tweak, Snapshot snap, string what, CancellationToken ct, Action? started, bool confirmed)
     {
-        // If the saved state was a known option, re-applies the option (includes the scripts and their side effects).
-        if (snap.Option is not null) return await ApplyAsync(tweak, snap.Option, ct, started, confirmed);
+        // If the saved state was a known option, re-applies the option (includes the scripts and their side effects), unless the option only matched because the catalog
+        // counts an ABSENT value as it (Target.AbsentAlsoMatches): re-applying would write the option's value where nothing was (the Windows default of gpu-tdr is 2 s, the
+        // option's value is 8 s), so the values themselves are put back, and an absent value is deleted again. Not for a tweak applied by a script (its values are not enough).
+        if (snap.Option is not null && !RestoresByValues(tweak, snap))
+            return await ApplyAsync(tweak, snap.Option, ct, started, confirmed);
 
         // A custom state on a High entry may hold the risky values: it asks like the option would.
-        if (!confirmed && tweak.ConfirmationForSaved(null) is { } consequence)
+        if (!confirmed && tweak.ConfirmationForSaved(snap.Option) is { } consequence)
             return new(false, Txt.ConfirmationRequired(consequence), Query(tweak));
 
         if (!tweak.Restorable || tweak.Scripts.Count > 0)
@@ -190,12 +204,12 @@ public sealed class TweakEngine
         ct = CancellationToken.None;
         try
         {
-            if (tweak.Refuse?.Invoke(null) is { } refused) return new(false, refused, Query(tweak));
+            if (tweak.Refuse?.Invoke(snap.Option) is { } refused) return new(false, refused, Query(tweak));
             var wanted = tweak.Specs.Where(s => snap.Values.ContainsKey(s.Setting.Key))
                 .Select(s => (Spec: s, Value: snap.Values[s.Setting.Key])).ToList();
             var writes = wanted.Where(w => Restorable(w.Spec, w.Value)).Select(w => (w.Spec.Setting, w.Value)).ToList();
             // The elevated process only writes catalog values; custom values require the toolbox to already be elevated.
-            if (!Elevation.IsAdmin && writes.Any(w => w.Setting.MachineWide))
+            if (!IsAdmin() && writes.Any(w => w.Setting.MachineWide))
                 return new(false, Txt.CustomStateNeedsAdmin, Query(tweak));
             Log.Info($"Restore {tweak.Id} ({what}): started");
             var before = TakeSnapshot(tweak, Query(tweak));
@@ -308,11 +322,12 @@ public sealed class TweakEngine
     OperationResult Fail(Tweak tweak, string message) => new(false, message, Query(tweak));
 
     /// <summary>
-    /// Saved values come from backups.json and history.json, which the user's unelevated programs can change: a machine-wide setting
-    /// only gets back a value one of its own options writes (a custom value there is reported as not restored).
+    /// Saved values come from backups.json and history.json, which the user's unelevated programs can change. A machine-wide setting gets back a value one of its own options
+    /// writes, or what the setting itself accepts as a saved value (<see cref="ISetting.AcceptsSavedValue"/>: absent, which deletes the value, or a well-formed value of its kind):
+    /// only the settings the tweak itself writes, never another key, and never a value of the wrong shape (reported as not restored). The restore is read back afterwards.
     /// </summary>
     internal static bool Restorable(SettingSpec spec, string? value) =>
-        !spec.Setting.MachineWide || spec.Targets.Values.Any(t => !t.Ignore && spec.Setting.ValueEquals(t.Value, value));
+        !spec.Setting.MachineWide || spec.Targets.Values.Any(t => !t.Ignore && spec.Setting.ValueEquals(t.Value, value)) || spec.Setting.AcceptsSavedValue(value);
 
     static bool SafeEquals(ISetting s, string? expected)
     {
