@@ -3,6 +3,7 @@ using System.Security.Principal;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace KosToolbox.Core.Tests;
 
@@ -10,12 +11,14 @@ namespace KosToolbox.Core.Tests;
 public sealed class AdminFolderTests : IDisposable
 {
     readonly string _root = TestLinks.NewTemp("kos-adminfolder-");
+    readonly ITestOutputHelper _out;
+    public AdminFolderTests(ITestOutputHelper output) => _out = output;
     public void Dispose() => TestLinks.Delete(_root);
 
     [Fact]
     public void Prepare_creates_a_protected_folder_owned_by_the_administrators()
     {
-        if (!Elevation.IsAdmin) return; // only an administrator can make the Administrators group the owner; CI and the dev shell are elevated
+        if (TestLinks.NotElevated(_out)) return; // only an administrator can make the Administrators group the owner
         var dir = Path.Combine(_root, "Logs");
         AdminFolder.Prepare(_root, dir);
 
@@ -60,8 +63,9 @@ public sealed class AdminFolderTests : IDisposable
     [Fact]
     public void An_existing_folder_of_the_administrators_is_used_as_it_is_and_its_ACL_is_never_rewritten()
     {
-        if (!Elevation.IsAdmin) return; // the folder made by an elevated test is owned by the Administrators group
+        if (TestLinks.NotElevated(_out)) return;
         var dir = Directory.CreateDirectory(Path.Combine(_root, "existing")).FullName;
+        TestLinks.OwnByAdministrators(dir); // explicit: the default owner of an elevated token depends on the PC
         var info = new DirectoryInfo(dir);
         var acl = info.GetAccessControl();
         acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.Modify,
@@ -85,6 +89,23 @@ public sealed class AdminFolderTests : IDisposable
         var mine = Directory.CreateDirectory(Path.Combine(_root, "owned-by-me")).FullName;
         TestLinks.OwnByCurrentUser(mine);
         Assert.NotNull(AdminFolder.OwnerProblem(mine));
+    }
+
+    /// <summary>
+    /// The guard for every "if not elevated, return" in these tests: in an elevated shell the owner CAN be set, so none of them can be silently skipped by a PC where it
+    /// couldn't. (xUnit 2 has no runtime skip; a shell that isn't elevated says "NOT RUN" in each test's output instead.)
+    /// </summary>
+    [Fact]
+    public void An_elevated_shell_can_set_the_token_owner_and_make_a_folder_owned_by_the_Administrators_group()
+    {
+        if (TestLinks.NotElevated(_out)) return;
+        Assert.True(TestTokenOwner.Apply(), "this elevated shell could not set the default owner of its token: the owner-dependent tests can't be trusted here");
+        var made = Directory.CreateDirectory(Path.Combine(_root, "made")).FullName;
+        // What the sandbox promised (KOS_TEST_TOKEN_OWNER=user is the deliberate way to run the suite as a UAC-off PC whose elevated token defaults to the user).
+        var expected = Environment.GetEnvironmentVariable("KOS_TEST_TOKEN_OWNER") == "user" ? System.Security.Principal.WindowsIdentity.GetCurrent().User! : new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        Assert.Equal(expected, new DirectoryInfo(made).GetAccessControl().GetOwner(typeof(SecurityIdentifier)));
+        TestLinks.OwnByAdministrators(made); // explicit, whatever the default was: throws when it can't
+        Assert.Null(AdminFolder.OwnerProblem(made));
     }
 
     [Fact]

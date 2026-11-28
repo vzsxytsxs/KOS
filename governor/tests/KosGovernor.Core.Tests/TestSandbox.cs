@@ -18,6 +18,7 @@ internal static class TestSandbox
 #pragma warning restore CA2255
     internal static void Install()
     {
+        KosToolbox.Core.Tests.TestTokenOwner.Apply(); // the owner of what the tests make is the same on every PC (linked from the toolbox Core.Tests)
         Directory.CreateDirectory(Root);
         AppPaths.TheKosRoot = TheKosRoot;
         AppPaths.DataRoot = DataRoot;

@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using KosToolbox.Core.Execution;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace KosGovernor.Core.Tests;
 
@@ -11,7 +14,22 @@ public sealed class ConfigStoreFolderTests : IDisposable
     readonly string _saved = ConfigStore.Root;
     readonly string _root = Path.Combine(Path.GetTempPath(), "kos-govfolder-" + Guid.NewGuid().ToString("N"));
 
-    public ConfigStoreFolderTests() { Directory.CreateDirectory(_root); ConfigStore.Root = _root; }
+    readonly ITestOutputHelper _out;
+
+    public ConfigStoreFolderTests(ITestOutputHelper output)
+    {
+        _out = output;
+        Directory.CreateDirectory(_root);
+        if (Elevation.IsAdmin)
+        {
+            // The root is "TheKOS" for this test: owned by the Administrators group, set explicitly (the default owner of an elevated token depends on the PC).
+            var info = new DirectoryInfo(_root);
+            var acl = info.GetAccessControl();
+            acl.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+            info.SetAccessControl(acl);
+        }
+        ConfigStore.Root = _root;
+    }
 
     public void Dispose()
     {
@@ -25,7 +43,7 @@ public sealed class ConfigStoreFolderTests : IDisposable
     {
         Assert.StartsWith(_root, ConfigStore.Directory);
         Assert.Null(ConfigStore.FolderProblem());
-        if (!Elevation.IsAdmin) return; // only an administrator can make the Administrators group the owner
+        if (!Elevation.IsAdmin) { _out.WriteLine("NOT RUN (A_missing_folder_has_no_problem_and_prepare_creates_it_protected, second half): needs an elevated shell; not exercised in this run."); return; }
         ConfigStore.PrepareDirectory();
         Assert.True(Directory.Exists(ConfigStore.Directory));
         Assert.Null(ConfigStore.FolderProblem());

@@ -4,6 +4,7 @@ using System.Text.Json;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace KosToolbox.Core.Tests;
 
@@ -17,6 +18,8 @@ public sealed class LogSinkTests : IDisposable
 {
     readonly string _root = TestLinks.NewTemp("kos-logsink-");
     string UserDir => Path.Combine(_root, "user", "Logs");
+    readonly ITestOutputHelper _out;
+    public LogSinkTests(ITestOutputHelper output) => _out = output;
     public void Dispose() => TestLinks.Delete(_root);
 
     LogSink Sink(bool elevated, long maxBytes = LogSink.DefaultMaxFileBytes, int days = LogSink.DefaultRetentionDays, int files = LogSink.DefaultMaxFiles, string prefix = "toolbox") =>
@@ -35,7 +38,7 @@ public sealed class LogSinkTests : IDisposable
     [Fact]
     public void An_elevated_process_writes_the_administrators_folder_which_is_born_protected_and_never_the_old_Logs_folder()
     {
-        if (!Elevation.IsAdmin) return; // Prepare gives the Administrators group as owner: only an administrator can; CI and the dev shell are elevated
+        if (TestLinks.NotElevated(_out)) return; // Prepare gives the Administrators group as owner: only an administrator can
         var s = Sink(elevated: true);
         s.Info("hello");
 
@@ -99,8 +102,9 @@ public sealed class LogSinkTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(target));
 
         Directory.Delete(parentLinked); // the junction only
-        if (!Elevation.IsAdmin) return; // the next part needs the folders to be made first
+        if (TestLinks.NotElevated(_out)) return; // the next part needs the folders to be made first
         Directory.CreateDirectory(parentLinked);
+        TestLinks.OwnByAdministrators(parentLinked);
         TestLinks.Junction(Path.Combine(parentLinked, "Toolbox"), target);
         var s2 = Sink(elevated: true);
         s2.Initialize();
@@ -129,7 +133,7 @@ public sealed class LogSinkTests : IDisposable
     [InlineData(true)]
     public void A_folder_swapped_for_a_junction_after_it_was_prepared_is_refused_on_the_next_line(bool elevated)
     {
-        if (elevated && !Elevation.IsAdmin) return;
+        if (elevated && TestLinks.NotElevated(_out)) return;
         var s = Sink(elevated);
         s.Info("prepared");
         Assert.Null(s.Problem);
@@ -148,7 +152,7 @@ public sealed class LogSinkTests : IDisposable
     [InlineData(true)]
     public void An_append_never_goes_through_a_log_file_that_is_a_link(bool elevated)
     {
-        if (elevated && !Elevation.IsAdmin) return;
+        if (elevated && TestLinks.NotElevated(_out)) return;
         var s = Sink(elevated);
         s.Info("first line makes the folder");
         var file = s.CurrentFile;
@@ -226,9 +230,11 @@ public sealed class LogSinkTests : IDisposable
     [Fact]
     public void An_existing_administrators_folder_is_used_as_it_is_and_its_ACL_never_changes()
     {
-        if (!Elevation.IsAdmin) return; // a folder made by an elevated test is owned by the Administrators group
+        if (TestLinks.NotElevated(_out)) return;
         var parent = Directory.CreateDirectory(Path.Combine(_root, "ElevatedLogs")).FullName;
         var dir = Directory.CreateDirectory(Path.Combine(parent, "Toolbox")).FullName;
+        TestLinks.OwnByAdministrators(parent); // explicit: the default owner of an elevated token depends on the PC
+        TestLinks.OwnByAdministrators(dir);
         var info = new DirectoryInfo(dir);
         var acl = info.GetAccessControl();
         acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.Modify,
@@ -250,7 +256,7 @@ public sealed class LogSinkTests : IDisposable
     [Fact]
     public void The_old_user_writable_folder_is_never_written_pruned_or_changed_by_an_elevated_process()
     {
-        if (!Elevation.IsAdmin) return;
+        if (TestLinks.NotElevated(_out)) return;
         var legacy = Directory.CreateDirectory(Path.Combine(_root, "Logs", "Toolbox")).FullName;
         var oldFile = Path.Combine(legacy, "toolbox-20200101.log");
         File.WriteAllText(oldFile, "history");
