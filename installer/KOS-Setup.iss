@@ -372,6 +372,29 @@ begin
   Log(Format('%s %s -> %d', [Exe, Params, Result]));
 end;
 
+{ A string that goes inside a PowerShell single-quoted literal. PowerShell ends such a literal at the ASCII apostrophe AND at U+2018, U+2019, U+201A and U+201B, and two quote
+  characters in a row (any of the five) are one literal quote, so all five are doubled: a folder name a user chose, like x<U+2019>;New-Item y;<U+2019>z, stays text and is never run.
+  Nothing else is special inside single quotes (no $, backtick or escape sequence is expanded). Every place this script puts a path or a name in a PowerShell command uses it. }
+function PsQuote(S: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, '''', '''''', True);
+  StringChangeEx(Result, #$2018, #$2018#$2018, True);
+  StringChangeEx(Result, #$2019, #$2019#$2019, True);
+  StringChangeEx(Result, #$201A, #$201A#$201A, True);
+  StringChangeEx(Result, #$201B, #$201B#$201B, True);
+end;
+
+{ Plain ASCII, printable: the names the uninstaller will put in a command at all when it walks a folder a user can add to. }
+function PlainName(Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := Name <> '';
+  for I := 1 to Length(Name) do
+    if (Ord(Name[I]) < 32) or (Ord(Name[I]) > 126) then Result := False;
+end;
+
 procedure Status(Text: String);
 begin
   WizardForm.StatusLabel.Caption := Text;
@@ -445,12 +468,10 @@ var
   Code: Integer;
 begin
   Exe := ExpandConstant('{tmp}\windowsdesktop-runtime.exe');
-  Quoted := Exe;
-  StringChangeEx(Quoted, '''', '''''', True); // inside a PowerShell single-quoted string
+  Quoted := PsQuote(Exe); // inside a PowerShell single-quoted string
   Status('Checking the .NET Desktop Runtime''s signature...');
   // Its SHA-256 (from the signed manifest) was checked by the download; the signature is checked too, against the exact signer the manifest names.
-  Signer := Info('runtime', 'signer');
-  StringChangeEx(Signer, '''', '''''', True);
+  Signer := PsQuote(Info('runtime', 'signer'));
   if Run(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -NonInteractive -Command "$s = Get-AuthenticodeSignature -LiteralPath ''' + Quoted + '''; ' +
       'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.GetNameInfo(''SimpleName'', $false) -ceq ''' + Signer + ''') { exit 0 } else { exit 1 }"') <> 0 then
@@ -480,8 +501,7 @@ var
   Dir: String;
 begin
   if not DirExists(Path) then Exit;
-  Dir := Path;
-  StringChangeEx(Dir, '''', '''''', True);
+  Dir := PsQuote(Path);
   if Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
       '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
       'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') <> 0 then
@@ -493,8 +513,7 @@ function OwnedByAdmins(Path: String): Boolean;
 var
   Dir: String;
 begin
-  Dir := Path;
-  StringChangeEx(Dir, '''', '''''', True);
+  Dir := PsQuote(Path);
   Result := DirExists(Path) and (Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
       '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
       'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') = 0);
@@ -511,12 +530,10 @@ var
   Dir, Tmp, Found, Own, What: String;
   S: AnsiString;
 begin
-  Dir := Path;
-  StringChangeEx(Dir, '''', '''''', True);
+  Dir := PsQuote(Path);
   Tmp := ExpandConstant('{tmp}\kos-offender.txt');
   DeleteFile(Tmp);
-  Found := Tmp;
-  StringChangeEx(Found, '''', '''''', True);
+  Found := PsQuote(Tmp);
   if Owners then Own := '$true' else Own := '$false';
   // The entry that stopped the walk goes to a file, so the refusal can name it (nothing is deleted or changed for it).
   if Powershell('$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; $own = ' + Own + '; ' +
@@ -605,9 +622,8 @@ begin
     RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
   CheckTree(Dir, True); // again: an explicit permission of a folder of the Administrators lasted until the reset, and nothing can be written anywhere in the tree now
   // Read back: only SYSTEM and Administrators may have anything but read and run; Users may not write, delete, change permissions or take ownership.
-  Quoted := Dir;
-  StringChangeEx(Quoted, '''', '''''', True);
-  if Powershell('$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000; ' +
+  Quoted := PsQuote(Dir);
+  if Powershell('$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000; ' +
       'foreach ($r in (Get-Acl -LiteralPath ''' + Quoted + ''').Access) { if ($r.AccessControlType -ne ''Allow'') { continue }; ' +
       '$s = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value; ' +
       'if ($s -eq ''S-1-5-32-545'') { if (([int]$r.FileSystemRights -band $w) -ne 0) { exit 1 } } elseif ($s -ne ''S-1-5-18'' -and $s -ne ''S-1-5-32-544'') { exit 1 } }; exit 0') <> 0 then
@@ -751,7 +767,8 @@ end;
 
 { The folders of a tree, looked at before it is deleted by path. Null ('') when: the tree and every FOLDER in it is owned by SYSTEM, the Administrators group or TrustedInstaller
   (files may belong to a user: the old normal-Toolbox logs do); nothing in it is a link or a hard link; and no folder gives anyone but those three an allow entry that writes, adds,
-  deletes, or changes permissions or owner (the rights LockOne reads back; entries that only apply to what is created later, inherit-only, don't count). So a Logs\Toolbox
+  deletes, or changes permissions or owner (the rights LockOne reads back, plus GENERIC_ALL and GENERIC_WRITE, 0x10000000 and 0x40000000: NTFS stores those as specific rights, as
+  tried with icacls (GA) and an SDDL entry, so on NTFS they are belt and braces; entries that only apply to what is created later, inherit-only, don't count). So a Logs\Toolbox
   that still has the old Users modify entry (the grant removal skipped or failed) is refused too. Otherwise the reason, naming the first offender; nothing is changed. }
 function FolderTreeProblem(Path: String): String;
 var
@@ -759,15 +776,13 @@ var
   S: AnsiString;
 begin
   Result := '';
-  Dir := Path;
-  StringChangeEx(Dir, '''', '''''', True);
+  Dir := PsQuote(Path);
   Tmp := ExpandConstant('{tmp}\kos-offender.txt');
   DeleteFile(Tmp);
-  Found := Tmp;
-  StringChangeEx(Found, '''', '''''', True);
+  Found := PsQuote(Tmp);
   if Powershell('$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; ' +
       '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
-      '$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000; ' +
+      '$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000; ' +
       'function Bad($d) { $o = (Get-Acl -LiteralPath $d).GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
       'if ($ok -notcontains $o) { return ''a folder not owned by SYSTEM or the Administrators group: '' + $d }; ' +
       'foreach ($r in (Get-Acl -LiteralPath $d).Access) { if ($r.AccessControlType -ne ''Allow'' -or ($r.PropagationFlags -band 2)) { continue }; ' +
@@ -834,7 +849,9 @@ begin
         Path := Data + '\' + Find.Name;
         if Find.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
         begin
-          if SafeToDelete(Path) then DelIf(Path);
+          // A name a user made is never put in a command here unless it is plain ASCII (PsQuote makes any name safe; this keeps odd ones out altogether).
+          if not PlainName(Find.Name) then Log(Path + ' is not deleted: its name has characters other than plain ASCII. An administrator can delete it.')
+          else if SafeToDelete(Path) then DelIf(Path);
         end
         else DeleteFile(Path);
       end;

@@ -10,7 +10,7 @@ namespace KosToolbox.Core.Tests;
 
 /// <summary>
 /// L2 test of the tree check the KOS uninstaller runs before it deletes a log tree by path (FolderTreeProblem in installer\KOS-Setup.iss). The PowerShell the script builds is
-/// taken from the .iss itself (its string literals joined, Dir and Found filled in) and run on temp trees made here: nothing outside this test's temp folder is touched, and
+/// taken from the .iss itself (IssPowershell: its string literals joined, Dir and Found filled in through the own PsQuote of the .iss) and run on temp trees made here: nothing outside this test's temp folder is touched, and
 /// Inno itself is not run. A folder not owned by SYSTEM/Administrators/TrustedInstaller, a link or hard link, or a folder that someone else can write in is refused and named;
 /// files owned by a user are fine.
 /// </summary>
@@ -21,55 +21,14 @@ public sealed class InstallerTreeCheckTests : IDisposable
     public InstallerTreeCheckTests(ITestOutputHelper output) => _out = output;
     public void Dispose() => TestLinks.Delete(_root);
 
-    static string Iss() => File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), "..", "installer", "KOS-Setup.iss")).Replace("\r\n", "\n");
-
-    /// <summary>The PowerShell FolderTreeProblem passes to Powershell(): the Pascal string literals ('' is a quote) joined, Dir and Found replaced as the procedure escapes them.</summary>
-    static string Script(string dir, string found)
-    {
-        var iss = Iss();
-        var start = iss.IndexOf("function FolderTreeProblem(", StringComparison.Ordinal);
-        Assert.True(start >= 0, "FolderTreeProblem is not in the script");
-        var call = iss.IndexOf("Powershell(", start, StringComparison.Ordinal) + "Powershell(".Length;
-        var end = iss.IndexOf(") <> 0 then", call, StringComparison.Ordinal);
-        var expr = iss[call..end];
-        var sb = new StringBuilder();
-        for (var i = 0; i < expr.Length;)
-        {
-            var c = expr[i];
-            if (c == '\'')
-            {
-                for (i++; ; i++)
-                {
-                    if (expr[i] == '\'') { if (i + 1 < expr.Length && expr[i + 1] == '\'') { sb.Append('\''); i++; continue; } i++; break; }
-                    sb.Append(expr[i]);
-                }
-            }
-            else if (char.IsLetter(c))
-            {
-                var j = i;
-                while (j < expr.Length && char.IsLetterOrDigit(expr[j])) j++;
-                sb.Append(expr[i..j] switch { "Dir" => dir.Replace("'", "''"), "Found" => found.Replace("'", "''"), var other => throw new InvalidOperationException("unknown name in the script: " + other) });
-                i = j;
-            }
-            else i++; // spaces, '+' and line breaks between the pieces
-        }
-        return sb.ToString();
-    }
-
     (int Exit, string Offender) Check(string dir)
     {
         var found = Path.Combine(_root, "offender-" + Guid.NewGuid().ToString("N") + ".txt");
-        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
-            "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(Script(dir, found)))) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        // A runner started from PowerShell 7 hands its PSModulePath down: Windows PowerShell 5.1 would then load PowerShell 7's security module and fail on Get-Acl. KOS Setup runs it with the system's own path.
-        psi.Environment.Remove("PSModulePath");
-        using var p = Process.Start(psi)!;
-        var stdout = p.StandardOutput.ReadToEnd();
-        var stderr = p.StandardError.ReadToEnd();
-        p.WaitForExit();
+        var script = IssPowershell.Script("FolderTreeProblem", null, new Dictionary<string, string> { ["Dir"] = dir, ["Found"] = found });
+        var (exit, stdout, stderr) = IssPowershell.Run(script, _root);
         var offender = File.Exists(found) ? File.ReadAllText(found).Trim() : "";
-        if (p.ExitCode is not (0 or 2)) offender += $" [stdout: {stdout.Trim()}] [stderr: {stderr.Trim()}]"; // an exit that isn't a verdict: show what PowerShell said
-        return (p.ExitCode, offender);
+        if (exit is not (0 or 2)) offender += $" [stdout: {stdout.Trim()}] [stderr: {stderr.Trim()}]"; // an exit that isn't a verdict: show what PowerShell said
+        return (exit, offender);
     }
 
     string Folder(string relative)
@@ -229,6 +188,35 @@ public sealed class InstallerTreeCheckTests : IDisposable
         if (TestLinks.NotElevated(_out)) return;
         var tree = Folder("Logs");
         Grant(tree, Users, right);
+
+        var (exit, offender) = Check(tree);
+
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
+        Assert.Contains(tree, offender);
+    }
+
+    [Fact]
+    public void NTFS_stores_a_generic_right_as_specific_ones_so_the_generic_bits_of_the_mask_are_belt_and_braces()
+    {
+        if (TestLinks.NotElevated(_out)) return;
+        var tree = Folder("Logs");
+        TestLinks.Icacls($"\"{tree}\" /grant *S-1-5-32-545:(GA)");
+
+        var users = new DirectoryInfo(tree).GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+            .Where(r => r.IdentityReference == Users && (r.FileSystemRights & FileSystemRights.WriteData) != 0).ToList();
+
+        Assert.NotEmpty(users); // the entry is there, as a specific right
+        Assert.All(users, r => Assert.Equal(0, (int)r.FileSystemRights & 0x50000000)); // and no generic bit is left to read
+    }
+
+    [Theory]
+    [InlineData("GA")] // GENERIC_ALL (0x10000000)
+    [InlineData("GW")] // GENERIC_WRITE (0x40000000)
+    public void A_Users_entry_with_a_generic_right_is_refused_too(string generic)
+    {
+        if (TestLinks.NotElevated(_out)) return;
+        var tree = Folder("Logs");
+        TestLinks.Icacls($"\"{tree}\" /grant *S-1-5-32-545:({generic})");
 
         var (exit, offender) = Check(tree);
 

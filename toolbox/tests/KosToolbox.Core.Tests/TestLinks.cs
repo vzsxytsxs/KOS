@@ -62,6 +62,15 @@ internal static class TestLinks
         return true;
     }
 
+    /// <summary>Runs icacls (the only way to write an entry with the generic rights GA or GW: FileSystemAccessRule refuses them).</summary>
+    public static void Icacls(string arguments)
+    {
+        using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "icacls.exe"), arguments) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        if (p.ExitCode != 0) throw new InvalidOperationException("icacls " + arguments + " failed: " + p.ExitCode);
+    }
+
     public static string Sddl(string path) => new DirectoryInfo(path).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access | AccessControlSections.Owner);
 
     /// <summary>Unlinks every junction without touching its target, then deletes the folder tree.</summary>
