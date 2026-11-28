@@ -14,6 +14,8 @@ internal static class TestLinks
     {
         var dir = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
+        // These temp folders play "TheKOS" (the root AdminFolder.Prepare checks the owner of): the Administrators group owns it, set explicitly where this shell can.
+        if (Elevation.IsAdmin) OwnByAdministrators(dir);
         return dir;
     }
 

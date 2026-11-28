@@ -228,6 +228,19 @@ public sealed class LogSinkTests : IDisposable
     }
 
     [Fact]
+    public void A_TheKOS_root_owned_by_a_user_makes_the_elevated_log_refuse()
+    {
+        TestLinks.OwnByCurrentUser(_root); // the "TheKOS" folder of this sink
+        var s = Sink(elevated: true);
+
+        s.Initialize();
+        s.Error("not under a root a user owns");
+
+        Assert.NotNull(s.Problem);
+        Assert.False(Directory.Exists(Path.Combine(_root, "ElevatedLogs")));
+    }
+
+    [Fact]
     public void An_existing_administrators_folder_is_used_as_it_is_and_its_ACL_never_changes()
     {
         if (TestLinks.NotElevated(_out)) return;

@@ -51,6 +51,19 @@ public sealed class ConfigStoreFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_TheKOS_root_owned_by_a_user_is_refused_and_the_governor_folder_is_not_created()
+    {
+        var info = new DirectoryInfo(_root);
+        var acl = info.GetAccessControl();
+        acl.SetOwner(WindowsIdentity.GetCurrent().User!);
+        info.SetAccessControl(acl);
+
+        Assert.Throws<InvalidOperationException>(() => ConfigStore.PrepareDirectory());
+
+        Assert.False(Directory.Exists(ConfigStore.Directory));
+    }
+
+    [Fact]
     public void A_junction_in_place_of_the_folder_is_refused_and_nothing_is_written_through_it()
     {
         var target = Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName;

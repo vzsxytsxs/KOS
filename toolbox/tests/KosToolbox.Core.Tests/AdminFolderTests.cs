@@ -61,6 +61,35 @@ public sealed class AdminFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_root_owned_by_a_user_makes_Prepare_refuse_and_create_nothing_but_Problem_leaves_the_root_to_its_callers()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(_root, "theKos")).FullName;
+        TestLinks.OwnByCurrentUser(root);
+        var dir = Path.Combine(root, "Logs");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => AdminFolder.Prepare(root, dir));
+
+        Assert.Contains(root, ex.Message);
+        Assert.False(Directory.Exists(dir));
+        // JunkCleaner and the Chocolatey helper pass a drive or ProgramData as the root: Problem must not judge its owner.
+        Assert.Null(AdminFolder.Problem(root, dir));
+    }
+
+    [Fact]
+    public void A_root_that_does_not_exist_is_made_protected_like_the_folders_in_it()
+    {
+        if (TestLinks.NotElevated(_out)) return;
+        var root = Path.Combine(_root, "newKos");
+        var dir = Path.Combine(root, "Logs");
+
+        AdminFolder.Prepare(root, dir);
+
+        Assert.True(new DirectoryInfo(root).GetAccessControl().AreAccessRulesProtected);
+        Assert.Null(AdminFolder.OwnerProblem(root));
+        Assert.Null(AdminFolder.Problem(root, dir));
+    }
+
+    [Fact]
     public void An_existing_folder_of_the_administrators_is_used_as_it_is_and_its_ACL_is_never_rewritten()
     {
         if (TestLinks.NotElevated(_out)) return;
