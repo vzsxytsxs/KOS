@@ -6,7 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace KosToolbox.Views;
+namespace KosToolbox.Wpf;
 
 /// <summary>
 /// File icons from the shell (SHGetFileInfo), read off the UI thread and cached by path.
@@ -14,10 +14,13 @@ namespace KosToolbox.Views;
 /// </summary>
 public static class IconCache
 {
-    const uint ShgfiIcon = 0x100, ShgfiLargeIcon = 0x0, ShgfiSmallIcon = 0x1;
+    const uint ShgfiIcon = 0x100, ShgfiLargeIcon = 0x0, ShgfiSmallIcon = 0x1, ShgfiUseFileAttributes = 0x10;
 
     static readonly ConcurrentDictionary<(string, bool), Task<ImageSource?>> Cache = new();
     static readonly SemaphoreSlim Gate = new(4);
+
+    /// <summary>Generic program icon (svchost, processes without a readable path).</summary>
+    public static Task<ImageSource?> GenericAsync() => GetAsync("*.exe", large: false);
 
     public static Task<ImageSource?> GetAsync(string? path, bool large)
     {
@@ -25,16 +28,17 @@ public static class IconCache
         return Cache.GetOrAdd((path.ToLowerInvariant(), large), _ => Task.Run(async () =>
         {
             await Gate.WaitAsync().ConfigureAwait(false);
-            try { return Load(path, large); }
+            try { return Load(path, large) ?? (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? Load("x.exe", large, generic: true) : null); }
             finally { Gate.Release(); }
         }));
     }
 
-    static ImageSource? Load(string path, bool large)
+    // .exe without its own icon: SHGetFileInfo on a thread-pool (MTA) thread fails; the generic one comes from the file type.
+    static ImageSource? Load(string path, bool large, bool generic = false)
     {
-        if (!File.Exists(path)) return null;
+        if (!generic && !File.Exists(path)) return null;
         var info = new ShFileInfo();
-        if (SHGetFileInfo(path, 0, ref info, (uint)Marshal.SizeOf<ShFileInfo>(), ShgfiIcon | (large ? ShgfiLargeIcon : ShgfiSmallIcon)) == IntPtr.Zero
+        if (SHGetFileInfo(path, generic ? 0x80u : 0, ref info, (uint)Marshal.SizeOf<ShFileInfo>(), ShgfiIcon | (large ? ShgfiLargeIcon : ShgfiSmallIcon) | (generic ? ShgfiUseFileAttributes : 0)) == IntPtr.Zero
             || info.hIcon == IntPtr.Zero) return null;
         try
         {
