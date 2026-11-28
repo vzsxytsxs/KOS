@@ -11,6 +11,7 @@ namespace KosToolbox.Core.Tests;
 /// The vulnerable driver blocklist is ON by default now that RW is not in the image: the image, the list of what the image leaves behind,
 /// and the catalog agree, turning it off asks first, and the RW refusal says how to turn it off.
 /// </summary>
+[Collection("AppPaths.DataRoot")] // RwDriver.BlockedOverride is a static that AntiCheatRwGateTests and RwTests read too: one test class at a time
 public class BlocklistDefaultTests
 {
     static Tweak Entry => KosCatalog.Find("driver-blocklist")!;
