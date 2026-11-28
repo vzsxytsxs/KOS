@@ -62,7 +62,7 @@ if ($TestBuild) {
     if (-not (Test-Path $exe)) { throw "$exe is missing (publish first)." }
     # The test switches are looked for as UTF-16 text, which works while the single-file bundle is not compressed (the publish profile sets EnableCompressionInSingleFile=false); the key id check below fails closed either way.
     $bytes = [IO.File]::ReadAllBytes($exe)
-    if ([Text.Encoding]::Unicode.GetString($bytes).Contains('KOS_UPDATE_SOURCE') -or [Text.Encoding]::Unicode.GetString($bytes).Contains('--update-test')) { throw 'The published KosToolbox.exe is a test build (it contains the update test switches): publish it again without KosTestUpdate.' }
+    if ([Text.Encoding]::Unicode.GetString($bytes).Contains('KOS_UPDATE_SOURCE') -or [Text.Encoding]::Unicode.GetString($bytes).Contains('--update-test') -or [Text.Encoding]::Unicode.GetString($bytes).Contains('--tweak-harness')) { throw 'The published KosToolbox.exe is a test build (it contains the update or tweak-harness test switches): publish it again without KosTestUpdate.' }
     if (-not [Text.Encoding]::GetEncoding(28591).GetString($bytes).Contains($prodKeyId)) { throw 'The published KosToolbox.exe does not embed the KOS release key: publish it again without KosReleaseKey/KosTestUpdate.' }
 }
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1

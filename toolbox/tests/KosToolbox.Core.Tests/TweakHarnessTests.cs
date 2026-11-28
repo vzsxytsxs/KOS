@@ -1,0 +1,197 @@
+using KosToolbox.Core.Settings;
+using KosToolbox.Core.Tweaks;
+using Xunit;
+
+namespace KosToolbox.Core.Tests;
+
+/// <summary>
+/// The harness that runs in the VM (read, apply every option, read back, restore, read) is itself checked here with fakes: it must report a failed apply, a failed
+/// restore, a refusal and an unavailable tweak, and it must refuse to run anywhere but a VMware test VM.
+/// </summary>
+public class TweakHarnessTests
+{
+    sealed class MemSetting(string key, string? value, string? unavailable = null) : ISetting
+    {
+        public string? Value = value;
+        public string Key => key;
+        public string Display => key;
+        public bool MachineWide => false;
+        public string? Unavailable() => unavailable;
+        public string? Read() => Value;
+        public void Write(string? v) => Value = v;
+    }
+
+    /// <summary>Applies by writing the targets, restores the raw values it saw first; each behaviour can be broken to see the harness notice.</summary>
+    sealed class FakeOps : ITweakHarnessOps
+    {
+        public bool ApplyWritesNothing, RestoreWritesNothing, RefuseApply, Throw, RestoreRefuses, StateOddAfterRestore, RestoreWritesTheOptionExplicitly;
+        Dictionary<string, string?>? _original;
+        bool _restored;
+
+        public TweakState Query(Tweak tweak) => StateOddAfterRestore && _restored ? new TweakState(TweakStatus.Unknown, null, "odd") : TweakEvaluator.Evaluate(tweak);
+        public Task<OperationResult> ApplyAsync(Tweak tweak, string option)
+        {
+            if (Throw) throw new InvalidOperationException("boom");
+            if (RefuseApply) return Task.FromResult(new OperationResult(false, "refused: Tamper Protection is on", Query(tweak)));
+            _original ??= tweak.Specs.ToDictionary(s => s.Setting.Key, s => s.Setting.Read());
+            if (!ApplyWritesNothing)
+                foreach (var s in tweak.Specs) if (s.Targets.TryGetValue(option, out var t) && !t.Ignore) s.Setting.Write(t.Value);
+            return Task.FromResult(new OperationResult(true, "ok", Query(tweak)));
+        }
+        public Task<OperationResult> RestoreOriginalAsync(Tweak tweak)
+        {
+            if (RestoreRefuses) return Task.FromResult(new OperationResult(false, "can't restore", Query(tweak)));
+            _restored = true;
+            if (RestoreWritesTheOptionExplicitly)
+            {
+                // like TweakEngine re-applying the option that the absent original matched: the option's own value is written, where nothing was
+                foreach (var s in tweak.Specs) if (s.Targets.TryGetValue("off", out var t) && !t.Ignore) s.Setting.Write(t.Value);
+            }
+            else if (!RestoreWritesNothing && _original is not null) foreach (var s in tweak.Specs) s.Setting.Write(_original[s.Setting.Key]);
+            return Task.FromResult(new OperationResult(true, "restored", Query(tweak)));
+        }
+        public IReadOnlyDictionary<string, string?> ReadRaw(Tweak tweak) => TweakHarness.ReadRawFrom(tweak);
+    }
+
+    static Tweak Make(MemSetting a, MemSetting? b = null)
+    {
+        var t = Tweak.Toggle("t", "Test tweak", "d", "Windows").Add(a, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")));
+        if (b is not null) t.Add(b, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")));
+        return t;
+    }
+
+    [Fact]
+    public async Task AWorkingTweakPassesAndEverythingIsPutBack()
+    {
+        var a = new MemSetting("k", "0");
+        var row = await TweakHarness.RunOneAsync(Make(a), new FakeOps());
+        Assert.Equal(HarnessStatus.Pass, row.Status);
+        Assert.All(row.Options, o => Assert.Equal(HarnessStatus.Pass, o.Status));
+        Assert.Equal(2, row.Options.Count);
+        Assert.Equal("0", a.Value);                               // the original value is back
+        Assert.StartsWith("restored", row.Restore);
+    }
+
+    [Fact]
+    public async Task AnApplyThatChangesNothingIsAFailure()
+    {
+        var row = await TweakHarness.RunOneAsync(Make(new MemSetting("k", "0")), new FakeOps { ApplyWritesNothing = true });
+        // "off" is already the state: nothing to prove there, but "on" is applied and read back as off.
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains(row.Options, o => o.Option == "on" && o.Status == HarnessStatus.Fail && o.Detail.Contains("read"));
+    }
+
+    [Fact]
+    public async Task ARestoreThatLeavesAValueChangedIsAFailureNamingTheSetting()
+    {
+        var a = new MemSetting("k", "0");
+        var row = await TweakHarness.RunOneAsync(Make(a), new FakeOps { RestoreWritesNothing = true });
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains("k: 0 -> ", row.Restore);
+        Assert.NotEqual("0", a.Value);
+    }
+
+    [Fact]
+    public async Task WithTwoSettingsADifferenceInOneIsNamedAndTheOtherIsNot()
+    {
+        var a = new MemSetting("a", "0");
+        var b = new MemSetting("b", "0");
+        var t = Make(a, b);
+        var row = await TweakHarness.RunOneAsync(t, new FakeOps());
+        Assert.Equal(HarnessStatus.Pass, row.Status);
+        var before = TweakHarness.ReadRawFrom(t);
+        b.Value = "9"; // the restore "forgot" b
+        var diff = TweakHarness.Differences(before, TweakHarness.ReadRawFrom(t));
+        Assert.Equal(["b: 0 -> 9"], diff);
+    }
+
+    [Fact]
+    public async Task EqualValuesButAStateThatReadsDifferentlyAfterTheRestoreIsAFailure()
+    {
+        var row = await TweakHarness.RunOneAsync(Make(new MemSetting("k", "0")), new FakeOps { StateOddAfterRestore = true });
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains("values equal but the state reads", row.Restore);
+    }
+
+    [Fact]
+    public async Task AnAbsentOriginalPutBackAsTheSameOptionWrittenExplicitlyIsInexactNotAFailure()
+    {
+        var a = new MemSetting("k", null); // absent: the "off" option also recognises it
+        var tweak = Tweak.Toggle("t", "Test tweak", "d", "Windows").Add(a, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.SetOrAbsent("0")));
+        var row = await TweakHarness.RunOneAsync(tweak, new FakeOps { RestoreWritesTheOptionExplicitly = true });
+        Assert.Equal(HarnessStatus.Inexact, row.Status);
+        Assert.Contains("inexact", row.Restore);
+        Assert.Contains("k: (absent) -> 0", row.Restore);
+    }
+
+    [Fact]
+    public async Task ARefusedOptionIsReportedAsRefusedNotAsAFailure_AndAnAllRefusedTweakRestoresNothing()
+    {
+        var a = new MemSetting("k", "0");
+        var row = await TweakHarness.RunOneAsync(Make(a), new FakeOps { RefuseApply = true });
+        Assert.Equal(HarnessStatus.Refused, row.Status);
+        Assert.All(row.Options, o => Assert.Equal(HarnessStatus.Refused, o.Status));
+        Assert.Contains("Tamper", row.Detail);
+        Assert.Equal("nothing applied, nothing to restore", row.Restore);
+        Assert.Equal("0", a.Value);
+    }
+
+    [Fact]
+    public async Task AnUnavailableTweakIsListedWithTheReason()
+    {
+        var row = await TweakHarness.RunOneAsync(Make(new MemSetting("k", "0", unavailable: "the service isn't installed")), new FakeOps());
+        Assert.Equal(HarnessStatus.Unavailable, row.Status);
+        Assert.Contains("isn't installed", row.Detail);
+    }
+
+    [Fact]
+    public async Task AnExceptionIsAnErrorRowNotACrash()
+    {
+        var row = await TweakHarness.RunOneAsync(Make(new MemSetting("k", "0")), new FakeOps { Throw = true });
+        Assert.Equal(HarnessStatus.Error, row.Status);
+        Assert.Contains("boom", row.Detail);
+    }
+
+    [Fact]
+    public async Task ARestoreTheTweakDeclaresImpossibleIsNotCountedAsFailure_ButTheChangedValuesAreStillReported()
+    {
+        var a = new MemSetting("k", "0");
+        var tweak = Make(a);
+        tweak.Restorable = false;
+        var row = await TweakHarness.RunOneAsync(tweak, new FakeOps { RestoreRefuses = true });
+        Assert.NotEqual(HarnessStatus.Fail, row.Status);
+        Assert.Contains("settings left changed", row.Restore);
+    }
+
+    [Fact]
+    public void TheSummaryAndTheJsonLineCarryTheFailures()
+    {
+        var rows = new[]
+        {
+            new HarnessRow("a", "A", HarnessStatus.Pass, "", [], "restored"),
+            new HarnessRow("b", "B", HarnessStatus.Fail, "on: Fail: applied, then read Unknown", [new("on", HarnessStatus.Fail, "x \"quoted\"")], "restore left settings changed: k: 0 -> 1"),
+        };
+        var summary = TweakHarness.Summary(rows);
+        Assert.Contains("tweaks: 2", summary);
+        Assert.Contains("Fail 1", summary);
+        Assert.Contains("Fail: b:", summary);
+        var line = TweakHarness.ToJsonLine(rows[1]);
+        using var doc = System.Text.Json.JsonDocument.Parse(line);
+        Assert.Equal("b", doc.RootElement.GetProperty("id").GetString());
+        Assert.Equal("x \"quoted\"", doc.RootElement.GetProperty("options")[0].GetProperty("detail").GetString());
+    }
+
+    [Theory]
+    [InlineData("VMware, Inc.", true, true, null)]
+    [InlineData("vmware, inc.", true, true, null)]
+    [InlineData("ASUSTeK COMPUTER INC.", true, true, "not a VMware")]
+    [InlineData(null, true, true, "not a VMware")]
+    [InlineData("VMware, Inc.", false, true, "kosagent")]
+    [InlineData("VMware, Inc.", true, false, "not elevated")]
+    public void TheHarnessRunsOnlyInAVmwareTestVmWithTheAgent(string? manufacturer, bool agent, bool admin, string? problemContains)
+    {
+        var problem = HarnessGuard.Problem(manufacturer, agent, admin);
+        if (problemContains is null) Assert.Null(problem);
+        else Assert.Contains(problemContains, problem);
+    }
+}
