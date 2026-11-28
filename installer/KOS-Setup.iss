@@ -488,6 +488,22 @@ begin
     RaiseException(Path + ' is a link or isn''t owned by the Administrators group or SYSTEM, so KOS Setup doesn''t change it. Remove or fix it and run the setup again.');
 end;
 
+{ Everything inside a folder: refused if anything is a link or a folder not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
+  can create a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)), and a link that survived the lock would send
+  icacls, the extraction and the deletes somewhere else. Files don't matter here: they can't hold a link, and the lock gives them to the Administrators. }
+procedure CheckTree(Path: String);
+var
+  Dir: String;
+begin
+  Dir := Path;
+  StringChangeEx(Dir, '''', '''''', True);
+  if Powershell('$ErrorActionPreference = ''Stop''; $ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
+      '$st = New-Object System.Collections.Stack; $st.Push(''' + Dir + '''); ' +
+      'while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { if ($e.Attributes -band 0x400) { exit 2 }; ' +
+      'if ($e.PSIsContainer) { if ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value) { exit 1 }; $st.Push($e.FullName) } } }; exit 0') <> 0 then
+    RaiseException(Path + ' holds a link or a folder that isn''t owned by SYSTEM or the Administrators group, so KOS Setup doesn''t change it. Remove it and run the setup again.');
+end;
+
 { ProgramData\TheKOS, and its bin and Setup folders when they are there (on a regular Windows any user can create them first, or make them links, and the
   toolbox runs the scripts in them as administrator; the permissions of a link's target must never be rewritten). }
 procedure CheckTheKos;
@@ -498,6 +514,7 @@ begin
   CheckFolder(Dir);
   CheckFolder(Dir + '\bin');
   CheckFolder(Dir + '\Setup');
+  CheckFolder(Dir + '\tools'); // the scripts part and the tools part are extracted here as administrator
 end;
 { KOS Engine's setup commands: only an engine this installer put there (an older one doesn't know them and would start as an
   engine and never return). }
@@ -542,10 +559,16 @@ begin
   // planted keeps no ownership) and with the inherited permissions; /L: a link inside is changed itself, never its target.
   // /L on every call: if a user made the folder a link in the meantime, the link itself is changed (and then refused below), never its target. Once this folder is
   // locked a user cannot delete or rename it, so it cannot be swapped for a link afterwards.
-  if (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /T /C /L') <> 0) or
+  CheckFolder(Dir); // a link (the reparse test comes first) or a foreign owner: refused before anything is changed
+  if (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /L') <> 0) or
      (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /L') <> 0) then
     RaiseException('The permissions of ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
-  CheckFolder(Dir); // a link (the reparse test comes first) or a foreign owner: refused before anything inside or behind it is touched
+  CheckFolder(Dir);
+  // The folder is locked now, and what it holds inherited that (a user can no longer add anything to a folder of the Administrators). Nothing inside may be a link or a folder
+  // of a user (the owner of a folder can still change its permissions): refused before any recursive call, which would follow a link by mistake.
+  CheckTree(Dir);
+  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /T /C /L') <> 0 then
+    RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
   if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '\*" /reset /T /C /L') <> 0 then
     RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
   // Read back: only SYSTEM and Administrators may have anything but read and run; Users may not write, delete, change permissions or take ownership.
