@@ -161,19 +161,20 @@ public static class NetGlobals
         }
         var args = k.Protocol == "supp" ? $"int tcp set supplemental template=internet congestionprovider={value}" : $"int {k.Protocol} set global {key}={value}";
         var r = ProcessRunner.Run(Netsh, args, TimeSpan.FromSeconds(20));
-        // The exit code says whether netsh accepted it (its "Ok." is in the language of Windows); then the same section is read back.
+        // The exit code says whether netsh accepted it (its confirmation text is in the language of Windows); then the new state is read back.
         var readBack = r.ExitCode == 0 ? ReadBack(k) : null;
         if (NetGlobalsParser.SetProblem(k.Label, value, r.ExitCode, r.Output, readBack) is { } failure) throw new InvalidOperationException(failure);
         Log.Info($"netsh {args}");
     }
 
-    /// <summary>What netsh reports for a row now (its section only), null when that can't be understood in this language.</summary>
+    /// <summary>
+    /// What Windows reports for a row now, read the way the page reads it (CIM first, the netsh text with the words CIM teaches), so a Windows in
+    /// another language is understood too; null when that still can't be understood or the read fails.
+    /// </summary>
     static string? ReadBack(KnownGlobal k)
     {
-        var show = ProcessRunner.Run(Netsh, k.Protocol == "supp" ? "int tcp show supplemental" : $"int {k.Protocol} show global", TimeSpan.FromSeconds(15));
-        if (show.ExitCode != 0) return null;
-        var (tcp, udp, supp) = (k.Protocol == "tcp" ? show.Output : "", k.Protocol == "udp" ? show.Output : "", k.Protocol == "supp" ? show.Output : "");
-        return NetGlobalsParser.Interpret(tcp, udp, supp, new Dictionary<string, string>()).GetValueOrDefault(k.Key);
+        try { return ReadAllAsync(null).GetAwaiter().GetResult().Globals.FirstOrDefault(g => g.Key == k.Key)?.Value; }
+        catch (Exception e) { Log.Warn($"Reading {k.Label} back failed: {e.Message}"); return null; }
     }
 
     // ---------- bindings ----------

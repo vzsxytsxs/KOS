@@ -183,6 +183,17 @@ public class NetGlobalsParserTests
     }
 
     [Fact]
+    public void SetOnlyReportsSuccessAfterAReadBackThatIsTheSameReadThePageUses()
+    {
+        // NetGlobals.Set would run netsh set global, so it is not run here: its source must hand the exit code and the read-back to the decision
+        var source = File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), "..", "toolbox", "src", "KosToolbox.Core", "Network", "NetGlobals.cs"));
+        Assert.DoesNotContain("\"Ok.\"", source);
+        Assert.Contains("var readBack = r.ExitCode == 0 ? ReadBack(k) : null;", source);
+        Assert.Contains("NetGlobalsParser.SetProblem(k.Label, value, r.ExitCode, r.Output, readBack)", source);
+        Assert.Contains("ReadAllAsync(null).GetAwaiter().GetResult().Globals", source); // CIM and the learned words included
+    }
+
+    [Fact]
     public async Task ReadingThisMachineAnswersEveryRowThatCimKnows()
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -194,7 +205,8 @@ public class NetGlobalsParserTests
 
     [Theory]
     [InlineData(0, "OK.", "enabled", "enabled", null)]
-    [InlineData(0, "Ok.", "enabled", null, null)] // unreadable in this language: the exit code decides
+    [InlineData(0, "Ok.", "enabled", null, "Receive-Side Scaling State: netsh accepted enabled, but the new state could not be read back in this language of Windows, so the change is not confirmed.")]
+    [InlineData(0, "OK.", "default", null, "Receive-Side Scaling State: netsh accepted default, but the new state could not be read back in this language of Windows, so the change is not confirmed.")]
     [InlineData(0, "Concluído, mas há um aviso localizado que o código antigo tomava por erro.", "disabled", "disabled", null)]
     [InlineData(0, "", "enabled", "enabled", null)]
     [InlineData(0, "OK.", "default", "enabled", null)] // "default" may read back as a concrete state

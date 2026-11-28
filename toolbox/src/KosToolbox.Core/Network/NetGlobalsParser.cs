@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.Core.Network;
 
@@ -138,15 +139,15 @@ static class NetGlobalsParser
     }
 
     /// <summary>
-    /// Whether "set global" worked: null, or the reason it did not. The exit code decides; after exit 0 the value netsh now reports
-    /// (<paramref name="readBack"/>, null when it can't be read in this language) must be the one written, except for "default", which Windows
-    /// may turn into a concrete state.
+    /// Whether "set global" worked: null, or the reason it did not. The exit code says netsh accepted it, but success is only reported after a
+    /// read-back: the value now reported (<paramref name="readBack"/>) must be the one written, except for "default", which Windows may turn into a
+    /// concrete state. A read-back that can't be understood (null) is "not confirmed", never success.
     /// </summary>
     public static string? SetProblem(string label, string written, int exitCode, string output, string? readBack)
     {
-        if (exitCode != 0) return $"{label}: {(output.Trim().Length > 0 ? output.Trim() : $"netsh exit code {exitCode}")}";
-        if (readBack is not null && written != "default" && !string.Equals(readBack, written, StringComparison.OrdinalIgnoreCase))
-            return $"{label}: Windows still reports {readBack} after setting {written}.";
+        if (exitCode != 0) return Txt.NetGlobalFailed(label, output, exitCode);
+        if (readBack is null) return Txt.NetGlobalNotConfirmed(label, written);
+        if (written != "default" && !string.Equals(readBack, written, StringComparison.OrdinalIgnoreCase)) return Txt.NetGlobalStillReports(label, readBack, written);
         return null;
     }
 }
