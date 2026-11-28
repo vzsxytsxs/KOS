@@ -197,6 +197,46 @@ public class RestoreAbsentMatchedOptionTests
     }
 
     [Fact]
+    public async Task ASettingTheSavedOptionLeavesAloneIsPutBackWhenAnotherOptionChangedIt()
+    {
+        // the taskbar style: "blur" turns Windows transparency on, "Windows" (off) leaves that setting alone: restoring the original must put the transparency back to what it was
+        var style = new Memory("style", null);
+        var transparency = new Memory("transparency", "0");
+        var tweak = Tweak.Choice("t1-" + Guid.NewGuid().ToString("N"), "T", "d", "p", null, null, (Tweak.Off, "Windows"), (Tweak.On, "Transparent"), ("blur", "Blur"))
+            .Add(style, (Tweak.Off, Target.Delete), (Tweak.On, Target.Set("1")), ("blur", Target.Set("2")))
+            .Add(transparency, (Tweak.Off, Target.Any), (Tweak.On, Target.Any), ("blur", Target.Set("1")));
+        var engine = new TweakEngine { VerifyDelay = TimeSpan.Zero, IsAdmin = () => true };
+        Assert.True((await engine.ApplyAsync(tweak, "blur")).Success);
+        Assert.Equal("1", transparency.Value);
+
+        var restored = await engine.RestoreAsync(tweak, RestoreTarget.Original);
+        Assert.True(restored.Success, restored.Message);
+        Assert.Null(style.Value);
+        Assert.Equal("0", transparency.Value);                          // not left on
+        Assert.Equal(Tweak.Off, engine.Query(tweak).Option);
+    }
+
+    [Fact]
+    public void AnIgnoredSettingThatCannotBeReadIsNotJudgedChanged()
+    {
+        var unreadable = new Unreadable("u");
+        var tweak = Tweak.Toggle("t1u", "T", "d", "p").Add(new Memory("k", "1"), (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")))
+            .Add(unreadable, (Tweak.On, Target.Any), (Tweak.Off, Target.Any));
+        var snap = new KosToolbox.Core.Persistence.Snapshot { Option = Tweak.On, Values = { ["k"] = "1", ["u"] = "5" } };
+        Assert.False(TweakEngine.SavedIgnoredValueChanged(tweak, snap));
+    }
+
+    sealed class Unreadable(string key) : ISetting
+    {
+        public string Key => key;
+        public string Display => key;
+        public bool MachineWide => false;
+        public string? Unavailable() => null;
+        public string? Read() => throw new IOException("can't read");
+        public void Write(string? v) { }
+    }
+
+    [Fact]
     public async Task ARestoreByValuesAsksTheTweaksRefusalAboutTheSavedOption()
     {
         var (tweak, level, delay) = GpuTdrLike();

@@ -167,8 +167,22 @@ public sealed class TweakEngine
         return await RestoreAsync(tweak, change.Before, "undo", ct, started, confirmed);
     }
 
-    /// <summary>A saved state that matched an option is put back by its values (not by applying the option) when an absent value made it match, and no script applies the tweak.</summary>
-    internal static bool RestoresByValues(Tweak tweak, Snapshot snap) => tweak.Scripts.Count == 0 && SavedAbsentMatchedTheOption(tweak, snap);
+    /// <summary>
+    /// A saved state that matched an option is put back by its values (not by applying the option) when an absent value made it match, or when a setting that the option leaves alone
+    /// (<see cref="Target.Ignore"/>) was changed by another option since (the taskbar style's blur turns Windows transparency on; Windows' own look does not turn it off), and no script applies the tweak.
+    /// </summary>
+    internal static bool RestoresByValues(Tweak tweak, Snapshot snap) =>
+        tweak.Scripts.Count == 0 && (SavedAbsentMatchedTheOption(tweak, snap) || SavedIgnoredValueChanged(tweak, snap));
+
+    /// <summary>A setting the saved option ignores holds something other than what was saved (a failed read counts as unchanged: nothing is written on a guess).</summary>
+    internal static bool SavedIgnoredValueChanged(Tweak tweak, Snapshot snap) =>
+        snap.Option is { } option && tweak.Specs.Any(s =>
+        {
+            if (s.Targets.TryGetValue(option, out var t) && !t.Ignore) return false;
+            if (!snap.Values.TryGetValue(s.Setting.Key, out var saved)) return false;
+            try { return !s.Setting.ValueEquals(s.Setting.Read(), saved); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; } // not readable now: nothing to compare, nothing is written on a guess
+        });
 
     /// <summary>The saved state matched <see cref="Snapshot.Option"/> only because a value was absent and that option's target says absent counts as it.</summary>
     internal static bool SavedAbsentMatchedTheOption(Tweak tweak, Snapshot snap) =>
