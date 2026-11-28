@@ -20,10 +20,13 @@ ping -n 1 -4 www.example.com > nul 2>&1 || (
 
 set /P DNS1="Set primary DNS Server (e.g. 1.1.1.1): " || set DNS1=1.1.1.1
 set /P DNS2="Set alternate DNS Server (e.g. 1.0.0.1): " || set DNS2=1.1.1.1
-for /f "tokens=*" %%a in ('powershell -NonI -NoP -C "(Get-NetAdapter -Physical | ? { $_.Status -eq 'Up' }).Name"') do set "DeviceName=%%a"
-for /f "tokens=3" %%a in ('netsh int ip show config name^="%DeviceName%" ^| findstr "IP Address:"') do set "LocalIP=%%a"
-for /f "tokens=3" %%a in ('netsh int ip show config name^="%DeviceName%" ^| findstr "Default Gateway:"') do set "DHCPGateway=%%a"
-for /f "tokens=2 delims=()" %%a in ('netsh int ip show config name^="%DeviceName%" ^| findstr /r "(.*)"') do for %%i in (%%a) do set "DHCPSubnetMask=%%i"
+:: Adapter, address, mask (from the prefix length) and gateway come from PowerShell objects, not from netsh text: the language of Windows does not matter and an adapter name with spaces works.
+for /f "tokens=1-4 delims=|" %%a in ('powershell -NonI -NoP -C "$a=@(Get-NetAdapter -Physical | Where-Object Status -eq 'Up')[-1]; if ($a) { $c=Get-NetIPConfiguration -InterfaceIndex $a.ifIndex; $i=@($c.IPv4Address)[-1]; $g=@($c.IPv4DefaultGateway)[-1]; if ($i) { $p=$i.PrefixLength; $m=(0..3 | ForEach-Object { 256-[math]::Pow(2,8-[math]::Min(8,[math]::Max(0,$p-8*$_))) }) -join '.'; $a.Name,$i.IPAddress,$m,$g.NextHop -join '|' } }"') do (
+	set "DeviceName=%%a"
+	set "LocalIP=%%b"
+	set "DHCPSubnetMask=%%c"
+	set "DHCPGateway=%%d"
+)
 
 :: Check for errors and exit if invalid
 echo]

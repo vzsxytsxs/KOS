@@ -14,7 +14,13 @@ fltmc > nul 2>&1 || (
 
 echo Applying changes...
 
-for /f "tokens=4" %%a in ('netsh int show interface ^| find "Connected"') do set "DeviceName=%%a"
+:: The connected adapter, by PowerShell (netsh prints "Connected" in the language of Windows, and its fourth word is only the first word of a name with spaces).
+for /f "delims=" %%a in ('powershell -NonI -NoP -C "@(Get-NetAdapter -Physical | Where-Object Status -eq 'Up')[-1].Name"') do set "DeviceName=%%a"
+if "%DeviceName%"=="" (
+	echo No connected network adapter was found, nothing was changed.
+	pause
+	exit /b 1
+)
 
 :: Set DHCP instead of Static IP
 netsh int ipv4 set address name="%DeviceName%" dhcp > nul

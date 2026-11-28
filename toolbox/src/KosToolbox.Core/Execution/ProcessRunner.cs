@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace KosToolbox.Core.Execution;
@@ -8,14 +9,35 @@ public sealed record ProcessResult(int ExitCode, string Output, bool TimedOut);
 public static class ProcessRunner
 {
     /// <summary>
+    /// The code page console programs write in (netsh, sc, bcdedit, schtasks, powershell.exe...): the system's OEM code page, 850 on a Windows in
+    /// Portuguese, where "Não" and "Endereço" are single bytes that UTF-8 would turn into U+FFFD.
+    /// </summary>
+    public static Encoding OemEncoding => Oem.Value;
+
+    static readonly Lazy<Encoding> Oem = new(() => EncodingForCodePage((int)GetOEMCP()));
+
+    /// <summary>The encoding of a code page; the code page tables need the provider, registered once. UTF-8 (the old default) if it isn't known.</summary>
+    internal static Encoding EncodingForCodePage(int codePage)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try { return Encoding.GetEncoding(codePage); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException) { return Encoding.UTF8; } // an OEM code page this runtime can't convert
+    }
+
+    [DllImport("kernel32.dll")] static extern uint GetOEMCP();
+
+    /// <summary>
     /// Runs a process without a window, captures the output and closes standard input
     /// (with optional <paramref name="stdin"/>) so script menus and "pause" do not hang. <paramref name="onLine"/> gets each line
-    /// as it comes (a line a tool rewrites in place with \r counts as a line), from the reading threads.
+    /// as it comes (a line a tool rewrites in place with \r counts as a line), from the reading threads. The output (standard output and
+    /// error alike) is read in <paramref name="encoding"/>, or in the OEM code page of Windows when it is null; pass one for a tool known to
+    /// write another (sfc writes UTF-16).
     /// </summary>
     public static async Task<ProcessResult> RunAsync(string fileName, string arguments, string? workingDirectory = null,
         string? stdin = null, TimeSpan? timeout = null, CancellationToken ct = default, Encoding? encoding = null, Action<string>? onLine = null,
         IReadOnlyDictionary<string, string>? environment = null)
     {
+        encoding ??= OemEncoding;
         var psi = new ProcessStartInfo(fileName, arguments)
         {
             UseShellExecute = false,
@@ -23,7 +45,7 @@ public static class ProcessRunner
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            StandardOutputEncoding = encoding ?? Encoding.UTF8,
+            StandardOutputEncoding = encoding,
             StandardErrorEncoding = encoding,
             WorkingDirectory = workingDirectory ?? Environment.SystemDirectory,
         };

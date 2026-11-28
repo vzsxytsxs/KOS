@@ -20,4 +20,8 @@ public static partial class Txt
         $"{count} value{(count == 1 ? "" : "s")} saved and verified." + (reboot ? " Windows needs a restart to finish." : restarted ? " The adapter was restarted." : " Restart the adapter for them to take effect.");
     public static string NicPending(int count) => count == 1 ? "1 property changed and not applied." : $"{count} properties changed and not applied.";
     public static string NetworkReadFailed(string message) => $"The network adapters couldn't be read: {message}";
+    public static string NetGlobalFailed(string label, string output, int exitCode) => $"{label}: {(output.Trim().Length > 0 ? output.Trim() : $"netsh exit code {exitCode}")}";
+    public static string NetGlobalNotConfirmed(string label, string written) =>
+        $"{label}: netsh accepted {written}, but the new state could not be read back in this language of Windows, so the change is not confirmed.";
+    public static string NetGlobalStillReports(string label, string reported, string written) => $"{label}: Windows still reports {reported} after setting {written}.";
 }

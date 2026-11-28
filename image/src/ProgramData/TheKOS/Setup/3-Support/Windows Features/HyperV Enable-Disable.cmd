@@ -31,7 +31,9 @@ for %%v in ("vid 1" "bttflt 0" "vpci 0" "gencounter 3" "hyperkbd 3" "hypervideo 
 pnputil.exe /enable-device "ROOT\VID\0000" >nul 2>&1
 pnputil.exe /enable-device "ROOT\VID\0001" >nul 2>&1
 devmanview /enable "Microsoft Hyper-V Virtualization Infrastructure Driver" >nul 2>&1
+devmanview /enable "ROOT\VID\*" /use_wildcard >nul 2>&1
 devmanview /enable "Microsoft Virtual Drive Enumerator" >nul 2>&1
+devmanview /enable "ROOT\VDRVROOT\*" /use_wildcard >nul 2>&1
 bcdedit /set {current} hypervisorlaunchtype Auto >nul
 :: Features that don't exist on this edition (Hyper-V on Home) just fail.
 for %%F in (Microsoft-Hyper-V-All Microsoft-Hyper-V Microsoft-Hyper-V-Tools-All Microsoft-Hyper-V-Management-PowerShell Microsoft-Hyper-V-Hypervisor Microsoft-Hyper-V-Services Microsoft-Hyper-V-Management-Clients HypervisorPlatform VirtualMachinePlatform) do (

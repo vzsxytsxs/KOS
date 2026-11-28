@@ -5,8 +5,9 @@
 # is the one below. Rw.exe loads RwDrv.sys, which is on Microsoft's vulnerable driver blocklist, so Windows refuses it (and so do we) while
 # the blocklist, Smart App Control, VBS or memory integrity is on, or when the Device Guard state can't be read.
 param(
-    [ValidateSet('Apply', 'Enable', 'Reason')] [string]$Mode = 'Apply',
+    [ValidateSet('Apply', 'Enable', 'Reason', 'XhciIds')] [string]$Mode = 'Apply',
     # Reason only (used by the toolbox tests): "blocklist,smartAppControl,isolation;..." with - for an absent value.
+    # XhciIds only (used by the toolbox tests): the hardware and compatible ids of each controller separated by commas, controllers by ;.
     [string]$Cases = ''
 )
 
@@ -75,6 +76,19 @@ function RwFileProblem() {
     }
     if ((Get-FileHash $RWE_PATH -Algorithm SHA256).Hash -ne $RWE_SHA256) { return "$RWE_PATH is not the pinned Rw.exe (SHA-256 mismatch)" }
     return $null
+}
+
+# An xHCI controller is told by its PCI class code (CC_0C0330: serial bus, USB, xHCI), which Windows lists in the hardware or compatible ids of every
+# such controller whatever the display language is. Its description is translated, and a vendor's may not say xHCI at all.
+function Test-XhciIds($ids) {
+    return @($ids | Where-Object { $_ -match '(^|[\\&])CC_0C0330($|&)' }).Count -gt 0
+}
+
+function Test-XhciClassCode($controller) {
+    $ids = foreach ($key in 'DEVPKEY_Device_HardwareIds', 'DEVPKEY_Device_CompatibleIds') {
+        (Get-PnpDeviceProperty -InstanceId $controller.PNPDeviceID -KeyName $key -ErrorAction SilentlyContinue).Data
+    }
+    return Test-XhciIds $ids
 }
 
 function Is-Admin() {
@@ -157,7 +171,7 @@ function main() {
 
         # Win32_USBController also lists UHCI and EHCI controllers, whose registers are laid out differently: the interrupter registers
         # below exist only on xHCI, and writing them through RW on another controller would write to the wrong physical addresses.
-        if ($xhci_controller.Name -notmatch 'xHCI|eXtensible') {
+        if ($xhci_controller.Name -notmatch 'xHCI|eXtensible' -and -not (Test-XhciClassCode $xhci_controller)) {
             Write-Host "skipped: not an xHCI controller`n"
             continue
         }
@@ -213,6 +227,14 @@ if ($Mode -eq 'Reason') {
         $v = @($p | ForEach-Object { if ($_ -eq '-') { $null } else { [int]$_ } })
         $r = Get-RwBlockReason $v[0] $v[1] $v[2]
         Write-Output ("{0}={1}" -f $case, $(if ($r) { $r } else { "ok" }))
+    }
+    exit 0
+}
+
+if ($Mode -eq 'XhciIds') {
+    # No system access: prints yes or no for each case, so the toolbox tests can check how a controller is recognised.
+    foreach ($case in $Cases.Split(';')) {
+        Write-Output ("{0}={1}" -f $case, $(if (Test-XhciIds @($case.Split(','))) { "yes" } else { "no" }))
     }
     exit 0
 }
