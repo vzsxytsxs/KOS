@@ -159,6 +159,63 @@ public class ImageLanguageTests
         Assert.Equal("name=[Wi-Fi] ip=[10.0.0.5] mask=[255.255.255.0] gw=[]", RunStaticIpParse("Wi-Fi|10.0.0.5|255.255.255.0|"));
     }
 
+    static readonly string[] StaticIpScripts = ["Automatically Set Static IP.cmd", "Revert Static IP.cmd"];
+
+    [Theory]
+    [InlineData("Automatically Set Static IP.cmd")]
+    [InlineData("Revert Static IP.cmd")]
+    public void TheAdapterTheScriptsTakeIsTheLastOneThatIsUp(string file)
+    {
+        // the expression of the script, run against a SYNTHETIC Get-NetAdapter: 4 adapters, the 1st and 3rd up; the script has always taken the last one that is up
+        var text = File.ReadAllText(StaticIp("Basic", file));
+        var expr = Regex.Match(text, @"@\(Get-NetAdapter -Physical \| Where-Object Status -eq 'Up'\)\[-1\]").Value;
+        Assert.NotEmpty(expr);
+        string Eval(string fake) => Run("powershell.exe", "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(
+            "function Get-NetAdapter { param([switch]$Physical) " + fake + " }; $x = " + expr + "; if ($x) { $x.Name } else { 'none' }")));
+        Assert.Equal("Wi-Fi 3", Eval("'Ethernet 1,Up','Ethernet 2,Down','Wi-Fi 3,Up','Wi-Fi 4,Down' | ForEach-Object { $n, $s = $_ -split ','; [pscustomobject]@{ Name = $n; Status = $s } }"));
+        Assert.Equal("Ethernet 1", Eval("[pscustomobject]@{ Name = 'Ethernet 1'; Status = 'Up' }")); // a single adapter is not an array
+        Assert.Equal("none", Eval("[pscustomobject]@{ Name = 'Ethernet 1'; Status = 'Down' }"));
+        Assert.Equal("none", Eval("return"));
+    }
+
+    /// <summary>The adapter lookup and the guard under it from "Revert Static IP.cmd", with the powershell lookup replaced by <paramref name="deviceName"/>, then "reached".</summary>
+    static (int Exit, string Output) RunRevertGuard(string deviceName)
+    {
+        var lines = File.ReadAllLines(StaticIp("Basic", "Revert Static IP.cmd")).ToList();
+        var start = lines.FindIndex(l => l.StartsWith("for /f \"delims=\" %%a in ('powershell", StringComparison.Ordinal));
+        Assert.True(start >= 0, "the adapter lookup is gone");
+        var end = lines.FindIndex(start, l => l == ")");
+        Assert.True(end > start, "the guard block is gone");
+        var block = lines.Skip(start).Take(end - start + 1).ToList();
+        block[0] = $"set \"DeviceName={deviceName}\"";
+        var dir = Directory.CreateTempSubdirectory("kos-rev-").FullName;
+        try
+        {
+            var bat = Path.Combine(dir, "t.cmd");
+            File.WriteAllText(bat, "@echo off\r\n" + string.Join("\r\n", block) + "\r\necho reached [%DeviceName%]\r\n");
+            var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            p.StandardInput.Close(); // the guard's pause must not wait for a key
+            var o = p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+            Assert.True(p.WaitForExit(30_000));
+            return (p.ExitCode, o);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void RevertStopsWithAMessageWhenNoAdapterIsFoundAndGoesOnWhenOneIs()
+    {
+        var none = RunRevertGuard("");
+        Assert.Equal(1, none.Exit);
+        Assert.Contains("No connected network adapter was found", none.Output);
+        Assert.DoesNotContain("reached", none.Output);
+        var some = RunRevertGuard("Ethernet 2");
+        Assert.Equal(0, some.Exit);
+        Assert.Contains("reached [Ethernet 2]", some.Output);
+        Assert.DoesNotContain("No connected network adapter", some.Output);
+    }
+
     [Fact]
     public void StaticIpMaskIsBuiltFromThePrefixLength()
     {
@@ -192,7 +249,9 @@ public class ImageLanguageTests
             foreach (var (folder, content) in efisys)
             {
                 Directory.CreateDirectory(Path.Combine(boot, "DVD_EX", "EFI", folder));
-                if (content.Length > 0) File.WriteAllText(Path.Combine(boot, "DVD_EX", "EFI", folder, "efisys_EX.bin"), content);
+                var file = Path.Combine(boot, "DVD_EX", "EFI", folder, "efisys_EX.bin");
+                if (content == "<dir>") Directory.CreateDirectory(file); // a folder with the file's name is not the file
+                else if (content.Length > 0) File.WriteAllText(file, content);
             }
             Directory.CreateDirectory(Path.Combine(iso, "efi", "boot")); Directory.CreateDirectory(Path.Combine(iso, "efi", "microsoft", "boot", "fonts"));
             var script = Path.Combine(ImageRoot(), "building", "steps", "boot", "40-boot-2023.ps1");
@@ -217,6 +276,10 @@ public class ImageLanguageTests
         Assert.Equal((0, "de-DE"), Pick(RunBootStep(("pt-BR", "pt-BR"), ("de-DE", "de-DE"))));
         Assert.Equal((0, "pt-BR"), Pick(RunBootStep(("de-DE", ""), ("pt-BR", "pt-BR")))); // a language folder without the file is skipped
         Assert.Equal((0, "en-US"), Pick(RunBootStep(("en-US", "en-US"), ("de-DE", "de-DE"))));
+        // an en-US folder that does not hold the file (or holds a folder named like it) is not "the en-US copy": the next language is used
+        Assert.Equal((0, "pt-BR"), Pick(RunBootStep(("en-US", ""), ("pt-BR", "pt-BR"))));
+        Assert.Equal((0, "pt-BR"), Pick(RunBootStep(("en-US", "<dir>"), ("pt-BR", "pt-BR"))));
+        Assert.Equal((0, "pt-BR"), Pick(RunBootStep(("de-DE", "<dir>"), ("pt-BR", "pt-BR"))));
         static (int, string?) Pick((int Exit, string? Copied, string Output) r) => (r.Exit, r.Copied);
     }
 
