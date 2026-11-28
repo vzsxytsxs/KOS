@@ -61,6 +61,8 @@ public sealed class InstallerTreeCheckTests : IDisposable
         var found = Path.Combine(_root, "offender-" + Guid.NewGuid().ToString("N") + ".txt");
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
             "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(Script(dir, found)))) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        // A runner started from PowerShell 7 hands its PSModulePath down: Windows PowerShell 5.1 would then load PowerShell 7's security module and fail on Get-Acl. KOS Setup runs it with the system's own path.
+        psi.Environment.Remove("PSModulePath");
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEnd();
         var stderr = p.StandardError.ReadToEnd();
