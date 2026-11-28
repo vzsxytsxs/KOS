@@ -4,13 +4,13 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace KosGovernor.Views;
+namespace KosToolbox.Wpf;
 
 /// <summary>
-/// A text box releases focus on Enter or on a click outside it that didn't move focus to another control (empty
-/// background): the value is committed (LostFocus bindings) and the keyboard returns to the window, where the hotkeys work.
+/// A text box releases focus on Enter or on a click outside it that did not move focus to another control (empty
+/// background): the value is committed (LostFocus bindings) and the keyboard returns to the window, where shortcuts apply.
 /// </summary>
-static class FocusRelease
+public static class FocusRelease
 {
     public static void Attach(Window window)
     {
@@ -38,7 +38,7 @@ static class FocusRelease
 
     static void Release(Window window, TextBox box)
     {
-        // Logical focus out of the box (fires LostFocus: commits the value) and keyboard on the window.
+        // Logical focus outside the box (fires LostFocus: commits the value) and keyboard on the window.
         FocusManager.SetFocusedElement(FocusManager.GetFocusScope(box), null);
         if (!window.Focus()) Keyboard.ClearFocus();
     }
