@@ -26,6 +26,7 @@ public class TweakHarnessTests
     {
         public bool ApplyWritesNothing, RestoreWritesNothing, RefuseApply, Throw, RestoreRefuses, StateOddAfterRestore, RestoreWritesTheOptionExplicitly;
         public MemSetting? RestoreLeavesAnIgnoredSettingChanged;
+        public bool RestoreDeletesTheValue;
         Dictionary<string, string?>? _original;
         bool _restored;
 
@@ -46,7 +47,12 @@ public class TweakHarnessTests
             if (RestoreLeavesAnIgnoredSettingChanged is { } ignored)
             {
                 foreach (var s in tweak.Specs) if (_original is not null && s.Setting is not MemSetting { Key: "other" }) s.Setting.Write(_original[s.Setting.Key]);
+                if (RestoreWritesTheOptionExplicitly) foreach (var s in tweak.Specs) if (s.Targets.TryGetValue("off", out var t0) && !t0.Ignore) s.Setting.Write(t0.Value);
                 ignored.Write("9");
+            }
+            else if (RestoreDeletesTheValue)
+            {
+                foreach (var s in tweak.Specs) s.Setting.Write(null);
             }
             else if (RestoreWritesTheOptionExplicitly)
             {
@@ -131,6 +137,30 @@ public class TweakHarnessTests
         Assert.Equal(HarnessStatus.Fail, row.Status);
         Assert.Contains("changed to another value", row.Restore);
         Assert.Contains("other: 0 -> 9", row.Restore);
+    }
+
+    [Fact]
+    public async Task AFormOnlyDifferenceNextToARealChangeIsAFailureNotInexact()
+    {
+        // k: absent -> written explicitly as the option's own value (form only), and `other` (ignored by every option) moved from 0 to 9 in the same restore
+        var k = new MemSetting("k", null);
+        var other = new MemSetting("other", "0");
+        var tweak = Tweak.Toggle("t", "Test tweak", "d", "Windows").Add(k, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.SetOrAbsent("0")))
+            .Add(other, (Tweak.On, Target.Any), (Tweak.Off, Target.Any));
+        var row = await TweakHarness.RunOneAsync(tweak, new FakeOps { RestoreLeavesAnIgnoredSettingChanged = other, RestoreWritesTheOptionExplicitly = true });
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains("k: (absent) -> 0", row.Restore);
+        Assert.Contains("other: 0 -> 9", row.Restore);
+    }
+
+    [Fact]
+    public async Task ADeletedValueWhereTheOptionTreatsAbsentAsItselfIsInexactToo()
+    {
+        var k = new MemSetting("k", "0");   // the explicit value of the option
+        var tweak = Tweak.Toggle("t", "Test tweak", "d", "Windows").Add(k, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.SetOrAbsent("0")));
+        var row = await TweakHarness.RunOneAsync(tweak, new FakeOps { RestoreDeletesTheValue = true });
+        Assert.Equal(HarnessStatus.Inexact, row.Status);
+        Assert.Contains("k: 0 -> (absent)", row.Restore);
     }
 
     [Fact]
