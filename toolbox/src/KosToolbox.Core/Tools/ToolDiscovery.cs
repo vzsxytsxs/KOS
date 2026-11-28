@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Interop;
 using KosToolbox.Core.Persistence;
@@ -109,19 +107,9 @@ public static class ToolDiscovery
 
     /// <summary>
     /// With the toolbox elevated, the program would also run elevated. A file not owned by SYSTEM, by
-    /// Administrators or by TrustedInstaller may have been replaced by a standard user.
+    /// Administrators or by TrustedInstaller may have been replaced by a standard user (the rule is <see cref="AdminFolder.OwnerProblem"/>).
     /// </summary>
-    public static string? OwnerProblem(string path)
-    {
-        try
-        {
-            var owner = new FileInfo(path).GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
-            if (owner is not null && (owner.IsWellKnown(WellKnownSidType.LocalSystemSid) || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)
-                || owner.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")) return null;
-            return Txt.ToolOwnerProblem(path, owner?.Value);
-        }
-        catch (Exception ex) { return Txt.ToolOwnerUnknown(path, ex.Message); }
-    }
+    public static string? OwnerProblem(string path) => AdminFolder.OwnerProblem(path);
 
     /// <summary>Opens the program through the shell, like a double-click: shortcuts keep their arguments, folder and window mode.</summary>
     public static void Open(ToolProgram p)
