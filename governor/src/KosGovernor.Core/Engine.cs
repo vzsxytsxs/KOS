@@ -51,6 +51,12 @@ public sealed class Engine
     EventWaitHandle? _gamemodeFlag;
 
     public GovernorConfig Config { get; private set; } = new();
+    /// <summary>
+    /// Anti-cheat compatibility as read when the configuration loads and when gamemode turns on (docs/anticheat.md), and the profile's gamemode settings with it
+    /// applied: this is what every gamemode feature below reads, so what the switch skips is decided in one place.
+    /// </summary>
+    readonly AntiCheatState _anti = new();
+    GamemodeSystemSettings Sys => _anti.Effective(Config.Active.System);
     public bool Gamemode { get; private set; }
     public string Tooltip { get; private set; } = "KOS Engine";
     // For the status window (read from the tray's thread: plain values, a stale one is fine)
@@ -112,7 +118,7 @@ public sealed class Engine
             try { GamemodeSystem.Background(background, snapshot, alive, p => Throttleable(p, byPid)); }
             catch (Exception ex) { Log.Warn($"Gamemode: efficiency mode for background programs failed: {ex.Message}"); }
         }
-        if (Gamemode && _system is { } restrain && Config.Active.System.RestrainBackground)
+        if (Gamemode && _system is { } restrain && Sys.RestrainBackground)
         {
             var byPid = new Dictionary<int, ProcessEntry>(snapshot.Count);
             foreach (var p in snapshot) byPid[p.Pid] = p;
@@ -123,14 +129,14 @@ public sealed class Engine
         {
             try
             {
-                if (Config.Active.System.ThreadDirector) Direct(directed, snapshot, nowMs);
+                if (Sys.ThreadDirector) Direct(directed, snapshot, nowMs);
                 else _director.Stop(directed);
             }
             catch (Exception ex) { Log.Warn($"Thread director failed: {ex.Message}"); }
         }
         SampleInterrupts(nowMs);
         _limiter.Tick(snapshot, p => _active.GetValueOrDefault(p.Name), _usage, nowMs);
-        _extras.Tick(snapshot, p => p.SessionId == _session ? _active.GetValueOrDefault(p.Name) : null, Gamemode && Config.Active.System.PowerPlan);
+        _extras.Tick(snapshot, p => p.SessionId == _session ? _active.GetValueOrDefault(p.Name) : null, Gamemode && Sys.PowerPlan);
         GameTimers(snapshot);
         if (Gamemode) Memory(snapshot, nowMs);
         if (_recorder is not null && !Config.General.SessionReport)
@@ -164,7 +170,7 @@ public sealed class Engine
         var game = games.Find(p => (p.Pid, p.CreateTime) == _director.Game) ?? games.MaxBy(p => _usage.Percent(p));
         var tree = game is null ? new HashSet<int>() : GameTree(snapshot);
         // Services and other users' programs stay as they are, as with the memory clean and the restraint.
-        _director.Tick(state, Config.Active.System, snapshot, game,
+        _director.Tick(state, Sys, snapshot, game,
             p => p.SessionId != _session || tree.Contains(p.Pid) || _active.ContainsKey(p.Name) || _tree.ContainsKey(p.Pid),
             (tid, created) => _seenThreads.TryGetValue(tid, out var c) && c == created, _interrupts, nowMs);
     }
@@ -172,7 +178,7 @@ public sealed class Engine
     /// <summary>Thread director: a 2 s interrupt trace at most once a minute, never in gamemode (the game's own load would steer the placement).</summary>
     void SampleInterrupts(long nowMs)
     {
-        var s = Config.Active.System;
+        var s = Sys;
         if (Gamemode || !s.ThreadDirector || !s.AvoidInterrupts || _tracing || nowMs - _lastTraceMs < 60_000) return;
         _lastTraceMs = nowMs;
         _tracing = true;
@@ -206,7 +212,7 @@ public sealed class Engine
     /// <summary>Gamemode's memory clean, after its delay, and the standby list purge when it grows past the limit.</summary>
     void Memory(List<ProcessEntry> snapshot, long nowMs)
     {
-        var s = Config.Active.System;
+        var s = Sys;
         if (s.CleanMemory && !_memoryCleaned && nowMs - _gamemodeSinceMs >= Math.Max(0, s.CleanMemoryDelaySeconds) * 1000L)
         {
             _memoryCleaned = true;
@@ -260,6 +266,7 @@ public sealed class Engine
         try { _games = new GameList(Config.AutoGamemode.Games); }
         catch (Exception ex) { Log.Error("The game list can't be read; automatic gamemode is off", ex); _games = new(Array.Empty<GameEntry>(), Array.Empty<GameEntry>()); }
         if (!Config.AutoGamemode.Enabled) _auto.Reset();
+        RefreshCompat();
         Rebuild();
         KeepRtss();
         Log.Info($"Configuration loaded: profile \"{Config.Active.Name}\", {_active.Count} rule(s){(Gamemode ? " with gamemode" : "")}, automatic gamemode {(Config.AutoGamemode.Enabled ? "on" : "off")}.");
@@ -307,7 +314,7 @@ public sealed class Engine
             if (Validation.RuleProblem(r, list, Config.Masks, _topo) is { } problem) Log.Warn($"Rule {exe} ignored: {problem}");
             else _active[exe] = r;
         }
-        var system = Config.Active.System;
+        var system = Sys;
         _gameRule = null;
         if (Gamemode && system.GameCores)
         {
@@ -390,16 +397,17 @@ public sealed class Engine
         Log.Info($"Gamemode {(Gamemode ? "on" : "off")} (profile \"{profile.Name}\"{(automatic is null ? "" : $", automatic: {automatic}")}).");
         if (Gamemode)
         {
+            RefreshCompat(); // read again at each gamemode start (and at every configuration reload, a mid-session change included)
             _gamemodeFlag ??= new EventWaitHandle(false, EventResetMode.ManualReset, Names.GamemodeOn);
             // Windows changes (plan, services, transparency...): the previous state is saved so it can be undone.
-            if (_system is null) _system = GamemodeSystem.Apply(profile.System);
+            if (_system is null) _system = GamemodeSystem.Apply(Sys);
             try { if (Config.General.SessionReport) _recorder ??= new SessionRecorder(profile.Name); }
             catch (Exception ex) { Log.Warn($"Session report: recording didn't start: {ex.Message}"); }
             _gamemodeSinceMs = Environment.TickCount64;
             _memoryCleaned = false;
-            if (profile.System.KeepAwake) { KeepAwake.Set(true); Log.Info("Gamemode: the PC and the screen stay awake."); }
-            if (profile.System.DwmMmcss) SetDwmMmcss(true);
-            if (profile.System.LowLatencyAudio)
+            if (Sys.KeepAwake) { KeepAwake.Set(true); Log.Info("Gamemode: the PC and the screen stay awake."); }
+            if (Sys.DwmMmcss) SetDwmMmcss(true);
+            if (Sys.LowLatencyAudio)
             {
                 _audio = true;
                 try { LowLatencyAudio.Start(); }
@@ -461,10 +469,13 @@ public sealed class Engine
         else Log.Info($"Gamemode: DWM {(on ? "in" : "out of")} the MMCSS scheduling class.");
     }
 
+    /// <summary>Reads the switch and rebuilds <see cref="Sys"/>; logs what it skips once per change (the rules for a program's own priority and CPU sets stay).</summary>
+    void RefreshCompat() => _anti.Refresh(AntiCheatCompat.IsOn, Config.Active.System, m => Log.Info(m), m => Log.Warn(m)); // never throws: a failed read counts as on
+
     /// <summary>"Keep RTSS running": starts it when it isn't (once per trigger: closing it by hand isn't fought every second).</summary>
     void KeepRtss()
     {
-        if (!Config.Active.System.RtssKeepRunning) return;
+        if (!Sys.RtssKeepRunning) return;
         try
         {
             if (Rtss.EnsureRunning() is { } why) Log.Warn($"RTSS wasn't started: {why}.");
@@ -475,11 +486,11 @@ public sealed class Engine
     /// <summary>The RTSS on-screen display runs while gamemode is on and the active profile asks for it.</summary>
     void SyncOsd()
     {
-        var want = Gamemode && Config.Active.System.RtssOsd;
+        var want = Gamemode && Sys.RtssOsd;
         if (want == (_osd is not null)) return;
         if (want)
         {
-            try { _osd = new RtssOsd(() => Config.Active.System.RtssOsdItems, () => (Config.Active.System.RtssOsdCompact, Config.Active.System.RtssOsdColor, Config.Active.System.RtssOsdStyle)); }
+            try { _osd = new RtssOsd(() => Sys.RtssOsdItems, () => (Sys.RtssOsdCompact, Sys.RtssOsdColor, Sys.RtssOsdStyle)); }
             catch (Exception ex) { Log.Warn($"RTSS on-screen display didn't start: {ex.Message}"); }
             return;
         }

@@ -910,6 +910,11 @@ public static partial class KosCatalog
             })
             .HighRisk("Turning the vulnerable driver blocklist off lets Windows load drivers that Microsoft lists as vulnerable or malicious. Malware that runs as administrator can use one of them to take over the kernel. A restart applies it."),
 
+        // Anti-cheat compatibility (docs/anticheat.md): Basic on, Advanced off; an absent value follows the profile (IsOn). Applies at once, no restart: KOS Governor reads it when gamemode turns on.
+        Toggle(SystemInfo.AntiCheatCompat.TweakId, Txt.AntiCheatToggleName, Txt.AntiCheatToggleDescription, Pages.Windows, Pages.Security, "Anti-cheat compatibility")
+            .Add(new AntiCheatCompatSetting(), (On, S("1")), (Off, S("0"))) // reads the effective value: absent follows the profile
+            .With(t => { t.ProfileDefaults = (Basic: On, Advanced: Off); t.Source = Txt.AntiCheatToggleSource; }),
+
         Choice("firewall", "Firewall",
                 "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
                 Pages.Windows, Pages.Security, "Firewall", (On, Txt.Enabled), (KosFirewallOption, "KOS Firewall"), (Off, Txt.Disabled))

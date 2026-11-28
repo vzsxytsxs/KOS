@@ -17,8 +17,11 @@ At the start of `RunOnce.cmd`, KOS asks for the security profile. With no answer
 | Hypervisor (`hypervisorlaunchtype`) | `Auto` | `Off` |
 | Driver DMA remapping (`DmaRemappingCompatible`) | driver values | 0; the originals are kept in `HKLM\SOFTWARE\TheKOS\ProfileBackup\DmaRemapping` for Basic to restore |
 | Firewall rules | Windows' own, plus KOS's telemetry blocks | deleted (the firewall stays on) |
+| Anti-cheat compatibility switch (`HKLM\SOFTWARE\TheKOS\AntiCheatCompat`, absent in both) | **on**: KOS Governor skips its RTSS control, the thread director and the memory clean, and the RW option is refused | **off**: they work as configured |
 
 Both profiles get the same debloat, the same privacy, service and performance tweaks, and the laptop/desktop profile. An unknown chassis gets the desktop options. Microsoft Defender and SmartScreen are off in both (see [Microsoft Defender and SmartScreen](#microsoft-defender-and-smartscreen)). Some anticheats, such as FACEIT and Vanguard, may refuse to run on Advanced. When going back from Advanced to Basic, the script restores the default firewall rules with `netsh advfirewall reset`, which also deletes rules created by programs.
+
+Anti-cheat compatibility has no value in the image: with the value absent the profile decides (the table), and a value written in Toolbox (Windows › Security) wins. The Toolbox's Home also shows a read-only check of what may bother an anti-cheat, in both profiles. What the switch skips, each finding of the check and where its claim comes from: [Anti-cheat compatibility](anticheat.md).
 
 The vulnerable driver blocklist is on in both profiles (`bin\2\TheKOS_reg.reg` sets `VulnerableDriverBlocklistEnable = 1`, as Windows does by default; older images set it to 0 for RW). Turning it off in the toolbox is a high-risk change that asks first.
 
