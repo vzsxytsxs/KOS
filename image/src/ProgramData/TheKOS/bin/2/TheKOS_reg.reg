@@ -125,21 +125,23 @@ Windows Registry Editor Version 5.00
 [HKEY_CLASSES_ROOT\Drive\shell\cmd2\command]
 @="cmd.exe /s /k pushd \"%V\""
 
-; add takeownership in context menu: the verbs are named runas (Explorer then asks for administrator rights) and start bin\2\TakeOwnership.ps1,
-; which gets the path as one argument of -File (no cmd.exe, no PowerShell code with the name in it). Fixed paths (the image lives on C:): an environment
-; variable of the user could point %SystemRoot% elsewhere. The old TakeOwnership verbs are removed.
+; add takeownership in context menu: the folder and drive verbs are named runas (Explorer then asks for administrator rights); the file verb is NOT, because
+; .exe/.bat/.cmd/.lnk have a runas verb of their own that would hide it (and Start-Process -Verb RunAs would take ownership of a .txt): it is named KosTakeOwnership and
+; the helper asks for the rights itself. All start bin\2\TakeOwnership.ps1, which gets the path as one argument of -File (no cmd.exe, no PowerShell code with the
+; name in it). Fixed paths (the image lives on C:): an environment variable of the user could point %SystemRoot% elsewhere. The old verbs are removed.
 
 [-HKEY_CLASSES_ROOT\*\shell\TakeOwnership]
+[-HKEY_CLASSES_ROOT\*\shell\runas]
 [-HKEY_CLASSES_ROOT\Directory\shell\TakeOwnership]
 
-[HKEY_CLASSES_ROOT\*\shell\runas]
+[HKEY_CLASSES_ROOT\*\shell\KosTakeOwnership]
 @="Take Ownership"
 "Extended"=-
 "HasLUAShield"=""
 "NoWorkingDirectory"=""
 "NeverDefault"=""
 
-[HKEY_CLASSES_ROOT\*\shell\runas\command]
+[HKEY_CLASSES_ROOT\*\shell\KosTakeOwnership\command]
 @="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\ProgramData\\TheKOS\\bin\\2\\TakeOwnership.ps1\" \"%1\""
 "IsolatedCommand"="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\ProgramData\\TheKOS\\bin\\2\\TakeOwnership.ps1\" \"%1\""
 

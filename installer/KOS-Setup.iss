@@ -634,7 +634,7 @@ end;
   does, and make every later setup stop, or hand administrator code a folder of their own. Looked at for links first, because the permissions are passed down the whole
   tree. Nothing is deleted. The elevated apps log to ElevatedLogs (made by them, administrators only) and the normal Toolbox to the user's profile. }
 { Older versions gave Users modify on TheKOS\Logs\Toolbox (the normal Toolbox logged there; it logs to the user's profile now). That one entry is removed, and only that folder's
-  (icacls /remove:g, no /T: nothing below it is touched, /L: a link would be changed itself), when Logs and Logs\Toolbox are both there, are not links and belong to the
+  (icacls /remove:g, no /T: no explicit entry below it is touched, though the inherited entries of its children follow, /L: a link would be changed itself), when Logs and Logs\Toolbox are both there, are not links and belong to the
   Administrators group or SYSTEM: a folder a user owns could be swapped for a link between the check and the change. Otherwise it is left as it is and the setup log
   names the folder. Nothing is deleted and nothing is refused. }
 procedure RemoveLegacyLogGrant(Dir: String);

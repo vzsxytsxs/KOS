@@ -14,7 +14,7 @@ public class TakeOwnershipVerbTests : IDisposable
     readonly string _dir = Directory.CreateTempSubdirectory("kos-own-").FullName;
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { /* a test process still holds it: the temp folder is cleaned later */ } }
 
-    const string FileVerb = @"HKEY_CLASSES_ROOT\*\shell\runas\command";
+    const string FileVerb = @"HKEY_CLASSES_ROOT\*\shell\KosTakeOwnership\command";
     const string DirectoryVerb = @"HKEY_CLASSES_ROOT\Directory\shell\runas\command";
     const string DriveVerb = @"HKEY_CLASSES_ROOT\Drive\shell\runas\command";
 
@@ -68,9 +68,12 @@ public class TakeOwnershipVerbTests : IDisposable
         Assert.DoesNotContain("%SystemRoot%", command); // an environment variable of the user must not choose the program
         Assert.Equal(1, command.Split("%1").Length - 1); // the name is in the command once, as the last argument
         Assert.EndsWith(verb == DriveVerb ? "\"%1\\\"" : "\"%1\"", command);
-        // verbs are named runas: that is what makes Explorer ask for administrator rights; the old verb names are removed
+        // folder and drive verbs are named runas: that is what makes Explorer ask for administrator rights. The file verb is not (a file type's own runas verb would hide
+        // it, and Start-Process -Verb RunAs on a .txt would take its ownership): it is KosTakeOwnership and the helper elevates. The old verb names are removed.
         var reg = File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS", "bin", "2", "TheKOS_reg.reg"));
         Assert.Contains(@"[-HKEY_CLASSES_ROOT\*\shell\TakeOwnership]", reg);
+        Assert.Contains(@"[-HKEY_CLASSES_ROOT\*\shell\runas]", reg);
+        Assert.DoesNotContain(@"[HKEY_CLASSES_ROOT\*\shell\runas", reg);
         Assert.Contains(@"[-HKEY_CLASSES_ROOT\Directory\shell\TakeOwnership]", reg);
         Assert.DoesNotContain(@"[HKEY_CLASSES_ROOT\Directory\shell\TakeOwnership", reg);
     }
@@ -144,6 +147,17 @@ public class TakeOwnershipVerbTests : IDisposable
                    $"$steps = Get-Steps $p 'Y'; $null = Invoke-Native '{PowerShell}' @('-NoProfile', '-NonInteractive', '-File', '{dump}', $steps[0].Args[1]) }}";
         var got = RunFunctions(body).Split('\n').ToList();
         Assert.Equal(paths.Select(p => "ARG=" + p).ToList(), got);
+    }
+
+    [Theory]
+    [InlineData(@"C:\plain", @"C:\plain")]
+    [InlineData(@"C:\a b\c.txt", @"C:\a b\c.txt")]
+    [InlineData(@"D:\", @"D:\\")] // the backslash before the closing quote is doubled
+    [InlineData(@"C:\a b\", @"C:\a b\\")]
+    public void TheElevatedRelaunchGetsThePathAsOneQuotedArgumentAndTheMarkerThatStopsALoop(string path, string quoted)
+    {
+        var line = RunFunctions($@"Get-ElevationArguments 'C:\ProgramData\TheKOS\bin\2\TakeOwnership.ps1' '{path}'");
+        Assert.Equal("-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\ProgramData\\TheKOS\\bin\\2\\TakeOwnership.ps1\" \"" + quoted + "\" -Elevated", line);
     }
 
     [Fact]
