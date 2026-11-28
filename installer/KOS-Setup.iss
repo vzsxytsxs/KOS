@@ -501,7 +501,8 @@ begin
 end;
 
 { A hard link (a file with more than one name: not a reparse point, and it reports its target's owner) counts as a link: before the lock a user could add one in the folder, pointing at
-  a file of the Administrators that the user can write. Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
+  a file of the Administrators that the user can write. Best effort: PowerShell 5.1's LinkType reads nothing when it can't open the file (a user who holds the target open with no sharing
+  can hide the link from it); counting the links with FILE_READ_ATTRIBUTES would fail closed (BACKLOG). Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
   can create a file, a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)). A link that survived the lock would send
   icacls, the extraction and the deletes somewhere else, and a file of a user that /setowner then gave to the Administrators would pass the Toolbox's owner checks
   (ToolDiscovery.OwnerProblem) and run as administrator. So ownership is never changed by force: what isn't already theirs stops the install. }
