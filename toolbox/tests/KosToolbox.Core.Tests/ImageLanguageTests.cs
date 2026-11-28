@@ -49,7 +49,7 @@ public class ImageLanguageTests
     [
         ("Microsoft Virtual Drive Enumerator", @"ROOT\VDRVROOT\*"),
         ("Microsoft Hyper-V Virtualization Infrastructure Driver", @"ROOT\VID\*"),
-        ("Communications Port (COM1)", @"ACPI\PNP0501\*"),
+        ("Communications Port (COM1)", @"ACPI\PNP0501\0"), // the first serial port only (the audit machine's COM1 is ACPI\PNP0501\0)
         ("Direct memory access Controller", @"ACPI\PNP0200\*"),
         ("High Precision Event Timer", @"ACPI\PNP0103\*"),
         ("Remote Desktop Device Redirector Bus", @"ROOT\RDPBUS\*"),
@@ -75,12 +75,34 @@ public class ImageLanguageTests
     }
 
     [Fact]
+    public void TheScriptsThatTurnADisabledDeviceBackOnDoItByIdToo()
+    {
+        // RunOnce disables these by id as well as by name; the scripts that enable them again (HyperV on, Fix VHD) must not stay English-name only
+        var scripts = Directory.EnumerateFiles(Src("ProgramData", "TheKOS"), "*", SearchOption.AllDirectories)
+            .Where(f => new[] { ".cmd", ".bat" }.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).ToList();
+        var found = new List<string>();
+        foreach (var script in scripts)
+        {
+            var lines = ScriptLines(script).Select(l => l.TrimEnd()).ToList();
+            for (var i = 0; i < lines.Count; i++)
+                foreach (var (name, pattern) in DeviceIds)
+                    if (lines[i].StartsWith($"devmanview /enable \"{name}\"", StringComparison.Ordinal))
+                    {
+                        found.Add($"{Path.GetFileName(script)}: {name}");
+                        Assert.True(i + 1 < lines.Count && lines[i + 1].StartsWith($"devmanview /enable \"{pattern}\" /use_wildcard", StringComparison.Ordinal),
+                            $"{Path.GetFileName(script)} enables '{name}' by name only (add the {pattern} line under it)");
+                    }
+        }
+        Assert.Equal(3, found.Count); // HyperV: the infrastructure driver and the virtual drive enumerator; Fix VHD: the virtual drive enumerator
+    }
+
+    [Fact]
     public void EveryWildcardDeviceLineIsAnInstanceIdWithEnoughFixedCharacters()
     {
         var wild = ScriptLines(Src("Windows", "RunOnce.cmd")).Where(l => l.StartsWith("devmanview ", StringComparison.Ordinal) && l.Contains("/use_wildcard", StringComparison.Ordinal)).ToList();
         Assert.Equal(DeviceIds.Length, wild.Count);
-        // ROOT\<enumerator>\* or ACPI\<id>\*: never a bare "*" or a name; DevManView ignores a wildcard of fewer than 5 characters.
-        var shape = new Regex(@"^devmanview /disable ""(ROOT|ACPI)\\[A-Z0-9_]{3,}\\\*"" /use_wildcard\s*$");
+        // ROOT\<enumerator>\* or ACPI\<id>\* (or the first instance, \0): never a bare "*" or a name; DevManView ignores a wildcard of fewer than 5 characters.
+        var shape = new Regex(@"^devmanview /disable ""(ROOT|ACPI)\\[A-Z0-9_]{3,}\\(\*|0)"" /use_wildcard\s*$");
         Assert.All(wild, l => Assert.Matches(shape, l));
     }
 

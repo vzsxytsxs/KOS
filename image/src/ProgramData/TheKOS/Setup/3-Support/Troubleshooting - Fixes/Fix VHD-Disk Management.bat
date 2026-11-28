@@ -16,6 +16,7 @@ PowerRun.exe /SW:0 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Serv
 ::vhd
 PowerRun.exe /SW:0 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\vdrvroot" /v "Start" /t REG_DWORD /d "3" /f
 devmanview /enable "Microsoft Virtual Drive Enumerator"
+devmanview /enable "ROOT\VDRVROOT\*" /use_wildcard
 
 echo done, restart your pc.
 timeout /t 5 /nobreak 

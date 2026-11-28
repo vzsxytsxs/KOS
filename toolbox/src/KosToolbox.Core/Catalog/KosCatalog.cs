@@ -1191,7 +1191,7 @@ public static partial class KosCatalog
         new(WinFeatures + "Windows Search Enable-Disable.cmd", "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90") { Args = arg };
 
     static ScriptRef HyperVScript(string arg) =>
-        new(WinFeatures + "HyperV Enable-Disable.cmd", "373749E06DD5A7A05D93EC94CC0D92053562B5EB1220D734633514CF2F2DCABB") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
+        new(WinFeatures + "HyperV Enable-Disable.cmd", "3BD7E6146F6E3FA24A185080C645DA1A0099075F69A608F143AC6EE5170A5225") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
 
     static ScriptRef SerialScript(string arg) =>
         new(WinFeatures + "Serial Ports Enable-Disable.cmd", "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5") { Args = arg };
@@ -1218,7 +1218,7 @@ public static partial class KosCatalog
             Source = @"Setup\5-Cleanup\Clear EventLogs.ps1 (converted to C#: ClearEventLog for each log under Services\EventLog)" },
         new() { Id = "fix-vhd", Name = "Fix Disk Management/VHD", Description = "Turns vds, defragsvc, vdrvroot and the virtual drive enumerator back on.",
             Page = Pages.Tools, Group = "Fixes", ButtonText = "Fix", RequiresReboot = true,
-            Script = new ScriptRef(Fixes + "Fix VHD-Disk Management.bat", "9B6E2E19DCB3EC1737EB186D066192568509DBFB0B8AD665446406AF5BF75CAA"),
+            Script = new ScriptRef(Fixes + "Fix VHD-Disk Management.bat", "7B2590F545D49A44BA5E4F2DB8405D35DFD9CC638683B1A43C6B1BC2A2B9C1F1"),
             Source = Fixes + "Fix VHD-Disk Management.bat" },
         new() { Id = "fix-cdrom", Name = "Fix CD/DVD drive", Description = "Turns the cdrom driver back on.",
             Page = Pages.Tools, Group = "Fixes", ButtonText = "Fix", RequiresReboot = true,
