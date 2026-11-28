@@ -492,17 +492,31 @@ end;
   can create a file, a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)). A link that survived the lock would send
   icacls, the extraction and the deletes somewhere else, and a file of a user that /setowner then gave to the Administrators would pass the Toolbox's owner checks
   (ToolDiscovery.OwnerProblem) and run as administrator. So ownership is never changed by force: what isn't already theirs stops the install. }
-procedure CheckTree(Path: String);
+procedure CheckTree(Path: String; Owners: Boolean);
 var
-  Dir: String;
+  Dir, Tmp, Found, Own, What: String;
+  S: AnsiString;
 begin
   Dir := Path;
   StringChangeEx(Dir, '''', '''''', True);
-  if Powershell('$ErrorActionPreference = ''Stop''; $ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
+  Tmp := ExpandConstant('{tmp}\kos-offender.txt');
+  DeleteFile(Tmp);
+  Found := Tmp;
+  StringChangeEx(Found, '''', '''''', True);
+  if Owners then Own := '$true' else Own := '$false';
+  // The entry that stopped the walk goes to a file, so the refusal can name it (nothing is deleted or changed for it).
+  if Powershell('$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; $own = ' + Own + '; ' +
+      '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
       '$st = New-Object System.Collections.Stack; $st.Push(''' + Dir + '''); ' +
-      'while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { if ($e.Attributes -band 0x400) { exit 2 }; ' +
-      'if ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value) { exit 1 }; if ($e.PSIsContainer) { $st.Push($e.FullName) } } }; exit 0') <> 0 then
-    RaiseException(Path + ' holds a link, or a file or folder that isn''t owned by SYSTEM or the Administrators group, so KOS Setup doesn''t change it. Remove it and run the setup again.');
+      'try { while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
+      'if ($e.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if ($own -and ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value)) { Set-Content -LiteralPath $f -Value (''not owned by SYSTEM or the Administrators group: '' + $e.FullName) -Encoding Default; exit 1 }; ' +
+      'if ($e.PSIsContainer) { $st.Push($e.FullName) } } } } catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
+  begin
+    What := 'an entry that could not be checked';
+    if LoadStringFromFile(Tmp, S) then What := Trim(String(S));
+    RaiseException('KOS Setup stopped in ' + Path + ' at ' + What + '. Links, and files or folders that aren''t owned by SYSTEM or the Administrators group, are never changed or removed by KOS Setup: remove or fix that entry and run the setup again.');
+  end;
 end;
 
 { ProgramData\TheKOS, and its bin and Setup folders when they are there (on a regular Windows any user can create them first, or make them links, and the
@@ -567,12 +581,12 @@ begin
   CheckFolder(Dir);
   // The folder is locked now, and what it holds inherited that (a user can no longer add anything to a folder of the Administrators). Nothing inside may be a link or a folder
   // of a user (the owner of a folder can still change its permissions): refused before any recursive call, which would follow a link by mistake.
-  CheckTree(Dir);
+  CheckTree(Dir, True);
   if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /T /C /L') <> 0 then
     RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
   if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '\*" /reset /T /C /L') <> 0 then
     RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
-  CheckTree(Dir); // again: an explicit permission of a folder of the Administrators lasted until the reset, and nothing can be written anywhere in the tree now
+  CheckTree(Dir, True); // again: an explicit permission of a folder of the Administrators lasted until the reset, and nothing can be written anywhere in the tree now
   // Read back: only SYSTEM and Administrators may have anything but read and run; Users may not write, delete, change permissions or take ownership.
   Quoted := Dir;
   StringChangeEx(Quoted, '''', '''''', True);
@@ -583,11 +597,32 @@ begin
     RaiseException('The permissions of ' + Dir + ' are not what KOS Setup set (a user could still write there), so the KOS scripts aren''t put there.');
 end;
 
+{ ProgramData\TheKOS itself: only SYSTEM and Administrators may write there, Users read. Otherwise a user could create bin, Setup or tools (or a link) before KOS Setup
+  does, and make every later setup stop, or hand administrator code a folder of their own. Looked at for links first, because the permissions are passed down the whole
+  tree. Logs\Toolbox keeps Users modify: the normal Toolbox writes its log there. Nothing is deleted. }
+procedure LockRoot;
+var
+  Dir, Logs: String;
+begin
+  Dir := ExpandConstant('{commonappdata}\TheKOS');
+  ForceDirectories(Dir);
+  CheckFolder(Dir);
+  CheckTree(Dir, False);
+  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /L') <> 0 then
+    RaiseException('The permissions of ' + Dir + ' couldn''t be tightened, so KOS Setup stops.');
+  CheckFolder(Dir);
+  Logs := Dir + '\Logs\Toolbox';
+  ForceDirectories(Logs);
+  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Logs + '" /grant *S-1-5-32-545:(OI)(CI)M /L') <> 0 then
+    Log('The Toolbox log folder couldn''t be opened to users: the normal Toolbox will say its log can''t be written.');
+end;
+
 { bin: only when it is there (the image has it; no part contains it). Setup: made here when the scripts are installed, so it is locked before they are extracted. }
 procedure LockTheKosFolders;
 begin
   LockOne('bin', False);
   LockOne('Setup', Download[1]);
+  LockOne('tools', Download[2]); // the tools part is extracted here as administrator: only SYSTEM and Administrators write, Users read and run
 end;
 procedure InstallParts;
 var
@@ -609,7 +644,8 @@ begin
   // A TheKOS that is there is checked (links, owners) and its script folders locked whatever is downloaded; one that is not there is only made for the scripts.
   if DirExists(ExpandConstant('{commonappdata}\TheKOS')) or Download[1] or Download[2] then begin
     CheckTheKos;
-    if Download[1] or DirExists(ExpandConstant('{commonappdata}\TheKOS\bin')) or DirExists(ExpandConstant('{commonappdata}\TheKOS\Setup')) then LockTheKosFolders;
+    LockRoot;
+    LockTheKosFolders;
   end;
   for I := 0 to PartCount - 1 do begin
     Part := Parts[I];

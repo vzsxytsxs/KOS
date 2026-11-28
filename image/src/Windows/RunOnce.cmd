@@ -56,10 +56,16 @@ reg add "HKLM\System\CurrentControlSet\Services\Tcpip\Parameters"               
 reg add "HKLM\System\CurrentControlSet\Services\Tcpip\Parameters"               /v "NV Hostname" /t REG_SZ /d "KOS-W11" /f
 cls
 
+:: TheKOS itself: only SYSTEM and Administrators may write there, Users read (without it ProgramData lets every user create folders in it, and so create bin, Setup or tools first).
+:: What is inside inherits it. Logs\Toolbox stays open to users on purpose: the normal (not elevated) Toolbox writes its log there.
+icacls "%ProgramData%\TheKOS" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
+mkdir "%ProgramData%\TheKOS\Logs\Toolbox" >nul 2>&1
+icacls "%ProgramData%\TheKOS\Logs\Toolbox" /grant *S-1-5-32-545:(OI)(CI)M >nul 2>&1
 :: bin and Setup hold scripts that run as administrator (the sign-in task, the Toolbox): only SYSTEM and Administrators may write there, Users read and run.
 :: By SID (S-1-5-18, S-1-5-32-544, S-1-5-32-545), so it works in any Windows language. Without it ProgramData lets every user create files in them.
 icacls "%ProgramData%\TheKOS\bin" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
 icacls "%ProgramData%\TheKOS\Setup" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
+icacls "%ProgramData%\TheKOS\tools" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
 
 :: startup scripts (bin\3\startup.vbs) at every logon: scheduled task with highest privileges. The Run key does not elevate
 :: when UAC is on (Basic profile), and the startup scripts need administrator.
