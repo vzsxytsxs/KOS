@@ -1,0 +1,101 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Windows;
+using KosToolbox.Core.Latency;
+using KosToolbox.Views;
+
+namespace KosToolbox.ViewModels;
+
+/// <summary>A running kernel trace: how many drivers could be named, and its totals so far. Disposing it stops it.</summary>
+internal interface ILatencyTrace : IDisposable
+{
+    int Modules { get; }
+    LatencyReport Report();
+}
+
+/// <summary>Raw mouse reports while it exists (timestamp in Stopwatch ticks, X and Y counts, button flags) and the F2 key.</summary>
+internal interface IRawMouseSource : IDisposable
+{
+    event Action<long, int, int, ushort>? Report;
+    event Action? F2;
+}
+
+/// <summary>One ICMP echo sender; one per ping run.</summary>
+internal interface IPingProbe : IDisposable
+{
+    Task<double?> ProbeAsync(IPAddress address);
+}
+
+/// <summary>
+/// What the Latency page and its tabs (DPC/ISR trace, Mouse, Timer, Frames, Ping) ask of the system: the kernel trace, raw input, the timer
+/// benchmark, PresentMon and the network. <see cref="RealLatencyService"/> is the one in the app (each member is one call to the Core class
+/// named in it); tests give the view models a fake.
+/// </summary>
+internal interface ILatencyService
+{
+    ILatencyTrace StartTrace();
+    IRawMouseSource StartRawMouse();
+    (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer();
+    SleepRun RunTimer(uint requested, int count, CancellationToken ct);
+    /// <summary>PresentMon's path, or null when it isn't in the KOS folder.</summary>
+    string? FrameCaptureExe();
+    Task<FrameReport> CaptureFramesAsync(string program, int seconds);
+    /// <summary>Names (name.exe) of the programs that have a window in this session.</summary>
+    IReadOnlyList<string> WindowedPrograms();
+    IReadOnlyList<IPAddress> Gateways();
+    Task<IPAddress> ResolveAsync(string host, CancellationToken ct);
+    IPingProbe CreateProbe();
+}
+
+/// <summary>The real system: <see cref="LatencyTrace"/>, <see cref="RawMouse"/>, <see cref="TimerBench"/>, <see cref="FrameCapture"/>, processes and <see cref="PingTest"/>.</summary>
+internal sealed class RealLatencyService : ILatencyService
+{
+    sealed class Trace(LatencyTrace trace) : ILatencyTrace
+    {
+        public int Modules => trace.Modules;
+        public LatencyReport Report() => trace.Report();
+        public void Dispose() => trace.Dispose();
+    }
+
+    sealed class Mouse : IRawMouseSource
+    {
+        readonly RawMouse _raw;
+        public Mouse(RawMouse raw)
+        {
+            _raw = raw;
+            raw.Report += (stamp, dx, dy, buttons) => Report?.Invoke(stamp, dx, dy, buttons);
+            raw.F2 += () => F2?.Invoke();
+        }
+        public event Action<long, int, int, ushort>? Report;
+        public event Action? F2;
+        public void Dispose() => _raw.Dispose();
+    }
+
+    sealed class Probe : IPingProbe
+    {
+        readonly Ping _ping = new();
+        public Task<double?> ProbeAsync(IPAddress address) => PingTest.ProbeAsync(_ping, address);
+        public void Dispose() => _ping.Dispose();
+    }
+
+    public ILatencyTrace StartTrace() => new Trace(LatencyTrace.Start());
+    public IRawMouseSource StartRawMouse() => new Mouse(new RawMouse(Application.Current.MainWindow!));
+    public (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer() => TimerBench.Query();
+    public SleepRun RunTimer(uint requested, int count, CancellationToken ct) => TimerBench.Run(requested, count, ct);
+    public string? FrameCaptureExe() => FrameCapture.Exe;
+    public Task<FrameReport> CaptureFramesAsync(string program, int seconds) => FrameCapture.CaptureAsync(program, seconds);
+
+    public IReadOnlyList<string> WindowedPrograms()
+    {
+        var names = new List<string>();
+        foreach (var p in System.Diagnostics.Process.GetProcesses())
+            using (p)
+                try { if (p.MainWindowHandle != IntPtr.Zero && p.SessionId != 0) names.Add(p.ProcessName + ".exe"); }
+                catch (InvalidOperationException) { } // the process exited while it was being read: not a candidate
+        return names;
+    }
+
+    public IReadOnlyList<IPAddress> Gateways() => PingTest.Gateways();
+    public Task<IPAddress> ResolveAsync(string host, CancellationToken ct) => PingTest.ResolveAsync(host, ct);
+    public IPingProbe CreateProbe() => new Probe();
+}

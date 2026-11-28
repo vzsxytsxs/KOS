@@ -202,9 +202,20 @@ public sealed class PowerPageViewModel : PageViewModel
     int _pendingCount;
     IReadOnlyList<PowerGroupViewModel> _groups = Array.Empty<PowerGroupViewModel>();
     IReadOnlyList<PowerGroupViewModel> _visibleGroups = Array.Empty<PowerGroupViewModel>();
+    readonly IPowerService _svc;
+    readonly NamePrompt _prompt;
+    readonly Action<Action> _post;
 
-    public PowerPageViewModel(IEnumerable<ICatalogItem> profiles) : base("power", Txt.PagePower, "", Txt.PagePowerSubtitle)
+    public PowerPageViewModel(IEnumerable<ICatalogItem> profiles) : this(profiles, new RealPowerService(), Dialog.Prompt,
+        a => System.Windows.Application.Current.Dispatcher.BeginInvoke(a)) { }
+
+    /// <summary>What the page uses besides the catalog, given so that tests run it without Windows' power plans, dialogs or a WPF application.</summary>
+    internal PowerPageViewModel(IEnumerable<ICatalogItem> profiles, IPowerService service, NamePrompt prompt, Action<Action> post)
+        : base("power", Txt.PagePower, "", Txt.PagePowerSubtitle)
     {
+        _svc = service;
+        _prompt = prompt;
+        _post = post;
         Profiles = profiles.GroupBy(i => i.Group ?? "").Select(g => new GroupViewModel(g.Key, g.ToList())).ToList();
         Modes = new[] { new OptionItem("ac", Txt.PowerAc) { IsSelected = true }, new OptionItem("dc", Txt.PowerDc) };
         SelectModeCommand = new RelayCommand(p => IsAc = (string)p! == "ac");
@@ -281,9 +292,8 @@ public sealed class PowerPageViewModel : PageViewModel
         set
         {
             if (value is null || value.Id == _plan?.Id) return;
-            var dispatcher = System.Windows.Application.Current.Dispatcher;
             // During a write the switch is refused, so the same edits are not applied twice.
-            if (_busy) { dispatcher.BeginInvoke(() => Raise(nameof(SelectedPlan))); return; }
+            if (_busy) { _post(() => Raise(nameof(SelectedPlan))); return; }
             if (_pendingCount > 0)
             {
                 // As on the other pages: switching discards unapplied edits and warns.
@@ -315,7 +325,7 @@ public sealed class PowerPageViewModel : PageViewModel
     {
         try
         {
-            var plans = await Task.Run(PowerPlans.List);
+            var plans = await Task.Run(_svc.List);
             var keep = _plan?.Id;
             Plans.Clear();
             foreach (var p in plans) Plans.Add(new PlanItem(p.Id, p.Name, p.IsActive));
@@ -338,8 +348,8 @@ public sealed class PowerPageViewModel : PageViewModel
         if (_plan is not { } plan) return;
         try
         {
-            var subgroups = await Task.Run(() => PowerPlans.Read(plan.Id));
-            var description = await Task.Run(() => PowerPlans.Description(plan.Id));
+            var subgroups = await Task.Run(() => _svc.Read(plan.Id));
+            var description = await Task.Run(() => _svc.Description(plan.Id));
             if (_plan?.Id != plan.Id) return;
             PlanDescription = description;
             var expanded = _groups.Where(g => g.IsExpanded).Select(g => g.Name).ToHashSet();
@@ -394,8 +404,8 @@ public sealed class PowerPageViewModel : PageViewModel
         IsError = false;
         try
         {
-            await Task.Run(() => PowerPlans.Activate(plan.Id));
-            var active = await Task.Run(PowerPlans.ActiveScheme);
+            await Task.Run(() => _svc.Activate(plan.Id));
+            var active = await Task.Run(_svc.ActiveScheme);
             Log.Info($"Power plan activated: {plan.Name} ({plan.Id})");
             IsError = active != plan.Id;
             Message = IsError ? Txt.PlanNotConfirmed : Txt.PlanActivated(plan.Name);
@@ -421,10 +431,10 @@ public sealed class PowerPageViewModel : PageViewModel
         Message = Txt.Applying;
         try
         {
-            await PowerPlans.WriteAsync(writes);
+            await _svc.WriteAsync(writes);
             var failed = await Task.Run(() => writes.Where(w =>
             {
-                try { return PowerPlans.ReadValue(w.Scheme, w.Subgroup, w.Setting, w.Ac) != w.Value; }
+                try { return _svc.ReadValue(w.Scheme, w.Subgroup, w.Setting, w.Ac) != w.Value; }
                 catch { return true; }
             }).ToList());
             IsError = failed.Count > 0;
@@ -461,7 +471,7 @@ public sealed class PowerPageViewModel : PageViewModel
         var others = Plans.Where(p => p.Id != plan.Id).ToList();
         var keys = rows.Select(s => (s.Info.Subgroup, s.Info.Setting)).ToList();
         var values = await Task.Run(() => keys.Select(k => (IReadOnlyList<PlanValue>)others.Select(p => new PlanValue(p.Name,
-            PowerPlans.TryReadValue(p.Id, k.Subgroup, k.Setting, true), PowerPlans.TryReadValue(p.Id, k.Subgroup, k.Setting, false))).ToList()).ToList());
+            _svc.TryReadValue(p.Id, k.Subgroup, k.Setting, true), _svc.TryReadValue(p.Id, k.Subgroup, k.Setting, false))).ToList()).ToList());
         if (!_compare || _plan?.Id != plan.Id) return;
         for (var i = 0; i < rows.Count; i++) rows[i].Others = values[i];
         Refilter();
@@ -486,8 +496,8 @@ public sealed class PowerPageViewModel : PageViewModel
         var started = DateTime.UtcNow;
         try
         {
-            await PowerPlans.RunAsync(op);
-            var ok = await Task.Run(() => PowerPlans.Verify(op, started));
+            await _svc.RunAsync(op);
+            var ok = await Task.Run(() => _svc.Verify(op, started));
             IsError = !ok;
             Message = ok ? done : Txt.PowerOpNotConfirmed;
             return ok;
@@ -518,7 +528,7 @@ public sealed class PowerPageViewModel : PageViewModel
     async Task SaveCopyAsync()
     {
         if (BlockedByPending() || _plan is not { } plan) return;
-        var (ok, name, _) = Dialog.Prompt(Txt.PlanSaveCopy, Txt.SaveCopyPrompt, Txt.CopyName(plan.Name), PowerPlans.NameProblem);
+        var (ok, name, _) = _prompt(Txt.PlanSaveCopy, Txt.SaveCopyPrompt, Txt.CopyName(plan.Name), PowerPlans.NameProblem, null);
         if (!ok || PowerPlans.NameProblem(name) is not null) return;
         var id = Guid.NewGuid();
         await RunOpAsync(new PowerPlanOp { Op = PowerPlanOp.Duplicate, Scheme = plan.Id, NewScheme = id, Name = name }, Txt.PlanCopied(name));
@@ -528,9 +538,9 @@ public sealed class PowerPageViewModel : PageViewModel
     async Task RenameAsync()
     {
         if (BlockedByPending() || _plan is not { } plan) return;
-        var (ok, name, _) = Dialog.Prompt(Txt.RenamePlanTitle, Txt.RenamePlanPrompt, plan.Name, PowerPlans.NameProblem);
+        var (ok, name, _) = _prompt(Txt.RenamePlanTitle, Txt.RenamePlanPrompt, plan.Name, PowerPlans.NameProblem, null);
         if (!ok || PowerPlans.NameProblem(name) is not null) return;
-        var (okDescription, description, _) = Dialog.Prompt(Txt.PlanDescriptionTitle, Txt.PlanDescriptionPrompt, _planDescription, PowerPlans.DescriptionProblem);
+        var (okDescription, description, _) = _prompt(Txt.PlanDescriptionTitle, Txt.PlanDescriptionPrompt, _planDescription, PowerPlans.DescriptionProblem, null);
         if (!okDescription || PowerPlans.DescriptionProblem(description) is not null) return;
         // Only what changed is rewritten: in Windows plans the original text is translated (MUI).
         var newName = name == plan.Name ? null : name;
@@ -586,8 +596,8 @@ public sealed class PowerPageViewModel : PageViewModel
 
     internal void CustomValue(PowerSettingViewModel row)
     {
-        var (ok, text, _) = Dialog.Prompt(Txt.PowerCustomTitle, Txt.PowerCustomPrompt(row.Name, ModeName),
-            row.ShownValue?.ToString(CultureInfo.InvariantCulture) ?? "", t => PowerPlans.TryParseValue(t, out _) ? null : Txt.PowerEnterNumber);
+        var (ok, text, _) = _prompt(Txt.PowerCustomTitle, Txt.PowerCustomPrompt(row.Name, ModeName),
+            row.ShownValue?.ToString(CultureInfo.InvariantCulture) ?? "", t => PowerPlans.TryParseValue(t, out _) ? null : Txt.PowerEnterNumber, null);
         if (ok && PowerPlans.TryParseValue(text, out var value)) row.SetCustom(value);
     }
 
@@ -623,7 +633,7 @@ public sealed class PowerPageViewModel : PageViewModel
         try
         {
             var info = row.Info;
-            var fresh = await Task.Run(() => PowerPlans.ReadSetting(plan.Id, info.Subgroup, info.Setting));
+            var fresh = await Task.Run(() => _svc.ReadSetting(plan.Id, info.Subgroup, info.Setting));
             if (_plan?.Id == plan.Id) row.Update(fresh);
         }
         catch (Exception ex)

@@ -13,6 +13,8 @@ namespace KosToolbox.ViewModels;
 public sealed partial class FramesViewModel : ObservableObject
 {
     string _program = "";
+    readonly ILatencyService _svc;
+    readonly Func<bool> _isAdmin;
     Choice<int> _duration;
     bool _running;
     string? _status;
@@ -21,19 +23,25 @@ public sealed partial class FramesViewModel : ObservableObject
     IReadOnlyList<InfoRow> _results = Array.Empty<InfoRow>();
     IReadOnlyList<IReadOnlyList<Point>>? _series;
 
-    public FramesViewModel()
+    public FramesViewModel() : this(new RealLatencyService(), () => Elevation.IsAdmin) { }
+
+    /// <summary>PresentMon, the process list and whether the user is an administrator, given so that tests run without them.</summary>
+    internal FramesViewModel(ILatencyService service, Func<bool> isAdmin)
     {
+        _svc = service;
+        _isAdmin = isAdmin;
+        _available = service.FrameCaptureExe() is not null;
         Durations = FrameCapture.Durations.Select(s => new Choice<int>($"{s} s", s)).ToList();
         _duration = Durations[1];
-        CaptureCommand = new AsyncCommand(CaptureAsync, () => !_running && Available && Elevation.IsAdmin && FrameCapture.ValidProgram(_program.Trim()));
+        CaptureCommand = new AsyncCommand(CaptureAsync, () => !_running && Available && _isAdmin() && FrameCapture.ValidProgram(_program.Trim()));
         RefreshProgramsCommand = new RelayCommand(RefreshPrograms);
         InitCaptures();
     }
 
-    bool _available = FrameCapture.Exe is not null;
+    bool _available;
     public bool Available { get => _available; private set { if (Set(ref _available, value)) Raise(nameof(MissingNote)); } }
     public string? MissingNote => Available ? null : "PresentMon isn't in the KOS folder (bin\\3\\PresentMon), so frames can't be captured.";
-    public bool NeedsAdmin => !Elevation.IsAdmin;
+    public bool NeedsAdmin => !_isAdmin();
     public IReadOnlyList<Choice<int>> Durations { get; }
     public Choice<int> Duration { get => _duration; set => Set(ref _duration, value ?? _duration); }
     /// <summary>Program file name, typed or picked from the programs with a window.</summary>
@@ -54,12 +62,8 @@ public sealed partial class FramesViewModel : ObservableObject
     /// <summary>Programs that have a window in this session, by name.</summary>
     public void RefreshPrograms()
     {
-        Available = FrameCapture.Exe is not null;
-        var names = new List<string>();
-        foreach (var p in Process.GetProcesses())
-            using (p)
-                try { if (p.MainWindowHandle != IntPtr.Zero && p.SessionId != 0) names.Add(p.ProcessName + ".exe"); }
-                catch (InvalidOperationException) { } // the process exited while it was being read: not a candidate
+        Available = _svc.FrameCaptureExe() is not null;
+        var names = _svc.WindowedPrograms();
         Programs = names.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -77,7 +81,7 @@ public sealed partial class FramesViewModel : ObservableObject
         Status = $"Capturing {program}: {seconds} s left. Keep the game in front and playing.";
         try
         {
-            var report = await FrameCapture.CaptureAsync(program, seconds);
+            var report = await _svc.CaptureFramesAsync(program, seconds);
             Show(report);
             Captured(report, seconds);
         }
