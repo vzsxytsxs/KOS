@@ -138,6 +138,18 @@ public sealed class AdminFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_path_that_cannot_be_read_is_refused_with_a_reason_and_never_throws()
+    {
+        const string invalid = @"C:\foo:bar\baz"; // File.GetAttributes throws IOException for it, not FileNotFound
+        Assert.Throws<IOException>(() => File.GetAttributes(invalid)); // the premise of this test
+        Assert.True(AdminFolder.IsLink(invalid)); // can't tell: not trusted
+        var problem = AdminFolder.Problem(_root, invalid);
+        Assert.NotNull(problem);
+        Assert.Contains("Couldn't check", problem);
+        Assert.NotNull(AdminFolder.Problem(invalid, Path.Combine(_root, "x")));
+    }
+
+    [Fact]
     public void IsLink_sees_a_junction_and_nothing_else()
     {
         var target = Directory.CreateDirectory(Path.Combine(_root, "t")).FullName;

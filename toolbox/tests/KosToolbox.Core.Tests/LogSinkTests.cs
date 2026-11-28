@@ -228,6 +228,20 @@ public sealed class LogSinkTests : IDisposable
     }
 
     [Fact]
+    public void Prune_never_throws_even_when_the_folder_cannot_be_worked_out_and_an_unreadable_path_only_reports_a_problem()
+    {
+        // The engine calls Prune at start: an unexpected error must not escape.
+        var broken = new LogSink("Toolbox", "toolbox", () => throw new IOException("the root can't be read"), () => UserDir) { IsElevated = () => true };
+        Assert.Empty(broken.Prune());
+
+        var unreadable = new LogSink("Toolbox", "toolbox", () => @"C:\foo:bar", () => UserDir) { IsElevated = () => true };
+        unreadable.Initialize();
+        unreadable.Error("nowhere to go");
+        Assert.NotNull(unreadable.Problem);
+        Assert.Empty(unreadable.Prune());
+    }
+
+    [Fact]
     public void A_TheKOS_root_owned_by_a_user_makes_the_elevated_log_refuse()
     {
         TestLinks.OwnByCurrentUser(_root); // the "TheKOS" folder of this sink
@@ -365,6 +379,33 @@ public sealed class LogSinkTests : IDisposable
     }
 
     // ---------- the elevated job ----------
+
+    [Theory]
+    [InlineData(ElevatedJob.ExitRefused)]
+    [InlineData(ElevatedJob.ExitFailed)]
+    [InlineData(1)]
+    public void A_failed_elevated_task_points_at_the_elevated_log_folder_not_the_callers(int code)
+    {
+        // The caller of an elevated task is the NORMAL process: show it as one (an elevated test shell would otherwise make "its own folder" the elevated one).
+        var was = Log.Sink.IsElevated;
+        Log.Sink.IsElevated = () => false;
+        try
+        {
+            Assert.Equal(Log.UserDirectory, Log.Directory);
+            var text = ElevatedJob.ExitProblem(code);
+
+            Assert.NotNull(text);
+            Assert.Contains(Log.ElevatedDirectory, text);
+            Assert.DoesNotContain(Log.UserDirectory, text); // the elevated process wrote ElevatedLogs, not the user's folder
+        }
+        finally { Log.Sink.IsElevated = was; }
+    }
+
+    [Theory]
+    [InlineData(ElevatedJob.ExitOk)]
+    [InlineData(ElevatedJob.ExitScriptCode)]
+    [InlineData(ElevatedJob.ExitPartial)]
+    public void The_exit_codes_that_mean_it_ran_have_no_problem_text(int code) => Assert.Null(ElevatedJob.ExitProblem(code));
 
     [Fact]
     public void An_older_client_asking_to_prepare_the_logs_is_refused_by_the_elevated_job_and_nothing_runs()

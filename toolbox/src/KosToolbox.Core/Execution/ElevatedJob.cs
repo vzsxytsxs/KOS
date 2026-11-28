@@ -122,13 +122,17 @@ public sealed class ElevatedJob
         var limit = Repair is not null ? TimeSpan.FromHours(4.5) : (TimeSpan?)null;
         var code = await Elevation.RunSelfElevatedAsync(new[] { "--elevated-job", payload }, ct, limit).ConfigureAwait(false);
         Log.Info($"Elevated process for {Describe()} exited with code {code}.");
-        return code switch
-        {
-            ExitOk or ExitScriptCode or ExitPartial => code,
-            ExitRefused => throw new InvalidOperationException(Text.Txt.ElevatedRefused(Log.ElevatedDirectory)),
-            _ => throw new InvalidOperationException(Text.Txt.ElevatedFailed(code, Log.ElevatedDirectory)),
-        };
+        if (ExitProblem(code) is { } problem) throw new InvalidOperationException(problem);
+        return code;
     }
+
+    /// <summary>The text for an exit code that is a failure (null for the ones that mean it ran): it points at the log the ELEVATED process wrote, not the caller's own.</summary>
+    internal static string? ExitProblem(int code) => code switch
+    {
+        ExitOk or ExitScriptCode or ExitPartial => null,
+        ExitRefused => Text.Txt.ElevatedRefused(Log.ElevatedDirectory),
+        _ => Text.Txt.ElevatedFailed(code, Log.ElevatedDirectory),
+    };
 
     /// <summary>Elevated side: validates and runs. Returns the process's exit code.</summary>
     public static async Task<int> ExecuteFromArgumentAsync(string payload)

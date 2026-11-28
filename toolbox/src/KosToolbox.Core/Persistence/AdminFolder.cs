@@ -49,16 +49,19 @@ public static class AdminFolder
         new DirectoryInfo(dir).Create(acl);
     }
 
-    /// <summary>Null if the root and the folder are not links and the folder (when it exists) is owned by SYSTEM, Administrators or TrustedInstaller.</summary>
+    /// <summary>Null if the root and the folder are not links and the folder (when it exists) is owned by SYSTEM, Administrators or TrustedInstaller. Never throws.</summary>
     public static string? Problem(string root, string dir) =>
-        (new[] { root, dir }.FirstOrDefault(IsLink) is { } link ? Txt.FolderIsLink(link) : null)
-        ?? (Directory.Exists(dir) ? OwnerProblem(dir) : null);
+        LinkProblem(root) ?? LinkProblem(dir) ?? (Directory.Exists(dir) ? OwnerProblem(dir) : null);
 
-    /// <summary>True for an existing file or folder that is a reparse point (junction, symbolic link, mount point).</summary>
-    public static bool IsLink(string path)
+    /// <summary>True for an existing file or folder that is a reparse point (junction, symbolic link, mount point), and for one whose attributes can't be read (can't tell: not trusted). Never throws.</summary>
+    public static bool IsLink(string path) => LinkProblem(path) is not null;
+
+    /// <summary>Null if the path isn't there or is not a reparse point; otherwise why it is refused. An error other than "not there" counts as refused (fail closed) and is reported, not thrown.</summary>
+    static string? LinkProblem(string path)
     {
-        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; } // not there: nothing to follow
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 ? Txt.FolderIsLink(path) : null; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; } // not there: nothing to follow
+        catch (Exception ex) { return Txt.LinkUnknown(path, ex.Message); } // unreadable or an invalid path: can't tell, so not used
     }
 
     /// <summary>

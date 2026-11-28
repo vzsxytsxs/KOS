@@ -5,6 +5,7 @@ public static partial class Txt
     public static string ToolMissing(string path) => $"The program no longer exists: {path}";
     public static string ToolOwnerProblem(string path, string? owner) =>
         $"{path} is owned by {owner ?? "an unknown account"}, not by SYSTEM, Administrators or TrustedInstaller. A standard user could have replaced it, and it would open with the toolbox's administrator rights.";
+    public static string LinkUnknown(string path, string message) => $"Couldn't check whether {path} is a link, so it isn't used: {message}";
     public static string LogFileIsLink(string path) => $"{path} is a link; the log isn't written through links.";
     public static string FolderIsLink(string path) => $"{path} is a link to another folder; for safety KOS doesn't save or load anything there.";
     public static string ToolOwnerUnknown(string path, string message) => $"Couldn't check who owns {path}: {message}";

@@ -101,10 +101,14 @@ public sealed class LogSink
     /// <summary>Removes logs of this process's folder older than the retention and keeps at most the limit; nothing is touched through a link or in a refused folder.</summary>
     public List<string> Prune()
     {
-        var dir = Directory;
-        if (!System.IO.Directory.Exists(dir)) return new();
-        if ((IsElevated() ? AdminFolder.Problem(_programDataRoot(), dir) : (AdminFolder.IsLink(dir) ? Txt.FolderIsLink(dir) : null)) is not null) return new();
-        return Prune(System.IO.Directory.GetFiles(dir, _prefix + "-*.log"), DateTime.Now);
+        try
+        {
+            var dir = Directory;
+            if (!System.IO.Directory.Exists(dir)) return new();
+            if ((IsElevated() ? AdminFolder.Problem(_programDataRoot(), dir) : (AdminFolder.IsLink(dir) ? Txt.FolderIsLink(dir) : null)) is not null) return new();
+            return Prune(System.IO.Directory.GetFiles(dir, _prefix + "-*.log"), DateTime.Now);
+        }
+        catch (Exception) { return new(); } // log housekeeping must never stop a process (the engine calls it at start); the next start tries again
     }
 
     /// <summary>Retention for the given files: a file that is a link is left alone (never counted, never deleted).</summary>
