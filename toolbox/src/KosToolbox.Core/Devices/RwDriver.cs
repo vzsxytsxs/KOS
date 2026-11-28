@@ -55,7 +55,7 @@ public static class RwDriver
 
     const int SystemIsolatedUserModeInformation = 165;
 
-    static byte? IsolationFlags()
+    internal static byte? IsolationFlags()
     {
         var buffer = new byte[16];
         return NtQuerySystemInformation(SystemIsolatedUserModeInformation, buffer, buffer.Length, out _) == 0 ? buffer[0] : null;
