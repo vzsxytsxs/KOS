@@ -10,6 +10,12 @@ foreach ($rel in $legacy) {
     $file = [IO.Path]::GetFullPath((Join-Path $root $rel))
     # An entry with ..\ or a drive must not reach outside ProgramData\TheKOS of the image (the delete runs in backup mode on the build PC).
     if (-not $file.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "The legacy file entry '$rel' is outside ProgramData\TheKOS." }
+    # A junction or link in the folders above the file (ProgramData, TheKOS, bin...) would send robocopy's backup-mode delete to the build PC: refuse it.
+    $mountFull = [IO.Path]::GetFullPath($Mount).TrimEnd('\')
+    for ($walk = Split-Path $file; $walk.Length -gt $mountFull.Length; $walk = Split-Path $walk) {
+        $item = Get-Item -LiteralPath $walk -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "The legacy file entry '$rel' is behind a link ($walk); refusing to delete through it." }
+    }
     if (Test-Path -LiteralPath $file) {
         Write-Host "Removing the legacy file $rel"
         Remove-ImageFiles (Split-Path $file) @(Split-Path $file -Leaf)
