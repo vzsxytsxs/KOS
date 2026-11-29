@@ -1,0 +1,210 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "PlainPeripherals",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "clipboard",
+    "kind": "choice",
+    "name": "Clipboard history",
+    "description": "Clipboard history (Win+V), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it's off. \"Off, with notifications\" also turns off the notification services and toasts, which the Notifications setting controls too.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Clipboard and capture",
+    "options": [
+      {"key": "on", "label": "@Txt.Enabled"},
+      {"key": "history-off", "label": "Off, keep notifications"},
+      {"key": "off", "label": "Off, with notifications"}
+    ],
+    "settings": [
+      {"type": "service-start", "service": "cbdhsvc", "optional": true, "targets": {"on": "3", "history-off": "4", "off": "4"}},
+      {"type": "service-start", "service": "WpnService", "targets": {"on": "2", "history-off": "2", "off": "4"}},
+      {"type": "service-start", "service": "WpnUserService", "optional": true, "targets": {"on": "2", "history-off": "2", "off": "4"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableCdp", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": "0", "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "AllowClipboardHistory", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": "0", "off": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", "name": "ToastEnabled", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": {"any": true}, "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "history-off",
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\Clipboard Enable-Disable.cmd; RunOnce.cmd (cbdhsvc); building\\ntlite.xml; bin\\2\\TheKOS_reg.reg (EnableCdp)"
+  },
+  {
+    "type": "tweak",
+    "id": "screen-capture",
+    "kind": "toggle",
+    "name": "Windows screen capture shortcut (Win+Shift+S)",
+    "description": "The Win+Shift+S shortcut and the Print Screen key opening the Snipping Tool. In KOS, Lightshot uses Win+Shift+S.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Clipboard and capture",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "DisabledHotkeys", "kind": "String", "targets": {"on": null, "off": "S"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\Keyboard", "name": "PrintScreenKeyForSnippingEnabled", "kind": "DWord", "targets": {"on": "1", "off": "0"}}
+    ],
+    "restartExplorer": true,
+    "kosDefault": "off",
+    "source": "Setup\\3-Support\\Windows Features\\Win+Shift+S-Enable-Disable.bat; RunOnce.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "startup-sound",
+    "kind": "toggle",
+    "name": "Windows startup sound",
+    "description": "The sound played at sign-in after Windows starts.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Audio",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\LogonUI\\BootAnimation", "name": "DisableStartupSound", "kind": "DWord", "targets": {"on": "0", "off": "1"}}
+    ],
+    "source": "Disable startup sound"
+  },
+  {
+    "type": "tweak",
+    "id": "autoplay",
+    "kind": "toggle",
+    "name": "AutoPlay and AutoRun",
+    "description": "Asking what to do, or running autorun.inf, when a drive, media or phone is connected.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Devices",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\AutoplayHandlers", "name": "DisableAutoplay", "kind": "DWord", "targets": {"on": "0", "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "name": "NoDriveTypeAutoRun", "kind": "DWord", "targets": {"on": null, "off": "255"}}
+    ],
+    "windowsDefault": "on",
+    "source": "Autorun & Autoplay"
+  },
+  {
+    "type": "tweak",
+    "id": "comms-ducking",
+    "kind": "choice",
+    "name": "Communications activity",
+    "description": "What Windows does to other sounds when it detects a call (Sound control panel › Communications). Voice apps such as Discord can trigger it.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Audio",
+    "options": [
+      {"key": "0", "label": "Mute all other sounds"},
+      {"key": "1", "label": "Reduce by 80%"},
+      {"key": "2", "label": "Reduce by 50%"},
+      {"key": "3", "label": "Do nothing"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Multimedia\\Audio", "name": "UserDuckingPreference", "kind": "DWord", "targets": {"0": "0", "1": {"setOrAbsent": "1"}, "2": "2", "3": "3"}}
+    ],
+    "windowsDefault": "1",
+    "source": "UserDuckingPreference"
+  },
+  {
+    "type": "tweak",
+    "id": "mono-audio",
+    "kind": "toggle",
+    "name": "Mono audio",
+    "description": "Combines the left and right channels into one (Settings › Accessibility › Audio).",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Audio",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Multimedia\\Audio", "name": "AccessibilityMonoMixState", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "off",
+    "source": "AccessibilityMonoMixState"
+  },
+  {
+    "type": "tweak",
+    "id": "background-mouse-rate",
+    "kind": "choice",
+    "name": "Mouse input rate for background apps",
+    "description": "How often apps in the background get raw mouse input; Windows 11 limits it to save power. The lower rate frees CPU time while a game is in front, but background apps that track the mouse (recorders, macro tools) may skip movements.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Mouse and keyboard",
+    "options": [
+      {"key": "50", "label": "50 Hz (KOS)"},
+      {"key": "125", "label": "125 Hz (Windows)"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\Mouse", "name": "RawMouseThrottleEnabled", "kind": "DWord", "targets": {"50": {"setOrAbsent": "1"}, "125": {"setOrAbsent": "1"}}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\Mouse", "name": "RawMouseThrottleDuration", "kind": "DWord", "targets": {"50": "20", "125": {"setOrAbsent": "8"}}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "50",
+    "windowsDefault": "125",
+    "source": "bin\\2\\TheKOS_reg.reg (RawMouseThrottleDuration)"
+  },
+  {
+    "type": "tweak",
+    "id": "mouse-acceleration",
+    "kind": "toggle",
+    "name": "Enhance pointer precision (mouse acceleration)",
+    "description": "Moves the pointer further when the mouse moves faster. Off, the same mouse movement always moves the pointer the same distance. Takes effect at the next sign-in.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Mouse and keyboard",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\Mouse", "name": "MouseSpeed", "kind": "String", "targets": {"on": "1", "off": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\Mouse", "name": "MouseThreshold1", "kind": "String", "targets": {"on": "6", "off": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\Mouse", "name": "MouseThreshold2", "kind": "String", "targets": {"on": "10", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (MouseSpeed, MouseThreshold1, MouseThreshold2)"
+  },
+  {
+    "type": "tweak",
+    "id": "device-coinstallers",
+    "kind": "toggle",
+    "name": "Device software auto-install",
+    "description": "Lets a device run its maker's co-installer when it's plugged in, which can install a whole suite by itself (Razer Synapse is the known case). Off blocks co-installers; the driver itself still installs. Some older printer and audio drivers rely on them.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Devices",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Installer", "name": "DisableCoInstallers", "kind": "DWord", "targets": {"on": {"setOrAbsent": "0"}, "off": "1"}}
+    ],
+    "kosDefault": "on",
+    "windowsDefault": "on",
+    "source": "bin\\2\\TheKOS_reg.reg (DisableCoInstallers = 0)"
+  },
+  {
+    "type": "tweak",
+    "id": "miracast",
+    "kind": "toggle",
+    "name": "Miracast (wireless display)",
+    "description": "Projecting to a wireless display or TV over Wi-Fi Direct (Win+K).",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Devices",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "MiracastForceDisable", "kind": "DWord", "targets": {"on": null, "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "MiracastForceDisable"
+  },
+  {
+    "type": "tweak",
+    "id": "usb-power-saving",
+    "kind": "toggle",
+    "name": "USB power saving",
+    "description": "USB selective suspend and link power management, in the registry and in the active power plan (plugged in). Turning it off can fix USB devices that disconnect or lag after idling. The Desktop power profile turns it off too.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Devices",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\USBHUB3\\Parameters", "name": "DisableLPM", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\USBHUB3\\Parameters", "name": "D3ColdSupported", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\USBHUB3\\Parameters", "name": "DisableSelectiveSuspendUI", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\usbccgp\\Parameters", "name": "D3ColdSupported", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "custom", "class": "PowerSetting", "args": [{"guid": "2a737441-1930-4402-8d77-b2bebba308a3"}, {"guid": "48e6b7a6-50f5-4782-a5d4-53bb8f07e226"}, "USB selective suspend"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat"
+  }
+  ]
+}

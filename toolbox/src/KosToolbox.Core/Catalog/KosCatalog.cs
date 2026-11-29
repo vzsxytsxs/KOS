@@ -173,17 +173,6 @@ public static partial class KosCatalog
             .Svc("WpnService", "2", "4").Svc("WpnUserService", "2", "4", optional: true)
             .With(t => { t.RequiresReboot = true; t.Source = WinFeatures + "Notification-Enable-Disable.bat"; }),
 
-        Choice("clipboard", "Clipboard history",
-                "Clipboard history (Win+V), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it's off. \"Off, with notifications\" also turns off the notification services and toasts, which the Notifications setting controls too.",
-                Pages.Windows, Pages.Peripherals, "Clipboard and capture", (On, Txt.Enabled), ("history-off", "Off, keep notifications"), (Off, "Off, with notifications"))
-            .AddSpec(RegistrySetting.ServiceStart("cbdhsvc"), true, (On, S("3")), ("history-off", S("4")), (Off, S("4")))
-            .Add(RegistrySetting.ServiceStart("WpnService"), (On, S("2")), ("history-off", S("2")), (Off, S("4")))
-            .AddSpec(RegistrySetting.ServiceStart("WpnUserService"), true, (On, S("2")), ("history-off", S("2")), (Off, S("4")))
-            .Add(R(LocalMachine, SysPolicy, "EnableCdp"), (On, Target.SetOrAbsent("1")), ("history-off", S("0")), (Off, S("0")))
-            .Add(R(LocalMachine, SysPolicy, "AllowClipboardHistory"), (On, Target.SetOrAbsent("1")), ("history-off", S("0")), (Off, S("0")))
-            .Add(R(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled"), (On, Target.SetOrAbsent("1")), ("history-off", Any), (Off, S("0")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "history-off"; t.WindowsDefault = On; t.Source = WinFeatures + "Clipboard Enable-Disable.cmd; RunOnce.cmd (cbdhsvc); building\\ntlite.xml; bin\\2\\TheKOS_reg.reg (EnableCdp)"; }),
-
         Toggle("printing", "Printing",
                 "Print spooler, scanning (WIA), print notifications and USB printers. The script also turns virtual printers, scheduled tasks and the printing optional features (DISM) on or off, which can take a while; the check verifies the services.",
                 Pages.Windows, Pages.Peripherals, "Devices")
@@ -204,13 +193,6 @@ public static partial class KosCatalog
             .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\TextInputManagementService\Parameters", "ServiceDll", RegistryValueKind.ExpandString),
                 ("enabled", S(@"%SystemRoot%\System32\TabSvc.dll")), ("suspended", S(@"%SystemRoot%\System32\TabSvc.dll")), ("disabled", S(@"%SystemRoot%\System32\MSCTF.DLL")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = "enabled"; t.KosDefault = "suspended"; t.Source = "ctfmon.vercel.app; RunOnce.cmd (InputServiceEnabled)"; }),
-
-        Toggle("screen-capture", "Windows screen capture shortcut (Win+Shift+S)",
-                "The Win+Shift+S shortcut and the Print Screen key opening the Snipping Tool. In KOS, Lightshot uses Win+Shift+S.",
-                Pages.Windows, Pages.Peripherals, "Clipboard and capture")
-            .Reg(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys", RegistryValueKind.String, null, "S")
-            .Reg(CurrentUser, @"Control Panel\Keyboard", "PrintScreenKeyForSnippingEnabled", RegistryValueKind.DWord, "1", "0")
-            .With(t => { t.RestartExplorer = true; t.KosDefault = Off; t.Source = WinFeatures + "Win+Shift+S-Enable-Disable.bat; RunOnce.cmd"; }),
 
         Choice("alt-tab", "Alt+Tab style", "Modern (immersive) or classic window switcher.",
                 Pages.Windows, Pages.Visuals, "Interface", ("immersive", "Modern"), ("classic", "Classic"))
@@ -310,30 +292,6 @@ public static partial class KosCatalog
             .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "DisableSearch"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
             .Add(R(LocalMachine, @"SOFTWARE\Microsoft\PolicyManager\default\Search\DisableSearch", "value"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Compatibility = StartMenus.SearchUnavailable; t.Source = "Policy CSP Search/DisableSearch"; }),
-
-        Toggle("startup-sound", "Windows startup sound", "The sound played at sign-in after Windows starts.",
-                Pages.Windows, Pages.Peripherals, "Audio")
-            .Reg(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\BootAnimation", "DisableStartupSound", RegistryValueKind.DWord, "0", "1")
-            .With(t => { t.Source = "Disable startup sound"; }),
-
-        Toggle("autoplay", "AutoPlay and AutoRun", "Asking what to do, or running autorun.inf, when a drive, media or phone is connected.",
-                Pages.Windows, Pages.Peripherals, "Devices")
-            .Reg(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", RegistryValueKind.DWord, "0", "1")
-            .Reg(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer", "NoDriveTypeAutoRun", RegistryValueKind.DWord, null, "255")
-            .With(t => { t.WindowsDefault = On; t.Source = "Autorun & Autoplay"; }),
-
-        Choice("comms-ducking", "Communications activity",
-                "What Windows does to other sounds when it detects a call (Sound control panel › Communications). Voice apps such as Discord can trigger it.",
-                Pages.Windows, Pages.Peripherals, "Audio",
-                ("0", "Mute all other sounds"), ("1", "Reduce by 80%"), ("2", "Reduce by 50%"), ("3", "Do nothing"))
-            .Add(R(CurrentUser, @"Software\Microsoft\Multimedia\Audio", "UserDuckingPreference"),
-                ("0", S("0")), ("1", Target.SetOrAbsent("1")), ("2", S("2")), ("3", S("3")))
-            .With(t => { t.WindowsDefault = "1"; t.Source = "UserDuckingPreference"; }),
-
-        Toggle("mono-audio", "Mono audio", "Combines the left and right channels into one (Settings › Accessibility › Audio).",
-                Pages.Windows, Pages.Peripherals, "Audio")
-            .Add(R(CurrentUser, @"Software\Microsoft\Multimedia\Audio", "AccessibilityMonoMixState"), (On, S("1")), (Off, Target.SetOrAbsent("0")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.Source = "AccessibilityMonoMixState"; }),
 
         Choice("short-date", "Short date format", "How dates appear in the taskbar clock, Explorer and apps that follow Windows formats.",
                 Pages.Windows, Pages.SystemTab, "Date and time",
@@ -438,48 +396,12 @@ public static partial class KosCatalog
             .Add(R(CurrentUser, @"Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", "System.IsPinnedToNameSpaceTree"), (On, Target.SetOrAbsent("1")), (Off, S("0")))
             .With(t => { t.RestartExplorer = true; t.WindowsDefault = On; t.Source = "System.IsPinnedToNameSpaceTree"; }),
 
-        Choice("background-mouse-rate", "Mouse input rate for background apps",
-                "How often apps in the background get raw mouse input; Windows 11 limits it to save power. The lower rate frees CPU time while a game is in front, but background apps that track the mouse (recorders, macro tools) may skip movements.",
-                Pages.Windows, Pages.Peripherals, "Mouse and keyboard", ("50", "50 Hz (KOS)"), ("125", "125 Hz (Windows)"))
-            .Add(R(CurrentUser, @"Control Panel\Mouse", "RawMouseThrottleEnabled"), ("50", Target.SetOrAbsent("1")), ("125", Target.SetOrAbsent("1")))
-            .Add(R(CurrentUser, @"Control Panel\Mouse", "RawMouseThrottleDuration"), ("50", S("20")), ("125", Target.SetOrAbsent("8")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "50"; t.WindowsDefault = "125"; t.Source = @"bin\2\TheKOS_reg.reg (RawMouseThrottleDuration)"; }),
-
-        Toggle("mouse-acceleration", "Enhance pointer precision (mouse acceleration)",
-                "Moves the pointer further when the mouse moves faster. Off, the same mouse movement always moves the pointer the same distance. Takes effect at the next sign-in.",
-                Pages.Windows, Pages.Peripherals, "Mouse and keyboard")
-            .Add(R(CurrentUser, @"Control Panel\Mouse", "MouseSpeed", RegistryValueKind.String), (On, S("1")), (Off, S("0")))
-            .Add(R(CurrentUser, @"Control Panel\Mouse", "MouseThreshold1", RegistryValueKind.String), (On, S("6")), (Off, S("0")))
-            .Add(R(CurrentUser, @"Control Panel\Mouse", "MouseThreshold2", RegistryValueKind.String), (On, S("10")), (Off, S("0")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = "RunOnce.cmd (MouseSpeed, MouseThreshold1, MouseThreshold2)"; }),
-
-        Toggle("device-coinstallers", "Device software auto-install",
-                "Lets a device run its maker's co-installer when it's plugged in, which can install a whole suite by itself (Razer Synapse is the known case). Off blocks co-installers; the driver itself still installs. Some older printer and audio drivers rely on them.",
-                Pages.Windows, Pages.Peripherals, "Devices")
-            .Add(R(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Device Installer", "DisableCoInstallers"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
-            .With(t => { t.KosDefault = On; t.WindowsDefault = On; t.Source = @"bin\2\TheKOS_reg.reg (DisableCoInstallers = 0)"; }),
-
-        Toggle("miracast", "Miracast (wireless display)", "Projecting to a wireless display or TV over Wi-Fi Direct (Win+K).",
-                Pages.Windows, Pages.Peripherals, "Devices")
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "MiracastForceDisable", RegistryValueKind.DWord, null, "1")
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = "MiracastForceDisable"; }),
-
         Toggle("serial-ports", "Serial and parallel ports",
                 "COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they're rarely used. On first boot KOS keeps them on laptops.",
                 Pages.Windows, Pages.Peripherals, "Devices")
             .SvcList(new[] { "Serenum", "Serial", "sermouse", "usbser", "Parport" }, "3", "4")
             .Script(On, SerialScript("on")).Script(Off, SerialScript("off"))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = WinFeatures + "Serial Ports Enable-Disable.cmd; bin\\2\\DeviceProfile.cmd"; }),
-
-        Toggle("usb-power-saving", "USB power saving",
-                "USB selective suspend and link power management, in the registry and in the active power plan (plugged in). Turning it off can fix USB devices that disconnect or lag after idling. The Desktop power profile turns it off too.",
-                Pages.Windows, Pages.Peripherals, "Devices")
-            .Add(R(LocalMachine, Usbhub3, "DisableLPM"), (On, Del), (Off, S("1")))
-            .Add(R(LocalMachine, Usbhub3, "D3ColdSupported"), (On, Del), (Off, S("0")))
-            .Add(R(LocalMachine, Usbhub3, "DisableSelectiveSuspendUI"), (On, Del), (Off, S("1")))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\usbccgp\Parameters", "D3ColdSupported"), (On, Del), (Off, S("0")))
-            .Add(new PowerSetting(new Guid("2a737441-1930-4402-8d77-b2bebba308a3"), new Guid("48e6b7a6-50f5-4782-a5d4-53bb8f07e226"), "USB selective suspend"), (On, S("1")), (Off, S("0")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = Bats + "Configure Powersavings.bat"; }),
 
         Toggle("write-cache-flush", "Write-cache buffer flushing",
                 "Windows makes each disk flush its write cache so data really reaches the disk. Off makes writes faster, but data still in the cache can be lost and files damaged on a power cut or crash: use it with a UPS or a drive with power-loss protection. USB drives aren't changed.",
