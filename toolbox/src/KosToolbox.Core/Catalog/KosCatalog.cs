@@ -124,85 +124,6 @@ public static partial class KosCatalog
             .Script(Off, new ScriptRef(WinFeatures + "Printer Enable - Disable.cmd", "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F") { Stdin = "2\r\n", Timeout = TimeSpan.FromMinutes(15) })
             .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.Source = WinFeatures + "Printer Enable - Disable.cmd; RunOnce.cmd"; }),
 
-        Choice("alt-tab", "Alt+Tab style", "Modern (immersive) or classic window switcher.",
-                Pages.Windows, Pages.Visuals, "Interface", ("immersive", "Modern"), ("classic", "Classic"))
-            .Add(R(CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "AltTabSettings"), ("immersive", S("0")), ("classic", S("1")))
-            .Add(R(CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "HoverSelectDesktops"), ("immersive", S("1")), ("classic", S("0")))
-            .With(t => { t.RestartExplorer = true; t.KosDefault = "immersive"; t.Source = WinFeatures + "Alt-Tab-Settings.bat; RunOnce.cmd"; }),
-
-        Toggle("transparency", "Transparency effects", "Translucent taskbar, Start menu and windows (Settings › Personalization › Colors).",
-                Pages.Windows, Pages.Visuals, "Interface")
-            .Reg(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", RegistryValueKind.DWord, "1", "0")
-            .With(t => { t.RestartExplorer = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = "EnableTransparency; RunOnce.cmd"; }),
-
-        // The keys of the old switch (off/on) stay, so its history and backups still apply.
-        Choice("transparent-taskbar", "Taskbar style (KOS Shell)",
-                "How the taskbar is drawn, Windows 10 or Windows 11 style: Windows' own look, transparent, blurred, or acrylic (frosted and mostly the tint, like Windows' own). Blur and Acrylic need Transparency effects, which choosing them turns on (Start and menus turn translucent too; going back to another style leaves it on); while it's off the taskbar stays transparent. KOS Engine applies it and keeps it while it runs; for the Windows 11 taskbar it loads KOS Shell (KosShell.dll, beside the engine) into Explorer. Windows gives the taskbar its own look back. If Explorer closes right after KOS Shell loads, it isn't loaded again until this is set to Windows and back.",
-                Pages.Windows, Pages.Visuals, "Taskbar", (Off, "Windows"), (On, "Transparent"), ("blur", "Blur"), ("acrylic", "Acrylic"))
-            .Add(R(CurrentUser, @"Software\TheKOS\Shell", "TransparentTaskbar"), (Off, Del), (On, S("1")), ("blur", S("2")), ("acrylic", S("3")))
-            .Add(R(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency"), (Off, Any), (On, Any), ("blur", S("1")), ("acrylic", S("1")))
-            .With(t => { t.KosDefault = Off; t.WindowsDefault = Off; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Choice("taskbar-tint", "Taskbar tint (KOS Shell)",
-                "A color over the taskbar style (not over Windows' own look): black at three strengths, or Windows' accent color at half strength. Acrylic with no tint is dark gray. With Transparent, the Windows 11 hidden icons flyout (^) gets the same: transparent with this tint.",
-                Pages.Windows, Pages.Visuals, "Taskbar", ("none", "None"), ("light", "Black, light"), ("medium", "Black, medium"), ("dark", "Black, dark"), ("accent", "Accent color"))
-            .Add(Sz(CurrentUser, @"Software\TheKOS\Shell", "TaskbarColor"), ("none", Del), ("light", S("#40000000")), ("medium", S("#80000000")), ("dark", S("#C0000000")), ("accent", S("accent")))
-            .With(t => { t.KosDefault = "none"; t.WindowsDefault = "none"; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Choice("taskbar-buttons", "Taskbar buttons and indicators (KOS Shell)",
-                "With a taskbar style on, the Windows 11 taskbar's hover and active button backgrounds (apps, Start and the tray) and the line under open apps in white or Windows' accent color, at Windows' own strength. The Windows 10 taskbar keeps its own.",
-                Pages.Windows, Pages.Visuals, "Taskbar", ("windows", "Windows"), ("white", "White"), ("accent", "Accent color"))
-            .Add(R(CurrentUser, @"Software\TheKOS\Shell", "TaskbarButtons"), ("windows", Del), ("white", S("1")), ("accent", S("2")))
-            .With(t => { t.KosDefault = "windows"; t.WindowsDefault = "windows"; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Toggle("dark-regedit", "Dark Registry Editor (KOS Shell)",
-                "Registry Editor in dark mode: title bar, menus, tree, list, status bar and its dialogs. When its window opens, KOS Engine loads KOS Shell (KosShell.dll, beside the engine) into regedit only, never into other programs. Turning it off applies the next time it's opened; an open window stays dark until it's closed.",
-                Pages.Windows, Pages.Visuals, "Dark mode")
-            .Reg(CurrentUser, @"Software\TheKOS\Shell", "DarkRegedit", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.KosDefault = Off; t.WindowsDefault = Off; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Toggle("dark-consoles", "Dark management consoles (KOS Shell)",
-                "Services, Device Manager, Computer Management and the other consoles (mmc) in dark mode: title bar, menus, trees, lists and dialogs. Parts a snap-in draws itself (Event Viewer's panes) can stay light. KOS Engine loads KOS Shell (KosShell.dll) into mmc only, when its window opens. Turning it off applies the next time a console is opened.",
-                Pages.Windows, Pages.Visuals, "Dark mode")
-            .Reg(CurrentUser, @"Software\TheKOS\Shell", "DarkConsoles", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.KosDefault = Off; t.WindowsDefault = Off; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Toggle("dark-notepad", "Dark classic Notepad (KOS Shell)",
-                "The classic Notepad (System32\\notepad.exe, the one left when the Store Notepad is removed) in dark mode: title bar, menus, text area, scroll bars and status bar. KOS Engine loads KOS Shell (KosShell.dll) into Notepad only, when its window opens. Turning it off applies the next time Notepad is opened.",
-                Pages.Windows, Pages.Visuals, "Dark mode")
-            .Reg(CurrentUser, @"Software\TheKOS\Shell", "DarkNotepad", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.KosDefault = Off; t.WindowsDefault = Off; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Toggle("dark-dialogs", "Dark Control Panel and Properties dialogs (KOS Shell)",
-                "Control Panel applets (Sound, Mouse, Network and the others that open as a dialog), System Properties, System Configuration (msconfig), Color Management, ODBC Data Sources and File Explorer's dialogs (Properties, Folder Options) in dark mode. Confirmation boxes keep their light body and the Run box stays as it is (it paints its own light body). In File Explorer KOS Shell (KosShell.dll) is loaded once a dialog opens and touches only dialogs; its folder windows and the taskbar are left as they are. Turning it off applies to dialogs opened after Explorer restarts.",
-                Pages.Windows, Pages.Visuals, "Dark mode")
-            .Reg(CurrentUser, @"Software\TheKOS\Shell", "DarkDialogs", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.KosDefault = Off; t.WindowsDefault = Off; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Toggle("dark-tools", "Dark classic tools (KOS Shell, system colors)",
-                "Character Map, System Information, Add Hardware, User Accounts (netplwiz) and Disk Cleanup in dark mode. These paint parts of themselves with the system colors (Character Map's grid, a wizard's header band, a drive list), so in these apps only KOS Shell (KosShell.dll) also replaces GetSysColor and GetSysColorBrush in their import tables. Turning it off applies the next time the app is opened.",
-                Pages.Windows, Pages.Visuals, "Dark mode")
-            .Reg(CurrentUser, @"Software\TheKOS\Shell", "DarkTools", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.KosDefault = Off; t.WindowsDefault = Off; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Toggle("no-blank-folders", "No blank between folders in File Explorer (KOS Shell)",
-                "File Explorer keeps the folder you're leaving on screen until the next one is ready, instead of an empty view with \"Working on it...\" each time a folder opens: what pressing F11 twice does, for every window and tab. KOS Shell (KosShell.dll) is loaded into File Explorer once a folder window opens and only holds the tab's redraw while Explorer swaps the folder view. Turning it off works at once (the DLL stays in Explorer until it restarts).",
-                Pages.Windows, Pages.Visuals, "File Explorer")
-            .Reg(CurrentUser, @"Software\TheKOS\Shell", "NoBlankFolders", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.KosDefault = Off; t.WindowsDefault = Off; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Toggle("menu-icons", "Context menu icons (KOS Shell)",
-                "A monochrome icon on the common commands of File Explorer's classic context menus that have none (Cut, Copy, Paste, Delete, Rename, Properties, Refresh, Sort by and others), in the menu's text color. English command names only. KOS Shell (KosShell.dll) is loaded into File Explorer at its first menu and only draws into its menus; the first menu after Explorer starts has no icons yet. Turning it off works at once.",
-                Pages.Windows, Pages.Visuals, "File Explorer")
-            .Reg(CurrentUser, @"Software\TheKOS\Shell", "MenuIcons", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.KosDefault = Off; t.WindowsDefault = Off; t.Source = "KOS Engine (KOS Shell)"; }),
-
-        Choice("context-menu", "Context menu style",
-                "Windows 11 menu or the classic full menu without \"Show more options\". Classic blocks the Windows 11 menu's COM class for this user.",
-                Pages.Windows, Pages.Visuals, "Interface", ("modern", "Windows 11"), ("classic", "Classic"))
-            .Add(new RegistryKeySetting(@"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"), ("modern", Del), ("classic", S("1")))
-            .With(t => { t.RestartExplorer = true; t.WindowsDefault = "modern"; t.Source = "Old Context Menu"; }),
-
         Choice("start-menu", "Start menu",
                 "Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again.",
                 Pages.Windows, Pages.Visuals, "Start menu", ("windows", "Windows"), ("openshell", "Open-Shell"))
@@ -228,40 +149,6 @@ public static partial class KosCatalog
             .Add(R(CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode"), (On, Any), ("no-index", Any), (Off, S("0")))
             .Script(On, SearchScript("on")).Script("no-index", SearchScript("noindex")).Script(Off, SearchScript("off"))
             .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = WinFeatures + "Windows Search Enable-Disable.cmd; RunOnce.cmd (WSearch, SearchHost.old); bin\\2\\TheKOS_reg.reg"; }),
-
-        Toggle("themes-service", "Visual styles (Themes service)",
-                "The Themes service draws the Windows visual styles. Off gives classic windows and dialogs their basic look; some apps look different.",
-                Pages.Windows, Pages.Visuals, "Interface")
-            .Svc("Themes", "2", "4")
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = "RunOnce.cmd (service list)"; }),
-
-        Toggle("quick-access", "Quick Access in File Explorer", "The Quick Access entry in File Explorer's navigation pane.",
-                Pages.Windows, Pages.Visuals, "File Explorer")
-            .Reg(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "HubMode", RegistryValueKind.DWord, null, "1")
-            .With(t => { t.RestartExplorer = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = "RunOnce.cmd (HubMode)"; }),
-
-        Choice("visual-effects", "Visual effects",
-                "Window, taskbar and menu animations, shadows under the pointer and desktop icons, the translucent selection rectangle and Peek. Reduced is what KOS sets (Performance Options shows \"Custom\"). It rewrites the whole UserPreferencesMask value, as KOS does. Applies after signing out.",
-                Pages.Windows, Pages.Visuals, "Interface", ("reduced", "Reduced (KOS)"), ("full", "Full (Windows)"))
-            .Add(R(CurrentUser, @"Control Panel\Desktop", "UserPreferencesMask", RegistryValueKind.Binary), ("reduced", S("9012038010000000")), ("full", S("9E1E078012000000")))
-            .Add(R(CurrentUser, ExplorerAdvanced, "ListviewShadow"), ("reduced", S("0")), ("full", Target.SetOrAbsent("1")))
-            .Add(R(CurrentUser, ExplorerAdvanced, "ListviewAlphaSelect"), ("reduced", S("0")), ("full", Target.SetOrAbsent("1")))
-            .Add(R(CurrentUser, ExplorerAdvanced, "TaskbarAnimations"), ("reduced", S("0")), ("full", Target.SetOrAbsent("1")))
-            .Add(R(CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting"), ("reduced", S("3")), ("full", Target.SetOrAbsent("0")))
-            .Add(R(CurrentUser, @"SOFTWARE\Microsoft\Windows\DWM", "EnableAeroPeek"), ("reduced", S("0")), ("full", Target.SetOrAbsent("1")))
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DWM", "DisallowAnimations"), ("reduced", S("1")), ("full", Del))
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DWM", "DWMA_TRANSITTIONS_FORCEDISABLED"), ("reduced", S("1")), ("full", Del))
-            .With(t => { t.RequiresReboot = true; t.RestartExplorer = true; t.KosDefault = "reduced"; t.WindowsDefault = "full"; t.Source = "RunOnce.cmd (visual effects)"; }),
-
-        Toggle("taskbar-end-task", "End task in the taskbar", "Adds End task to a taskbar button's right-click menu: it closes the program the way Task Manager does.",
-                Pages.Windows, Pages.Visuals, "Interface")
-            .Add(R(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask"), (On, S("1")), (Off, Target.SetOrAbsent("0")))
-            .With(t => { t.KosDefault = On; t.WindowsDefault = Off; t.Source = @"bin\2\TheKOS_reg.reg (TaskbarEndTask)"; }),
-
-        Toggle("explorer-home", "Home in File Explorer", "The Home entry (recent and favorite files) in File Explorer's navigation pane.",
-                Pages.Windows, Pages.Visuals, "File Explorer")
-            .Add(R(CurrentUser, @"Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", "System.IsPinnedToNameSpaceTree"), (On, Target.SetOrAbsent("1")), (Off, S("0")))
-            .With(t => { t.RestartExplorer = true; t.WindowsDefault = On; t.Source = "System.IsPinnedToNameSpaceTree"; }),
 
         Toggle("serial-ports", "Serial and parallel ports",
                 "COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they're rarely used. On first boot KOS keeps them on laptops.",

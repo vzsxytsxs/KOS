@@ -1,0 +1,341 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "PlainVisuals",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "alt-tab",
+    "kind": "choice",
+    "name": "Alt+Tab style",
+    "description": "Modern (immersive) or classic window switcher.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Interface",
+    "options": [
+      {"key": "immersive", "label": "Modern"},
+      {"key": "classic", "label": "Classic"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "AltTabSettings", "kind": "DWord", "targets": {"immersive": "0", "classic": "1"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "HoverSelectDesktops", "kind": "DWord", "targets": {"immersive": "1", "classic": "0"}}
+    ],
+    "restartExplorer": true,
+    "kosDefault": "immersive",
+    "source": "Setup\\3-Support\\Windows Features\\Alt-Tab-Settings.bat; RunOnce.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "transparency",
+    "kind": "toggle",
+    "name": "Transparency effects",
+    "description": "Translucent taskbar, Start menu and windows (Settings › Personalization › Colors).",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Interface",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "EnableTransparency", "kind": "DWord", "targets": {"on": "1", "off": "0"}}
+    ],
+    "restartExplorer": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "EnableTransparency; RunOnce.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "transparent-taskbar",
+    "kind": "choice",
+    "name": "Taskbar style (KOS Shell)",
+    "description": "How the taskbar is drawn, Windows 10 or Windows 11 style: Windows' own look, transparent, blurred, or acrylic (frosted and mostly the tint, like Windows' own). Blur and Acrylic need Transparency effects, which choosing them turns on (Start and menus turn translucent too; going back to another style leaves it on); while it's off the taskbar stays transparent. KOS Engine applies it and keeps it while it runs; for the Windows 11 taskbar it loads KOS Shell (KosShell.dll, beside the engine) into Explorer. Windows gives the taskbar its own look back. If Explorer closes right after KOS Shell loads, it isn't loaded again until this is set to Windows and back.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar",
+    "options": [
+      {"key": "off", "label": "@Txt.PageWindows"},
+      {"key": "on", "label": "Transparent"},
+      {"key": "blur", "label": "Blur"},
+      {"key": "acrylic", "label": "Acrylic"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "TransparentTaskbar", "kind": "DWord", "targets": {"off": null, "on": "1", "blur": "2", "acrylic": "3"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "EnableTransparency", "kind": "DWord", "targets": {"off": {"any": true}, "on": {"any": true}, "blur": "1", "acrylic": "1"}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "KOS Engine (KOS Shell)",
+    "notes": [
+      "The keys of the old switch (off/on) stay, so its history and backups still apply."
+    ]
+  },
+  {
+    "type": "tweak",
+    "id": "taskbar-tint",
+    "kind": "choice",
+    "name": "Taskbar tint (KOS Shell)",
+    "description": "A color over the taskbar style (not over Windows' own look): black at three strengths, or Windows' accent color at half strength. Acrylic with no tint is dark gray. With Transparent, the Windows 11 hidden icons flyout (^) gets the same: transparent with this tint.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar",
+    "options": [
+      {"key": "none", "label": "@Txt.FwNone"},
+      {"key": "light", "label": "Black, light"},
+      {"key": "medium", "label": "Black, medium"},
+      {"key": "dark", "label": "Black, dark"},
+      {"key": "accent", "label": "Accent color"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "TaskbarColor", "kind": "String", "targets": {"none": null, "light": "#40000000", "medium": "#80000000", "dark": "#C0000000", "accent": "accent"}}
+    ],
+    "kosDefault": "none",
+    "windowsDefault": "none",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "taskbar-buttons",
+    "kind": "choice",
+    "name": "Taskbar buttons and indicators (KOS Shell)",
+    "description": "With a taskbar style on, the Windows 11 taskbar's hover and active button backgrounds (apps, Start and the tray) and the line under open apps in white or Windows' accent color, at Windows' own strength. The Windows 10 taskbar keeps its own.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar",
+    "options": [
+      {"key": "windows", "label": "@Txt.PageWindows"},
+      {"key": "white", "label": "White"},
+      {"key": "accent", "label": "Accent color"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "TaskbarButtons", "kind": "DWord", "targets": {"windows": null, "white": "1", "accent": "2"}}
+    ],
+    "kosDefault": "windows",
+    "windowsDefault": "windows",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "dark-regedit",
+    "kind": "toggle",
+    "name": "Dark Registry Editor (KOS Shell)",
+    "description": "Registry Editor in dark mode: title bar, menus, tree, list, status bar and its dialogs. When its window opens, KOS Engine loads KOS Shell (KosShell.dll, beside the engine) into regedit only, never into other programs. Turning it off applies the next time it's opened; an open window stays dark until it's closed.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Dark mode",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkRegedit", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "dark-consoles",
+    "kind": "toggle",
+    "name": "Dark management consoles (KOS Shell)",
+    "description": "Services, Device Manager, Computer Management and the other consoles (mmc) in dark mode: title bar, menus, trees, lists and dialogs. Parts a snap-in draws itself (Event Viewer's panes) can stay light. KOS Engine loads KOS Shell (KosShell.dll) into mmc only, when its window opens. Turning it off applies the next time a console is opened.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Dark mode",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkConsoles", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "dark-notepad",
+    "kind": "toggle",
+    "name": "Dark classic Notepad (KOS Shell)",
+    "description": "The classic Notepad (System32\\notepad.exe, the one left when the Store Notepad is removed) in dark mode: title bar, menus, text area, scroll bars and status bar. KOS Engine loads KOS Shell (KosShell.dll) into Notepad only, when its window opens. Turning it off applies the next time Notepad is opened.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Dark mode",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkNotepad", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "dark-dialogs",
+    "kind": "toggle",
+    "name": "Dark Control Panel and Properties dialogs (KOS Shell)",
+    "description": "Control Panel applets (Sound, Mouse, Network and the others that open as a dialog), System Properties, System Configuration (msconfig), Color Management, ODBC Data Sources and File Explorer's dialogs (Properties, Folder Options) in dark mode. Confirmation boxes keep their light body and the Run box stays as it is (it paints its own light body). In File Explorer KOS Shell (KosShell.dll) is loaded once a dialog opens and touches only dialogs; its folder windows and the taskbar are left as they are. Turning it off applies to dialogs opened after Explorer restarts.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Dark mode",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkDialogs", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "dark-tools",
+    "kind": "toggle",
+    "name": "Dark classic tools (KOS Shell, system colors)",
+    "description": "Character Map, System Information, Add Hardware, User Accounts (netplwiz) and Disk Cleanup in dark mode. These paint parts of themselves with the system colors (Character Map's grid, a wizard's header band, a drive list), so in these apps only KOS Shell (KosShell.dll) also replaces GetSysColor and GetSysColorBrush in their import tables. Turning it off applies the next time the app is opened.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Dark mode",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkTools", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "no-blank-folders",
+    "kind": "toggle",
+    "name": "No blank between folders in File Explorer (KOS Shell)",
+    "description": "File Explorer keeps the folder you're leaving on screen until the next one is ready, instead of an empty view with \"Working on it...\" each time a folder opens: what pressing F11 twice does, for every window and tab. KOS Shell (KosShell.dll) is loaded into File Explorer once a folder window opens and only holds the tab's redraw while Explorer swaps the folder view. Turning it off works at once (the DLL stays in Explorer until it restarts).",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "File Explorer",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "NoBlankFolders", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "menu-icons",
+    "kind": "toggle",
+    "name": "Context menu icons (KOS Shell)",
+    "description": "A monochrome icon on the common commands of File Explorer's classic context menus that have none (Cut, Copy, Paste, Delete, Rename, Properties, Refresh, Sort by and others), in the menu's text color. English command names only. KOS Shell (KosShell.dll) is loaded into File Explorer at its first menu and only draws into its menus; the first menu after Explorer starts has no icons yet. Turning it off works at once.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "File Explorer",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "MenuIcons", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "KOS Engine (KOS Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "context-menu",
+    "kind": "choice",
+    "name": "Context menu style",
+    "description": "Windows 11 menu or the classic full menu without \"Show more options\". Classic blocks the Windows 11 menu's COM class for this user.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Interface",
+    "options": [
+      {"key": "modern", "label": "Windows 11"},
+      {"key": "classic", "label": "Classic"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "RegistryKeySetting", "args": ["Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32"], "targets": {"modern": null, "classic": "1"}}
+    ],
+    "restartExplorer": true,
+    "windowsDefault": "modern",
+    "source": "Old Context Menu"
+  },
+  {
+    "type": "tweak",
+    "id": "themes-service",
+    "kind": "toggle",
+    "name": "Visual styles (Themes service)",
+    "description": "The Themes service draws the Windows visual styles. Off gives classic windows and dialogs their basic look; some apps look different.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Interface",
+    "settings": [
+      {"type": "service-start", "service": "Themes", "targets": {"on": "2", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (service list)"
+  },
+  {
+    "type": "tweak",
+    "id": "quick-access",
+    "kind": "toggle",
+    "name": "Quick Access in File Explorer",
+    "description": "The Quick Access entry in File Explorer's navigation pane.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "File Explorer",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "HubMode", "kind": "DWord", "targets": {"on": null, "off": "1"}}
+    ],
+    "restartExplorer": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (HubMode)"
+  },
+  {
+    "type": "tweak",
+    "id": "visual-effects",
+    "kind": "choice",
+    "name": "Visual effects",
+    "description": "Window, taskbar and menu animations, shadows under the pointer and desktop icons, the translucent selection rectangle and Peek. Reduced is what KOS sets (Performance Options shows \"Custom\"). It rewrites the whole UserPreferencesMask value, as KOS does. Applies after signing out.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Interface",
+    "options": [
+      {"key": "reduced", "label": "Reduced (KOS)"},
+      {"key": "full", "label": "Full (Windows)"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\Desktop", "name": "UserPreferencesMask", "kind": "Binary", "targets": {"reduced": "9012038010000000", "full": "9E1E078012000000"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ListviewShadow", "kind": "DWord", "targets": {"reduced": "0", "full": {"setOrAbsent": "1"}}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ListviewAlphaSelect", "kind": "DWord", "targets": {"reduced": "0", "full": {"setOrAbsent": "1"}}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAnimations", "kind": "DWord", "targets": {"reduced": "0", "full": {"setOrAbsent": "1"}}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects", "name": "VisualFXSetting", "kind": "DWord", "targets": {"reduced": "3", "full": {"setOrAbsent": "0"}}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\DWM", "name": "EnableAeroPeek", "kind": "DWord", "targets": {"reduced": "0", "full": {"setOrAbsent": "1"}}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DWM", "name": "DisallowAnimations", "kind": "DWord", "targets": {"reduced": "1", "full": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DWM", "name": "DWMA_TRANSITTIONS_FORCEDISABLED", "kind": "DWord", "targets": {"reduced": "1", "full": null}}
+    ],
+    "requiresReboot": true,
+    "restartExplorer": true,
+    "kosDefault": "reduced",
+    "windowsDefault": "full",
+    "source": "RunOnce.cmd (visual effects)"
+  },
+  {
+    "type": "tweak",
+    "id": "taskbar-end-task",
+    "kind": "toggle",
+    "name": "End task in the taskbar",
+    "description": "Adds End task to a taskbar button's right-click menu: it closes the program the way Task Manager does.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Interface",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "name": "TaskbarEndTask", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "kosDefault": "on",
+    "windowsDefault": "off",
+    "source": "bin\\2\\TheKOS_reg.reg (TaskbarEndTask)"
+  },
+  {
+    "type": "tweak",
+    "id": "explorer-home",
+    "kind": "toggle",
+    "name": "Home in File Explorer",
+    "description": "The Home entry (recent and favorite files) in File Explorer's navigation pane.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "File Explorer",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Classes\\CLSID\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", "name": "System.IsPinnedToNameSpaceTree", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": "0"}}
+    ],
+    "restartExplorer": true,
+    "windowsDefault": "on",
+    "source": "System.IsPinnedToNameSpaceTree"
+  }
+  ]
+}
