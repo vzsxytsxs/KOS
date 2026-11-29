@@ -114,48 +114,12 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
             .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "store", "off"),
 
-        Toggle("printing", "Printing",
-                "Print spooler, scanning (WIA), print notifications and USB printers. The script also turns virtual printers, scheduled tasks and the printing optional features (DISM) on or off, which can take a while; the check verifies the services.",
-                Pages.Windows, Pages.Peripherals, "Devices")
-            .Svc("Spooler", "2", "4").Svc("PrintWorkFlowUserSvc", "3", "4", optional: true).Svc("StiSvc", "3", "4", optional: true)
-            .Svc("PrintNotify", "3", "4", optional: true).Svc("usbprint", "3", "4", optional: true)
-            .Svc("PrintScanBrokerService", "3", "4", optional: true).Svc("PrintDeviceConfigurationService", "3", "4", optional: true)
-            .Script(On, new ScriptRef(WinFeatures + "Printer Enable - Disable.cmd", "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F") { Stdin = "1\r\n", Timeout = TimeSpan.FromMinutes(15) })
-            .Script(Off, new ScriptRef(WinFeatures + "Printer Enable - Disable.cmd", "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F") { Stdin = "2\r\n", Timeout = TimeSpan.FromMinutes(15) })
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.Source = WinFeatures + "Printer Enable - Disable.cmd; RunOnce.cmd"; }),
-
-        Choice("start-menu", "Start menu",
-                "Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again.",
-                Pages.Windows, Pages.Visuals, "Start menu", ("windows", "Windows"), ("openshell", "Open-Shell"))
-            .Add(new StartMenuHostSetting(), ("windows", S(On)), ("openshell", S(Off)))
-            .Add(new OpenShellAutoStartSetting(), ("windows", S(Off)), ("openshell", S(On)))
-            .Script("windows", StartMenuScript("1")).Script("openshell", StartMenuScript("2"))
-            .With(t => { t.RestartExplorer = true; t.KosDefault = "openshell"; t.Source = WinFeatures + "Start Menu Enable-Disable.bat; RunOnce.cmd (Open-Shell)"; }),
-
         Toggle("start-menu-search", "Start menu search",
                 "Windows Search in the Windows Start menu: the search box and type-to-search, the taskbar Search button and search shortcuts such as Win+S (DisableSearch policy, Windows 11 22H2 or later). Open-Shell has its own search, so this is unavailable while it's the Start menu.",
                 Pages.Windows, Pages.Visuals, "Start menu")
             .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "DisableSearch"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
             .Add(R(LocalMachine, @"SOFTWARE\Microsoft\PolicyManager\default\Search\DisableSearch", "value"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Compatibility = StartMenus.SearchUnavailable; t.Source = "Policy CSP Search/DisableSearch"; }),
-
-        Choice("windows-search", "Windows Search",
-                "On: the search indexer and the search app. No indexing: the Windows Search service is off; searching still works, more slowly. Off: also blocks the search app (SearchHost.exe renamed to .old, as KOS does, and redirected to a program that does nothing) and hides the taskbar search box. Open-Shell's Start menu search uses neither.",
-                Pages.Windows, Pages.SystemTab, "Search and notifications", (On, Txt.Enabled), ("no-index", "No indexing"), (Off, Txt.Disabled))
-            .Add(RegistrySetting.ServiceStart("WSearch"), (On, S("2")), ("no-index", S("4")), (Off, S("4")))
-            .BlockExes(SearchExes, @"%SystemRoot%\System32\systray.exe", Off)
-            .AddSpec(new RenamedExeSetting("file:search-host", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                @"SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe")), true, (On, S(On)), ("no-index", S(On)), (Off, S(Off)))
-            .Add(R(CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode"), (On, Any), ("no-index", Any), (Off, S("0")))
-            .Script(On, SearchScript("on")).Script("no-index", SearchScript("noindex")).Script(Off, SearchScript("off"))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = WinFeatures + "Windows Search Enable-Disable.cmd; RunOnce.cmd (WSearch, SearchHost.old); bin\\2\\TheKOS_reg.reg"; }),
-
-        Toggle("serial-ports", "Serial and parallel ports",
-                "COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they're rarely used. On first boot KOS keeps them on laptops.",
-                Pages.Windows, Pages.Peripherals, "Devices")
-            .SvcList(new[] { "Serenum", "Serial", "sermouse", "usbser", "Parport" }, "3", "4")
-            .Script(On, SerialScript("on")).Script(Off, SerialScript("off"))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = WinFeatures + "Serial Ports Enable-Disable.cmd; bin\\2\\DeviceProfile.cmd"; }),
         // ======================= WINDOWS › GAMING AND PERFORMANCE =======================
 
         Toggle("xhci-imod", "USB interrupt moderation off (XHCI IMOD)",
@@ -294,20 +258,6 @@ public static partial class KosCatalog
             })
             .HighRisk("KOS Firewall replaces Windows Firewall and blocks everything its own rules do not allow: programs and services can lose network access until you allow them. Turning the firewall off leaves services that listen on the network exposed.", KosFirewallOption),
 
-        Toggle("firewall-rules", "Windows Firewall rules",
-                "Whether the default Windows Firewall rules are kept. Advanced clears the rules while leaving the firewall service running. Only the Windows default rules are compared: rules that apps add later don't change the state.",
-                Pages.Windows, Pages.Security, "Firewall")
-            .Add(new FirewallRulesSetting(), (On, S("on")), (Off, S("off")))
-            .Script(On, SecurityScript("firewall", "on")).Script(Off, SecurityScript("firewall", "off"))
-            .With(t =>
-            {
-                t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
-                t.ConfirmationOption = On;
-                t.ConfirmationNote = "Restoring the default Windows Firewall rules resets the firewall and permanently removes rules created by you or your apps.";
-                t.Source = ProfileScript + "; " + WinFeatures + "Security Feature Toggle.ps1";
-                t.SecurityNote = "Clearing every firewall rule may expose services and permanently removes custom rules.";
-            }),
-
         Toggle("vbs", "Virtualization-based security (VBS)",
                 "Runs parts of Windows in a hypervisor-protected area. Memory integrity and Credential Guard need it, and so do some anti-cheats (for example Vanguard, FACEIT). " +
                 "Enabling also turns on the hypervisor, System Guard and Credential Guard (without the UEFI lock, so it can be turned off again from here). The state shown is the configured one; it takes effect after a restart.",
@@ -350,32 +300,6 @@ public static partial class KosCatalog
             })
             .HighRisk("Turning memory integrity off lets unsigned or vulnerable drivers load into the kernel, and malware that gets that far can take over the system. A restart applies it."),
 
-        Toggle("hyper-v", "Hyper-V",
-                "Everything virtual machines, WSL 2, Docker and Android emulators need: the optional features (Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform), the Hyper-V drivers and services, the virtualization infrastructure device and the hypervisor at boot. " +
-                "Turning it off also disables the Hyper-V guest drivers, so don't turn it off inside a Hyper-V virtual machine. The optional features take a few minutes; the state shown is the configured one, which takes effect after a restart.",
-                Pages.Windows, Pages.Security, "Virtualization")
-            .Add(new OptionalFeatureSetting("VirtualMachinePlatform"), (On, S("1")), (Off, S("0")))
-            .Add(new OptionalFeatureSetting("HypervisorPlatform"), (On, S("1")), (Off, S("0")))
-            // Off only needs the features: the drivers keep their Windows start types until the script disables them.
-            .With(t => { foreach (var (svc, start) in new[] { ("vid", "1"), ("hvservice", "3"), ("HvHost", "3"), ("gencounter", "3"), ("hyperkbd", "3"), ("hypervideo", "3"),
-                ("spaceparser", "3"), ("storflt", "3"), ("vmgid", "3"), ("bttflt", "0"), ("vpci", "0") })
-                t.AddSpec(RegistrySetting.ServiceStart(svc), true, (On, S(start)), (Off, Any)); })
-            .AddSpec(new BcdSetting("hypervisorlaunchtype"), false, (On, S("Auto")), (Off, Any))   // absent means no hypervisor at boot: not "on"
-            .Script(On, HyperVScript("on")).Script(Off, HyperVScript("off"))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = Off; t.Source = WinFeatures + "HyperV Enable-Disable.cmd; RunOnce.cmd (gencounter, storflt, hvservice, HvHost)"; }),
-
-        Toggle("dma-remapping", "Driver DMA remapping",
-                "Hardware DMA protection declared by drivers. Advanced saves each original value and writes zero; Basic restores the saved values.",
-                Pages.Windows, Pages.Security, "Virtualization")
-            .Add(new DmaRemappingSetting(), (On, S("on")), (Off, S("off")))
-            .Script(On, SecurityScript("dma", "on")).Script(Off, SecurityScript("dma", "off"))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
-                t.Source = ProfileScript + "; " + WinFeatures + "Security Feature Toggle.ps1";
-                t.SecurityNote = "Without DMA remapping, a malicious or compromised device can access system memory more directly.";
-            }),
-
         Toggle("login-screen-command-prompt", "Command prompt on sign-in screen (Utilman)",
                 "Replaces the accessibility app on the sign-in screen with cmd.exe. Anyone at the computer can open a SYSTEM command prompt before signing in.",
                 Pages.Windows, Pages.Security, "Windows protections")
@@ -389,49 +313,8 @@ public static partial class KosCatalog
                 t.SecurityNote = "This allows anyone with physical access to open a SYSTEM command prompt at the sign-in screen, without knowing a password.";
             })
             .HighRisk("Anyone with physical access to this PC can open a command prompt with SYSTEM rights on the sign-in screen, without knowing a password."),
-
         // ======================= WINDOWS › CONNECTIVITY =======================
-        Toggle("wifi", "Wi-Fi", "WLAN service and the virtual Wi-Fi filter. Enabling also turns on netprofm and NlaSvc. On first boot, KOS enables it on laptops and disables it on desktops.",
-                Pages.Windows, Pages.Connectivity, "Wireless")
-            .Svc("WlanSvc", "2", "4").Svc("vwififlt", "1", "4", optional: true)
-            .AddSpec(RegistrySetting.ServiceStart("netprofm"), false, (On, S("3")), (Off, Any))
-            .AddSpec(RegistrySetting.ServiceStart("NlaSvc"), false, (On, S("2")), (Off, Any))
-            .Script(On, new ScriptRef(WinFeatures + "WIFI Enable-Disable.bat", "A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A") { Args = "1" })
-            .Script(Off, new ScriptRef(WinFeatures + "WIFI Enable-Disable.bat", "A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A") { Args = "2" })
-            .With(t => { t.RequiresReboot = true; t.Source = WinFeatures + "WIFI Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"; }),
-
-        Toggle("bluetooth", "Bluetooth", "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops.",
-                Pages.Windows, Pages.Connectivity, "Wireless")
-            .SvcList(new[] { "bthserv", "BTAGService", "BluetoothUserService", "BthAvctpSvc", "RFCOMM", "BthEnum", "BthLEEnum", "BthA2dp", "BthPan", "ibtusb",
-                "BthHFEnum", "BthMini", "BTHMODEM", "BTHPORT", "BTHUSB", "HidBth", "Microsoft_Bluetooth_AvrcpTransport" }, "3", "4")
-            .Script(On, new ScriptRef(WinFeatures + "Bluetooth Enable-Disable.bat", "3C9407249D5713FE68C9DE3EA3D6C6057534EB2468AA0400A63FA7227F61D610") { Args = "1" })
-            .Script(Off, new ScriptRef(WinFeatures + "Bluetooth Enable-Disable.bat", "3C9407249D5713FE68C9DE3EA3D6C6057534EB2468AA0400A63FA7227F61D610") { Args = "2" })
-            .With(t => { t.RequiresReboot = true; t.Source = WinFeatures + "Bluetooth Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"; }),
-
-        Toggle("gdid", "GDID tracking",
-                "Connected Devices Platform and Microsoft account services (CDPSvc, wlidsvc), and domain blocking in the hosts file. KOS leaves it on: the Microsoft account sign-in (Microsoft Store, Xbox, Game Pass, the Minecraft launcher) needs wlidsvc. Disabled, those sign-ins and Store downloads can fail.",
-                Pages.Windows, Pages.Connectivity, "Privacy")
-            .Add(Sz(LocalMachine, @"SOFTWARE\TheKOS", "GDIDTRACKING"), (On, S("0")), (Off, S("1")))
-            .Svc("CDPSvc", "2", "4").Svc("CDPUserSvc", "2", "4", optional: true).Svc("wlidsvc", "3", "4")
-            .Add(new HostsGdidSetting(), (On, S("0")), (Off, S("1")))
-            .Script(On, new ScriptRef(WinFeatures + "GDID-Tracking.cmd", "BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B") { Args = "2" })
-            .Script(Off, new ScriptRef(WinFeatures + "GDID-Tracking.cmd", "BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B") { Args = "1" })
-            .With(t => { t.RequiresReboot = true; t.KosDefault = On; t.WindowsDefault = On; t.Source = WinFeatures + "GDID-Tracking.cmd; RunOnce.cmd"; }),
-
         // ======================= POWER =======================
-        Choice("power-savings", "Power saving profile",
-                "Desktop turns off USB/PCI device power saving, \"Allow the computer to turn off this device\", sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan (co.pow). Laptop turns power saving back on (sound devices get their driver's values back) and activates the Balanced plan.",
-                Pages.Power, null, "KOS profiles", ("desktop", "Desktop"), ("laptop", "Laptop"))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\USBHUB3\Parameters", "DisableLPM"), ("desktop", S("1")), ("laptop", Del))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\pci\Parameters", "D3ColdSupported"), ("desktop", S("0")), ("laptop", Del))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Power", "EnergyEstimationEnabled"), ("desktop", S("0")), ("laptop", S("1")))
-            .Add(new PowerSetting(new Guid("501a4d13-42af-4429-9fd1-a8218c268e20"), new Guid("ee12f906-d277-404b-b6da-e5fa1a576df5"), "PCI Express link state power management"),
-                ("desktop", S("0")), ("laptop", S("1")))
-            .Add(new PowerSetting(new Guid("0012ee47-9041-4b5d-9b77-535fba8b1442"), new Guid("d639518a-e56d-4345-8af2-b9f32fb26109"), "Primary NVMe idle timeout"),
-                ("desktop", S("0")), ("laptop", Any))
-            .Script("desktop", new ScriptRef(Bats + "Configure Powersavings.bat", "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1") { Args = "desktop" })
-            .Script("laptop", new ScriptRef(Bats + "Configure Powersavings.bat", "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1") { Args = "laptop" })
-            .With(t => { t.RequiresReboot = true; t.Source = Bats + "Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"; }),
     };
 
     static ScriptRef WuScript(string arg) =>
