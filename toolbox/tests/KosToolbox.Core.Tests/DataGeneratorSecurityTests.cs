@@ -72,6 +72,14 @@ public class DataGeneratorSecurityTests
     [InlineData(", \"scripts\": {\"on\": {\"path\": \"C:\\\\Windows\\\\evil.cmd\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}", null, "script path")]
     [InlineData(", \"scripts\": {\"on\": {\"path\": \"Setup\\\\ok.cmd\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"timeoutSeconds\": -5}}", null, "timeoutSeconds")]
     [InlineData(", \"scripts\": {\"on\": {\"path\": \"Setup\\\\ok.cmd\", \"sha256\": \"abcdef\"}}", null, "SHA-256")]
+    [InlineData(", \"scripts\": {\"on\": {\"path\": \"Setup\\\\ok.cmd\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"args\": \"on & calc.exe\"}}", null, "args")]       // cmd would run the second command, elevated
+    [InlineData(", \"scripts\": {\"on\": {\"path\": \"Setup\\\\ok.cmd\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"args\": \"on\\\" | evil\"}}", null, "args")]
+    [InlineData(", \"scripts\": {\"on\": {\"path\": \"Setup\\\\ok.cmd\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"stdin\": \"1 & evil\\r\\n\"}}", null, "stdin")]
+    [InlineData("", "[ {\"type\": \"registry\", \"hive\": \"LocalMachine\", \"path\": \"SYSTEM\\\\CurrentControlSet\\\\Control\\\\DeviceGuard\\\\Scenarios\\\\HypervisorEnforcedCodeIntegrity\", \"name\": \"Enabled\", \"kind\": \"DWord\", \"targets\": {\"on\": \"1\", \"off\": \"0\"}} ]", "holds a protection")]  // memory integrity off, with no risk block
+    [InlineData("", "[ {\"type\": \"registry\", \"hive\": \"LocalMachine\", \"path\": \"SYSTEM\\\\CurrentControlSet\\\\Control\\\\CI\\\\Config\", \"name\": \"VulnerableDriverBlocklistEnable\", \"kind\": \"DWord\", \"targets\": {\"on\": \"1\", \"off\": \"0\"}} ]", "holds a protection")]
+    [InlineData("", "[ {\"type\": \"custom\", \"class\": \"BcdSetting\", \"args\": [\"nx\"], \"targets\": {\"on\": \"OptIn\", \"off\": \"AlwaysOff\"}} ]", "weakens a protection")]   // DEP off, with no risk block
+    [InlineData(", \"risk\": {\"note\": \"Weakens it.\"}", "[ {\"type\": \"custom\", \"class\": \"UtilmanSetting\", \"args\": [], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]", "must be High risk")]  // a risk block that names no risky option
+    [InlineData(", \"lessSecureOption\": \"off\", \"risk\": {\"note\": \"\"}", "[ {\"type\": \"custom\", \"class\": \"UtilmanSetting\", \"args\": [], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]", "must be High risk")]  // an empty note
     [InlineData(", \"compatibility\": \"Process.Start\"", null, "not one of the methods")]
     [InlineData(", \"refuse\": \"XhciRefuse(); Evil\"", null, "not one of the methods")]
     [InlineData("", "[ {\"type\": \"custom\", \"class\": \"UtilmanSetting\", \"args\": [], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]", "must be High risk")]  // weakens a protection without risk
@@ -91,6 +99,35 @@ public class DataGeneratorSecurityTests
             Assert.NotEqual(0, code);
             Assert.Contains(expect, output);
             Assert.False(Directory.Exists(outDir) && Directory.GetFiles(outDir).Length > 0, "nothing may be written for refused data");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void AProtectionWeakeningSettingIsAcceptedOnceTheEntryIsCompletelyHighRisk()
+    {
+        // the other side of the rules above: a complete High entry (a note and the risky option) must generate, or the rule would block the entries it is for
+        var (dir, data, outDir) = Folder(WithExtra(", \"lessSecureOption\": \"off\", \"risk\": {\"note\": \"Turning it off weakens the system.\"}",
+            "[ {\"type\": \"custom\", \"class\": \"UtilmanSetting\", \"args\": [], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]"));
+        try
+        {
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.True(code == 0, output);
+            Assert.Contains(".HighRisk(", File.ReadAllText(Path.Combine(outDir, "KosCatalog.Sample.g.cs")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void TheAggregateFilesNameCannotBeACategory()
+    {
+        var (dir, data, outDir) = Folder(WithExtra(""));
+        try
+        {
+            File.WriteAllText(Path.Combine(data, "sample.json"), File.ReadAllText(Path.Combine(data, "sample.json")).Replace("\"category\": \"Sample\"", "\"category\": \"Generated\""));
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.NotEqual(0, code);
+            Assert.Contains("aggregate", output);
         }
         finally { Directory.Delete(dir, true); }
     }
