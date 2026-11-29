@@ -113,13 +113,6 @@ public static partial class KosCatalog
             .Script("on", WuScript("1")).Script("manual", WuScript("2")).Script("paused", WuScript("5")).Script("off", WuScript("3")).Script("store", WuScript("4"))
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
             .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "store", "off"),
-
-        Toggle("start-menu-search", "Start menu search",
-                "Windows Search in the Windows Start menu: the search box and type-to-search, the taskbar Search button and search shortcuts such as Win+S (DisableSearch policy, Windows 11 22H2 or later). Open-Shell has its own search, so this is unavailable while it's the Start menu.",
-                Pages.Windows, Pages.Visuals, "Start menu")
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "DisableSearch"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
-            .Add(R(LocalMachine, @"SOFTWARE\Microsoft\PolicyManager\default\Search\DisableSearch", "value"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Compatibility = StartMenus.SearchUnavailable; t.Source = "Policy CSP Search/DisableSearch"; }),
         // ======================= WINDOWS › GAMING AND PERFORMANCE =======================
 
         Toggle("xhci-imod", "USB interrupt moderation off (XHCI IMOD)",
@@ -142,16 +135,6 @@ public static partial class KosCatalog
                 t.Source = @"bin\3\XHCI-IMOD-Interval.ps1 (task \TheKOS\XhciImod); Rw.exe from RwPackage";
             })
             .HighRisk(Txt.RwRiskNote),
-
-        Toggle("intel-ppm", "IntelPPM driver", "Intel processor power management driver. Disabling it is experimental and can cause stutters.",
-                Pages.Windows, Pages.Performance, "CPU and scheduling")
-            .Svc("intelppm", "3", "4")
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Compatibility = IntelOnly; t.Source = Bats + "DriverPPM.bat"; }),
-
-        Toggle("amd-ppm", "AmdPPM driver", "AMD processor power management driver. Disabling it is experimental and can cause stutters.",
-                Pages.Windows, Pages.Performance, "CPU and scheduling")
-            .Svc("amdppm", "3", "4")
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Compatibility = AmdOnly; t.Source = Bats + "DriverPPM.bat"; }),
         // ======================= WINDOWS › SECURITY =======================
 
         Toggle("dep", "Data Execution Prevention (DEP)", "Stops code from running in data memory regions (bcdedit nx).",
