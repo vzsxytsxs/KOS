@@ -17,6 +17,7 @@ namespace KosToolbox.Core.Tests;
 /// The GPU entries are built from the PC's adapters, so the dump builds the catalog for FIXED hardware (two NVIDIA adapters, one of them with no driver key, and two AMD class keys):
 /// the same text on every PC. Functions (Compatibility, Refuse, Prepare, a button's Run...) cannot be compared: the text only says whether one is there.
 /// </summary>
+[Collection("CatalogHardwareSources")] // swaps AmdGpus.ClassKeys, like CatalogTests: never at the same time
 public class CatalogGoldenTests
 {
     internal static string GoldenPath() => Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "toolbox", "tests", "KosToolbox.Core.Tests", "Golden", "catalog-tweaks.txt");
@@ -61,7 +62,8 @@ public class CatalogGoldenTests
         switch (v)
         {
             case null: return "null";
-            case string s: return JsonSerializer.Serialize(s);
+            // the Windows folder is where this PC has it (C:\Windows almost everywhere): written as a name so the text is the same on a PC that has it elsewhere
+            case string s: return JsonSerializer.Serialize(s.Replace(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "<windir>", StringComparison.OrdinalIgnoreCase));
             case Delegate: return "<delegate>";
             // FullPath is the test sandbox's folder plus RelativePath: it differs between runs and PCs
             case KosToolbox.Core.Execution.ScriptRef r: return $"script {{ {r.RelativePath} | sha256 {r.Sha256} | args {JsonSerializer.Serialize(r.Args)} | stdin {JsonSerializer.Serialize(r.Stdin)} | admin {r.RequiresAdmin} | timeout {r.Timeout} }}";

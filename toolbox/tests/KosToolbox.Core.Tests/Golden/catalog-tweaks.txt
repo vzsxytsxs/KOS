@@ -3313,7 +3313,7 @@ tweak windows-search
     { SettingSpec
         Optional = True
         Setting = { RenamedExeSetting
-            Display = "C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe (.old = off)"
+            Display = "\u003Cwindir\u003E\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe (.old = off)"
             Key = "file:search-host"
             MachineWide = True
           }
