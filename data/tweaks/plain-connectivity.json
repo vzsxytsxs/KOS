@@ -1,0 +1,176 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "PlainConnectivity",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "ipv6",
+    "kind": "toggle",
+    "name": "IPv6",
+    "description": "IPv6 on every network interface. Off is the supported way (DisabledComponents 0xFF): the loopback ::1 keeps working and the Tcpip6 driver stays loaded. A few games, Xbox party chat and some VPNs prefer IPv6; most connections use IPv4. On also turns the Tcpip6 driver back on where an older KOS had disabled it.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Network services",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters", "name": "DisabledComponents", "kind": "DWord", "targets": {"on": {"setOrAbsent": "0"}, "off": "255"}},
+      {"type": "service-start", "service": "Tcpip6", "targets": {"on": "3", "off": {"any": true}}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (DisabledComponents)"
+  },
+  {
+    "type": "tweak",
+    "id": "teredo",
+    "kind": "toggle",
+    "name": "Teredo and IP Helper",
+    "description": "The IP Helper service (iphlpsvc) and Teredo, which tunnels IPv6 over IPv4. Xbox party chat, its network check and some peer-to-peer games use Teredo: with it off they may report a strict NAT. KOS turns both off.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Network services",
+    "settings": [
+      {"type": "service-start", "service": "iphlpsvc", "targets": {"on": "2", "off": "4"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\TCPIP\\v6Transition", "name": "Teredo_State", "kind": "String", "targets": {"on": null, "off": {"setOrAbsent": "Disabled"}}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (iphlpsvc); Setup\\4-Tweaking\\Network\\Advanced\\1-Basics.bat (Teredo)"
+  },
+  {
+    "type": "tweak",
+    "id": "remote-desktop",
+    "kind": "toggle",
+    "name": "Remote Desktop",
+    "description": "Lets other computers connect to this one with Remote Desktop (Pro editions and higher). Also sets the Remote Desktop services to manual (on) or disabled (off) and turns the Remote Desktop firewall rules on or off.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Remote access",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Terminal Server", "name": "fDenyTSConnections", "kind": "DWord", "targets": {"on": "0", "off": "1"}},
+      {"type": "service-start", "service": "TermService", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "SessionEnv", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "UmRdpService", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "custom", "class": "FirewallRuleSetting", "args": ["RemoteDesktop-UserMode-In-TCP", "RemoteDesktop-UserMode-In-UDP", "RemoteDesktop-Shadow-In-TCP"], "optional": true, "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "Remote Desktop accepts sign-ins from the network. Use a strong password and keep it off on untrusted networks.",
+    "lessSecureOption": "on",
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "RunOnce.cmd (TermService, UmRdpService, SessionEnv)"
+  },
+  {
+    "type": "tweak",
+    "id": "network-throttling",
+    "kind": "toggle",
+    "name": "Network throttling (MMCSS)",
+    "description": "Limits how many network packets per millisecond other traffic gets while multimedia plays (NetworkThrottlingIndex 10). Off removes the limit; on some network drivers that raises DPC latency, so test it.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Network tuning",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "NetworkThrottlingIndex", "kind": "DWord", "targets": {"on": {"setOrAbsent": "10"}, "off": "4294967295"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "NetworkThrottlingIndex"
+  },
+  {
+    "type": "tweak",
+    "id": "nagle",
+    "kind": "toggle",
+    "name": "Nagle's algorithm",
+    "description": "Groups small TCP packets before sending them. Off sends them at once (TcpAckFrequency and TCPNoDelay on every network interface), which can lower latency in some games at the cost of a little bandwidth; test it.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Network tuning",
+    "settings": [
+      {"type": "custom", "class": "NagleSetting", "args": [], "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "Setup\\4-Tweaking\\Bats\\Nagle Algorithm.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "network-power-management",
+    "kind": "toggle",
+    "name": "Network power management",
+    "description": "Power management of the Windows connection manager (fDisablePowerManagement policy) and the DNS client's DisableCoalescing value. Off keeps Windows from saving power on network connections. Each adapter's own power options are on the Network page.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Network tuning",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WcmSvc\\Local", "name": "fDisablePowerManagement", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WcmSvc\\GroupPolicy", "name": "fDisablePowerManagement", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters", "name": "DisableCoalescing", "kind": "DWord", "targets": {"on": null, "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "fDisablePowerManagement; DisableCoalescing"
+  },
+  {
+    "type": "tweak",
+    "id": "wpad",
+    "kind": "toggle",
+    "name": "Proxy auto-discovery (WPAD)",
+    "description": "Windows looks for a proxy configuration on the local network (WinHTTP auto-proxy). Off stops those lookups and closes the known spoofed-proxy attack; only company networks that hand out their proxy this way need it.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Network services",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\\WinHttp", "name": "DisableWpad", "kind": "DWord", "targets": {"on": null, "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (DisableWpad)"
+  },
+  {
+    "type": "tweak",
+    "id": "dns-negative-cache",
+    "kind": "toggle",
+    "name": "Short cache for failed DNS lookups",
+    "description": "A name that failed to resolve is remembered for 5 s instead of minutes (MaxNegativeCacheTtl), so a site or game server that was briefly unreachable works again right away. Off = the Windows default.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Network services",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters", "name": "MaxNegativeCacheTtl", "kind": "DWord", "targets": {"on": "5", "off": null}}
+    ],
+    "kosDefault": "on",
+    "windowsDefault": "off",
+    "source": "RunOnce.cmd (MaxNegativeCacheTtl)"
+  },
+  {
+    "type": "tweak",
+    "id": "vpn-services",
+    "kind": "toggle",
+    "name": "VPN services",
+    "description": "The Windows VPN stack (Remote Access, IKE and AuthIP, IPsec Policy Agent, SSTP) that the built-in VPN client and some VPN apps need. Enabling also turns on the firewall, DHCP, DNS and network awareness services they depend on; disabling leaves those alone.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Network services",
+    "settings": [
+      {"type": "service-start", "service": "RasMan", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "RasAuto", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "IKEEXT", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "PolicyAgent", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "SstpSvc", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "RASSSTP", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BFE", "optional": true, "targets": {"on": "2", "off": {"any": true}}},
+      {"type": "service-start", "service": "mpssvc", "optional": true, "targets": {"on": "2", "off": {"any": true}}},
+      {"type": "service-start", "service": "Dhcp", "optional": true, "targets": {"on": "2", "off": {"any": true}}},
+      {"type": "service-start", "service": "Dnscache", "optional": true, "targets": {"on": "2", "off": {"any": true}}},
+      {"type": "service-start", "service": "NlaSvc", "optional": true, "targets": {"on": "2", "off": {"any": true}}},
+      {"type": "service-start", "service": "netprofm", "optional": true, "targets": {"on": "3", "off": {"any": true}}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (IKEEXT, SstpSvc, RasMan, RasAuto, PolicyAgent, RASSSTP)"
+  }
+  ]
+}

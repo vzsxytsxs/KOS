@@ -128,20 +128,6 @@ public static partial class KosCatalog
             .Add(new ReleasePinSetting(), (On, S("1")), (Off, Del))
             .With(t => { t.KosDefault = On; t.WindowsDefault = Off; t.Source = "RunOnce.cmd (TargetReleaseVersion)"; }),
 
-        Toggle("ipv6", "IPv6",
-                "IPv6 on every network interface. Off is the supported way (DisabledComponents 0xFF): the loopback ::1 keeps working and the Tcpip6 driver stays loaded. A few games, Xbox party chat and some VPNs prefer IPv6; most connections use IPv4. On also turns the Tcpip6 driver back on where an older KOS had disabled it.",
-                Pages.Windows, Pages.Connectivity, "Network services")
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents"), (On, Target.SetOrAbsent("0")), (Off, S("255")))
-            .AddSpec(RegistrySetting.ServiceStart("Tcpip6"), false, (On, S("3")), (Off, Any))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = "RunOnce.cmd (DisabledComponents)"; }),
-
-        Toggle("teredo", "Teredo and IP Helper",
-                "The IP Helper service (iphlpsvc) and Teredo, which tunnels IPv6 over IPv4. Xbox party chat, its network check and some peer-to-peer games use Teredo: with it off they may report a strict NAT. KOS turns both off.",
-                Pages.Windows, Pages.Connectivity, "Network services")
-            .Svc("iphlpsvc", "2", "4")
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\TCPIP\v6Transition", "Teredo_State", RegistryValueKind.String), (On, Del), (Off, Target.SetOrAbsent("Disabled")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = @"RunOnce.cmd (iphlpsvc); Setup\4-Tweaking\Network\Advanced\1-Basics.bat (Teredo)"; }),
-
         Toggle("store-services", "Microsoft Store",
                 "The Store app's install service (InstallService) and installs sent from the web or another device (PushToInstall). The Store app also downloads through Windows Update's services, which KOS turns off: set Windows Update to Microsoft Store only for that. Install › Microsoft Store installs Store apps without them.",
                 Pages.Windows, Pages.SystemTab, "Apps")
@@ -938,57 +924,6 @@ public static partial class KosCatalog
             .Script(On, new ScriptRef(WinFeatures + "GDID-Tracking.cmd", "BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B") { Args = "2" })
             .Script(Off, new ScriptRef(WinFeatures + "GDID-Tracking.cmd", "BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B") { Args = "1" })
             .With(t => { t.RequiresReboot = true; t.KosDefault = On; t.WindowsDefault = On; t.Source = WinFeatures + "GDID-Tracking.cmd; RunOnce.cmd"; }),
-
-        Toggle("remote-desktop", "Remote Desktop",
-                "Lets other computers connect to this one with Remote Desktop (Pro editions and higher). Also sets the Remote Desktop services to manual (on) or disabled (off) and turns the Remote Desktop firewall rules on or off.",
-                Pages.Windows, Pages.Connectivity, "Remote access")
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections", RegistryValueKind.DWord, "0", "1")
-            .Svc("TermService", "3", "4", optional: true).Svc("SessionEnv", "3", "4", optional: true).Svc("UmRdpService", "3", "4", optional: true)
-            .AddSpec(new FirewallRuleSetting("RemoteDesktop-UserMode-In-TCP", "RemoteDesktop-UserMode-In-UDP", "RemoteDesktop-Shadow-In-TCP"), true, (On, S("1")), (Off, S("0")))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = Off; t.LessSecureOption = On; t.Source = "RunOnce.cmd (TermService, UmRdpService, SessionEnv)";
-                t.SecurityNote = "Remote Desktop accepts sign-ins from the network. Use a strong password and keep it off on untrusted networks.";
-            }),
-
-        Toggle("network-throttling", "Network throttling (MMCSS)",
-                "Limits how many network packets per millisecond other traffic gets while multimedia plays (NetworkThrottlingIndex 10). Off removes the limit; on some network drivers that raises DPC latency, so test it.",
-                Pages.Windows, Pages.Connectivity, "Network tuning")
-            .Add(R(LocalMachine, Mm, "NetworkThrottlingIndex"), (On, Target.SetOrAbsent("10")), (Off, S("4294967295")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = "NetworkThrottlingIndex"; }),
-
-        Toggle("nagle", "Nagle's algorithm",
-                "Groups small TCP packets before sending them. Off sends them at once (TcpAckFrequency and TCPNoDelay on every network interface), which can lower latency in some games at the cost of a little bandwidth; test it.",
-                Pages.Windows, Pages.Connectivity, "Network tuning")
-            .Add(new NagleSetting(), (On, S("1")), (Off, S("0")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = Bats + "Nagle Algorithm.bat"; }),
-
-        Toggle("network-power-management", "Network power management",
-                "Power management of the Windows connection manager (fDisablePowerManagement policy) and the DNS client's DisableCoalescing value. Off keeps Windows from saving power on network connections. Each adapter's own power options are on the Network page.",
-                Pages.Windows, Pages.Connectivity, "Network tuning")
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WcmSvc\Local", "fDisablePowerManagement"), (On, Del), (Off, S("1")))
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy", "fDisablePowerManagement"), (On, Del), (Off, S("1")))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters", "DisableCoalescing"), (On, Del), (Off, S("1")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = "fDisablePowerManagement; DisableCoalescing"; }),
-
-        Toggle("wpad", "Proxy auto-discovery (WPAD)",
-                "Windows looks for a proxy configuration on the local network (WinHTTP auto-proxy). Off stops those lookups and closes the known spoofed-proxy attack; only company networks that hand out their proxy this way need it.",
-                Pages.Windows, Pages.Connectivity, "Network services")
-            .Reg(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\WinHttp", "DisableWpad", RegistryValueKind.DWord, null, "1")
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = "RunOnce.cmd (DisableWpad)"; }),
-
-        Toggle("dns-negative-cache", "Short cache for failed DNS lookups",
-                "A name that failed to resolve is remembered for 5 s instead of minutes (MaxNegativeCacheTtl), so a site or game server that was briefly unreachable works again right away. Off = the Windows default.",
-                Pages.Windows, Pages.Connectivity, "Network services")
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters", "MaxNegativeCacheTtl", RegistryValueKind.DWord, "5", null)
-            .With(t => { t.KosDefault = On; t.WindowsDefault = Off; t.Source = "RunOnce.cmd (MaxNegativeCacheTtl)"; }),
-        Toggle("vpn-services", "VPN services",
-                "The Windows VPN stack (Remote Access, IKE and AuthIP, IPsec Policy Agent, SSTP) that the built-in VPN client and some VPN apps need. Enabling also turns on the firewall, DHCP, DNS and network awareness services they depend on; disabling leaves those alone.",
-                Pages.Windows, Pages.Connectivity, "Network services")
-            .SvcList(new[] { "RasMan", "RasAuto", "IKEEXT", "PolicyAgent", "SstpSvc", "RASSSTP" }, "3", "4")
-            .With(t => { foreach (var (svc, start) in new[] { ("BFE", "2"), ("mpssvc", "2"), ("Dhcp", "2"), ("Dnscache", "2"), ("NlaSvc", "2"), ("netprofm", "3") })
-                t.AddSpec(RegistrySetting.ServiceStart(svc), true, (On, S(start)), (Off, Any)); })
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = "RunOnce.cmd (IKEEXT, SstpSvc, RasMan, RasAuto, PolicyAgent, RASSSTP)"; }),
 
         // ======================= POWER =======================
         Choice("power-savings", "Power saving profile",
