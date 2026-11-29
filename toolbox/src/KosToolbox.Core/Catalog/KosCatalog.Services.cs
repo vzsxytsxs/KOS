@@ -6,9 +6,9 @@ using static KosToolbox.Core.Tweaks.Tweak;
 namespace KosToolbox.Core.Catalog;
 
 /// <summary>
-/// Services › Options: Windows services and drivers whose start type is a choice, each with its service name, a friendly name and
-/// what it does. The Windows default comes from the Windows 11 26H2 image (offline SYSTEM hive). Only constants and methods
-/// here: static initializers across partial files have no guaranteed order.
+/// Services › Options: Windows services and drivers whose start type is a choice. The entries are in <c>data\tweaks\services.json</c> (the service name, a
+/// friendly name, what it does; the Windows default comes from the Windows 11 26H2 image, offline SYSTEM hive) and <c>Generated\KosCatalog.Services.g.cs</c> is built
+/// from them. Only the constants and the helper they call are here: static initializers across partial files have no guaranteed order.
 /// </summary>
 public static partial class KosCatalog
 {
@@ -30,29 +30,4 @@ public static partial class KosCatalog
         t.Source = "Service " + service + " (Start)";
         return t;
     }
-
-    internal static IEnumerable<Tweak> ServiceTweaks() => new[]
-    {
-        ServiceChoice("VaultSvc", "Credential Manager",
-            "Stores saved sign-ins in the Windows vault (Credential Manager): web and Windows credentials that apps and game launchers keep between sessions. Disabled, apps that keep their sign-in there ask for it again. Starts only when an app uses it.",
-            Txt.ServiceGroupAccounts, Manual, Manual, Manual, Disabled),
-        ServiceChoice("PEAUTH", "Protected Environment Authentication",
-            "Kernel driver for protected media (PlayReady DRM): streaming video in apps and browsers, e.g. Netflix in high resolution. Disabled, protected video refuses to play or drops to low resolution.",
-            Txt.ServiceGroupMedia, Automatic, Automatic, Automatic, Manual, Disabled),
-        ServiceChoice("DsmSvc", "Device Setup Manager",
-            "Finishes the setup of new devices: driver software, device apps and their information from Windows Update. Disabled, a new device can stay with its setup incomplete. Starts only when a device is connected.",
-            Txt.ServiceGroupDevices, Manual, Manual, Automatic, Manual, Disabled),
-        ServiceChoice("acpitime", "ACPI wake alarm",
-            "Driver of the ACPI time and alarm device, which wakes a PC from sleep at a set time (wake timers, mostly on laptops and tablets). Not needed on a desktop.",
-            Txt.ServiceGroupPower, Disabled, Manual, Manual, Disabled),
-        ServiceChoice("acpipagr", "ACPI processor aggregator",
-            "Driver that lets the firmware take processors out of use to cap power or heat (ACPI processor aggregator). Laptops and servers with that firmware feature use it.",
-            Txt.ServiceGroupPower, Disabled, Manual, Manual, Disabled),
-        ServiceChoice("acpipmi", "ACPI power meter",
-            "Driver of the ACPI power meter, which reports the PC's power draw to Windows (and power caps on servers). Rarely present on desktops.",
-            Txt.ServiceGroupPower, Disabled, Manual, Manual, Disabled),
-        ServiceChoice("dam", "Desktop Activity Moderator",
-            "Driver that pauses desktop apps while a laptop with Modern Standby sleeps, to save battery. Disabled, apps keep running in that sleep and the battery drains faster; desktops don't use it.",
-            Txt.ServiceGroupPower, Disabled, SystemStart, SystemStart, Disabled),
-    };
 }

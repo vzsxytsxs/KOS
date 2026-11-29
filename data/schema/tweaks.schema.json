@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vzsxytsxs/KOS/data/schema/tweaks.schema.json",
+  "title": "KOS tweak catalog file",
+  "description": "One file per category in data/tweaks/. data/Generate-Catalog.ps1 turns it into C# (toolbox/src/KosToolbox.Core/Catalog/Generated). The schema is checked by the tests (DataSchemaTests) with a small validator that understands exactly the keywords used here: type, const, enum, required, properties, additionalProperties, items, minItems, minLength, pattern.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["category", "entries"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "category": {
+      "description": "Name of the category; the generated file is KosCatalog.<Category>.g.cs and the method it defines is <Category>Tweaks().",
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9]*$"
+    },
+    "groups": {
+      "description": "Texts shown as group names, by key, so each text is written once.",
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/serviceChoice" }
+    }
+  },
+  "$defs": {
+    "startType": {
+      "description": "Start type of a service or driver. Written to the Start value as: system 1, auto 2, manual 3, disabled 4.",
+      "type": "string",
+      "enum": ["system", "auto", "manual", "disabled"]
+    },
+    "serviceChoice": {
+      "description": "A Windows service or driver whose start type is a choice (Services page). The tweak id is svc-<service in lower case>.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "service", "friendly", "description", "group", "kosDefault", "windowsDefault", "starts"],
+      "properties": {
+        "type": { "const": "service-choice" },
+        "service": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+        "friendly": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 },
+        "group": { "description": "Key into the file's groups.", "type": "string", "minLength": 1 },
+        "kosDefault": { "$ref": "#/$defs/startType" },
+        "windowsDefault": { "$ref": "#/$defs/startType" },
+        "starts": {
+          "description": "The options offered, in the order shown. kosDefault and windowsDefault must be among them.",
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/startType" }
+        }
+      }
+    }
+  }
+}

@@ -78,7 +78,7 @@ public static partial class KosCatalog
         return k?.GetValue("VendorIdentifier") as string;
     }
 
-    public static IReadOnlyList<Tweak> Tweaks { get; } = BuildTweaks().Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServiceTweaks()).ToList();
+    public static IReadOnlyList<Tweak> Tweaks { get; } = BuildTweaks().Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
     public static IReadOnlyList<ActionItem> Actions { get; } = BuildActions().Concat(NvidiaActions()).Concat(AmdActions()).ToList();
     public static Tweak? Find(string id) => Tweaks.FirstOrDefault(t => t.Id == id);
 
