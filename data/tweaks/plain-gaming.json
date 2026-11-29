@@ -1,0 +1,214 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "PlainGaming",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "game-bar",
+    "kind": "toggle",
+    "name": "Game Bar and game recording",
+    "description": "Xbox Game Bar (Win+G), background recording and automatic Game Mode. Disabling also stops the Game Bar processes from starting (Image File Execution Options redirect to systray.exe); enabling removes the redirect.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Game Bar and Xbox",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\GameBar", "name": "AllowAutoGameMode", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\GameBar", "name": "AutoGameModeEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "name": "AppCaptureEnabled", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "name": "AudioCaptureEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "name": "CursorCaptureEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "System\\GameConfigStore", "name": "GameDVR_Enabled", "kind": "DWord", "targets": {"on": "1", "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR", "name": "AllowGameDVR", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\default\\ApplicationManagement\\AllowGameDVR", "name": "value", "kind": "DWord", "targets": {"on": "1", "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\GameBarPresenceWriter.exe", "name": "Debugger", "kind": "String", "targets": {"off": "%SystemRoot%\\System32\\systray.exe", "on": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\bcastdvr.exe", "name": "Debugger", "kind": "String", "targets": {"off": "%SystemRoot%\\System32\\systray.exe", "on": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\GamePanel.exe", "name": "Debugger", "kind": "String", "targets": {"off": "%SystemRoot%\\System32\\systray.exe", "on": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\GameBar.exe", "name": "Debugger", "kind": "String", "targets": {"off": "%SystemRoot%\\System32\\systray.exe", "on": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\GameBarFTServer.exe", "name": "Debugger", "kind": "String", "targets": {"off": "%SystemRoot%\\System32\\systray.exe", "on": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\GameBarFT.exe", "name": "Debugger", "kind": "String", "targets": {"off": "%SystemRoot%\\System32\\systray.exe", "on": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\XboxGameBarWidgets.exe", "name": "Debugger", "kind": "String", "targets": {"off": "%SystemRoot%\\System32\\systray.exe", "on": null}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "Setup\\4-Tweaking\\FSE - FSO - GameBar\\*.reg; bin\\2\\TheKOS_reg.reg"
+  },
+  {
+    "type": "tweak",
+    "id": "fullscreen-mode",
+    "kind": "choice",
+    "name": "Fullscreen mode",
+    "description": "How fullscreen DirectX games are shown: with fullscreen optimizations (FSO) Windows runs them as borderless flip windows, so Alt+Tab and overlays are quick; exclusive fullscreen (FSE) gives the game the whole display.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Game Bar and Xbox",
+    "options": [
+      {"key": "fso", "label": "Fullscreen optimizations (FSO)"},
+      {"key": "fse", "label": "Exclusive fullscreen (FSE)"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "System\\GameConfigStore", "name": "GameDVR_DSEBehavior", "kind": "DWord", "targets": {"fso": null, "fse": "2"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "System\\GameConfigStore", "name": "GameDVR_DXGIHonorFSEWindowsCompatible", "kind": "DWord", "targets": {"fso": {"setOrAbsent": "0"}, "fse": "1"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "System\\GameConfigStore", "name": "GameDVR_EFSEFeatureFlags", "kind": "DWord", "targets": {"fso": {"setOrAbsent": "0"}, "fse": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "System\\GameConfigStore", "name": "GameDVR_FSEBehavior", "kind": "DWord", "targets": {"fso": null, "fse": "2"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "System\\GameConfigStore", "name": "GameDVR_FSEBehaviorMode", "kind": "DWord", "targets": {"fso": {"setOrAbsent": "2"}, "fse": "2"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "System\\GameConfigStore", "name": "GameDVR_HonorUserFSEBehaviorMode", "kind": "DWord", "targets": {"fso": {"setOrAbsent": "0"}, "fse": "1"}}
+    ],
+    "kosDefault": "fso",
+    "windowsDefault": "fso",
+    "source": "Setup\\4-Tweaking\\FSE - FSO - GameBar\\*.reg; bin\\2\\TheKOS_reg.reg"
+  },
+  {
+    "type": "tweak",
+    "id": "windowed-optimizations",
+    "kind": "toggle",
+    "name": "Optimizations for windowed games",
+    "description": "Moves DirectX 10 and 11 games that run windowed or borderless to the flip presentation model: lower latency, and Auto HDR and variable refresh rate work there (Settings › Display › Graphics).",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Graphics",
+    "settings": [
+      {"type": "custom", "class": "DxSetting", "args": ["SwapEffectUpgradeEnable"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "kosDefault": "on",
+    "source": "RunOnce.cmd; NTLite (DirectXUserGlobalSettings)"
+  },
+  {
+    "type": "tweak",
+    "id": "variable-refresh-rate",
+    "kind": "toggle",
+    "name": "Variable refresh rate (windowed games)",
+    "description": "Lets G-SYNC or FreeSync drive windowed DirectX 11 and 12 games that don't support it themselves (Settings › Display › Graphics). Needs a variable refresh rate display.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Graphics",
+    "settings": [
+      {"type": "custom", "class": "DxSetting", "args": ["VRROptimizeEnable"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "kosDefault": "off",
+    "source": "RunOnce.cmd; NTLite (DirectXUserGlobalSettings)"
+  },
+  {
+    "type": "tweak",
+    "id": "auto-hdr",
+    "kind": "toggle",
+    "name": "Auto HDR",
+    "description": "Turns SDR DirectX 11 and 12 games into HDR. Works only on an HDR display with HDR on.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Graphics",
+    "settings": [
+      {"type": "custom", "class": "DxSetting", "args": ["AutoHDREnable"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "source": "DirectXUserGlobalSettings (AutoHDREnable)"
+  },
+  {
+    "type": "tweak",
+    "id": "fivem-services",
+    "kind": "toggle",
+    "name": "Services for FiveM and Minecraft servers",
+    "description": "Some FiveM and Minecraft servers check that these Windows services run before letting you in: Program Compatibility Assistant, Diagnostic Policy, Connected User Experiences (DiagTrack), SysMain with prefetch, Data Usage and the Background Activity Moderator. Event Log, DNS Client and Application Information are only turned on, never off.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Game servers",
+    "settings": [
+      {"type": "service-start", "service": "PcaSvc", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "DPS", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "DiagTrack", "optional": true, "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "SysMain", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "DusmSvc", "optional": true, "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "bam", "optional": true, "targets": {"on": "1", "off": {"any": true}}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters", "name": "EnablePrefetcher", "kind": "DWord", "targets": {"on": "1", "off": "0"}},
+      {"type": "service-start", "service": "EventLog", "targets": {"on": "2", "off": {"any": true}}},
+      {"type": "service-start", "service": "Dnscache", "targets": {"on": "2", "off": {"any": true}}},
+      {"type": "service-start", "service": "Appinfo", "targets": {"on": "3", "off": {"any": true}}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "source": "Setup\\3-Support\\Windows Features\\Safe FiveM-Minecraft Services.cmd; RunOnce.cmd; bin\\2\\TheKOS_reg.reg (EnablePrefetcher)"
+  },
+  {
+    "type": "tweak",
+    "id": "xbox-services",
+    "kind": "toggle",
+    "name": "Xbox services",
+    "description": "Xbox networking, cloud saves, sign-in and controller services.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Game Bar and Xbox",
+    "settings": [
+      {"type": "service-start", "service": "XboxNetApiSvc", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "XblGameSave", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "XblAuthManager", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "xbgm", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "XboxGipSvc", "optional": true, "targets": {"on": "3", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "source": "Setup\\3-Support\\Windows Features\\Xbox Services Enable-Disable.cmd (reimplemented: the script uses the ControlSet\\Services path and the name XblAuthManage)"
+  },
+  {
+    "type": "tweak",
+    "id": "gpu-tdr",
+    "kind": "toggle",
+    "name": "GPU hang recovery (TDR)",
+    "description": "When the GPU stops responding, Windows restarts its driver (the screen flickers, the game may close) instead of the whole PC freezing. KOS keeps it on and waits 8 s instead of 2 before a busy GPU counts as hung (TdrDelay). Off (TdrLevel 0) turns recovery off: a driver hang then freezes the PC.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Graphics",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "TdrLevel", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "TdrDelay", "kind": "DWord", "targets": {"on": {"setOrAbsent": "8"}, "off": {"any": true}}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "on",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (TdrDelay)"
+  },
+  {
+    "type": "tweak",
+    "id": "hags",
+    "kind": "toggle",
+    "name": "Hardware-accelerated GPU scheduling",
+    "description": "The GPU schedules its own work instead of Windows (Settings › Display › Graphics). Needs a supported GPU and driver; NVIDIA DLSS Frame Generation requires it.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Graphics",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "HwSchMode", "kind": "DWord", "targets": {"on": "2", "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "source": "HwSchMode"
+  },
+  {
+    "type": "tweak",
+    "id": "hags-experimental",
+    "kind": "toggle",
+    "name": "HAGS experimental features",
+    "description": "Treats the GPU scheduler's experimental features as stable. Needs hardware-accelerated GPU scheduling on. On = enabled (1); off = the Windows default (absent).",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Graphics",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "HwSchTreatExperimentalAsStable", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "off",
+    "source": "HwSchTreatExperimentalAsStable"
+  },
+  {
+    "type": "tweak",
+    "id": "mpo",
+    "kind": "toggle",
+    "name": "Multi-Plane Overlay (MPO)",
+    "description": "Hardware plane composition. Disabling it can fix flickering with some drivers, but can affect fullscreen optimizations.",
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Graphics",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayTestMode", "kind": "DWord", "targets": {"on": null, "off": "5"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "Setup\\4-Tweaking\\Bats\\MultiPlane Overlay.bat (reimplemented: the script's Enable option has a missing quote and fails)"
+  }
+  ]
+}
