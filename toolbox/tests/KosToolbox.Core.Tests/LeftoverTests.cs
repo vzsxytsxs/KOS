@@ -146,14 +146,17 @@ public class LeftoverTests : IDisposable
     [Fact]
     public async Task WaitsForTheProcessesTheUninstallerStarted()
     {
-        // Like NSIS: the first process launches another and exits right away; the wait continues until the second exits (~2 s).
-        var sw = Stopwatch.StartNew();
-        using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c start \"\" /b ping -n 3 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        // Like NSIS: the first process launches another and exits right away; the wait continues until the second exits. The second one (about 5 s) writes a marker as its last act, so the
+        // check is "the marker exists when the wait returns", not a time measured on a loaded machine.
+        var marker = Path.Combine(_dir, "grandchild-done.txt");
+        var script = Path.Combine(_dir, "grandchild.cmd");
+        File.WriteAllText(script, $"@ping -n 8 127.0.0.1 >nul\r\n@echo done>\"{marker}\"\r\n");
+        using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c start \"\" /b cmd /c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false })!;
         var started = p.StartTime;
         await p.WaitForExitAsync();
-        var exited = sw.Elapsed;
+        Assert.False(File.Exists(marker), "the grandchild finished before the wait began: the test would prove nothing");
         await KosToolbox.Core.Execution.ProcessTree.WaitAsync(p.Id, started, () => false);
-        Assert.True(sw.Elapsed - exited > TimeSpan.FromSeconds(1), $"returned {(sw.Elapsed - exited).TotalSeconds:0.0} s after the first process");
+        Assert.True(File.Exists(marker), "returned while the process the first one started was still running");
     }
 
     [Fact]
