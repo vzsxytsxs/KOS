@@ -26,7 +26,7 @@
   },
   "$defs": {
     "text": { "description": "A shown text, or \"@Txt.Name\" for a text that lives in Text/Txt*.cs.", "type": "string", "minLength": 1 },
-    "optionKey": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+    "optionKey": { "description": "The key of an option: written to the saved state and to the elevated job, so any non-empty text without control characters (the generator escapes it).", "type": "string", "pattern": "^[^\u0000-\u001f]+$" },
     "startType": {
       "description": "Start type of a service or driver. Written to the Start value as: system 1, auto 2, manual 3, disabled 4.",
       "type": "string",

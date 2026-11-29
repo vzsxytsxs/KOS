@@ -114,51 +114,6 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
             .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "store", "off"),
 
-        Toggle("wu-drivers", "Driver updates through Windows Update",
-                "Windows Update and device setup download drivers by themselves, and can replace a GPU driver installed by hand. Off excludes drivers from quality updates and stops the driver search on Windows Update.",
-                Pages.Windows, Pages.SystemTab, "Updates")
-            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", RegistryValueKind.DWord, null, "1")
-            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DriverSearching", "SearchOrderConfig", RegistryValueKind.DWord, null, "0")
-            .Add(R(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching", "SearchOrderConfig"), (On, Target.SetOrAbsent("1")), (Off, S("0")))
-            .With(t => { t.KosDefault = Off; t.Source = "RunOnce.cmd; " + WinFeatures + "Windows Update Enable-Disable.cmd (Manual and Off modes)"; }),
-
-        Toggle("release-pin", "Stay on this Windows version",
-                "Windows Update installs security and quality updates but no feature update to the next Windows version (TargetReleaseVersion policy at this version, e.g. 26H2), which would undo the KOS changes. Off lets Windows Update offer the next version. Only matters with Windows Update on.",
-                Pages.Windows, Pages.SystemTab, "Updates")
-            .Add(new ReleasePinSetting(), (On, S("1")), (Off, Del))
-            .With(t => { t.KosDefault = On; t.WindowsDefault = Off; t.Source = "RunOnce.cmd (TargetReleaseVersion)"; }),
-
-        Toggle("store-services", "Microsoft Store",
-                "The Store app's install service (InstallService) and installs sent from the web or another device (PushToInstall). The Store app also downloads through Windows Update's services, which KOS turns off: set Windows Update to Microsoft Store only for that. Install › Microsoft Store installs Store apps without them.",
-                Pages.Windows, Pages.SystemTab, "Apps")
-            .SvcList(new[] { "InstallService", "PushToInstall" }, "3", "4")
-            .With(t => { t.RequiresReboot = true; t.KosDefault = On; t.WindowsDefault = On; t.Source = WinFeatures + "MS-Store Enable-Disable.cmd"; }),
-
-        Toggle("appx-services", "App installs and licenses",
-                "AppX Deployment (AppXSvc), Client License (ClipSVC) and License Manager install, update and license every Store and MSIX app, Calculator, Photos, Notepad and Terminal included, and Install › Microsoft Store uses them. Off: those apps can't be installed or updated, and licensed ones may not start.",
-                Pages.Windows, Pages.SystemTab, "Apps")
-            .SvcList(new[] { "AppXSvc", "ClipSVC", "LicenseManager" }, "3", "4")
-            .With(t => { t.RequiresReboot = true; t.KosDefault = On; t.WindowsDefault = On; t.Source = WinFeatures + "MS-Store Enable-Disable.cmd (Enable)"; }),
-
-        Toggle("windows-hello", "Windows Hello and PIN",
-                "Microsoft Passport (NgcSvc) and its container (NgcCtnrSvc): signing in with a PIN, fingerprint or face, and passkeys. Off: only the password signs in.",
-                Pages.Windows, Pages.SystemTab, "Sign-in and input")
-            .SvcList(new[] { "NgcSvc", "NgcCtnrSvc" }, "3", "4")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.KosDefault = On; t.WindowsDefault = On;
-                t.ConfirmationOption = Off;
-                t.ConfirmationNote = "After the restart, an account that signs in only with a PIN, fingerprint or face (a Microsoft account without a password, or with \"Only allow Windows Hello sign-in\" on) has no way left to sign in. Make sure it has a password before restarting.";
-                t.Source = "Windows default start type (Manual); MS-Store Enable-Disable.cmd used to turn them off with the Store";
-            }),
-
-        Toggle("notifications", "Notifications",
-                "System notifications (toasts) and the push notification services.",
-                Pages.Windows, Pages.SystemTab, "Search and notifications")
-            .Reg(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled", RegistryValueKind.DWord, "1", "0")
-            .Svc("WpnService", "2", "4").Svc("WpnUserService", "2", "4", optional: true)
-            .With(t => { t.RequiresReboot = true; t.Source = WinFeatures + "Notification-Enable-Disable.bat"; }),
-
         Toggle("printing", "Printing",
                 "Print spooler, scanning (WIA), print notifications and USB printers. The script also turns virtual printers, scheduled tasks and the printing optional features (DISM) on or off, which can take a while; the check verifies the services.",
                 Pages.Windows, Pages.Peripherals, "Devices")
@@ -169,27 +124,11 @@ public static partial class KosCatalog
             .Script(Off, new ScriptRef(WinFeatures + "Printer Enable - Disable.cmd", "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F") { Stdin = "2\r\n", Timeout = TimeSpan.FromMinutes(15) })
             .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.Source = WinFeatures + "Printer Enable - Disable.cmd; RunOnce.cmd"; }),
 
-        // Method from ctfmon.vercel.app: Suspended turns off the input service (ctfmon stays in the process, stopped, as the KOS RunOnce
-        // leaves it); Disabled also points TextInputManagementService to MSCTF.DLL, and the service fails to start.
-        Choice("ctfmon", "CTF Loader (ctfmon.exe)",
-                "Text Services Framework host: input methods (IMEs), handwriting, speech and touch keyboard input. Suspended turns the input service off, so ctfmon.exe stays running but idle instead of handling every keystroke. Disabled also points the Text Input Management service at MSCTF.DLL, so it fails to start. Apps keep typing through MSCTF.DLL in their own process.",
-                Pages.Windows, Pages.SystemTab, "Sign-in and input", ("enabled", "Enabled"), ("suspended", "Suspended"), ("disabled", "Disabled"))
-            .Add(R(LocalMachine, @"SOFTWARE\Microsoft\Input", "InputServiceEnabled"), ("enabled", Target.SetOrAbsent("1")), ("suspended", S("0")), ("disabled", S("0")))
-            .Add(R(LocalMachine, @"SOFTWARE\Microsoft\Input", "InputServiceEnabledForCCI"), ("enabled", Target.SetOrAbsent("1")), ("suspended", S("0")), ("disabled", S("0")))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\TextInputManagementService\Parameters", "ServiceDll", RegistryValueKind.ExpandString),
-                ("enabled", S(@"%SystemRoot%\System32\TabSvc.dll")), ("suspended", S(@"%SystemRoot%\System32\TabSvc.dll")), ("disabled", S(@"%SystemRoot%\System32\MSCTF.DLL")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "enabled"; t.KosDefault = "suspended"; t.Source = "ctfmon.vercel.app; RunOnce.cmd (InputServiceEnabled)"; }),
-
         Choice("alt-tab", "Alt+Tab style", "Modern (immersive) or classic window switcher.",
                 Pages.Windows, Pages.Visuals, "Interface", ("immersive", "Modern"), ("classic", "Classic"))
             .Add(R(CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "AltTabSettings"), ("immersive", S("0")), ("classic", S("1")))
             .Add(R(CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "HoverSelectDesktops"), ("immersive", S("1")), ("classic", S("0")))
             .With(t => { t.RestartExplorer = true; t.KosDefault = "immersive"; t.Source = WinFeatures + "Alt-Tab-Settings.bat; RunOnce.cmd"; }),
-
-        Toggle("reliability", "Reliability Monitor", "Data collection for Reliability Monitor (perfmon /rel).",
-                Pages.Windows, Pages.SystemTab, "Diagnostics")
-            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Reliability Analysis\WMI", "WMIEnable", RegistryValueKind.DWord, "1", "0")
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.Source = Fixes + "Reliability Analysis.cmd; bin\\2\\TheKOS_reg.reg"; }),
 
         Toggle("transparency", "Transparency effects", "Translucent taskbar, Start menu and windows (Settings › Personalization › Colors).",
                 Pages.Windows, Pages.Visuals, "Interface")
@@ -278,64 +217,6 @@ public static partial class KosCatalog
             .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "DisableSearch"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
             .Add(R(LocalMachine, @"SOFTWARE\Microsoft\PolicyManager\default\Search\DisableSearch", "value"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Compatibility = StartMenus.SearchUnavailable; t.Source = "Policy CSP Search/DisableSearch"; }),
-
-        Choice("short-date", "Short date format", "How dates appear in the taskbar clock, Explorer and apps that follow Windows formats.",
-                Pages.Windows, Pages.SystemTab, "Date and time",
-                ("M/d/yyyy", "M/d/yyyy"), ("dd/MM/yyyy", "dd/MM/yyyy"), ("dd.MM.yyyy", "dd.MM.yyyy"), ("yyyy-MM-dd", "yyyy-MM-dd"))
-            .Add(Sz(CurrentUser, @"Control Panel\International", "sShortDate"),
-                ("M/d/yyyy", S("M/d/yyyy")), ("dd/MM/yyyy", S("dd/MM/yyyy")), ("dd.MM.yyyy", S("dd.MM.yyyy")), ("yyyy-MM-dd", S("yyyy-MM-dd")))
-            .With(t => { t.RestartExplorer = true; t.Source = "sShortDate"; }),
-
-        Choice("time-format", "Time format", "12-hour or 24-hour clock in the taskbar and in apps that follow Windows formats.",
-                Pages.Windows, Pages.SystemTab, "Date and time", ("12", "12-hour (1:05 PM)"), ("24", "24-hour (13:05)"))
-            .Add(Sz(CurrentUser, @"Control Panel\International", "sShortTime"), ("12", S("h:mm tt")), ("24", S("HH:mm")))
-            .Add(Sz(CurrentUser, @"Control Panel\International", "sTimeFormat"), ("12", S("h:mm:ss tt")), ("24", S("HH:mm:ss")))
-            .With(t => { t.RestartExplorer = true; t.Source = "sShortTime, sTimeFormat"; }),
-
-        Choice("first-day-of-week", "First day of the week", "First day shown in the taskbar calendar and in apps that follow Windows formats.",
-                Pages.Windows, Pages.SystemTab, "Date and time", ("0", "Monday"), ("6", "Sunday"), ("5", "Saturday"))
-            .Add(Sz(CurrentUser, @"Control Panel\International", "iFirstDayOfWeek"), ("0", S("0")), ("6", S("6")), ("5", S("5")))
-            .With(t => { t.RestartExplorer = true; t.Source = "iFirstDayOfWeek"; }),
-
-        Choice("ntp-server", "Time server (NTP)", "Server Windows uses to synchronize the clock. Takes effect when the Windows Time service restarts.",
-                Pages.Windows, Pages.SystemTab, "Date and time",
-                ("kos", "pool.ntp.org, 4 servers (KOS)"), ("time.windows.com,0x9", "time.windows.com (Windows)"),
-                ("time.cloudflare.com,0x9", "time.cloudflare.com"), ("time.google.com,0x9", "time.google.com"))
-            .Add(Sz(LocalMachine, @"SYSTEM\CurrentControlSet\Services\W32Time\Parameters", "NtpServer"),
-                ("kos", S("0.pool.ntp.org 1.pool.ntp.org 2.pool.ntp.org 3.pool.ntp.org")), ("time.windows.com,0x9", S("time.windows.com,0x9")),
-                ("time.cloudflare.com,0x9", S("time.cloudflare.com,0x9")), ("time.google.com,0x9", S("time.google.com,0x9")))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.KosDefault = "kos"; t.WindowsDefault = "time.windows.com,0x9";
-                t.Source = @"bin\3\startuptweaks.cmd (w32tm /manualpeerlist)";
-            }),
-
-        Toggle("background-apps", "Background apps",
-                "Lets Store apps keep running in the background for notifications and live updates; messaging apps from the Store need it. Desktop programs aren't affected. Disabling denies it to every app (LetAppsRunInBackground policy), turns off the per-user switch; on desktops KOS also turns off the Background Activity Moderator driver (bam), which On turns back on and Off leaves as the device profile set it.",
-                Pages.Windows, Pages.SystemTab, "Apps")
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsRunInBackground"), (On, Del), (Off, S("2")))
-            .With(t => { foreach (var list in new[] { "UserInControlOfTheseApps", "ForceAllowTheseApps", "ForceDenyTheseApps" })
-                t.Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsRunInBackground_" + list, RegistryValueKind.MultiString), (On, Any), (Off, Del)); })
-            .Add(R(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
-            .AddSpec(RegistrySetting.ServiceStart("bam"), true, (On, S("1")), (Off, Any))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = @"building\ntlite.xml (GlobalUserDisabled); bin\2\DeviceProfile.cmd (bam: off on desktops, on on laptops); bin\2\TheKOS_reg.reg (LetAppsRunInBackground)"; }),
-
-        Toggle("diagnostics-services", "System usage and diagnostics",
-                "The Diagnostic Policy service and its hosts (problem detection, troubleshooters, the app history in Task Manager) and sleep study logging. Windows keeps working without them.",
-                Pages.Windows, Pages.SystemTab, "Diagnostics")
-            .Svc("DPS", "2", "4").Svc("diagsvc", "3", "4", optional: true).Svc("WdiServiceHost", "3", "4", optional: true).Svc("WdiSystemHost", "3", "4", optional: true)
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "SleepStudyDisabled"), (On, Del), (Off, S("1")))
-            // KOS also switches every diagnostic scenario off by policy, and with none left the Diagnostic Policy service starts and exits at once,
-            // so the start types alone did nothing after a restart. Enabled removes those policies (the scenarios run, boot timing is logged again).
-            .With(t =>
-            {
-                foreach (var scenario in WdiScenarios)
-                    t.Add(R(LocalMachine, $@"SOFTWARE\Policies\Microsoft\Windows\WDI\{scenario}", "ScenarioExecutionEnabled"), (On, Del), (Off, S("0")));
-                t.Add(R(LocalMachine, $@"SOFTWARE\Policies\Microsoft\Windows\WDI\{WdiSlowScenario}", "EnabledScenarioExecutionLevel"), (On, Del), (Off, S("1")));
-                // The service stops itself at start (error 4201, instance not found) when the DiagLog trace session it reports from doesn't exist.
-                t.Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Control\WMI\Autologger\DiagLog", "Start"), (On, S("1")), (Off, S("0")));
-            })
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = @"RunOnce.cmd (service list); bin\2\TheKOS_reg.reg (SleepStudyDisabled, the WDI scenario policies); ntlite.xml (the DiagLog autologger)"; }),
 
         Choice("windows-search", "Windows Search",
                 "On: the search indexer and the search app. No indexing: the Windows Search service is off; searching still works, more slowly. Off: also blocks the search app (SearchHost.exe renamed to .old, as KOS does, and redirected to a program that does nothing) and hides the taskbar search box. Open-Shell's Start menu search uses neither.",
