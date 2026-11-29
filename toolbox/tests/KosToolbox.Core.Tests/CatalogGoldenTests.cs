@@ -70,6 +70,9 @@ public class CatalogGoldenTests
             case ISetting or SettingSpec:
                 var sb = new StringBuilder("{ " + v.GetType().Name + "\n");
                 Properties(sb, v, indent + "    ");
+                // what a setting was built from and keeps private (a captured constructor argument): behaviour depends on it, the public properties do not show it
+                foreach (var f in v.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance).Where(f => !f.Name.EndsWith("k__BackingField", StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
+                    sb.Append(indent).Append("    field ").Append(f.Name).Append(" = ").Append(Fmt(f.GetValue(v), indent + "    ")).Append('\n');
                 return sb.Append(indent).Append("  }").ToString();
             case IDictionary d:
                 var keys = d.Keys.Cast<object>().Select(k => (string)k).OrderBy(k => k, StringComparer.Ordinal).ToList();

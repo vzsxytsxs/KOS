@@ -1,6 +1,10 @@
 <#
-Generates the C# of the tweak catalog from the data files: data\tweaks\<name>.json -> toolbox\src\KosToolbox.Core\Catalog\Generated\KosCatalog.<Category>.g.cs.
+Generates the C# of the tweak catalog from the data files: data\tweaks\<name>.json -> toolbox\src\KosToolbox.Core\Catalog\Generated\KosCatalog.<Category>.g.cs, and
+Generated\KosCatalog.Generated.g.cs (the list of generated categories and the display order, from data\tweaks\order.json).
 The JSON is the only place the entries are written; the generated files are committed (the build and CI check that they are up to date, they never write them).
+
+Entry types: "service-choice" (a service's start type as a choice, Services page) and "tweak" (a toggle or a choice with registry, service, BCD... settings, scripts, flags and risk).
+Texts: a string "@Txt.Name" is the Txt constant of that name (a text that already lives in Text\Txt*.cs is not copied here).
 
 Usage: powershell -NoProfile -File data\Generate-Catalog.ps1            writes the generated files
        powershell -NoProfile -File data\Generate-Catalog.ps1 -Check     exit 1 when a generated file is out of date, missing or has no JSON
@@ -30,6 +34,23 @@ function Get-Literal([string]$s) {
     $sb.ToString()
 }
 
+function Has($o, [string]$name) { $o.PSObject.Properties.Name -contains $name }
+function Opt($o, [string]$name) { if (Has $o $name) { $o.$name } else { $null } }
+function Need-String($e, [string]$name, [string]$where) {
+    if (-not (Has $e $name) -or $e.$name -isnot [string] -or $e.$name.Length -eq 0) { throw "$where : '$name' must be a non-empty string." }
+}
+
+# A text: "@Txt.Name" is a Txt constant, anything else a literal.
+function Get-Text($v, [string]$where) {
+    if ($v -isnot [string]) { throw "$where : a text must be a string." }
+    if ($v -cmatch '^@Txt\.([A-Za-z][A-Za-z0-9]*)\z') { return 'Txt.' + $Matches[1] }
+    Get-Literal $v
+}
+# The literal of an option key or a value (null is null).
+function Get-Opt-Literal($v) { if ($null -eq $v) { 'null' } else { Get-Literal $v } }
+
+# ---------------------------------------------------------------- service-choice
+
 # The names of the constants that ServiceChoice (Catalog\KosCatalog.Services.cs) takes.
 $StartConstant = @{ system = 'SystemStart'; auto = 'Automatic'; manual = 'Manual'; disabled = 'Disabled' }
 
@@ -47,42 +68,225 @@ function Get-ServiceChoiceLine($e, $groups, $file) {
     if ($starts -notcontains $e.kosDefault) { throw "$where : kosDefault '$($e.kosDefault)' is not one of the options." }
     if ($starts -notcontains $e.windowsDefault) { throw "$where : windowsDefault '$($e.windowsDefault)' is not one of the options." }
     if ($groups.PSObject.Properties.Name -notcontains $e.group) { throw "$where : group '$($e.group)' is not in the file's groups." }
-    $callArgs = @((Get-Literal $e.service), (Get-Literal $e.friendly), (Get-Literal $e.description), (Get-Literal $groups.($e.group)),
+    $callArgs = @((Get-Literal $e.service), (Get-Literal $e.friendly), (Get-Literal $e.description), (Get-Text $groups.($e.group) $where),
                   $StartConstant[$e.kosDefault], $StartConstant[$e.windowsDefault]) + @($starts | ForEach-Object { $StartConstant[$_] })
     "        ServiceChoice($($callArgs -join ', ')),"
 }
+
+# ---------------------------------------------------------------- tweak
+
+$SettingClasses = @('AntiCheatCompatSetting', 'BcdSetting', 'CfgSetting', 'DmaRemappingSetting', 'DxSetting', 'FirewallRuleSetting', 'FirewallRulesSetting', 'HibernationSetting',
+    'HostsGdidSetting', 'KosFirewallSetting', 'NagleSetting', 'OpenShellAutoStartSetting', 'OptionalFeatureSetting', 'PowerSetting', 'ProcessMitigationsSetting', 'RegistryKeySetting',
+    'ReleasePinSetting', 'RenamedExeSetting', 'StartMenuHostSetting', 'UtilmanSetting', 'WriteCacheFlushSetting', 'XhciImodSetting')
+$Hives = @('LocalMachine', 'CurrentUser')
+$ValueKinds = @('DWord', 'QWord', 'String', 'ExpandString', 'MultiString', 'Binary')
+
+function Get-Target($t, [string]$where) {
+    if ($null -eq $t) { return 'Del' }
+    if ($t -is [string]) { return 'S(' + (Get-Literal $t) + ')' }
+    if ($t -is [pscustomobject]) {
+        $names = @($t.PSObject.Properties.Name)
+        if ($names.Count -eq 1 -and $names[0] -ceq 'any' -and $t.any -eq $true) { return 'Any' }
+        if ($names.Count -eq 1 -and $names[0] -ceq 'setOrAbsent' -and $t.setOrAbsent -is [string]) { return 'Target.SetOrAbsent(' + (Get-Literal $t.setOrAbsent) + ')' }
+    }
+    throw "$where : a target is a string (set), null (delete), {""any"":true} or {""setOrAbsent"":""v""}."
+}
+
+function Get-SettingArg($a, [string]$where) {
+    if ($a -is [string]) { return Get-Literal $a }
+    if ($a -is [bool]) { if ($a) { return 'true' } else { return 'false' } }
+    if ($a -is [pscustomobject]) {
+        $names = @($a.PSObject.Properties.Name)
+        if ($names.Count -eq 1 -and $names[0] -ceq 'guid' -and $a.guid -is [string] -and $a.guid -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$') { return 'new Guid(' + (Get-Literal $a.guid) + ')' }
+        if ($names.Count -eq 1 -and $names[0] -ceq 'windowsFolder' -and $a.windowsFolder -is [string] -and $a.windowsFolder.Length -gt 0) {
+            return 'Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), ' + ((@($a.windowsFolder.Split('\')) | ForEach-Object { Get-Literal $_ }) -join ', ') + ')'
+        }
+    }
+    throw "$where : a setting argument is a string, a boolean, {""guid"":""...""} or {""windowsFolder"":""sub\\path""}."
+}
+
+function Get-SettingExpression($s, [string]$where) {
+    switch ($s.type) {
+        'registry' {
+            foreach ($k in 'hive', 'path', 'name', 'kind') { if (-not (Has $s $k) -or $s.$k -isnot [string]) { throw "$where : a registry setting needs '$k'." } }
+            if ($Hives -cnotcontains $s.hive) { throw "$where : unknown hive '$($s.hive)'." }
+            if ($ValueKinds -cnotcontains $s.kind) { throw "$where : unknown value kind '$($s.kind)'." }
+            $init = @()
+            if (Has $s 'requiredKey') { $init += 'RequiredKey = ' + (Get-Literal $s.requiredKey) }
+            if (Has $s 'requiredKeyMessage') { $init += 'RequiredKeyMessage = ' + (Get-Literal $s.requiredKeyMessage) }
+            $e = "new RegistrySetting(Hive.$($s.hive), $(Get-Literal $s.path), $(Get-Literal $s.name), RegistryValueKind.$($s.kind))"
+            if ($init) { $e += ' { ' + ($init -join ', ') + ' }' }
+            return $e
+        }
+        'service-start' {
+            if (-not (Has $s 'service') -or $s.service -isnot [string] -or $s.service -cnotmatch '^[A-Za-z0-9_.-]+\z') { throw "$where : 'service' must be a name of letters, digits, _ . -" }
+            return 'RegistrySetting.ServiceStart(' + (Get-Literal $s.service) + ')'
+        }
+        'custom' {
+            if (-not (Has $s 'class') -or $SettingClasses -cnotcontains $s.class) { throw "$where : unknown setting class '$(Opt $s 'class')'." }
+            $a = @(); if (Has $s 'args') { $a = @($s.args) }
+            return 'new ' + $s.class + '(' + ((@($a | ForEach-Object { Get-SettingArg $_ $where })) -join ', ') + ')'
+        }
+        default { throw "$where : unknown setting type '$($s.type)'." }
+    }
+}
+
+function Get-DelegateName($v, [string]$where) {
+    if ($v -isnot [string] -or $v -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?\z') { throw "$where : a delegate is the name of a method (Name or Class.Name)." }
+    $v
+}
+
+function Get-TweakText($e, [string]$file) {
+    $where = "$file, tweak $(Opt $e 'id')"
+    Need-String $e 'id' $where
+    if ($e.id -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { throw "$where : bad id." }
+    foreach ($k in 'name', 'description', 'page') { Need-String $e $k $where }
+    if ($e.kind -cne 'toggle' -and $e.kind -cne 'choice') { throw "$where : kind is toggle or choice." }
+    $tab = 'null'; if (Has $e 'tab') { $tab = Get-Literal $e.tab }
+    $group = 'null'; if (Has $e 'group') { $group = Get-Literal $e.group }
+
+    # the options a target, a script or a default may name
+    $optionKeys = @('off', 'on')
+    $head = $null
+    if ($e.kind -ceq 'toggle') {
+        if (Has $e 'options') { throw "$where : a toggle has the two standard options; options are for a choice." }
+        $head = "Toggle($(Get-Literal $e.id), $(Get-Text $e.name $where), $(Get-Text $e.description $where), $(Get-Literal $e.page), $tab, $group)"
+    }
+    else {
+        if (-not (Has $e 'options') -or @($e.options).Count -lt 2) { throw "$where : a choice needs at least two options." }
+        $optionKeys = @($e.options | ForEach-Object { $_.key })
+        if (@($optionKeys | Select-Object -Unique).Count -ne $optionKeys.Count) { throw "$where : option keys must be different." }
+        $labels = @($e.options | ForEach-Object { '(' + (Get-Literal $_.key) + ', ' + (Get-Text $_.label $where) + ')' })
+        $head = "Choice($(Get-Literal $e.id), $(Get-Text $e.name $where), $(Get-Text $e.description $where), $(Get-Literal $e.page), $tab, $group, $($labels -join ', '))"
+    }
+    function Check-Option($o, $what) { if ($null -ne $o -and $optionKeys -cnotcontains $o) { throw "$where : $what '$o' is not one of the options ($($optionKeys -join ', '))." } }
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    if (Has $e 'notes') { foreach ($n in @($e.notes)) { $lines.Add('        // ' + ($n -replace '[\r\n]+', ' ')) } }
+    $lines.Add('        ' + $head)
+    foreach ($s in @($e.settings)) {
+        $expr = Get-SettingExpression $s $where
+        $targets = @()
+        foreach ($p in $s.targets.PSObject.Properties) {
+            Check-Option $p.Name "a target of ${expr}: the option"
+            $targets += '(' + (Get-Literal $p.Name) + ', ' + (Get-Target $p.Value $where) + ')'
+        }
+        if (-not $targets) { throw "$where : a setting has no targets." }
+        if ((Has $s 'optional') -and $s.optional -eq $true) { $lines.Add("            .AddSpec($expr, true, $($targets -join ', '))") }
+        else { $lines.Add("            .Add($expr, $($targets -join ', '))") }
+    }
+    if (Has $e 'scripts') {
+        foreach ($p in $e.scripts.PSObject.Properties) {
+            Check-Option $p.Name 'the script of option'
+            $sc = $p.Value
+            if (-not (Has $sc 'path') -or $sc.path -isnot [string] -or -not (Has $sc 'sha256') -or $sc.sha256 -cnotmatch '^[0-9A-F]{64}\z') { throw "$where : a script needs a path and an upper-case SHA-256." }
+            $init = @()
+            if (Has $sc 'args') { $init += 'Args = ' + (Get-Literal $sc.args) }
+            if (Has $sc 'stdin') { $init += 'Stdin = ' + (Get-Literal $sc.stdin) }
+            if ((Has $sc 'requiresAdmin') -and $sc.requiresAdmin -eq $false) { $init += 'RequiresAdmin = false' }
+            if (Has $sc 'timeoutSeconds') { $init += 'Timeout = TimeSpan.FromSeconds(' + [int]$sc.timeoutSeconds + ')' }
+            $obj = "new ScriptRef($(Get-Literal $sc.path), $(Get-Literal $sc.sha256))"
+            if ($init) { $obj += ' { ' + ($init -join ', ') + ' }' }
+            $lines.Add("            .Script($(Get-Literal $p.Name), $obj)")
+        }
+    }
+    $with = @()
+    if ((Has $e 'requiresReboot') -and $e.requiresReboot -eq $true) { $with += 't.RequiresReboot = true;' }
+    if ((Has $e 'restartExplorer') -and $e.restartExplorer -eq $true) { $with += 't.RestartExplorer = true;' }
+    if ((Has $e 'restorable') -and $e.restorable -eq $false) { $with += 't.Restorable = false;' }
+    if (Has $e 'securityNote') { $with += 't.SecurityNote = ' + (Get-Text $e.securityNote $where) + ';' }
+    if (Has $e 'lessSecureOption') { Check-Option $e.lessSecureOption 'lessSecureOption'; $with += 't.LessSecureOption = ' + (Get-Literal $e.lessSecureOption) + ';' }
+    if (Has $e 'confirmationOption') { Check-Option $e.confirmationOption 'confirmationOption'; $with += 't.ConfirmationOption = ' + (Get-Literal $e.confirmationOption) + ';' }
+    if (Has $e 'confirmationNote') { $with += 't.ConfirmationNote = ' + (Get-Text $e.confirmationNote $where) + ';' }
+    if (Has $e 'kosDefault') { Check-Option $e.kosDefault 'kosDefault'; $with += 't.KosDefault = ' + (Get-Literal $e.kosDefault) + ';' }
+    if (Has $e 'profileDefaults') {
+        $pd = $e.profileDefaults
+        Check-Option (Opt $pd 'basic') 'profileDefaults.basic'; Check-Option (Opt $pd 'advanced') 'profileDefaults.advanced'
+        $with += 't.ProfileDefaults = (Basic: ' + (Get-Opt-Literal (Opt $pd 'basic')) + ', Advanced: ' + (Get-Opt-Literal (Opt $pd 'advanced')) + ');'
+    }
+    if (Has $e 'windowsDefault') { Check-Option $e.windowsDefault 'windowsDefault'; $with += 't.WindowsDefault = ' + (Get-Literal $e.windowsDefault) + ';' }
+    if (Has $e 'source') { $with += 't.Source = ' + (Get-Text $e.source $where) + ';' }
+    foreach ($d in @(@('compatibility', 'Compatibility'), @('refuse', 'Refuse'), @('prepare', 'Prepare'), @('securityDetail', 'SecurityDetail'))) {
+        if (Has $e $d[0]) { $with += "t.$($d[1]) = $(Get-DelegateName $e.($d[0]) $where);" }
+    }
+    if ($with) { $lines.Add('            .With(t => { ' + ($with -join ' ') + ' })') }
+    if (Has $e 'risk') {
+        if (-not (Has $e.risk 'note')) { throw "$where : risk needs a note." }
+        $also = @(); if (Has $e.risk 'alsoOptions') { foreach ($o in @($e.risk.alsoOptions)) { Check-Option $o 'a risk option'; $also += ', ' + (Get-Literal $o) } }
+        $lines.Add("            .HighRisk($(Get-Text $e.risk.note $where)$($also -join '')),")
+    }
+    else { $lines[$lines.Count - 1] += ',' }
+    ($lines -join "`n")
+}
+
+# ---------------------------------------------------------------- files
+
+$Usings = "using KosToolbox.Core.Execution;`nusing KosToolbox.Core.Settings;`nusing KosToolbox.Core.Text;`nusing KosToolbox.Core.Tweaks;`nusing Microsoft.Win32;`nusing static KosToolbox.Core.Tweaks.Tweak;"
 
 function ConvertTo-GeneratedSource([string]$jsonPath) {
     $name = Split-Path $jsonPath -Leaf
     $data = Get-Content -LiteralPath $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($data.category -isnot [string] -or $data.category -cnotmatch '^[A-Z][A-Za-z0-9]*\z') { throw "$name : bad category (one name that starts with a capital letter, letters and digits only)." }
     $seen = @{}
+    $ids = New-Object System.Collections.Generic.List[string]
+    $kinds = @{}
     $lines = foreach ($e in @($data.entries)) {
+        $kinds[[string]$e.type] = $true
         switch ($e.type) {
             'service-choice' {
                 if ($seen.ContainsKey($e.service.ToLowerInvariant())) { throw "$name : service $($e.service) appears twice." }
                 $seen[$e.service.ToLowerInvariant()] = $true
                 Get-ServiceChoiceLine $e $data.groups $name
             }
+            'tweak' {
+                if ($seen.ContainsKey(([string]$e.id).ToLowerInvariant())) { throw "$name : tweak $($e.id) appears twice." }
+                $seen[([string]$e.id).ToLowerInvariant()] = $true
+                $ids.Add($e.id)
+                Get-TweakText $e $name
+            }
             default { throw "$name : unknown entry type '$($e.type)'." }
         }
     }
+    if ($kinds.Count -gt 1) { throw "$name : a category file holds one entry type." }
     $sb = New-Object Text.StringBuilder
     [void]$sb.Append("// <auto-generated>`n// Generated by data\Generate-Catalog.ps1 from data\tweaks\$name. Do not edit this file: change the JSON and run the generator again.`n// </auto-generated>`n")
-    [void]$sb.Append("using KosToolbox.Core.Tweaks;`n`nnamespace KosToolbox.Core.Catalog;`n`n")
+    [void]$sb.Append("$Usings`n`nnamespace KosToolbox.Core.Catalog;`n`n")
     [void]$sb.Append("public static partial class KosCatalog`n{`n    internal static IEnumerable<Tweak> $($data.category)Tweaks() => new[]`n    {`n")
     foreach ($l in $lines) { [void]$sb.Append($l).Append("`n") }
     [void]$sb.Append("    };`n}`n")
-    $sb.ToString()
+    [pscustomobject]@{ Category = $data.category; Text = $sb.ToString(); Ids = $ids; Main = ($kinds.ContainsKey('tweak')) }
 }
 
-# A refused file is reported on stdout, as the checks do, and nothing is written.
 try {
     $expected = @{}
-    foreach ($f in Get-ChildItem -LiteralPath $DataDir -Filter *.json | Sort-Object Name) {
-        $category = (Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json).category
-        $expected["KosCatalog.$category.g.cs"] = ConvertTo-GeneratedSource $f.FullName
+    $mainCategories = New-Object System.Collections.Generic.List[string]
+    $mainIds = @{}
+    foreach ($f in Get-ChildItem -LiteralPath $DataDir -Filter *.json | Where-Object { $_.Name -ne 'order.json' } | Sort-Object Name) {
+        $g = ConvertTo-GeneratedSource $f.FullName
+        $expected["KosCatalog.$($g.Category).g.cs"] = $g.Text
+        if ($g.Main) {
+            $mainCategories.Add($g.Category)
+            foreach ($id in $g.Ids) { if ($mainIds.ContainsKey($id.ToLowerInvariant())) { throw "$($f.Name) : tweak $id is in two files." }; $mainIds[$id.ToLowerInvariant()] = $f.Name }
+        }
     }
+    # the display order of the main list
+    $order = @()
+    $orderPath = Join-Path $DataDir 'order.json'
+    if (Test-Path -LiteralPath $orderPath) { $order = @((Get-Content -LiteralPath $orderPath -Raw -Encoding UTF8 | ConvertFrom-Json).order) }
+    $inOrder = @{}
+    foreach ($id in $order) { if ($id -isnot [string] -or $id -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { throw "order.json : bad id." }; if ($inOrder.ContainsKey($id.ToLowerInvariant())) { throw "order.json : $id appears twice." }; $inOrder[$id.ToLowerInvariant()] = $true }
+    foreach ($id in $mainIds.Keys) { if (-not $inOrder.ContainsKey($id)) { throw "order.json : the generated tweak $id is not in the order." } }
+
+    $agg = New-Object Text.StringBuilder
+    [void]$agg.Append("// <auto-generated>`n// Generated by data\Generate-Catalog.ps1 from data\tweaks\*.json and data\tweaks\order.json. Do not edit this file: change the JSON and run the generator again.`n// </auto-generated>`n")
+    [void]$agg.Append("using KosToolbox.Core.Tweaks;`n`nnamespace KosToolbox.Core.Catalog;`n`npublic static partial class KosCatalog`n{`n")
+    [void]$agg.Append("    /// <summary>The tweaks of the generated categories that belong to the main list, in no particular order (the order is <see cref=`"CatalogOrder`"/>).</summary>`n")
+    if ($mainCategories.Count -eq 0) { [void]$agg.Append("    internal static IEnumerable<Tweak> GeneratedMainTweaks() => Array.Empty<Tweak>();`n`n") }
+    else { [void]$agg.Append("    internal static IEnumerable<Tweak> GeneratedMainTweaks() => " + (($mainCategories | ForEach-Object { "$($_)Tweaks()" }) -join ".Concat(") + (')' * ($mainCategories.Count - 1)) + ";`n`n") }
+    [void]$agg.Append("    /// <summary>The ids of the main list in the order the catalog shows them (data\tweaks\order.json).</summary>`n    internal static string[] CatalogOrder() => new[]`n    {`n")
+    foreach ($id in $order) { [void]$agg.Append("        $(Get-Literal $id),`n") }
+    [void]$agg.Append("    };`n}`n")
+    $expected['KosCatalog.Generated.g.cs'] = $agg.ToString()
 
     $problems = @()
     if (Test-Path -LiteralPath $OutDir) {

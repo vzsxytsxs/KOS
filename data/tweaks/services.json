@@ -4,7 +4,7 @@
   "groups": {
     "accounts": "Accounts and sign-in",
     "media": "Media",
-    "devices": "Devices",
+    "devices": "@Txt.PageDevices",
     "power": "Power (laptops)"
   },
   "entries": [

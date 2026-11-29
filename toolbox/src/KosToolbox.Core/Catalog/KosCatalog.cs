@@ -81,11 +81,20 @@ public static partial class KosCatalog
     public static IReadOnlyList<Tweak> Tweaks { get; } = BuildAllTweaks();
     public static IReadOnlyList<ActionItem> Actions { get; } = BuildAllActions();
     /// <summary>Every tweak, built now from the catalog and from the GPUs read now (<see cref="NvidiaAdapterSource"/>, <see cref="AmdGpus.ClassKeys"/>): the golden test builds it with fixed adapters.</summary>
-    internal static List<Tweak> BuildAllTweaks() => BuildTweaks().Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
+    internal static List<Tweak> BuildAllTweaks() => InCatalogOrder(HandWrittenTweaks().Concat(GeneratedMainTweaks())).Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
     internal static List<ActionItem> BuildAllActions() => BuildActions().Concat(NvidiaActions()).Concat(AmdActions()).ToList();
+    /// <summary>The main list (hand-written and generated entries together) in the order of <c>data\tweaks\order.json</c>: the UI lists a group's entries in this order. An entry that is not in the order, or listed twice, is an error.</summary>
+    static IEnumerable<Tweak> InCatalogOrder(IEnumerable<Tweak> tweaks)
+    {
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var id in CatalogOrder()) index.Add(id, index.Count);
+        return tweaks.OrderBy(t => index.TryGetValue(t.Id, out var i) ? i : throw new InvalidOperationException($"{t.Id} is not in data/tweaks/order.json"));
+    }
+
     public static Tweak? Find(string id) => Tweaks.FirstOrDefault(t => t.Id == id);
 
-    static List<Tweak> BuildTweaks() => new()
+    /// <summary>The entries still written in C# below (the others are in data/tweaks/ and generated).</summary>
+    internal static List<Tweak> HandWrittenTweaks() => new()
     {
         // ======================= WINDOWS › SYSTEM, VISUALS AND PERIPHERALS =======================
         Choice("windows-update", "Windows Update",
@@ -635,8 +644,8 @@ public static partial class KosCatalog
             {
                 t.RequiresReboot = true; t.KosDefault = Off; t.Restorable = false; t.LessSecureOption = On;
                 // The central check (blocklist, Smart App Control, VBS, HVCI, unreadable) decides; the elevated process asks it again.
-                t.Refuse = o => o == On ? Devices.RwDriver.Blocked() : null;
-                t.Prepare = o => o == On ? Devices.RwPackage.Prepare() : Devices.RwPackage.Remove();
+                t.Refuse = XhciRefuse;
+                t.Prepare = XhciPrepare;
                 t.SecurityNote = Txt.RwSecurityNote;
                 t.Source = @"bin\3\XHCI-IMOD-Interval.ps1 (task \TheKOS\XhciImod); Rw.exe from RwPackage";
             })
@@ -895,7 +904,7 @@ public static partial class KosCatalog
             {
                 t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Restorable = false; t.LessSecureOption = Off;
                 t.Compatibility = DefenderMode.Unavailable;       // Removed: the control says why it is unavailable
-                t.Refuse = o => o == Off ? DefenderMode.RefuseOff() : null; // Tamper Protection on: Windows would revert it
+                t.Refuse = DefenderRefuse; // Tamper Protection on: Windows would revert it
                 t.SecurityNote = Txt.DefenderSecurityNote;
                 t.Source = WinFeatures + "Defender Enable-Disable.cmd; RunOnce.cmd (Defender policies)";
             })
@@ -931,7 +940,7 @@ public static partial class KosCatalog
                 t.SecurityNote = "Without a firewall, services that listen on the network are exposed. Disabling BFE also affects VPNs and Internet Connection Sharing.";
                 // KOS Firewall needs the Base Filtering Engine running. Only the options are applied: a custom restore could combine
                 // KOS Firewall on with BFE disabled (each value alone is one an option writes).
-                t.Refuse = o => o == KosFirewallOption ? Firewall.KosFirewall.BfeProblem() : null;
+                t.Refuse = KosFirewallRefuse;
                 t.Restorable = false;
             })
             .HighRisk("KOS Firewall replaces Windows Firewall and blocks everything its own rules do not allow: programs and services can lose network access until you allow them. Turning the firewall off leaves services that listen on the network exposed.", KosFirewallOption),
@@ -972,7 +981,7 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: null, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = WinFeatures + "HVCI-VBS Enable-Disable.cmd; " + ProfileScript;
                 t.SecurityNote = "Without VBS, memory integrity and Credential Guard stop too, and some anti-cheats refuse to run.";
-                t.SecurityDetail = () => SystemInfo.AntiCheats.Note(SystemInfo.AntiCheats.Installed(), memoryIntegrity: false);
+                t.SecurityDetail = VbsSecurityDetail;
             })
             .HighRisk("Turning virtualization-based security off removes the hardware-isolated layer that memory integrity, Credential Guard and other protections rely on. They stop working until it is turned back on and the PC restarts."),
 
@@ -988,7 +997,7 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: null, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = WinFeatures + "HVCI-VBS Enable-Disable.cmd; " + ProfileScript;
                 t.SecurityNote = "Without memory integrity, malicious or vulnerable drivers can modify the kernel.";
-                t.SecurityDetail = () => SystemInfo.AntiCheats.Note(SystemInfo.AntiCheats.Installed(), memoryIntegrity: true);
+                t.SecurityDetail = HvciSecurityDetail;
             })
             .HighRisk("Turning memory integrity off lets unsigned or vulnerable drivers load into the kernel, and malware that gets that far can take over the system. A restart applies it."),
 
