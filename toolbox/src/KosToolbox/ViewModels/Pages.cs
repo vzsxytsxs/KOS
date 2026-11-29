@@ -155,9 +155,12 @@ public sealed partial class HomeViewModel : PageViewModel
         SelectCommand = new RelayCommand(p => { if (p is not null) Select(p); });
         Logs = new LogStatusViewModel();
         Logs.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LogStatusViewModel.HasProblem)) UpdateSystemRows(); };
+        Update.PropertyChanged += (_, _) => UpdateSystemRows();
+        AntiCheat.PropertyChanged += (_, _) => UpdateSystemRows();
         SystemRows = new[]
         {
-            new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
+            new HomeSystemRow("update", Txt.UpdateHomeTitle, this), new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
+            new HomeSystemRow("anticheat", Txt.AntiCheatTitle, this),
             new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("status", Txt.HomeSystemStatus, this),
             new HomeSystemRow("logs", Txt.LogProblemTitle, this),
         };
@@ -199,8 +202,10 @@ public sealed partial class HomeViewModel : PageViewModel
             var r = SystemRows.First(x => x.Key == key);
             (r.IsVisible, r.Sub, r.Level) = (visible, sub, level);
         }
+        Row("update", Update.ShowRow, Update.AskPending ? Txt.UpdateAskTitle : Update.Status, Update.IsError ? HomeLevel.Warning : HomeLevel.Normal);
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
+        Row("anticheat", true, AntiCheat.Sub, AntiCheat.Level);
         Row("pending", true, Txt.HomePending(_pending.Count), HasPending ? HomeLevel.Normal : HomeLevel.Muted);
         Row("status", true, Txt.HomeStatusCount(SystemStatus.Count), HomeLevel.Muted);
         Row("logs", Logs.HasProblem, Logs.Problem ?? "", HomeLevel.Warning);
@@ -219,6 +224,10 @@ public sealed partial class HomeViewModel : PageViewModel
     public string? KosNotice { get => _kosNotice; private set { Set(ref _kosNotice, value); Raise(nameof(ShowKosNotice)); } }
     public bool ShowKosNotice => _kosNotice is not null;
     public ICommand OpenKosStateCommand { get; }
+    /// <summary>KOS updates (opt-in): the row is shown only when there is an update or a refused release.</summary>
+    public UpdateViewModel Update => UpdateViewModel.Shared;
+    /// <summary>Anti-cheat compatibility: the read-only check (run in both profiles whenever Home opens) and the switch.</summary>
+    public AntiCheatViewModel AntiCheat { get; } = new(switchTweak: KosCatalog.Find(AntiCheatCompat.TweakId) is { } t ? new TweakViewModel(t) : null);
 
     public override async Task RefreshAsync()
     {
@@ -240,6 +249,7 @@ public sealed partial class HomeViewModel : PageViewModel
         SystemStatus = await Task.Run(ReadStatus);
         KosNotice = await KosNoticeAsync();
         UpdateSystemRows();
+        await AntiCheat.RunAsync(); // read-only, in Basic and Advanced alike
     }
 
     /// <summary>
@@ -281,36 +291,32 @@ public sealed partial class HomeViewModel : PageViewModel
     }
 }
 
-/// <summary>State of the log in ProgramData: an English warning when it cannot be written, and the permissions fix.</summary>
-public sealed class LogStatusViewModel : OperationViewModel
+/// <summary>State of the log: an English warning when it cannot be written, and the two log folders (the normal Toolbox's and the administrator tasks').</summary>
+public sealed class LogStatusViewModel : ObservableObject
 {
     public LogStatusViewModel()
     {
         Log.ProblemChanged += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { Raise(nameof(Problem)); Raise(nameof(HasProblem)); });
-        OpenCommand = new RelayCommand(Open);
-        FixCommand = new AsyncCommand(FixAsync, () => !IsBusy && !Elevation.IsAdmin);
+        OpenUserCommand = new RelayCommand(() => Open(UserDirectory));
+        OpenElevatedCommand = new RelayCommand(() => Open(ElevatedDirectory));
     }
 
+    /// <summary>The folder this process writes.</summary>
     public string Directory => Log.Directory;
+    /// <summary>The normal (not elevated) Toolbox's log, in the user's profile.</summary>
+    public string UserDirectory => Log.UserDirectory;
+    /// <summary>What elevated processes write (administrator tasks, Firewall, Equalizer, the engine): only administrators can change it.</summary>
+    public string ElevatedDirectory => Log.ElevatedDirectory;
     public string? Problem => Log.Problem;
     public bool HasProblem => Log.Problem is not null;
-    public bool CanFix => !Elevation.IsAdmin;
-    public ICommand OpenCommand { get; }
-    public ICommand FixCommand { get; }
+    public ICommand OpenUserCommand { get; }
+    public ICommand OpenElevatedCommand { get; }
 
-    void Open()
+    static void Open(string directory)
     {
-        if (!System.IO.Directory.Exists(Log.Directory)) { Toasts.Show(Txt.FolderNotFound(Log.Directory), ToastKind.Error); return; }
-        Process.Start(new ProcessStartInfo("explorer.exe", ProcessRunner.Quote(Log.Directory)) { UseShellExecute = true })?.Dispose();
+        if (!System.IO.Directory.Exists(directory)) { Toasts.Show(Txt.FolderNotFound(directory), ToastKind.Error); return; }
+        Process.Start(new ProcessStartInfo("explorer.exe", ProcessRunner.Quote(directory)) { UseShellExecute = true })?.Dispose();
     }
-
-    // The elevated process prepares the folder (Log.Initialize) and grants users permission only on Logs\Toolbox.
-    async Task FixAsync() => await RunAsync(async (ct, _) =>
-    {
-        await ElevatedRunner.RunAsync(new ElevatedJob { PrepareLogs = true }, ct);
-        Log.Info("Log folder prepared by the elevated process.");
-        return Log.Problem is null ? (true, Txt.LogsFixed) : (false, Log.Problem);
-    }, Txt.WaitingForElevation, queued: false);
 }
 
 /// <summary>Binary preference of the toolbox itself, shown with the same segmented control as the tweaks.</summary>
@@ -379,6 +385,7 @@ public sealed class SettingsViewModel : PageViewModel
         {
             new PreferenceViewModel(Txt.PrefAnimations, Txt.PrefAnimationsDetail, () => s.EnableAnimations, v => s.EnableAnimations = v),
             new PreferenceViewModel(Txt.PrefMemoryRead, Txt.PrefMemoryReadDetail, () => s.ReadMemoryOnStart, v => s.ReadMemoryOnStart = v),
+            new PreferenceViewModel(Txt.PrefUpdates, Txt.PrefUpdatesDetail, () => UpdateViewModel.Shared.Enabled, v => UpdateViewModel.Shared.Enabled = v),
         };
         Logs = new LogStatusViewModel();
         OpenDataCommand = new RelayCommand(() =>
@@ -391,6 +398,8 @@ public sealed class SettingsViewModel : PageViewModel
     }
 
     public const string GitHubUrl = "https://github.com/vzsxytsxs";
+    /// <summary>KOS updates: the status line and <i>Check now</i> (the switch is the first preference).</summary>
+    public UpdateViewModel Update => UpdateViewModel.Shared;
     const int Shown = 40;
     IReadOnlyList<HistoryRowViewModel> _history = Array.Empty<HistoryRowViewModel>();
     string? _historyMore;

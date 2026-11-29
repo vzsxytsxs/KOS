@@ -28,7 +28,8 @@ public static class EngineHost
         GamemodeSystem.RecoverAtStart();
         EtwDriverTrace.StopSession(); // a thread director trace left by a crash
         RuleExtras.RecoverAtStart();
-        Log.Prune();
+        try { Log.Prune(); }
+        catch (Exception ex) { Log.Warn($"The log folder could not be pruned: {ex.Message}"); } // housekeeping never stops the engine at start
         Log.Info($"Engine {typeof(EngineHost).Assembly.GetName().Version} started.");
         SignIn.MigrateOld();
         using var stop = new EventWaitHandle(false, EventResetMode.AutoReset, Names.Stop);

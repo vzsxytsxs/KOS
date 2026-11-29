@@ -105,13 +105,13 @@ public sealed class ElevatedJob
     public KosState.KosFixJob? KosFix { get; set; }
     /// <summary>sfc /scannow or DISM /RestoreHealth (only the tool's name; the command line is fixed). Progress and result go to files.</summary>
     public KosState.RepairJob? Repair { get; set; }
-    /// <summary>Only prepares Logs\Toolbox (Log.Initialize runs at the start of the elevated process).</summary>
-    public bool PrepareLogs { get; set; }
+    /// <summary>Installs the KOS update the user was shown (its version only): the signed manifest is checked again here.</summary>
+    public Update.UpdateJob? Update { get; set; }
 
     string Describe() => TweakId ?? ActionId ?? (Writes.Count > 0 ? "startup entries" : null) ?? (TaskChange is not null ? $"task {TaskChange.Path}" : null)
-        ?? (Service is not null ? $"service {Service.Name}" : null) ?? (Power.Count > 0 ? "power plan" : null) ?? (PowerPlan is not null ? $"power plan {PowerPlan.Op}" : null) ?? (PrepareLogs ? "log folder" : null)
+        ?? (Service is not null ? $"service {Service.Name}" : null) ?? (Power.Count > 0 ? "power plan" : null) ?? (PowerPlan is not null ? $"power plan {PowerPlan.Op}" : null)
         ?? (Interrupts is not null ? $"interrupts {Interrupts.InstanceId}" : null) ?? (InterruptBatch is not null ? $"interrupts of {InterruptBatch.Configs.Count} devices, {InterruptBatch.Restart.Count} restarts" : null) ?? (RemoveDevices.Count > 0 ? $"remove {RemoveDevices.Count} devices" : null) ?? (Gpu is not null ? "GPU tuning" : null) ?? (CleanJunk.Count > 0 ? $"cleanup {string.Join(",", CleanJunk)}" : null) ?? (NetAdapter is not null ? $"network adapter {NetAdapter.InstanceId}" : null) ?? (Drivers is not null ? "driver store" : null) ?? (Display is not null ? "display" : null)
-        ?? (Bios is not null ? $"BIOS {Bios.Mode}" : null) ?? (Debloat is not null ? $"debloat {Debloat.App}/{Debloat.Option}" : null) ?? (Ddu is not null ? $"DDU {Ddu.Vendor}" : null) ?? (NvidiaInstall is not null ? "NVIDIA driver install" : null) ?? (BluetoothDriver is not null ? "Bluetooth driver install" : null) ?? (KosFix is not null ? $"KOS state ({KosFix.Ids.Count} items)" : null) ?? (Repair is not null ? $"Windows repair ({Repair.Tool})" : null) ?? $"service snapshots ({Snapshot?.Mode})";
+        ?? (Bios is not null ? $"BIOS {Bios.Mode}" : null) ?? (Debloat is not null ? $"debloat {Debloat.App}/{Debloat.Option}" : null) ?? (Ddu is not null ? $"DDU {Ddu.Vendor}" : null) ?? (NvidiaInstall is not null ? "NVIDIA driver install" : null) ?? (BluetoothDriver is not null ? "Bluetooth driver install" : null) ?? (KosFix is not null ? $"KOS state ({KosFix.Ids.Count} items)" : null) ?? (Repair is not null ? $"Windows repair ({Repair.Tool})" : null) ?? (Update is not null ? $"KOS update {Update.Version}" : null) ?? $"service snapshots ({Snapshot?.Mode})";
 
     /// <summary>Unelevated side: opens UAC with the request and waits. Returns the elevated process's exit code.</summary>
     public async Task<int> RunElevatedAsync(CancellationToken ct = default)
@@ -122,13 +122,17 @@ public sealed class ElevatedJob
         var limit = Repair is not null ? TimeSpan.FromHours(4.5) : (TimeSpan?)null;
         var code = await Elevation.RunSelfElevatedAsync(new[] { "--elevated-job", payload }, ct, limit).ConfigureAwait(false);
         Log.Info($"Elevated process for {Describe()} exited with code {code}.");
-        return code switch
-        {
-            ExitOk or ExitScriptCode or ExitPartial => code,
-            ExitRefused => throw new InvalidOperationException(Text.Txt.ElevatedRefused(Log.Directory)),
-            _ => throw new InvalidOperationException(Text.Txt.ElevatedFailed(code, Log.Directory)),
-        };
+        if (ExitProblem(code) is { } problem) throw new InvalidOperationException(problem);
+        return code;
     }
+
+    /// <summary>The text for an exit code that is a failure (null for the ones that mean it ran): it points at the log the ELEVATED process wrote, not the caller's own.</summary>
+    internal static string? ExitProblem(int code) => code switch
+    {
+        ExitOk or ExitScriptCode or ExitPartial => null,
+        ExitRefused => Text.Txt.ElevatedRefused(Log.ElevatedDirectory),
+        _ => Text.Txt.ElevatedFailed(code, Log.ElevatedDirectory),
+    };
 
     /// <summary>Elevated side: validates and runs. Returns the process's exit code.</summary>
     public static async Task<int> ExecuteFromArgumentAsync(string payload)
@@ -160,9 +164,9 @@ public sealed class ElevatedJob
         }
     }
 
-    int Kinds() => new[] { TweakId is not null, ActionId is not null, Writes.Count > 0, TaskChange is not null, Service is not null, Power.Count > 0, PowerPlan is not null, Snapshot is not null, PrepareLogs,
+    int Kinds() => new[] { TweakId is not null, ActionId is not null, Writes.Count > 0, TaskChange is not null, Service is not null, Power.Count > 0, PowerPlan is not null, Snapshot is not null,
         Interrupts is not null, InterruptBatch is not null, RemoveDevices.Count > 0, Gpu is not null, CleanJunk.Count > 0, NetAdapter is not null, Drivers is not null, Display is not null,
-        Bios is not null, Debloat is not null, Ddu is not null, NvidiaInstall is not null, BluetoothDriver is not null, KosFix is not null, Repair is not null }.Count(b => b);
+        Bios is not null, Debloat is not null, Ddu is not null, NvidiaInstall is not null, BluetoothDriver is not null, KosFix is not null, Repair is not null, Update is not null }.Count(b => b);
 
     /// <summary>Refuses mixed requests and anything that is not exactly an allowed value.</summary>
     internal void Validate()
@@ -199,11 +203,13 @@ public sealed class ElevatedJob
         if (BluetoothDriver is not null) { KosToolbox.Core.Drivers.BluetoothDriver.Validate(BluetoothDriver); return; }
         if (KosFix is not null) { KosState.KosStateFix.Validate(KosFix); return; }
         if (Repair is not null) { KosState.WindowsRepair.Validate(Repair); return; }
-        if (PrepareLogs) { if (Option is not null) throw new InvalidOperationException("Mixed request."); return; }
+        if (Update is not null) { KosToolbox.Core.Update.UpdateInstaller.Validate(Update); return; }
 
         var tweak = FindTweak(TweakId!) ?? throw new InvalidOperationException($"Unknown setting: {TweakId}");
         if (Option is null || tweak.Options.All(o => o.Key != Option))
             throw new InvalidOperationException($"Invalid option for {tweak.Id}: {Option}");
+        // A forged job must not change what this PC says is unavailable (for example Defender on an image that removed it).
+        if (tweak.Compatibility?.Invoke() is { } unavailable) throw new InvalidOperationException($"{tweak.Id} is unavailable: {unavailable}");
         if (tweak.Refuse?.Invoke(Option) is { } refused) throw new InvalidOperationException(refused);
         if (!Confirmed && tweak.ConfirmationFor(Option) is not null)
             throw new InvalidOperationException($"{tweak.Id}: the option '{Option}' needs the user's confirmation.");
@@ -281,7 +287,6 @@ public sealed class ElevatedJob
         if (Service is not null) { ServiceStartupProvider.Apply(Service); return ExitOk; }
         if (Power.Count > 0) { PowerPlans.Apply(Power); return ExitOk; }
         if (PowerPlan is not null) { PowerPlans.Run(PowerPlan); return ExitOk; }
-        if (PrepareLogs) return Log.Problem is null ? ExitOk : ExitFailed;
         if (Interrupts is not null) { Devices.Interrupts.Write(Interrupts); return ExitOk; }
         if (InterruptBatch is not null) return Devices.Interrupts.ExecuteBatch(InterruptBatch);
         if (Gpu is not null) { GpuTuner.Execute(Gpu); return ExitOk; }
@@ -299,6 +304,7 @@ public sealed class ElevatedJob
         if (KosFix is not null) return KosState.KosStateFix.Execute(KosFix);
         // The tool's verdict goes to its result file; the exit code only says the request ran.
         if (Repair is not null) { await KosState.WindowsRepair.RunAsync(Repair).ConfigureAwait(false); return ExitOk; }
+        if (Update is not null) { await KosToolbox.Core.Update.UpdateInstaller.ExecuteAsync(Update).ConfigureAwait(false); return ExitOk; }
         if (RemoveDevices.Count > 0) return PnpDevices.RemoveNotPresent(RemoveDevices, out _).All(r => r.Error is null) ? ExitOk : ExitPartial;
         if (Snapshot is not null)
         {

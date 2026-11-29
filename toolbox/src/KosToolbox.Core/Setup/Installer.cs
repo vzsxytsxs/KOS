@@ -68,9 +68,33 @@ public static class Installer
     public static string? Signer(SetupApp app, string path)
     {
         var signer = Signer(path);
-        if (app.Publisher is null || signer == app.Publisher) return signer;
-        Persistence.Log.Warn($"Setup: {path} is signed by {signer ?? "nobody"}, not {app.Publisher}; refused.");
+        var required = RequiredPublisher(app, out var conflict);
+        if (conflict) { Persistence.Log.Warn($"Setup: {app.Id}: the catalog and the download manifest name different publishers; refused."); return null; }
+        if (required is null || signer == required) return signer;
+        Persistence.Log.Warn($"Setup: {path} is signed by {signer ?? "nobody"}, not {required}; refused.");
         return null;
+    }
+
+    /// <summary>The publisher that must have signed this program: the catalog's, the download manifest's, or both (which must then agree; <paramref name="conflict"/> otherwise).</summary>
+    internal static string? RequiredPublisher(SetupApp app, out bool conflict)
+    {
+        var pinned = DownloadManifest.Find(app.Id)?.Publisher;
+        conflict = app.Publisher is not null && pinned is not null && app.Publisher != pinned;
+        return app.Publisher ?? pinned;
+    }
+
+    /// <summary>An app the catalog marks as unsigned may open without a signature only when nothing names a publisher for it: a required publisher is never waived.</summary>
+    public static bool AllowsUnsigned(SetupApp app) => app.Unsigned && RequiredPublisher(app, out _) is null;
+
+    /// <summary>
+    /// The file that is about to run (the downloaded installer or portable program itself; a zip's installer is covered by the zip's hash) must be
+    /// exactly what the manifest pinned: checked on the protected copy, where it cannot change before it runs. Refuses when the program is not pinned.
+    /// </summary>
+    public static void CheckPin(SetupApp app, string target)
+    {
+        if (app.ZipEntry is not null) return;
+        var entry = DownloadManifest.Require(app.Id);
+        Downloader.VerifyFile(entry, target);
     }
 
     internal static bool IsInsideDownloads(string path) =>

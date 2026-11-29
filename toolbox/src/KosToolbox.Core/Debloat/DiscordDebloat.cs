@@ -18,8 +18,6 @@ public sealed record DiscordInstall(string Id, string Name, string RunValue, str
 public static class DiscordDebloat
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string OpenAsarUrl = "https://github.com/GooseMod/OpenAsar/releases/download/nightly/app.asar";
-    const string VencordCliUrl = "https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli.exe";
     static readonly string[] OptionalModules = { "discord_cloudsync", "discord_dispatch", "discord_erlpack", "discord_game_utils", "discord_media", "discord_spellcheck" };
     static readonly string[] UnusedFiles = { "debug.log", "Microsoft.Gaming.XboxApp.XboxNetwork.winmd", "discord_wer.dll", "discord_game_sdk_x64.dll", "discord_game_sdk_x86.dll" };
 
@@ -257,6 +255,8 @@ public static class DiscordDebloat
         return File.Exists(patched) ? patched : Path.Combine(app, "resources", "app.asar");
     }
 
+    const long MaxAsarBytes = 5_000_000;
+
     /// <summary>OpenAsar's asar is small and holds its code as plain text; Discord's is many megabytes.</summary>
     internal static bool IsOpenAsar(string asar)
     {
@@ -267,7 +267,7 @@ public static class DiscordDebloat
     static async Task InstallOpenAsarAsync(DiscordInstall d, string exeName, CancellationToken ct)
     {
         var asar = Asar(d, exeName) ?? throw new InvalidOperationException(Txt.DebloatNotFound(d.Name));
-        var bytes = await Downloader.Http.GetByteArrayAsync(OpenAsarUrl, ct);
+        var bytes = await Downloader.GetPinnedBytesAsync(DownloadManifest.Require("openasar"), MaxAsarBytes, ct); // only the pinned build (the manifest's SHA-256), never the moving nightly
         var tmp = asar + ".new";
         await File.WriteAllBytesAsync(tmp, bytes, ct);
         if (!IsOpenAsar(tmp)) { File.Delete(tmp); throw new InvalidOperationException(Txt.DiscordOpenAsarInvalid); }
@@ -295,12 +295,14 @@ public static class DiscordDebloat
 
     // ---------- Vencord ----------
 
-    /// <summary>Vencord's own installer in command-line mode. It has no signature; it comes from the project's latest release.</summary>
+    /// <summary>Vencord's own installer in command-line mode: the build the download manifest pins, with its SHA-256 and publisher (also to uninstall).</summary>
     static async Task VencordAsync(DiscordInstall d, string action, CancellationToken ct)
     {
-        var (cli, _) = await Downloader.DownloadAsync(VencordCliUrl, "VencordInstallerCli.exe", Downloader.Folder, new Progress<DownloadProgress>(), ct);
+        var entry = DownloadManifest.Require("vencord-installer-cli"); // pinned: SHA-256 and publisher, otherwise nothing is downloaded or run
+        var (cli, _) = await Downloader.DownloadPinnedAsync(entry, "VencordInstallerCli.exe", Downloader.Folder, new Progress<DownloadProgress>(), ct);
         try
         {
+            if (Setup.Installer.Signer(cli) != entry.Publisher) throw new DownloadUnavailableException(Txt.DownloadWrongPublisher(entry.Name, entry.Publisher!, Setup.Installer.Signer(cli)));
             // -location, not -branch: the installer's -branch knows stable, ptb and canary only.
             var r = await ProcessRunner.RunAsync(cli, $"{action} -location \"{d.Root}\"", ct: ct);
             if (r.ExitCode != 0) throw new InvalidOperationException(Txt.DiscordVencordFailed(r.ExitCode, r.Output));

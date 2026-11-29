@@ -204,7 +204,12 @@ public static class DriverSettings
 
     public sealed record NipSetting(uint Id, string Name, bool IsString, uint Dword, string? Text);
 
-    public static void ExportNip(string path, string profileName, IEnumerable<NipSetting> settings)
+    /// <summary>
+    /// Writes a .nip. A file that exists is never opened and truncated (the caller is often administrator and the name could be a link): it is an
+    /// error, unless <paramref name="replaceExisting"/>, which the Export dialog sets after the user confirmed replacing it: the old file (or link) is
+    /// deleted first, then the new one is created.
+    /// </summary>
+    public static void ExportNip(string path, string profileName, IEnumerable<NipSetting> settings, bool replaceExisting = false)
     {
         var doc = new XDocument(new XDeclaration("1.0", "utf-16", null),
             new XElement("ArrayOfProfile",
@@ -216,7 +221,9 @@ public static class DriverSettings
                         new XElement("SettingID", s.Id),
                         new XElement("SettingValue", s.IsString ? s.Text ?? "" : s.Dword.ToString(CultureInfo.InvariantCulture)),
                         new XElement("ValueType", s.IsString ? "String" : "Dword")))))));
-        using var writer = new StreamWriter(path, false, System.Text.Encoding.Unicode);
+        if (replaceExisting) File.Delete(path); // deleting a link removes the link, not what it points to
+        using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var writer = new StreamWriter(file, System.Text.Encoding.Unicode);
         doc.Save(writer);
     }
 
@@ -225,9 +232,12 @@ public static class DriverSettings
     /// <paramref name="backupDir"/> (.nip), resets its settings to NVIDIA's default and writes the file's.
     /// Returns how many were written and the ones the driver refused.
     /// </summary>
-    public static (int Applied, List<string> Refused, List<string> Backups) ReplaceFromNip(string path, string backupDir)
+    /// <summary>From the bytes of a .nip already checked (the file is never read back from a folder the user can write in).</summary>
+    public static (int Applied, List<string> Refused, List<string> Backups) ReplaceFromNip(byte[] nipBytes, string backupDir) =>
+        ReplaceFrom(ImportNip(new MemoryStream(nipBytes)), backupDir);
+
+    static (int Applied, List<string> Refused, List<string> Backups) ReplaceFrom(List<(string Profile, List<NipSetting> Settings)> nip, string backupDir)
     {
-        var nip = ImportNip(path);
         var refused = new List<string>();
         var backups = new List<string>();
         var applied = 0;
@@ -239,7 +249,7 @@ public static class DriverSettings
                     ?? throw new InvalidOperationException($"The driver has no profile named \"{name}\".");
             var stored = Stored(s, p);
             Directory.CreateDirectory(backupDir);
-            var backup = Path.Combine(backupDir, $"{string.Concat(name.Split(Path.GetInvalidFileNameChars()))}-{DateTime.Now:yyyyMMdd-HHmmss}.nip");
+            var backup = Path.Combine(backupDir, $"{string.Concat(name.Split(Path.GetInvalidFileNameChars()))}-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}.nip");
             ExportNip(backup, p.Name, stored.Values.Where(v => v.Type is DrsType.Dword or DrsType.String or DrsType.WString)
                 .Select(v => new NipSetting(v.Id, Nvapi.DrsSettingName(v.Id) ?? $"0x{v.Id:X8}", v.Type != DrsType.Dword, v.Dword, v.Text)));
             backups.Add(backup);
@@ -255,7 +265,16 @@ public static class DriverSettings
     /// <summary>Profiles of a .nip: name and settings (DWORD and text; binary ones are ignored).</summary>
     public static List<(string Profile, List<NipSetting> Settings)> ImportNip(string path)
     {
-        var doc = XDocument.Load(path);
+        using var file = File.OpenRead(path);
+        return ImportNip(file);
+    }
+
+    public static List<(string Profile, List<NipSetting> Settings)> ImportNip(Stream nip)
+    {
+        // Read as text (the BOM decides): the KOS .nip files are UTF-8 with a BOM but declare encoding="utf-16", which an XML reader on the raw stream refuses.
+        using var text = new StreamReader(nip, detectEncodingFromByteOrderMarks: true);
+        using var xml = System.Xml.XmlReader.Create(text, new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+        var doc = XDocument.Load(xml);
         return doc.Descendants("Profile").Select(p => ((string?)p.Element("ProfileName") ?? "",
             p.Descendants("ProfileSetting").Select(s =>
             {

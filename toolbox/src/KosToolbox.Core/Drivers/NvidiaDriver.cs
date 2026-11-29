@@ -54,8 +54,7 @@ public static class NvidiaDriver
     const string ProductsUrl = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
     const string SeriesUrl = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=2";
     const string ReleasesUrl = "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid={0}&pfid={1}&osID=57&languageCode=1033&dch=1&upCRD={2}&sort1=0&numberOfResults={3}";
-    /// <summary>The public PCI ID database: the card's name by its PCI device id, for a PC without an NVIDIA driver (Windows then calls the card "Microsoft Basic Display Adapter").</summary>
-    const string PciIdsUrl = "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids";
+    /// <summary>NVIDIA's own lookup of the newest driver by PCI device id (the answer for a PC without an NVIDIA driver, whose card Windows calls "Microsoft Basic Display Adapter").</summary>
     const string DeviceUrl = "https://gfwsl.geforce.com/nvidia_web_services/controller.gfeclientcontent.NG.php/com.nvidia.services.GFEClientContent_NG.getDispDrvrByDevid/";
     /// <summary>The newest drivers come back in about 10 s; every driver NVIDIA still lists for the card (hundreds, from the first of its series) takes a minute or two, at about 0.4 s each.</summary>
     public const int RecentCount = 25, AllCount = 500;
@@ -130,13 +129,8 @@ public static class NvidiaDriver
         {
             var products = ParseLookup(await GetAsync(ProductsUrl, ct));
             var matches = MatchProducts(products, name);
-            if (matches.Count == 0)
-            {
-                // No driver, so no name: the PCI id gives the card's real name (GeForce GTX 1650 SUPER), then the full list works.
-                try { if (PciName(await GetAsync(PciIdsUrl, ct, TimeSpan.FromSeconds(60)), deviceId) is { } pciName) matches = MatchProducts(products, pciName); }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
-                { Log.Warn($"NVIDIA driver lookup: the PCI id database couldn't be read: {ex.Message}"); }
-            }
+            // With no driver installed there is no card name to match; the lookup by PCI id below gives the newest driver. (The card's name used
+            // to come from the pci.ids database on a moving branch of a third-party repository: nothing unpinned is downloaded any more.)
             if (matches.Count > 0)
             {
                 var product = matches[0];
@@ -287,7 +281,7 @@ public static class NvidiaDriver
         if (!IsValidUrl(release.Url)) throw new InvalidOperationException(Txt.NvidiaBadUrl(release.Url));
         var existing = Path.Combine(Downloader.Folder, release.FileName);
         if (File.Exists(existing) && await Task.Run(() => Installer.Signer(existing), ct).ConfigureAwait(false) == Publisher) return existing;
-        var (path, _) = await Downloader.DownloadAsync(release.Url, release.FileName, Downloader.Folder, progress, ct).ConfigureAwait(false);
+        var (path, _) = await Downloader.DownloadUnverifiedAsync(release.Url, release.FileName, Downloader.Folder, progress, ct).ConfigureAwait(false);
         if (await Task.Run(() => Installer.Signer(path), ct).ConfigureAwait(false) != Publisher)
         {
             try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"NVIDIA driver: couldn't delete the refused download {Path.GetFileName(path)}: {ex.Message}"); }

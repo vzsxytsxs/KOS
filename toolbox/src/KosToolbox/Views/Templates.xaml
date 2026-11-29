@@ -54,23 +54,14 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- Warning when the log can't be written (in English, without changing the destination), with the permissions fix. -->
+    <!-- Warning when the log can't be written (in English, without changing the destination). -->
     <DataTemplate x:Key="LogProblem">
         <Border Style="{StaticResource Card}" BorderBrush="{StaticResource WarningBrush}" Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.LogProblemTitle}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" Margin="0,3,0,0" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.LogProblemDetail}" Margin="0,3,0,0" />
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
-                </StackPanel>
-                <Button Grid.Column="1" Content="{x:Static t:Txt.FixPermissions}" VerticalAlignment="Center" Command="{Binding FixCommand}"
-                        Visibility="{Binding CanFix, Converter={StaticResource BoolToVis}}" />
-            </Grid>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.LogProblemTitle}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.LogProblemDetail}" Margin="0,3,0,0" TextWrapping="Wrap" />
+            </StackPanel>
         </Border>
     </DataTemplate>
 
@@ -456,6 +447,45 @@
     </DataTemplate>
 
     <!-- ===== Home inspector: system sections (the DataContext is HomeViewModel) ===== -->
+    <!-- KOS update: an update found (version, what's new, the Update button) or a release that was refused. -->
+    <DataTemplate x:Key="HomeUpdateSection">
+        <Border Style="{StaticResource Card}">
+            <StackPanel DataContext="{Binding Update}">
+                <Grid Visibility="{Binding AskPending, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding AskTitle}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding AskText}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{x:Static t:Txt.UpdateTurnOn}" Command="{Binding AcceptCommand}" Margin="0,0,8,0" />
+                        <Button Content="{x:Static t:Txt.UpdateNotNow}" Command="{Binding DeclineCommand}" />
+                    </StackPanel>
+                </Grid>
+                <Grid Visibility="{Binding HasNews, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Status}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UpdateNote}" Margin="0,3,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{x:Static t:Txt.UpdateInstallButton}" Command="{Binding InstallCommand}" Margin="0,0,8,0" Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{x:Static t:Txt.UpdateCheckAgain}" Command="{Binding CheckCommand}" />
+                    </StackPanel>
+                </Grid>
+                <StackPanel Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.UpdateWhatsNew}" Margin="0,0,0,6" />
+                    <ItemsControl ItemsSource="{Binding Notes}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" TextWrapping="Wrap" Margin="0,0,0,4" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <!-- KOS state: only after a Windows update put KOS items back (read-only check on Home). -->
     <DataTemplate x:Key="HomeKosSection">
         <Border Style="{StaticResource Card}">
@@ -558,6 +588,43 @@
         <ContentControl Content="{Binding Logs}" ContentTemplate="{StaticResource LogProblem}" Focusable="False" />
     </DataTemplate>
 
+    <!-- Anti-cheat compatibility: one finding (a status dot, its text, who it applies to and what to do), and the section (the check, its summary, the switch's card, the findings). -->
+    <DataTemplate x:Key="AntiCheatFindingTemplate">
+        <Grid Margin="0,0,0,12" ToolTip="{Binding Source}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Ellipse x:Name="dot" Width="7" Height="7" Fill="{StaticResource TextSecondaryBrush}" VerticalAlignment="Top" Margin="0,6,12,0" />
+            <StackPanel Grid.Column="1">
+                <TextBlock Text="{Binding SeverityLabel}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding AppliesTo}" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="{Binding AppliesTo, Converter={StaticResource NotEmptyToVis}}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Fix}" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="{Binding Fix, Converter={StaticResource NotEmptyToVis}}" />
+            </StackPanel>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Warning}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Error}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="HomeAntiCheatSection">
+        <StackPanel DataContext="{Binding AntiCheat}">
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Sub}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AntiCheatNote}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{x:Static t:Txt.AntiCheatCheckAgain}" Command="{Binding CheckAgainCommand}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.AntiCheatSwitchHeading}" Margin="2,12,0,8" />
+            <TextBlock Style="{StaticResource Secondary}" Text="{Binding SwitchText}" Margin="2,0,0,8" TextWrapping="Wrap" />
+            <ContentControl Content="{Binding Switch}" Focusable="False" />
+            <ItemsControl ItemsSource="{Binding Findings}" ItemTemplate="{StaticResource AntiCheatFindingTemplate}" Focusable="False" Margin="2,12,0,0" />
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:HomeSystemRow}">
         <StackPanel>
             <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{x:Static t:Txt.HomeSystemCrumb}" />
@@ -566,11 +633,13 @@
                 <ContentControl.Style>
                     <Style TargetType="ContentControl">
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding Key}" Value="update"><Setter Property="ContentTemplate" Value="{StaticResource HomeUpdateSection}" /></DataTrigger>
                             <DataTrigger Binding="{Binding Key}" Value="kos"><Setter Property="ContentTemplate" Value="{StaticResource HomeKosSection}" /></DataTrigger>
                             <DataTrigger Binding="{Binding Key}" Value="post"><Setter Property="ContentTemplate" Value="{StaticResource HomePostSetupSection}" /></DataTrigger>
                             <DataTrigger Binding="{Binding Key}" Value="pending"><Setter Property="ContentTemplate" Value="{StaticResource HomePendingSection}" /></DataTrigger>
                             <DataTrigger Binding="{Binding Key}" Value="status"><Setter Property="ContentTemplate" Value="{StaticResource HomeStatusSection}" /></DataTrigger>
                             <DataTrigger Binding="{Binding Key}" Value="logs"><Setter Property="ContentTemplate" Value="{StaticResource HomeLogsSection}" /></DataTrigger>
+                            <DataTrigger Binding="{Binding Key}" Value="anticheat"><Setter Property="ContentTemplate" Value="{StaticResource HomeAntiCheatSection}" /></DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </ContentControl.Style>
@@ -623,6 +692,19 @@
         <StackPanel>
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.SectionPreferences}" Margin="2,0,0,8" />
             <ItemsControl ItemsSource="{Binding Preferences}" Focusable="False" />
+            <Border Style="{StaticResource Card}">
+                <Grid DataContext="{Binding Update}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.UpdateHomeTitle}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" Text="{Binding Status}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{x:Static t:Txt.UpdateCheckNow}" VerticalAlignment="Center" Command="{Binding CheckCommand}" />
+                </Grid>
+            </Border>
 
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.SectionData}" Margin="2,12,0,8" />
             <ContentControl Content="{Binding Logs}" ContentTemplate="{StaticResource LogProblem}" Focusable="False" />
@@ -634,9 +716,14 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.LogsTitle}" />
-                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" Text="{Binding Logs.Directory, StringFormat={x:Static t:Txt.LogsDetailFormat}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" Text="{x:Static t:Txt.LogsDetail}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" TextWrapping="Wrap" Text="{Binding Logs.UserDirectory, StringFormat={x:Static t:Txt.LogsUserFormat}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" TextWrapping="Wrap" Text="{Binding Logs.ElevatedDirectory, StringFormat={x:Static t:Txt.LogsElevatedFormat}}" />
                     </StackPanel>
-                    <Button Grid.Column="1" Content="{x:Static t:Txt.OpenLogsFolder}" VerticalAlignment="Center" Command="{Binding Logs.OpenCommand}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <Button Content="{x:Static t:Txt.OpenUserLogs}" Command="{Binding Logs.OpenUserCommand}" />
+                        <Button Content="{x:Static t:Txt.OpenElevatedLogs}" Command="{Binding Logs.OpenElevatedCommand}" Margin="0,6,0,0" />
+                    </StackPanel>
                 </Grid>
             </Border>
             <Border Style="{StaticResource Card}">

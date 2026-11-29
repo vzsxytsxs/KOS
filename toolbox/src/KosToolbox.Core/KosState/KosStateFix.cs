@@ -55,12 +55,15 @@ public static class KosStateFix
                 var e = expected.Registry[index];
                 if (KosReg.Setting(e.Root, e.Key, e.Name, e.Type) is not { } setting || KosCheck.Owned.Value.Contains(setting.Key) || KosCheck.HighRiskSettings.Value.Contains(setting.Key) || !KosCheck.Applies(e))
                     throw Refused(id);
+                if (KosCheck.DefenderProtected(e.Key, e.Name) is not null) throw Refused(id);
                 return new Change(id, ChangeKind.Value, e.Root, e.Key, e.Name, e.Type, KosCheck.Want(e)) { Expanded = e.ExpandData };
             case "k":
                 var k = expected.KeysAbsent[index];
+                if (KosCheck.DefenderProtected(k.Key, "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.DeleteKey, k.Root, k.Key, "", "", null);
             case "t":
                 var t = expected.Tasks[index];
+                if (KosCheck.DefenderProtected(t.Path, "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.Task, "", t.Path, "", "", t.State);
             case "s" when bar > 0:
                 var sk = expected.SnapshotKeys[index];
@@ -73,21 +76,26 @@ public static class KosStateFix
                 var d = KosCheck.OtherDifferences(expected, sk, before, now).FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                     ?? throw Refused(id);
                 if (KosReg.Setting(sk.Root, sk.Key, d.Name, "sz") is { } guarded && KosCheck.HighRiskSettings.Value.Contains(guarded.Key)) throw Refused(id);
+                if (KosCheck.DefenderProtected(sk.Key, d.Name) is not null) throw Refused(id);
                 if (d.Before is null) return new Change(id, ChangeKind.Value, sk.Root, sk.Key, d.Now!.Name, "sz", null); // appeared since: deleted
                 if (KosReg.Kind(d.Before.Type) is null || d.Before.Type == "absent") throw Refused(id);
                 return new Change(id, ChangeKind.Value, sk.Root, sk.Key, d.Before.Name, d.Before.Type, KosReg.Text(d.Before.Data));
             case "p":
+                if (KosCheck.DefenderProtected($"{expected.Packages[index].Name} ", "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.Package, "", expected.Packages[index].Name, "", "", null);
             case "c":
+                if (KosCheck.DefenderProtected($"{expected.Components[index].Id} {expected.Components[index].Label}", "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.Package, "", expected.Components[index].Id, "", "", null);
             case "f":
                 var f = expected.Features[index];
                 if (f.Capability && f.Enabled) throw Refused(id); // only removed capabilities are put back
+                if (KosCheck.DefenderProtected(f.Name, "") is not null) throw Refused(id);
                 return f.Capability ? new Change(id, ChangeKind.Capability, "", f.Name, "", "", null)
                     : new Change(id, ChangeKind.Feature, "", f.Name, "", "", f.Enabled ? "enabled" : "disabled");
             case "x":
                 var x = expected.Files[index];
                 if (KosSystemItems.DefenderFile(x.Path)) throw Refused(id); // only with Defender, in Safe Mode
+                if (KosCheck.DefenderProtected(x.Path, "") is not null) throw Refused(id);
                 return new Change(id, ChangeKind.File, "", x.Path, x.Kind, "", null);
             default:
                 throw Refused(id);

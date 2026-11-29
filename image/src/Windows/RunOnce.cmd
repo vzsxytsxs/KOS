@@ -56,6 +56,15 @@ reg add "HKLM\System\CurrentControlSet\Services\Tcpip\Parameters"               
 reg add "HKLM\System\CurrentControlSet\Services\Tcpip\Parameters"               /v "NV Hostname" /t REG_SZ /d "KOS-W11" /f
 cls
 
+:: TheKOS itself: only SYSTEM and Administrators may write there, Users read (without it ProgramData lets every user create folders in it, and so create bin, Setup or tools first).
+:: What is inside inherits it. Nothing under it is writable by users: the normal (not elevated) Toolbox logs to the user's own profile.
+icacls "%ProgramData%\TheKOS" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
+:: bin and Setup hold scripts that run as administrator (the sign-in task, the Toolbox): only SYSTEM and Administrators may write there, Users read and run.
+:: By SID (S-1-5-18, S-1-5-32-544, S-1-5-32-545), so it works in any Windows language. Without it ProgramData lets every user create files in them.
+icacls "%ProgramData%\TheKOS\bin" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
+icacls "%ProgramData%\TheKOS\Setup" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
+icacls "%ProgramData%\TheKOS\tools" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul 2>&1
+
 :: startup scripts (bin\3\startup.vbs) at every logon: scheduled task with highest privileges. The Run key does not elevate
 :: when UAC is on (Basic profile), and the startup scripts need administrator.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%programdata%\TheKOS\bin\2\Register-StartupTask.ps1" >nul 2>&1
@@ -202,26 +211,42 @@ bcdedit /event off
 cls
 
 echo [K?] Device Manager Devices
+:: Device names are translated by Windows (pt-BR: "Temporizador de eventos ..." for "High Precision Event Timer"), so the by-name lines
+:: below match nothing there. Devices with a fixed instance id are also disabled by it (the line under the English name; the id patterns need
+:: DevManView /use_wildcard, at least 5 characters). The by-name lines stay for the devices whose id depends on the hardware (PCI class codes, AMD PSP,
+:: Intel SMBus / Management Engine, the print entries, "Legacy device") and for the English names on this image. COM1 is the first serial port only (ACPI\PNP0501\0).
 devmanview /disable "Microsoft Virtual Drive Enumerator"
+devmanview /disable "ROOT\VDRVROOT\*" /use_wildcard
 devmanview /disable "Microsoft Hyper-V Virtualization Infrastructure Driver"
+devmanview /disable "ROOT\VID\*" /use_wildcard
 devmanview /disable "AMD PSP"
 devmanview /disable "Intel SMBus"
 devmanview /disable "Intel Management Engine"
 devmanview /disable "Communications Port (COM1)"
+devmanview /disable "ACPI\PNP0501\0" /use_wildcard
 devmanview /disable "Direct memory access Controller"
+devmanview /disable "ACPI\PNP0200\*" /use_wildcard
 devmanview /disable "High Precision Event Timer"
+devmanview /disable "ACPI\PNP0103\*" /use_wildcard
 devmanview /disable "Microsoft GS Wavetable Synth"
 devmanview /disable "Remote Desktop Device Redirector Bus"
+devmanview /disable "ROOT\RDPBUS\*" /use_wildcard
 devmanview /disable "NDIS Virtual Network Adapter Enumerator"
+devmanview /disable "ROOT\NDISVIRTUALBUS\*" /use_wildcard
 devmanview /disable "UMBus Root Bus Enumerator"
+devmanview /disable "ROOT\UMBUS\*" /use_wildcard
 devmanview /disable "Programmable interrupt controller"
+devmanview /disable "ACPI\PNP0000\*" /use_wildcard
 devmanview /disable "Legacy device"
 devmanview /disable "Numeric data processor"
+devmanview /disable "ACPI\PNP0C04\*" /use_wildcard
 devmanview /disable "System Speaker"
+devmanview /disable "ACPI\PNP0800\*" /use_wildcard
 devmanview /disable "PCI Encryption/Decryption Controller"
 devmanview /disable "PCI Memory Controller"
 devmanview /disable "PCI standard RAM Controller"
 devmanview /disable "System Timer"
+devmanview /disable "ACPI\PNP0100\*" /use_wildcard
 devmanview /disable "Fax"
 devmanview /disable "Microsoft Print to PDF"
 devmanview /disable "Microsoft XPS Document Writer"
@@ -409,6 +434,8 @@ for %%z in (
     PowerRun.exe /SW:0 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%%z" /v "Start" /t REG_DWORD /d "4" /f
     PowerRun.exe /SW:0 Reg.exe delete "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%%z" /f    
 )
+:: HKLM\SOFTWARE\TheKOS\DefenderMode: this image removes Defender (irreversible), so the Toolbox control is unavailable. A build that keeps Defender installed (off) sets it to Disabled instead (Phase 4: the builder, this removal and prepareiso.cmd must follow the marker).
+reg add "HKLM\SOFTWARE\TheKOS" /v "DefenderMode" /t REG_SZ /d "Removed" /f >nul 2>&1
 :: Windows Update
 echo [K?] Windows Update - VantageOS/RaxOS
 Reg.exe add "HKLM\SOFTWARE\TheKOS" /v "forceDisableWup" /t REG_SZ /d "1" /f >nul 2>&1
@@ -896,7 +923,7 @@ reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\CrossDeviceResume\Config
 :: ren searchhost
 cd %systemdrive%\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy
 takeown /f "SearchHost.exe"
-icacls "%systemdrive%\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe" /grant Administrators:F
+icacls "%systemdrive%\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe" /grant *S-1-5-32-544:F
 ren SearchHost.exe SearchHost.old
 taskkill /f /im SearchHost.exe /t
 

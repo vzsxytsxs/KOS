@@ -538,7 +538,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
                 : new DriverSettings.NipSetting(r.Meta.Id, r.Name, r.IsString, r.Own!.Dword, r.Own.Text)).ToList();
         try
         {
-            DriverSettings.ExportNip(dialog.FileName, p.Name, settings);
+            DriverSettings.ExportNip(dialog.FileName, p.Name, settings, replaceExisting: true); // the dialog asked before replacing
             Report($"Exported {settings.Count} setting(s) to {System.IO.Path.GetFileName(dialog.FileName)}.", false);
         }
         catch (Exception ex) { Report(ex.Message, true); }

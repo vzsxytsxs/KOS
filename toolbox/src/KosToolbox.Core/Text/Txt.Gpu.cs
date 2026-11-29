@@ -115,5 +115,4 @@ public static partial class Txt
     public static string GpuStartInvalid(string profile) => $"GPU profile \"{profile}\" has values this card doesn't accept, so it wasn't applied. Open GPU › Overclock to fix them.";
     public static string GpuStartSkipped(string profile) =>
         $"GPU profile \"{profile}\" wasn't applied: the last time, Windows or the toolbox closed while it was being applied. Apply it on GPU › Overclock to turn this back on.";
-    public static string GpuFolderIsLink(string path) => $"{path} is a link to another folder; for safety the GPU settings aren't saved or loaded there.";
 }

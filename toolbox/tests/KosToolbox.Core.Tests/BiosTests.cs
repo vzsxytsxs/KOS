@@ -195,6 +195,6 @@ public class BiosTests
         Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Bios = Job(BiosJob.Apply, "80CAF3B2", ("AE/00/02", "5"), ("AE/00/02", "6")) }.Validate());
         Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Bios = Job("flash", null) }.Validate());
         Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Bios = new BiosJob { Mode = BiosJob.Read, RunId = "x" } }.Validate());
-        Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Bios = Job(BiosJob.Read, null), PrepareLogs = true }.Validate());
+        Assert.Throws<InvalidOperationException>(() => new ElevatedJob { Bios = Job(BiosJob.Read, null), TweakId = "any-other-kind" }.Validate());
     }
 }

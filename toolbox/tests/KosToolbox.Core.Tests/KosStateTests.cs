@@ -9,8 +9,15 @@ using Xunit.Abstractions;
 
 namespace KosToolbox.Core.Tests;
 
-public class KosStateTests(ITestOutputHelper output)
+[Collection("AppPaths.DataRoot")] // shares DefenderMode's static reads with DefenderTests
+public class KosStateTests(ITestOutputHelper output) : IDisposable
 {
+    // These tests resolve ids of the embedded list on whatever PC runs them: a PC with Defender installed would refuse its Defender items
+    // (DefenderTests covers that), so the mode is pinned to a removed Defender here, as it was before that guard.
+    readonly Func<string?> _marker = PinRemoved();
+    static Func<string?> PinRemoved() { var old = DefenderMode.ReadMarker; DefenderMode.ReadMarker = () => "Removed"; return old; }
+    public void Dispose() => DefenderMode.ReadMarker = _marker;
+
     static KosExpected Expected => KosExpected.Embedded;
 
     /// <summary>This PC's registry: the Policies key is a link to the 64-bit one, the CurrentVersion key is a separate 32-bit copy.</summary>
@@ -208,7 +215,9 @@ public class KosStateTests(ITestOutputHelper output)
         var user = Offered("HKCU", "dword");
         var machine = Offered("HKLM", "dword");
         Assert.Throws<InvalidOperationException>(() => KosStateFix.Validate(new KosFixJob { Ids = { $"e:{machine}", $"e:{user}" } }));
-        Assert.Single(KosStateFix.Validate(new KosFixJob { Ids = { $"e:{machine}", "t:0" } }), c => c.Kind == KosStateFix.ChangeKind.Value);
+        // (a task that is not Defender's: those are refused on a PC where Defender is installed, whatever this test host has)
+        var task = Expected.Tasks.FindIndex(t => KosCheck.AreaOf(t.Path) != KosArea.Defender);
+        Assert.Single(KosStateFix.Validate(new KosFixJob { Ids = { $"e:{machine}", $"t:{task}" } }), c => c.Kind == KosStateFix.ChangeKind.Value);
         Assert.Throws<InvalidOperationException>(() => KosStateFix.Validate(new KosFixJob()));
     }
 

@@ -16,6 +16,7 @@ namespace KosToolbox.ViewModels;
 public sealed class AudioDeviceSettingsViewModel : ObservableObject
 {
     readonly SemaphoreSlim _gate = new(1, 1); // reads and writes in the order they came
+    readonly IAudioService _svc;
     readonly DispatcherTimer _volumeTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     AudioDevice _device;
     IReadOnlyList<AudioFormat> _supported = Array.Empty<AudioFormat>(), _formats;
@@ -24,40 +25,47 @@ public sealed class AudioDeviceSettingsViewModel : ObservableObject
     bool _selected, _gone;
     string? _error;
 
-    public AudioDeviceSettingsViewModel(AudioDevice device)
+    public AudioDeviceSettingsViewModel(AudioDevice device) : this(device, new RealAudioService()) { }
+
+    /// <summary>The service that reads and changes the device, given so that tests run without Windows' audio endpoints.</summary>
+    internal AudioDeviceSettingsViewModel(AudioDevice device, IAudioService service)
     {
+        _svc = service;
         _device = device;
         _volume = AudioSettings.Percent(device.Volume);
         _formats = AudioSettings.FormatChoices(_supported, device.Format);
         _chosen = device.Format;
         // The slider only moves the number; the write comes once it rests for a moment.
-        _volumeTimer.Tick += (_, _) =>
-        {
-            _volumeTimer.Stop();
-            var level = _volume;
-            if (_gone || level == AudioSettings.Percent(_device.Volume)) return;
-            MainViewModel.Fire(Write(Txt.AudioVolumeTitle, id => AudioDevices.SetVolume(id, level / 100f),
-                d => AudioSettings.Percent(d.Volume) == level, d => Txt.AudioVolumeState(AudioSettings.Percent(d.Volume))));
-        };
-        MakeDefaultCommand = new AsyncCommand(() => Write(Txt.AudioMakeDefault, id => AudioDevices.SetDefault(id, false), d => d.Default, DefaultState),
+        _volumeTimer.Tick += (_, _) => OnVolumeRested();
+        MakeDefaultCommand = new AsyncCommand(() => Write(Txt.AudioMakeDefault, id => _svc.SetDefault(id, false), d => d.Default, DefaultState),
             () => !_gone && !_device.Default);
-        MakeCommunicationsCommand = new AsyncCommand(() => Write(Txt.AudioMakeCommunications, id => AudioDevices.SetDefault(id, true), d => d.DefaultCommunications, DefaultState),
+        MakeCommunicationsCommand = new AsyncCommand(() => Write(Txt.AudioMakeCommunications, id => _svc.SetDefault(id, true), d => d.DefaultCommunications, DefaultState),
             () => !_gone && !_device.DefaultCommunications);
         ToggleMuteCommand = new AsyncCommand(() =>
         {
             var mute = !_device.Muted;
-            return Write(Txt.AudioMute, id => AudioDevices.SetMute(id, mute), d => d.Muted == mute, d => Txt.AudioMuteState(d.Muted));
+            return Write(Txt.AudioMute, id => _svc.SetMute(id, mute), d => d.Muted == mute, d => Txt.AudioMuteState(d.Muted));
         }, () => !_gone);
         ApplyFormatCommand = new AsyncCommand(() => _chosen is { } f
-            ? Write(Txt.AudioFormatTitle, id => AudioDevices.SetFormat(id, f), d => d.Format == f, d => Txt.AudioFormatText(d.Format))
+            ? Write(Txt.AudioFormatTitle, id => _svc.SetFormat(id, f), d => d.Format == f, d => Txt.AudioFormatText(d.Format))
             : Task.CompletedTask, () => !_gone && _chosen is not null && _chosen != _device.Format);
         ToggleExclusiveCommand = new AsyncCommand(() => Exclusive(!ExclusiveAllowed, _device.ExclusivePriority ?? true), () => !_gone && HasExclusive);
         TogglePriorityCommand = new AsyncCommand(() => Exclusive(true, !ExclusivePriority), () => !_gone && ExclusiveAllowed);
         ToggleEnhancementsCommand = new AsyncCommand(() =>
         {
             var off = !EnhancementsOff;
-            return Write(Txt.AudioEnhancementsTitle, id => AudioDevices.SetEnhancementsOff(id, off), d => d.EnhancementsOff == off, d => Txt.AudioEnhancementsState(d.EnhancementsOff));
+            return Write(Txt.AudioEnhancementsTitle, id => _svc.SetEnhancementsOff(id, off), d => d.EnhancementsOff == off, d => Txt.AudioEnhancementsState(d.EnhancementsOff));
         }, () => !_gone && HasEnhancements);
+    }
+
+    /// <summary>The slider rested: writes the volume it shows, unless that is what the device already has. The timer's tick; tests call it directly.</summary>
+    internal void OnVolumeRested()
+    {
+        _volumeTimer.Stop();
+        var level = _volume;
+        if (_gone || level == AudioSettings.Percent(_device.Volume)) return;
+        MainViewModel.Fire(Write(Txt.AudioVolumeTitle, id => _svc.SetVolume(id, level / 100f),
+            d => AudioSettings.Percent(d.Volume) == level, d => Txt.AudioVolumeState(AudioSettings.Percent(d.Volume))));
     }
 
     /// <summary>After every write and its read-back (also a failed one): the Audio page lists the devices again (another one may have lost the default).</summary>
@@ -133,7 +141,7 @@ public sealed class AudioDeviceSettingsViewModel : ObservableObject
         {
             var (read, supported) = await Task.Run(() =>
             {
-                var d = AudioDevices.Read(id);
+                var d = _svc.Read(id);
                 return (d, formats && d is not null ? SupportedFormats(id) : null);
             });
             if (read is null) { Gone(); return; }
@@ -148,9 +156,9 @@ public sealed class AudioDeviceSettingsViewModel : ObservableObject
         }
     }
 
-    static List<AudioFormat>? SupportedFormats(string id)
+    List<AudioFormat>? SupportedFormats(string id)
     {
-        try { return AudioDevices.SupportedFormats(id); }
+        try { return _svc.SupportedFormats(id); }
         catch (Exception ex) when (ex is InvalidOperationException or COMException or InvalidCastException)
         {
             Log.Warn($"Audio: reading the formats of {id} failed: {ex.Message}");
@@ -176,7 +184,7 @@ public sealed class AudioDeviceSettingsViewModel : ObservableObject
         try
         {
             Log.Info($"Audio: {Name}: {setting}.");
-            var read = await Task.Run(() => { write(id); return AudioDevices.Read(id); });
+            var read = await Task.Run(() => { write(id); return _svc.Read(id); });
             if (read is null)
             {
                 Gone();
@@ -207,7 +215,7 @@ public sealed class AudioDeviceSettingsViewModel : ObservableObject
         Applied?.Invoke(this, EventArgs.Empty);
     }
 
-    Task Exclusive(bool allow, bool priority) => Write(Txt.AudioExclusiveTitle, id => AudioDevices.SetExclusive(id, allow, priority),
+    Task Exclusive(bool allow, bool priority) => Write(Txt.AudioExclusiveTitle, id => _svc.SetExclusive(id, allow, priority),
         d => AudioSettings.ExclusiveTook(d, allow, priority), d => Txt.AudioExclusiveState(d.ExclusiveAllowed, d.ExclusivePriority));
 
     static string DefaultState(AudioDevice d) => Txt.AudioDefaultState(d.Default, d.DefaultCommunications);
@@ -246,8 +254,14 @@ public sealed class AudioPageViewModel : PageViewModel
     string? _loadError;
     bool _loaded;
 
-    public AudioPageViewModel() : base("audio", Txt.PageAudio, "", Txt.PageAudioSubtitle) // a speaker with sound waves
+    readonly IAudioService _svc;
+
+    public AudioPageViewModel() : this(new RealAudioService()) { }
+
+    /// <summary>The service that lists and changes the devices, given so that tests run without Windows' audio endpoints.</summary>
+    internal AudioPageViewModel(IAudioService service) : base("audio", Txt.PageAudio, "", Txt.PageAudioSubtitle)
     {
+        _svc = service;
         SelectCommand = new RelayCommand(p =>
         {
             if (p is not AudioDeviceSettingsViewModel d || d == _selected) return;
@@ -287,7 +301,7 @@ public sealed class AudioPageViewModel : PageViewModel
         List<AudioDevice> list;
         try
         {
-            list = await Task.Run(AudioDevices.List);
+            list = await Task.Run(_svc.List);
             LoadError = null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or COMException or InvalidCastException)
@@ -309,7 +323,7 @@ public sealed class AudioPageViewModel : PageViewModel
 
     AudioDeviceSettingsViewModel New(AudioDevice d)
     {
-        var vm = new AudioDeviceSettingsViewModel(d);
+        var vm = new AudioDeviceSettingsViewModel(d, _svc);
         vm.Applied += (_, _) => MainViewModel.Fire(ListAsync(readSelected: false));
         return vm;
     }

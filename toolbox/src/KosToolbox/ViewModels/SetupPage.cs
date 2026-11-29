@@ -34,7 +34,9 @@ public sealed class SetupAppViewModel : ObservableObject
     public bool HasVariants => Variants.Count > 0;
     public string Name => App.Name;
     public string Description => App.Description;
-    public bool CanSelect => App.StoreUrl is null;
+    /// <summary>Why this program can't be downloaded (not pinned in the download manifest, or a Chocolatey community package), or null.</summary>
+    public string? Unavailable => App.UnavailableReason;
+    public bool CanSelect => App.StoreUrl is null && Unavailable is null;
     public string SearchText => $"{Name} {Description} {App.Category} {string.Join(' ', Variants.Select(v => v.Name))}";
     public string Icon => $"pack://application:,,,/KosToolbox;component/Assets/Setup/{App.Icon ?? App.Id}.png";
 
@@ -61,13 +63,14 @@ public sealed class SetupAppViewModel : ObservableObject
     }
 
     public string Status =>
-        App.StoreUrl is not null ? Txt.SetupStoreOnly
+        Unavailable is { } why ? why
+        : App.StoreUrl is not null ? Txt.SetupStoreOnly
         : App.Portable ? (_existing is { } f ? Txt.SetupPortableDownloaded(Path.GetFileName(f)) : Txt.SetupPortable)
         : HasVariants ? (_checked && Variants.Any(v => v.IsChecked) ? Txt.SetupSelectedVariants(Names(Variants.Where(v => v.IsChecked)))
             : IsInstalled ? Txt.SetupInstalled(Names(InstalledVariants)) : Txt.SetupNotInstalled)
         : _installed is { } p ? Txt.SetupInstalled(p.Version) : Txt.SetupNotInstalled;
 
-    public string ActionText => App.StoreUrl is not null ? Txt.SetupOpenStore : HasVariants ? Txt.SetupChoose
+    public string ActionText => Unavailable is not null ? Txt.SetupUnavailable : App.StoreUrl is not null ? Txt.SetupOpenStore : HasVariants ? Txt.SetupChoose
         : IsInstalled ? Txt.SetupReinstall : App.Portable ? (_existing is not null ? Txt.Open : Txt.SetupDownload) : Txt.SetupInstall;
 
     /// <summary>
@@ -318,8 +321,9 @@ public sealed class SetupPageViewModel : PageViewModel
         try
         {
             var run = await Task.Run(() => Installer.Guard(file));
+            await Task.Run(() => Installer.CheckPin(app.App, run)); // the portable in Downloads can be any file: only the pinned one opens
             var signer = await Task.Run(() => Installer.Signer(app.App, run));
-            if (signer is null && !app.App.Unsigned) { Installer.Discard(run); Toasts.Show($"{Path.GetFileName(file)}: {Txt.SetupUnsigned}", ToastKind.Error); return; }
+            if (signer is null && !Installer.AllowsUnsigned(app.App)) { Installer.Discard(run); Toasts.Show($"{Path.GetFileName(file)}: {Txt.SetupUnsigned}", ToastKind.Error); return; }
             Log.Info($"Setup: opening {run}");
             await Installer.RunAsync(run, app.App.Arguments, portable: true, CancellationToken.None);
         }
@@ -368,6 +372,7 @@ public sealed class SetupPageViewModel : PageViewModel
 
     void Install(SetupAppViewModel app)
     {
+        if (app.Unavailable is { } why) { Toasts.Show(why, ToastKind.Warning); return; }
         if (app.App.StoreUrl is { } store) { SelectTab(StoreTab); Store.Open(store); return; }
         if (app.ExistingFile is { } existing) { MainViewModel.Fire(OpenPortableAsync(app, existing)); return; }
         if (!app.HasVariants) Start(new List<SetupAppViewModel> { app });
@@ -392,7 +397,8 @@ public sealed class SetupPageViewModel : PageViewModel
     /// <summary>Puts the chosen ones in the Downloads tab; already installed ones too (the installer updates or repairs).</summary>
     void Start(List<SetupAppViewModel> apps)
     {
-        apps.RemoveAll(a => a.App.StoreUrl is not null || Downloads.Any(d => d.App == a && d.IsBusy));
+        if (apps.FirstOrDefault(a => a.Unavailable is not null) is { } blocked) Toasts.Show($"{blocked.Name}: {blocked.Unavailable}", ToastKind.Warning); // Updates and the selection can reach one
+        apps.RemoveAll(a => a.App.StoreUrl is not null || a.Unavailable is not null || Downloads.Any(d => d.App == a && d.IsBusy));
         if (apps.Count == 0) return;
         foreach (var a in apps)
         {
@@ -410,6 +416,7 @@ public sealed class SetupPageViewModel : PageViewModel
     {
         var app = d.App.App;
         var ct = d.Cts.Token;
+        if (app.UnavailableReason is { } why) { d.Finish(why, error: true); return; } // defense in depth: Start already leaves these out
         if (app.Choco is { } package) { await ChocoAsync(d, package); return; }
         try
         {
@@ -417,24 +424,26 @@ public sealed class SetupPageViewModel : PageViewModel
             try
             {
                 d.Step(Txt.SetupResolving);
-                var url = await Downloader.ResolveAsync(app, ct);
+                var entry = DownloadManifest.Require(app.Id); // the pinned link, SHA-256 and publisher; not pinned: nothing is downloaded
                 d.Step(Txt.SetupDownloading);
                 var progress = new Progress<DownloadProgress>(d.Report); // created here: reports arrive on the UI thread
-                var folder = app.Portable ? Downloader.PortableFolder : Downloader.Folder;
-                var (file, aria2) = await Task.Run(() => Downloader.DownloadAsync(url, app.FileName, folder, progress, ct), ct);
+                var folder = app.Portable ? Downloader.PortablePlace : Downloader.Folder;
+                var (file, aria2) = await Task.Run(() => Downloader.DownloadPinnedAsync(entry, app.FileName, folder, progress, ct), ct);
                 d.File = file;
-                Log.Info($"Setup: downloaded {app.Name} from {url} to {file}{(aria2 ? " (aria2)" : "")}");
+                Log.Info($"Setup: downloaded {app.Name} from {entry.Url} to {file}, SHA-256 matches the pin{(aria2 ? " (aria2)" : "")}");
             }
             finally { DownloadSlots.Release(); }
 
             d.Step(Txt.SetupVerifying);
             d.Target = await Task.Run(() => Installer.Guard(Installer.Prepare(app, d.File)), ct);
+            try { await Task.Run(() => Installer.CheckPin(app, d.Target), ct); }
+            catch (DownloadUnavailableException ex) { Installer.Discard(d.Target); d.Finish(ex.Message, error: true); return; }
             d.Signer = await Task.Run(() => Installer.Signer(app, d.Target), ct);
             if (d.Signer is null)
             {
                 Log.Warn($"Setup: {d.Target} has no valid signature; not opened.");
                 Installer.Discard(d.Target);
-                if (app.Unsigned) d.Finish(Txt.SetupUnsignedByDeveloper);
+                if (Installer.AllowsUnsigned(app)) d.Finish(Txt.SetupUnsignedByDeveloper);
                 else d.Finish(Txt.SetupUnsigned, error: true);
                 return;
             }
@@ -517,8 +526,10 @@ public sealed class SetupPageViewModel : PageViewModel
         if (!System.IO.File.Exists(d.Target)) { d.Target = null; d.Finish(Txt.SetupFailed(Txt.ToolMissing(d.File ?? "")), error: true); return; }
         // A portable starts again from the downloaded file: the protected copy Guard makes is the one checked and opened.
         if (d.App.App.Portable && d.File is { } downloaded && System.IO.File.Exists(downloaded)) d.Target = await Task.Run(() => Installer.Guard(downloaded));
+        try { await Task.Run(() => Installer.CheckPin(d.App.App, d.Target!)); }
+        catch (DownloadUnavailableException ex) { Installer.Discard(d.Target); d.Finish(ex.Message, error: true); return; }
         d.Signer = await Task.Run(() => Installer.Signer(d.App.App, d.Target));
-        if (d.Signer is null && !d.App.App.Unsigned) { Installer.Discard(d.Target); d.Finish(Txt.SetupUnsigned, error: true); return; }
+        if (d.Signer is null && !Installer.AllowsUnsigned(d.App.App)) { Installer.Discard(d.Target); d.Finish(Txt.SetupUnsigned, error: true); return; }
         d.Begin();
         await InstallAsync(d);
     }

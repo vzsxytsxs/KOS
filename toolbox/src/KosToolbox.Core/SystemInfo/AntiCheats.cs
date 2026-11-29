@@ -18,6 +18,10 @@ public static class AntiCheats
             : Known.Where(k => k.Services.Any(s => { using var key = services.OpenSubKey(s); return key is not null; })).Select(k => k.Name).ToList();
     }
 
+    /// <summary>The same, with the service lookup supplied (the compatibility check reads through an injectable reader).</summary>
+    public static IReadOnlyList<string> Installed(Func<string, bool> serviceExists) =>
+        Known.Where(k => k.Services.Any(serviceExists)).Select(k => k.Name).ToList();
+
     /// <summary>What the installed anti-cheats can ask for, added to the warning after turning VBS or memory integrity off; null when none is installed.</summary>
     public static string? Note(IReadOnlyList<string> installed, bool memoryIntegrity) => installed.Count == 0 ? null
         : string.Join(" ", installed.Select(a => a switch

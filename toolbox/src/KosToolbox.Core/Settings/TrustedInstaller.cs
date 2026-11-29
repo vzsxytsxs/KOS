@@ -44,11 +44,20 @@ static class TrustedInstaller
         ProcessRunner.Run(PowerRun, $"/SW:0 {ProcessRunner.Quote(sc)} config {service} start= {(start switch { 2 => "auto", 3 => "demand", _ => "disabled" })}");
         for (var i = 0; i < 10; i++) // PowerRun may return before sc.exe finishes
         {
-            var qc = System.Text.RegularExpressions.Regex.Match(ProcessRunner.Run(sc, $"qc {service}", TimeSpan.FromSeconds(10)).Output, @"START_TYPE\s*:\s*(\d)");
-            if (qc.Success && qc.Groups[1].Value == start.ToString(System.Globalization.CultureInfo.InvariantCulture)) return true;
+            if (ServiceStart(service) == start) return true;
             Thread.Sleep(500);
         }
         return false;
+    }
+
+    /// <summary>
+    /// The startup type the Service Control Manager has for a service: the Start value of its key (2 auto, 3 demand, 4 disabled), which is
+    /// what `sc qc` prints as START_TYPE in the language of Windows. Null when the key or value can't be read.
+    /// </summary>
+    internal static int? ServiceStart(string service)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + service);
+        return key?.GetValue("Start") as int?;
     }
 
     /// <summary>

@@ -7,8 +7,8 @@ namespace KosToolbox.Core.Setup;
 public sealed record AppUpdate(SetupApp App, string Installed, string Available, string Source);
 
 /// <summary>
-/// Install › Updates: the catalog programs with a newer version. Chocolatey's own list for what it installed, and for downloaded
-/// programs the installed version ("Programs and Features") against the newest GitHub release or winget manifest. Programs that
+/// Install › Updates: the catalog programs with a newer version. For downloaded
+/// programs the installed version ("Programs and Features") against the version the download manifest pins. Programs that
 /// update themselves through a fixed link (Discord, Steam's own updater) aren't listed.
 /// </summary>
 public static class AppUpdates
@@ -29,23 +29,13 @@ public static class AppUpdates
                     return (x.App, x.Installed, Latest: "", Error: $"{x.App.Name}: {ex.Message}");
                 }
             }).ToList();
-        var chocoTask = Chocolatey.Exe is { } exe ? Chocolatey.OutdatedAsync(exe, ct) : null;
 
         foreach (var (app, installed, latest, error) in await Task.WhenAll(checks).ConfigureAwait(false))
         {
             if (error is not null) problems.Add(error);
             else if (SetupCatalog.IsNewer(latest, installed!)) updates.Add(new AppUpdate(app, installed!, System.Text.RegularExpressions.Regex.Replace(latest, @"^\D+", ""), "Download"));
         }
-        if (chocoTask is not null)
-        {
-            try
-            {
-                foreach (var (id, current, available, pinned) in await chocoTask.ConfigureAwait(false))
-                    if (!pinned && SetupCatalog.All.FirstOrDefault(a => string.Equals(a.Choco, id, StringComparison.OrdinalIgnoreCase)) is { } app)
-                        updates.Add(new AppUpdate(app, current, available, "Chocolatey"));
-            }
-            catch (InvalidOperationException ex) { problems.Add($"Chocolatey: {ex.Message}"); }
-        }
+        // (No "choco outdated": the programs that install through Chocolatey are unavailable, so listing their updates would offer what Install refuses.)
         Log.Info($"Setup updates: {updates.Count} found{(problems.Count > 0 ? $"; not checked: {string.Join("; ", problems)}" : "")}.");
         return (updates.OrderBy(u => u.App.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), problems);
     }

@@ -1,107 +1,37 @@
-using System.Security.AccessControl;
-using System.Security.Principal;
-using KosToolbox.Core.Execution;
-
 namespace KosToolbox.Core.Persistence;
 
 /// <summary>
-/// Daily log in %ProgramData%\TheKOS\Logs\Toolbox, shared by the normal and the elevated process.
-/// Size-based rotation and age/count-based retention. If writing fails, the destination doesn't change:
-/// <see cref="Problem"/> describes the failure so the UI can report it.
+/// The toolbox log: daily files named toolbox-yyyyMMdd.log, written by the Toolbox, KOS Firewall, KOS Equalizer and by everything that logs through the toolbox's
+/// Core (the governor and the engine too). An elevated process writes %ProgramData%\TheKOS\ElevatedLogs\Toolbox (administrators only); the normal
+/// (not elevated) Toolbox writes %LOCALAPPDATA%\KOS\Toolbox\Logs. The implementation, the folder rules and the rotation are <see cref="LogSink"/>;
+/// this is only the toolbox's instance of it. <see cref="Problem"/> describes a failure to write so the UI can report it.
 /// </summary>
 public static class Log
 {
-    public const long MaxFileBytes = 5 * 1024 * 1024;
-    public const int RetentionDays = 30, MaxFiles = 60;
+    public const long MaxFileBytes = LogSink.DefaultMaxFileBytes;
+    public const int RetentionDays = LogSink.DefaultRetentionDays, MaxFiles = LogSink.DefaultMaxFiles;
 
-    static readonly object Gate = new();
-    static string? _problem;
+    internal static readonly LogSink Sink = new("Toolbox", "toolbox", () => AppPaths.TheKosRoot, () => AppPaths.UserLogsDirectory);
 
     /// <summary>Null when the log is being written; otherwise the reason, in English.</summary>
-    public static string? Problem { get => _problem; private set { _problem = value; ProblemChanged?.Invoke(); } }
-    public static event Action? ProblemChanged;
+    public static string? Problem => Sink.Problem;
+    public static event Action? ProblemChanged { add => Sink.ProblemChanged += value; remove => Sink.ProblemChanged -= value; }
 
-    public static string Directory => AppPaths.LogsDirectory;
-    public static string CurrentFile => FileFor(DateTime.Now, 0);
+    /// <summary>The folder this process writes (the administrators' one when elevated, the user's otherwise).</summary>
+    public static string Directory => Sink.Directory;
+    /// <summary>The folder every elevated process writes (the elevated Toolbox job, Firewall, Equalizer, the engine).</summary>
+    public static string ElevatedDirectory => Sink.ElevatedDirectory;
+    /// <summary>The folder the normal Toolbox writes, in the user's profile.</summary>
+    public static string UserDirectory => Sink.UserDirectory;
+    public static string CurrentFile => Sink.CurrentFile;
 
-    static string FileFor(DateTime day, int part) =>
-        Path.Combine(Directory, part == 0 ? $"toolbox-{day:yyyyMMdd}.log" : $"toolbox-{day:yyyyMMdd}.{part}.log");
+    public static void Info(string message) => Sink.Info(message);
+    public static void Warn(string message) => Sink.Warn(message);
+    public static void Error(string message, Exception? ex = null) => Sink.Error(message, ex);
 
-    public static void Info(string message) => Write("INFO", message);
-    public static void Warn(string message) => Write("WARN", message);
-    public static void Error(string message, Exception? ex = null) => Write("ERROR", ex is null ? message : $"{message}: {ex}");
+    /// <summary>Prepares this process's log folder and applies retention to it (see <see cref="LogSink"/>).</summary>
+    public static void Initialize() => Sink.Initialize();
 
-    /// <summary>
-    /// Creates Logs\Toolbox if missing and, as administrator, gives users modify permission on that folder only
-    /// (the elevated and the normal process write the same files). Then applies retention.
-    /// </summary>
-    public static void Initialize()
-    {
-        try
-        {
-            System.IO.Directory.CreateDirectory(Directory);
-            if (Elevation.IsAdmin) GrantUsersModify(Directory);
-            Prune(System.IO.Directory.GetFiles(Directory, "toolbox-*.log"), DateTime.Now);
-        }
-        catch (Exception ex) { Problem = $"The log folder {Directory} can't be prepared: {ex.Message}"; }
-    }
-
-    static void GrantUsersModify(string dir)
-    {
-        var info = new DirectoryInfo(dir);
-        var acl = info.GetAccessControl();
-        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
-        var rule = new FileSystemAccessRule(users, FileSystemRights.Modify | FileSystemRights.Synchronize,
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow);
-        if (acl.GetAccessRules(true, false, typeof(SecurityIdentifier)).OfType<FileSystemAccessRule>()
-            .Any(r => r.IdentityReference == users && r.AccessControlType == AccessControlType.Allow && (r.FileSystemRights & FileSystemRights.Modify) == FileSystemRights.Modify
-                      && r.InheritanceFlags == rule.InheritanceFlags)) return;
-        acl.AddAccessRule(rule);
-        info.SetAccessControl(acl);
-    }
-
-    /// <summary>Removes logs older than <see cref="RetentionDays"/> and keeps at most <see cref="MaxFiles"/>.</summary>
-    internal static List<string> Prune(IEnumerable<string> files, DateTime now)
-    {
-        var ordered = files.Select(f => new FileInfo(f)).OrderByDescending(f => f.LastWriteTime).ToList();
-        var remove = ordered.Where((f, i) => i >= MaxFiles || f.LastWriteTime < now.AddDays(-RetentionDays)).Select(f => f.FullName).ToList();
-        foreach (var f in remove) { try { File.Delete(f); } catch { /* in use by the other process; tries again next time */ } }
-        return remove;
-    }
-
-    /// <summary>Today's file that still has room for the line; past <see cref="MaxFileBytes"/>, opens the next part.</summary>
-    internal static string Target(DateTime now, Func<string, long> sizeOf)
-    {
-        for (var part = 0; ; part++)
-        {
-            var f = FileFor(now, part);
-            if (sizeOf(f) < MaxFileBytes) return f;
-        }
-    }
-
-    static long SizeOf(string f) { var i = new FileInfo(f); return i.Exists ? i.Length : 0; }
-
-    static void Write(string level, string message)
-    {
-        var now = DateTime.Now;
-        var line = $"{now:yyyy-MM-dd HH:mm:ss.fff} [{level}] [pid {Environment.ProcessId}{(Elevation.IsAdmin ? ", admin" : "")}] {message}{Environment.NewLine}";
-        lock (Gate)
-        {
-            Exception? last = null;
-            for (var attempt = 0; attempt < 5; attempt++)
-            {
-                try
-                {
-                    System.IO.Directory.CreateDirectory(Directory);
-                    File.AppendAllText(Target(now, SizeOf), line);
-                    if (_problem is not null) Problem = null;
-                    return;
-                }
-                catch (IOException ex) { last = ex; Thread.Sleep(30); } // the other process is writing
-                catch (UnauthorizedAccessException ex) { last = ex; break; }
-            }
-            var text = $"The toolbox can't write its log to {Directory}: {last?.Message}";
-            if (_problem != text) Problem = text;
-        }
-    }
+    internal static List<string> Prune(IEnumerable<string> files, DateTime now) => Sink.Prune(files, now);
+    internal static string Target(DateTime now, Func<string, long> sizeOf) => Sink.Target(now, sizeOf);
 }

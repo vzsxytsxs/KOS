@@ -877,6 +877,27 @@ public static partial class KosCatalog
                 t.SecurityNote = "Without this mitigation, a program can remap a drive letter so that an elevated process loads its files instead of the real ones.";
             }),
 
+        Toggle("defender", "Microsoft Defender and SmartScreen",
+                "Whether Windows' antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets " +
+                @"HKLM\SOFTWARE\TheKOS\DefenderMode to Disabled and this control turns it on and off; an image that removed it (DefenderMode Removed) cannot get it back, and this says so. " +
+                "Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. " +
+                "Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on: while you leave it off, KOS turns it off again at every sign-in (startuptweaks.cmd).",
+                Pages.Windows, Pages.Security, "Windows protections")
+            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender", "DisableAntiSpyware", RegistryValueKind.DWord, null, "1")
+            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring", RegistryValueKind.DWord, null, "1")
+            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "EnableSmartScreen", RegistryValueKind.DWord, null, "0")
+            .AddSpec(RegistrySetting.ServiceStart("WinDefend"), true, (On, S("2")), (Off, S("4")))
+            .Script(On, DefenderScript("on")).Script(Off, DefenderScript("off"))
+            .With(t =>
+            {
+                t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Restorable = false; t.LessSecureOption = Off;
+                t.Compatibility = DefenderMode.Unavailable;       // Removed: the control says why it is unavailable
+                t.Refuse = o => o == Off ? DefenderMode.RefuseOff() : null; // Tamper Protection on: Windows would revert it
+                t.SecurityNote = Txt.DefenderSecurityNote;
+                t.Source = WinFeatures + "Defender Enable-Disable.cmd; RunOnce.cmd (Defender policies)";
+            })
+            .HighRisk(Txt.DefenderRisk),
+
         Toggle("driver-blocklist", "Vulnerable driver blocklist",
                 "On by default, as in Windows. Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list, " +
                 "and so does RW, which the opt-in option USB interrupt moderation off (XHCI IMOD) installs: that option can only be turned on while this is off, VBS and memory integrity are off, and Smart App Control is off.",
@@ -888,6 +909,11 @@ public static partial class KosCatalog
                 t.SecurityNote = "Without the blocklist, malware running as administrator can load a known vulnerable driver to take over the kernel.";
             })
             .HighRisk("Turning the vulnerable driver blocklist off lets Windows load drivers that Microsoft lists as vulnerable or malicious. Malware that runs as administrator can use one of them to take over the kernel. A restart applies it."),
+
+        // Anti-cheat compatibility (docs/anticheat.md): Basic on, Advanced off; an absent value follows the profile (IsOn). Applies at once, no restart: KOS Governor reads it when gamemode turns on.
+        Toggle(SystemInfo.AntiCheatCompat.TweakId, Txt.AntiCheatToggleName, Txt.AntiCheatToggleDescription, Pages.Windows, Pages.Security, "Anti-cheat compatibility")
+            .Add(new AntiCheatCompatSetting(), (On, S("1")), (Off, S("0"))) // reads the effective value: absent follows the profile
+            .With(t => { t.ProfileDefaults = (Basic: On, Advanced: Off); t.Source = Txt.AntiCheatToggleSource; }),
 
         Choice("firewall", "Firewall",
                 "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
@@ -973,7 +999,7 @@ public static partial class KosCatalog
             .With(t => { foreach (var (svc, start) in new[] { ("vid", "1"), ("hvservice", "3"), ("HvHost", "3"), ("gencounter", "3"), ("hyperkbd", "3"), ("hypervideo", "3"),
                 ("spaceparser", "3"), ("storflt", "3"), ("vmgid", "3"), ("bttflt", "0"), ("vpci", "0") })
                 t.AddSpec(RegistrySetting.ServiceStart(svc), true, (On, S(start)), (Off, Any)); })
-            .AddSpec(new BcdSetting("hypervisorlaunchtype"), false, (On, Target.SetOrAbsent("Auto")), (Off, Any))
+            .AddSpec(new BcdSetting("hypervisorlaunchtype"), false, (On, S("Auto")), (Off, Any))   // absent means no hypervisor at boot: not "on"
             .Script(On, HyperVScript("on")).Script(Off, HyperVScript("off"))
             .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = Off; t.Source = WinFeatures + "HyperV Enable-Disable.cmd; RunOnce.cmd (gencounter, storflt, hvservice, HvHost)"; }),
 
@@ -1157,8 +1183,11 @@ public static partial class KosCatalog
     static ScriptRef WuScript(string arg) =>
         new(WinFeatures + "Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = arg };
 
+    static ScriptRef DefenderScript(string arg) =>
+        new(WinFeatures + "Defender Enable-Disable.cmd", "AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7") { Args = arg };
+
     static ScriptRef XhciScript(string args) =>
-        new(@"bin\3\XHCI-IMOD-Interval.ps1", "8355F3CC06B04F669642AD856D2AF13A29ACCB867FEF5F92B368D1A9E5E87D94") { Args = args };
+        new(@"bin\3\XHCI-IMOD-Interval.ps1", "5A00DFA8604EDA6781FFC79D8C7975B5C52DC4C9560D916A3F8791ABB1C8388E") { Args = args };
 
     static ScriptRef StartMenuScript(string arg) =>
         new(WinFeatures + "Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039") { Args = arg };
@@ -1167,7 +1196,7 @@ public static partial class KosCatalog
         new(WinFeatures + "Windows Search Enable-Disable.cmd", "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90") { Args = arg };
 
     static ScriptRef HyperVScript(string arg) =>
-        new(WinFeatures + "HyperV Enable-Disable.cmd", "4F922AF38E974A0DCBC375509E8D4326A435983FADD59E9743061A394F5F29F6") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
+        new(WinFeatures + "HyperV Enable-Disable.cmd", "18FC650AE8C104822E047CBAFCDF22B9F1F0361F3A768DACB141CB2CA3CFD584") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
 
     static ScriptRef SerialScript(string arg) =>
         new(WinFeatures + "Serial Ports Enable-Disable.cmd", "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5") { Args = arg };
@@ -1194,7 +1223,7 @@ public static partial class KosCatalog
             Source = @"Setup\5-Cleanup\Clear EventLogs.ps1 (converted to C#: ClearEventLog for each log under Services\EventLog)" },
         new() { Id = "fix-vhd", Name = "Fix Disk Management/VHD", Description = "Turns vds, defragsvc, vdrvroot and the virtual drive enumerator back on.",
             Page = Pages.Tools, Group = "Fixes", ButtonText = "Fix", RequiresReboot = true,
-            Script = new ScriptRef(Fixes + "Fix VHD-Disk Management.bat", "9B6E2E19DCB3EC1737EB186D066192568509DBFB0B8AD665446406AF5BF75CAA"),
+            Script = new ScriptRef(Fixes + "Fix VHD-Disk Management.bat", "7B2590F545D49A44BA5E4F2DB8405D35DFD9CC638683B1A43C6B1BC2A2B9C1F1"),
             Source = Fixes + "Fix VHD-Disk Management.bat" },
         new() { Id = "fix-cdrom", Name = "Fix CD/DVD drive", Description = "Turns the cdrom driver back on.",
             Page = Pages.Tools, Group = "Fixes", ButtonText = "Fix", RequiresReboot = true,

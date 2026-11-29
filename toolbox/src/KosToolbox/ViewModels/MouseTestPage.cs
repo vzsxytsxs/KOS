@@ -25,7 +25,8 @@ public sealed class MouseTestViewModel : ObservableObject
     // Nothing is drawn or computed while recording: the raw reports arrive on the same thread as the screen, and every update
     // (statistics, a repainted list) delayed them by several ms every 250 ms, which looked like a periodic mouse fault.
     List<MouseSample> _samples = new();
-    RawMouse? _raw;
+    IRawMouseSource? _raw;
+    readonly ILatencyService _svc;
     Mode _mode;
     long _start;
     double? _cpi;
@@ -37,8 +38,12 @@ public sealed class MouseTestViewModel : ObservableObject
     IReadOnlyList<IReadOnlyList<Point>>? _series;
     IReadOnlyList<InfoRow> _stats = Array.Empty<InfoRow>();
 
-    public MouseTestViewModel()
+    public MouseTestViewModel() : this(new RealLatencyService()) { }
+
+    /// <summary>Raw input, given so that tests feed reports without a window or a mouse.</summary>
+    internal MouseTestViewModel(ILatencyService service)
     {
+        _svc = service;
         Graphs = new Choice<MouseGraph>[]
         {
             new("Interval vs. time", MouseGraph.Interval), new("Frequency vs. time", MouseGraph.Frequency),
@@ -102,7 +107,7 @@ public sealed class MouseTestViewModel : ObservableObject
         }
         try
         {
-            _raw = new RawMouse(Application.Current.MainWindow!);
+            _raw = _svc.StartRawMouse();
             _raw.Report += OnReport;
             _raw.F2 += () => { if (_mode == Mode.Logging) Finish(); };
         }
@@ -262,12 +267,17 @@ public sealed class MouseTestViewModel : ObservableObject
 public sealed class TimerBenchViewModel : ObservableObject
 {
     bool _running;
+    readonly ILatencyService _svc;
     Choice<uint> _request;
     Choice<int> _count;
     IReadOnlyList<IReadOnlyList<Point>>? _series;
 
-    public TimerBenchViewModel()
+    public TimerBenchViewModel() : this(new RealLatencyService()) { }
+
+    /// <summary>The timer benchmark, given so that tests run without sleeping or changing the timer resolution.</summary>
+    internal TimerBenchViewModel(ILatencyService service)
     {
+        _svc = service;
         Requests = new[] { new Choice<uint>(Txt.TimerAsIs, 0) }
             .Concat(new uint[] { 5000, 5040, 5070, 5100, 5200, 5500, 6000, 7500, 10000 }.Select(v => new Choice<uint>($"{v / 10000.0:0.0###} ms", v))).ToList();
         Counts = new[] { 100, 200, 500, 1000 }.Select(n => new Choice<int>($"{n} × Sleep(1)", n)).ToList();
@@ -284,7 +294,7 @@ public sealed class TimerBenchViewModel : ObservableObject
     public System.Collections.ObjectModel.ObservableCollection<InfoRow> Runs { get; } = new();
     public IReadOnlyList<IReadOnlyList<Point>>? Series { get => _series; private set => Set(ref _series, value); }
     public void Refresh() => Raise(nameof(Resolution));
-    public string Resolution => TimerBench.Query() is { } q ? Txt.TimerNow(q.CurrentMs, q.FinestMs, q.CoarsestMs) : "";
+    public string Resolution => _svc.QueryTimer() is { } q ? Txt.TimerNow(q.CurrentMs, q.FinestMs, q.CoarsestMs) : "";
 
     async Task RunAsync()
     {
@@ -293,7 +303,7 @@ public sealed class TimerBenchViewModel : ObservableObject
         try
         {
             var (request, count) = (_request, _count.Value);
-            var run = await Task.Factory.StartNew(() => TimerBench.Run(request.Value, count, CancellationToken.None), CancellationToken.None,
+            var run = await Task.Factory.StartNew(() => _svc.RunTimer(request.Value, count, CancellationToken.None), CancellationToken.None,
                 TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Runs.Insert(0, new InfoRow(Txt.TimerRunLabel(request.Label, run.ResolutionMs), Txt.TimerRunValue(run.MeanMs, run.MinMs, run.MaxMs, run.StdDevMs)));
             Series = new[] { (IReadOnlyList<Point>)run.Samples.Select((v, i) => new Point(i + 1, v)).ToList() };

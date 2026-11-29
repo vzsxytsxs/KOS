@@ -8,7 +8,7 @@ namespace KosToolbox.Core.Setup;
 
 /// <summary>
 /// Chocolatey, for the Setup programs that have a package (<see cref="SetupApp.Choco"/>). It is installed on first use from
-/// its own signed MSI (the latest chocolatey/choco release on GitHub); packages install with "choco upgrade id -y", which also
+/// its own signed MSI (the one the download manifest pins: unavailable until it is); packages install with "choco upgrade id -y", which also
 /// installs what is missing, as administrator.
 /// </summary>
 public static partial class Chocolatey
@@ -47,11 +47,11 @@ public static partial class Chocolatey
     public static async Task<string> EnsureAsync(IProgress<DownloadProgress> progress, CancellationToken ct)
     {
         if (Exe is { } exe) return exe;
-        var url = await SetupCatalog.GitHubAsset(Downloader.Http, "chocolatey/choco", @"^chocolatey-[\d.]+\.msi$", ct).ConfigureAwait(false);
-        var (file, _) = await Downloader.DownloadAsync(url, "chocolatey.msi", Downloader.Folder, progress, ct).ConfigureAwait(false);
+        var entry = DownloadManifest.Require("chocolatey"); // not pinned: nothing is downloaded
+        var (file, _) = await Downloader.DownloadPinnedAsync(entry, "chocolatey.msi", Downloader.Folder, progress, ct).ConfigureAwait(false);
         var signer = Installer.Signer(file);
-        if (signer is not Signer) throw new InvalidOperationException(Txt.ChocoUnsigned(signer));
-        Log.Info($"Setup: installing Chocolatey from {url} (signed by {signer})");
+        if (signer is not Signer || (entry.Publisher is { } expected && signer != expected)) { File.Delete(file); throw new InvalidOperationException(Txt.ChocoUnsigned(signer)); }
+        Log.Info($"Setup: installing Chocolatey from {entry.Url} (signed by {signer})");
         var code = await Installer.RunAsync(file, new[] { "/passive", "/norestart" }, portable: false, ct).ConfigureAwait(false);
         return Exe ?? throw new InvalidOperationException(Txt.ChocoNotInstalled(code));
     }

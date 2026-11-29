@@ -31,7 +31,9 @@ for %%v in ("vid 1" "bttflt 0" "vpci 0" "gencounter 3" "hyperkbd 3" "hypervideo 
 pnputil.exe /enable-device "ROOT\VID\0000" >nul 2>&1
 pnputil.exe /enable-device "ROOT\VID\0001" >nul 2>&1
 devmanview /enable "Microsoft Hyper-V Virtualization Infrastructure Driver" >nul 2>&1
+devmanview /enable "ROOT\VID\*" /use_wildcard >nul 2>&1
 devmanview /enable "Microsoft Virtual Drive Enumerator" >nul 2>&1
+devmanview /enable "ROOT\VDRVROOT\*" /use_wildcard >nul 2>&1
 bcdedit /set {current} hypervisorlaunchtype Auto >nul
 :: Features that don't exist on this edition (Hyper-V on Home) just fail.
 for %%F in (Microsoft-Hyper-V-All Microsoft-Hyper-V Microsoft-Hyper-V-Tools-All Microsoft-Hyper-V-Management-PowerShell Microsoft-Hyper-V-Hypervisor Microsoft-Hyper-V-Services Microsoft-Hyper-V-Management-Clients HypervisorPlatform VirtualMachinePlatform) do (
@@ -46,6 +48,16 @@ for %%F in (Microsoft-Hyper-V-All HypervisorPlatform VirtualMachinePlatform) do 
 pnputil.exe /disable-device "ROOT\VID\0000" >nul 2>&1
 pnputil.exe /disable-device "ROOT\VID\0001" >nul 2>&1
 for %%S in (vid bttflt vpci gencounter hyperkbd hypervideo spaceparser storflt vmgid hvservice HvHost) do call :svc %%S 4
+:: "on" set hypervisorlaunchtype to Auto: off takes that back (the element is deleted: no hypervisor at boot, the Windows default) unless virtualization-based security,
+:: Credential Guard or memory integrity are on or running, which need the hypervisor (VBS that Windows turns on by itself leaves no registry value: the running status is asked too).
+set "needhv="
+for %%K in ("HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard" "HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard") do (
+    for /f "tokens=3" %%V in ('reg query %%K /v EnableVirtualizationBasedSecurity 2^>nul ^| find "EnableVirtualizationBasedSecurity"') do if "%%V"=="0x1" set "needhv=1"
+)
+for /f "tokens=3" %%V in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity" /v Enabled 2^>nul ^| find "Enabled"') do if "%%V"=="0x1" set "needhv=1"
+for /f "tokens=3" %%V in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LsaCfgFlags 2^>nul ^| find "LsaCfgFlags"') do if not "%%V"=="0x0" set "needhv=1"
+for /f %%V in ('powershell -NoProfile -Command "try { (Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard).VirtualizationBasedSecurityStatus } catch { 0 }" 2^>nul') do if "%%V"=="2" set "needhv=1"
+if not defined needhv bcdedit /deletevalue {current} hypervisorlaunchtype >nul 2>&1
 
 :done
 echo Done, restart your computer.

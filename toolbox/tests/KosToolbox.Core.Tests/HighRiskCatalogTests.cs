@@ -14,7 +14,7 @@ public class HighRiskCatalogTests
     static readonly string[] Expected =
     [
         "vbs", "hvci", "firewall", "windows-update", "login-screen-command-prompt", "cfg", "process-mitigations", "spectre-meltdown", "dep",
-        "driver-blocklist", "xhci-imod",
+        "driver-blocklist", "xhci-imod", "defender",
     ];
 
     static IEnumerable<Tweak> High => KosCatalog.Tweaks.Where(t => t.Risk == TweakRisk.High);
@@ -52,6 +52,8 @@ public class HighRiskCatalogTests
     [InlineData("login-screen-command-prompt", "on", true)]
     [InlineData("login-screen-command-prompt", "off", false)]
     [InlineData("hvci", "off", true)]
+    [InlineData("defender", "off", true)]
+    [InlineData("defender", "on", false)]
     [InlineData("driver-blocklist", "off", true)]
     [InlineData("driver-blocklist", "on", false)]
     [InlineData("xhci-imod", "on", true)]
@@ -67,9 +69,10 @@ public class HighRiskCatalogTests
     [Fact]
     public void ADefenderOrSmartScreenEntryMustBeHighRisk()
     {
-        // The Defender entry arrives with the Defender work (it is not in the catalog yet): when it does, it cannot be added as a Normal entry.
+        // The Defender entry exists since Phase 2: this is no longer vacuous (the list is not empty) and any Defender or SmartScreen entry added later must be High too.
         var defender = KosCatalog.Tweaks.Where(t => (t.Id + " " + t.Name).Contains("defender", StringComparison.OrdinalIgnoreCase)
             || (t.Id + " " + t.Name).Contains("smartscreen", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.Contains(defender, t => t.Id == "defender");
         Assert.All(defender, t => Assert.True(t.Risk == TweakRisk.High, $"{t.Id}: a Defender or SmartScreen entry must be High-risk."));
     }
 

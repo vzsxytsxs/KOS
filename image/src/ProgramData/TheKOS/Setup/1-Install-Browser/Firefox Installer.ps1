@@ -65,7 +65,7 @@ function main() {
 
     try {
         # not available on Windows 7 by default
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls2
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     } catch {
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls
@@ -98,7 +98,7 @@ function main() {
         $remote_version = $version
     }
 
-    $download_url = "http://releases.mozilla.org/pub/${product}firefox/releases/$remote_version/win64/$lang/Firefox%20Setup%20$remote_version.exe"
+    $download_url = "https://releases.mozilla.org/pub/${product}firefox/releases/$remote_version/win64/$lang/Firefox%20Setup%20$remote_version.exe"
     $install_dir = "C:\Program Files\$folder_name"
     $hash_source = "https://ftp.mozilla.org/pub/${product}firefox/releases/$remote_version/SHA512SUMS"
 

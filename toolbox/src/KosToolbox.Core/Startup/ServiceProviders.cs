@@ -186,6 +186,7 @@ public sealed class ServiceStartupProvider(bool drivers) : IStartupProvider
     internal static void Apply(ServiceStartChange c)
     {
         if (Firewall.KosFirewall.ServiceStartRefused(c.Name, c.Start) is { } refused) throw new InvalidOperationException(refused);
+        if (Settings.DefenderMode.ServiceStartRefused(c.Name, c.Start) is { } defender) throw new InvalidOperationException(defender);
         try
         {
             ServiceControl.SetStartType(c.Name, c.Start, c.Delayed is null ? null : c.Delayed == 1);

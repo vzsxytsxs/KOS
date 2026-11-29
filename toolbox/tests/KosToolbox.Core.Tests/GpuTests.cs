@@ -169,7 +169,7 @@ public class GpuTests
         // Refused before any access to the card.
         Assert.ThrowsAny<Exception>(() => new ElevatedJob { Gpu = new GpuJob() }.Validate());
         Assert.ThrowsAny<Exception>(() => new ElevatedJob { Gpu = new GpuJob { Tuning = new GpuTuning { PciBusId = Bus, FanAuto = true }, SignIn = false } }.Validate());
-        Assert.ThrowsAny<Exception>(() => new ElevatedJob { Gpu = new GpuJob { SignIn = false }, PrepareLogs = true }.Validate());
+        Assert.ThrowsAny<Exception>(() => new ElevatedJob { Gpu = new GpuJob { SignIn = false }, TweakId = "any-other-kind" }.Validate());
     }
 
     [Fact]

@@ -222,19 +222,8 @@ public static class CpuSpec
         return mask;
     }
 
-    public static string FormatList(ulong mask)
-    {
-        var parts = new List<string>();
-        for (var i = 0; i < 64; i++)
-        {
-            if ((mask >> i & 1) == 0) continue;
-            var j = i;
-            while (j < 63 && (mask >> (j + 1) & 1) == 1) j++;
-            parts.Add(i == j ? $"{i}" : $"{i}-{j}");
-            i = j;
-        }
-        return string.Join(",", parts);
-    }
+    /// <summary>"0-3,6" from a mask: the toolbox's formatter, so there is one.</summary>
+    public static string FormatList(ulong mask) => KosToolbox.Core.SystemInfo.Cpus.Format(mask);
 
     public static string Label(string? spec) => spec switch
     {

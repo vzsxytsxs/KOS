@@ -178,7 +178,7 @@ public static class ObsDebloat
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunValue = "obs64", SceneCollection = "KOS";
     const string DisplayClass = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
-    const string ThemeUrl = "https://obsproject.com/forum/resources/fluent-dark-grey.1961/download", ThemeId = "fluentdarkgrey", DefaultTheme = "com.obsproject.Yami.Original";
+    const string ThemeId = "fluentdarkgrey", DefaultTheme = "com.obsproject.Yami.Original";
     const string ThemeFilePrefix = "Fluent Dark (Grey)";
     const long MaxThemeBytes = 5_000_000;
     static readonly string[] ThemeFileTypes = { ".obt", ".ovt", ".qss", ".svg", ".png" };
@@ -206,7 +206,7 @@ public static class ObsDebloat
         {
             Id = "theme", Name = Txt.ObsTheme, Description = Txt.ObsThemeInfo, ClosesApp = true,
             Read = () => IniFile.Get(User(o), "Appearance", "Theme") == ThemeId && Directory.Exists(Path.Combine(Themes(o), ThemeId)) ? DebloatState.Applied : DebloatState.NotApplied,
-            Apply = async ct => InstallTheme(o, await Downloader.Http.GetByteArrayAsync(ThemeUrl, ct)),
+            Apply = async ct => InstallTheme(o, await Downloader.GetPinnedBytesAsync(DownloadManifest.Require("obs-theme-fluent-dark-grey"), MaxThemeBytes, ct)),
             Undo = _ => Sync(() => IniFile.Set(User(o), "Appearance", "Theme", DefaultTheme)),
         },
         new DebloatOption

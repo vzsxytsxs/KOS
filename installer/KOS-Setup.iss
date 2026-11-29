@@ -68,7 +68,6 @@ const
   PartCount = 7;
   InstallerKey = 'SOFTWARE\KOS\Installer';
   DefaultSource = 'https://github.com/{#Repo}/releases/latest/download/';
-  RuntimeUrl = 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe';
 
 var
   Parts: array[0..PartCount - 1] of String;
@@ -157,6 +156,22 @@ begin
   if Length(Result) <> 64 then RaiseException(Part + ': the release lists no valid SHA-256.');
   for I := 1 to 64 do
     if Pos(Result[I], '0123456789abcdef') = 0 then RaiseException(Part + ': the release lists no valid SHA-256.');
+end;
+
+{ The .NET Desktop Runtime the signed manifest lists: a versioned https link and its SHA-256 (the download is checked against it), and the exact signer.
+  A release that lists none installs no runtime: the user is told to install it. (Nothing is downloaded from a link that always serves the latest.) }
+{ Letters, digits, space and . , & ( ) - only: a name that goes into a PowerShell command line. }
+function PlainText(S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := Length(S) > 0;
+  for I := 1 to Length(S) do
+    if Pos(S[I], 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,&()-') = 0 then Result := False;
+end;
+
+function RuntimeListed: Boolean;
+begin  Result := (Info('runtime', 'url') <> '') and (Info('runtime', 'signer') <> '') and (Pos('https://', Lowercase(Info('runtime', 'url'))) = 1) and (Pos('aka.ms', Lowercase(Info('runtime', 'url'))) = 0) and PlainText(Info('runtime', 'signer'));
 end;
 
 function SizeText(Bytes: String): String;
@@ -312,8 +327,13 @@ begin
     Result := False;
     Exit;
   end;
+  if NeedRuntime and not RuntimeListed then begin
+    SuppressibleMsgBox('This KOS release lists no verified .NET 8 Desktop Runtime download, so KOS Setup does not download one. Install the .NET 8 Desktop Runtime from Microsoft (dotnet.microsoft.com) and run KOS Setup again.', mbCriticalError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
   if NeedRuntime then begin
-    DownloadPage.Add(RuntimeUrl, 'windowsdesktop-runtime.exe', '');
+    DownloadPage.Add(Info('runtime', 'url'), 'windowsdesktop-runtime.exe', PartSha('runtime'));
     Count := Count + 1;
   end;
   if (Count = 0) or not IsUrl(Source) then begin
@@ -328,7 +348,7 @@ begin
     end;
     if not NeedRuntime then Exit;
     DownloadPage.Clear;
-    DownloadPage.Add(RuntimeUrl, 'windowsdesktop-runtime.exe', '');
+    DownloadPage.Add(Info('runtime', 'url'), 'windowsdesktop-runtime.exe', PartSha('runtime'));
   end;
   DownloadPage.Show;
   try
@@ -350,6 +370,29 @@ function Run(Exe, Params: String): Integer;
 begin
   if not Exec(Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, Result) then Result := -1;
   Log(Format('%s %s -> %d', [Exe, Params, Result]));
+end;
+
+{ A string that goes inside a PowerShell single-quoted literal. PowerShell ends such a literal at the ASCII apostrophe AND at U+2018, U+2019, U+201A and U+201B, and two quote
+  characters in a row (any of the five) are one literal quote, so all five are doubled: a folder name a user chose, like x<U+2019>;New-Item y;<U+2019>z, stays text and is never run.
+  Nothing else is special inside single quotes (no $, backtick or escape sequence is expanded). Every place this script puts a path or a name in a PowerShell command uses it. }
+function PsQuote(S: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, '''', '''''', True);
+  StringChangeEx(Result, #$2018, #$2018#$2018, True);
+  StringChangeEx(Result, #$2019, #$2019#$2019, True);
+  StringChangeEx(Result, #$201A, #$201A#$201A, True);
+  StringChangeEx(Result, #$201B, #$201B#$201B, True);
+end;
+
+{ Plain ASCII, printable: the names the uninstaller will put in a command at all when it walks a folder a user can add to. }
+function PlainName(Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := Name <> '';
+  for I := 1 to Length(Name) do
+    if (Ord(Name[I]) < 32) or (Ord(Name[I]) > 126) then Result := False;
 end;
 
 procedure Status(Text: String);
@@ -421,18 +464,18 @@ end;
 
 procedure InstallRuntime;
 var
-  Exe, Quoted: String;
+  Exe, Quoted, Signer: String;
   Code: Integer;
 begin
   Exe := ExpandConstant('{tmp}\windowsdesktop-runtime.exe');
-  Quoted := Exe;
-  StringChangeEx(Quoted, '''', '''''', True); // inside a PowerShell single-quoted string
+  Quoted := PsQuote(Exe); // inside a PowerShell single-quoted string
   Status('Checking the .NET Desktop Runtime''s signature...');
-  // The runtime link always gives the latest 8.0 build, so there's no fixed SHA-256: its Microsoft signature is checked instead.
+  // Its SHA-256 (from the signed manifest) was checked by the download; the signature is checked too, against the exact signer the manifest names.
+  Signer := PsQuote(Info('runtime', 'signer'));
   if Run(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -NonInteractive -Command "$s = Get-AuthenticodeSignature -LiteralPath ''' + Quoted + '''; ' +
-      'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.Subject -match ''O=Microsoft Corporation'') { exit 0 } else { exit 1 }"') <> 0 then
-    RaiseException('The downloaded .NET Desktop Runtime isn''t signed by Microsoft.');
+      'if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.GetNameInfo(''SimpleName'', $false) -ceq ''' + Signer + ''') { exit 0 } else { exit 1 }"') <> 0 then
+    RaiseException('The downloaded .NET Desktop Runtime isn''t signed by ' + Info('runtime', 'signer') + '.');
   Status('Installing the .NET 8 Desktop Runtime...');
   Code := Run(Exe, '/install /quiet /norestart');
   if (Code <> 0) and (Code <> 3010) and (Code <> 1641) then RaiseException(Format('The .NET Desktop Runtime setup failed (exit code %d).', [Code]));
@@ -452,19 +495,73 @@ end;
 
 { ProgramData\TheKOS, when it was there before: refused if it's a link or not owned by SYSTEM or Administrators (on a regular
   Windows any user can create it first, and the toolbox runs the scripts in it as administrator). }
+{ A folder, when it is there: refused if it's a link or not owned by SYSTEM or Administrators. }
+procedure CheckFolder(Path: String);
+var
+  Dir: String;
+begin
+  if not DirExists(Path) then Exit;
+  Dir := PsQuote(Path);
+  if Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
+      '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') <> 0 then
+    RaiseException(Path + ' is a link or isn''t owned by the Administrators group or SYSTEM, so KOS Setup doesn''t change it. Remove or fix it and run the setup again.');
+end;
+
+{ True when the folder is there, is not a link and is owned by the Administrators group or SYSTEM (the same test as CheckFolder, which stops the setup; this one lets a caller decide). }
+function OwnedByAdmins(Path: String): Boolean;
+var
+  Dir: String;
+begin
+  Dir := PsQuote(Path);
+  Result := DirExists(Path) and (Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
+      '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') = 0);
+end;
+
+{ A hard link (a file with more than one name: not a reparse point, and it reports its target's owner) counts as a link: before the lock a user could add one in the folder, pointing at
+  a file of the Administrators that the user can write. Best effort: PowerShell 5.1's LinkType reads nothing when it can't open the file (a user who holds the target open with no sharing
+  can hide the link from it); counting the links with FILE_READ_ATTRIBUTES would fail closed (BACKLOG). Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
+  can create a file, a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)). A link that survived the lock would send
+  icacls, the extraction and the deletes somewhere else, and a file of a user that /setowner then gave to the Administrators would pass the Toolbox's owner checks
+  (ToolDiscovery.OwnerProblem) and run as administrator. So ownership is never changed by force: what isn't already theirs stops the install. }
+procedure CheckTree(Path: String; Owners: Boolean);
+var
+  Dir, Tmp, Found, Own, What: String;
+  S: AnsiString;
+begin
+  Dir := PsQuote(Path);
+  Tmp := ExpandConstant('{tmp}\kos-offender.txt');
+  DeleteFile(Tmp);
+  Found := PsQuote(Tmp);
+  if Owners then Own := '$true' else Own := '$false';
+  // The entry that stopped the walk goes to a file, so the refusal can name it (nothing is deleted or changed for it).
+  if Powershell('$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; $own = ' + Own + '; ' +
+      '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
+      '$st = New-Object System.Collections.Stack; $st.Push(''' + Dir + '''); ' +
+      'try { while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
+      'if (($e.Attributes -band 0x400) -or $e.LinkType -eq ''HardLink'') { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if ($own -and ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value)) { Set-Content -LiteralPath $f -Value (''not owned by SYSTEM or the Administrators group: '' + $e.FullName) -Encoding Default; exit 1 }; ' +
+      'if ($e.PSIsContainer) { $st.Push($e.FullName) } } } } catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
+  begin
+    What := 'an entry that could not be checked';
+    if LoadStringFromFile(Tmp, S) then What := Trim(String(S));
+    RaiseException('KOS Setup stopped in ' + Path + ' at ' + What + '. Links, and files or folders that aren''t owned by SYSTEM or the Administrators group, are never changed or removed by KOS Setup: remove or fix that entry and run the setup again.');
+  end;
+end;
+
+{ ProgramData\TheKOS, and its bin and Setup folders when they are there (on a regular Windows any user can create them first, or make them links, and the
+  toolbox runs the scripts in them as administrator; the permissions of a link's target must never be rewritten). }
 procedure CheckTheKos;
 var
   Dir: String;
 begin
   Dir := ExpandConstant('{commonappdata}\TheKOS');
-  if not DirExists(Dir) then Exit;
-  StringChangeEx(Dir, '''', '''''', True);
-  if Powershell('$i = Get-Item -LiteralPath ''' + Dir + ''' -Force; if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 2 }; ' +
-      '$o = (Get-Acl -LiteralPath ''' + Dir + ''').GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
-      'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') <> 0 then
-    RaiseException(ExpandConstant('{commonappdata}\TheKOS') + ' is a link or isn''t owned by the Administrators group or SYSTEM, so the KOS scripts aren''t put there. Remove or fix it and run the setup again.');
+  CheckFolder(Dir);
+  CheckFolder(Dir + '\bin');
+  CheckFolder(Dir + '\Setup');
+  CheckFolder(Dir + '\tools'); // the scripts part and the tools part are extracted here as administrator
 end;
-
 { KOS Engine's setup commands: only an engine this installer put there (an older one doesn't know them and would start as an
   engine and never return). }
 function EngineCommand(Params: String): Integer;
@@ -475,6 +572,117 @@ begin
   if IsInstalled('engine') and FileExists(Engine) then Result := Run(Engine, Params) else Result := -2;
 end;
 
+{ The legacy updater is gone from the image and from the scripts part, but extracting only adds files: an installed PC may still have it, and it ran a script
+  fetched from a moving branch as administrator. Deleted here (bin\update.cmd is not in any part). }
+procedure RemoveLegacyUpdater;
+var
+  Root: String;
+begin
+  Root := ExpandConstant('{commonappdata}\TheKOS\');
+  // Only inside a folder that was there when it was checked: an existing folder of the Administrators can't be replaced by a user, an absent one could be
+  // (a link planted in the gap), and a legacy file can't be in a folder that isn't there.
+  if DirExists(Root + 'Setup') then begin
+    CheckFolder(Root + 'Setup');
+    DeleteFile(Root + 'Setup\3-Support\Windows Features\TheKOS Updater.cmd');
+    DeleteFile(Root + 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd');
+  end;
+  if DirExists(Root + 'bin') then begin
+    CheckFolder(Root + 'bin');
+    DeleteFile(Root + 'bin\update.cmd');
+  end;
+end;
+
+{ bin and Setup hold scripts that run as administrator (at sign-in, from the Toolbox): only SYSTEM and Administrators may write there; Users read and run.
+  By SID, so it works in any language. }
+procedure LockOne(Name: String; Create: Boolean);
+var
+  Dir, Quoted: String;
+begin
+  Dir := ExpandConstant('{commonappdata}\TheKOS\') + Name;
+  if Create then ForceDirectories(Dir);
+  if not DirExists(Dir) then Exit;
+  // The folder itself first (so what is extracted into it afterwards inherits it), then what is already inside: owned by Administrators (a file a user
+  // planted keeps no ownership) and with the inherited permissions; /L: a link inside is changed itself, never its target.
+  // /L on every call: if a user made the folder a link in the meantime, the link itself is changed (and then refused below), never its target. Once this folder is
+  // locked a user cannot delete or rename it, so it cannot be swapped for a link afterwards.
+  // The recursive icacls calls below (/T) DO follow a junction that sits below the folder, even with /L (L3 ut9 P9: files behind a junction in a subfolder were re-owned and
+  // got their DACL rewritten); only the call on the named folder and the propagation of the inherited permissions stop at it. They are safe here because CheckTree has just shown
+  // that nothing below is a link and that every folder below belongs to the Administrators (a user can't plant anything after the lock), and a second CheckTree follows.
+  CheckFolder(Dir); // a link (the reparse test comes first) or a foreign owner: refused before anything is changed
+  if (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /L') <> 0) or
+     (Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /L') <> 0) then
+    RaiseException('The permissions of ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
+  CheckFolder(Dir);
+  // The folder is locked now, and what it holds inherited that (a user can no longer add anything to a folder of the Administrators). Nothing inside may be a link or a folder
+  // of a user (the owner of a folder can still change its permissions): refused before any recursive call, which would follow a link by mistake.
+  CheckTree(Dir, True);
+  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /setowner *S-1-5-32-544 /T /C /L') <> 0 then
+    RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
+  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '\*" /reset /T /C /L') <> 0 then
+    RaiseException('The permissions inside ' + Dir + ' couldn''t be tightened, so the KOS scripts aren''t put there.');
+  CheckTree(Dir, True); // again: an explicit permission of a folder of the Administrators lasted until the reset, and nothing can be written anywhere in the tree now
+  // Read back: only SYSTEM and Administrators may have anything but read and run; Users may not write, delete, change permissions or take ownership.
+  Quoted := PsQuote(Dir);
+  if Powershell('$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000; ' +
+      'foreach ($r in (Get-Acl -LiteralPath ''' + Quoted + ''').Access) { if ($r.AccessControlType -ne ''Allow'') { continue }; ' +
+      '$s = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if ($s -eq ''S-1-5-32-545'') { if (([int]$r.FileSystemRights -band $w) -ne 0) { exit 1 } } elseif ($s -ne ''S-1-5-18'' -and $s -ne ''S-1-5-32-544'') { exit 1 } }; exit 0') <> 0 then
+    RaiseException('The permissions of ' + Dir + ' are not what KOS Setup set (a user could still write there), so the KOS scripts aren''t put there.');
+end;
+
+{ ProgramData\TheKOS itself: only SYSTEM and Administrators may write there, Users read. Otherwise a user could create bin, Setup or tools (or a link) before KOS Setup
+  does, and make every later setup stop, or hand administrator code a folder of their own. Looked at for links first, because the permissions are passed down the whole
+  tree. Nothing is deleted. The elevated apps log to ElevatedLogs (made by them, administrators only) and the normal Toolbox to the user's profile. }
+{ Older versions gave Users modify on TheKOS\Logs\Toolbox (the normal Toolbox logged there; it logs to the user's profile now). That one entry is removed, and only that folder's
+  (icacls /remove:g, no /T: no explicit entry below it is touched, though the inherited entries of its children follow, /L: a link would be changed itself), when Logs and Logs\Toolbox are both there, are not links and belong to the
+  Administrators group or SYSTEM: a folder a user owns could be swapped for a link between the check and the change. Otherwise it is left as it is and the setup log
+  names the folder. Nothing is deleted and nothing is refused. }
+procedure RemoveLegacyLogGrant(Dir: String);
+var
+  Logs, Toolbox: String;
+begin
+  Logs := Dir + '\Logs';
+  Toolbox := Logs + '\Toolbox';
+  if not DirExists(Toolbox) then Exit;
+  if not OwnedByAdmins(Logs) then
+  begin
+    Log(Logs + ' isn''t owned by the Administrators group or SYSTEM, or is a link: the old Users grant on Logs\Toolbox is left as it is. An administrator can delete ' + Logs + '.');
+    Exit;
+  end;
+  if not OwnedByAdmins(Toolbox) then
+  begin
+    Log(Toolbox + ' isn''t owned by the Administrators group or SYSTEM, or is a link: the old Users grant on it is left as it is. An administrator can delete it.');
+    Exit;
+  end;
+  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Toolbox + '" /remove:g *S-1-5-32-545 /L') <> 0 then
+    Log('The old Users grant on ' + Toolbox + ' couldn''t be removed. An administrator can delete that folder.');
+end;
+
+procedure LockRoot;
+var
+  Dir: String;
+begin
+  Dir := ExpandConstant('{commonappdata}\TheKOS');
+  ForceDirectories(Dir);
+  CheckFolder(Dir);
+  // The elevated apps' log folders: made by them, administrators only. One that is a link or that a user owns stops the setup, naming it (nothing is changed or deleted).
+  CheckFolder(Dir + '\ElevatedLogs');
+  CheckFolder(Dir + '\ElevatedLogs\Toolbox');
+  CheckFolder(Dir + '\ElevatedLogs\Governor');
+  CheckTree(Dir, False);
+  if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Dir + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /L') <> 0 then
+    RaiseException('The permissions of ' + Dir + ' couldn''t be tightened, so KOS Setup stops.');
+  CheckFolder(Dir);
+  RemoveLegacyLogGrant(Dir);
+end;
+
+{ bin: only when it is there (the image has it; no part contains it). Setup: made here when the scripts are installed, so it is locked before they are extracted. }
+procedure LockTheKosFolders;
+begin
+  LockOne('bin', False);
+  LockOne('Setup', Download[1]);
+  LockOne('tools', Download[2]); // the tools part is extracted here as administrator: only SYSTEM and Administrators write, Users read and run
+end;
 procedure InstallParts;
 var
   I: Integer;
@@ -492,7 +700,12 @@ begin
   // KOS Firewall unchecked: turned off first (Windows Firewall back on), while KOS Engine is still there to do it.
   if IsInstalled('firewall') and not WizardIsComponentSelected('firewall') and (EngineCommand('--setup firewall-off') <> 0) then
     RaiseException('KOS Firewall couldn''t be turned off, so it isn''t removed. Turn it off in KOS Firewall and run the setup again.');
-  if Download[1] or Download[2] then CheckTheKos;
+  // A TheKOS that is there is checked (links, owners) and its script folders locked whatever is downloaded; one that is not there is only made for the scripts.
+  if DirExists(ExpandConstant('{commonappdata}\TheKOS')) or Download[1] or Download[2] then begin
+    CheckTheKos;
+    LockRoot;
+    LockTheKosFolders;
+  end;
   for I := 0 to PartCount - 1 do begin
     Part := Parts[I];
     if IsInstalled(Part) and not WizardIsComponentSelected(Part) then begin
@@ -513,6 +726,12 @@ begin
     if (PartExe(Part) <> '') and not FileExists(AddBackslash(PartDir(Part)) + PartExe(Part)) then
       RaiseException(Info(Part, 'name') + ' wasn''t installed: ' + PartExe(Part) + ' is missing after extracting.');
     RegWriteStringValue(HKLM64, InstallerKey, Part, Info(Part, 'id'));
+  end;
+  // Checked again before the legacy files are deleted by path: a link a user planted in bin after the first check (L3: bin absent at the start) is refused here, so
+  // no path goes through it.
+  if DirExists(ExpandConstant('{commonappdata}\TheKOS')) then begin
+    CheckTheKos;
+    RemoveLegacyUpdater;
   end;
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   if WizardIsComponentSelected('engine') and FileExists(Engine) then begin
@@ -544,6 +763,103 @@ end;
 procedure DelIf(Path: String);
 begin
   if DirExists(Path) then DelTree(Path, True, True, True);
+end;
+
+{ The folders of a tree, looked at before it is deleted by path. Null ('') when: the tree and every FOLDER in it is owned by SYSTEM, the Administrators group or TrustedInstaller
+  (files may belong to a user: the old normal-Toolbox logs do); nothing in it is a link or a hard link; and no folder gives anyone but those three an allow entry that writes, adds,
+  deletes, or changes permissions or owner (the rights LockOne reads back, plus GENERIC_ALL and GENERIC_WRITE, 0x10000000 and 0x40000000: NTFS stores those as specific rights, as
+  tried with icacls (GA) and an SDDL entry, so on NTFS they are belt and braces; entries that only apply to what is created later, inherit-only, don't count). So a Logs\Toolbox
+  that still has the old Users modify entry (the grant removal skipped or failed) is refused too. Otherwise the reason, naming the first offender; nothing is changed. }
+function FolderTreeProblem(Path: String): String;
+var
+  Dir, Tmp, Found: String;
+  S: AnsiString;
+begin
+  Result := '';
+  Dir := PsQuote(Path);
+  Tmp := ExpandConstant('{tmp}\kos-offender.txt');
+  DeleteFile(Tmp);
+  Found := PsQuote(Tmp);
+  if Powershell('$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; ' +
+      '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
+      '$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000; ' +
+      'function Bad($d) { $o = (Get-Acl -LiteralPath $d).GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if ($ok -notcontains $o) { return ''a folder not owned by SYSTEM or the Administrators group: '' + $d }; ' +
+      'foreach ($r in (Get-Acl -LiteralPath $d).Access) { if ($r.AccessControlType -ne ''Allow'' -or ($r.PropagationFlags -band 2)) { continue }; ' +
+      '$s = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value; ' +
+      'if (($ok -notcontains $s) -and (([int]$r.FileSystemRights -band $w) -ne 0)) { return ''a folder that '' + $r.IdentityReference.Value + '' can still write in: '' + $d } }; return $null }; ' +
+      '$st = New-Object System.Collections.Stack; ' +
+      'try { $i = Get-Item -LiteralPath ''' + Dir + ''' -Force; ' +
+      'if ($i.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $i.FullName) -Encoding Default; exit 2 }; ' +
+      '$why = Bad ''' + Dir + '''; if ($why) { Set-Content -LiteralPath $f -Value $why -Encoding Default; exit 2 }; $st.Push(''' + Dir + '''); ' +
+      'while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
+      'if (($e.Attributes -band 0x400) -or $e.LinkType -eq ''HardLink'') { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if ($e.PSIsContainer) { $why = Bad $e.FullName; if ($why) { Set-Content -LiteralPath $f -Value $why -Encoding Default; exit 2 }; $st.Push($e.FullName) } } } } ' +
+      'catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
+  begin
+    Result := 'an entry that could not be checked';
+    if LoadStringFromFile(Tmp, S) then Result := Trim(String(S));
+  end;
+end;
+
+{ A tree is deleted by path only when it is a folder of the Administrators (or SYSTEM), is not a link, and FolderTreeProblem finds nothing: a user can own an old TheKOS\Logs
+  (made by the normal Toolbox) or write in Logs\Toolbox (older versions' grant), and a link or a folder they can write in could send the delete somewhere else or race it.
+  What Inno Setup does with a junction was tried (KOS-private\phase2-research\item6-deltree-probe.txt: a throwaway installer, temp folders only, Windows 11 build 26200):
+  DelTree removed a junction or directory symbolic link inside the tree, or the tree itself being one, as a link and left the target's files, for junctions made by an elevated
+  and by a non-elevated process. Setup also turns on RedirectionGuard by default there, which was not switched off, so that result may be partly the mitigation's; it says
+  nothing about Windows versions without it, so the check stays. Otherwise the tree is left in place and the uninstall log names the offender. }
+function SafeToDelete(Path: String): Boolean;
+var
+  Why: String;
+begin
+  Result := DirExists(Path) and OwnedByAdmins(Path);
+  if Result then
+  begin
+    Why := FolderTreeProblem(Path);
+    Result := Why = '';
+    if not Result then Log(Path + ' is not deleted: ' + Why + '. An administrator can delete it.');
+  end
+  else Log(Path + ' is not deleted: it is a link or isn''t owned by the Administrators group or SYSTEM. An administrator can delete it.');
+end;
+
+{ Logs holds Logs\Toolbox: the tree check looks at both. }
+function LogsSafeToDelete(Data: String): Boolean;
+begin
+  Result := (not DirExists(Data + '\Logs')) or SafeToDelete(Data + '\Logs');
+end;
+
+procedure DelLogs(Data: String);
+begin
+  if DirExists(Data + '\Logs') and LogsSafeToDelete(Data) then DelIf(Data + '\Logs');
+  if DirExists(Data + '\ElevatedLogs') and SafeToDelete(Data + '\ElevatedLogs') then DelIf(Data + '\ElevatedLogs');
+end;
+
+{ The whole TheKOS folder of a Windows that is not a KOS install (only KOS's own data folders are in it): each folder in it goes through SafeToDelete, one by one, and what fails is
+  left (it is the user's or an administrator's to remove); files go. }
+procedure DelDataGuarded(Data: String);
+var
+  Find: TFindRec;
+  Path: String;
+begin
+  if FindFirst(Data + '\*', Find) then
+  try
+    repeat
+      if (Find.Name <> '.') and (Find.Name <> '..') then
+      begin
+        Path := Data + '\' + Find.Name;
+        if Find.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+        begin
+          // A name a user made is never put in a command here unless it is plain ASCII (PsQuote makes any name safe; this keeps odd ones out altogether).
+          if not PlainName(Find.Name) then Log(Path + ' is not deleted: its name has characters other than plain ASCII. An administrator can delete it.')
+          else if SafeToDelete(Path) then DelIf(Path);
+        end
+        else DeleteFile(Path);
+      end;
+    until not FindNext(Find);
+  finally
+    FindClose(Find);
+  end;
+  RemoveDir(Data);
 end;
 
 function InstalledReg(Part: String): Boolean;
@@ -599,11 +915,11 @@ begin
   // KOS's data goes too. On a KOS Windows install, what its setup put in TheKOS (scripts, tools, bin, the baseline) stays.
   if RegValueExists(HKLM64, 'SOFTWARE\TheKOS', 'Profile') or DirExists(Data + '\bin') then begin
     if not KeepEqualizer then DelIf(Data + '\Audio');
-    DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelIf(Data + '\Logs'); DelIf(Data + '\Toolbox');
+    DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelLogs(Data); DelIf(Data + '\Toolbox');
   end else if KeepEqualizer then begin
-    DelIf(Data + '\Setup'); DelIf(Data + '\tools'); DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelIf(Data + '\Logs'); DelIf(Data + '\Toolbox');
+    DelIf(Data + '\Setup'); DelIf(Data + '\tools'); DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelLogs(Data); DelIf(Data + '\Toolbox');
   end else
-    DelIf(Data);
+    DelDataGuarded(Data);
   DelIf(ExpandConstant('{localappdata}\KOS'));
   RegDeleteKeyIncludingSubkeys(HKLM64, 'SOFTWARE\KOS');
 end;

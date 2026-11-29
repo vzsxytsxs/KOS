@@ -16,6 +16,11 @@ public sealed class AppSettings
     /// <summary>Latency › Frames saves each capture to its list as soon as it ends; off by default.</summary>
     public bool SaveFramesAutomatically { get; set; }
 
+    /// <summary>KOS update checks: null = not asked yet (the first run asks once), true = on, false = off. Opt-in: nothing is requested while it is not true.</summary>
+    public bool? UpdateChecks { get; set; }
+    /// <summary>When the last update check ran (UTC); the automatic one at start waits twelve hours after it.</summary>
+    public DateTime? LastUpdateCheck { get; set; }
+
     public static AppSettings Current { get; } = JsonFile.Load<AppSettings>(AppPaths.Settings);
 
     public void Save()

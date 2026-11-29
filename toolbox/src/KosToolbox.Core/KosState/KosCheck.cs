@@ -101,7 +101,9 @@ public static class KosCheck
             var want = Want(e);
             if (setting.ValueEquals(now, want)) continue;
             var section = ByToolbox(left, setting, now) ? KosSection.Toolbox : KosSection.Outside;
-            items.Add(ValueItem($"e:{i}", section, e.Root, e.Key, e.Name, e.Type, want, now, e.Source));
+            var item = ValueItem($"e:{i}", section, e.Root, e.Key, e.Name, e.Type, want, now, e.Source);
+            // A setting of a high-risk entry is changed on that entry's page, which asks first: here it is shown, not offered.
+            items.Add((HighRiskNotFixable(setting) ?? DefenderProtected(e.Key, e.Name)) is { } own ? item with { NotFixable = own } : item);
         }
 
         for (var i = 0; i < expected.KeysAbsent.Count; i++)
@@ -113,7 +115,7 @@ public static class KosCheck
             var name = k.Key[(k.Key.LastIndexOf('\\') + 1)..];
             items.Add(new KosItem($"k:{i}", KosSection.Outside, AreaOf(k.Key) ?? (IsService(k.Key) ? KosArea.Services : KosArea.Registry),
                 IsService(k.Key) ? Txt.KosServiceKey(name) : Txt.KosKey(name), $@"{k.Root}\{k.Key}", Txt.KosDeleted, Txt.KosExists,
-                Txt.KosSourceDetail(k.Source)) { Machine = KosReg.Machine(k.Root) });
+                Txt.KosSourceDetail(k.Source)) { Machine = KosReg.Machine(k.Root), NotFixable = DefenderProtected(k.Key, "") });
         }
 
         ct.ThrowIfCancellationRequested();
@@ -136,7 +138,7 @@ public static class KosCheck
             if (!differs) continue;
             items.Add(new KosItem($"t:{i}", KosSection.Outside, AreaOf(t.Path) ?? KosArea.Tasks, t.Path[(t.Path.LastIndexOf('\\') + 1)..], t.Path,
                 Txt.KosTaskState(t.State), Txt.KosTaskState(enabled is null ? "absent" : enabled.Value ? "enabled" : "disabled"),
-                Txt.KosSourceDetail(t.Source)) { Machine = true });
+                Txt.KosSourceDetail(t.Source)) { Machine = true, NotFixable = DefenderProtected(t.Path, "") });
         }
 
         ct.ThrowIfCancellationRequested();
@@ -166,6 +168,7 @@ public static class KosCheck
                 var section = setting is not null && ByToolbox(left, setting, nowText) ? KosSection.Toolbox : KosSection.Other;
                 var item = ValueItem($"s:{i}|{d.Name}", section, sk.Root, sk.Key, d.Name, type,
                     d.Before is null ? null : KosReg.Text(d.Before.Data), nowText, null);
+                if ((HighRiskNotFixable(setting) ?? DefenderProtected(sk.Key, d.Name)) is { } own) item = item with { NotFixable = own };
                 items.Add(d.Before is not null && KosReg.Kind(d.Before.Type) is null ? item with { NotFixable = Txt.KosCantWriteType(d.Before.Type) } : item);
             }
         }
@@ -213,7 +216,7 @@ public static class KosCheck
             reported.UnionWith(found.Select(p => p.FullName));
             items.Add(new KosItem(id, KosSection.Outside, AreaOf($"{found[0].Name} {label}") ?? KosArea.Apps, label ?? found[0].Name,
                 string.Join(", ", found.Select(p => p.FullName)), Txt.KosRemoved,
-                Txt.KosInstalled(found[0].Version, found.All(p => p.ProvisionedOnly)), Txt.KosSourceDetail(source)) { Machine = true });
+                Txt.KosInstalled(found[0].Version, found.All(p => p.ProvisionedOnly)), Txt.KosSourceDetail(source)) { Machine = true, NotFixable = DefenderProtected($"{pattern} {label}", "") });
         }
         for (var i = 0; i < expected.Packages.Count; i++) Package($"p:{i}", expected.Packages[i].Name, null, expected.Packages[i].Source);
         for (var i = 0; i < expected.Components.Count; i++) Package($"c:{i}", expected.Components[i].Id, expected.Components[i].Label, expected.Components[i].Source);
@@ -242,7 +245,7 @@ public static class KosCheck
             {
                 Machine = true,
                 // Capabilities the KOS image has aren't installed back: only removed ones are put back.
-                NotFixable = f.Capability && f.Enabled ? Txt.KosCapabilityNotInstalled : null,
+                NotFixable = f.Capability && f.Enabled ? Txt.KosCapabilityNotInstalled : DefenderProtected(f.Name, ""),
             });
         }
 
@@ -256,7 +259,7 @@ public static class KosCheck
             var defender = KosSystemItems.DefenderFile(path);
             items.Add(new KosItem($"x:{i}", KosSection.Outside, defender ? KosArea.Defender : AreaOf(path) ?? KosArea.Files, Path.GetFileName(path), path,
                 Txt.KosDeleted, Txt.KosExists, Txt.KosSourceDetail(f.Source))
-            { Machine = true, NotFixable = defender ? Txt.KosDefenderSafeMode : null });
+            { Machine = true, NotFixable = defender ? Txt.KosDefenderSafeMode : DefenderProtected(f.Path, "") });
         }
     }
 
@@ -284,9 +287,36 @@ public static class KosCheck
     internal static readonly Lazy<HashSet<string>> HighRiskSettings = new(() => KosCatalog.Tweaks.Where(t => t.Risk == TweakRisk.High)
         .SelectMany(t => t.Specs).Select(s => s.Setting.Key).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
-    /// <summary>Keys of the catalog settings with a KOS default: their values are checked as that setting (its default knows the profile and the hardware).</summary>
-    internal static readonly Lazy<HashSet<string>> Owned = new(() => KosCatalog.Tweaks.Where(t => t.DefaultFor(KosProfiles.Current) is not null)
-        .SelectMany(t => t.Specs).Select(s => s.Setting.Key).ToHashSet(StringComparer.OrdinalIgnoreCase));
+    /// <summary>
+    /// Keys of the catalog settings with a KOS default: their values are checked as that setting (its default knows the profile and the hardware).
+    /// An entry that is unavailable on this PC (for example Defender on an image that removed it) owns nothing: its values are checked as plain values.
+    /// </summary>
+    internal static readonly Lazy<HashSet<string>> Owned = new(BuildOwned);
+
+    internal static HashSet<string> BuildOwned() => KosCatalog.Tweaks.Where(t => t.DefaultFor(KosProfiles.Current) is not null && Available(t))
+        .SelectMany(t => t.Specs).Select(s => s.Setting.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Why a raw item of this setting is shown but not offered (it belongs to a high-risk entry), or null.</summary>
+    internal static string? HighRiskNotFixable(ISetting? setting) => setting is not null && HighRiskSettings.Value.Contains(setting.Key) ? Txt.KosHighRiskOwnPage : null;
+
+    /// <summary>
+    /// Why a raw item (a value, key or task, by its key path and value name) is shown but never written here, or null: the Defender mode marker
+    /// and DefenderOff are never written by the check, and while Defender is installed (mode Disabled) nothing of Defender, SmartScreen or its
+    /// services is, since the only gate that checks Tamper Protection and asks first is the Defender entry.
+    /// </summary>
+    internal static string? DefenderProtected(string key, string name)
+    {
+        if (key.Equals(DefenderMode.MarkerKey, StringComparison.OrdinalIgnoreCase)
+            && (name.Equals(DefenderMode.MarkerValue, StringComparison.OrdinalIgnoreCase) || name.Equals("DefenderOff", StringComparison.OrdinalIgnoreCase)))
+            return Txt.KosDefenderMarkerProtected;
+        return AreaOf($@"{key}\{name}") == KosArea.Defender && DefenderMode.ProtectionApplies() ? Txt.KosDefenderProtected : null;
+    }
+
+    static bool Available(Tweak t)
+    {
+        try { return t.Compatibility?.Invoke() is null; }
+        catch (Exception ex) { Log.Warn($"{t.Id}: availability couldn't be read: {ex.Message}"); return true; } // read failure: owned, as before
+    }
 
     /// <summary>The value applies on this PC: its guard key exists, and so does the service or autologger it configures.</summary>
     internal static bool Applies(KosExpectedValue e) => (e.IfKeyExists is not { } guard || KeyExists(guard)) && !KosReg.OwnerMissing(e.Root, e.Key);
@@ -315,9 +345,8 @@ public static class KosCheck
         }
     }
 
-    static readonly string[] DefenderSegments = { "WinDefend", "WdFilter", "WdBoot", "WdNisDrv", "WdNisSvc", "Sense", "wscsvc", "SgrmAgent",
-        "SgrmBroker", "MsSecFlt", "MsSecCore", "MDCoreSvc", "webthreatdefsvc", "webthreatdefusersvc", "WTDS" };
-    static readonly string[] DefenderWords = { "Defender", "SmartScreen", "SecurityHealth", "SecHealthUI" };
+    static readonly string[] DefenderSegments = DefenderMode.Services;
+    static readonly string[] DefenderWords = { "Defender", "SmartScreen", "SecurityHealth", "SecHealthUI", "PhishingFilter", "EnableWebContentEvaluation" };
     static readonly string[] AiWords = { "WindowsAI", "Copilot", "Recall", "ClickToDo", "CoreAI", "Client.AIX", "AIFabric", "AugLoop" };
 
     /// <summary>Defender and SmartScreen, or AI, from the key, task or setting text; null for anything else.</summary>

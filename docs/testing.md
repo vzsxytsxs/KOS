@@ -43,6 +43,24 @@ Minimum level by kind of change:
 An independent review (a second reader that sees the git range and the commands, not the author's conclusion) closes every work item;
 changes to the updater, the manifest, drivers, firewall, ACLs, release scripts or elevated jobs also get a security review.
 
+## The tweak harness (every catalog tweak, in a VM)
+
+`TweakHarness` (`KosToolbox.Core/Tweaks`) takes each catalog tweak through the real engine: read, apply **every option**, read back, restore the original state, read again. It
+changes the system, so it exists only in a **test build** (`-p:KosTestUpdate=true`, the define `KOS_TESTUPDATE`; `installer\build-release.ps1` refuses a published `KosToolbox.exe` that
+contains the switch) and refuses to run unless the BIOS says VMware, `C:\kosagent` (the job agent) exists and the process is elevated (`HarnessGuard`). It never runs on a real PC.
+
+```powershell
+KosToolbox.exe --tweak-harness <folder> [only=id,id] [skip=id,id] [from=N] [count=N]   # no console: it writes files
+```
+
+It appends one JSON line per tweak to `results.jsonl` (status, per-option results, the restore text), keeps `progress.txt` for the tweak in progress and writes `summary.txt` at the end.
+Statuses: **Pass**; **Inexact** (every option applied and read back, and the restore went back to the same option; the only differences are a value that the catalog treats as the same as absent, now written explicitly: a value that became another value is a Fail);
+**Fail** (an option did not read back, or the restore refused or left settings changed); **Refused** (the engine refused every option); **Unavailable** (a component is missing, with the
+reason); **Skipped** (what would cut the VM channel, such as the KOS firewall); **Error**. A tweak that does not finish in 15 minutes ends the run with exit code 4 and is started again with
+`from=<index + 1>`: the first servicing (DISM) change after a snapshot revert takes about 14 minutes in the test VM. The harness itself is tested with fakes (`TweakHarnessTests`, with
+mutation runs), and `CatalogStaticTests` check every tweak without a VM (an applied option reads back as itself, registry values are writable as their kind, options differ).
+The findings of a run are a bug list in the maintainer's backlog, not test failures: they are not hidden and not turned into a red CI.
+
 ## Run it yourself
 
 The SDK is in `%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe` (the `dotnet` in Program Files is runtime only).

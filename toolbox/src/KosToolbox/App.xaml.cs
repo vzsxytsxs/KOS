@@ -44,6 +44,9 @@ public partial class App : Application
         // Here and not in MainViewModel: the /ui-shot probe creates the MainViewModel and must not touch the graphics card.
         MainViewModel.Fire(vm.Pages.OfType<GpuPageViewModel>().First().ApplyProfileOnStartAsync());
         Phase("GPU settings");
+        // KOS updates are opt-in: asks once on the first run; with the answer on, checks the signed manifest (at most every twelve hours). Nothing is installed here.
+        MainViewModel.Fire(UpdateViewModel.Shared.StartupAsync());
+        Phase("update check");
     }
 
     void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)

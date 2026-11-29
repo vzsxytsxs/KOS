@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Tools;
 
 namespace KosToolbox.Core.Setup;
@@ -19,7 +20,11 @@ public static class Downloader
     const string UserAgent = "KOS-Toolbox/1.0";
     static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(500), Stall = TimeSpan.FromSeconds(60);
 
-    public static readonly HttpClient Http = CreateClient();
+    /// <summary>The client every request of the Toolbox uses. Tests replace it with a fake handler; nothing in the product does.</summary>
+    public static HttpClient Http { get; internal set; } = CreateClient();
+
+    /// <summary>Tests only: never use aria2c, which would go to the network by itself.</summary>
+    internal static bool DisableAria2 { get; set; }
 
     static HttpClient CreateClient()
     {
@@ -37,6 +42,12 @@ public static class Downloader
 
     /// <summary>Portable programs (the file is the program): the user's Downloads folder.</summary>
     public static string PortableFolder => KnownDownloads();
+
+    /// <summary>
+    /// Where a portable program is downloaded: the user's Downloads folder in a standard process; when elevated, the administrators-only downloads folder
+    /// instead (the hash check, the delete on a mismatch and the move would otherwise follow a link the user's own programs can plant in Downloads).
+    /// </summary>
+    public static string PortablePlace => Elevation.IsAdmin ? Folder : PortableFolder;
 
     /// <summary>The downloads folder, created as the downloads create it (admin-only when elevated); for opening it in Explorer.</summary>
     public static string EnsureFolder()
@@ -62,7 +73,7 @@ public static class Downloader
         try
         {
             var pattern = Path.GetFileNameWithoutExtension(app.FileName) + "*" + Path.GetExtension(app.FileName);
-            return new DirectoryInfo(PortableFolder).EnumerateFiles(pattern).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName;
+            return new DirectoryInfo(PortablePlace).EnumerateFiles(pattern).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
@@ -71,19 +82,66 @@ public static class Downloader
     /// <summary>aria2c.exe placed by the user in the KOS tools folder (the toolbox doesn't download executables on its own).</summary>
     public static string? Aria2 => new[] { Path.Combine(ToolDiscovery.Root, "aria2c.exe"), Path.Combine(ToolDiscovery.Root, "aria2", "aria2c.exe") }.FirstOrDefault(File.Exists);
 
-    /// <summary>Link to the program's current installer, with a timeout.</summary>
-    public static async Task<string> ResolveAsync(SetupApp app, CancellationToken ct)
+    /// <summary>
+    /// Downloads what the download manifest pins and checks it: the file's SHA-256 (and size, when the manifest has one) is compared on the final
+    /// file, whichever way it was downloaded (aria2 writes it directly), before anything opens or unpacks it; a file that does not match is deleted.
+    /// The publisher the manifest names is checked by the caller on what it runs (<see cref="Installer.Signer(string)"/>), which for a zip is the
+    /// installer inside. An entry that is not pinned throws <see cref="DownloadUnavailableException"/> before any request is made.
+    /// </summary>
+    public static async Task<(string Path, bool Aria2)> DownloadPinnedAsync(DownloadEntry entry, string fileName, string folder, IProgress<DownloadProgress> progress, CancellationToken ct)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        return await app.Resolve!(Http, timeout.Token);
+        if (entry.Problem is { } problem) throw new DownloadUnavailableException(problem);
+        var (path, aria2) = await DownloadUnverifiedAsync(entry.Url!, fileName, folder, progress, ct, fixedName: true).ConfigureAwait(false);
+        try { await Task.Run(() => VerifyFile(entry, path), ct).ConfigureAwait(false); }
+        catch { TryDelete(path); throw; }
+        return (path, aria2);
     }
 
-    /// <summary>Downloads the file; returns the path and whether aria2 was used.</summary>
-    public static async Task<(string Path, bool Aria2)> DownloadAsync(string url, string fileName, string folder, IProgress<DownloadProgress> progress, CancellationToken ct)
+    /// <summary>Throws when the file is not the one the manifest pinned.</summary>
+    internal static void VerifyFile(DownloadEntry entry, string path)
+    {
+        using var stream = File.OpenRead(path);
+        Verify(entry, stream.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)));
+    }
+
+    static void Verify(DownloadEntry entry, long length, string actualSha256)
+    {
+        if (entry.Size is { } size && length != size) throw new DownloadUnavailableException(Txt.DownloadSizeMismatch(entry.Name, size, length));
+        if (!actualSha256.Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase)) throw new DownloadUnavailableException(Txt.DownloadHashMismatch(entry.Name, entry.Sha256!, actualSha256));
+    }
+
+    /// <summary>A small pinned file (a data file, not run directly) into memory, checked against its pin; the caller gives the size limit.</summary>
+    public static async Task<byte[]> GetPinnedBytesAsync(DownloadEntry entry, long maxBytes, CancellationToken ct)
+    {
+        if (entry.Problem is { } problem) throw new DownloadUnavailableException(problem);
+        using var response = await Http.GetAsync(entry.Url!, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > maxBytes) throw new IOException($"{entry.Name} is larger than the {maxBytes:N0} bytes allowed.");
+        // Read in chunks and stop at the limit: a server that does not announce its length cannot make the Toolbox hold more than that.
+        using var buffer = new MemoryStream();
+        await using (var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+        {
+            var chunk = new byte[1 << 16];
+            int n;
+            while ((n = await body.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + n > maxBytes) throw new IOException($"{entry.Name} is larger than the {maxBytes:N0} bytes allowed.");
+                buffer.Write(chunk, 0, n);
+            }
+        }
+        var bytes = buffer.ToArray();
+        Verify(entry, bytes.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
+        return bytes;
+    }
+
+    /// <summary>
+    /// Downloads a file without a pin of KOS's own, for the flows that verify it another way: NVIDIA drivers and Microsoft Store packages (the
+    /// publisher's signature, and the Store's own digest) and Bluetooth drivers (Microsoft's SHA-256 and signature). A test lists the only callers.
+    /// </summary>
+    internal static async Task<(string Path, bool Aria2)> DownloadUnverifiedAsync(string url, string fileName, string folder, IProgress<DownloadProgress> progress, CancellationToken ct, bool fixedName = false)
     {
         PrepareFolder(folder);
-        var aria = Aria2;
+        var aria = DisableAria2 ? null : Aria2;
         // When elevated, the toolbox would run aria2c as administrator: only if it is owned by SYSTEM/Administrators.
         if (aria is not null && Elevation.IsAdmin && ToolDiscovery.OwnerProblem(aria) is { } problem) { Log.Warn($"Setup: not using aria2c. {problem}"); aria = null; }
 
@@ -92,7 +150,8 @@ public static class Downloader
         {
             response.EnsureSuccessStatusCode();
             var disposition = response.Content.Headers.ContentDisposition;
-            path = Path.Combine(folder, FileNameFor(disposition?.FileNameStar ?? disposition?.FileName, response.RequestMessage?.RequestUri, fileName));
+            // A pinned download always has the catalog's own name: a server's name could make two pinned files share one path between the check and the run.
+            path = Path.Combine(folder, fixedName ? FileNameFor(null, null, fileName) : FileNameFor(disposition?.FileNameStar ?? disposition?.FileName, response.RequestMessage?.RequestUri, fileName));
             if (aria is null) { await CopyAsync(response, path, progress, ct); return (path, false); }
             url = response.RequestMessage!.RequestUri!.AbsoluteUri; // aria2 gets the final link (without the redirects)
         }

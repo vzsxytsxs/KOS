@@ -48,7 +48,12 @@ public sealed class GovernorFanCurve
     }
 
     /// <summary>The engine rereads its files now instead of at its next interval.</summary>
-    internal static void WakeEngine()
+    internal static void WakeEngine() => Waker();
+
+    /// <summary>What <see cref="WakeEngine"/> runs: signals the live engine. The view-model tests replace it so they never signal an engine on the host.</summary>
+    internal static Action Waker { get; set; } = SignalEngine;
+
+    static void SignalEngine()
     {
         if (EventWaitHandle.TryOpenExisting(ReloadEvent, out var wake)) using (wake) wake.Set();
     }

@@ -72,6 +72,9 @@ public sealed class GamemodeSystemSettings
     /// <summary>Starts RTSS (in the tray) when the engine starts, the configuration loads or gamemode turns on and it isn't running: RTSS must be up before a game opens to hook it. Not a gamemode change, so it isn't part of <see cref="Any"/>.</summary>
     public bool RtssKeepRunning { get; set; }
 
+    /// <summary>A shallow copy (the lists are shared: a copy replaces them, never edits them).</summary>
+    public GamemodeSystemSettings Copy() => (GamemodeSystemSettings)MemberwiseClone();
+
     [JsonIgnore] public bool Any => PowerPlan || StopWindowsUpdate || StopSearch || TransparencyOff || CStatesOff || CleanMemory || BackgroundEfficiency
         || PurgeStandby || KeepAwake || WifiLowLatency || RestrainBackground || LowLatencyAudio || DwmMmcss || ThreadDirector || RtssOsd || RtssFrameLimit > 0
         || RtssLimiterMode != RtssLimiterMode.Own || RtssGameLimits.Count > 0;

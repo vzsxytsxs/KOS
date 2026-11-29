@@ -23,6 +23,9 @@ public sealed record HidCollectionRow(string Location, string Usage, string? Usa
 /// </summary>
 public sealed partial class PeripheralRowViewModel : ObservableObject
 {
+    /// <summary>Whether the toolbox runs as administrator (saving a gamemode profile or the tray choice needs it). Tests swap it.</summary>
+    internal static Func<bool> IsAdmin { get; set; } = () => KosToolbox.Core.Execution.Elevation.IsAdmin;
+
     PeripheralState? _state;
     string? _error, _dpiText, _sleepText, _lowText, _brightText, _colorText, _actText, _rtPressText, _rtReleaseText, _deadZoneText;
     bool _selected, _busy, _rapidTrigger;
@@ -106,7 +109,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
     {
         try
         {
-            if (!KosToolbox.Core.Execution.Elevation.IsAdmin) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
+            if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
             var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
             config.DockBattery = on;
             config.Save();
@@ -135,7 +138,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             if (value == ShowInTray) return;
             try
             {
-                if (!KosToolbox.Core.Execution.Elevation.IsAdmin) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
+                if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
                 var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
                 config.TrayHidden.Remove(TrayId);
                 if (!value) config.TrayHidden.Add(TrayId);
@@ -245,7 +248,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
     {
         try
         {
-            if (!KosToolbox.Core.Execution.Elevation.IsAdmin) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
+            if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
             var entry = new GamemodePeripheralEntry { VendorId = Device.VendorId, ProductId = Device.ProductId, Name = Name };
             if (keep)
             {
@@ -885,7 +888,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
     /// <summary>A light bar color set here while the controller has a gamemode light bar: gamemode off now puts this one back.</summary>
     void KeepLightBarAfter()
     {
-        if (LightBarNow is not { } now || _gamemode is not { LightBar: not null } g || g.LightBarAfter == now || !KosToolbox.Core.Execution.Elevation.IsAdmin) return;
+        if (LightBarNow is not { } now || _gamemode is not { LightBar: not null } g || g.LightBarAfter == now || !PeripheralRowViewModel.IsAdmin()) return;
         try
         {
             var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
@@ -1073,7 +1076,7 @@ public sealed class PeripheralsPageViewModel : PageViewModel
             && (!r.IsLightBar || r.LightBarNow is not null && _syncEffect is LightingEffect.Off or LightingEffect.Static)).ToList();
         try
         {
-            if (!KosToolbox.Core.Execution.Elevation.IsAdmin) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
+            if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
             if (rows.Count == 0) throw new InvalidOperationException(Txt.PeripheralSyncNone);
             var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
             foreach (var row in rows)

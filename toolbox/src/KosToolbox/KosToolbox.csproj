@@ -18,11 +18,16 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\KosToolbox.Core\KosToolbox.Core.csproj" />
+    <ProjectReference Include="..\KosToolbox.Wpf\KosToolbox.Wpf.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The apps that are one page in this toolbox's window style (AppWindow) use its helpers too. -->
     <InternalsVisibleTo Include="KosFirewall" />
     <InternalsVisibleTo Include="KosEqualizer" />
     <InternalsVisibleTo Include="KosToolbox.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The shared WPF building blocks (view-model base classes, window helpers) are in scope everywhere in the app. -->
+    <Using Include="KosToolbox.Wpf" />
   </ItemGroup>
 </Project>

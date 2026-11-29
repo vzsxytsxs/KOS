@@ -15,6 +15,7 @@ namespace KosToolbox.ViewModels;
 public sealed class PingTestViewModel : ObservableObject
 {
     string _host = "1.1.1.1";
+    readonly ILatencyService _svc;
     Choice<int> _interval, _duration;
     CancellationTokenSource? _cts;
     string? _status;
@@ -24,8 +25,12 @@ public sealed class PingTestViewModel : ObservableObject
     IReadOnlyList<IReadOnlyList<Point>>? _series;
     IReadOnlyList<double>? _marks;
 
-    public PingTestViewModel()
+    public PingTestViewModel() : this(new RealLatencyService()) { }
+
+    /// <summary>The network, given so that tests run without sending an echo.</summary>
+    internal PingTestViewModel(ILatencyService service)
     {
+        _svc = service;
         Intervals = new[] { new Choice<int>("250 ms", 250), new Choice<int>("500 ms", 500), new Choice<int>("1 s", 1000) };
         Durations = new[] { new Choice<int>("30 s", 30), new Choice<int>("1 min", 60), new Choice<int>("5 min", 300), new Choice<int>("15 min", 900) };
         _interval = Intervals[1];
@@ -67,7 +72,7 @@ public sealed class PingTestViewModel : ObservableObject
 
     public void RefreshHosts()
     {
-        var list = PingTest.Gateways().Select(g => new Choice<string>($"{Txt.PingRouter} · {g}", g.ToString())).ToList();
+        var list = _svc.Gateways().Select(g => new Choice<string>($"{Txt.PingRouter} · {g}", g.ToString())).ToList();
         list.Add(new Choice<string>("Cloudflare · 1.1.1.1", "1.1.1.1"));
         list.Add(new Choice<string>("Google · 8.8.8.8", "8.8.8.8"));
         list.Add(new Choice<string>("Quad9 · 9.9.9.9", "9.9.9.9"));
@@ -93,15 +98,15 @@ public sealed class PingTestViewModel : ObservableObject
         try
         {
             IPAddress address;
-            try { address = await PingTest.ResolveAsync(host, cts.Token); }
+            try { address = await _svc.ResolveAsync(host, cts.Token); }
             catch (Exception ex) when (ex is SocketException or InvalidOperationException or ArgumentException)
             {
                 Status = Txt.PingResolveFailed(host, ex.Message);
                 IsError = true;
                 return;
             }
-            using var ping = new Ping();
-            await PingTest.ProbeAsync(ping, address); // not counted: the first send loads the ICMP code and reads several ms slower
+            using var probe = _svc.CreateProbe();
+            await probe.ProbeAsync(address); // not counted: the first send loads the ICMP code and reads several ms slower
             var clock = Stopwatch.StartNew();
             var next = TimeSpan.Zero;
             for (var i = 0; i < total && !cts.IsCancellationRequested; i++)
@@ -111,7 +116,7 @@ public sealed class PingTestViewModel : ObservableObject
                 if (wait > TimeSpan.Zero) await Task.Delay(wait, cts.Token);
                 next = clock.Elapsed + TimeSpan.FromMilliseconds(interval);
                 sent.Add(clock.Elapsed.TotalSeconds);
-                rtts.Add(await PingTest.ProbeAsync(ping, address));
+                rtts.Add(await probe.ProbeAsync(address));
                 Show(rtts, sent);
                 Status = Txt.PingRunning(host, address.ToString(), rtts.Count, total);
             }

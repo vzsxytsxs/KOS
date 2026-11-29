@@ -60,6 +60,8 @@ public sealed class StartupPageViewModel : PageViewModel
 {
     const string FilterAll = "all", FilterLogon = "logon", FilterTasks = "tasks", FilterServices = "services", FilterDrivers = "drivers", FilterHooks = "hooks";
     bool _hideMicrosoft;
+    readonly IStartupService _svc;
+    readonly IRiskConfirmer _confirmer;
 
     public bool HideMicrosoft { get => _hideMicrosoft; set { if (Set(ref _hideMicrosoft, value)) Refilter(); } }
 
@@ -69,14 +71,14 @@ public sealed class StartupPageViewModel : PageViewModel
         var paths = rows.Select(r => r.Entry.ImagePath).Where(p => p is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var signers = new System.Collections.Concurrent.ConcurrentDictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         await Task.Run(() => Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) },
-            p => signers[p!] = Signatures.Signer(p!)));
+            p => signers[p!] = _svc.Signer(p!)));
         if (scan != _scan) return;
         foreach (var r in rows)
         {
             if (r.Entry.ImagePath is not { } p) { r.Signer = ""; continue; }
             var signer = signers.GetValueOrDefault(p);
-            var host = Signatures.IsHost(p);
-            r.MicrosoftSigned = !host && Signatures.IsMicrosoft(signer); // a script or DLL run by a Windows host always shows
+            var host = _svc.IsHost(p);
+            r.MicrosoftSigned = !host && _svc.IsMicrosoft(signer); // a script or DLL run by a Windows host always shows
             r.Signer = signer is null ? (System.IO.File.Exists(Environment.ExpandEnvironmentVariables(p)) ? "Not signed" : "File not found")
                 : host ? $"{signer} ({System.IO.Path.GetFileName(p)})" : signer;
         }
@@ -94,8 +96,13 @@ public sealed class StartupPageViewModel : PageViewModel
     IReadOnlyList<OptionItem> _filters;
     int _scan;
 
-    public StartupPageViewModel() : base("startup", Txt.PageStartup, "", Txt.PageStartupSubtitle)
+    public StartupPageViewModel() : this(new RealStartupService(), new DialogRiskConfirmer()) { }
+
+    /// <summary>What the page uses, given so that tests run it without the registry, the task scheduler, signature checks or dialogs.</summary>
+    internal StartupPageViewModel(IStartupService service, IRiskConfirmer confirmer) : base("startup", Txt.PageStartup, "", Txt.PageStartupSubtitle)
     {
+        _svc = service;
+        _confirmer = confirmer;
         Modes = new[] { new OptionItem(Txt.Standard, Txt.Standard) { IsSelected = true }, new OptionItem(Txt.Advanced, Txt.Advanced) };
         SelectModeCommand = new AsyncCommand(p => SetModeAsync((string)p! == Txt.Advanced), _ => !_loading && !_busy);
         _filters = BuildFilters();
@@ -110,14 +117,14 @@ public sealed class StartupPageViewModel : PageViewModel
 
     public IReadOnlyList<OptionItem> DelayChoices { get; }
     public ICommand SelectDelayCommand { get; }
-    public bool CanDelaySelected => _selected?.Entry is { } e && DelayedStartup.CanDelay(e);
+    public bool CanDelaySelected => _selected?.Entry is { } e && _svc.CanDelay(e);
 
     /// <summary>Marks the selected entry's current start: its delay task, else "At sign-in" when the entry is on, else nothing.</summary>
     async Task LoadDelayAsync()
     {
         foreach (var c in DelayChoices) c.IsSelected = false;
-        if (_selected?.Entry is not { } e || !DelayedStartup.CanDelay(e)) return;
-        var delay = await Task.Run(() => DelayedStartup.Delay(e));
+        if (_selected?.Entry is not { } e || !_svc.CanDelay(e)) return;
+        var delay = await Task.Run(() => _svc.Delay(e));
         if (_selected?.Entry != e) return;
         var key = delay?.ToString() ?? (e.Enabled == true ? "0" : null);
         foreach (var c in DelayChoices) c.IsSelected = c.Key == key;
@@ -125,16 +132,16 @@ public sealed class StartupPageViewModel : PageViewModel
 
     async Task SetDelayAsync(int seconds)
     {
-        if (_selected?.Entry is not { } e || !DelayedStartup.CanDelay(e)) return;
+        if (_selected?.Entry is not { } e || !_svc.CanDelay(e)) return;
         _busy = true;
         IsError = false;
         Message = Txt.Applying;
         CommandManager.InvalidateRequerySuggested();
         try
         {
-            if (seconds == 0) await DelayedStartup.RemoveAsync(e, enable: true, default);
-            else await DelayedStartup.SetAsync(e, seconds, default);
-            Message = seconds == 0 ? $"\"{e.Name}\" starts at sign-in again." : $"\"{e.Name}\" starts {DelayChoices.First(c => c.Key == seconds.ToString()).Label} after sign-in (task \"{DelayedStartup.TaskName(e)}\").";
+            if (seconds == 0) await _svc.RemoveDelayAsync(e, enable: true);
+            else await _svc.SetDelayAsync(e, seconds);
+            Message = seconds == 0 ? $"\"{e.Name}\" starts at sign-in again." : $"\"{e.Name}\" starts {DelayChoices.First(c => c.Key == seconds.ToString()).Label} after sign-in (task \"{_svc.DelayTaskName(e)}\").";
         }
         catch (ElevationCancelledException ex) { Message = ex.Message; }
         catch (Exception ex)
@@ -157,8 +164,8 @@ public sealed class StartupPageViewModel : PageViewModel
         CommandManager.InvalidateRequerySuggested();
         try
         {
-            if (DelayedStartup.CanDelay(e)) await DelayedStartup.RemoveAsync(e, enable: false, default);
-            var backup = await StartupRemoval.RemoveAsync(e);
+            if (_svc.CanDelay(e)) await _svc.RemoveDelayAsync(e, enable: false);
+            var backup = await _svc.RemoveAsync(e);
             Message = $"\"{e.Name}\" removed. Backup: {backup}";
         }
         catch (Exception ex)
@@ -300,7 +307,7 @@ public sealed class StartupPageViewModel : PageViewModel
         try
         {
             var advanced = _advanced;
-            var result = await Task.Run(() => StartupManager.Scan(advanced, includeDrivers, progress));
+            var result = await Task.Run(() => _svc.Scan(advanced, includeDrivers, progress));
             if (id != _scan) return; // another read started later (mode or filter change)
             var rows = result.Entries
                 .OrderBy(e => e.Group).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -310,7 +317,7 @@ public sealed class StartupPageViewModel : PageViewModel
             _driversLoaded = includeDrivers;
             View = view;
             Problems = result.Problems;
-            Coverage = Txt.StartupCoverage(StartupManager.Active(advanced, includeDrivers).Select(p => p.Name));
+            Coverage = Txt.StartupCoverage(_svc.ActiveSources(advanced, includeDrivers));
             Selected = keep is null ? null : rows.FirstOrDefault(r => r.Entry.Id == keep);
             _loaded = true;
             UpdateCount();
@@ -370,7 +377,7 @@ public sealed class StartupPageViewModel : PageViewModel
         var warning = enable ? null : e.CriticalReason is { } critical ? Txt.CriticalWarning(kind, critical) : e.WindowsComponent ? Txt.WindowsComponentWarning(kind) : null;
         // A service of a High-risk entry (Windows Update, the firewall) is disabled here around that entry's own confirmation: ask here.
         if (!enable && e.ServiceName is { } service && TweakEngine.HighRiskNotesForServices([service]) is { Count: > 0 } notes
-            && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle(e.Name), Txt.RiskMessage(string.Join("\n\n", notes)), Txt.RiskApply)) return;
+            && !_confirmer.Confirm(Txt.RiskTitle(e.Name), Txt.RiskMessage(string.Join("\n\n", notes)), Txt.RiskApply)) return;
 
         _busy = true;
         IsError = false;
@@ -378,8 +385,8 @@ public sealed class StartupPageViewModel : PageViewModel
         CommandManager.InvalidateRequerySuggested();
         try
         {
-            if (enable && DelayedStartup.CanDelay(e)) await DelayedStartup.RemoveAsync(e, enable: false, default); // else it would start twice
-            await StartupManager.SetEnabledAsync(e, enable);
+            if (enable && _svc.CanDelay(e)) await _svc.RemoveDelayAsync(e, enable: false); // else it would start twice
+            await _svc.SetEnabledAsync(e, enable);
             Message = Txt.StartupChanged(e.Name, enable);
             if (warning is not null) Toasts.Show($"{e.Name}: {warning}", ToastKind.Warning);
         }

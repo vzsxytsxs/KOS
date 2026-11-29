@@ -44,7 +44,7 @@ class ServerRules(unittest.TestCase):
 
     def test_wrong_token_is_refused(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        c.request("GET", "/next", headers={"X-Token": server.TOKEN[:-1] + "x"})
+        c.request("GET", "/next", headers={"X-Token": server.TOKEN[:-1] + ("y" if server.TOKEN.endswith("x") else "x")})
         self.assertEqual(c.getresponse().status, 401)
 
     def test_bootstrap_has_token_and_address_filled_in(self):

@@ -1,5 +1,3 @@
-using System.Net.Http;
-using System.Xml;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Persistence;
@@ -12,16 +10,17 @@ using static KosToolbox.Core.Tweaks.Tweak;
 namespace KosToolbox.Core.Catalog;
 
 /// <summary>
-/// Tab GPU › Tweaks: the functions of nvidia_tool.cmd (the KOS NVIDIA tool). Per-card tweaks use the connected NVIDIA
+/// Tab GPU › Tweaks: the functions of the former KOS NVIDIA tool (nvidia_tool.cmd, removed from the image in Phase 2: every
+/// function is a catalog entry here, and the tool downloaded an executable without a hash). Per-card tweaks use the connected NVIDIA
 /// cards; with none, they are unavailable.
 /// Only constants and methods here: static initializers across partial files have no guaranteed order.
 /// </summary>
 public static partial class KosCatalog
 {
-    const string NvTool = @"Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd";
+    /// <summary>Where these functions came from (shown as the entry's source); the script itself is no longer in the image.</summary>
+    const string NvTool = "former KOS NVIDIA tool (nvidia_tool.cmd, removed)";
     const string Nvlddmkm = @"SYSTEM\CurrentControlSet\Services\nvlddmkm";
     const string NvSoftware = @"SOFTWARE\NVIDIA Corporation";
-    const string NipHost = "https://raw.githubusercontent.com/vzsxytsxs/host/refs/heads/main/nv/";
 
     /// <summary>Driver class key values of "Driver registry tweaks › Optimized": power and clock gating, ASPM, idle slowdown, ECC, DSC, HDCP 2.2, flips.</summary>
     static (string Name, uint Value)[] NvRegistryTweaks() => new (string, uint)[]
@@ -158,7 +157,7 @@ public static partial class KosCatalog
             yield return new()
             {
                 Id = $"nvpi-{id}", Name = name, Page = Pages.Gpu, Group = Profiles, ButtonText = "Import",
-                Description = $"Downloads {id}.nip from github.com/vzsxytsxs/host and imports it into the driver, replacing the settings of the profile it targets (like Profile Inspector's Replace). The previous settings are saved as a .nip backup first.",
+                Description = $"Imports the bundled {id}.nip (checked against its pinned SHA-256; nothing is downloaded) into the driver, replacing the settings of the profile it targets, the global Base profile (like Profile Inspector's Replace): it turns G-SYNC/VRR and V-Sync off, sets the power mode to maximum performance, limits pre-rendered frames to 1, removes the shader cache size limit, zeroes the driver's event-log thresholds and, in the latency and FPS profiles, changes texture LOD bias. The previous settings are saved as a .nip backup first.",
                 Run = ct => ImportNipAsync(id, ct), Source = NvTool + $" (Nvidia Profile Inspector › {label})",
             };
 
@@ -169,7 +168,7 @@ public static partial class KosCatalog
             Run = ClearNvidiaShaderCacheAsync, Source = NvTool + " (Clear Shader Cache)",
         };
 
-        var debloat = new ScriptRef(@"Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd", "0482223CFA286A21785990B199678C457B26E2CA75CCBFAB67690FA6E2133F7B") { Timeout = TimeSpan.FromMinutes(10) };
+        var debloat = new ScriptRef(@"Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd", "CECBCE195C6E195C6331F591ED96C80AEEFBBFE766CDCCEF2D5CFE1824CF9706") { Timeout = TimeSpan.FromMinutes(10) };
         const string Removes = "telemetry (NvTelemetry64), NvCamera, NVWMI, the CUDA PTX JIT compiler, NVENC/NVDEC Media Foundation encoders (nvEncMFT/nvDevMFT), nvtopps, the profile updater and debug tools. Deleted driver files only come back by reinstalling the driver.";
         yield return new()
         {
@@ -185,33 +184,26 @@ public static partial class KosCatalog
         };
     }
 
-    /// <summary>Downloads a .nip profile from the KOS repository and imports it into the driver (replaces the profile; backup first).</summary>
+    /// <summary>
+    /// Where the backup of the replaced profile goes: as administrator, a folder only administrators can write (TheKOS\Toolbox\nip-backups); the
+    /// user's own data folder in a standard process, where nothing is raised by it. The data folder of an administrator is never used: the same
+    /// user's unelevated programs can write there (a link planted in it would make the elevated write go anywhere).
+    /// </summary>
+    internal static string NipBackupFolder(bool administrator) => administrator
+        ? Path.Combine(AppPaths.TheKosRoot, "Toolbox", "nip-backups") : Path.Combine(AppPaths.DataRoot, "nip", "backups");
+
+    /// <summary>Imports an embedded KOS driver profile into the driver (replaces the profile; backup first). The bytes are checked against the pinned SHA-256; nothing is downloaded.</summary>
     static async Task<string> ImportNipAsync(string name, CancellationToken ct)
     {
-        var url = NipHost + name + ".nip";
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1 << 20 };
-        var bytes = await http.GetByteArrayAsync(url, ct);
-        // Only a Profile Inspector profile (XML with an ArrayOfProfile root) goes on to it; any other response is refused.
-        // Read as text (BOM decides): the repository's .nip files are UTF-8 but declare encoding="utf-16".
-        try
-        {
-            using var text = new StreamReader(new MemoryStream(bytes), detectEncodingFromByteOrderMarks: true);
-            using var reader = XmlReader.Create(new StringReader(text.ReadToEnd()), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            reader.MoveToContent();
-            if (reader.LocalName != "ArrayOfProfile") throw new XmlException("unexpected root element");
-        }
-        catch (XmlException ex) { throw new InvalidOperationException($"{url} isn't an NVIDIA Profile Inspector profile ({ex.Message})."); }
-        var dir = Path.Combine(AppPaths.DataRoot, "nip");
-        Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, name + ".nip");
-        await File.WriteAllBytesAsync(file, bytes, ct);
+        var bytes = NipProfiles.Read(name);
+        var backupDir = NipBackupFolder(Execution.Elevation.IsAdmin);
+        if (Execution.Elevation.IsAdmin) { Gpu.GpuTuner.PrepareDirectory(Path.GetDirectoryName(backupDir)!); Gpu.GpuTuner.PrepareDirectory(backupDir); } // administrators-only, born protected, never a link
         // Always "Replace" (without Profile Inspector's prompt): the profile goes back to default and receives only what the .nip has.
-        var (applied, refused, backups) = await Task.Run(() => DriverSettings.ReplaceFromNip(file, Path.Combine(dir, "backups")), ct);
+        var (applied, refused, backups) = await Task.Run(() => DriverSettings.ReplaceFromNip(bytes, backupDir), ct);
         Log.Info($"Driver profile {name}.nip imported (replace): {applied} setting(s); refused: {string.Join(", ", refused)}; backup: {string.Join(", ", backups)}");
-        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profile's previous settings (backup in {Path.Combine(dir, "backups")})."
+        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profile's previous settings (backup in {backupDir})."
                + (refused.Count > 0 ? $" Not in this driver: {string.Join(", ", refused)}." : "");
     }
-
     static Task<string> ClearNvidiaShaderCacheAsync(CancellationToken ct)
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

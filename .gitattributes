@@ -5,6 +5,8 @@
 *.jpg binary
 *.webp binary
 *.bin binary
+# The KOS driver profiles are embedded with a pinned SHA-256: UTF-8 BOM and CRLF must survive any checkout.
+*.nip -text
 
 # image/ is imported and shipped byte for byte: hash-pinned scripts, UTF-8 BOMs, UTF-16 .reg files and LF-only scripts must
 # come out of any clone exactly as they went in, whatever core.autocrlf says on that machine (the Windows default is "true").
@@ -20,3 +22,6 @@
 
 # The toolbox embeds a copy of the image's kos-expected.json and a test compares the two byte for byte.
 /toolbox/src/KosToolbox.Core/KosState/kos-expected.json -text
+
+# Signature fixtures made with Inno Setup's ISSigTool and a throwaway test key (test.ispublickey: its private half is not in the repository): the bytes are what was signed.
+/toolbox/tests/KosToolbox.Core.Tests/Fixtures/issig/* -text
