@@ -149,7 +149,7 @@ public class ImageIsoGateTests
             var present = ListedLegacyFiles().Select(r => Path.Combine(kos, r)).ToList();
             var neighbours = present.Select(f => Path.Combine(Path.GetDirectoryName(f)!, "stays.cmd")).Append(Path.Combine(kos, "bin", "3", "XHCI-IMOD-Interval.ps1")).ToList();
             foreach (var f in present.Concat(neighbours)) { Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "x"); }
-            File.Delete(present[0]); // one of the listed files is already absent: the step must not complain
+            File.Delete(present[^1]); // the LAST listed file is already absent: the step must not complain (and every other entry, the first included, must be removed)
 
             var script = "function Remove-ImageFiles([string]$Dir, [string[]]$Names) { foreach ($n in $Names) { Remove-Item -LiteralPath (Join-Path $Dir $n) -Force } }; " +
                          $"& '{Step12()}' '{mount}' 'C:/unused'; exit $LASTEXITCODE";
