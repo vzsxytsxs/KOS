@@ -11241,8 +11241,20 @@ tweak nv-ecc
     { SettingSpec
         Optional = False
         Setting = { NvidiaEccSetting
-            Display = "ECC of the GPU 00000000:01:00.0 (NVML)"
-            Key = "nvml-ecc:00000000:01:00.0"
+            Display = "ECC of the GPU 0000:01:00.0 (NVML)"
+            Key = "nvml-ecc:0000:01:00.0"
+            MachineWide = True
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { NvidiaEccSetting
+            Display = "ECC of the GPU 0000:02:00.0 (NVML)"
+            Key = "nvml-ecc:0000:02:00.0"
             MachineWide = True
           }
         Targets = {

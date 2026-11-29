@@ -50,6 +50,9 @@ public static partial class KosCatalog
     /// <summary>Where the NVIDIA GPUs come from (null: the PC's own). Replaceable, like <see cref="AmdGpus.ClassKeys"/>, so a test can build the catalog for fixed hardware. A property with no initializer: static initializers across the partial files have no guaranteed order.</summary>
     internal static Func<List<(string InstanceId, string? DriverKey)>>? NvidiaAdapterSource { get; set; }
 
+    /// <summary>Where the NVML devices (ECC) come from; null: the driver's own answer. For tests, like <see cref="NvidiaAdapterSource"/>.</summary>
+    internal static Func<List<GpuDevice>>? NvmlDeviceSource { get; set; }
+
     static List<(string InstanceId, string? DriverKey)> NvidiaGpus()
     {
         try { return (NvidiaAdapterSource ?? GpuTuner.NvidiaAdapters)(); }
@@ -110,7 +113,7 @@ public static partial class KosCatalog
         // ECC through NVML (like nvidia-smi -e): available when NVML reports support (professional cards and some GeForce RTX 40/50).
         var ecc = Toggle("nv-ecc", "Error correcting code (ECC)", "ECC on the GPU memory: catches and fixes memory errors, at a small cost in performance and usable VRAM. Available on cards that support it (workstation and data-center cards, and some GeForce RTX 40/50 like the RTX 4090 and 5090); detected through the driver.", Pages.Gpu, null, Driver);
         List<GpuDevice> nvml;
-        try { nvml = gpus.Count == 0 ? new() : GpuTuner.List(); }
+        try { nvml = gpus.Count == 0 ? new() : (NvmlDeviceSource ?? GpuTuner.List)(); }
         catch (Exception ex) { nvml = new(); Log.Warn($"ECC: NVML isn't available: {ex.Message}"); }
         foreach (var d in nvml) ecc.Add(new NvidiaEccSetting(d.BusId), (On, S("1")), (Off, S("0")));
         yield return ecc.With(t => { t.RequiresReboot = true; t.Compatibility = NoNvidia; t.Source = NvTool + " (Misc › ECC, nvidia-smi -e; here through NVML)"; });

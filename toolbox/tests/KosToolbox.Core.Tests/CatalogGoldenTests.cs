@@ -36,9 +36,10 @@ public class CatalogGoldenTests
                 (@"PCI\VEN_10DE&DEV_2684&SUBSYS_00000000&REV_A1\4&0000000A&0&0008", @"{4d36e968-e325-11ce-bfc1-08002be10318}\0000"),
                 (@"PCI\VEN_10DE&DEV_2204&SUBSYS_00000000&REV_A1\4&0000000B&0&0010", null),
             };
+            KosCatalog.NvmlDeviceSource = () => new List<GpuDevice> { new("Fake GPU A", "0000:01:00.0"), new("Fake GPU B", "0000:02:00.0") };
             return Dump(KosCatalog.BuildAllTweaks(), KosCatalog.BuildAllActions());
         }
-        finally { AmdGpus.ClassKeys = amd; KosCatalog.NvidiaAdapterSource = null; }
+        finally { AmdGpus.ClassKeys = amd; KosCatalog.NvidiaAdapterSource = null; KosCatalog.NvmlDeviceSource = null; }
     }
 
     internal static string Dump(IEnumerable<Tweak> tweaks, IEnumerable<ActionItem> actions)
@@ -87,7 +88,11 @@ public class CatalogGoldenTests
         if (actual == golden) return;
         var a = actual.Split('\n'); var g = golden.Split('\n');
         var i = 0; while (i < a.Length && i < g.Length && a[i] == g[i]) i++;
-        Assert.Fail($"The catalog differs from Golden/catalog-tweaks.txt at line {i + 1}:\n  golden: {(i < g.Length ? g[i] : "<end>")}\n  now:    {(i < a.Length ? a[i] : "<end>")}");
+        // every entry that differs, not only the first (a CI run is slow: one failure should name them all)
+        static Dictionary<string, string> Blocks(string text) => System.Text.RegularExpressions.Regex.Split(text, @"\n(?=(?:tweak|action) )").Where(b => b.Length > 0).ToDictionary(b => b.Split('\n')[0], b => b);
+        var (ba, bg) = (Blocks(actual), Blocks(golden));
+        var differing = ba.Keys.Union(bg.Keys).Where(k => !ba.TryGetValue(k, out var x) || !bg.TryGetValue(k, out var y) || x != y).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        Assert.Fail($"The catalog differs from Golden/catalog-tweaks.txt at line {i + 1}:\n  golden: {(i < g.Length ? g[i] : "<end>")}\n  now:    {(i < a.Length ? a[i] : "<end>")}\n  {differing.Count} entries differ: {string.Join(", ", differing.Take(40))}");
     }
 
     [Fact]
