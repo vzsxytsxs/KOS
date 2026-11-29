@@ -68,7 +68,7 @@
     "tab": "Performance",
     "group": "MMCSS",
     "options": [
-      {"key": "default", "label": "@Txt.NotConfigured"},
+      {"key": "default", "label": "@Txt.NotConfiguredOption"},
       {"key": "10000", "label": "10000"},
       {"key": "25000", "label": "25000"},
       {"key": "150000", "label": "150000"}
@@ -358,7 +358,7 @@
     "tab": "Performance",
     "group": "Memory and storage",
     "options": [
-      {"key": "default", "label": "@Txt.NotConfigured"},
+      {"key": "default", "label": "@Txt.NotConfiguredOption"},
       {"key": "1048576", "label": "1 MB"},
       {"key": "2097152", "label": "2 MB"},
       {"key": "4194304", "label": "4 MB"},
@@ -425,7 +425,7 @@
     "tab": "Performance",
     "group": "Timers",
     "options": [
-      {"key": "unset", "label": "@Txt.NotConfigured"},
+      {"key": "unset", "label": "@Txt.NotConfiguredOption"},
       {"key": "Yes", "label": "Yes (KOS)"},
       {"key": "No", "label": "No"}
     ],
@@ -469,7 +469,7 @@
     "tab": "Performance",
     "group": "Timers",
     "options": [
-      {"key": "unset", "label": "@Txt.NotConfigured"},
+      {"key": "unset", "label": "@Txt.NotConfiguredOption"},
       {"key": "Yes", "label": "Yes (RTC)"},
       {"key": "No", "label": "No (TSC)"}
     ],
@@ -490,7 +490,7 @@
     "tab": "Performance",
     "group": "Timers",
     "options": [
-      {"key": "unset", "label": "@Txt.NotConfigured"},
+      {"key": "unset", "label": "@Txt.NotConfiguredOption"},
       {"key": "Enhanced", "label": "Enhanced"},
       {"key": "Legacy", "label": "Legacy"}
     ],

@@ -38,7 +38,7 @@
     "tab": "Visuals",
     "group": "Start menu",
     "options": [
-      {"key": "windows", "label": "@Txt.PageWindows"},
+      {"key": "windows", "label": "Windows"},
       {"key": "openshell", "label": "Open-Shell"}
     ],
     "settings": [
@@ -218,7 +218,7 @@
     "type": "tweak",
     "id": "bluetooth",
     "kind": "toggle",
-    "name": "@Txt.Bluetooth",
+    "name": "Bluetooth",
     "description": "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops.",
     "page": "windows",
     "tab": "Connectivity",

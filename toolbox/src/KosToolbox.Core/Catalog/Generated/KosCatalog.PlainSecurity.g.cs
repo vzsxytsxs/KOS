@@ -38,7 +38,7 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.SecurityNote = "Without this mitigation, a program can remap a drive letter so that an elevated process loads its files instead of the real ones."; t.LessSecureOption = "off"; t.WindowsDefault = "on"; t.Source = "DriveRemappingMitigation"; }),
         // Anti-cheat compatibility (docs/anticheat.md): Basic on, Advanced off; an absent value follows the profile (IsOn). Applies at once, no restart: KOS Governor reads it when gamemode turns on.
         // reads the effective value: absent follows the profile
-        Toggle("anticheat-compat", Txt.AntiCheatTitle, Txt.AntiCheatToggleDescription, "windows", "Security", "Anti-cheat compatibility")
+        Toggle("anticheat-compat", Txt.AntiCheatToggleName, Txt.AntiCheatToggleDescription, "windows", "Security", Txt.AntiCheatToggleName)
             .Add(new AntiCheatCompatSetting(), ("on", S("1")), ("off", S("0")))
             .With(t => { t.ProfileDefaults = (Basic: "on", Advanced: "off"); t.Source = Txt.AntiCheatToggleSource; }),
         Choice("ps-execution-policy", "PowerShell script execution policy", "Which PowerShell scripts can run: Restricted runs none, RemoteSigned needs a signature on scripts downloaded from the internet, Unrestricted runs all of them (asking before downloaded ones). Set for the machine and for this user, whose setting wins.", "windows", "Security", "Windows protections", ("Restricted", "Restricted (Windows)"), ("RemoteSigned", "RemoteSigned"), ("Unrestricted", "Unrestricted (KOS)"))

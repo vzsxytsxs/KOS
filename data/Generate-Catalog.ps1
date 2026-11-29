@@ -34,6 +34,14 @@ function Get-Literal([string]$s) {
     $sb.ToString()
 }
 
+# The text of a comment: anything outside printable ASCII is written as \uXXXX, so no character that C# takes for a line end (U+2028, U+2029, U+0085, CR, LF...) can end the comment and start code.
+function Get-CommentText($s, [string]$where) {
+    if ($s -isnot [string]) { throw "$where : a note is a string." }
+    $sb = New-Object Text.StringBuilder
+    foreach ($c in $s.ToCharArray()) { if ([int]$c -lt 32 -or [int]$c -gt 126) { [void]$sb.AppendFormat('\u{0:x4}', [int]$c) } else { [void]$sb.Append($c) } }
+    $sb.ToString()
+}
+
 function Has($o, [string]$name) { $o.PSObject.Properties.Name -contains $name }
 function Opt($o, [string]$name) { if (Has $o $name) { $o.$name } else { $null } }
 function Need-String($e, [string]$name, [string]$where) {
@@ -78,6 +86,10 @@ function Get-ServiceChoiceLine($e, $groups, $file) {
 $SettingClasses = @('AntiCheatCompatSetting', 'BcdSetting', 'CfgSetting', 'DmaRemappingSetting', 'DxSetting', 'FirewallRuleSetting', 'FirewallRulesSetting', 'HibernationSetting',
     'HostsGdidSetting', 'KosFirewallSetting', 'NagleSetting', 'OpenShellAutoStartSetting', 'OptionalFeatureSetting', 'PowerSetting', 'ProcessMitigationsSetting', 'RegistryKeySetting',
     'ReleasePinSetting', 'RenamedExeSetting', 'StartMenuHostSetting', 'UtilmanSetting', 'WriteCacheFlushSetting', 'XhciImodSetting')
+# The settings that weaken a protection (UAC bypass at the login screen, CFG, process mitigations, the firewall, the RW driver): an entry that uses one must be High risk, so it asks for confirmation.
+$RiskOnlyClasses = @('UtilmanSetting', 'CfgSetting', 'ProcessMitigationsSetting', 'KosFirewallSetting', 'XhciImodSetting')
+# The methods an entry may name (KosCatalog.Delegates.cs, or a method of another class): a new one is added here on purpose.
+$Delegates = @('IntelOnly', 'AmdOnly', 'StartMenus.SearchUnavailable', 'DefenderMode.Unavailable', 'XhciRefuse', 'XhciPrepare', 'DefenderRefuse', 'KosFirewallRefuse', 'VbsSecurityDetail', 'HvciSecurityDetail')
 $Hives = @('LocalMachine', 'CurrentUser')
 $ValueKinds = @('DWord', 'QWord', 'String', 'ExpandString', 'MultiString', 'Binary')
 
@@ -97,8 +109,9 @@ function Get-SettingArg($a, [string]$where) {
     if ($a -is [bool]) { if ($a) { return 'true' } else { return 'false' } }
     if ($a -is [pscustomobject]) {
         $names = @($a.PSObject.Properties.Name)
-        if ($names.Count -eq 1 -and $names[0] -ceq 'guid' -and $a.guid -is [string] -and $a.guid -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$') { return 'new Guid(' + (Get-Literal $a.guid) + ')' }
+        if ($names.Count -eq 1 -and $names[0] -ceq 'guid' -and $a.guid -is [string] -and $a.guid -cmatch '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\z') { return 'new Guid(' + (Get-Literal $a.guid) + ')' }
         if ($names.Count -eq 1 -and $names[0] -ceq 'windowsFolder' -and $a.windowsFolder -is [string] -and $a.windowsFolder.Length -gt 0) {
+            foreach ($seg in $a.windowsFolder.Split('\')) { if ($seg -cnotmatch '^[A-Za-z0-9 _.()+-]+\z' -or $seg -ceq '.' -or $seg -ceq '..') { throw "$where : a windowsFolder is a relative path with no empty, . or .. segment." } }
             return 'Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), ' + ((@($a.windowsFolder.Split('\')) | ForEach-Object { Get-Literal $_ }) -join ', ') + ')'
         }
     }
@@ -124,6 +137,7 @@ function Get-SettingExpression($s, [string]$where) {
         }
         'custom' {
             if (-not (Has $s 'class') -or $SettingClasses -cnotcontains $s.class) { throw "$where : unknown setting class '$(Opt $s 'class')'." }
+            if ($RiskOnlyClasses -ccontains $s.class -and -not $script:EntryIsHighRisk) { throw "$where : $($s.class) weakens a protection: the entry must be High risk (a 'risk' block)." }
             $a = @(); if (Has $s 'args') { $a = @($s.args) }
             return 'new ' + $s.class + '(' + ((@($a | ForEach-Object { Get-SettingArg $_ $where })) -join ', ') + ')'
         }
@@ -132,7 +146,7 @@ function Get-SettingExpression($s, [string]$where) {
 }
 
 function Get-DelegateName($v, [string]$where) {
-    if ($v -isnot [string] -or $v -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?\z') { throw "$where : a delegate is the name of a method (Name or Class.Name)." }
+    if ($v -isnot [string] -or $Delegates -cnotcontains $v) { throw "$where : '$v' is not one of the methods an entry may name ($($Delegates -join ', '))." }
     $v
 }
 
@@ -142,8 +156,8 @@ function Get-TweakText($e, [string]$file) {
     if ($e.id -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { throw "$where : bad id." }
     foreach ($k in 'name', 'description', 'page') { Need-String $e $k $where }
     if ($e.kind -cne 'toggle' -and $e.kind -cne 'choice') { throw "$where : kind is toggle or choice." }
-    $tab = 'null'; if (Has $e 'tab') { $tab = Get-Literal $e.tab }
-    $group = 'null'; if (Has $e 'group') { $group = Get-Literal $e.group }
+    $tab = 'null'; if (Has $e 'tab') { $tab = Get-Text $e.tab $where }
+    $group = 'null'; if (Has $e 'group') { $group = Get-Text $e.group $where }
 
     # the options a target, a script or a default may name
     $optionKeys = @('off', 'on')
@@ -161,8 +175,9 @@ function Get-TweakText($e, [string]$file) {
     }
     function Check-Option($o, $what) { if ($null -ne $o -and $optionKeys -cnotcontains $o) { throw "$where : $what '$o' is not one of the options ($($optionKeys -join ', '))." } }
 
+    $script:EntryIsHighRisk = Has $e 'risk'
     $lines = New-Object System.Collections.Generic.List[string]
-    if (Has $e 'notes') { foreach ($n in @($e.notes)) { $lines.Add('        // ' + ($n -replace '[\r\n]+', ' ')) } }
+    if (Has $e 'notes') { foreach ($n in @($e.notes)) { $lines.Add('        // ' + (Get-CommentText $n $where)) } }
     $lines.Add('        ' + $head)
     foreach ($s in @($e.settings)) {
         $expr = Get-SettingExpression $s $where
@@ -180,6 +195,9 @@ function Get-TweakText($e, [string]$file) {
             Check-Option $p.Name 'the script of option'
             $sc = $p.Value
             if (-not (Has $sc 'path') -or $sc.path -isnot [string] -or -not (Has $sc 'sha256') -or $sc.sha256 -cnotmatch '^[0-9A-F]{64}\z') { throw "$where : a script needs a path and an upper-case SHA-256." }
+            # relative to ProgramData\TheKOS: no drive, no rooted path, no . or .. segment (ScriptRef joins it to the root)
+            foreach ($seg in $sc.path.Split('\')) { if ($seg -cnotmatch '^[A-Za-z0-9 _.()&+-]+\z' -or $seg -ceq '.' -or $seg -ceq '..') { throw "$where : the script path '$($sc.path)' must be a relative path with no empty, . or .. segment." } }
+            if ((Has $sc 'timeoutSeconds') -and ($sc.timeoutSeconds -isnot [int] -or $sc.timeoutSeconds -le 0)) { throw "$where : timeoutSeconds is a whole number above zero." }
             $init = @()
             if (Has $sc 'args') { $init += 'Args = ' + (Get-Literal $sc.args) }
             if (Has $sc 'stdin') { $init += 'Stdin = ' + (Get-Literal $sc.stdin) }
@@ -263,6 +281,7 @@ try {
     $mainIds = @{}
     foreach ($f in Get-ChildItem -LiteralPath $DataDir -Filter *.json | Where-Object { $_.Name -ne 'order.json' } | Sort-Object Name) {
         $g = ConvertTo-GeneratedSource $f.FullName
+        if ($expected.ContainsKey("KosCatalog.$($g.Category).g.cs")) { throw "$($f.Name) : the category $($g.Category) is already defined by another file." }
         $expected["KosCatalog.$($g.Category).g.cs"] = $g.Text
         if ($g.Main) {
             $mainCategories.Add($g.Category)

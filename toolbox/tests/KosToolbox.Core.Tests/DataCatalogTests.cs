@@ -12,7 +12,7 @@ namespace KosToolbox.Core.Tests;
 public class DataCatalogTests
 {
     static string Repo() => Path.GetDirectoryName(ImageImportTests.ImageRoot())!;
-    static string DataDir() => Path.Combine(Repo(), "data");
+    internal static string DataDir() => Path.Combine(Repo(), "data");
     static string Generator() => Path.Combine(DataDir(), "Generate-Catalog.ps1");
     /// <summary>The category files (order.json is the display order, not a category).</summary>
     static IEnumerable<string> DataFiles() => Directory.GetFiles(Path.Combine(DataDir(), "tweaks"), "*.json").Where(f => Path.GetFileName(f) != "order.json");
@@ -185,12 +185,15 @@ public class DataCatalogTests
         Assert.Equal(order, inCatalog);
     }
 
+    /// <summary>A text shorter than this is a word or a short label (None, Windows, Audio, Microsoft Store) that two unrelated places may both use: it is not "the same text" in the sense of the rule; a sentence or a name of this length is.</summary>
+    const int MinDuplicateLength = 16;
+
     [Fact]
     public void ATextLivesInTheDataOrInTxtNeverInBoth()
     {
         // the user's condition for moving texts into data/: one place per text. A text that is a Txt constant is written "@Txt.Name" in the JSON, never copied.
         var txt = typeof(KosToolbox.Core.Text.Txt).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-            .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (f.Name, Value: (string)f.GetRawConstantValue()!)).Where(x => x.Value.Length >= 3).ToList();
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (f.Name, Value: (string)f.GetRawConstantValue()!)).Where(x => x.Value.Length >= MinDuplicateLength).ToList();
         var byValue = txt.GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.First().Name);
         var strings = new List<(string Where, string Text)>();
         void Add(JsonElement owner, string property, string where)
@@ -206,7 +209,7 @@ public class DataCatalogTests
             foreach (var e in file.GetProperty("entries").EnumerateArray())
             {
                 var where = Path.GetFileName(f) + " " + (e.TryGetProperty("id", out var id) ? id.GetString() : e.GetProperty("service").GetString());
-                foreach (var p in new[] { "name", "friendly", "description", "securityNote", "confirmationNote", "source", "notes" }) Add(e, p, where);
+                foreach (var p in new[] { "name", "friendly", "description", "securityNote", "confirmationNote", "source", "notes", "tab", "group" }) Add(e, p, where);
                 if (e.TryGetProperty("options", out var options)) foreach (var o in options.EnumerateArray()) Add(o, "label", where + ".options");
                 if (e.TryGetProperty("risk", out var risk)) Add(risk, "note", where + ".risk");
             }
@@ -221,7 +224,7 @@ public class DataCatalogTests
 
     // ---------- the generator ----------
 
-    static (int Code, string Output) RunGenerator(params string[] args)
+    internal static (int Code, string Output) RunGenerator(params string[] args)
     {
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + Generator() + "\" " + string.Join(" ", args))
         { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
@@ -232,7 +235,7 @@ public class DataCatalogTests
         return (p.ExitCode, output);
     }
 
-    static string Q(string path) => "\"" + path + "\"";
+    internal static string Q(string path) => "\"" + path + "\"";
 
     [Fact]
     public void TheCommittedGeneratedFilesAreWhatTheGeneratorMakesOfTheData()

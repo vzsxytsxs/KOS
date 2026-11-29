@@ -50,7 +50,7 @@
     "tab": "Visuals",
     "group": "Taskbar",
     "options": [
-      {"key": "off", "label": "@Txt.PageWindows"},
+      {"key": "off", "label": "Windows"},
       {"key": "on", "label": "Transparent"},
       {"key": "blur", "label": "Blur"},
       {"key": "acrylic", "label": "Acrylic"}
@@ -76,7 +76,7 @@
     "tab": "Visuals",
     "group": "Taskbar",
     "options": [
-      {"key": "none", "label": "@Txt.FwNone"},
+      {"key": "none", "label": "None"},
       {"key": "light", "label": "Black, light"},
       {"key": "medium", "label": "Black, medium"},
       {"key": "dark", "label": "Black, dark"},
@@ -99,7 +99,7 @@
     "tab": "Visuals",
     "group": "Taskbar",
     "options": [
-      {"key": "windows", "label": "@Txt.PageWindows"},
+      {"key": "windows", "label": "Windows"},
       {"key": "white", "label": "White"},
       {"key": "accent", "label": "Accent color"}
     ],

@@ -114,11 +114,11 @@
     "type": "tweak",
     "id": "anticheat-compat",
     "kind": "toggle",
-    "name": "@Txt.AntiCheatTitle",
+    "name": "@Txt.AntiCheatToggleName",
     "description": "@Txt.AntiCheatToggleDescription",
     "page": "windows",
     "tab": "Security",
-    "group": "Anti-cheat compatibility",
+    "group": "@Txt.AntiCheatToggleName",
     "settings": [
       {"type": "custom", "class": "AntiCheatCompatSetting", "args": [], "targets": {"on": "1", "off": "0"}}
     ],

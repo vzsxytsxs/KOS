@@ -25,7 +25,7 @@ public static partial class KosCatalog
             .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd", "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F") { Stdin = "1\u000d\u000a", Timeout = TimeSpan.FromSeconds(900) })
             .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd", "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F") { Stdin = "2\u000d\u000a", Timeout = TimeSpan.FromSeconds(900) })
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = "Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd; RunOnce.cmd"; }),
-        Choice("start-menu", "Start menu", "Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again.", "windows", "Visuals", "Start menu", ("windows", Txt.PageWindows), ("openshell", "Open-Shell"))
+        Choice("start-menu", "Start menu", "Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again.", "windows", "Visuals", "Start menu", ("windows", "Windows"), ("openshell", "Open-Shell"))
             .Add(new StartMenuHostSetting(), ("windows", S("on")), ("openshell", S("off")))
             .Add(new OpenShellAutoStartSetting(), ("windows", S("off")), ("openshell", S("on")))
             .Script("windows", new ScriptRef("Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039") { Args = "1" })
@@ -89,7 +89,7 @@ public static partial class KosCatalog
             .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat", "A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A") { Args = "1" })
             .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat", "A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A") { Args = "2" })
             .With(t => { t.RequiresReboot = true; t.Source = "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"; }),
-        Toggle("bluetooth", Txt.Bluetooth, "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops.", "windows", "Connectivity", "Wireless")
+        Toggle("bluetooth", "Bluetooth", "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops.", "windows", "Connectivity", "Wireless")
             .AddSpec(RegistrySetting.ServiceStart("bthserv"), true, ("on", S("3")), ("off", S("4")))
             .AddSpec(RegistrySetting.ServiceStart("BTAGService"), true, ("on", S("3")), ("off", S("4")))
             .AddSpec(RegistrySetting.ServiceStart("BluetoothUserService"), true, ("on", S("3")), ("off", S("4")))

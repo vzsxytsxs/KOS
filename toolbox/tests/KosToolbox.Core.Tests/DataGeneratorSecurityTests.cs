@@ -1,0 +1,111 @@
+using System.Text;
+using Xunit;
+
+namespace KosToolbox.Core.Tests;
+
+/// <summary>
+/// The data files become C# that runs with the toolbox's rights (and in the elevated process), so what the generator lets through is a security boundary. Each case is hostile or wrong data run
+/// through the real generator, in a temp folder, and must be refused (nothing written) or come out harmless. Found by the security review of Phase 3 item 1 (a note with U+2028 ended its // comment
+/// and the rest of the line compiled as code).
+/// </summary>
+public class DataGeneratorSecurityTests
+{
+    const string Entry = """
+        {
+          "type": "tweak", "id": "sample", "kind": "toggle", "name": "Sample", "description": "A sample entry.", "page": "windows", "tab": "System", "group": "Interface",
+          "settings": [ {"type": "registry", "hive": "CurrentUser", "path": "Software\\Sample", "name": "Value", "kind": "DWord", "targets": {"on": "1", "off": null}} ]
+          @@EXTRA@@
+        }
+        """;
+
+    /// <summary>A data folder with one tweak file (and the order file), and the folder the generator would write to.</summary>
+    static (string Dir, string Data, string Out) Folder(string entryJson)
+    {
+        var dir = Directory.CreateTempSubdirectory("kos-gensec-").FullName;
+        var data = Path.Combine(dir, "tweaks"); Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, "sample.json"), "{ \"category\": \"Sample\", \"entries\": [" + entryJson + "] }", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(data, "order.json"), "{ \"order\": [\"sample\"] }", new UTF8Encoding(false));
+        return (dir, data, Path.Combine(dir, "out"));
+    }
+
+    static string WithExtra(string extra, string? replaceSettings = null)
+    {
+        var e = Entry.Replace("@@EXTRA@@", extra);
+        return replaceSettings is null ? e : e.Replace("""[ {"type": "registry", "hive": "CurrentUser", "path": "Software\\Sample", "name": "Value", "kind": "DWord", "targets": {"on": "1", "off": null}} ]""", replaceSettings);
+    }
+
+    [Fact]
+    public void AValidSampleGenerates()
+    {
+        var (dir, data, outDir) = Folder(WithExtra(""));
+        try
+        {
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.True(code == 0, output);
+            var text = File.ReadAllText(Path.Combine(outDir, "KosCatalog.Sample.g.cs"));
+            Assert.Contains("Toggle(\"sample\"", text);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void ANoteCannotEndItsCommentWhateverTheLineTerminator()
+    {
+        // U+2028, U+2029 and U+0085 end a // comment in C# like a newline does; CR and LF too. None may reach the file raw.
+        var (dir, data, outDir) = Folder(WithExtra(", \"notes\": [\"a\\u2028 b\\u2029 c\\u0085 d\\r e\\n f\\u202e g\"]"));
+        try
+        {
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.True(code == 0, output);
+            var text = File.ReadAllText(Path.Combine(outDir, "KosCatalog.Sample.g.cs"));
+            Assert.All(text, c => Assert.True(c is '\n' or (>= ' ' and <= '~'), $"U+{(int)c:X4} reached the generated file raw"));
+            Assert.Contains(@"a\u2028 b\u2029 c\u0085 d\u000d e\u000a f\u202e g", text);
+            var comment = text.Split('\n').Single(l => l.TrimStart().StartsWith("// a"));
+            Assert.DoesNotContain("\n", comment);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    [InlineData(", \"securityNote\": \"x\", \"kosDefault\": \"neither\"", null, "kosDefault")]                  // an option that does not exist
+    [InlineData(", \"scripts\": {\"on\": {\"path\": \"..\\\\..\\\\Windows\\\\evil.cmd\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}", null, "script path")]
+    [InlineData(", \"scripts\": {\"on\": {\"path\": \"C:\\\\Windows\\\\evil.cmd\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}", null, "script path")]
+    [InlineData(", \"scripts\": {\"on\": {\"path\": \"Setup\\\\ok.cmd\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"timeoutSeconds\": -5}}", null, "timeoutSeconds")]
+    [InlineData(", \"scripts\": {\"on\": {\"path\": \"Setup\\\\ok.cmd\", \"sha256\": \"abcdef\"}}", null, "SHA-256")]
+    [InlineData(", \"compatibility\": \"Process.Start\"", null, "not one of the methods")]
+    [InlineData(", \"refuse\": \"XhciRefuse(); Evil\"", null, "not one of the methods")]
+    [InlineData("", "[ {\"type\": \"custom\", \"class\": \"UtilmanSetting\", \"args\": [], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]", "must be High risk")]  // weakens a protection without risk
+    [InlineData("", "[ {\"type\": \"custom\", \"class\": \"CfgSetting\", \"args\": [], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]", "must be High risk")]
+    [InlineData("", "[ {\"type\": \"custom\", \"class\": \"BcdSetting\", \"args\": [{\"guid\": \"not-a-guid\"}], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]", "setting argument")]
+    [InlineData("", "[ {\"type\": \"custom\", \"class\": \"BcdSetting\", \"args\": [{\"guid\": \"11111111-2222-3333-4444-555555555555\\n\"}], \"targets\": {\"on\": \"on\"}} ]", "setting argument")]
+    [InlineData("", "[ {\"type\": \"custom\", \"class\": \"RenamedExeSetting\", \"args\": [\"file:x\", {\"windowsFolder\": \"System32\\\\..\\\\..\\\\x.exe\"}], \"targets\": {\"on\": \"on\"}} ]", "windowsFolder")]
+    [InlineData("", "[ {\"type\": \"custom\", \"class\": \"Process\", \"args\": [], \"targets\": {\"on\": \"on\"}} ]", "unknown setting class")]
+    [InlineData("", "[ {\"type\": \"registry\", \"hive\": \"ClassesRoot\", \"path\": \"x\", \"name\": \"y\", \"kind\": \"DWord\", \"targets\": {\"on\": \"1\"}} ]", "unknown hive")]
+    [InlineData("", "[ {\"type\": \"registry\", \"hive\": \"CurrentUser\", \"path\": \"x\", \"name\": \"y\", \"kind\": \"DWord\", \"targets\": {\"maybe\": \"1\"}} ]", "not one of the options")]
+    public void TheGeneratorRefusesWhatItMustNot(string extra, string? settings, string expect)
+    {
+        var (dir, data, outDir) = Folder(WithExtra(extra, settings));
+        try
+        {
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.NotEqual(0, code);
+            Assert.Contains(expect, output);
+            Assert.False(Directory.Exists(outDir) && Directory.GetFiles(outDir).Length > 0, "nothing may be written for refused data");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void TwoFilesWithTheSameCategoryAreRefused()
+    {
+        var (dir, data, outDir) = Folder(WithExtra(""));
+        try
+        {
+            File.Copy(Path.Combine(data, "sample.json"), Path.Combine(data, "sample-copy.json"));
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.NotEqual(0, code);
+            Assert.Contains("already defined", output);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

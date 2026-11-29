@@ -39,7 +39,7 @@
     "type": "tweak",
     "id": "store-services",
     "kind": "toggle",
-    "name": "@Txt.TabSetupStore",
+    "name": "Microsoft Store",
     "description": "The Store app's install service (InstallService) and installs sent from the web or another device (PushToInstall). The Store app also downloads through Windows Update's services, which KOS turns off: set Windows Update to Microsoft Store only for that. Install › Microsoft Store installs Store apps without them.",
     "page": "windows",
     "tab": "System",
@@ -119,9 +119,9 @@
     "tab": "System",
     "group": "Sign-in and input",
     "options": [
-      {"key": "enabled", "label": "@Txt.Enabled"},
+      {"key": "enabled", "label": "Enabled"},
       {"key": "suspended", "label": "Suspended"},
-      {"key": "disabled", "label": "@Txt.Disabled"}
+      {"key": "disabled", "label": "Disabled"}
     ],
     "settings": [
       {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Input", "name": "InputServiceEnabled", "kind": "DWord", "targets": {"enabled": {"setOrAbsent": "1"}, "suspended": "0", "disabled": "0"}},
