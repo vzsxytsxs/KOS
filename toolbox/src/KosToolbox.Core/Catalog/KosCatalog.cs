@@ -78,8 +78,11 @@ public static partial class KosCatalog
         return k?.GetValue("VendorIdentifier") as string;
     }
 
-    public static IReadOnlyList<Tweak> Tweaks { get; } = BuildTweaks().Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
-    public static IReadOnlyList<ActionItem> Actions { get; } = BuildActions().Concat(NvidiaActions()).Concat(AmdActions()).ToList();
+    public static IReadOnlyList<Tweak> Tweaks { get; } = BuildAllTweaks();
+    public static IReadOnlyList<ActionItem> Actions { get; } = BuildAllActions();
+    /// <summary>Every tweak, built now from the catalog and from the GPUs read now (<see cref="NvidiaAdapterSource"/>, <see cref="AmdGpus.ClassKeys"/>): the golden test builds it with fixed adapters.</summary>
+    internal static List<Tweak> BuildAllTweaks() => BuildTweaks().Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
+    internal static List<ActionItem> BuildAllActions() => BuildActions().Concat(NvidiaActions()).Concat(AmdActions()).ToList();
     public static Tweak? Find(string id) => Tweaks.FirstOrDefault(t => t.Id == id);
 
     static List<Tweak> BuildTweaks() => new()

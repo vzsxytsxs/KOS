@@ -168,6 +168,10 @@ public class DataCatalogTests
     [InlineData("\"kosDefault\": \"manual\",\n      \"windowsDefault\": \"manual\",\n      \"starts\": [\"manual\", \"disabled\"]", "\"kosDefault\": \"auto\",\n      \"windowsDefault\": \"manual\",\n      \"starts\": [\"manual\", \"disabled\"]", "kosDefault")]
     [InlineData("\"group\": \"accounts\",", "\"group\": \"nowhere\",", "group")]
     [InlineData("\"service\": \"PEAUTH\"", "\"service\": \"vaultsvc\"", "twice")]
+    [InlineData("\"service\": \"VaultSvc\"", "\"service\": \"Vault\\\\Svc\"", "service")] // a backslash would put the Start write under another service key
+    [InlineData("\"category\": \"Services\"", "\"category\": [\"Services\", \"Foo\"]", "category")] // -notmatch on an array filters it instead of testing it
+    [InlineData("\"category\": \"Services\"", "\"category\": \"services\"", "category")]
+    [InlineData("\"friendly\": \"Credential Manager\"", "\"friendly\": 7", "friendly")]
     public void TheGeneratorRefusesDataThatBreaksASemanticRule(string old, string @new, string expect)
     {
         var dir = Directory.CreateTempSubdirectory("kos-gen2-").FullName;

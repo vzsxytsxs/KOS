@@ -38,21 +38,24 @@ function Get-ServiceChoiceLine($e, $groups, $file) {
     foreach ($k in 'service', 'friendly', 'description', 'group', 'kosDefault', 'windowsDefault', 'starts') {
         if ($e.PSObject.Properties.Name -notcontains $k) { throw "$where : missing '$k'." }
     }
+    # Same rules as the schema (data\schema\tweaks.schema.json): the build must not depend on the tests to refuse a bad file. -cmatch: the case counts; \z: no trailing newline.
+    if ($e.service -isnot [string] -or $e.service -cnotmatch '^[A-Za-z0-9_.-]+\z') { throw "$where : 'service' must be a name of letters, digits, _ . -" }
+    foreach ($k in 'friendly', 'description', 'group') { if ($e.$k -isnot [string] -or $e.$k.Length -eq 0) { throw "$where : '$k' must be a non-empty string." } }
     $starts = @($e.starts)
     if ($starts.Count -lt 2) { throw "$where : 'starts' needs at least two options." }
     foreach ($s in $starts + $e.kosDefault + $e.windowsDefault) { if (-not $StartConstant.ContainsKey($s)) { throw "$where : '$s' is not a start type." } }
     if ($starts -notcontains $e.kosDefault) { throw "$where : kosDefault '$($e.kosDefault)' is not one of the options." }
     if ($starts -notcontains $e.windowsDefault) { throw "$where : windowsDefault '$($e.windowsDefault)' is not one of the options." }
     if ($groups.PSObject.Properties.Name -notcontains $e.group) { throw "$where : group '$($e.group)' is not in the file's groups." }
-    $args = @((Get-Literal $e.service), (Get-Literal $e.friendly), (Get-Literal $e.description), (Get-Literal $groups.($e.group)),
-              $StartConstant[$e.kosDefault], $StartConstant[$e.windowsDefault]) + @($starts | ForEach-Object { $StartConstant[$_] })
-    "        ServiceChoice($($args -join ', ')),"
+    $callArgs = @((Get-Literal $e.service), (Get-Literal $e.friendly), (Get-Literal $e.description), (Get-Literal $groups.($e.group)),
+                  $StartConstant[$e.kosDefault], $StartConstant[$e.windowsDefault]) + @($starts | ForEach-Object { $StartConstant[$_] })
+    "        ServiceChoice($($callArgs -join ', ')),"
 }
 
 function ConvertTo-GeneratedSource([string]$jsonPath) {
     $name = Split-Path $jsonPath -Leaf
     $data = Get-Content -LiteralPath $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($data.category -notmatch '^[A-Z][A-Za-z0-9]*$') { throw "$name : bad category '$($data.category)'." }
+    if ($data.category -isnot [string] -or $data.category -cnotmatch '^[A-Z][A-Za-z0-9]*\z') { throw "$name : bad category (one name that starts with a capital letter, letters and digits only)." }
     $seen = @{}
     $lines = foreach ($e in @($data.entries)) {
         switch ($e.type) {

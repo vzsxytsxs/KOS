@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using KosToolbox.Core.Catalog;
+using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Settings;
 using KosToolbox.Core.Tweaks;
 using Xunit;
@@ -10,23 +11,41 @@ using Xunit;
 namespace KosToolbox.Core.Tests;
 
 /// <summary>
-/// The catalog is moving from C# to data files (<c>data/</c>, Phase 3 item 1). This is the proof that a migrated entry is the same entry: every tweak, with every property
+/// The catalog is moving from C# to data files (<c>data/</c>, Phase 3 item 1). This is the proof that a migrated entry is the same entry: every tweak and action, with every property
 /// and every setting it writes, is written out as text and compared with the file taken from the C# catalog before the first migration
 /// (<c>Golden/catalog-tweaks.txt</c>). The file must not change when an entry moves to <c>data/</c>; a deliberate change to the catalog changes it on purpose, in the same commit.
+/// The GPU entries are built from the PC's adapters, so the dump builds the catalog for FIXED hardware (two NVIDIA adapters, one of them with no driver key, and two AMD class keys):
+/// the same text on every PC. Functions (Compatibility, Refuse, Prepare, a button's Run...) cannot be compared: the text only says whether one is there.
 /// </summary>
 public class CatalogGoldenTests
 {
     internal static string GoldenPath() => Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "toolbox", "tests", "KosToolbox.Core.Tests", "Golden", "catalog-tweaks.txt");
 
-    /// <summary>Every tweak of <see cref="KosCatalog.Tweaks"/>, in catalog order, one block each. Delegates (they cannot be compared) are written as present or absent.</summary>
-    internal static string Dump(IEnumerable<Tweak> tweaks)
+    const string DisplayClass = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+
+    /// <summary>Every tweak and action of the catalog, in catalog order, one block each, built for the fixed hardware.</summary>
+    internal static string DumpForFixedHardware()
+    {
+        _ = KosCatalog.Tweaks; // finish the catalog's own static initialisation (with the PC's real GPUs) before the adapters are replaced below
+        var amd = AmdGpus.ClassKeys;
+        try
+        {
+            AmdGpus.ClassKeys = () => new List<string> { DisplayClass + @"\0001", DisplayClass + @"\0002" };
+            KosCatalog.NvidiaAdapterSource = () => new List<(string InstanceId, string? DriverKey)>
+            {
+                (@"PCI\VEN_10DE&DEV_2684&SUBSYS_00000000&REV_A1\4&0000000A&0&0008", @"{4d36e968-e325-11ce-bfc1-08002be10318}\0000"),
+                (@"PCI\VEN_10DE&DEV_2204&SUBSYS_00000000&REV_A1\4&0000000B&0&0010", null),
+            };
+            return Dump(KosCatalog.BuildAllTweaks(), KosCatalog.BuildAllActions());
+        }
+        finally { AmdGpus.ClassKeys = amd; KosCatalog.NvidiaAdapterSource = null; }
+    }
+
+    internal static string Dump(IEnumerable<Tweak> tweaks, IEnumerable<ActionItem> actions)
     {
         var sb = new StringBuilder();
-        foreach (var t in tweaks)
-        {
-            sb.Append("tweak ").Append(t.Id).Append('\n');
-            Properties(sb, t, "  ");
-        }
+        foreach (var t in tweaks) { sb.Append("tweak ").Append(t.Id).Append('\n'); Properties(sb, t, "  "); }
+        foreach (var a in actions) { sb.Append("action ").Append(a.Id).Append('\n'); Properties(sb, a, "  "); }
         return sb.ToString();
     }
 
@@ -60,9 +79,9 @@ public class CatalogGoldenTests
     }
 
     [Fact]
-    public void EveryTweakIsExactlyAsInTheGoldenFileTakenBeforeTheMigration()
+    public void EveryTweakAndActionIsExactlyAsInTheGoldenFileTakenBeforeTheMigration()
     {
-        var actual = Dump(KosCatalog.Tweaks);
+        var actual = DumpForFixedHardware();
         if (Environment.GetEnvironmentVariable("KOS_WRITE_GOLDEN") == "1") File.WriteAllText(GoldenPath(), actual, new UTF8Encoding(false));
         var golden = File.ReadAllText(GoldenPath()).Replace("\r\n", "\n");
         if (actual == golden) return;
@@ -72,9 +91,27 @@ public class CatalogGoldenTests
     }
 
     [Fact]
-    public void TheDumpIsTheSameOnTwoRuns()
+    public void TheGoldenNamesNeitherThisPcNorItsUser()
     {
-        // the golden file is compared on other PCs (CI): nothing in it may depend on the machine or on the order things were created
-        Assert.Equal(Dump(KosCatalog.Tweaks), Dump(KosCatalog.Tweaks));
+        // the golden is compared on other PCs (CI): its first version recorded this PC's NVIDIA adapter and CI failed. Nothing of the machine may be in it.
+        var text = File.ReadAllText(GoldenPath());
+        foreach (var mine in new[] { Environment.MachineName, Environment.UserName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "kos-coretests-sandbox" })
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![A-Za-z0-9])" + System.Text.RegularExpressions.Regex.Escape(mine) + @"(?![A-Za-z0-9])", System.Text.RegularExpressions.RegexOptions.IgnoreCase), $"the golden file contains '{mine}'"); // as a word: a short user name is also inside \"whose\"
+        Assert.Contains("nv-pstate", text);
+        Assert.Contains("action ", text);
+    }
+
+    [Fact]
+    public void TheGpuEntriesFollowTheAdaptersTheyAreBuiltFrom()
+    {
+        // why the hardware is fixed: with no NVIDIA adapter the same entry has no settings, so a golden taken on a PC without a GPU (CI) would differ from one taken with it
+        _ = KosCatalog.Tweaks;
+        try
+        {
+            KosCatalog.NvidiaAdapterSource = () => new List<(string InstanceId, string? DriverKey)>();
+            Assert.Empty(KosCatalog.BuildAllTweaks().Single(t => t.Id == "nv-pstate").Specs);
+        }
+        finally { KosCatalog.NvidiaAdapterSource = null; }
+        Assert.Contains(@"\\0000\\DisableDynamicPstate", DumpForFixedHardware()); // the text escapes a backslash as two
     }
 }

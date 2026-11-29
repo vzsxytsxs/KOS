@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/vzsxytsxs/KOS/data/schema/tweaks.schema.json",
   "title": "KOS tweak catalog file",
-  "description": "One file per category in data/tweaks/. data/Generate-Catalog.ps1 turns it into C# (toolbox/src/KosToolbox.Core/Catalog/Generated). The schema is checked by the tests (DataSchemaTests) with a small validator that understands exactly the keywords used here: type, const, enum, required, properties, additionalProperties, items, minItems, minLength, pattern.",
+  "description": "One file per category in data/tweaks/. data/Generate-Catalog.ps1 turns it into C# (toolbox/src/KosToolbox.Core/Catalog/Generated). The schema is checked by the tests (DataCatalogTests) with a small validator that understands exactly the keywords used here: type, const, enum, required, properties, additionalProperties, items, minItems, minLength, pattern.",
   "type": "object",
   "additionalProperties": false,
   "required": ["category", "entries"],

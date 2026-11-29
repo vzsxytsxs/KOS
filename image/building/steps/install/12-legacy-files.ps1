@@ -13,8 +13,10 @@ foreach ($rel in $legacy) {
     # A junction or link in the folders above the file (ProgramData, TheKOS, bin...) would send robocopy's backup-mode delete to the build PC: refuse it.
     $mountFull = [IO.Path]::GetFullPath($Mount).TrimEnd('\')
     for ($walk = Split-Path $file; $walk.Length -gt $mountFull.Length; $walk = Split-Path $walk) {
-        $item = Get-Item -LiteralPath $walk -Force -ErrorAction SilentlyContinue
-        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "The legacy file entry '$rel' is behind a link ($walk); refusing to delete through it." }
+        # Missing is fine (nothing to delete there); a folder that cannot be read is not: unreadable counts as a link.
+        try { $item = Get-Item -LiteralPath $walk -Force -ErrorAction Stop }
+        catch [System.Management.Automation.ItemNotFoundException] { continue }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "The legacy file entry '$rel' is behind a link ($walk); refusing to delete through it." }
     }
     if (Test-Path -LiteralPath $file) {
         Write-Host "Removing the legacy file $rel"

@@ -47,9 +47,12 @@ public static partial class KosCatalog
         ("DP2X_IGNORE_CABLE_ID_CAPS", 1),
     };
 
+    /// <summary>Where the NVIDIA GPUs come from (null: the PC's own). Replaceable, like <see cref="AmdGpus.ClassKeys"/>, so a test can build the catalog for fixed hardware. A property with no initializer: static initializers across the partial files have no guaranteed order.</summary>
+    internal static Func<List<(string InstanceId, string? DriverKey)>>? NvidiaAdapterSource { get; set; }
+
     static List<(string InstanceId, string? DriverKey)> NvidiaGpus()
     {
-        try { return GpuTuner.NvidiaAdapters(); }
+        try { return (NvidiaAdapterSource ?? GpuTuner.NvidiaAdapters)(); }
         catch (Exception ex) { Log.Warn($"Listing NVIDIA GPUs failed: {ex.Message}"); return new(); }
     }
 
