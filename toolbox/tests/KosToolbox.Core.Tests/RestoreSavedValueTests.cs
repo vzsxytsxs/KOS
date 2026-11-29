@@ -301,7 +301,7 @@ public class RestoreAbsentMatchedOptionTests
     }
 
     [Fact]
-    public async Task AStringValueOfATweakIsNeverWrittenBackFromTheSavedFileEvenWhenItsOptionsWriteOtherStrings()
+    public void AStringValueOfATweakIsNeverWrittenBackFromTheSavedFileEvenWhenItsOptionsWriteOtherStrings()
     {
         // ctfmon-like: a service DLL (REG_EXPAND_SZ) that the options set; a tampered backup names another DLL
         var dll = new RegistrySetting(Hive.LocalMachine, @"SYSTEM\CurrentControlSet\Services\TextInputManagementService\Parameters", "ServiceDll", RegistryValueKind.ExpandString);
