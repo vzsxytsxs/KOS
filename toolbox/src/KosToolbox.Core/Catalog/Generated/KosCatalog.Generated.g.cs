@@ -8,7 +8,7 @@ namespace KosToolbox.Core.Catalog;
 public static partial class KosCatalog
 {
     /// <summary>The tweaks of the generated categories that belong to the main list, in no particular order (the order is <see cref="CatalogOrder"/>).</summary>
-    internal static IEnumerable<Tweak> GeneratedMainTweaks() => PlainConnectivityTweaks().Concat(PlainGamingTweaks().Concat(PlainPerformanceTweaks().Concat(PlainPeripheralsTweaks().Concat(PlainPowerTweaks().Concat(PlainSecurityTweaks().Concat(PlainSystemTweaks().Concat(PlainVisualsTweaks().Concat(WithDelegatesTweaks().Concat(WithScriptsTweaks())))))))));
+    internal static IEnumerable<Tweak> GeneratedMainTweaks() => HighRiskTweaks().Concat(PlainConnectivityTweaks().Concat(PlainGamingTweaks().Concat(PlainPerformanceTweaks().Concat(PlainPeripheralsTweaks().Concat(PlainPowerTweaks().Concat(PlainSecurityTweaks().Concat(PlainSystemTweaks().Concat(PlainVisualsTweaks().Concat(WithDelegatesTweaks().Concat(WithScriptsTweaks()))))))))));
 
     /// <summary>The ids of the main list in the order the catalog shows them (data\tweaks\order.json).</summary>
     internal static string[] CatalogOrder() => new[]

@@ -114,81 +114,7 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
             .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "store", "off"),
         // ======================= WINDOWS › GAMING AND PERFORMANCE =======================
-
-        Toggle("xhci-imod", "USB interrupt moderation off (XHCI IMOD)",
-                "Off by default. Turned on, it installs RW-Everything (not part of KOS: the toolbox puts the pinned Rw.exe in place first) and a sign-in task that sets the " +
-                "interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input reaches Windows without being batched. RW's driver is on Microsoft's " +
-                "vulnerable driver blocklist: Windows refuses it, and so does this, while the blocklist, Smart App Control, VBS or memory integrity is on.",
-                Pages.Windows, Pages.Performance, "Interrupts and DPC")
-            // A missing flag reads as on only where an old image left its Rw.exe (see XhciImodSetting).
-            .Add(new Settings.XhciImodSetting(), (On, S("1")), (Off, Target.SetOrAbsent("0")))
-            // Turning it on runs the pinned script; turning it off needs no script (it writes the 0 that the sign-in task and the old script
-            // honour) and always works, even where the script isn't on disk: Prepare removes the task and Rw.exe first.
-            .Script(On, XhciScript("-Mode Enable"))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.KosDefault = Off; t.Restorable = false; t.LessSecureOption = On;
-                // The central check (blocklist, Smart App Control, VBS, HVCI, unreadable) decides; the elevated process asks it again.
-                t.Refuse = XhciRefuse;
-                t.Prepare = XhciPrepare;
-                t.SecurityNote = Txt.RwSecurityNote;
-                t.Source = @"bin\3\XHCI-IMOD-Interval.ps1 (task \TheKOS\XhciImod); Rw.exe from RwPackage";
-            })
-            .HighRisk(Txt.RwRiskNote),
         // ======================= WINDOWS › SECURITY =======================
-
-        Toggle("dep", "Data Execution Prevention (DEP)", "Stops code from running in data memory regions (bcdedit nx).",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Add(new BcdSetting("nx"), (On, S("OptIn")), (Off, S("AlwaysOff")))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
-                t.Source = WinFeatures + "DEP-Disable-Enable.bat; " + ProfileScript;
-                t.SecurityNote = "Without DEP, memory exploits that Windows would block can run code.";
-            })
-            .HighRisk("Data Execution Prevention stops code from running in data memory. Turning it off makes memory-corruption exploits easier and breaks the protections that depend on it. A restart applies it."),
-
-        Toggle("cfg", "Control Flow Guard (CFG)",
-                "System-wide control-flow protection. The Basic profile uses the Windows default; Advanced disables it.",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Add(new CfgSetting(), (On, S("on")), (Off, S("off")))
-            .Script(On, new ScriptRef(WinFeatures + "CFG Enable-Disable.cmd", "39F5326389E05CED10C29696244648F1241BC7C6E024ADAB109D95DBB8F00A12") { Args = "on" })
-            .Script(Off, new ScriptRef(WinFeatures + "CFG Enable-Disable.cmd", "39F5326389E05CED10C29696244648F1241BC7C6E024ADAB109D95DBB8F00A12") { Args = "off" })
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
-                t.Source = ProfileScript + "; " + WinFeatures + "CFG Enable-Disable.cmd";
-                t.SecurityNote = "Without CFG, memory corruption attacks can redirect program execution. Some games and anti-cheats may also stop working.";
-            })
-            .HighRisk("Control Flow Guard stops a class of memory-corruption exploits. Turning it off for the whole system removes that protection, and some anti-cheat systems refuse to run without it. A restart applies it."),
-
-        Toggle("process-mitigations", "Process mitigations",
-                "Mitigation masks for dwm.exe, lsass.exe, csrss.exe and seven other Windows processes. The Basic profile removes KOS overrides; Advanced disables them.",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Add(new ProcessMitigationsSetting(), (On, S("on")), (Off, S("off")))
-            .Script(On, SecurityScript("process", "on")).Script(Off, SecurityScript("process", "off"))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
-                t.Source = ProfileScript + "; " + WinFeatures + "Security Feature Toggle.ps1";
-                t.SecurityNote = "Without these mitigations, memory corruption attacks against Windows processes are easier.";
-            })
-            .HighRisk("These exploit mitigations are on for the system processes (dwm, lsass, csrss, svchost and others). Turning them off leaves those processes easier to attack. A restart applies it."),
-
-        Toggle("spectre-meltdown", "Spectre/Meltdown mitigations",
-                "CPU mitigations controlled by FeatureSettingsOverride. Enabling writes the documented values that turn them on (override 0, mask 3). The KOS Advanced profile disables them only on Intel processors.",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Reg(LocalMachine, MemMgmt, "FeatureSettings", RegistryValueKind.DWord, null, "1")
-            .Add(R(LocalMachine, MemMgmt, "FeatureSettingsOverride"), (On, Target.SetOrAbsent("0")), (Off, S("3")))
-            .Add(R(LocalMachine, MemMgmt, "FeatureSettingsOverrideMask"), (On, Target.SetOrAbsent("3")), (Off, S("3")))
-            .With(t =>
-            {
-                // Advanced has no default: the profile only turns it off on Intel processors.
-                t.RequiresReboot = true; t.WindowsDefault = On; t.ProfileDefaults = (Basic: On, Advanced: null); t.LessSecureOption = Off;
-                t.Source = ProfileScript;
-                t.SecurityNote = "Without these mitigations, malicious programs can read other processes' memory through side-channel attacks.";
-            })
-            .HighRisk("Turning the Spectre and Meltdown mitigations off lets other code running on this PC read memory it should not see, in exchange for a little speed. A restart applies it."),
 
         Toggle("defender", "Microsoft Defender and SmartScreen",
                 "Whether Windows' antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets " +
@@ -211,18 +137,6 @@ public static partial class KosCatalog
             })
             .HighRisk(Txt.DefenderRisk),
 
-        Toggle("driver-blocklist", "Vulnerable driver blocklist",
-                "On by default, as in Windows. Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list, " +
-                "and so does RW, which the opt-in option USB interrupt moderation off (XHCI IMOD) installs: that option can only be turned on while this is off, VBS and memory integrity are off, and Smart App Control is off.",
-                Pages.Windows, Pages.Security, "Windows protections")
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\CI\Config", "VulnerableDriverBlocklistEnable", RegistryValueKind.DWord, "1", "0")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.KosDefault = On; t.WindowsDefault = On; t.LessSecureOption = Off; t.Source = "VulnerableDriverBlocklistEnable (TheKOS_reg.reg)";
-                t.SecurityNote = "Without the blocklist, malware running as administrator can load a known vulnerable driver to take over the kernel.";
-            })
-            .HighRisk("Turning the vulnerable driver blocklist off lets Windows load drivers that Microsoft lists as vulnerable or malicious. Malware that runs as administrator can use one of them to take over the kernel. A restart applies it."),
-
         Choice("firewall", "Firewall",
                 "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
                 Pages.Windows, Pages.Security, "Firewall", (On, Txt.Enabled), (KosFirewallOption, "KOS Firewall"), (Off, Txt.Disabled))
@@ -240,62 +154,6 @@ public static partial class KosCatalog
                 t.Restorable = false;
             })
             .HighRisk("KOS Firewall replaces Windows Firewall and blocks everything its own rules do not allow: programs and services can lose network access until you allow them. Turning the firewall off leaves services that listen on the network exposed.", KosFirewallOption),
-
-        Toggle("vbs", "Virtualization-based security (VBS)",
-                "Runs parts of Windows in a hypervisor-protected area. Memory integrity and Credential Guard need it, and so do some anti-cheats (for example Vanguard, FACEIT). " +
-                "Enabling also turns on the hypervisor, System Guard and Credential Guard (without the UEFI lock, so it can be turned off again from here). The state shown is the configured one; it takes effect after a restart.",
-                Pages.Windows, Pages.Security, "Virtualization")
-            .Reg(LocalMachine, DgPolicy, "EnableVirtualizationBasedSecurity", RegistryValueKind.DWord, "1", "0")
-            .Reg(LocalMachine, DgPolicy, "RequirePlatformSecurityFeatures", RegistryValueKind.DWord, null, null)
-            .Reg(LocalMachine, DgPolicy, "LsaCfgFlags", RegistryValueKind.DWord, null, null)
-            .Reg(LocalMachine, DgPolicy, "ConfigureSystemGuardLaunch", RegistryValueKind.DWord, "1", null)
-            .AddSpec(R(LocalMachine, Dg, "EnableVirtualizationBasedSecurity"), false, (On, Any), (Off, S("0")))
-            .Reg(LocalMachine, Dg, "RequirePlatformSecurityFeatures", RegistryValueKind.DWord, "1", "0")
-            .AddSpec(R(LocalMachine, Dg, "Mandatory"), false, (On, Any), (Off, Target.SetOrAbsent("0")))
-            .Add(R(LocalMachine, Dg + @"\Scenarios\SystemGuard", "Enabled"), (On, S("1")), (Off, Target.SetOrAbsent("0")))
-            .AddSpec(R(LocalMachine, Dg + @"\Scenarios\CredentialGuard", "Enabled"), false, (On, Any), (Off, Target.SetOrAbsent("0")))
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Lsa", "LsaCfgFlags", RegistryValueKind.DWord, "2", "0")
-            .Add(new BcdSetting("vsmlaunchtype"), (On, Target.SetOrAbsent("Auto")), (Off, S("Off")))
-            .AddSpec(new BcdSetting("hypervisorlaunchtype"), false, (On, Target.SetOrAbsent("Auto")), (Off, Any))
-            .With(t =>
-            {
-                // Basic has no default: the profile leaves VBS as Windows decided at OOBE.
-                t.RequiresReboot = true; t.ProfileDefaults = (Basic: null, Advanced: Off); t.LessSecureOption = Off;
-                t.Source = WinFeatures + "HVCI-VBS Enable-Disable.cmd; " + ProfileScript;
-                t.SecurityNote = "Without VBS, memory integrity and Credential Guard stop too, and some anti-cheats refuse to run.";
-                t.SecurityDetail = VbsSecurityDetail;
-            })
-            .HighRisk("Turning virtualization-based security off removes the hardware-isolated layer that memory integrity, Credential Guard and other protections rely on. They stop working until it is turned back on and the PC restarts."),
-
-        Toggle("hvci", "Memory integrity (HVCI)",
-                "Core isolation › Memory integrity: VBS checks every kernel driver before it runs, which blocks vulnerable and unsigned drivers. Works only with VBS on. " +
-                "While it runs, Windows blocks the RW driver, so the KOS USB interrupt moderation tweak at sign-in is skipped.",
-                Pages.Windows, Pages.Security, "Virtualization")
-            .Reg(LocalMachine, DgPolicy, "HypervisorEnforcedCodeIntegrity", RegistryValueKind.DWord, null, null)
-            .Reg(LocalMachine, Dg + @"\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", RegistryValueKind.DWord, "1", "0")
-            .Reg(LocalMachine, Dg + @"\Scenarios\HypervisorEnforcedCodeIntegrity", "HVCIMATRequired", RegistryValueKind.DWord, "1", "0")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.ProfileDefaults = (Basic: null, Advanced: Off); t.LessSecureOption = Off;
-                t.Source = WinFeatures + "HVCI-VBS Enable-Disable.cmd; " + ProfileScript;
-                t.SecurityNote = "Without memory integrity, malicious or vulnerable drivers can modify the kernel.";
-                t.SecurityDetail = HvciSecurityDetail;
-            })
-            .HighRisk("Turning memory integrity off lets unsigned or vulnerable drivers load into the kernel, and malware that gets that far can take over the system. A restart applies it."),
-
-        Toggle("login-screen-command-prompt", "Command prompt on sign-in screen (Utilman)",
-                "Replaces the accessibility app on the sign-in screen with cmd.exe. Anyone at the computer can open a SYSTEM command prompt before signing in.",
-                Pages.Windows, Pages.Security, "Windows protections")
-            .Add(new UtilmanSetting(), (On, S("on")), (Off, S("off")))
-            .Script(On, new ScriptRef(WinFeatures + "Utilman Enable-Disable.cmd", "2D3461ACC52C68D24797EFD8D342BAA84F251028D92EFB972ADE29D886EB91B5") { Args = "on", Timeout = TimeSpan.FromMinutes(15) })
-            .Script(Off, new ScriptRef(WinFeatures + "Utilman Enable-Disable.cmd", "2D3461ACC52C68D24797EFD8D342BAA84F251028D92EFB972ADE29D886EB91B5") { Args = "off", Timeout = TimeSpan.FromMinutes(15) })
-            .With(t =>
-            {
-                t.KosDefault = Off; t.WindowsDefault = Off; t.LessSecureOption = On;
-                t.Source = WinFeatures + "Utilman Enable-Disable.cmd";
-                t.SecurityNote = "This allows anyone with physical access to open a SYSTEM command prompt at the sign-in screen, without knowing a password.";
-            })
-            .HighRisk("Anyone with physical access to this PC can open a command prompt with SYSTEM rights on the sign-in screen, without knowing a password."),
         // ======================= WINDOWS › CONNECTIVITY =======================
         // ======================= POWER =======================
     };
