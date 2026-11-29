@@ -6,7 +6,7 @@
     "type": "tweak",
     "id": "windows-update",
     "kind": "choice",
-    "name": "@Txt.FwPresetWindowsUpdate",
+    "name": "Windows Update",
     "description": "Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd).",
     "page": "windows",
     "tab": "System",
@@ -79,14 +79,14 @@
     "type": "tweak",
     "id": "firewall",
     "kind": "choice",
-    "name": "@Txt.AppFirewallLink",
+    "name": "Firewall",
     "description": "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
     "page": "windows",
     "tab": "Security",
     "group": "Firewall",
     "options": [
       {"key": "on", "label": "@Txt.Enabled"},
-      {"key": "kos", "label": "@Txt.AppFirewall"},
+      {"key": "kos", "label": "KOS Firewall"},
       {"key": "off", "label": "@Txt.Disabled"}
     ],
     "settings": [

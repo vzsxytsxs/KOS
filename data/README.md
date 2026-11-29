@@ -22,8 +22,16 @@ The build of `KosToolbox.Core` runs the check and **fails** with the command abo
 
 ## Migration state
 
-| Category | State |
+| Part | State |
 |---|---|
-| Services (7 service/driver start choices) | in `tweaks/services.json` |
-| everything else in `KosCatalog.cs`, `KosCatalog.Nvidia.cs`, `KosCatalog.Amd.cs` | still C# (waits for the user's go-ahead after checkpoint 2) |
+| every tweak of the main list (Windows and Power pages, 129 entries incl. the High-risk ones) | in `tweaks/*.json`, one file per category: `plain-*` (no script, delegate or High risk, by tab), `with-scripts`, `with-delegates`, `high-risk`, `high-risk-critical` (Windows Update, Defender, Firewall) |
+| Services page (7 start-type choices) | `tweaks/services.json` |
+| `tweaks/order.json` | the order the UI shows the main list in |
+| the NVIDIA and AMD Radeon entries | stay C# (`KosCatalog.Nvidia.cs`, `KosCatalog.Amd.cs`): they are built from the GPUs found on the PC |
+| the 22 actions (buttons) | stay C# (`KosCatalog.cs`, Nvidia, Amd): each is a function |
+| the code behind Compatibility / Refuse / Prepare / SecurityDetail | `KosCatalog.Delegates.cs` (and a few methods of other classes): an entry names one, the generator only accepts the names it lists |
 | `kos-expected.json`, parts of `RunOnce.cmd` | still produced as before (`image\building\Generate-KosExpected.ps1`) |
+
+## What the generator refuses
+
+It is the first line of defence for data that becomes code: notes are written as comments with every non-ASCII character escaped; script paths are relative with no `..`; script `args` and `stdin` use a short alphabet; delegate names and setting classes come from lists; an entry that uses a protection-weakening setting (Utilman, CFG, process mitigations, KOS Firewall, the RW driver, memory integrity, driver blocklist, Defender or firewall policy keys, DEP / test signing) must be High risk with a note and a risky option. `DataGeneratorSecurityTests` runs hostile data through the real generator.

@@ -171,13 +171,11 @@ public class DataCatalogTests
     [Fact]
     public void TheOrderFileListsEveryMainListTweakOnceAndNothingElse()
     {
-        // the hand-written and the generated entries are one list; data/tweaks/order.json is the order the UI shows them in
+        // every main-list tweak is in data/tweaks; order.json is the order the UI shows them in
         var order = JsonDocument.Parse(File.ReadAllText(Path.Combine(DataDir(), "tweaks", "order.json"))).RootElement.GetProperty("order").EnumerateArray().Select(x => x.GetString()!).ToList();
         Assert.Equal(order.Count, order.Distinct().Count());
-        var handWritten = KosToolbox.Core.Catalog.KosCatalog.HandWrittenTweaks().Select(t => t.Id);
-        var generated = TweakEntries().Select(e => e.GetProperty("id").GetString()!);
-        var all = handWritten.Concat(generated).ToList();
-        Assert.Equal(all.Count, all.Distinct().Count()); // an entry is in C# or in data, not both
+        var all = TweakEntries().Select(e => e.GetProperty("id").GetString()!).ToList();
+        Assert.Equal(all.Count, all.Distinct().Count());
         Assert.Equal(order.OrderBy(x => x, StringComparer.Ordinal), all.OrderBy(x => x, StringComparer.Ordinal));
         Assert.Equal(order, KosToolbox.Core.Catalog.KosCatalog.CatalogOrder());
         // and the catalog really lists them in that order

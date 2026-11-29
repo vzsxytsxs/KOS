@@ -14,7 +14,7 @@ public static partial class KosCatalog
 {
     internal static IEnumerable<Tweak> HighRiskCriticalTweaks() => new[]
     {
-        Choice("windows-update", Txt.FwPresetWindowsUpdate, "Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd).", "windows", "System", "Updates", ("on", Txt.Enabled), ("manual", "Manual, no drivers"), ("paused", "Paused until 2038"), ("store", "Microsoft Store only"), ("off", Txt.Disabled))
+        Choice("windows-update", "Windows Update", "Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd).", "windows", "System", "Updates", ("on", Txt.Enabled), ("manual", "Manual, no drivers"), ("paused", "Paused until 2038"), ("store", "Microsoft Store only"), ("off", Txt.Disabled))
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\TheKOS", "forceDisableWup", RegistryValueKind.String), ("on", S("0")), ("manual", S("0")), ("paused", S("paused")), ("store", S("store")), ("off", S("1")))
             .Add(RegistrySetting.ServiceStart("wuauserv"), ("on", S("3")), ("manual", S("2")), ("paused", S("3")), ("store", S("4")), ("off", S("4")))
             .Add(RegistrySetting.ServiceStart("bits"), ("on", S("3")), ("manual", S("2")), ("paused", S("3")), ("store", S("2")), ("off", S("4")))
@@ -45,7 +45,7 @@ public static partial class KosCatalog
         // KOS Firewall first: turned off before the services change, so its filters never stay behind a disabled BFE.
         // KOS Firewall needs the Base Filtering Engine running. Only the options are applied: a custom restore could combine
         // KOS Firewall on with BFE disabled (each value alone is one an option writes).
-        Choice("firewall", Txt.AppFirewallLink, "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.", "windows", "Security", "Firewall", ("on", Txt.Enabled), ("kos", Txt.AppFirewall), ("off", Txt.Disabled))
+        Choice("firewall", "Firewall", "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.", "windows", "Security", "Firewall", ("on", Txt.Enabled), ("kos", "KOS Firewall"), ("off", Txt.Disabled))
             .Add(new KosFirewallSetting(), ("on", S("off")), ("kos", S("on")), ("off", S("off")))
             .Add(RegistrySetting.ServiceStart("mpssvc"), ("on", S("2")), ("kos", S("2")), ("off", S("4")))
             .Add(RegistrySetting.ServiceStart("BFE"), ("on", S("2")), ("kos", S("2")), ("off", S("4")))

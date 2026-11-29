@@ -39,32 +39,12 @@ public static partial class KosCatalog
 {
     /// <summary>The firewall choice's KOS Firewall option.</summary>
     public const string KosFirewallOption = "kos";
-    const string WinFeatures = @"Setup\3-Support\Windows Features\";
     const string Bats = @"Setup\4-Tweaking\Bats\";
     const string Fixes = @"Setup\3-Support\Troubleshooting - Fixes\";
-    const string ProfileScript = WinFeatures + "Security Profile Basic-Advanced.cmd";
     const string Mm = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
     const string Kernel = @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel";
-    const string MemMgmt = @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
     const string Ifeo = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
-    const string Dg = @"SYSTEM\CurrentControlSet\Control\DeviceGuard";
-    const string DgPolicy = @"SOFTWARE\Policies\Microsoft\Windows\DeviceGuard";
-    const string SysPolicy = @"SOFTWARE\Policies\Microsoft\Windows\System";
-    const string Usbhub3 = @"SYSTEM\CurrentControlSet\Services\USBHUB3\Parameters";
-    const string PsPolicy = @"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell";
-    const string WuUx = @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
-    const string DW = "DWord";
-    static readonly string[] GameBarExes = { "GameBarPresenceWriter.exe", "bcastdvr.exe", "GamePanel.exe", "GameBar.exe", "GameBarFTServer.exe", "GameBarFT.exe", "XboxGameBarWidgets.exe" };
-    /// <summary>Windows diagnostic scenarios (WDI policy keys) KOS switches off; a property, as static initializers across the partial files have no guaranteed order.</summary>
-    static string[] WdiScenarios => new[]
-    {
-        "{186f47ef-626c-4670-800a-4a30756babad}", "{2698178D-FDAD-40AE-9D3C-1371703ADC5B}", "{67144949-5132-4859-8036-a737b43825d8}", "{86432a0b-3c7d-4ddf-a89c-172faa90485d}",
-        "{9c5a40da-b965-4fc3-8781-88dd50a6299d}", "{a7a5847a-7511-4e4e-90b1-45ad2a002f51}", WdiSlowScenario, "{ecfb03d1-58ee-4cc7-a1b5-9bc6febcb915}",
-    };
-    const string WdiSlowScenario = "{eb73b633-3f4e-4ba0-8f60-8f3c6f53168f}";
-    static readonly string[] SearchExes ={ "SearchApp.exe", "SearchUI.exe", "SearchHost.exe" };
 
-    const string ExplorerAdvanced = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     static Target S(string v) => Target.Set(v);
     static readonly Target Del = Target.Delete, Any = Target.Any;
     static RegistrySetting R(Hive h, string path, string name, RegistryValueKind kind = RegistryValueKind.DWord) => new(h, path, name, kind);
@@ -81,9 +61,9 @@ public static partial class KosCatalog
     public static IReadOnlyList<Tweak> Tweaks { get; } = BuildAllTweaks();
     public static IReadOnlyList<ActionItem> Actions { get; } = BuildAllActions();
     /// <summary>Every tweak, built now from the catalog and from the GPUs read now (<see cref="NvidiaAdapterSource"/>, <see cref="AmdGpus.ClassKeys"/>): the golden test builds it with fixed adapters.</summary>
-    internal static List<Tweak> BuildAllTweaks() => InCatalogOrder(HandWrittenTweaks().Concat(GeneratedMainTweaks())).Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
+    internal static List<Tweak> BuildAllTweaks() => InCatalogOrder(GeneratedMainTweaks()).Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
     internal static List<ActionItem> BuildAllActions() => BuildActions().Concat(NvidiaActions()).Concat(AmdActions()).ToList();
-    /// <summary>The main list (hand-written and generated entries together) in the order of <c>data\tweaks\order.json</c>: the UI lists a group's entries in this order. An entry that is not in the order, or listed twice, is an error.</summary>
+    /// <summary>The main list (every tweak of data/tweaks that is not a service choice) in the order of <c>data\tweaks\order.json</c>: the UI lists a group's entries in this order. An entry that is not in the order, or listed twice, is an error.</summary>
     static IEnumerable<Tweak> InCatalogOrder(IEnumerable<Tweak> tweaks)
     {
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -92,41 +72,6 @@ public static partial class KosCatalog
     }
 
     public static Tweak? Find(string id) => Tweaks.FirstOrDefault(t => t.Id == id);
-
-    /// <summary>The entries still written in C# below (the others are in data/tweaks/ and generated).</summary>
-    internal static List<Tweak> HandWrittenTweaks() => new()
-    {
-        // ======================= WINDOWS › SYSTEM, VISUALS AND PERIPHERALS =======================
-        // ======================= WINDOWS › GAMING AND PERFORMANCE =======================
-        // ======================= WINDOWS › SECURITY =======================
-        // ======================= WINDOWS › CONNECTIVITY =======================
-        // ======================= POWER =======================
-    };
-
-    static ScriptRef WuScript(string arg) =>
-        new(WinFeatures + "Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = arg };
-
-    static ScriptRef DefenderScript(string arg) =>
-        new(WinFeatures + "Defender Enable-Disable.cmd", "AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7") { Args = arg };
-
-    static ScriptRef XhciScript(string args) =>
-        new(@"bin\3\XHCI-IMOD-Interval.ps1", "5A00DFA8604EDA6781FFC79D8C7975B5C52DC4C9560D916A3F8791ABB1C8388E") { Args = args };
-
-    static ScriptRef StartMenuScript(string arg) =>
-        new(WinFeatures + "Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039") { Args = arg };
-
-    static ScriptRef SearchScript(string arg) =>
-        new(WinFeatures + "Windows Search Enable-Disable.cmd", "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90") { Args = arg };
-
-    static ScriptRef HyperVScript(string arg) =>
-        new(WinFeatures + "HyperV Enable-Disable.cmd", "18FC650AE8C104822E047CBAFCDF22B9F1F0361F3A768DACB141CB2CA3CFD584") { Args = arg, Timeout = TimeSpan.FromMinutes(20) };
-
-    static ScriptRef SerialScript(string arg) =>
-        new(WinFeatures + "Serial Ports Enable-Disable.cmd", "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5") { Args = arg };
-
-    static ScriptRef SecurityScript(string feature, string mode) =>
-        new(WinFeatures + "Security Feature Toggle.ps1", "EB27D188B68FDFE5C0D76D6E7F294EDF83A4AB06CCA4DDEBF11852279053F0AF")
-        { Args = $"{feature} {mode}", Timeout = TimeSpan.FromMinutes(15) };
 
     static List<ActionItem> BuildActions() => new()
     {
@@ -210,17 +155,4 @@ public static partial class KosCatalog
     // ---------- fluent helpers ----------
     static Tweak With(this Tweak t, Action<Tweak> configure) { configure(t); return t; }
 
-    static Tweak SvcList(this Tweak t, IEnumerable<string> services, string on, string off)
-    {
-        foreach (var s in services) t.Svc(s, on, off, optional: true);
-        return t;
-    }
-
-    /// <summary>Image File Execution Options redirect that stops each exe from starting: set in <paramref name="blocked"/>, absent in the other options.</summary>
-    static Tweak BlockExes(this Tweak t, IEnumerable<string> exes, string debugger, string blocked)
-    {
-        foreach (var exe in exes)
-            t.Add(Sz(LocalMachine, $@"{Ifeo}\{exe}", "Debugger"), t.Options.Select(o => (o.Key, o.Key == blocked ? S(debugger) : Del)).ToArray());
-        return t;
-    }
 }
