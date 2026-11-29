@@ -5,7 +5,11 @@ $list = Join-Path $PSScriptRoot '..\..\..\tests\legacy-files.txt'
 $legacy = @(Get-Content -LiteralPath $list -Encoding UTF8 | Where-Object { $_.Trim() -and -not $_.StartsWith('#') })
 if (-not $legacy) { throw "$list is empty or missing." }
 foreach ($rel in $legacy) {
-    $file = Join-Path $Mount ('ProgramData\TheKOS\' + $rel)
+    if ([IO.Path]::IsPathRooted($rel)) { throw "The legacy file entry '$rel' is outside ProgramData\TheKOS (it must be relative)." }
+    $root = [IO.Path]::GetFullPath((Join-Path $Mount 'ProgramData\TheKOS')).TrimEnd('\') + '\'
+    $file = [IO.Path]::GetFullPath((Join-Path $root $rel))
+    # An entry with ..\ or a drive must not reach outside ProgramData\TheKOS of the image (the delete runs in backup mode on the build PC).
+    if (-not $file.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "The legacy file entry '$rel' is outside ProgramData\TheKOS." }
     if (Test-Path -LiteralPath $file) {
         Write-Host "Removing the legacy file $rel"
         Remove-ImageFiles (Split-Path $file) @(Split-Path $file -Leaf)

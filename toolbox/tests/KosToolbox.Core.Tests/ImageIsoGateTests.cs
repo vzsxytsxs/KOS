@@ -54,10 +54,11 @@ public class ImageIsoGateTests
         var lines = Read(Src("Windows", "RunOnce.cmd")).Split('\n').Select(l => l.Trim()).ToList();
         var choose = lines.FindIndex(l => l.StartsWith("choice /c BA", StringComparison.Ordinal));
         Assert.True(choose >= 0, "the profile prompt was not found");
-        var decide = lines.Skip(choose + 1).Take(4).Where(l => l.Contains("KOS_PROFILE=advanced")).ToList();
-        var line = Assert.Single(decide);
-        Assert.StartsWith(@"if ""%errorlevel%""==""2""", line);
-        Assert.DoesNotContain("if errorlevel 2", line);
+        // Basic is set BEFORE the prompt (a set after choice would reset the errorlevel and Advanced could never be selected: the behaviour test below proves the order works)
+        Assert.Equal(@"set ""KOS_PROFILE=basic""", lines[choose - 1]);
+        var after = lines.Skip(choose + 1).Take(8).Where(l => l.Contains("KOS_PROFILE=") && !l.StartsWith("::")).ToList();
+        // exactly 2, and no %errorlevel% (a variable of that name would win over the real code)
+        Assert.Equal(@"if errorlevel 2 if not errorlevel 3 set ""KOS_PROFILE=advanced""", Assert.Single(after));
     }
 
     [Theory]
@@ -71,12 +72,13 @@ public class ImageIsoGateTests
         // L2: the two real lines of RunOnce.cmd that turn choice's errorlevel into the profile, run by cmd.exe after a child that exits with the code
         var lines = Read(Src("Windows", "RunOnce.cmd")).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         var choose = lines.FindIndex(l => l.StartsWith("choice /c BA", StringComparison.Ordinal));
-        var decide = lines.Skip(choose + 1).Take(4).Single(l => l.Contains("KOS_PROFILE=advanced"));
+        var before = lines[choose - 1];
+        var decide = lines.Skip(choose + 1).Take(8).Single(l => l.Contains("KOS_PROFILE=") && !l.StartsWith("::"));
         var dir = Directory.CreateTempSubdirectory("kos-profile-").FullName;
         try
         {
             var bat = Path.Combine(dir, "t.cmd");
-            File.WriteAllText(bat, $"@echo off\r\ncmd /c exit {code}\r\n{decide}\r\necho PROFILE=%KOS_PROFILE%\r\n");
+            File.WriteAllText(bat, $"@echo off\r\n{before}\r\ncmd /c exit {code}\r\n{decide}\r\necho PROFILE=%KOS_PROFILE%\r\n");
             var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"{bat}\"") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
             using var p = System.Diagnostics.Process.Start(psi)!;
             var output = p.StandardOutput.ReadToEnd();
@@ -87,6 +89,39 @@ public class ImageIsoGateTests
     }
 
     static string Step12() => Path.Combine(ImageImportTests.ImageRoot(), "building", "steps", "install", "12-legacy-files.ps1");
+
+    [Theory]
+    [InlineData(@"..\..\..\outside.txt")]
+    [InlineData(@"..\..\ProgramData\TheKOS2\x.txt")] // a sibling whose name starts like the root
+    [InlineData(@"C:\Windows\x.txt")]
+    public void Step12RefusesAnEntryThatLeavesProgramDataTheKos(string entry)
+    {
+        // The list is in the repository, but the delete runs in backup mode on the build PC: an entry must stay inside ProgramData\TheKOS of the mounted image.
+        var dir = Directory.CreateTempSubdirectory("kos-step12b-").FullName;
+        try
+        {
+            var stepDir = Path.Combine(dir, "building", "steps", "install"); Directory.CreateDirectory(stepDir);
+            Directory.CreateDirectory(Path.Combine(dir, "tests"));
+            File.Copy(Step12(), Path.Combine(stepDir, "12-legacy-files.ps1"));
+            File.WriteAllText(Path.Combine(dir, "tests", "legacy-files.txt"), entry + "\r\n");
+            var mount = Path.Combine(dir, "mount"); Directory.CreateDirectory(Path.Combine(mount, "ProgramData", "TheKOS2"));
+            var outside = Path.Combine(dir, "outside.txt"); File.WriteAllText(outside, "x");
+            var sibling = Path.Combine(mount, "ProgramData", "TheKOS2", "x.txt"); File.WriteAllText(sibling, "x");
+            var script = "function Remove-ImageFiles([string]$Dir, [string[]]$Names) { foreach ($n in $Names) { Remove-Item -LiteralPath (Join-Path $Dir $n) -Force } }; " +
+                         $"& '{Path.Combine(stepDir, "12-legacy-files.ps1")}' '{mount}' 'C:/unused'; exit $LASTEXITCODE";
+            var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script)))
+            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            psi.Environment.Remove("PSModulePath");
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            var err = p.StandardError.ReadToEndAsync(); var output = p.StandardOutput.ReadToEnd();
+            Assert.True(p.WaitForExit(60_000));
+            Assert.NotEqual(0, p.ExitCode);
+            Assert.Contains("outside ProgramData", output + err.Result);
+            Assert.True(File.Exists(outside) && File.Exists(sibling), "nothing outside the root may be deleted");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 
     static List<string> ListedLegacyFiles() => File.ReadAllLines(Path.Combine(ImageImportTests.ImageRoot(), "tests", "legacy-files.txt"))
         .Where(l => l.Trim().Length > 0 && !l.StartsWith('#')).ToList();
