@@ -1,0 +1,190 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "PlainSecurity",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "uac",
+    "kind": "toggle",
+    "name": "User Account Control (UAC)",
+    "description": "Confirmation prompts before administrative changes, and file virtualization (luafv).",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Windows protections",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "name": "EnableLUA", "kind": "DWord", "targets": {"on": "1", "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "name": "PromptOnSecureDesktop", "kind": "DWord", "targets": {"on": "1", "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "name": "ConsentPromptBehaviorAdmin", "kind": "DWord", "targets": {"on": "5", "off": "0"}},
+      {"type": "service-start", "service": "luafv", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "Appinfo", "targets": {"on": "3", "off": {"any": true}}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "Without UAC, every program an administrator starts runs with full privileges and no prompt. So does malware.",
+    "lessSecureOption": "off",
+    "profileDefaults": {"basic": "on", "advanced": "off"},
+    "source": "Setup\\3-Support\\Windows Features\\LUA Enable-Disable.bat; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "lsa-protection",
+    "kind": "toggle",
+    "name": "LSA protection",
+    "description": "Runs the Local Security Authority (lsass.exe) as a protected process, which blocks credential-dumping tools. Plug-ins that aren't signed for it (some smart card or VPN software) stop loading. A value of 1 (enabled with the UEFI lock) shows as Unknown.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Windows protections",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Lsa", "name": "RunAsPPL", "kind": "DWord", "targets": {"on": "2", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "Without LSA protection, any program running as administrator can read sign-in credentials from lsass.exe memory.",
+    "lessSecureOption": "off",
+    "source": "RunAsPPL; 2 = enabled without the UEFI lock, Windows 11 22H2+"
+  },
+  {
+    "type": "tweak",
+    "id": "sehop",
+    "kind": "toggle",
+    "name": "Exception chain validation (SEHOP)",
+    "description": "Structured Exception Handler Overwrite Protection: blocks exploits that overwrite exception handlers.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Exploit mitigations",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "DisableExceptionChainValidation", "kind": "DWord", "targets": {"on": "0", "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "Without SEHOP, a class of memory exploits that Windows would block can take over a program.",
+    "lessSecureOption": "off",
+    "source": "DisableExceptionChainValidation"
+  },
+  {
+    "type": "tweak",
+    "id": "xfg",
+    "kind": "toggle",
+    "name": "eXtended Flow Guard (XFG)",
+    "description": "XFG, the stricter version of Control Flow Guard that also checks the function's type at each indirect call. Off disables it.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Exploit mitigations",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "DisableControlFlowGuardXfg", "kind": "DWord", "targets": {"on": "0", "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "Without XFG, an attacker who corrupts memory has more places an indirect call can be redirected to.",
+    "lessSecureOption": "off",
+    "source": "DisableControlFlowGuardXfg"
+  },
+  {
+    "type": "tweak",
+    "id": "cfg-export-suppression",
+    "kind": "toggle",
+    "name": "CFG export suppression",
+    "description": "Control Flow Guard's export suppression: exported functions aren't valid call targets until a program resolves them. Off disables it.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Exploit mitigations",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "DisableControlFlowGuardExportSuppression", "kind": "DWord", "targets": {"on": "0", "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "Without export suppression, every exported function is a valid target for a redirected call.",
+    "lessSecureOption": "off",
+    "source": "DisableControlFlowGuardExportSuppression"
+  },
+  {
+    "type": "tweak",
+    "id": "drive-remapping-mitigation",
+    "kind": "toggle",
+    "name": "Drive remapping mitigation",
+    "description": "Stops a program from remapping drive letters to redirect what an elevated process opens. On = the Windows default (absent); off = 0.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Exploit mitigations",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "DriveRemappingMitigation", "kind": "DWord", "targets": {"on": null, "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "Without this mitigation, a program can remap a drive letter so that an elevated process loads its files instead of the real ones.",
+    "lessSecureOption": "off",
+    "windowsDefault": "on",
+    "source": "DriveRemappingMitigation"
+  },
+  {
+    "type": "tweak",
+    "id": "anticheat-compat",
+    "kind": "toggle",
+    "name": "@Txt.AntiCheatTitle",
+    "description": "@Txt.AntiCheatToggleDescription",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Anti-cheat compatibility",
+    "settings": [
+      {"type": "custom", "class": "AntiCheatCompatSetting", "args": [], "targets": {"on": "1", "off": "0"}}
+    ],
+    "profileDefaults": {"basic": "on", "advanced": "off"},
+    "source": "@Txt.AntiCheatToggleSource",
+    "notes": [
+      "Anti-cheat compatibility (docs/anticheat.md): Basic on, Advanced off; an absent value follows the profile (IsOn). Applies at once, no restart: KOS Governor reads it when gamemode turns on.",
+      "reads the effective value: absent follows the profile"
+    ]
+  },
+  {
+    "type": "tweak",
+    "id": "ps-execution-policy",
+    "kind": "choice",
+    "name": "PowerShell script execution policy",
+    "description": "Which PowerShell scripts can run: Restricted runs none, RemoteSigned needs a signature on scripts downloaded from the internet, Unrestricted runs all of them (asking before downloaded ones). Set for the machine and for this user, whose setting wins.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Windows protections",
+    "options": [
+      {"key": "Restricted", "label": "Restricted (Windows)"},
+      {"key": "RemoteSigned", "label": "RemoteSigned"},
+      {"key": "Unrestricted", "label": "Unrestricted (KOS)"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell", "name": "ExecutionPolicy", "kind": "String", "targets": {"Restricted": {"setOrAbsent": "Restricted"}, "RemoteSigned": "RemoteSigned", "Unrestricted": "Unrestricted"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell", "name": "ExecutionPolicy", "kind": "String", "targets": {"Restricted": {"setOrAbsent": "Restricted"}, "RemoteSigned": {"setOrAbsent": "RemoteSigned"}, "Unrestricted": {"setOrAbsent": "Unrestricted"}}}
+    ],
+    "securityNote": "With Unrestricted, any PowerShell script can run, including one a malicious download leaves behind.",
+    "lessSecureOption": "Unrestricted",
+    "kosDefault": "Unrestricted",
+    "windowsDefault": "Restricted",
+    "source": "RunOnce.cmd (Set-ExecutionPolicy); bin\\2\\TheKOS_reg.reg (ExecutionPolicy)"
+  },
+  {
+    "type": "tweak",
+    "id": "hypervisor",
+    "kind": "toggle",
+    "name": "Hypervisor (hypervisorlaunchtype)",
+    "description": "Loading of the hypervisor at boot (bcdedit). VBS and Hyper-V need it; turning Hyper-V on sets it too.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Virtualization",
+    "settings": [
+      {"type": "custom", "class": "BcdSetting", "args": ["hypervisorlaunchtype"], "targets": {"on": "Auto", "off": "Off"}}
+    ],
+    "requiresReboot": true,
+    "profileDefaults": {"basic": "on", "advanced": "off"},
+    "source": "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "kernel-shadow-stacks",
+    "kind": "toggle",
+    "name": "Kernel-mode hardware-enforced stack protection",
+    "description": "Uses CPU shadow stacks to protect kernel return addresses. Works only with memory integrity (Core isolation) on and an Intel 11th gen / AMD Zen 3 or newer CPU. Some anti-cheats and older drivers are incompatible.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Exploit mitigations",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\KernelShadowStacks", "name": "Enabled", "kind": "DWord", "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "Without stack protection, kernel exploits that overwrite return addresses aren't stopped by the CPU.",
+    "lessSecureOption": "off",
+    "source": "Kernel Shadow Stacks"
+  }
+  ]
+}

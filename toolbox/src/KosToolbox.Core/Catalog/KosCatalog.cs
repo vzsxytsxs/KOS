@@ -362,21 +362,7 @@ public static partial class KosCatalog
                 Pages.Windows, Pages.Performance, "Memory and storage")
             .Add(new BcdSetting("increaseuserva"), (On, S("3072")), (Off, Del))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.Source = Bats + "Increase VA.bat"; }),
-
         // ======================= WINDOWS › SECURITY =======================
-        Toggle("uac", "User Account Control (UAC)", "Confirmation prompts before administrative changes, and file virtualization (luafv).",
-                Pages.Windows, Pages.Security, "Windows protections")
-            .Reg(LocalMachine, @"Software\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", RegistryValueKind.DWord, "1", "0")
-            .Reg(LocalMachine, @"Software\Microsoft\Windows\CurrentVersion\Policies\System", "PromptOnSecureDesktop", RegistryValueKind.DWord, "1", "0")
-            .Reg(LocalMachine, @"Software\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", RegistryValueKind.DWord, "5", "0")
-            .Svc("luafv", "2", "4")
-            .AddSpec(RegistrySetting.ServiceStart("Appinfo"), false, (On, S("3")), (Off, Any))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
-                t.Source = WinFeatures + "LUA Enable-Disable.bat; " + ProfileScript;
-                t.SecurityNote = "Without UAC, every program an administrator starts runs with full privileges and no prompt. So does malware.";
-            }),
 
         Toggle("dep", "Data Execution Prevention (DEP)", "Stops code from running in data memory regions (bcdedit nx).",
                 Pages.Windows, Pages.Security, "Exploit mitigations")
@@ -431,56 +417,6 @@ public static partial class KosCatalog
             })
             .HighRisk("Turning the Spectre and Meltdown mitigations off lets other code running on this PC read memory it should not see, in exchange for a little speed. A restart applies it."),
 
-        Toggle("lsa-protection", "LSA protection",
-                "Runs the Local Security Authority (lsass.exe) as a protected process, which blocks credential-dumping tools. Plug-ins that aren't signed for it (some smart card or VPN software) stop loading. A value of 1 (enabled with the UEFI lock) shows as Unknown.",
-                Pages.Windows, Pages.Security, "Windows protections")
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Lsa", "RunAsPPL", RegistryValueKind.DWord, "2", "0")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.LessSecureOption = Off; t.Source = "RunAsPPL; 2 = enabled without the UEFI lock, Windows 11 22H2+";
-                t.SecurityNote = "Without LSA protection, any program running as administrator can read sign-in credentials from lsass.exe memory.";
-            }),
-
-        Toggle("sehop", "Exception chain validation (SEHOP)",
-                "Structured Exception Handler Overwrite Protection: blocks exploits that overwrite exception handlers.",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Reg(LocalMachine, Kernel, "DisableExceptionChainValidation", RegistryValueKind.DWord, "0", "1")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.LessSecureOption = Off; t.Source = "DisableExceptionChainValidation";
-                t.SecurityNote = "Without SEHOP, a class of memory exploits that Windows would block can take over a program.";
-            }),
-
-        Toggle("xfg", "eXtended Flow Guard (XFG)",
-                "XFG, the stricter version of Control Flow Guard that also checks the function's type at each indirect call. Off disables it.",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Reg(LocalMachine, Kernel, "DisableControlFlowGuardXfg", RegistryValueKind.DWord, "0", "1")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.LessSecureOption = Off; t.Source = "DisableControlFlowGuardXfg";
-                t.SecurityNote = "Without XFG, an attacker who corrupts memory has more places an indirect call can be redirected to.";
-            }),
-
-        Toggle("cfg-export-suppression", "CFG export suppression",
-                "Control Flow Guard's export suppression: exported functions aren't valid call targets until a program resolves them. Off disables it.",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Reg(LocalMachine, Kernel, "DisableControlFlowGuardExportSuppression", RegistryValueKind.DWord, "0", "1")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.LessSecureOption = Off; t.Source = "DisableControlFlowGuardExportSuppression";
-                t.SecurityNote = "Without export suppression, every exported function is a valid target for a redirected call.";
-            }),
-
-        Toggle("drive-remapping-mitigation", "Drive remapping mitigation",
-                "Stops a program from remapping drive letters to redirect what an elevated process opens. On = the Windows default (absent); off = 0.",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Reg(LocalMachine, Kernel, "DriveRemappingMitigation", RegistryValueKind.DWord, null, "0")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.WindowsDefault = On; t.LessSecureOption = Off; t.Source = "DriveRemappingMitigation";
-                t.SecurityNote = "Without this mitigation, a program can remap a drive letter so that an elevated process loads its files instead of the real ones.";
-            }),
-
         Toggle("defender", "Microsoft Defender and SmartScreen",
                 "Whether Windows' antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets " +
                 @"HKLM\SOFTWARE\TheKOS\DefenderMode to Disabled and this control turns it on and off; an image that removed it (DefenderMode Removed) cannot get it back, and this says so. " +
@@ -513,11 +449,6 @@ public static partial class KosCatalog
                 t.SecurityNote = "Without the blocklist, malware running as administrator can load a known vulnerable driver to take over the kernel.";
             })
             .HighRisk("Turning the vulnerable driver blocklist off lets Windows load drivers that Microsoft lists as vulnerable or malicious. Malware that runs as administrator can use one of them to take over the kernel. A restart applies it."),
-
-        // Anti-cheat compatibility (docs/anticheat.md): Basic on, Advanced off; an absent value follows the profile (IsOn). Applies at once, no restart: KOS Governor reads it when gamemode turns on.
-        Toggle(SystemInfo.AntiCheatCompat.TweakId, Txt.AntiCheatToggleName, Txt.AntiCheatToggleDescription, Pages.Windows, Pages.Security, "Anti-cheat compatibility")
-            .Add(new AntiCheatCompatSetting(), (On, S("1")), (Off, S("0"))) // reads the effective value: absent follows the profile
-            .With(t => { t.ProfileDefaults = (Basic: On, Advanced: Off); t.Source = Txt.AntiCheatToggleSource; }),
 
         Choice("firewall", "Firewall",
                 "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
@@ -607,28 +538,6 @@ public static partial class KosCatalog
             .Script(On, HyperVScript("on")).Script(Off, HyperVScript("off"))
             .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = Off; t.Source = WinFeatures + "HyperV Enable-Disable.cmd; RunOnce.cmd (gencounter, storflt, hvservice, HvHost)"; }),
 
-        Choice("ps-execution-policy", "PowerShell script execution policy",
-                "Which PowerShell scripts can run: Restricted runs none, RemoteSigned needs a signature on scripts downloaded from the internet, Unrestricted runs all of them (asking before downloaded ones). Set for the machine and for this user, whose setting wins.",
-                Pages.Windows, Pages.Security, "Windows protections", ("Restricted", "Restricted (Windows)"), ("RemoteSigned", "RemoteSigned"), ("Unrestricted", "Unrestricted (KOS)"))
-            .Add(Sz(LocalMachine, PsPolicy, "ExecutionPolicy"), ("Restricted", Target.SetOrAbsent("Restricted")), ("RemoteSigned", S("RemoteSigned")), ("Unrestricted", S("Unrestricted")))
-            .Add(Sz(CurrentUser, PsPolicy, "ExecutionPolicy"), ("Restricted", Target.SetOrAbsent("Restricted")), ("RemoteSigned", Target.SetOrAbsent("RemoteSigned")), ("Unrestricted", Target.SetOrAbsent("Unrestricted")))
-            .With(t =>
-            {
-                t.KosDefault = "Unrestricted"; t.WindowsDefault = "Restricted"; t.LessSecureOption = "Unrestricted";
-                t.Source = @"RunOnce.cmd (Set-ExecutionPolicy); bin\2\TheKOS_reg.reg (ExecutionPolicy)";
-                t.SecurityNote = "With Unrestricted, any PowerShell script can run, including one a malicious download leaves behind.";
-            }),
-
-        Toggle("hypervisor", "Hypervisor (hypervisorlaunchtype)",
-                "Loading of the hypervisor at boot (bcdedit). VBS and Hyper-V need it; turning Hyper-V on sets it too.",
-                Pages.Windows, Pages.Security, "Virtualization")
-            .Add(new BcdSetting("hypervisorlaunchtype"), (On, S("Auto")), (Off, S("Off")))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off);
-                t.Source = WinFeatures + "HyperV Enable-Disable.cmd; " + ProfileScript;
-            }),
-
         Toggle("dma-remapping", "Driver DMA remapping",
                 "Hardware DMA protection declared by drivers. Advanced saves each original value and writes zero; Basic restores the saved values.",
                 Pages.Windows, Pages.Security, "Virtualization")
@@ -639,16 +548,6 @@ public static partial class KosCatalog
                 t.RequiresReboot = true; t.ProfileDefaults = (Basic: On, Advanced: Off); t.LessSecureOption = Off;
                 t.Source = ProfileScript + "; " + WinFeatures + "Security Feature Toggle.ps1";
                 t.SecurityNote = "Without DMA remapping, a malicious or compromised device can access system memory more directly.";
-            }),
-
-        Toggle("kernel-shadow-stacks", "Kernel-mode hardware-enforced stack protection",
-                "Uses CPU shadow stacks to protect kernel return addresses. Works only with memory integrity (Core isolation) on and an Intel 11th gen / AMD Zen 3 or newer CPU. Some anti-cheats and older drivers are incompatible.",
-                Pages.Windows, Pages.Security, "Exploit mitigations")
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\KernelShadowStacks", "Enabled", RegistryValueKind.DWord, "1", "0")
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.LessSecureOption = Off; t.Source = "Kernel Shadow Stacks";
-                t.SecurityNote = "Without stack protection, kernel exploits that overwrite return addresses aren't stopped by the CPU.";
             }),
 
         Toggle("login-screen-command-prompt", "Command prompt on sign-in screen (Utilman)",
