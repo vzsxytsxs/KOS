@@ -1,0 +1,111 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "HighRiskCritical",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "windows-update",
+    "kind": "choice",
+    "name": "@Txt.FwPresetWindowsUpdate",
+    "description": "Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd).",
+    "page": "windows",
+    "tab": "System",
+    "group": "Updates",
+    "options": [
+      {"key": "on", "label": "@Txt.Enabled"},
+      {"key": "manual", "label": "Manual, no drivers"},
+      {"key": "paused", "label": "Paused until 2038"},
+      {"key": "store", "label": "Microsoft Store only"},
+      {"key": "off", "label": "@Txt.Disabled"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\TheKOS", "name": "forceDisableWup", "kind": "String", "targets": {"on": "0", "manual": "0", "paused": "paused", "store": "store", "off": "1"}},
+      {"type": "service-start", "service": "wuauserv", "targets": {"on": "3", "manual": "2", "paused": "3", "store": "4", "off": "4"}},
+      {"type": "service-start", "service": "bits", "targets": {"on": "3", "manual": "2", "paused": "3", "store": "2", "off": "4"}},
+      {"type": "service-start", "service": "UsoSvc", "targets": {"on": "2", "manual": "2", "paused": "2", "store": "2", "off": "4"}},
+      {"type": "service-start", "service": "WaaSMedicSvc", "targets": {"on": "3", "manual": "2", "paused": "3", "store": "4", "off": "4"}},
+      {"type": "service-start", "service": "dosvc", "targets": {"on": "3", "manual": "2", "paused": "3", "store": "2", "off": "4"}},
+      {"type": "service-start", "service": "uhssvc", "optional": true, "targets": {"on": "2", "manual": "2", "paused": "2", "store": "4", "off": "4"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "NoAutoUpdate", "kind": "DWord", "targets": {"on": null, "manual": "1", "paused": "1", "store": "1", "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "name": "PauseUpdatesExpiryTime", "kind": "String", "targets": {"on": null, "manual": null, "paused": "2038-01-19T03:14:07Z", "store": null, "off": null}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9", "args": "1"},
+      "manual": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9", "args": "2"},
+      "paused": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9", "args": "5"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9", "args": "3"},
+      "store": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9", "args": "4"}
+    },
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "source": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd; RunOnce.cmd",
+    "risk": {"note": "Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "alsoOptions": ["paused", "store", "off"]}
+  },
+  {
+    "type": "tweak",
+    "id": "defender",
+    "kind": "toggle",
+    "name": "Microsoft Defender and SmartScreen",
+    "description": "Whether Windows' antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets HKLM\\SOFTWARE\\TheKOS\\DefenderMode to Disabled and this control turns it on and off; an image that removed it (DefenderMode Removed) cannot get it back, and this says so. Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on: while you leave it off, KOS turns it off again at every sign-in (startuptweaks.cmd).",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Windows protections",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows Defender", "name": "DisableAntiSpyware", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection", "name": "DisableRealtimeMonitoring", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableSmartScreen", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "service-start", "service": "WinDefend", "optional": true, "targets": {"on": "2", "off": "4"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "sha256": "AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7", "args": "on"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "sha256": "AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7", "args": "off"}
+    },
+    "requiresReboot": true,
+    "restorable": false,
+    "securityNote": "@Txt.DefenderSecurityNote",
+    "lessSecureOption": "off",
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd; RunOnce.cmd (Defender policies)",
+    "risk": {"note": "@Txt.DefenderRisk"},
+    "compatibility": "DefenderMode.Unavailable",
+    "refuse": "DefenderRefuse",
+    "notes": [
+      "Removed: the control says why it is unavailable",
+      "Tamper Protection on: Windows would revert it"
+    ]
+  },
+  {
+    "type": "tweak",
+    "id": "firewall",
+    "kind": "choice",
+    "name": "@Txt.AppFirewallLink",
+    "description": "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Firewall",
+    "options": [
+      {"key": "on", "label": "@Txt.Enabled"},
+      {"key": "kos", "label": "@Txt.AppFirewall"},
+      {"key": "off", "label": "@Txt.Disabled"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "KosFirewallSetting", "args": [], "targets": {"on": "off", "kos": "on", "off": "off"}},
+      {"type": "service-start", "service": "mpssvc", "targets": {"on": "2", "kos": "2", "off": "4"}},
+      {"type": "service-start", "service": "BFE", "targets": {"on": "2", "kos": "2", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "restorable": false,
+    "securityNote": "Without a firewall, services that listen on the network are exposed. Disabling BFE also affects VPNs and Internet Connection Sharing.",
+    "lessSecureOption": "off",
+    "source": "Setup\\3-Support\\Windows Features\\Firewall Enable-Disable.bat; KOS Firewall",
+    "risk": {"note": "KOS Firewall replaces Windows Firewall and blocks everything its own rules do not allow: programs and services can lose network access until you allow them. Turning the firewall off leaves services that listen on the network exposed.", "alsoOptions": ["kos"]},
+    "refuse": "KosFirewallRefuse",
+    "notes": [
+      "KOS Firewall first: turned off before the services change, so its filters never stay behind a disabled BFE.",
+      "KOS Firewall needs the Base Filtering Engine running. Only the options are applied: a custom restore could combine",
+      "KOS Firewall on with BFE disabled (each value alone is one an option writes)."
+    ]
+  }
+  ]
+}

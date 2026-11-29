@@ -97,63 +97,8 @@ public static partial class KosCatalog
     internal static List<Tweak> HandWrittenTweaks() => new()
     {
         // ======================= WINDOWS › SYSTEM, VISUALS AND PERIPHERALS =======================
-        Choice("windows-update", "Windows Update",
-                "Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd).",
-                Pages.Windows, Pages.SystemTab, "Updates",
-                ("on", Txt.Enabled), ("manual", "Manual, no drivers"), ("paused", "Paused until 2038"), ("store", "Microsoft Store only"), ("off", Txt.Disabled))
-            .Add(Sz(LocalMachine, @"SOFTWARE\TheKOS", "forceDisableWup"), ("on", S("0")), ("manual", S("0")), ("paused", S("paused")), ("store", S("store")), ("off", S("1")))
-            .Add(RegistrySetting.ServiceStart("wuauserv"), ("on", S("3")), ("manual", S("2")), ("paused", S("3")), ("store", S("4")), ("off", S("4")))
-            .Add(RegistrySetting.ServiceStart("bits"), ("on", S("3")), ("manual", S("2")), ("paused", S("3")), ("store", S("2")), ("off", S("4")))
-            .Add(RegistrySetting.ServiceStart("UsoSvc"), ("on", S("2")), ("manual", S("2")), ("paused", S("2")), ("store", S("2")), ("off", S("4")))
-            .Add(RegistrySetting.ServiceStart("WaaSMedicSvc"), ("on", S("3")), ("manual", S("2")), ("paused", S("3")), ("store", S("4")), ("off", S("4")))
-            .Add(RegistrySetting.ServiceStart("dosvc"), ("on", S("3")), ("manual", S("2")), ("paused", S("3")), ("store", S("2")), ("off", S("4")))
-            .AddSpec(RegistrySetting.ServiceStart("uhssvc"), true, ("on", S("2")), ("manual", S("2")), ("paused", S("2")), ("store", S("4")), ("off", S("4")))
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoUpdate"), ("on", Del), ("manual", S("1")), ("paused", S("1")), ("store", S("1")), ("off", S("1")))
-            .Add(Sz(LocalMachine, WuUx, "PauseUpdatesExpiryTime"), ("on", Del), ("manual", Del), ("paused", S("2038-01-19T03:14:07Z")), ("store", Del), ("off", Del))
-            .Script("on", WuScript("1")).Script("manual", WuScript("2")).Script("paused", WuScript("5")).Script("off", WuScript("3")).Script("store", WuScript("4"))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = WinFeatures + "Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
-            .HighRisk("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "paused", "store", "off"),
         // ======================= WINDOWS › GAMING AND PERFORMANCE =======================
         // ======================= WINDOWS › SECURITY =======================
-
-        Toggle("defender", "Microsoft Defender and SmartScreen",
-                "Whether Windows' antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets " +
-                @"HKLM\SOFTWARE\TheKOS\DefenderMode to Disabled and this control turns it on and off; an image that removed it (DefenderMode Removed) cannot get it back, and this says so. " +
-                "Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. " +
-                "Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on: while you leave it off, KOS turns it off again at every sign-in (startuptweaks.cmd).",
-                Pages.Windows, Pages.Security, "Windows protections")
-            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender", "DisableAntiSpyware", RegistryValueKind.DWord, null, "1")
-            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring", RegistryValueKind.DWord, null, "1")
-            .Reg(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "EnableSmartScreen", RegistryValueKind.DWord, null, "0")
-            .AddSpec(RegistrySetting.ServiceStart("WinDefend"), true, (On, S("2")), (Off, S("4")))
-            .Script(On, DefenderScript("on")).Script(Off, DefenderScript("off"))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Restorable = false; t.LessSecureOption = Off;
-                t.Compatibility = DefenderMode.Unavailable;       // Removed: the control says why it is unavailable
-                t.Refuse = DefenderRefuse; // Tamper Protection on: Windows would revert it
-                t.SecurityNote = Txt.DefenderSecurityNote;
-                t.Source = WinFeatures + "Defender Enable-Disable.cmd; RunOnce.cmd (Defender policies)";
-            })
-            .HighRisk(Txt.DefenderRisk),
-
-        Choice("firewall", "Firewall",
-                "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
-                Pages.Windows, Pages.Security, "Firewall", (On, Txt.Enabled), (KosFirewallOption, "KOS Firewall"), (Off, Txt.Disabled))
-            // KOS Firewall first: turned off before the services change, so its filters never stay behind a disabled BFE.
-            .Add(new KosFirewallSetting(), (On, S("off")), (KosFirewallOption, S("on")), (Off, S("off")))
-            .Add(RegistrySetting.ServiceStart("mpssvc"), (On, S("2")), (KosFirewallOption, S("2")), (Off, S("4")))
-            .Add(RegistrySetting.ServiceStart("BFE"), (On, S("2")), (KosFirewallOption, S("2")), (Off, S("4")))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.LessSecureOption = Off; t.Source = WinFeatures + "Firewall Enable-Disable.bat; KOS Firewall";
-                t.SecurityNote = "Without a firewall, services that listen on the network are exposed. Disabling BFE also affects VPNs and Internet Connection Sharing.";
-                // KOS Firewall needs the Base Filtering Engine running. Only the options are applied: a custom restore could combine
-                // KOS Firewall on with BFE disabled (each value alone is one an option writes).
-                t.Refuse = KosFirewallRefuse;
-                t.Restorable = false;
-            })
-            .HighRisk("KOS Firewall replaces Windows Firewall and blocks everything its own rules do not allow: programs and services can lose network access until you allow them. Turning the firewall off leaves services that listen on the network exposed.", KosFirewallOption),
         // ======================= WINDOWS › CONNECTIVITY =======================
         // ======================= POWER =======================
     };
