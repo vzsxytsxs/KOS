@@ -46,6 +46,46 @@ public class ImageIsoGateTests
         Assert.False(File.Exists(Src("ProgramData", "TheKOS", "bin", "2", "TakeOwnership.ps1")));
     }
 
+    [Fact]
+    public void ACutOffSecurityProfilePromptNeverSelectsAdvanced()
+    {
+        // `if errorlevel 2` is true for every code from 2 up, and `choice` returns 255 when it fails or is cut off (the second ISO gate run saw RunOnce killed in this prompt by a
+        // restart): only the exact answer A (code 2) may pick the profile that turns UAC, DEP and the firewall rules off.
+        var lines = Read(Src("Windows", "RunOnce.cmd")).Split('\n').Select(l => l.Trim()).ToList();
+        var choose = lines.FindIndex(l => l.StartsWith("choice /c BA", StringComparison.Ordinal));
+        Assert.True(choose >= 0, "the profile prompt was not found");
+        var decide = lines.Skip(choose + 1).Take(4).Where(l => l.Contains("KOS_PROFILE=advanced")).ToList();
+        var line = Assert.Single(decide);
+        Assert.StartsWith(@"if ""%errorlevel%""==""2""", line);
+        Assert.DoesNotContain("if errorlevel 2", line);
+    }
+
+    [Theory]
+    [InlineData(0, "basic")]     // Ctrl+C / Ctrl+Break
+    [InlineData(1, "basic")]     // B
+    [InlineData(2, "advanced")]  // A
+    [InlineData(3, "basic")]
+    [InlineData(255, "basic")]   // the prompt failed or was cut off
+    public void TheRealProfileLineOfRunOnceAnswersTheWayChoiceCodesRequire(int code, string expected)
+    {
+        // L2: the two real lines of RunOnce.cmd that turn choice's errorlevel into the profile, run by cmd.exe after a child that exits with the code
+        var lines = Read(Src("Windows", "RunOnce.cmd")).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        var choose = lines.FindIndex(l => l.StartsWith("choice /c BA", StringComparison.Ordinal));
+        var decide = lines.Skip(choose + 1).Take(4).Single(l => l.Contains("KOS_PROFILE=advanced"));
+        var dir = Directory.CreateTempSubdirectory("kos-profile-").FullName;
+        try
+        {
+            var bat = Path.Combine(dir, "t.cmd");
+            File.WriteAllText(bat, $"@echo off\r\ncmd /c exit {code}\r\n{decide}\r\necho PROFILE=%KOS_PROFILE%\r\n");
+            var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"{bat}\"") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            var output = p.StandardOutput.ReadToEnd();
+            Assert.True(p.WaitForExit(30_000));
+            Assert.Contains("PROFILE=" + expected, output);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     static string Step12() => Path.Combine(ImageImportTests.ImageRoot(), "building", "steps", "install", "12-legacy-files.ps1");
 
     static List<string> ListedLegacyFiles() => File.ReadAllLines(Path.Combine(ImageImportTests.ImageRoot(), "tests", "legacy-files.txt"))
