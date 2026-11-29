@@ -1,0 +1,520 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "PlainPerformance",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "write-cache-flush",
+    "kind": "toggle",
+    "name": "Write-cache buffer flushing",
+    "description": "Windows makes each disk flush its write cache so data really reaches the disk. Off makes writes faster, but data still in the cache can be lost and files damaged on a power cut or crash: use it with a UPS or a drive with power-loss protection. USB drives aren't changed.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Memory and storage",
+    "settings": [
+      {"type": "custom", "class": "WriteCacheFlushSetting", "args": [], "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "With write-cache flushing off, a power cut or crash can lose recent writes or damage files.",
+    "lessSecureOption": "off",
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (UserWriteCacheSetting, CacheIsPowerProtected)"
+  },
+  {
+    "type": "tweak",
+    "id": "system-responsiveness",
+    "kind": "choice",
+    "name": "SystemResponsiveness (MMCSS)",
+    "description": "Percentage of CPU the multimedia scheduler reserves for low-priority tasks. 100 turns MMCSS off altogether (Microsoft's documentation): audio, NDIS and KOS Governor's \"Desktop compositor in MMCSS\" gamemode step then get no MMCSS priority.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "MMCSS",
+    "options": [
+      {"key": "20", "label": "20 (Windows)"},
+      {"key": "10", "label": "10 (KOS)"},
+      {"key": "100", "label": "100"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "SystemResponsiveness", "kind": "DWord", "targets": {"20": "20", "10": "10", "100": "100"}}
+    ],
+    "kosDefault": "10",
+    "windowsDefault": "20",
+    "source": "Setup\\4-Tweaking\\Bats\\SystemResponsiveness.cmd; bin\\2\\TheKOS_reg.reg"
+  },
+  {
+    "type": "tweak",
+    "id": "no-lazy-mode",
+    "kind": "toggle",
+    "name": "NoLazyMode (MMCSS)",
+    "description": "Makes MMCSS run in a more \"real-time\" mode, using more CPU cycles. Experimental: test before keeping it.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "MMCSS",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "NoLazyMode", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "off",
+    "source": "Setup\\4-Tweaking\\Bats\\NoLazyMode.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "lazy-mode-timeout",
+    "kind": "choice",
+    "name": "LazyModeTimeout (MMCSS)",
+    "description": "How long MMCSS waits between idle periods before suspending cycles. Experimental.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "MMCSS",
+    "options": [
+      {"key": "default", "label": "@Txt.NotConfigured"},
+      {"key": "10000", "label": "10000"},
+      {"key": "25000", "label": "25000"},
+      {"key": "150000", "label": "150000"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "LazyModeTimeout", "kind": "DWord", "targets": {"default": null, "10000": "10000", "25000": "25000", "150000": "150000"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "default",
+    "source": "Setup\\4-Tweaking\\Bats\\LazyModeTimeout.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "mmcss",
+    "kind": "toggle",
+    "name": "MMCSS service",
+    "description": "Multimedia Class Scheduler. Disabling it can change latency in games and audio; test before keeping it. With it off, KOS Governor's \"Desktop compositor in MMCSS\" gamemode step has no effect.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "MMCSS",
+    "settings": [
+      {"type": "service-start", "service": "MMCSS", "targets": {"on": "2", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "source": "Setup\\4-Tweaking\\Bats\\MMCSS.bat (the toolbox doesn't force a restart like the script)"
+  },
+  {
+    "type": "tweak",
+    "id": "mmcss-preset",
+    "kind": "choice",
+    "name": "MMCSS preset",
+    "description": "How the multimedia scheduler prioritizes audio and multimedia threads. Windows default puts back the Windows values. Low latency tunes for the lowest audio latency (scheduler period, idle detection, timer resolution, Audio task priority and the network receive thread). Background audio lowers the audio threads' priority (may crackle under load).",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "MMCSS",
+    "options": [
+      {"key": "default", "label": "Windows default"},
+      {"key": "low-latency", "label": "Low latency"},
+      {"key": "background", "label": "Background audio"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "SchedulerPeriod", "kind": "DWord", "targets": {"default": null, "low-latency": "1000000", "background": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "IdleDetectionCycles", "kind": "DWord", "targets": {"default": null, "low-latency": "1", "background": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "SchedulerTimerResolution", "kind": "DWord", "targets": {"default": null, "low-latency": "10000", "background": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "MaxThreadsPerProcess", "kind": "DWord", "targets": {"default": null, "low-latency": null, "background": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "MaxThreadsTotal", "kind": "DWord", "targets": {"default": null, "low-latency": null, "background": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Audio", "name": "Scheduling Category", "kind": "String", "targets": {"default": "Medium", "low-latency": "Medium", "background": "Low"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Audio", "name": "Priority", "kind": "DWord", "targets": {"default": "6", "low-latency": "1", "background": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\NDIS\\Parameters", "name": "ReceiveWorkerThreadPriority", "kind": "DWord", "targets": {"default": null, "low-latency": "16", "background": null}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "default",
+    "source": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile (SchedulerPeriod, IdleDetectionCycles, SchedulerTimerResolution, Tasks\\Audio); NDIS ReceiveWorkerThreadPriority"
+  },
+  {
+    "type": "tweak",
+    "id": "power-throttling",
+    "kind": "toggle",
+    "name": "Power Throttling",
+    "description": "Power limiting for background processes. Disabling it can improve performance at the cost of more power use and heat.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "CPU and scheduling",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling", "name": "PowerThrottlingOff", "kind": "DWord", "targets": {"on": {"setOrAbsent": "0"}, "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "Setup\\4-Tweaking\\Bats\\PowerThrottling.cmd (the toolbox doesn't force a restart)"
+  },
+  {
+    "type": "tweak",
+    "id": "thread-dpc",
+    "kind": "toggle",
+    "name": "Threaded DPC",
+    "description": "Threaded DPCs, which can be preempted. Disabling them can improve responsiveness or cause hangs on unstable hardware.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Interrupts and DPC",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "ThreadDpcEnable", "kind": "DWord", "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "source": "Setup\\4-Tweaking\\Bats\\ThreadDPC.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "interrupt-steering",
+    "kind": "toggle",
+    "name": "Interrupt Steering",
+    "description": "Distribution of interrupts across CPU cores.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Interrupts and DPC",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "InterruptSteeringDisabled", "kind": "DWord", "targets": {"on": "0", "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "source": "Setup\\4-Tweaking\\Bats\\InterruptSteering.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "global-timer-resolution",
+    "kind": "toggle",
+    "name": "Global timer resolution requests",
+    "description": "Since Windows 10 2004, a program's timer resolution request applies only to that program. Enabling brings back the old behavior, where one request raises the resolution for every process (Windows 11 and Server 2022 or later).",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "GlobalTimerResolutionRequests", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "off",
+    "source": "GlobalTimerResolutionRequests"
+  },
+  {
+    "type": "tweak",
+    "id": "serialize-timer-expiration",
+    "kind": "toggle",
+    "name": "Serialize timer expiration",
+    "description": "Whether timer DPCs run serialized. On = serialized (1); off = the Windows default (absent).",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "SerializeTimerExpiration", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "off",
+    "source": "SerializeTimerExpiration"
+  },
+  {
+    "type": "tweak",
+    "id": "per-cpu-clock-tick",
+    "kind": "toggle",
+    "name": "Per-CPU clock tick scheduling",
+    "description": "Schedules the clock tick per processor. On = enabled (1); off = the Windows default (absent).",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "EnablePerCpuClockTickScheduling", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "off",
+    "source": "EnablePerCpuClockTickScheduling"
+  },
+  {
+    "type": "tweak",
+    "id": "cache-aware-scheduling",
+    "kind": "choice",
+    "name": "Cache-aware scheduling",
+    "description": "How the scheduler places threads by the processors' caches. Windows default = absent.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "CPU and scheduling",
+    "options": [
+      {"key": "default", "label": "Windows default"},
+      {"key": "optimized", "label": "Optimized (0x27)"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "CacheAwareScheduling", "kind": "DWord", "targets": {"default": null, "optimized": "39"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "default",
+    "source": "CacheAwareScheduling"
+  },
+  {
+    "type": "tweak",
+    "id": "skip-tick-override",
+    "kind": "toggle",
+    "name": "Skip tick override",
+    "description": "The power manager's skip-tick override. Off = disabled (0); on = the Windows default (absent).",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "name": "SkipTickOverride", "kind": "DWord", "targets": {"on": null, "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "SkipTickOverride"
+  },
+  {
+    "type": "tweak",
+    "id": "tick-accumulation",
+    "kind": "toggle",
+    "name": "Tick accumulation from accounting periods",
+    "description": "Accumulates ticks from the accounting periods. On = enabled (1); off = the Windows default (absent).",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "EnableTickAccumulationFromAccountingPeriods", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "off",
+    "source": "EnableTickAccumulationFromAccountingPeriods"
+  },
+  {
+    "type": "tweak",
+    "id": "small-processor-mask",
+    "kind": "toggle",
+    "name": "Small processor mask",
+    "description": "Which logical processors Windows treats as little (efficient) cores, read at boot. On = Windows decides from the CPU (absent); off = 0, no processor is treated as small. Only matters on hybrid CPUs where Windows gets the core types wrong.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "CPU and scheduling",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel\\KGroups\\00", "name": "SmallProcessorMask", "kind": "DWord", "targets": {"on": null, "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "kernel\\KGroups\\00 SmallProcessorMask"
+  },
+  {
+    "type": "tweak",
+    "id": "worker-threads",
+    "kind": "choice",
+    "name": "Additional kernel worker threads",
+    "description": "AdditionalCriticalWorkerThreads and AdditionalDelayedWorkerThreads. Experimental.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Memory and storage",
+    "options": [
+      {"key": "0", "label": "Default (0)"},
+      {"key": "1", "label": "1 per core"},
+      {"key": "2", "label": "2 per core"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Executive", "name": "AdditionalCriticalWorkerThreads", "kind": "DWord", "targets": {"0": {"setOrAbsent": "0"}, "1": "1", "2": "2"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Executive", "name": "AdditionalDelayedWorkerThreads", "kind": "DWord", "targets": {"0": {"setOrAbsent": "0"}, "1": "1", "2": "2"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "0",
+    "source": "Setup\\4-Tweaking\\Experimental\\AdditionalWorkerThreads_final.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "large-system-cache",
+    "kind": "toggle",
+    "name": "LargeSystemCache",
+    "description": "Favors the file system cache over process memory. Experimental.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Memory and storage",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management", "name": "LargeSystemCache", "kind": "DWord", "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "source": "Setup\\4-Tweaking\\Bats\\LargeSystemCache.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "io-latency-cap",
+    "kind": "choice",
+    "name": "IoLatencyCap (StorPort)",
+    "description": "Time after which StorPort holds new pending I/O requests. Experimental.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Memory and storage",
+    "options": [
+      {"key": "80", "label": "80 (KOS)"},
+      {"key": "0", "label": "0 (Windows)"},
+      {"key": "20", "label": "20"},
+      {"key": "25", "label": "25"},
+      {"key": "50", "label": "50"},
+      {"key": "500", "label": "500"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services", "name": "IoLatencyCap", "kind": "DWord", "targets": {"80": "80", "0": {"setOrAbsent": "0"}, "20": "20", "25": "25", "50": "50", "500": "500"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "80",
+    "windowsDefault": "0",
+    "source": "Setup\\4-Tweaking\\Bats\\IoLatencyCap.bat (values written as in the script)"
+  },
+  {
+    "type": "tweak",
+    "id": "io-page-lock-limit",
+    "kind": "choice",
+    "name": "IOPageLockLimit",
+    "description": "Limit of memory locked for I/O. Experimental. (The script's \"based on RAM\" option was left out: it writes the total memory instead of the calculated value.)",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Memory and storage",
+    "options": [
+      {"key": "default", "label": "@Txt.NotConfigured"},
+      {"key": "1048576", "label": "1 MB"},
+      {"key": "2097152", "label": "2 MB"},
+      {"key": "4194304", "label": "4 MB"},
+      {"key": "8388608", "label": "8 MB"},
+      {"key": "4294967295", "label": "Maximum"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management", "name": "IOPageLockLimit", "kind": "DWord", "targets": {"default": null, "1048576": "1048576", "2097152": "2097152", "4194304": "4194304", "8388608": "8388608", "4294967295": "4294967295"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "default",
+    "source": "Setup\\4-Tweaking\\Bats\\IOPageLockLimit.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "native-nvme",
+    "kind": "toggle",
+    "name": "Native NVMe driver (experimental)",
+    "description": "Turns on the new native Windows NVMe driver. It can stop some systems or SSDs from booting or make them unstable; use at your own risk.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Memory and storage",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Policies\\Microsoft\\FeatureManagement\\Overrides", "name": "735209102", "kind": "DWord", "targets": {"on": "1", "off": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Policies\\Microsoft\\FeatureManagement\\Overrides", "name": "1853569164", "kind": "DWord", "targets": {"on": "1", "off": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Policies\\Microsoft\\FeatureManagement\\Overrides", "name": "156965516", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "requiresReboot": true,
+    "securityNote": "This setting can stop Windows from starting on some NVMe SSDs. Have a recovery option ready.",
+    "lessSecureOption": "on",
+    "windowsDefault": "off",
+    "source": "Setup\\4-Tweaking\\Experimental\\native_nvme_drivers\\*"
+  },
+  {
+    "type": "tweak",
+    "id": "win32-priority-separation",
+    "kind": "choice",
+    "name": "Processor scheduling (Win32PrioritySeparation)",
+    "description": "How long a thread runs before Windows switches to another (the quantum), whether that length varies, and how much longer the program in front runs. On Windows 11, 2 picks the same short, variable quanta with a 3:1 boost as 38. Takes effect right away.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "CPU and scheduling",
+    "options": [
+      {"key": "38", "label": "38 · short, variable, 3:1 (KOS)"},
+      {"key": "42", "label": "42 · short, fixed, 3:1"},
+      {"key": "40", "label": "40 · short, fixed, no boost"},
+      {"key": "24", "label": "24 · long, fixed, no boost"},
+      {"key": "2", "label": "2 (Windows)"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\PriorityControl", "name": "Win32PrioritySeparation", "kind": "DWord", "targets": {"38": "38", "42": "42", "40": "40", "24": "24", "2": "2"}}
+    ],
+    "kosDefault": "38",
+    "windowsDefault": "2",
+    "source": "bin\\2\\TheKOS_reg.reg (Win32PrioritySeparation)"
+  },
+  {
+    "type": "tweak",
+    "id": "disable-dynamic-tick",
+    "kind": "choice",
+    "name": "disabledynamictick (BCD)",
+    "description": "Turns off the tickless timer: the clock interrupt keeps firing while the processor idles, for steadier timer behavior at a small cost in idle power.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "options": [
+      {"key": "unset", "label": "@Txt.NotConfigured"},
+      {"key": "Yes", "label": "Yes (KOS)"},
+      {"key": "No", "label": "No"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "BcdSetting", "args": ["disabledynamictick"], "targets": {"unset": null, "Yes": "Yes", "No": "No"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "Yes",
+    "windowsDefault": "unset",
+    "source": "RunOnce.cmd (bcdedit /set disabledynamictick yes)"
+  },
+  {
+    "type": "tweak",
+    "id": "use-platform-clock",
+    "kind": "choice",
+    "name": "useplatformclock (BCD)",
+    "description": "Forces HPET as the performance counter. It is slower to read than the processor's own counter (TSC), which games and Windows read constantly; KOS removes it.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "options": [
+      {"key": "unset", "label": "Not set (KOS)"},
+      {"key": "Yes", "label": "Yes (HPET)"},
+      {"key": "No", "label": "No"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "BcdSetting", "args": ["useplatformclock"], "targets": {"unset": null, "Yes": "Yes", "No": "No"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "unset",
+    "windowsDefault": "unset",
+    "source": "RunOnce.cmd (bcdedit /deletevalue useplatformclock)"
+  },
+  {
+    "type": "tweak",
+    "id": "use-platform-tick",
+    "kind": "choice",
+    "name": "useplatformtick (BCD)",
+    "description": "Use the RTC as the clock tick source. Don't change it if HPET is disabled in the BIOS.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "options": [
+      {"key": "unset", "label": "@Txt.NotConfigured"},
+      {"key": "Yes", "label": "Yes (RTC)"},
+      {"key": "No", "label": "No (TSC)"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "BcdSetting", "args": ["useplatformtick"], "targets": {"unset": null, "Yes": "Yes", "No": "No"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "unset",
+    "source": "Setup\\4-Tweaking\\Bats\\useplatformtick.cmd; RunOnce.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "tsc-sync-policy",
+    "kind": "choice",
+    "name": "tscsyncpolicy (BCD)",
+    "description": "TSC synchronization policy across cores.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Timers",
+    "options": [
+      {"key": "unset", "label": "@Txt.NotConfigured"},
+      {"key": "Enhanced", "label": "Enhanced"},
+      {"key": "Legacy", "label": "Legacy"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "BcdSetting", "args": ["tscsyncpolicy"], "targets": {"unset": null, "Enhanced": "Enhanced", "Legacy": "Legacy"}}
+    ],
+    "requiresReboot": true,
+    "source": "Setup\\4-Tweaking\\Bats\\Tscsyncpolicy.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "increase-user-va",
+    "kind": "toggle",
+    "name": "IncreaseUserVA 3072 (BCD)",
+    "description": "Raises the user virtual address space to 3072 MB.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "Memory and storage",
+    "settings": [
+      {"type": "custom", "class": "BcdSetting", "args": ["increaseuserva"], "targets": {"on": "3072", "off": null}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "off",
+    "source": "Setup\\4-Tweaking\\Bats\\Increase VA.bat"
+  }
+  ]
+}

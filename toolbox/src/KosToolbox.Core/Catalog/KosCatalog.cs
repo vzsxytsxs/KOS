@@ -156,71 +156,7 @@ public static partial class KosCatalog
             .SvcList(new[] { "Serenum", "Serial", "sermouse", "usbser", "Parport" }, "3", "4")
             .Script(On, SerialScript("on")).Script(Off, SerialScript("off"))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = WinFeatures + "Serial Ports Enable-Disable.cmd; bin\\2\\DeviceProfile.cmd"; }),
-
-        Toggle("write-cache-flush", "Write-cache buffer flushing",
-                "Windows makes each disk flush its write cache so data really reaches the disk. Off makes writes faster, but data still in the cache can be lost and files damaged on a power cut or crash: use it with a UPS or a drive with power-loss protection. USB drives aren't changed.",
-                Pages.Windows, Pages.Performance, "Memory and storage")
-            .Add(new WriteCacheFlushSetting(), (On, S("1")), (Off, S("0")))
-            .With(t =>
-            {
-                t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.LessSecureOption = Off;
-                t.SecurityNote = "With write-cache flushing off, a power cut or crash can lose recent writes or damage files.";
-                t.Source = "RunOnce.cmd (UserWriteCacheSetting, CacheIsPowerProtected)";
-            }),
         // ======================= WINDOWS › GAMING AND PERFORMANCE =======================
-
-        Choice("system-responsiveness", "SystemResponsiveness (MMCSS)",
-                "Percentage of CPU the multimedia scheduler reserves for low-priority tasks. 100 turns MMCSS off altogether (Microsoft's documentation): audio, NDIS and KOS Governor's \"Desktop compositor in MMCSS\" gamemode step then get no MMCSS priority.",
-                Pages.Windows, Pages.Performance, "MMCSS", ("20", "20 (Windows)"), ("10", "10 (KOS)"), ("100", "100"))
-            .Add(R(LocalMachine, Mm, "SystemResponsiveness"), ("20", S("20")), ("10", S("10")), ("100", S("100")))
-            .With(t => { t.KosDefault = "10"; t.WindowsDefault = "20"; t.Source = Bats + "SystemResponsiveness.cmd; bin\\2\\TheKOS_reg.reg"; }),
-
-        Toggle("no-lazy-mode", "NoLazyMode (MMCSS)",
-                "Makes MMCSS run in a more \"real-time\" mode, using more CPU cycles. Experimental: test before keeping it.",
-                Pages.Windows, Pages.Performance, "MMCSS")
-            .Reg(LocalMachine, Mm, "NoLazyMode", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.Source = Bats + "NoLazyMode.bat"; }),
-
-        Choice("lazy-mode-timeout", "LazyModeTimeout (MMCSS)", "How long MMCSS waits between idle periods before suspending cycles. Experimental.",
-                Pages.Windows, Pages.Performance, "MMCSS",
-                ("default", Txt.NotConfiguredOption), ("10000", "10000"), ("25000", "25000"), ("150000", "150000"))
-            .Add(R(LocalMachine, Mm, "LazyModeTimeout"), ("default", Del), ("10000", S("10000")), ("25000", S("25000")), ("150000", S("150000")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "default"; t.Source = Bats + "LazyModeTimeout.bat"; }),
-
-        Toggle("mmcss", "MMCSS service", "Multimedia Class Scheduler. Disabling it can change latency in games and audio; test before keeping it. With it off, KOS Governor's \"Desktop compositor in MMCSS\" gamemode step has no effect.",
-                Pages.Windows, Pages.Performance, "MMCSS")
-            .Svc("MMCSS", "2", "4")
-            .With(t => { t.RequiresReboot = true; t.Source = Bats + "MMCSS.bat (the toolbox doesn't force a restart like the script)"; }),
-
-        Choice("mmcss-preset", "MMCSS preset",
-                "How the multimedia scheduler prioritizes audio and multimedia threads. Windows default puts back the Windows values. Low latency tunes for the lowest audio " +
-                "latency (scheduler period, idle detection, timer resolution, Audio task priority and the network receive thread). Background audio lowers the audio threads' priority (may crackle under load).",
-                Pages.Windows, Pages.Performance, "MMCSS", ("default", "Windows default"), ("low-latency", "Low latency"), ("background", "Background audio"))
-            .Add(R(LocalMachine, Mm, "SchedulerPeriod"), ("default", Del), ("low-latency", S("1000000")), ("background", Del))
-            .Add(R(LocalMachine, Mm, "IdleDetectionCycles"), ("default", Del), ("low-latency", S("1")), ("background", Del))
-            .Add(R(LocalMachine, Mm, "SchedulerTimerResolution"), ("default", Del), ("low-latency", S("10000")), ("background", Del))
-            .Add(R(LocalMachine, Mm, "MaxThreadsPerProcess"), ("default", Del), ("low-latency", Del), ("background", Del))
-            .Add(R(LocalMachine, Mm, "MaxThreadsTotal"), ("default", Del), ("low-latency", Del), ("background", Del))
-            .Add(Sz(LocalMachine, Mm + @"\Tasks\Audio", "Scheduling Category"), ("default", S("Medium")), ("low-latency", S("Medium")), ("background", S("Low")))
-            .Add(R(LocalMachine, Mm + @"\Tasks\Audio", "Priority"), ("default", S("6")), ("low-latency", S("1")), ("background", Del))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\NDIS\Parameters", "ReceiveWorkerThreadPriority"), ("default", Del), ("low-latency", S("16")), ("background", Del))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "default"; t.Source = Mm + @" (SchedulerPeriod, IdleDetectionCycles, SchedulerTimerResolution, Tasks\Audio); NDIS ReceiveWorkerThreadPriority"; }),
-
-        Toggle("power-throttling", "Power Throttling",
-                "Power limiting for background processes. Disabling it can improve performance at the cost of more power use and heat.",
-                Pages.Windows, Pages.Performance, "CPU and scheduling")
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff"), (On, Target.SetOrAbsent("0")), (Off, S("1")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = Off; t.WindowsDefault = On; t.Source = Bats + "PowerThrottling.cmd (the toolbox doesn't force a restart)"; }),
-
-        Toggle("thread-dpc", "Threaded DPC", "Threaded DPCs, which can be preempted. Disabling them can improve responsiveness or cause hangs on unstable hardware.",
-                Pages.Windows, Pages.Performance, "Interrupts and DPC")
-            .Reg(LocalMachine, Kernel, "ThreadDpcEnable", RegistryValueKind.DWord, "1", "0")
-            .With(t => { t.RequiresReboot = true; t.Source = Bats + "ThreadDPC.cmd"; }),
-
-        Toggle("interrupt-steering", "Interrupt Steering", "Distribution of interrupts across CPU cores.",
-                Pages.Windows, Pages.Performance, "Interrupts and DPC")
-            .Reg(LocalMachine, Kernel, "InterruptSteeringDisabled", RegistryValueKind.DWord, "0", "1")
-            .With(t => { t.RequiresReboot = true; t.Source = Bats + "InterruptSteering.bat"; }),
 
         Toggle("xhci-imod", "USB interrupt moderation off (XHCI IMOD)",
                 "Off by default. Turned on, it installs RW-Everything (not part of KOS: the toolbox puts the pinned Rw.exe in place first) and a sign-in task that sets the " +
@@ -243,74 +179,6 @@ public static partial class KosCatalog
             })
             .HighRisk(Txt.RwRiskNote),
 
-        Toggle("global-timer-resolution", "Global timer resolution requests",
-                "Since Windows 10 2004, a program's timer resolution request applies only to that program. Enabling brings back the old behavior, where one request raises the resolution for every process (Windows 11 and Server 2022 or later).",
-                Pages.Windows, Pages.Performance, "Timers")
-            .Reg(LocalMachine, Kernel, "GlobalTimerResolutionRequests", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.Source = "GlobalTimerResolutionRequests"; }),
-
-        Toggle("serialize-timer-expiration", "Serialize timer expiration",
-                "Whether timer DPCs run serialized. On = serialized (1); off = the Windows default (absent).",
-                Pages.Windows, Pages.Performance, "Timers")
-            .Reg(LocalMachine, Kernel, "SerializeTimerExpiration", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.Source = "SerializeTimerExpiration"; }),
-
-        Toggle("per-cpu-clock-tick", "Per-CPU clock tick scheduling",
-                "Schedules the clock tick per processor. On = enabled (1); off = the Windows default (absent).",
-                Pages.Windows, Pages.Performance, "Timers")
-            .Reg(LocalMachine, Kernel, "EnablePerCpuClockTickScheduling", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.Source = "EnablePerCpuClockTickScheduling"; }),
-
-        Choice("cache-aware-scheduling", "Cache-aware scheduling",
-                "How the scheduler places threads by the processors' caches. Windows default = absent.",
-                Pages.Windows, Pages.Performance, "CPU and scheduling", ("default", "Windows default"), ("optimized", "Optimized (0x27)"))
-            .Add(R(LocalMachine, Kernel, "CacheAwareScheduling"), ("default", Del), ("optimized", S("39")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "default"; t.Source = "CacheAwareScheduling"; }),
-
-        Toggle("skip-tick-override", "Skip tick override",
-                "The power manager's skip-tick override. Off = disabled (0); on = the Windows default (absent).",
-                Pages.Windows, Pages.Performance, "Timers")
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "SkipTickOverride", RegistryValueKind.DWord, null, "0")
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = "SkipTickOverride"; }),
-
-        Toggle("tick-accumulation", "Tick accumulation from accounting periods",
-                "Accumulates ticks from the accounting periods. On = enabled (1); off = the Windows default (absent).",
-                Pages.Windows, Pages.Performance, "Timers")
-            .Reg(LocalMachine, Kernel, "EnableTickAccumulationFromAccountingPeriods", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.Source = "EnableTickAccumulationFromAccountingPeriods"; }),
-
-        Toggle("small-processor-mask", "Small processor mask",
-                "Which logical processors Windows treats as little (efficient) cores, read at boot. On = Windows decides from the CPU (absent); off = 0, no processor is " +
-                "treated as small. Only matters on hybrid CPUs where Windows gets the core types wrong.",
-                Pages.Windows, Pages.Performance, "CPU and scheduling")
-            .Reg(LocalMachine, Kernel + @"\KGroups\00", "SmallProcessorMask", RegistryValueKind.DWord, null, "0")
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = @"kernel\KGroups\00 SmallProcessorMask"; }),
-
-        Choice("worker-threads", "Additional kernel worker threads", "AdditionalCriticalWorkerThreads and AdditionalDelayedWorkerThreads. Experimental.",
-                Pages.Windows, Pages.Performance, "Memory and storage", ("0", "Default (0)"), ("1", "1 per core"), ("2", "2 per core"))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Executive", "AdditionalCriticalWorkerThreads"), ("0", Target.SetOrAbsent("0")), ("1", S("1")), ("2", S("2")))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Executive", "AdditionalDelayedWorkerThreads"), ("0", Target.SetOrAbsent("0")), ("1", S("1")), ("2", S("2")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "0"; t.Source = @"Setup\4-Tweaking\Experimental\AdditionalWorkerThreads_final.bat"; }),
-
-        Toggle("large-system-cache", "LargeSystemCache", "Favors the file system cache over process memory. Experimental.",
-                Pages.Windows, Pages.Performance, "Memory and storage")
-            .Reg(LocalMachine, MemMgmt, "LargeSystemCache", RegistryValueKind.DWord, "1", "0")
-            .With(t => { t.RequiresReboot = true; t.Source = Bats + "LargeSystemCache.bat"; }),
-
-        Choice("io-latency-cap", "IoLatencyCap (StorPort)", "Time after which StorPort holds new pending I/O requests. Experimental.",
-                Pages.Windows, Pages.Performance, "Memory and storage",
-                ("80", "80 (KOS)"), ("0", "0 (Windows)"), ("20", "20"), ("25", "25"), ("50", "50"), ("500", "500"))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services", "IoLatencyCap"),
-                ("80", S("80")), ("0", Target.SetOrAbsent("0")), ("20", S("20")), ("25", S("25")), ("50", S("50")), ("500", S("500")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "80"; t.WindowsDefault = "0"; t.Source = Bats + "IoLatencyCap.bat (values written as in the script)"; }),
-
-        Choice("io-page-lock-limit", "IOPageLockLimit", "Limit of memory locked for I/O. Experimental. (The script's \"based on RAM\" option was left out: it writes the total memory instead of the calculated value.)",
-                Pages.Windows, Pages.Performance, "Memory and storage",
-                ("default", Txt.NotConfiguredOption), ("1048576", "1 MB"), ("2097152", "2 MB"), ("4194304", "4 MB"), ("8388608", "8 MB"), ("4294967295", "Maximum"))
-            .Add(R(LocalMachine, MemMgmt, "IOPageLockLimit"), ("default", Del), ("1048576", S("1048576")), ("2097152", S("2097152")),
-                ("4194304", S("4194304")), ("8388608", S("8388608")), ("4294967295", S("4294967295")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "default"; t.Source = Bats + "IOPageLockLimit.bat"; }),
-
         Toggle("intel-ppm", "IntelPPM driver", "Intel processor power management driver. Disabling it is experimental and can cause stutters.",
                 Pages.Windows, Pages.Performance, "CPU and scheduling")
             .Svc("intelppm", "3", "4")
@@ -320,48 +188,6 @@ public static partial class KosCatalog
                 Pages.Windows, Pages.Performance, "CPU and scheduling")
             .Svc("amdppm", "3", "4")
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Compatibility = AmdOnly; t.Source = Bats + "DriverPPM.bat"; }),
-
-        Toggle("native-nvme", "Native NVMe driver (experimental)",
-                "Turns on the new native Windows NVMe driver. It can stop some systems or SSDs from booting or make them unstable; use at your own risk.",
-                Pages.Windows, Pages.Performance, "Memory and storage")
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Policies\Microsoft\FeatureManagement\Overrides", "735209102", RegistryValueKind.DWord, "1", null)
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Policies\Microsoft\FeatureManagement\Overrides", "1853569164", RegistryValueKind.DWord, "1", null)
-            .Reg(LocalMachine, @"SYSTEM\CurrentControlSet\Policies\Microsoft\FeatureManagement\Overrides", "156965516", RegistryValueKind.DWord, "1", null)
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.SecurityNote = "This setting can stop Windows from starting on some NVMe SSDs. Have a recovery option ready."; t.LessSecureOption = On; t.Source = @"Setup\4-Tweaking\Experimental\native_nvme_drivers\*"; }),
-
-        Choice("win32-priority-separation", "Processor scheduling (Win32PrioritySeparation)",
-                "How long a thread runs before Windows switches to another (the quantum), whether that length varies, and how much longer the program in front runs. On Windows 11, 2 picks the same short, variable quanta with a 3:1 boost as 38. Takes effect right away.",
-                Pages.Windows, Pages.Performance, "CPU and scheduling",
-                ("38", "38 · short, variable, 3:1 (KOS)"), ("42", "42 · short, fixed, 3:1"), ("40", "40 · short, fixed, no boost"), ("24", "24 · long, fixed, no boost"), ("2", "2 (Windows)"))
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation"), ("38", S("38")), ("42", S("42")), ("40", S("40")), ("24", S("24")), ("2", S("2")))
-            .With(t => { t.KosDefault = "38"; t.WindowsDefault = "2"; t.Source = @"bin\2\TheKOS_reg.reg (Win32PrioritySeparation)"; }),
-
-        Choice("disable-dynamic-tick", "disabledynamictick (BCD)",
-                "Turns off the tickless timer: the clock interrupt keeps firing while the processor idles, for steadier timer behavior at a small cost in idle power.",
-                Pages.Windows, Pages.Performance, "Timers", ("unset", Txt.NotConfiguredOption), ("Yes", "Yes (KOS)"), ("No", "No"))
-            .Add(new BcdSetting("disabledynamictick"), ("unset", Del), ("Yes", S("Yes")), ("No", S("No")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "Yes"; t.WindowsDefault = "unset"; t.Source = "RunOnce.cmd (bcdedit /set disabledynamictick yes)"; }),
-
-        Choice("use-platform-clock", "useplatformclock (BCD)",
-                "Forces HPET as the performance counter. It is slower to read than the processor's own counter (TSC), which games and Windows read constantly; KOS removes it.",
-                Pages.Windows, Pages.Performance, "Timers", ("unset", "Not set (KOS)"), ("Yes", "Yes (HPET)"), ("No", "No"))
-            .Add(new BcdSetting("useplatformclock"), ("unset", Del), ("Yes", S("Yes")), ("No", S("No")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "unset"; t.WindowsDefault = "unset"; t.Source = "RunOnce.cmd (bcdedit /deletevalue useplatformclock)"; }),
-
-        Choice("use-platform-tick", "useplatformtick (BCD)", "Use the RTC as the clock tick source. Don't change it if HPET is disabled in the BIOS.",
-                Pages.Windows, Pages.Performance, "Timers", ("unset", Txt.NotConfiguredOption), ("Yes", "Yes (RTC)"), ("No", "No (TSC)"))
-            .Add(new BcdSetting("useplatformtick"), ("unset", Del), ("Yes", S("Yes")), ("No", S("No")))
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "unset"; t.Source = Bats + "useplatformtick.cmd; RunOnce.cmd"; }),
-
-        Choice("tsc-sync-policy", "tscsyncpolicy (BCD)", "TSC synchronization policy across cores.",
-                Pages.Windows, Pages.Performance, "Timers", ("unset", Txt.NotConfiguredOption), ("Enhanced", "Enhanced"), ("Legacy", "Legacy"))
-            .Add(new BcdSetting("tscsyncpolicy"), ("unset", Del), ("Enhanced", S("Enhanced")), ("Legacy", S("Legacy")))
-            .With(t => { t.RequiresReboot = true; t.Source = Bats + "Tscsyncpolicy.bat"; }),
-
-        Toggle("increase-user-va", "IncreaseUserVA 3072 (BCD)", "Raises the user virtual address space to 3072 MB.",
-                Pages.Windows, Pages.Performance, "Memory and storage")
-            .Add(new BcdSetting("increaseuserva"), (On, S("3072")), (Off, Del))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = Off; t.Source = Bats + "Increase VA.bat"; }),
         // ======================= WINDOWS › SECURITY =======================
 
         Toggle("dep", "Data Execution Prevention (DEP)", "Stops code from running in data memory regions (bcdedit nx).",
