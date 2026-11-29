@@ -26,7 +26,7 @@ public class ImageIsoGateTests
     }
 
     [Fact]
-    public void NoRegistryValueOfTheImageNamesAFileInAFolderThatRunOnceDeletes_ExceptTheRegFilesOwnImport()
+    public void TheRegFileWritesNoCommandThatNamesAFolderRunOnceDeletes()
     {
         // The Take Ownership verbs ran bin\2\TakeOwnership.ps1 and RunOnce deleted bin\2 at its end: on an installed image the context-menu command pointed at nothing.
         // TheKOS_reg.reg lives in bin\2 and is imported before that; the commands it writes are for the finished system, so they must not name a deleted folder.
@@ -46,19 +46,51 @@ public class ImageIsoGateTests
         Assert.False(File.Exists(Src("ProgramData", "TheKOS", "bin", "2", "TakeOwnership.ps1")));
     }
 
+    static string Step12() => Path.Combine(ImageImportTests.ImageRoot(), "building", "steps", "install", "12-legacy-files.ps1");
+
+    static List<string> ListedLegacyFiles() => File.ReadAllLines(Path.Combine(ImageImportTests.ImageRoot(), "tests", "legacy-files.txt"))
+        .Where(l => l.Trim().Length > 0 && !l.StartsWith('#')).ToList();
+
     [Fact]
-    public void TheBuildRemovesTheSameLegacyFilesThatVerifyIsoChecksAreGone()
+    public void TheLegacyListOfTheBuildIsTheOneVerifyIsoChecks()
     {
-        // A base that already went through an older build still holds the files the repository stopped shipping, and robocopy /E does not delete them:
-        // step 10 removes them and tests\verify-iso.ps1 ("Legacy updater") fails if one is left. The two lists are the same.
-        var step = Read(Path.Combine(ImageImportTests.ImageRoot(), "building", "steps", "install", "10-copy-src.ps1"));
-        Assert.Contains(@"tests\legacy-files.txt", step); // the step reads the shared list
-        var listed = File.ReadAllLines(Path.Combine(ImageImportTests.ImageRoot(), "tests", "legacy-files.txt"))
-            .Where(l => l.Trim().Length > 0 && !l.StartsWith('#')).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        // build step 12 removes what tests\legacy-files.txt names; verify-iso.ps1 (it runs inside a VM, alone) carries its own copy of the same list
         var verify = Read(Path.Combine(ImageImportTests.ImageRoot(), "tests", "verify-iso.ps1"));
         var inVerify = Regex.Match(verify, @"foreach \(\$rel in (?<list>'[^\r\n]*?)\) \{").Groups["list"].Value;
         var verified = Regex.Matches(inVerify, "'([^']+)'").Select(m => m.Groups[1].Value).OrderBy(x => x, StringComparer.Ordinal).ToList();
         Assert.NotEmpty(verified);
-        Assert.Equal(verified, listed);
+        Assert.Equal(verified, ListedLegacyFiles().OrderBy(x => x, StringComparer.Ordinal).ToList());
+    }
+
+    [Fact]
+    public void Step12RemovesExactlyTheListedFilesFromAMountedImageAndNothingElse()
+    {
+        // L2: the real step runs in Windows PowerShell on a folder laid out like a mounted image. Remove-ImageFiles (build.ps1's robocopy purge) is replaced by a plain delete of the
+        // named files in the named folder, which is what it does.
+        var mount = Directory.CreateTempSubdirectory("kos-step12-").FullName;
+        try
+        {
+            var kos = Path.Combine(mount, "ProgramData", "TheKOS");
+            var present = ListedLegacyFiles().Select(r => Path.Combine(kos, r)).ToList();
+            var neighbours = present.Select(f => Path.Combine(Path.GetDirectoryName(f)!, "stays.cmd")).Append(Path.Combine(kos, "bin", "3", "XHCI-IMOD-Interval.ps1")).ToList();
+            foreach (var f in present.Concat(neighbours)) { Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "x"); }
+            File.Delete(present[0]); // one of the listed files is already absent: the step must not complain
+
+            var script = "function Remove-ImageFiles([string]$Dir, [string[]]$Names) { foreach ($n in $Names) { Remove-Item -LiteralPath (Join-Path $Dir $n) -Force } }; " +
+                         $"& '{Step12()}' '{mount}' 'C:/unused'; exit $LASTEXITCODE";
+            var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script)))
+            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            psi.Environment.Remove("PSModulePath");
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            var err = p.StandardError.ReadToEndAsync(); var output = p.StandardOutput.ReadToEnd();
+            Assert.True(p.WaitForExit(60_000));
+            Assert.True(p.ExitCode == 0, output + err.Result);
+
+            Assert.All(present, f => Assert.False(File.Exists(f), $"{f} should be gone"));
+            Assert.All(neighbours, f => Assert.True(File.Exists(f), $"{f} should stay"));
+            Assert.Equal(present.Count - 1, Regex.Matches(output, "Removing the legacy file").Count); // the absent one is skipped silently
+        }
+        finally { Directory.Delete(mount, true); }
     }
 }
