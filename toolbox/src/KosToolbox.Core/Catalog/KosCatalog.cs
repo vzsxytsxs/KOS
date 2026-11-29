@@ -1133,7 +1133,6 @@ public static partial class KosCatalog
             .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters", "DisableCoalescing"), (On, Del), (Off, S("1")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = On; t.Source = "fDisablePowerManagement; DisableCoalescing"; }),
 
-
         Toggle("wpad", "Proxy auto-discovery (WPAD)",
                 "Windows looks for a proxy configuration on the local network (WinHTTP auto-proxy). Off stops those lookups and closes the known spoofed-proxy attack; only company networks that hand out their proxy this way need it.",
                 Pages.Windows, Pages.Connectivity, "Network services")
@@ -1167,29 +1166,6 @@ public static partial class KosCatalog
             .Script("desktop", new ScriptRef(Bats + "Configure Powersavings.bat", "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1") { Args = "desktop" })
             .Script("laptop", new ScriptRef(Bats + "Configure Powersavings.bat", "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1") { Args = "laptop" })
             .With(t => { t.RequiresReboot = true; t.Source = Bats + "Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"; }),
-
-        Toggle("processor-idle", "Processor idle states",
-                "Lets the CPU enter power-saving states when idle, in the active power plan (plugged in). Disabling keeps the CPU always active (more power use and heat).",
-                Pages.Power, null, "KOS profiles")
-            .Add(new PowerSetting(new Guid("54533251-82be-4824-96c1-47b60b740d00"), new Guid("5d76a2ca-e8c0-402f-a133-2158492d58ad"), "Processor idle disable"),
-                (On, S("0")), (Off, S("1")))
-            .With(t => { t.Source = @"Setup\4-Tweaking\PowerPlan\enable-idle.bat, disable-idle.bat"; }),
-
-
-        Toggle("core-parking", "Core parking",
-                "Windows parks idle cores (no threads scheduled on them) and unparks them as load rises, in the active power plan (plugged in; minimum unparked cores 0%). Off keeps every core unparked (100%), as the KOS plan does. AMD's V-Cache driver for Ryzen X3D with two CCDs keeps games on the cache CCD by parking the other one, so it needs this on (and Game Bar, which KOS removes; KOS Governor's V-Cache affinity does the same job without it). On Intel hybrid CPUs it only covers the P-cores.",
-                Pages.Power, null, "KOS profiles")
-            .Add(new PowerSetting(new Guid("54533251-82be-4824-96c1-47b60b740d00"), new Guid("0cc5b647-c1df-4637-891a-dec35c318583"), "Processor performance core parking min cores"),
-                (On, S("0")), (Off, S("100")))
-            .With(t => { t.KosDefault = Off; t.Source = @"Setup\4-Tweaking\PowerPlan (co.pow: CPMINCORES 100)"; }),
-        // Missing policies hold for both options: HibernateEnabled decides (the Desktop/Laptop profile only runs powercfg).
-        Toggle("hibernation", "Hibernation",
-                "Hibernate, with its hibernation file hiberfil.sys (powercfg /hibernate; enabling makes it the full size Hibernate needs), the AllowHibernate policy and the Hibernate entry in the power menu (ShowHibernateOption policy). Hybrid sleep and fast startup also need it. The Desktop/Laptop profile turns it off or on too.",
-                Pages.Power, null, "Sleep and hibernation")
-            .Add(R(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Power", "AllowHibernate"), (On, Target.SetOrAbsent("1")), (Off, Target.SetOrAbsent("0")))
-            .Add(R(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Explorer", "ShowHibernateOption"), (On, Target.SetOrAbsent("1")), (Off, Target.SetOrAbsent("0")))
-            .Add(new HibernationSetting(), (On, S("1")), (Off, S("0")))
-            .With(t => { t.WindowsDefault = On; t.Source = Bats + "Configure Powersavings.bat (powercfg /h)"; }),
     };
 
     static ScriptRef WuScript(string arg) =>
