@@ -1,0 +1,206 @@
+using KosBuilder.Core;
+using KosToolbox.Core.Execution;
+
+namespace KosBuilder.Core.Tests;
+
+/// <summary>L1: the builder's side of the preflight (parsing, the version gate, running the script) with a fake runner.</summary>
+public class PreflightTests
+{
+    const string AllOk = """
+        { "checks": [ { "id": "admin", "status": "ok", "detail": "a" }, { "id": "space D:\\", "status": "ok", "detail": "b" } ],
+          "build": "26300.9457", "edition": "Professional" }
+        """;
+
+    static readonly IReadOnlyList<ValidatedBuild> List = [new(26300, "Windows 11 26H2", "2026-11-30", "test")];
+
+    [Fact]
+    public void ParsesChecksBuildAndEdition()
+    {
+        var r = PreflightReport.Parse(AllOk);
+        Assert.Equal(2, r.Checks.Count);
+        Assert.Equal(new PreflightCheck("space D:\\", CheckStatus.Ok, "b"), r.Checks[1]);
+        Assert.Equal("26300.9457", r.Build);
+        Assert.Equal("Professional", r.Edition);
+        Assert.False(r.Failed);
+    }
+
+    [Theory]
+    [InlineData("fail")]
+    [InlineData("OK")] // statuses are exact: anything the builder doesn't know is a failure
+    [InlineData("passed")]
+    [InlineData("")]
+    public void AnUnknownStatusIsAFailureNeverAPass(string status)
+    {
+        var r = PreflightReport.Parse($$"""{ "checks": [ { "id": "x", "status": "{{status}}", "detail": "" } ], "build": null, "edition": null }""");
+        Assert.Equal(CheckStatus.Fail, r.Checks[0].Status);
+        Assert.True(r.Failed);
+        Assert.Null(r.Build);
+    }
+
+    [Fact]
+    public void WarnAndSkipDoNotFailTheReport()
+    {
+        var r = PreflightReport.Parse("""{ "checks": [ { "id": "a", "status": "warn" }, { "id": "b", "status": "skip", "detail": "" } ] }""");
+        Assert.False(r.Failed);
+    }
+
+    [Fact]
+    public void AVerifiedBuildPassesTheGateOnItsBuildNumber()
+    {
+        var r = PreflightReport.Parse(AllOk).WithGate(List);
+        var gate = r.Checks[^1];
+        Assert.Equal("windows", gate.Id);
+        Assert.Equal(CheckStatus.Ok, gate.Status);
+        Assert.Equal(26300, r.Validated?.Build);
+    }
+
+    [Theory]
+    [InlineData("26100.1742")] // another build
+    [InlineData("263000.1")]   // not a prefix match
+    [InlineData("2630.1")]
+    public void AnotherBuildIsAWarningThatAsksForConfirmation(string build)
+    {
+        var r = (PreflightReport.Parse(AllOk) with { Build = build }).WithGate(List);
+        Assert.Equal(CheckStatus.Warn, r.Checks[^1].Status);
+        Assert.Null(r.Validated);
+        Assert.False(r.Failed);
+    }
+
+    [Fact]
+    public void NoBuildMeansNoGateCheck()
+    {
+        var r = (PreflightReport.Parse(AllOk) with { Build = null }).WithGate(List);
+        Assert.DoesNotContain(r.Checks, c => c.Id == "windows");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("abc")]
+    [InlineData("-26300.1")]
+    [InlineData(" 26300.1")]
+    public void AnUnreadableBuildIsNeverValidated(string? build) => Assert.Null(WindowsBuilds.Find(build, List));
+
+    [Fact]
+    public void TheEmbeddedListHasTheVerifiedBuild()
+    {
+        var v = WindowsBuilds.Validated;
+        Assert.Contains(v, b => b.Build == 26300);
+        Assert.All(v, b => Assert.False(string.IsNullOrWhiteSpace(b.Evidence)));
+    }
+
+    sealed class FakeRunner(Func<string, IReadOnlyList<string>, ProcessResult> run) : IScriptRunner
+    {
+        public List<(string Script, IReadOnlyList<string> Args)> Calls { get; } = [];
+        public Task<ProcessResult> RunAsync(string script, IReadOnlyList<string> arguments, Action<string>? onLine, TimeSpan timeout, CancellationToken ct)
+        {
+            Calls.Add((script, arguments));
+            return Task.FromResult(run(script, arguments));
+        }
+    }
+
+    static string ResultFile(IReadOnlyList<string> args) => args[args.ToList().IndexOf("-ResultFile") + 1];
+
+    [Fact]
+    public async Task RunsThePreflightScriptWithThePathsAndReadsItsFile()
+    {
+        var engine = new Engine(@"C:\eng");
+        var paths = new BuildPaths(@"D:\base dir", @"D:\mount", @"D:\out.iso");
+        string? file = null;
+        var runner = new FakeRunner((_, a) => { file = ResultFile(a); File.WriteAllText(file, AllOk); return new ProcessResult(0, "", false); });
+        var r = await PreflightReport.RunAsync(engine, paths, runner);
+        var (script, args) = Assert.Single(runner.Calls);
+        Assert.Equal(@"C:\eng\preflight.ps1", script);
+        Assert.Equal(["-IsoDir", @"D:\base dir", "-MountDir", @"D:\mount", "-OutIso", @"D:\out.iso"], args.Take(6));
+        Assert.Equal(26300, r.Validated?.Build);
+        Assert.False(File.Exists(file)); // the temp result is removed
+    }
+
+    [Fact]
+    public async Task AScriptThatWritesNoResultIsAFailedCheckWithItsOutput()
+    {
+        var runner = new FakeRunner((_, _) => new ProcessResult(1, "line one\nParserError: bad\n", false));
+        var r = await PreflightReport.RunAsync(new Engine(@"C:\eng"), BuildPaths.Default, runner);
+        var c = Assert.Single(r.Checks);
+        Assert.Equal(("preflight", CheckStatus.Fail), (c.Id, c.Status));
+        Assert.Contains("ParserError: bad", c.Detail);
+        Assert.Contains("1", c.Detail);
+        Assert.True(r.Failed);
+    }
+
+    [Fact]
+    public async Task ATimeoutOrAnUnreadableResultIsAFailure()
+    {
+        var timeout = await PreflightReport.RunAsync(new Engine(@"C:\eng"), BuildPaths.Default, new FakeRunner((_, _) => new ProcessResult(-1, "", true)));
+        Assert.True(timeout.Failed);
+        var garbage = await PreflightReport.RunAsync(new Engine(@"C:\eng"), BuildPaths.Default,
+            new FakeRunner((_, a) => { File.WriteAllText(ResultFile(a), "{ not json"); return new ProcessResult(0, "", false); }));
+        Assert.True(garbage.Failed);
+        var noChecks = await PreflightReport.RunAsync(new Engine(@"C:\eng"), BuildPaths.Default,
+            new FakeRunner((_, a) => { File.WriteAllText(ResultFile(a), "{ }"); return new ProcessResult(0, "", false); }));
+        Assert.True(noChecks.Failed);
+    }
+
+    [Theory]
+    [InlineData(@"C:\base", @"C:\base")]
+    [InlineData(@"C:\base\", @"C:\base\")]
+    [InlineData(@"C:\my base", "\"C:\\my base\"")]
+    [InlineData(@"C:\my base\", "\"C:\\my base\\\\\"")] // the backslash before the closing quote is doubled
+    [InlineData("", "\"\"")]
+    public void QuotesArgumentsAsWindowsSplitsThem(string argument, string expected) => Assert.Equal(expected, PowerShellRunner.Quote(argument));
+
+    [Fact]
+    public void ARefusesAQuoteInsideAnArgument() => Assert.Throws<ArgumentException>(() => PowerShellRunner.Quote("a\"b"));
+
+    [Fact]
+    public void TheCommandLineRunsTheScriptWithoutProfileOrPrompts() =>
+        Assert.Equal(@"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\e\preflight.ps1 -IsoDir ""D:\a b""",
+            PowerShellRunner.CommandLine(@"C:\e\preflight.ps1", ["-IsoDir", @"D:\a b"]));
+
+    [Theory]
+    [InlineData(@"D:\base", @"D:\m", @"D:\o.iso", null)]
+    [InlineData(@"D:\base", @"D:\m", @"D:\o.ISO", null)]
+    [InlineData("", @"D:\m", @"D:\o.iso", "empty")]
+    [InlineData(@"base", @"D:\m", @"D:\o.iso", "full path")]       // relative
+    [InlineData(@"D:base", @"D:\m", @"D:\o.iso", "full path")]     // drive-relative
+    [InlineData(@"D:\base", "D:\\m\"x", @"D:\o.iso", "full path")] // a quote
+    [InlineData(@"D:\base", @"D:\m*", @"D:\o.iso", "full path")]
+    [InlineData(@"D:\base", @"D:\m", @"D:\o.img", ".iso")]
+    public void PathsAreCheckedBeforeTheEngineRuns(string iso, string mount, string outIso, string? problem)
+    {
+        var p = new BuildPaths(iso, mount, outIso).Problem();
+        if (problem is null) Assert.Null(p);
+        else Assert.Contains(problem, p);
+    }
+
+    [Fact]
+    public async Task BadPathsNeverReachTheRunner()
+    {
+        var runner = new FakeRunner((_, _) => throw new InvalidOperationException("ran"));
+        var r = await PreflightReport.RunAsync(new Engine(@"C:\eng"), new BuildPaths("relative", @"D:\m", @"D:\o.iso"), runner);
+        Assert.Empty(runner.Calls);
+        Assert.Equal(("paths", CheckStatus.Fail), (r.Checks[0].Id, r.Checks[0].Status));
+    }
+
+    [Fact]
+    public void FindsTheEngineInACheckoutFromAnyFolderBelowIt()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
+        try
+        {
+            var building = Directory.CreateDirectory(Path.Combine(root, "image", "building")).FullName;
+            var deep = Directory.CreateDirectory(Path.Combine(root, "builder", "src", "KosBuilder", "bin")).FullName;
+            Assert.Null(Engine.Find(deep));
+            File.WriteAllText(Path.Combine(building, "build.ps1"), "");
+            Assert.Null(Engine.Find(deep)); // both scripts are needed
+            File.WriteAllText(Path.Combine(building, "preflight.ps1"), "");
+            Assert.Equal(building, Engine.Find(deep)?.Folder);
+            // An engine folder next to the app wins over the checkout above it.
+            var near = Directory.CreateDirectory(Path.Combine(deep, "engine")).FullName;
+            File.WriteAllText(Path.Combine(near, "build.ps1"), "");
+            File.WriteAllText(Path.Combine(near, "preflight.ps1"), "");
+            Assert.Equal(near, Engine.Find(deep)?.Folder);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+}

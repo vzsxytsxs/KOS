@@ -42,6 +42,9 @@ jobs:
       - name: Build governor (Release)
         run: dotnet build governor/KosGovernor.sln -c Release --nologo -v q -p:WarningsAsErrors=NU1903
 
+      - name: Build builder (Release)
+        run: dotnet build builder/KosBuilder.sln -c Release --nologo -v q -p:WarningsAsErrors=NU1903
+
       - name: Build vmallow (Release)
         run: dotnet build scripts/vm/vmallow -c Release --nologo -v q -p:WarningsAsErrors=NU1903
 
@@ -64,6 +67,13 @@ jobs:
 
       - name: Test governor
         run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor
+
+      # KOS Builder: its Core (L1 with a fake engine, L2 with the real preflight.ps1 on temp folders; it only reads) and its view models.
+      - name: Test builder
+        run: dotnet test builder/tests/KosBuilder.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/builder
+
+      - name: Test builder app (view models)
+        run: dotnet test builder/tests/KosBuilder.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/builder-app
 
       # Coverage is measured and published, not enforced: no target is set.
       - name: Coverage summary

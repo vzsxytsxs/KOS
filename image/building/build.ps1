@@ -230,8 +230,21 @@ function Select-Extras([string[]]$Default) {
     @($list.Key | Where-Object { $on[$_] })
 }
 
+# preflight.ps1 before a whole build: stops before anything is mounted when a check fails.
+function Assert-Preflight {
+    $file = Join-Path $env:TEMP ('kos-preflight-' + [guid]::NewGuid() + '.json')
+    try {
+        & (Join-Path $PSScriptRoot 'preflight.ps1') -IsoDir $IsoDir -MountDir $MountDir -OutIso $OutIso -Oscdimg $Oscdimg -ResultFile $file
+        $checks = @((Get-Content -Raw -LiteralPath $file | ConvertFrom-Json).checks)
+    } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    foreach ($c in $checks) { Write-Host ('  {0,-5} {1}: {2}' -f $c.status, $c.id, $c.detail) -ForegroundColor $(if ($c.status -eq 'fail') { 'Red' } else { 'DarkGray' }) }
+    $failed = @($checks | Where-Object status -eq 'fail')
+    if ($failed) { throw "Preflight failed: $(($failed | ForEach-Object id) -join ', ')." }
+}
+
 # T (test, default without extras) or R (release, default with ESD): mount, steps, extras, unmount, boot.wim, ISO
 function Invoke-Build([string]$Kind) {
+    Assert-Preflight
     $default = if ($Kind -eq 'r') { @('esd') } else { @() }
     $script:BuildExtras = if ($ExtrasGiven) { @($Extras -split '[\s,]+' | Where-Object { $_ }) } elseif ($Run) { $default } else { Select-Extras $default }
     $known = @(Get-Steps 'extras' | ForEach-Object { Get-ExtraKey $_ }) + 'esd'

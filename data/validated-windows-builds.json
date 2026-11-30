@@ -1,0 +1,11 @@
+{
+  "$comment": "Windows builds the KOS image was built from and verified on (a new ISO in a new VM with image\\tests\\verify-iso.ps1). KOS Builder builds any other one only after a typed confirmation. Add a build here only with its evidence.",
+  "builds": [
+    {
+      "build": 26300,
+      "name": "Windows 11 26H2",
+      "verified": "2026-11-30",
+      "evidence": "Phase 3 final ISO (26300.9457, Pro, en-US) in kos-test-iso5: verify-iso.ps1 56 OK, 0 FAIL"
+    }
+  ]
+}
