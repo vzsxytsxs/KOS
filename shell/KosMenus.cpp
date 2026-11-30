@@ -70,7 +70,8 @@ namespace
     }
 
     // Segoe Fluent Icons / Segoe MDL2 Assets code points. Not the commands Windows already shows with an icon of its own (Display
-    // settings, Personalize, Run as administrator, Open in Terminal): that icon is in Explorer's item data, so it can't be seen here.
+    // settings, Personalize, Run as administrator, Open in Terminal, Empty Recycle Bin): that icon is in Explorer's item data, so it
+    // can't be seen here, and a glyph would be drawn on top of it.
     struct Entry { const wchar_t* Text; wchar_t Glyph; bool Prefix; };
     constexpr Entry Table[] = {
         { L"open", 0xE8E5 }, { L"open in new window", 0xE8A7 }, { L"open in new tab", 0xE8A7 }, { L"open file location", 0xE838 },
@@ -81,7 +82,7 @@ namespace
         { L"new", 0xE710 }, { L"view", 0xE890 }, { L"sort by", 0xE8CB }, { L"group by", 0xF168 },
         { L"pin to start", 0xE718 }, { L"pin to quick access", 0xE718 }, { L"pin to taskbar", 0xE718 }, { L"unpin", 0xE77A, true },
         { L"print", 0xE749 }, { L"edit", 0xE70F }, { L"restore previous versions", 0xE81C }, { L"include in library", 0xE8F1 },
-        { L"empty recycle bin", 0xE74D }, { L"select all", 0xE8B3 },
+        { L"select all", 0xE8B3 },
         { L"map network drive", 0xE8CE }, { L"disconnect network drive", 0xE8CD }, { L"customize this folder", 0xE771 },
     };
 
@@ -263,6 +264,7 @@ extern "C" __declspec(dllexport) BOOL WINAPI MenuSelfCheck()
     Normalize(L"Pin to Start menu (Open-Shell)", k, 64); ok &= GlyphFor(k) == 0;
     Normalize(L"Customize this &folder...", k, 64); ok &= GlyphFor(k) == 0xE771;
     Normalize(L"R&&D...", k, 64); ok &= wcscmp(k, L"r&d") == 0;
+    Normalize(L"&Empty Recycle Bin", k, 64); ok &= GlyphFor(k) == 0; // Windows draws its own icon there
     return ok;
 }
 #endif
