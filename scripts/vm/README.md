@@ -29,7 +29,7 @@ misbehave can still print text meant to steer whoever reads it. `server.py` also
 
 ## The test VM
 
-`C:\Users\hos\Documents\Virtual Machines\KOS-test\KOS-test.vmx` (4 vCPU, 4 GB, UEFI, NAT = VMnet8, VNC on 127.0.0.1:5913). Guest user `jkhg`
+`D:\kosbuild\vms\KOS-test\KOS-test.vmx` (`%KOS_VM_DIR%`; moved there on 2026-11-30 with `uuid.action = "keep"`, so its MAC and DHCP address stay) (4 vCPU, 4 GB, UEFI, NAT = VMnet8, VNC on 127.0.0.1:5913). Guest user `jkhg`
 (machine `KOS-W11`), blank password, autologon. `vmrun`: `C:\Program Files\VMware\VMware Workstation\vmrun.exe` (`KOS_VMRUN`). `vmrun` is only for
 power and snapshots here (`start "<vmx>" nogui`, `revertToSnapshot`, `stop`): guest operations need VMware Tools, which the VMs don't have.
 Only `KOS-test` and VMs named `kos-test-*` are ever touched; never any other VM.
