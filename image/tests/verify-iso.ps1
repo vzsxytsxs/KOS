@@ -65,6 +65,11 @@ Invoke-Check 'Post-setup' {
             Write-Result 'FAIL' 'Post-setup' ("step {0}: {1} (KOS code {2}, native exit {3})" -f $Matches[1], $Matches[5], $Matches[4], $Matches[3])
         }
     }
+    # The modules of RunOnce (bin\2\RunOnce) each log "event=module status=START detail=<NN-name>": all of them ran, once, in ascending order.
+    $modules = @(Get-Content -LiteralPath (Join-Path $run.FullName 'runonce.log') -ErrorAction SilentlyContinue | ForEach-Object { if ($_ -match 'event=module status=START native_exit=0 kos_code= detail=(\d\d-[a-z0-9-]+)\s*$') { $Matches[1] } })
+    # The list is pinned to the call lines of image\src\Windows\RunOnce.cmd by RunOnceModulesTests.
+    $expectedModules = @('10-identity', '12-startup-task', '20-installers', '30-registry-import', '32-system-settings', '34-devices', '40-services-backup', '42-services-disable', '44-defender-services', '46-windows-update', '48-defender-policy', '50-installer-leftovers', '52-input-and-visuals', '54-network-audio', '56-power-profile', '58-scheduled-tasks', '60-nic', '62-shell-and-storage', '64-searchhost', '66-security-profile', '70-explorer-notepad', '72-onedrive', '74-ai-and-directx', '76-edge', '78-vivetool', '80-misc', '82-baseline')
+    Test-Item 'Post-setup' (($modules -join ',') -ceq ($expectedModules -join ',')) "RunOnce modules: $($modules.Count) started of $($expectedModules.Count) expected, once each and in order ($($modules -join ', '))"
     foreach ($log in 'vc-runtime.log', 'directx.log', '7zip.msi.log', 'services-before.log', 'services-after.log', 'services-compare.log', 'onedrive.log') {
         Test-Item 'Post-setup' (Test-Path -LiteralPath (Join-Path $run.FullName $log)) "auxiliary log $log"
     }

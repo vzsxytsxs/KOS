@@ -4,6 +4,17 @@ TheKOS post-setup logs
 RunOnce.cmd writes one directory per execution:
   C:\ProgramData\TheKOS\Logs\PostSetup\RunOnce-yyyyMMdd-HHmmss-fff\
 
+RunOnce.cmd is a short orchestrator: it sets up the log, asks for the security
+profile, sets the ACL of TheKOS and calls the modules of bin\2\RunOnce\*.cmd one
+by one, in the order of its call lines (the number in a module's name is that
+order). A module is one part of the setup (installers, services, Windows Update,
+Defender policies, scheduled tasks, ...); it runs in the same process, so the
+counters and variables are shared, and writes its own log lines through
+RunOnce.cmd (call "%KOS_LIB%" --lib :KOSLog ...). Each module logs
+"event=module status=START detail=<its name>" first; a module that is missing or
+ends with an error is "event=module-error status=FAIL kos_code=601" and the run
+goes on. bin\2 (and the modules with it) is removed at the end.
+
 runonce.log contains timestamped milestone and result events. status.txt starts
 as INCOMPLETE and becomes COMPLETED, COMPLETED_WITH_WARNINGS, or
 COMPLETED_WITH_ERRORS when RunOnce reaches the restart request. This confirms
@@ -27,6 +38,7 @@ Every runonce.log result records the native command exit code and a KOS code:
            Notepad++ as the default text editor
   408      7-Zip executable missing after installer
   501-503  One-time directories remain or restart request failed
+  601      A RunOnce module is missing or ended with an error
   999      Simulated failure in the logger self-test only
 
 The original native exit code is more specific than the KOS category. Exit
