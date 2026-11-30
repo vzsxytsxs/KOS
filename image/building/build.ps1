@@ -238,7 +238,9 @@ function Assert-Preflight {
         $checks = @((Get-Content -Raw -LiteralPath $file | ConvertFrom-Json).checks)
     } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
     foreach ($c in $checks) { Write-Host ('  {0,-5} {1}: {2}' -f $c.status, $c.id, $c.detail) -ForegroundColor $(if ($c.status -eq 'fail') { 'Red' } else { 'DarkGray' }) }
-    $failed = @($checks | Where-Object status -eq 'fail')
+    # As in KOS Builder: a status other than ok, warn or skip (exact, lower case) is a failure, never a pass.
+    $failed = @($checks | Where-Object { $_.status -cnotin 'ok', 'warn', 'skip' })
+    if (-not $checks.Count) { throw 'Preflight wrote no checks.' }
     if ($failed) { throw "Preflight failed: $(($failed | ForEach-Object id) -join ', ')." }
 }
 

@@ -15,6 +15,7 @@ public sealed record PreflightCheck(string Id, CheckStatus Status, string Detail
         "oscdimg" => Txt.BuilderCheckOscdimg,
         "base" => Txt.BuilderCheckBase,
         "boot-2023" => Txt.BuilderCheckBoot2023,
+        "mount" => Txt.BuilderCheckMount,
         "image" => Txt.BuilderCheckImage,
         "windows" => Txt.BuilderCheckWindows,
         "preflight" => Txt.BuilderCheckPreflight,

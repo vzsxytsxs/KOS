@@ -29,11 +29,16 @@ Add-Check 'oscdimg' $(if (Test-Path -LiteralPath $Oscdimg -PathType Leaf) { 'ok'
 $wim = Join-Path $IsoDir 'sources\install.wim'
 $esd = Join-Path $IsoDir 'sources\install.esd'
 $bootWim = Join-Path $IsoDir 'sources\boot.wim'
-$install = if (Test-Path -LiteralPath $wim -PathType Leaf) { $wim } elseif (Test-Path -LiteralPath $esd -PathType Leaf) { $esd } else { $null }
+$hasWim = Test-Path -LiteralPath $wim -PathType Leaf
+$hasEsd = Test-Path -LiteralPath $esd -PathType Leaf
+# The build mounts install.wim: DISM cannot mount install.esd for editing, and with both the export at the end refuses to run.
+$install = if ($hasWim -and -not $hasEsd) { $wim } else { $null }
 $missing = @(foreach ($f in 'sources\boot.wim', 'boot\etfsboot.com', 'efi\microsoft\boot\efisys.bin') { if (-not (Test-Path -LiteralPath (Join-Path $IsoDir $f) -PathType Leaf)) { $f } })
-if (-not $install) { $missing = @('sources\install.wim (or install.esd)') + $missing }
+if (-not $hasWim -and -not $hasEsd) { $missing = @('sources\install.wim') + $missing }
 if (-not (Test-Path -LiteralPath $IsoDir -PathType Container)) { Add-Check 'base' 'fail' "The base ISO folder does not exist: $IsoDir" }
 elseif ($missing) { Add-Check 'base' 'fail' "Missing in ${IsoDir}: $($missing -join ', ')" }
+elseif ($hasWim -and $hasEsd) { Add-Check 'base' 'fail' 'Both sources\install.wim and sources\install.esd exist: delete the one left over from an earlier build.' }
+elseif ($hasEsd) { Add-Check 'base' 'fail' 'Only sources\install.esd exists, and DISM cannot mount it for editing: export it to install.wim first (build.cmd, option 7).' }
 else { Add-Check 'base' 'ok' $IsoDir }
 
 # Free space per drive: the mount, the ISO written next to the base folder's size, and a second copy of install.wim while it is exported.
@@ -71,7 +76,19 @@ else {
     } catch { Add-Check 'boot-2023' 'fail' "boot.wim could not be read: $($_.Exception.Message)" }
 }
 
-if (-not $install) { Add-Check 'image' 'skip' 'No install image.' }
+# Something else mounted where the build mounts install.wim stops the build; this install.wim mounted there is a build that stopped.
+if (-not $admin) { Add-Check 'mount' 'skip' 'Needs administrator.' }
+else {
+    try {
+        $full = [IO.Path]::GetFullPath($MountDir).TrimEnd('\')
+        $m = @(Get-WindowsImage -Mounted | Where-Object { $_.Path.TrimEnd('\') -eq $full }) | Select-Object -First 1
+        if (-not $m) { Add-Check 'mount' 'ok' "Nothing is mounted at $full." }
+        elseif ($install -and $m.ImagePath -eq $install) { Add-Check 'mount' 'warn' "This install.wim is already mounted at $full ($($m.MountStatus)): a build that stopped." }
+        else { Add-Check 'mount' 'fail' "Another image is mounted at ${full}: $($m.ImagePath). Unmount it first (build.cmd, option 4 or 5)." }
+    } catch { Add-Check 'mount' 'fail' "The mounted images could not be read: $($_.Exception.Message)" }
+}
+
+if (-not $install) { Add-Check 'image' 'skip' 'No install.wim the build can use.' }
 elseif (-not $admin) { Add-Check 'image' 'skip' 'Needs administrator.' }
 else {
     try {

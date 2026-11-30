@@ -24,6 +24,9 @@ public class PreflightScriptTests
         finally { File.Delete(file); }
     }
 
+    static bool Elevated => new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
+        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+
     static CheckStatus StatusOf(PreflightReport r, string id) => Assert.Single(r.Checks, c => c.Id == id).Status;
 
     static string FakeBase(string root, bool complete)
@@ -98,10 +101,46 @@ public class PreflightScriptTests
                 ["-IsoDir", Path.Combine(root, "no base"), "-MountDir", mount, "-OutIso", Path.Combine(root, "out.iso"), "-Run", "t", "-Extras", "lockapp"],
                 null, TimeSpan.FromMinutes(5), default);
             Assert.Equal(1, r.ExitCode);
-            // As administrator the build reaches preflight and stops there; a standard user is stopped even earlier (DISM needs administrator).
-            Assert.True(r.Output.Contains("Preflight failed: base") || r.Output.Contains("DISM needs administrator"), r.Output);
+            // As administrator the build reaches preflight and stops there, with "base" among the failed checks (others, such as oscdimg on a
+            // PC without the ADK, may fail too); a standard user is stopped even earlier (DISM needs administrator).
+            var stoppedAtPreflight = System.Text.RegularExpressions.Regex.IsMatch(r.Output, @"Preflight failed: ([\w:\\ -]+, )*base[,.]");
+            Assert.True(stoppedAtPreflight || (!Elevated && r.Output.Contains("DISM needs administrator")), r.Output);
+            if (Elevated) Assert.True(stoppedAtPreflight, r.Output);
             Assert.False(Directory.Exists(mount));
             Assert.DoesNotContain("Mount-Wim", r.Output);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData(false, true, "Only sources\\install.esd")]  // DISM cannot mount an ESD for editing
+    [InlineData(true, true, "Both sources\\install.wim and sources\\install.esd")] // the export at the end would refuse
+    public async Task ABaseTheBuildCannotUseFails(bool wim, bool esd, string why)
+    {
+        var root = Directory.CreateTempSubdirectory("kos-pre-").FullName;
+        try
+        {
+            var dir = FakeBase(root, complete: true);
+            if (!wim) File.Delete(Path.Combine(dir, @"sources\install.wim"));
+            if (esd) File.WriteAllBytes(Path.Combine(dir, @"sources\install.esd"), new byte[16]);
+            var r = await Run(new BuildPaths(dir, Path.Combine(root, "mount"), Path.Combine(root, "out.iso")));
+            var check = Assert.Single(r.Checks, c => c.Id == "base");
+            Assert.Equal(CheckStatus.Fail, check.Status);
+            Assert.Contains(why, check.Detail);
+            Assert.Equal(CheckStatus.Skip, StatusOf(r, "image")); // the image is not read either
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task TheMountFolderIsCheckedForAnotherImageWhenElevated()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-pre-").FullName;
+        try
+        {
+            var r = await Run(new BuildPaths(FakeBase(root, true), Path.Combine(root, "mount"), Path.Combine(root, "out.iso")));
+            // Nothing is ever mounted at a new temp folder: ok as administrator (the mounted images were read), skipped otherwise.
+            Assert.Equal(Elevated ? CheckStatus.Ok : CheckStatus.Skip, StatusOf(r, "mount"));
         }
         finally { Directory.Delete(root, true); }
     }
