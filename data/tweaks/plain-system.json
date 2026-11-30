@@ -1,0 +1,299 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "PlainSystem",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "wu-drivers",
+    "kind": "toggle",
+    "name": "Driver updates through Windows Update",
+    "description": "Windows Update and device setup download drivers by themselves, and can replace a GPU driver installed by hand. Off excludes drivers from quality updates and stops the driver search on Windows Update.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Updates",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "ExcludeWUDriversInQualityUpdate", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DriverSearching", "name": "SearchOrderConfig", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\DriverSearching", "name": "SearchOrderConfig", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": "0"}}
+    ],
+    "kosDefault": "off",
+    "source": "RunOnce.cmd; Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd (Manual and Off modes)"
+  },
+  {
+    "type": "tweak",
+    "id": "release-pin",
+    "kind": "toggle",
+    "name": "Stay on this Windows version",
+    "description": "Windows Update installs security and quality updates but no feature update to the next Windows version (TargetReleaseVersion policy at this version, e.g. 26H2), which would undo the KOS changes. Off lets Windows Update offer the next version. Only matters with Windows Update on.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Updates",
+    "settings": [
+      {"type": "custom", "class": "ReleasePinSetting", "args": [], "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "on",
+    "windowsDefault": "off",
+    "source": "RunOnce.cmd (TargetReleaseVersion)"
+  },
+  {
+    "type": "tweak",
+    "id": "store-services",
+    "kind": "toggle",
+    "name": "Microsoft Store",
+    "description": "The Store app's install service (InstallService) and installs sent from the web or another device (PushToInstall). The Store app also downloads through Windows Update's services, which KOS turns off: set Windows Update to Microsoft Store only for that. Install › Microsoft Store installs Store apps without them.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Apps",
+    "settings": [
+      {"type": "service-start", "service": "InstallService", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "PushToInstall", "optional": true, "targets": {"on": "3", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "on",
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\MS-Store Enable-Disable.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "appx-services",
+    "kind": "toggle",
+    "name": "App installs and licenses",
+    "description": "AppX Deployment (AppXSvc), Client License (ClipSVC) and License Manager install, update and license every Store and MSIX app, Calculator, Photos, Notepad and Terminal included, and Install › Microsoft Store uses them. Off: those apps can't be installed or updated, and licensed ones may not start.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Apps",
+    "settings": [
+      {"type": "service-start", "service": "AppXSvc", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "ClipSVC", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "LicenseManager", "optional": true, "targets": {"on": "3", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "on",
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\MS-Store Enable-Disable.cmd (Enable)"
+  },
+  {
+    "type": "tweak",
+    "id": "windows-hello",
+    "kind": "toggle",
+    "name": "Windows Hello and PIN",
+    "description": "Microsoft Passport (NgcSvc) and its container (NgcCtnrSvc): signing in with a PIN, fingerprint or face, and passkeys. Off: only the password signs in.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Sign-in and input",
+    "settings": [
+      {"type": "service-start", "service": "NgcSvc", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "NgcCtnrSvc", "optional": true, "targets": {"on": "3", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "confirmationOption": "off",
+    "confirmationNote": "After the restart, an account that signs in only with a PIN, fingerprint or face (a Microsoft account without a password, or with \"Only allow Windows Hello sign-in\" on) has no way left to sign in. Make sure it has a password before restarting.",
+    "kosDefault": "on",
+    "windowsDefault": "on",
+    "source": "Windows default start type (Manual); MS-Store Enable-Disable.cmd used to turn them off with the Store"
+  },
+  {
+    "type": "tweak",
+    "id": "notifications",
+    "kind": "toggle",
+    "name": "Notifications",
+    "description": "System notifications (toasts) and the push notification services.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Search and notifications",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", "name": "ToastEnabled", "kind": "DWord", "targets": {"on": "1", "off": "0"}},
+      {"type": "service-start", "service": "WpnService", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "WpnUserService", "optional": true, "targets": {"on": "2", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "source": "Setup\\3-Support\\Windows Features\\Notification-Enable-Disable.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "ctfmon",
+    "kind": "choice",
+    "name": "CTF Loader (ctfmon.exe)",
+    "description": "Text Services Framework host: input methods (IMEs), handwriting, speech and touch keyboard input. Suspended turns the input service off, so ctfmon.exe stays running but idle instead of handling every keystroke. Disabled also points the Text Input Management service at MSCTF.DLL, so it fails to start. Apps keep typing through MSCTF.DLL in their own process.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Sign-in and input",
+    "options": [
+      {"key": "enabled", "label": "Enabled"},
+      {"key": "suspended", "label": "Suspended"},
+      {"key": "disabled", "label": "Disabled"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Input", "name": "InputServiceEnabled", "kind": "DWord", "targets": {"enabled": {"setOrAbsent": "1"}, "suspended": "0", "disabled": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Input", "name": "InputServiceEnabledForCCI", "kind": "DWord", "targets": {"enabled": {"setOrAbsent": "1"}, "suspended": "0", "disabled": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\TextInputManagementService\\Parameters", "name": "ServiceDll", "kind": "ExpandString", "targets": {"enabled": "%SystemRoot%\\System32\\TabSvc.dll", "suspended": "%SystemRoot%\\System32\\TabSvc.dll", "disabled": "%SystemRoot%\\System32\\MSCTF.DLL"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "suspended",
+    "windowsDefault": "enabled",
+    "source": "ctfmon.vercel.app; RunOnce.cmd (InputServiceEnabled)",
+    "notes": [
+      "Method from ctfmon.vercel.app: Suspended turns off the input service (ctfmon stays in the process, stopped, as the KOS RunOnce",
+      "leaves it); Disabled also points TextInputManagementService to MSCTF.DLL, and the service fails to start."
+    ]
+  },
+  {
+    "type": "tweak",
+    "id": "reliability",
+    "kind": "toggle",
+    "name": "Reliability Monitor",
+    "description": "Data collection for Reliability Monitor (perfmon /rel).",
+    "page": "windows",
+    "tab": "System",
+    "group": "Diagnostics",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Reliability Analysis\\WMI", "name": "WMIEnable", "kind": "DWord", "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "source": "Setup\\3-Support\\Troubleshooting - Fixes\\Reliability Analysis.cmd; bin\\2\\TheKOS_reg.reg"
+  },
+  {
+    "type": "tweak",
+    "id": "short-date",
+    "kind": "choice",
+    "name": "Short date format",
+    "description": "How dates appear in the taskbar clock, Explorer and apps that follow Windows formats.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Date and time",
+    "options": [
+      {"key": "M/d/yyyy", "label": "M/d/yyyy"},
+      {"key": "dd/MM/yyyy", "label": "dd/MM/yyyy"},
+      {"key": "dd.MM.yyyy", "label": "dd.MM.yyyy"},
+      {"key": "yyyy-MM-dd", "label": "yyyy-MM-dd"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\International", "name": "sShortDate", "kind": "String", "targets": {"M/d/yyyy": "M/d/yyyy", "dd/MM/yyyy": "dd/MM/yyyy", "dd.MM.yyyy": "dd.MM.yyyy", "yyyy-MM-dd": "yyyy-MM-dd"}}
+    ],
+    "restartExplorer": true,
+    "source": "sShortDate"
+  },
+  {
+    "type": "tweak",
+    "id": "time-format",
+    "kind": "choice",
+    "name": "Time format",
+    "description": "12-hour or 24-hour clock in the taskbar and in apps that follow Windows formats.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Date and time",
+    "options": [
+      {"key": "12", "label": "12-hour (1:05 PM)"},
+      {"key": "24", "label": "24-hour (13:05)"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\International", "name": "sShortTime", "kind": "String", "targets": {"12": "h:mm tt", "24": "HH:mm"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\International", "name": "sTimeFormat", "kind": "String", "targets": {"12": "h:mm:ss tt", "24": "HH:mm:ss"}}
+    ],
+    "restartExplorer": true,
+    "source": "sShortTime, sTimeFormat"
+  },
+  {
+    "type": "tweak",
+    "id": "first-day-of-week",
+    "kind": "choice",
+    "name": "First day of the week",
+    "description": "First day shown in the taskbar calendar and in apps that follow Windows formats.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Date and time",
+    "options": [
+      {"key": "0", "label": "Monday"},
+      {"key": "6", "label": "Sunday"},
+      {"key": "5", "label": "Saturday"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Control Panel\\International", "name": "iFirstDayOfWeek", "kind": "String", "targets": {"0": "0", "6": "6", "5": "5"}}
+    ],
+    "restartExplorer": true,
+    "source": "iFirstDayOfWeek"
+  },
+  {
+    "type": "tweak",
+    "id": "ntp-server",
+    "kind": "choice",
+    "name": "Time server (NTP)",
+    "description": "Server Windows uses to synchronize the clock. Takes effect when the Windows Time service restarts.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Date and time",
+    "options": [
+      {"key": "kos", "label": "pool.ntp.org, 4 servers (KOS)"},
+      {"key": "time.windows.com,0x9", "label": "time.windows.com (Windows)"},
+      {"key": "time.cloudflare.com,0x9", "label": "time.cloudflare.com"},
+      {"key": "time.google.com,0x9", "label": "time.google.com"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\W32Time\\Parameters", "name": "NtpServer", "kind": "String", "targets": {"kos": "0.pool.ntp.org 1.pool.ntp.org 2.pool.ntp.org 3.pool.ntp.org", "time.windows.com,0x9": "time.windows.com,0x9", "time.cloudflare.com,0x9": "time.cloudflare.com,0x9", "time.google.com,0x9": "time.google.com,0x9"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "kos",
+    "windowsDefault": "time.windows.com,0x9",
+    "source": "bin\\3\\startuptweaks.cmd (w32tm /manualpeerlist)"
+  },
+  {
+    "type": "tweak",
+    "id": "background-apps",
+    "kind": "toggle",
+    "name": "Background apps",
+    "description": "Lets Store apps keep running in the background for notifications and live updates; messaging apps from the Store need it. Desktop programs aren't affected. Disabling denies it to every app (LetAppsRunInBackground policy), turns off the per-user switch; on desktops KOS also turns off the Background Activity Moderator driver (bam), which On turns back on and Off leaves as the device profile set it.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Apps",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "name": "LetAppsRunInBackground", "kind": "DWord", "targets": {"on": null, "off": "2"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "name": "LetAppsRunInBackground_UserInControlOfTheseApps", "kind": "MultiString", "targets": {"on": {"any": true}, "off": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "name": "LetAppsRunInBackground_ForceAllowTheseApps", "kind": "MultiString", "targets": {"on": {"any": true}, "off": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "name": "LetAppsRunInBackground_ForceDenyTheseApps", "kind": "MultiString", "targets": {"on": {"any": true}, "off": null}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "name": "GlobalUserDisabled", "kind": "DWord", "targets": {"on": {"setOrAbsent": "0"}, "off": "1"}},
+      {"type": "service-start", "service": "bam", "optional": true, "targets": {"on": "1", "off": {"any": true}}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "building\\ntlite.xml (GlobalUserDisabled); bin\\2\\DeviceProfile.cmd (bam: off on desktops, on on laptops); bin\\2\\TheKOS_reg.reg (LetAppsRunInBackground)"
+  },
+  {
+    "type": "tweak",
+    "id": "diagnostics-services",
+    "kind": "toggle",
+    "name": "System usage and diagnostics",
+    "description": "The Diagnostic Policy service and its hosts (problem detection, troubleshooters, the app history in Task Manager) and sleep study logging. Windows keeps working without them.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Diagnostics",
+    "settings": [
+      {"type": "service-start", "service": "DPS", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "diagsvc", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "WdiServiceHost", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "WdiSystemHost", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "name": "SleepStudyDisabled", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{186f47ef-626c-4670-800a-4a30756babad}", "name": "ScenarioExecutionEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{2698178D-FDAD-40AE-9D3C-1371703ADC5B}", "name": "ScenarioExecutionEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{67144949-5132-4859-8036-a737b43825d8}", "name": "ScenarioExecutionEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{86432a0b-3c7d-4ddf-a89c-172faa90485d}", "name": "ScenarioExecutionEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{9c5a40da-b965-4fc3-8781-88dd50a6299d}", "name": "ScenarioExecutionEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{a7a5847a-7511-4e4e-90b1-45ad2a002f51}", "name": "ScenarioExecutionEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{eb73b633-3f4e-4ba0-8f60-8f3c6f53168f}", "name": "ScenarioExecutionEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{ecfb03d1-58ee-4cc7-a1b5-9bc6febcb915}", "name": "ScenarioExecutionEnabled", "kind": "DWord", "targets": {"on": null, "off": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{eb73b633-3f4e-4ba0-8f60-8f3c6f53168f}", "name": "EnabledScenarioExecutionLevel", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\DiagLog", "name": "Start", "kind": "DWord", "targets": {"on": "1", "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "RunOnce.cmd (service list); bin\\2\\TheKOS_reg.reg (SleepStudyDisabled, the WDI scenario policies); ntlite.xml (the DiagLog autologger)",
+    "notes": [
+      "KOS also switches every diagnostic scenario off by policy, and with none left the Diagnostic Policy service starts and exits at once,",
+      "so the start types alone did nothing after a restart. Enabled removes those policies (the scenarios run, boot timing is logged again).",
+      "The service stops itself at start (error 4201, instance not found) when the DiagLog trace session it reports from doesn't exist."
+    ]
+  }
+  ]
+}

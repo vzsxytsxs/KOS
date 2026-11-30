@@ -64,7 +64,7 @@ public class ImageLanguageTests
     [Fact]
     public void EveryDeviceWithAFixedInstanceIdIsAlsoDisabledByThatId()
     {
-        var lines = ScriptLines(Src("Windows", "RunOnce.cmd")).Select(l => l.TrimEnd()).ToList();
+        var lines = RunOnceFiles.AllLines().Select(l => l.TrimEnd()).ToList();
         foreach (var (name, pattern) in DeviceIds)
         {
             var at = lines.IndexOf($"devmanview /disable \"{name}\"");
@@ -99,7 +99,7 @@ public class ImageLanguageTests
     [Fact]
     public void EveryWildcardDeviceLineIsAnInstanceIdWithEnoughFixedCharacters()
     {
-        var wild = ScriptLines(Src("Windows", "RunOnce.cmd")).Where(l => l.StartsWith("devmanview ", StringComparison.Ordinal) && l.Contains("/use_wildcard", StringComparison.Ordinal)).ToList();
+        var wild = RunOnceFiles.AllLines().Where(l => l.StartsWith("devmanview ", StringComparison.Ordinal) && l.Contains("/use_wildcard", StringComparison.Ordinal)).ToList();
         Assert.Equal(DeviceIds.Length, wild.Count);
         // ROOT\<enumerator>\* or ACPI\<id>\* (or the first instance, \0): never a bare "*" or a name; DevManView ignores a wildcard of fewer than 5 characters.
         var shape = new Regex(@"^devmanview /disable ""(ROOT|ACPI)\\[A-Z0-9_]{3,}\\(\*|0)"" /use_wildcard\s*$");
@@ -109,7 +109,7 @@ public class ImageLanguageTests
     [Fact]
     public void TheSearchHostGrantUsesTheAdministratorsSid()
     {
-        var line = ScriptLines(Src("Windows", "RunOnce.cmd")).Single(l => l.Contains("SearchHost.exe\" /grant", StringComparison.Ordinal));
+        var line = RunOnceFiles.AllLines().Single(l => l.Contains("SearchHost.exe\" /grant", StringComparison.Ordinal));
         Assert.EndsWith("/grant *S-1-5-32-544:F", line.TrimEnd());
     }
 

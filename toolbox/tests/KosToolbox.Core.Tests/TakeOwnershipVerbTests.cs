@@ -5,7 +5,7 @@ using Xunit;
 namespace KosToolbox.Core.Tests;
 
 /// <summary>
-/// The "Take Ownership" Explorer verbs (TheKOS_reg.reg) start bin\2\TakeOwnership.ps1 with the path as ONE argument of -File. The path of a file
+/// The "Take Ownership" Explorer verbs (TheKOS_reg.reg) start bin\3\TakeOwnership.ps1 with the path as ONE argument of -File. The path of a file
 /// is chosen by whoever made the file, so a name must never become code (PowerShell or cmd) and never several arguments. The tests run the real
 /// command line of each verb, as Explorer would build it, with the helper's -Plan switch (it prints the commands and runs nothing).
 /// </summary>
@@ -19,9 +19,9 @@ public class TakeOwnershipVerbTests : IDisposable
     const string DriveVerb = @"HKEY_CLASSES_ROOT\Drive\shell\runas\command";
 
     const string PowerShellInReg = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
-    const string HelperInReg = @"C:\ProgramData\TheKOS\bin\2\TakeOwnership.ps1";
+    const string HelperInReg = @"C:\ProgramData\TheKOS\bin\3\TakeOwnership.ps1";
 
-    static string Helper => Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS", "bin", "2", "TakeOwnership.ps1");
+    static string Helper => Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS", "bin", "3", "TakeOwnership.ps1");
     static string PowerShell => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
 
     /// <summary>Names an attacker can give a file (NTFS has no " in names, so none here): quotes of every kind, $, `, &amp;, ;, %, ^, spaces, %NAME%.</summary>
@@ -156,8 +156,8 @@ public class TakeOwnershipVerbTests : IDisposable
     [InlineData(@"C:\a b\", @"C:\a b\\")]
     public void TheElevatedRelaunchGetsThePathAsOneQuotedArgumentAndTheMarkerThatStopsALoop(string path, string quoted)
     {
-        var line = RunFunctions($@"Get-ElevationArguments 'C:\ProgramData\TheKOS\bin\2\TakeOwnership.ps1' '{path}'");
-        Assert.Equal("-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\ProgramData\\TheKOS\\bin\\2\\TakeOwnership.ps1\" \"" + quoted + "\" -Elevated", line);
+        var line = RunFunctions($@"Get-ElevationArguments 'C:\ProgramData\TheKOS\bin\3\TakeOwnership.ps1' '{path}'");
+        Assert.Equal("-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\ProgramData\\TheKOS\\bin\\3\\TakeOwnership.ps1\" \"" + quoted + "\" -Elevated", line);
     }
 
     [Fact]

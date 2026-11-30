@@ -1,0 +1,304 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "WithScripts",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "printing",
+    "kind": "toggle",
+    "name": "Printing",
+    "description": "Print spooler, scanning (WIA), print notifications and USB printers. The script also turns virtual printers, scheduled tasks and the printing optional features (DISM) on or off, which can take a while; the check verifies the services.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Devices",
+    "settings": [
+      {"type": "service-start", "service": "Spooler", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "PrintWorkFlowUserSvc", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "StiSvc", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "PrintNotify", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "usbprint", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "PrintScanBrokerService", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "PrintDeviceConfigurationService", "optional": true, "targets": {"on": "3", "off": "4"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd", "sha256": "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F", "stdin": "1\r\n", "timeoutSeconds": 900},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd", "sha256": "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F", "stdin": "2\r\n", "timeoutSeconds": 900}
+    },
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "source": "Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd; RunOnce.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "start-menu",
+    "kind": "choice",
+    "name": "Start menu",
+    "description": "Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "options": [
+      {"key": "windows", "label": "Windows"},
+      {"key": "openshell", "label": "Open-Shell"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "StartMenuHostSetting", "args": [], "targets": {"windows": "on", "openshell": "off"}},
+      {"type": "custom", "class": "OpenShellAutoStartSetting", "args": [], "targets": {"windows": "off", "openshell": "on"}}
+    ],
+    "scripts": {
+      "windows": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039", "args": "1"},
+      "openshell": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039", "args": "2"}
+    },
+    "restartExplorer": true,
+    "kosDefault": "openshell",
+    "source": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; RunOnce.cmd (Open-Shell)"
+  },
+  {
+    "type": "tweak",
+    "id": "windows-search",
+    "kind": "choice",
+    "name": "Windows Search",
+    "description": "On: the search indexer and the search app. No indexing: the Windows Search service is off; searching still works, more slowly. Off: also blocks the search app (SearchHost.exe renamed to .old, as KOS does, and redirected to a program that does nothing) and hides the taskbar search box. Open-Shell's Start menu search uses neither.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Search and notifications",
+    "options": [
+      {"key": "on", "label": "@Txt.Enabled"},
+      {"key": "no-index", "label": "No indexing"},
+      {"key": "off", "label": "@Txt.Disabled"}
+    ],
+    "settings": [
+      {"type": "service-start", "service": "WSearch", "targets": {"on": "2", "no-index": "4", "off": "4"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\SearchApp.exe", "name": "Debugger", "kind": "String", "targets": {"on": null, "no-index": null, "off": "%SystemRoot%\\System32\\systray.exe"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\SearchUI.exe", "name": "Debugger", "kind": "String", "targets": {"on": null, "no-index": null, "off": "%SystemRoot%\\System32\\systray.exe"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\SearchHost.exe", "name": "Debugger", "kind": "String", "targets": {"on": null, "no-index": null, "off": "%SystemRoot%\\System32\\systray.exe"}},
+      {"type": "custom", "class": "RenamedExeSetting", "args": ["file:search-host", {"windowsFolder": "SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe"}], "optional": true, "targets": {"on": "on", "no-index": "on", "off": "off"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "kind": "DWord", "targets": {"on": {"any": true}, "no-index": {"any": true}, "off": "0"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90", "args": "on"},
+      "no-index": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90", "args": "noindex"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90", "args": "off"}
+    },
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd; RunOnce.cmd (WSearch, SearchHost.old); bin\\2\\TheKOS_reg.reg"
+  },
+  {
+    "type": "tweak",
+    "id": "serial-ports",
+    "kind": "toggle",
+    "name": "Serial and parallel ports",
+    "description": "COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they're rarely used. On first boot KOS keeps them on laptops.",
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Devices",
+    "settings": [
+      {"type": "service-start", "service": "Serenum", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "Serial", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "sermouse", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "usbser", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "Parport", "optional": true, "targets": {"on": "3", "off": "4"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Serial Ports Enable-Disable.cmd", "sha256": "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5", "args": "on"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Serial Ports Enable-Disable.cmd", "sha256": "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5", "args": "off"}
+    },
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\Serial Ports Enable-Disable.cmd; bin\\2\\DeviceProfile.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "firewall-rules",
+    "kind": "toggle",
+    "name": "Windows Firewall rules",
+    "description": "Whether the default Windows Firewall rules are kept. Advanced clears the rules while leaving the firewall service running. Only the Windows default rules are compared: rules that apps add later don't change the state.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Firewall",
+    "settings": [
+      {"type": "custom", "class": "FirewallRulesSetting", "args": [], "targets": {"on": "on", "off": "off"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Security Feature Toggle.ps1", "sha256": "EB27D188B68FDFE5C0D76D6E7F294EDF83A4AB06CCA4DDEBF11852279053F0AF", "args": "firewall on", "timeoutSeconds": 900},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Security Feature Toggle.ps1", "sha256": "EB27D188B68FDFE5C0D76D6E7F294EDF83A4AB06CCA4DDEBF11852279053F0AF", "args": "firewall off", "timeoutSeconds": 900}
+    },
+    "securityNote": "Clearing every firewall rule may expose services and permanently removes custom rules.",
+    "lessSecureOption": "off",
+    "confirmationOption": "on",
+    "confirmationNote": "Restoring the default Windows Firewall rules resets the firewall and permanently removes rules created by you or your apps.",
+    "profileDefaults": {"basic": "on", "advanced": "off"},
+    "source": "Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd; Setup\\3-Support\\Windows Features\\Security Feature Toggle.ps1"
+  },
+  {
+    "type": "tweak",
+    "id": "hyper-v",
+    "kind": "toggle",
+    "name": "Hyper-V",
+    "description": "Everything virtual machines, WSL 2, Docker and Android emulators need: the optional features (Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform), the Hyper-V drivers and services, the virtualization infrastructure device and the hypervisor at boot. Turning it off also disables the Hyper-V guest drivers, so don't turn it off inside a Hyper-V virtual machine. The optional features take a few minutes; the state shown is the configured one, which takes effect after a restart.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Virtualization",
+    "settings": [
+      {"type": "custom", "class": "OptionalFeatureSetting", "args": ["VirtualMachinePlatform"], "targets": {"on": "1", "off": "0"}},
+      {"type": "custom", "class": "OptionalFeatureSetting", "args": ["HypervisorPlatform"], "targets": {"on": "1", "off": "0"}},
+      {"type": "service-start", "service": "vid", "optional": true, "targets": {"on": "1", "off": {"any": true}}},
+      {"type": "service-start", "service": "hvservice", "optional": true, "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "HvHost", "optional": true, "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "gencounter", "optional": true, "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "hyperkbd", "optional": true, "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "hypervideo", "optional": true, "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "spaceparser", "optional": true, "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "storflt", "optional": true, "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "vmgid", "optional": true, "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "bttflt", "optional": true, "targets": {"on": "0", "off": {"any": true}}},
+      {"type": "service-start", "service": "vpci", "optional": true, "targets": {"on": "0", "off": {"any": true}}},
+      {"type": "custom", "class": "BcdSetting", "args": ["hypervisorlaunchtype"], "targets": {"on": "Auto", "off": {"any": true}}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "sha256": "18FC650AE8C104822E047CBAFCDF22B9F1F0361F3A768DACB141CB2CA3CFD584", "args": "on", "timeoutSeconds": 1200},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "sha256": "18FC650AE8C104822E047CBAFCDF22B9F1F0361F3A768DACB141CB2CA3CFD584", "args": "off", "timeoutSeconds": 1200}
+    },
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "off",
+    "source": "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd; RunOnce.cmd (gencounter, storflt, hvservice, HvHost)",
+    "notes": [
+      "Off only needs the features: the drivers keep their Windows start types until the script disables them.",
+      "absent means no hypervisor at boot: not \"on\""
+    ]
+  },
+  {
+    "type": "tweak",
+    "id": "dma-remapping",
+    "kind": "toggle",
+    "name": "Driver DMA remapping",
+    "description": "Hardware DMA protection declared by drivers. Advanced saves each original value and writes zero; Basic restores the saved values.",
+    "page": "windows",
+    "tab": "Security",
+    "group": "Virtualization",
+    "settings": [
+      {"type": "custom", "class": "DmaRemappingSetting", "args": [], "targets": {"on": "on", "off": "off"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Security Feature Toggle.ps1", "sha256": "EB27D188B68FDFE5C0D76D6E7F294EDF83A4AB06CCA4DDEBF11852279053F0AF", "args": "dma on", "timeoutSeconds": 900},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Security Feature Toggle.ps1", "sha256": "EB27D188B68FDFE5C0D76D6E7F294EDF83A4AB06CCA4DDEBF11852279053F0AF", "args": "dma off", "timeoutSeconds": 900}
+    },
+    "requiresReboot": true,
+    "securityNote": "Without DMA remapping, a malicious or compromised device can access system memory more directly.",
+    "lessSecureOption": "off",
+    "profileDefaults": {"basic": "on", "advanced": "off"},
+    "source": "Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd; Setup\\3-Support\\Windows Features\\Security Feature Toggle.ps1"
+  },
+  {
+    "type": "tweak",
+    "id": "wifi",
+    "kind": "toggle",
+    "name": "Wi-Fi",
+    "description": "WLAN service and the virtual Wi-Fi filter. Enabling also turns on netprofm and NlaSvc. On first boot, KOS enables it on laptops and disables it on desktops.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Wireless",
+    "settings": [
+      {"type": "service-start", "service": "WlanSvc", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "vwififlt", "optional": true, "targets": {"on": "1", "off": "4"}},
+      {"type": "service-start", "service": "netprofm", "targets": {"on": "3", "off": {"any": true}}},
+      {"type": "service-start", "service": "NlaSvc", "targets": {"on": "2", "off": {"any": true}}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat", "sha256": "A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A", "args": "1"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat", "sha256": "A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A", "args": "2"}
+    },
+    "requiresReboot": true,
+    "source": "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "bluetooth",
+    "kind": "toggle",
+    "name": "Bluetooth",
+    "description": "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Wireless",
+    "settings": [
+      {"type": "service-start", "service": "bthserv", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BTAGService", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BluetoothUserService", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BthAvctpSvc", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "RFCOMM", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BthEnum", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BthLEEnum", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BthA2dp", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BthPan", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "ibtusb", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BthHFEnum", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BthMini", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BTHMODEM", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BTHPORT", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "BTHUSB", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "HidBth", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "Microsoft_Bluetooth_AvrcpTransport", "optional": true, "targets": {"on": "3", "off": "4"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "3C9407249D5713FE68C9DE3EA3D6C6057534EB2468AA0400A63FA7227F61D610", "args": "1"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "3C9407249D5713FE68C9DE3EA3D6C6057534EB2468AA0400A63FA7227F61D610", "args": "2"}
+    },
+    "requiresReboot": true,
+    "source": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "gdid",
+    "kind": "toggle",
+    "name": "GDID tracking",
+    "description": "Connected Devices Platform and Microsoft account services (CDPSvc, wlidsvc), and domain blocking in the hosts file. KOS leaves it on: the Microsoft account sign-in (Microsoft Store, Xbox, Game Pass, the Minecraft launcher) needs wlidsvc. Disabled, those sign-ins and Store downloads can fail.",
+    "page": "windows",
+    "tab": "Connectivity",
+    "group": "Privacy",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\TheKOS", "name": "GDIDTRACKING", "kind": "String", "targets": {"on": "0", "off": "1"}},
+      {"type": "service-start", "service": "CDPSvc", "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "CDPUserSvc", "optional": true, "targets": {"on": "2", "off": "4"}},
+      {"type": "service-start", "service": "wlidsvc", "targets": {"on": "3", "off": "4"}},
+      {"type": "custom", "class": "HostsGdidSetting", "args": [], "targets": {"on": "0", "off": "1"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\GDID-Tracking.cmd", "sha256": "BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B", "args": "2"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\GDID-Tracking.cmd", "sha256": "BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B", "args": "1"}
+    },
+    "requiresReboot": true,
+    "kosDefault": "on",
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\GDID-Tracking.cmd; RunOnce.cmd"
+  },
+  {
+    "type": "tweak",
+    "id": "power-savings",
+    "kind": "choice",
+    "name": "Power saving profile",
+    "description": "Desktop turns off USB/PCI device power saving, \"Allow the computer to turn off this device\", sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan (co.pow). Laptop turns power saving back on (sound devices get their driver's values back) and activates the Balanced plan.",
+    "page": "power",
+    "group": "KOS profiles",
+    "options": [
+      {"key": "desktop", "label": "Desktop"},
+      {"key": "laptop", "label": "Laptop"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\USBHUB3\\Parameters", "name": "DisableLPM", "kind": "DWord", "targets": {"desktop": "1", "laptop": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Services\\pci\\Parameters", "name": "D3ColdSupported", "kind": "DWord", "targets": {"desktop": "0", "laptop": null}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "EnergyEstimationEnabled", "kind": "DWord", "targets": {"desktop": "0", "laptop": "1"}},
+      {"type": "custom", "class": "PowerSetting", "args": [{"guid": "501a4d13-42af-4429-9fd1-a8218c268e20"}, {"guid": "ee12f906-d277-404b-b6da-e5fa1a576df5"}, "PCI Express link state power management"], "targets": {"desktop": "0", "laptop": "1"}},
+      {"type": "custom", "class": "PowerSetting", "args": [{"guid": "0012ee47-9041-4b5d-9b77-535fba8b1442"}, {"guid": "d639518a-e56d-4345-8af2-b9f32fb26109"}, "Primary NVMe idle timeout"], "targets": {"desktop": "0", "laptop": {"any": true}}}
+    ],
+    "scripts": {
+      "desktop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1", "args": "desktop"},
+      "laptop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1", "args": "laptop"}
+    },
+    "requiresReboot": true,
+    "source": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"
+  }
+  ]
+}

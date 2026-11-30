@@ -25,4 +25,14 @@
     <EmbeddedResource Include="SystemInfo\PawnIO\IntelMSR.bin" LogicalName="PawnIO.IntelMSR.bin" />
     <EmbeddedResource Include="SystemInfo\PawnIO\AMDFamily17.bin" LogicalName="PawnIO.AMDFamily17.bin" />
   </ItemGroup>
+  <ItemGroup>
+    <CatalogData Include="..\..\..\data\tweaks\*.json" />
+    <CatalogData Include="..\..\..\data\Generate-Catalog.ps1" />
+    <CatalogData Include="Catalog\Generated\*.g.cs" />
+  </ItemGroup>
+  <!-- The tweak catalog is generated from data\tweaks\*.json (data\Generate-Catalog.ps1). The build only CHECKS that the committed generated files are up to date and fails with the command to run; it never writes them. -->
+  <Target Name="CheckGeneratedCatalog" BeforeTargets="CoreCompile" Inputs="@(CatalogData)" Outputs="$(IntermediateOutputPath)catalog.checked">
+    <Exec Command="&quot;$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\..\data\Generate-Catalog.ps1&quot; -Check" CustomErrorRegularExpression="^\[FAIL\]" />
+    <Touch Files="$(IntermediateOutputPath)catalog.checked" AlwaysCreate="true" />
+  </Target>
 </Project>

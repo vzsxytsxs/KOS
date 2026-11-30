@@ -369,6 +369,7 @@ public class ParsingTests
     public void Quote(string input, string expected) => Assert.Equal(expected, ProcessRunner.Quote(input));
 }
 
+[Collection("CatalogHardwareSources")] // swaps AmdGpus.ClassKeys, like CatalogGoldenTests: never at the same time
 public class CatalogTests
 {
     [Theory]

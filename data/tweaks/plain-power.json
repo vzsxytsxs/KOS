@@ -1,0 +1,52 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "PlainPower",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "processor-idle",
+    "kind": "toggle",
+    "name": "Processor idle states",
+    "description": "Lets the CPU enter power-saving states when idle, in the active power plan (plugged in). Disabling keeps the CPU always active (more power use and heat).",
+    "page": "power",
+    "group": "KOS profiles",
+    "settings": [
+      {"type": "custom", "class": "PowerSetting", "args": [{"guid": "54533251-82be-4824-96c1-47b60b740d00"}, {"guid": "5d76a2ca-e8c0-402f-a133-2158492d58ad"}, "Processor idle disable"], "targets": {"on": "0", "off": "1"}}
+    ],
+    "source": "Setup\\4-Tweaking\\PowerPlan\\enable-idle.bat, disable-idle.bat"
+  },
+  {
+    "type": "tweak",
+    "id": "core-parking",
+    "kind": "toggle",
+    "name": "Core parking",
+    "description": "Windows parks idle cores (no threads scheduled on them) and unparks them as load rises, in the active power plan (plugged in; minimum unparked cores 0%). Off keeps every core unparked (100%), as the KOS plan does. AMD's V-Cache driver for Ryzen X3D with two CCDs keeps games on the cache CCD by parking the other one, so it needs this on (and Game Bar, which KOS removes; KOS Governor's V-Cache affinity does the same job without it). On Intel hybrid CPUs it only covers the P-cores.",
+    "page": "power",
+    "group": "KOS profiles",
+    "settings": [
+      {"type": "custom", "class": "PowerSetting", "args": [{"guid": "54533251-82be-4824-96c1-47b60b740d00"}, {"guid": "0cc5b647-c1df-4637-891a-dec35c318583"}, "Processor performance core parking min cores"], "targets": {"on": "0", "off": "100"}}
+    ],
+    "kosDefault": "off",
+    "source": "Setup\\4-Tweaking\\PowerPlan (co.pow: CPMINCORES 100)"
+  },
+  {
+    "type": "tweak",
+    "id": "hibernation",
+    "kind": "toggle",
+    "name": "Hibernation",
+    "description": "Hibernate, with its hibernation file hiberfil.sys (powercfg /hibernate; enabling makes it the full size Hibernate needs), the AllowHibernate policy and the Hibernate entry in the power menu (ShowHibernateOption policy). Hybrid sleep and fast startup also need it. The Desktop/Laptop profile turns it off or on too.",
+    "page": "power",
+    "group": "Sleep and hibernation",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "AllowHibernate", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": {"setOrAbsent": "0"}}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", "name": "ShowHibernateOption", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": {"setOrAbsent": "0"}}},
+      {"type": "custom", "class": "HibernationSetting", "args": [], "targets": {"on": "1", "off": "0"}}
+    ],
+    "windowsDefault": "on",
+    "source": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat (powercfg /h)",
+    "notes": [
+      "Missing policies hold for both options: HibernateEnabled decides (the Desktop/Laptop profile only runs powercfg)."
+    ]
+  }
+  ]
+}

@@ -12,7 +12,7 @@ The interface is entirely in English, with no language selector. The texts live 
 toolbox/
 ├─ KosToolbox.sln
 ├─ src/KosToolbox.Core/        logic (no WPF)
-│  ├─ Catalog/KosCatalog.cs    ← all tweaks and actions (this is where you add a new one)
+│  ├─ Catalog/                 the tweak catalog: the entries are data in ../../data/tweaks/*.json (a new tweak is a JSON entry, then run data\Generate-Catalog.ps1: see data/README.md) and Generated/*.g.cs is built from them; KosCatalog.cs holds the helpers, the display order logic, the actions and KosCatalog.Nvidia/Amd.cs the GPU entries built from the adapters
 │  ├─ Text/Txt*.cs             all displayed texts, in English
 │  ├─ Settings/                Registry, BCD, active plan configuration, hosts (GDID)
 │  ├─ Startup/                 one provider per startup source

@@ -58,11 +58,11 @@ The configuration menu installed in `ProgramData\TheKOS\Setup` has these steps:
 
 ## Post-install
 
-The `src/Windows/RunOnce.cmd` file holds most of the initial configuration. Among other actions, it installs dependencies, applies registry settings, changes services, configures the BCD, adjusts devices and removes temporary files.
+The initial configuration is split into modules. `src/Windows/RunOnce.cmd` is a short orchestrator (log, security profile, the ACL of `TheKOS`, the list of modules, cleanup, restart); each part of the setup is a file in `src/ProgramData/TheKOS/bin/2/RunOnce/` (`10-identity`, `20-installers`, `42-services-disable`, `46-windows-update`, `58-scheduled-tasks`, ... `82-baseline`), called in the order of the orchestrator's `call` lines, in the same process, so they share every variable. A module writes its log lines through the orchestrator (`call "%KOS_LIB%" --lib :KOSLog ...`) and logs `module START` first; a module that is missing or ends with an error is a `FAIL` (code 601) and the run goes on. `bin\2`, modules included, is removed at the end. Among other actions, the modules install dependencies, apply registry settings, change services, configure the BCD, adjust devices and remove temporary files. `Generate-KosExpected.ps1` follows the module calls, so `kos-expected.json` is built from them as before (only the `source` of each entry names the module and line).
 
 Before testing a change:
 
-- Read the corresponding block in `RunOnce.cmd`.
+- Read the corresponding module in `bin/2/RunOnce/` (and the call order in `RunOnce.cmd`).
 - Check that the tweak is compatible with your hardware.
 - Keep only one logical change per commit.
 - Test the clean installation and also a later restart.
@@ -72,7 +72,7 @@ The boot order is as follows. On the 1st logon, `boot.bat` (all users' Startup f
 
 ## Downloads and integrity
 
-The legacy updater (`TheKOS Updater.cmd`, which ran a script fetched from a mutable branch) and the old NVIDIA tool (`nvidia_tool.cmd`, which downloaded an executable without a hash) were removed from the image in Phase 2: updates will come from the Toolbox (signed manifest, opt-in, nothing installed without a click). What is left in the image that downloads is the Firefox installer (`Setup\1-Install-Browser\Firefox Installer.ps1`): it checks the SHA-512 that Mozilla publishes before it runs the setup. PCs installed from an older image keep both files until the Toolbox's update (Phase 2, item 3) deletes them. A test (`DownloadTripwireTests`) fails when any other image script starts downloading, and keeps a list of the Toolbox's known downloads from mutable branches and moving releases that the manifest work (Phase 2, item 2) has to remove; it is a tripwire, not a proof (a URL built from pieces at runtime, or on another host, is not seen). Before distributing a release, the project must:
+The legacy updater (`TheKOS Updater.cmd`, which ran a script fetched from a mutable branch) and the old NVIDIA tool (`nvidia_tool.cmd`, which downloaded an executable without a hash) were removed from the image in Phase 2 (the build step `12-legacy-files` also deletes them, and the other files listed in `image/tests/legacy-files.txt`, from a base that an older build had already filled): updates will come from the Toolbox (signed manifest, opt-in, nothing installed without a click). What is left in the image that downloads is the Firefox installer (`Setup\1-Install-Browser\Firefox Installer.ps1`): it checks the SHA-512 that Mozilla publishes before it runs the setup. PCs installed from an older image keep both files until the Toolbox's update (Phase 2, item 3) deletes them. A test (`DownloadTripwireTests`) fails when any other image script starts downloading, and keeps a list of the Toolbox's known downloads from mutable branches and moving releases that the manifest work (Phase 2, item 2) has to remove; it is a tripwire, not a proof (a URL built from pieces at runtime, or on another host, is not seen). Before distributing a release, the project must:
 
 - Pin each download to an immutable version.
 - Publish and validate SHA-256 hashes.

@@ -32,7 +32,7 @@ public class DefenderTests : IDisposable
     static Tweak Entry => KosCatalog.Find("defender")!;
     static string ImageScripts() => Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS");
     static string Script() => Path.Combine(ImageScripts(), "Setup", "3-Support", "Windows Features", "Defender Enable-Disable.cmd");
-    static string RunOnce() => File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), "src", "Windows", "RunOnce.cmd"));
+    static string RunOnce() => RunOnceFiles.AllText(); // RunOnce.cmd and its modules, in the order they run
 
     // ---------- the mode ----------
 

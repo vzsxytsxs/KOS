@@ -1,0 +1,58 @@
+{
+  "$schema": "../schema/tweaks.schema.json",
+  "category": "WithDelegates",
+  "entries": [
+  {
+    "type": "tweak",
+    "id": "start-menu-search",
+    "kind": "toggle",
+    "name": "Start menu search",
+    "description": "Windows Search in the Windows Start menu: the search box and type-to-search, the taskbar Search button and search shortcuts such as Win+S (DisableSearch policy, Windows 11 22H2 or later). Open-Shell has its own search, so this is unavailable while it's the Start menu.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "name": "DisableSearch", "kind": "DWord", "targets": {"on": {"setOrAbsent": "0"}, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\default\\Search\\DisableSearch", "name": "value", "kind": "DWord", "targets": {"on": {"setOrAbsent": "0"}, "off": "1"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "Policy CSP Search/DisableSearch",
+    "compatibility": "StartMenus.SearchUnavailable"
+  },
+  {
+    "type": "tweak",
+    "id": "intel-ppm",
+    "kind": "toggle",
+    "name": "IntelPPM driver",
+    "description": "Intel processor power management driver. Disabling it is experimental and can cause stutters.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "CPU and scheduling",
+    "settings": [
+      {"type": "service-start", "service": "intelppm", "targets": {"on": "3", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "Setup\\4-Tweaking\\Bats\\DriverPPM.bat",
+    "compatibility": "IntelOnly"
+  },
+  {
+    "type": "tweak",
+    "id": "amd-ppm",
+    "kind": "toggle",
+    "name": "AmdPPM driver",
+    "description": "AMD processor power management driver. Disabling it is experimental and can cause stutters.",
+    "page": "windows",
+    "tab": "Performance",
+    "group": "CPU and scheduling",
+    "settings": [
+      {"type": "service-start", "service": "amdppm", "targets": {"on": "3", "off": "4"}}
+    ],
+    "requiresReboot": true,
+    "windowsDefault": "on",
+    "source": "Setup\\4-Tweaking\\Bats\\DriverPPM.bat",
+    "compatibility": "AmdOnly"
+  }
+  ]
+}
