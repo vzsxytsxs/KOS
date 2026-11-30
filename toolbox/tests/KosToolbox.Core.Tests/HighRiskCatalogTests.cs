@@ -59,6 +59,16 @@ public class HighRiskCatalogTests
     [InlineData("xhci-imod", "on", true)]
     [InlineData("xhci-imod", "off", false)]
     [InlineData("hvci", "on", false)]
+    [InlineData("dep", "off", true)]
+    [InlineData("dep", "on", false)]
+    [InlineData("cfg", "off", true)]
+    [InlineData("cfg", "on", false)]
+    [InlineData("process-mitigations", "off", true)]
+    [InlineData("process-mitigations", "on", false)]
+    [InlineData("spectre-meltdown", "off", true)]
+    [InlineData("spectre-meltdown", "on", false)]
+    [InlineData("vbs", "off", true)]
+    [InlineData("vbs", "on", false)]
     public void OnlyTheRiskyOptionAsksForConfirmation(string id, string option, bool asks)
     {
         var t = KosCatalog.Tweaks.Single(x => x.Id == id);

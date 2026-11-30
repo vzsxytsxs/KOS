@@ -89,8 +89,10 @@ $SettingClasses = @('AntiCheatCompatSetting', 'BcdSetting', 'CfgSetting', 'DmaRe
 # The settings that weaken a protection (UAC bypass at the login screen, CFG, process mitigations, the firewall, the RW driver): an entry that uses one must be High risk, so it asks for confirmation.
 $RiskOnlyClasses = @('UtilmanSetting', 'CfgSetting', 'ProcessMitigationsSetting', 'KosFirewallSetting', 'XhciImodSetting')
 # Registry keys and boot elements that hold a protection: any entry that writes them must be High risk too (the 'risk' block is what makes the toolbox ask before it applies the risky option).
-$RiskRegistryPaths = @('\\DeviceGuard$', '\\DeviceGuard\\Scenarios\\(HypervisorEnforcedCodeIntegrity|CredentialGuard|SystemGuard)', '\\Control\\CI\\', 'Windows Defender', '\\FirewallPolicy')
-$RiskBcdElements = @('nx', 'testsigning', 'nointegritychecks', 'loadoptions')
+$RiskRegistryPaths = @('\\Policies\\Microsoft\\WindowsFirewall', '\\DeviceGuard$', '\\DeviceGuard\\Scenarios\\(HypervisorEnforcedCodeIntegrity|CredentialGuard|SystemGuard)', '\\Control\\CI\\', 'Windows Defender', '\\FirewallPolicy')
+$RiskBcdElements = @('nx', 'testsigning', 'nointegritychecks', 'loadoptions', 'debug', 'bootdebug', 'disableelamdrivers')
+# Registry values whose NAME holds a protection wherever the key is (the Spectre/Meltdown mitigations live in Memory Management with other tweaks)
+$RiskRegistryNames = @('FeatureSettings', 'FeatureSettingsOverride', 'FeatureSettingsOverrideMask')
 # The methods an entry may name (KosCatalog.Delegates.cs, or a method of another class): a new one is added here on purpose.
 $Delegates = @('IntelOnly', 'AmdOnly', 'StartMenus.SearchUnavailable', 'DefenderMode.Unavailable', 'XhciRefuse', 'XhciPrepare', 'DefenderRefuse', 'KosFirewallRefuse', 'VbsSecurityDetail', 'HvciSecurityDetail')
 $Hives = @('LocalMachine', 'CurrentUser')
@@ -125,6 +127,8 @@ function Get-SettingExpression($s, [string]$where) {
     switch ($s.type) {
         'registry' {
             foreach ($k in 'hive', 'path', 'name', 'kind') { if (-not (Has $s $k) -or $s.$k -isnot [string]) { throw "$where : a registry setting needs '$k'." } }
+            if ($s.path -cnotmatch '^[^\\]+(\\[^\\]+)*\z') { throw "$where : the registry path '$($s.path)' is key names joined by single backslashes (no empty segment, no leading or trailing backslash)." }
+            if ($RiskRegistryNames -icontains $s.name -and -not $script:EntryRiskIsComplete) { throw "$where : the registry value '$($s.name)' holds a protection (the Spectre/Meltdown mitigations): the entry must be High risk." }
             foreach ($p in $RiskRegistryPaths) { if ($s.path -match $p -and -not $script:EntryRiskIsComplete) { throw "$where : the registry path '$($s.path)' holds a protection (memory integrity, driver blocklist, Defender, firewall policy): the entry must be High risk." } }
             if ($Hives -cnotcontains $s.hive) { throw "$where : unknown hive '$($s.hive)'." }
             if ($ValueKinds -cnotcontains $s.kind) { throw "$where : unknown value kind '$($s.kind)'." }
@@ -142,7 +146,8 @@ function Get-SettingExpression($s, [string]$where) {
         'custom' {
             if (-not (Has $s 'class') -or $SettingClasses -cnotcontains $s.class) { throw "$where : unknown setting class '$(Opt $s 'class')'." }
             if ($RiskOnlyClasses -ccontains $s.class -and -not $script:EntryRiskIsComplete) { throw "$where : $($s.class) weakens a protection: the entry must be High risk (a 'risk' block with a note, and a lessSecureOption or risk.alsoOptions)." }
-            if ($s.class -ceq 'BcdSetting' -and $RiskBcdElements -ccontains (@($s.args)[0]) -and -not $script:EntryRiskIsComplete) { throw "$where : the boot setting '$(@($s.args)[0])' weakens a protection: the entry must be High risk." }
+            if ($s.class -ceq 'BcdSetting' -and (@($s.args).Count -ne 1 -or @($s.args)[0] -isnot [string] -or @($s.args)[0] -cnotmatch '^[a-z0-9]+\z')) { throw "$where : a boot element is one lower-case word (it goes into a bcdedit command line)." }
+            if ($s.class -ceq 'BcdSetting' -and $RiskBcdElements -icontains (@($s.args)[0]) -and -not $script:EntryRiskIsComplete) { throw "$where : the boot setting '$(@($s.args)[0])' weakens a protection: the entry must be High risk." }
             $a = @(); if (Has $s 'args') { $a = @($s.args) }
             return 'new ' + $s.class + '(' + ((@($a | ForEach-Object { Get-SettingArg $_ $where })) -join ', ') + ')'
         }
@@ -208,7 +213,10 @@ function Get-TweakText($e, [string]$file) {
             # Args are appended to the command line cmd /c runs and Stdin is typed into the script: letters, digits, space, _ . - only (a & | > or quote would start another command).
             if (Has $sc 'args') { if ($sc.args -isnot [string] -or $sc.args -cnotmatch '^[A-Za-z0-9 _.-]*\z') { throw "$where : a script's args are letters, digits, space, _ . - only." }; $init += 'Args = ' + (Get-Literal $sc.args) }
             if (Has $sc 'stdin') { if ($sc.stdin -isnot [string] -or $sc.stdin -cnotmatch '^[A-Za-z0-9]*\r?\n\z') { throw "$where : a script's stdin is letters and digits and one line end." }; $init += 'Stdin = ' + (Get-Literal $sc.stdin) }
-            if ((Has $sc 'requiresAdmin') -and $sc.requiresAdmin -eq $false) { $init += 'RequiresAdmin = false' }
+            if ((Has $sc 'requiresAdmin') -and $sc.requiresAdmin -eq $false) {
+                if (@($e.settings | Where-Object { $_.type -ceq 'service-start' -or ($_.type -ceq 'registry' -and $_.hive -ceq 'LocalMachine') }).Count -gt 0) { throw "$where : a script with requiresAdmin false skips the owner check: not for an entry that writes machine-wide settings." }
+                $init += 'RequiresAdmin = false'
+            }
             if (Has $sc 'timeoutSeconds') { $init += 'Timeout = TimeSpan.FromSeconds(' + [int]$sc.timeoutSeconds + ')' }
             $obj = "new ScriptRef($(Get-Literal $sc.path), $(Get-Literal $sc.sha256))"
             if ($init) { $obj += ' { ' + ($init -join ', ') + ' }' }
@@ -220,6 +228,7 @@ function Get-TweakText($e, [string]$file) {
     if ((Has $e 'restartExplorer') -and $e.restartExplorer -eq $true) { $with += 't.RestartExplorer = true;' }
     if ((Has $e 'restorable') -and $e.restorable -eq $false) { $with += 't.Restorable = false;' }
     if (Has $e 'securityNote') { $with += 't.SecurityNote = ' + (Get-Text $e.securityNote $where) + ';' }
+    if ((Has $e 'lessSecureOption') -and ($e.lessSecureOption -isnot [string] -or $e.lessSecureOption.Length -eq 0)) { throw "$where : lessSecureOption names an option." }
     if (Has $e 'lessSecureOption') { Check-Option $e.lessSecureOption 'lessSecureOption'; $with += 't.LessSecureOption = ' + (Get-Literal $e.lessSecureOption) + ';' }
     if (Has $e 'confirmationOption') { Check-Option $e.confirmationOption 'confirmationOption'; $with += 't.ConfirmationOption = ' + (Get-Literal $e.confirmationOption) + ';' }
     if (Has $e 'confirmationNote') { $with += 't.ConfirmationNote = ' + (Get-Text $e.confirmationNote $where) + ';' }
@@ -237,7 +246,7 @@ function Get-TweakText($e, [string]$file) {
     if ($with) { $lines.Add('            .With(t => { ' + ($with -join ' ') + ' })') }
     if (Has $e 'risk') {
         if (-not (Has $e.risk 'note')) { throw "$where : risk needs a note." }
-        $also = @(); if (Has $e.risk 'alsoOptions') { foreach ($o in @($e.risk.alsoOptions)) { Check-Option $o 'a risk option'; $also += ', ' + (Get-Literal $o) } }
+        $also = @(); if (Has $e.risk 'alsoOptions') { foreach ($o in @($e.risk.alsoOptions)) { if ($o -isnot [string] -or $o.Length -eq 0) { throw "$where : risk.alsoOptions names options." }; Check-Option $o 'a risk option'; $also += ', ' + (Get-Literal $o) } }
         $lines.Add("            .HighRisk($(Get-Text $e.risk.note $where)$($also -join '')),")
     }
     else { $lines[$lines.Count - 1] += ',' }
