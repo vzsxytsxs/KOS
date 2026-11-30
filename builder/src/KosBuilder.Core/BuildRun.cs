@@ -1,0 +1,128 @@
+using System.Text.RegularExpressions;
+using KosToolbox.Core.Text;
+
+namespace KosBuilder.Core;
+
+public enum StageStatus { Running, Done, Skipped, Failed }
+
+/// <summary>A stage of a whole build as the engine marks it ("##kos stage &lt;id&gt; start|done|skip|fail").</summary>
+public sealed record StageState(string Id, StageStatus Status, string? LogFile);
+
+/// <summary>
+/// Splits a build's output by the engine's stage marks: every line goes to build.log, and each stage's lines also to its own file
+/// (NN-id.log, numbered in the order the stages came). It never decides anything about the build; it only records what the engine said.
+/// stdout and stderr are read on separate threads, so a stderr line's place against the marks isn't kept: it always reaches build.log,
+/// and the engine sends native output through Invoke-Native onto stdout so a stage's lines stay in its file.
+/// </summary>
+public sealed partial class BuildLog : IDisposable
+{
+    [GeneratedRegex(@"^##kos stage (?<id>\S+) (?<what>start|done|skip|fail)\s*$")]
+    private static partial Regex Mark();
+
+    readonly string _folder;
+    readonly StreamWriter _all;
+    StreamWriter? _stage;
+    string? _current;
+    readonly List<StageState> _stages = [];
+
+    public BuildLog(string folder)
+    {
+        _folder = Directory.CreateDirectory(folder).FullName;
+        _all = new StreamWriter(Path.Combine(_folder, "build.log"), append: true) { AutoFlush = true };
+    }
+
+    public string Folder => _folder;
+    public IReadOnlyList<StageState> Stages { get { lock (_stages) return [.. _stages]; } }
+    /// <summary>A stage changed (started, finished, skipped, failed).</summary>
+    public event Action<StageState>? StageChanged;
+
+    /// <summary>A file name for a stage id ("install:10-copy-src.ps1" → "03-install-10-copy-src.ps1.log").</summary>
+    internal static string FileName(int number, string id) =>
+        $"{number:00}-{string.Concat(id.Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '-'))}.log";
+
+    public void Feed(string line)
+    {
+        StageState? changed = null;
+        lock (_stages)
+        {
+            _all.WriteLine(line);
+            var m = Mark().Match(line);
+            if (!m.Success) { _stage?.WriteLine(line); return; }
+            var (id, what) = (m.Groups["id"].Value, m.Groups["what"].Value);
+            if (what == "start")
+            {
+                CloseStage();
+                var file = Path.Combine(_folder, FileName(_stages.Count + 1, id));
+                _stage = new StreamWriter(file, append: false) { AutoFlush = true };
+                _current = id;
+                changed = Set(new StageState(id, StageStatus.Running, file));
+            }
+            else
+            {
+                var status = what switch { "done" => StageStatus.Done, "skip" => StageStatus.Skipped, _ => StageStatus.Failed };
+                var file = _stages.FirstOrDefault(s => s.Id == id)?.LogFile;
+                if (_current == id) CloseStage();
+                changed = Set(new StageState(id, status, file));
+            }
+        }
+        StageChanged?.Invoke(changed);
+    }
+
+    StageState Set(StageState s)
+    {
+        var i = _stages.FindIndex(x => x.Id == s.Id);
+        if (i < 0) _stages.Add(s); else _stages[i] = s;
+        return s;
+    }
+
+    void CloseStage()
+    {
+        _stage?.Dispose();
+        (_stage, _current) = (null, null);
+    }
+
+    public void Dispose()
+    {
+        lock (_stages) { CloseStage(); _all.Dispose(); }
+    }
+}
+
+/// <summary>What a whole build was asked to do.</summary>
+public sealed record BuildRequest(BuildPaths Paths, bool Release, IReadOnlyList<string> Extras, bool Resume);
+
+public sealed record BuildResult(int ExitCode, bool TimedOut, string LogFolder)
+{
+    public bool Succeeded => ExitCode == 0 && !TimedOut;
+}
+
+/// <summary>Runs build.ps1 for a whole build (T or R, or -Resume) and keeps its log split by stage.</summary>
+public static class BuildRun
+{
+    /// <summary>The state a stopped build leaves (build.ps1's default -StateFile): when it exists, the build can be resumed.</summary>
+    public static string StateFile(BuildPaths paths) => Path.GetFullPath(paths.MountDir) + ".kos-build.json";
+
+    internal static IReadOnlyList<string> Arguments(BuildRequest r)
+    {
+        foreach (var e in r.Extras)
+            if (e.Length == 0 || !e.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')) throw new ArgumentException($"Not an extra: {e}");
+        var a = new List<string> { "-IsoDir", r.Paths.IsoDir, "-MountDir", r.Paths.MountDir, "-OutIso", r.Paths.OutIso, "-Run", r.Release ? "r" : "t" };
+        if (r.Resume) a.Add("-Resume");
+        else a.AddRange(["-Extras", string.Join(",", r.Extras)]);
+        return a;
+    }
+
+    /// <summary>A new log folder for a build: kos-build-logs\yyyyMMdd-HHmmss next to the ISO.</summary>
+    public static string NewLogFolder(BuildPaths paths, DateTime now) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(paths.OutIso))!, "kos-build-logs", now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
+
+    public static async Task<BuildResult> RunAsync(Engine engine, BuildRequest request, IScriptRunner runner, BuildLog log, CancellationToken ct = default)
+    {
+        if (request.Paths.Problem() is { } problem) throw new ArgumentException(problem);
+        var args = Arguments(request);
+        log.Feed($"KOS Builder: {engine.BuildScript} {string.Join(" ", args)}");
+        // A whole build with ESD compression takes hours; the engine itself stops on errors.
+        var r = await runner.RunAsync(engine.BuildScript, args, log.Feed, TimeSpan.FromHours(8), ct).ConfigureAwait(false);
+        log.Feed(r.TimedOut ? Txt.BuilderBuildTimedOut : $"KOS Builder: build.ps1 exited with code {r.ExitCode}.");
+        return new BuildResult(r.ExitCode, r.TimedOut, log.Folder);
+    }
+}

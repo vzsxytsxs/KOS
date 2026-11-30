@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
 using System.Windows.Input;
 using KosBuilder.Core;
 using KosToolbox.Core.Text;
@@ -18,33 +20,86 @@ public sealed class CheckRow(PreflightCheck check)
     public string Glyph => check.Status switch { CheckStatus.Ok => "", CheckStatus.Warn => "", CheckStatus.Fail => "", _ => "" };
 }
 
-/// <summary>KOS Builder's page: the paths of a build and the preflight checks the engine runs on them.</summary>
+/// <summary>A stage of the build as shown: its id, status glyph and log file.</summary>
+public sealed class StageRow(StageState stage) : ObservableObject
+{
+    StageState _stage = stage;
+    public string Id => _stage.Id;
+    public StageStatus Status => _stage.Status;
+    public string? LogFile => _stage.LogFile;
+    public bool IsFail => _stage.Status == StageStatus.Failed;
+    public string Glyph => _stage.Status switch { StageStatus.Done => "", StageStatus.Skipped => "", StageStatus.Failed => "", _ => "" };
+
+    internal void Update(StageState s)
+    {
+        _stage = s;
+        Raise(nameof(Status)); Raise(nameof(Glyph)); Raise(nameof(IsFail)); Raise(nameof(LogFile));
+    }
+}
+
+/// <summary>KOS Builder's page: the paths of a build, the preflight checks the engine runs on them, and the build with its stages.</summary>
 public sealed class BuilderPageViewModel : PageViewModel
 {
     readonly Engine? _engine;
     readonly IScriptRunner _runner;
+    readonly Func<DateTime> _now;
+    readonly Action<Action> _ui;
     string _isoDir, _mountDir, _outIso;
-    string? _summary;
-    bool _running, _failed;
+    string? _summary, _buildSummary, _logFolder;
+    bool _running, _failed, _building, _buildFailed;
 
-    public BuilderPageViewModel(Engine? engine, IScriptRunner runner) : base("builder", Txt.PageBuilder, "", Txt.PageBuilderSubtitle)
+    public BuilderPageViewModel(Engine? engine, IScriptRunner runner, Func<DateTime>? now = null, Action<Action>? ui = null)
+        : base("builder", Txt.PageBuilder, "", Txt.PageBuilderSubtitle)
     {
-        (_engine, _runner) = (engine, runner);
+        (_engine, _runner, _now) = (engine, runner, now ?? (() => DateTime.Now));
+        // Stage changes come from the build's reading threads: shown on the UI thread (tests pass a direct call).
+        _ui = ui ?? (a => { if (Application.Current?.Dispatcher is { } d && !d.CheckAccess()) d.Invoke(a); else a(); });
         (_isoDir, _mountDir, _outIso) = BuildPaths.Default;
         if (engine is null) (_summary, _failed) = (Txt.BuilderNoEngine, true);
-        RunPreflightCommand = new AsyncCommand(RunPreflightAsync, () => _engine is not null && !_running);
+        _buildSummary = Txt.BuilderBuildIdle;
+        RunPreflightCommand = new AsyncCommand(RunPreflightAsync, () => _engine is not null && !_running && !_building);
+        StartTestBuildCommand = new AsyncCommand(() => BuildAsync(resume: false), () => CanStart);
+        ResumeCommand = new AsyncCommand(() => BuildAsync(resume: true), () => CanResume);
     }
 
-    public string IsoDir { get => _isoDir; set => Set(ref _isoDir, value.Trim()); }
-    public string MountDir { get => _mountDir; set => Set(ref _mountDir, value.Trim()); }
-    public string OutIso { get => _outIso; set => Set(ref _outIso, value.Trim()); }
+    public string IsoDir { get => _isoDir; set { if (Set(ref _isoDir, value.Trim())) PathsChanged(); } }
+    public string MountDir { get => _mountDir; set { if (Set(ref _mountDir, value.Trim())) PathsChanged(); } }
+    public string OutIso { get => _outIso; set { if (Set(ref _outIso, value.Trim())) PathsChanged(); } }
     public ObservableCollection<CheckRow> Checks { get; } = [];
+    public ObservableCollection<StageRow> Stages { get; } = [];
     public string? Summary { get => _summary; private set => Set(ref _summary, value); }
     public bool Failed { get => _failed; private set => Set(ref _failed, value); }
     public bool Running { get => _running; private set => Set(ref _running, value); }
-    /// <summary>The last report: the build (item 2 on) starts only from one that didn't fail.</summary>
+    public string? BuildSummary { get => _buildSummary; private set => Set(ref _buildSummary, value); }
+    public bool BuildFailed { get => _buildFailed; private set => Set(ref _buildFailed, value); }
+    public bool Building { get => _building; private set => Set(ref _building, value); }
+    public string? LogFolder { get => _logFolder; private set => Set(ref _logFolder, value); }
+    /// <summary>The last report: a build starts only from one that didn't fail, for these paths.</summary>
     public PreflightReport? Report { get; private set; }
     public ICommand RunPreflightCommand { get; }
+    public ICommand StartTestBuildCommand { get; }
+    public ICommand ResumeCommand { get; }
+
+    BuildPaths Paths => new(IsoDir, MountDir, OutIso);
+
+    /// <summary>
+    /// A new build needs a passing preflight of these paths and a verified Windows build (the typed confirmation for others comes with
+    /// the ISO selection); nothing else may run.
+    /// </summary>
+    public bool CanStart => _engine is not null && !_running && !_building && Report is { Failed: false, Validated: not null };
+
+    /// <summary>A stopped build of these paths can go on (the engine checks again that nothing changed since).</summary>
+    public bool CanResume => _engine is not null && !_running && !_building && Paths.Problem() is null && File.Exists(BuildRun.StateFile(Paths));
+
+    void PathsChanged()
+    {
+        // A report is for the paths it checked.
+        if (Report is null) return;
+        Report = null;
+        Checks.Clear();
+        Summary = null;
+        BuildSummary = Txt.BuilderBuildIdle;
+    }
 
     public async Task RunPreflightAsync()
     {
@@ -54,11 +109,41 @@ public sealed class BuilderPageViewModel : PageViewModel
         Checks.Clear();
         try
         {
-            Report = await PreflightReport.RunAsync(_engine, new BuildPaths(IsoDir, MountDir, OutIso), _runner);
+            Report = await PreflightReport.RunAsync(_engine, Paths, _runner);
             foreach (var c in Report.Checks) Checks.Add(new CheckRow(c));
             Failed = Report.Failed;
             Summary = Failed ? Txt.BuilderPreflightFailed : Txt.BuilderPreflightOk;
+            BuildSummary = Failed ? Txt.BuilderBuildIdle : Report.Validated is null ? Txt.BuilderBuildNeedsVerified : null;
         }
         finally { Running = false; }
+    }
+
+    public async Task BuildAsync(bool resume)
+    {
+        if (_engine is null || (resume ? !CanResume : !CanStart)) return;
+        Building = true;
+        BuildFailed = false;
+        BuildSummary = Txt.BuilderBuildRunning;
+        Stages.Clear();
+        var folder = BuildRun.NewLogFolder(Paths, _now());
+        LogFolder = folder;
+        try
+        {
+            using var log = new BuildLog(folder);
+            log.StageChanged += s => _ui(() =>
+            {
+                if (Stages.FirstOrDefault(r => r.Id == s.Id) is { } row) row.Update(s);
+                else Stages.Add(new StageRow(s));
+            });
+            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: [], Resume: resume), _runner, log);
+            BuildFailed = !result.Succeeded;
+            BuildSummary = result.Succeeded ? Txt.BuilderBuildDone : result.TimedOut ? Txt.BuilderBuildTimedOut : Txt.BuilderBuildFailed(result.ExitCode);
+        }
+        finally
+        {
+            Building = false;
+            // The checks were for the state before the build: a new build needs them again.
+            Report = null;
+        }
     }
 }

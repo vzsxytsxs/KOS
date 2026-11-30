@@ -26,6 +26,17 @@ public static partial class Txt
     public static string BuilderPathInvalid(string label, string value) => $"{label} must be a full path without \" * ? or control characters: {value}";
     public static string BuilderPathNotIso(string value) => $"The ISO to create must end in .iso: {value}";
 
+    // Build
+    public const string BuilderBuild = "Build", BuilderStartTest = "Test build", BuilderStartTestTip = "Mounts install.wim, runs every step and writes the ISO with install.wim (no extras).",
+        BuilderResume = "Resume", BuilderResumeTip = "Goes on with the build that stopped, from the stage that didn't finish.",
+        BuilderBuildIdle = "Run the checks first: the build starts only when none failed.",
+        BuilderBuildNeedsVerified = "This Windows build isn't a verified one: building it will ask for a typed confirmation (coming with the ISO selection).",
+        BuilderBuildRunning = "Building…", BuilderBuildDone = "The ISO is written.",
+        BuilderBuildTimedOut = "KOS Builder: the build did not finish in 8 hours and was stopped.";
+
+    public static string BuilderBuildFailed(int code) => $"The build stopped (exit code {code}). Its log is below; fix the cause and resume it.";
+    public static string BuilderLogFolder(string folder) => $"Log: {folder}";
+
     public static string BuilderCheckSpace(string drive) => $"Free space on {drive}";
     public static string BuilderPreflightNoResult(int exitCode, string output) => $"The checks wrote no result (exit code {exitCode}). {output}".Trim();
     public static string BuilderPreflightUnreadable(string why) => $"The checks' result could not be read: {why}";

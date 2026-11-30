@@ -68,6 +68,107 @@ public class BuilderPageTests
         Assert.Equal(Txt.BuilderCheckPaths, Assert.Single(page.Checks).Label);
     }
 
+    /// <summary>The preflight writes its result; a build prints these lines and returns this code.</summary>
+    sealed class BuildRunner(string preflight, string[] buildLines, int buildCode) : IScriptRunner
+    {
+        public List<IReadOnlyList<string>> Builds { get; } = [];
+        public Task<ProcessResult> RunAsync(string script, IReadOnlyList<string> arguments, Action<string>? onLine, TimeSpan timeout, CancellationToken ct)
+        {
+            if (script.EndsWith("preflight.ps1"))
+            {
+                File.WriteAllText(arguments[arguments.ToList().IndexOf("-ResultFile") + 1], preflight);
+                return Task.FromResult(new ProcessResult(0, "", false));
+            }
+            Builds.Add(arguments);
+            foreach (var l in buildLines) onLine?.Invoke(l);
+            return Task.FromResult(new ProcessResult(buildCode, "", false));
+        }
+    }
+
+    static BuilderPageViewModel Page(IScriptRunner runner, string root) =>
+        new(new Engine(@"C:\eng"), runner, () => new DateTime(2026, 12, 1), a => a())
+        { IsoDir = Path.Combine(root, "base"), MountDir = Path.Combine(root, "mount"), OutIso = Path.Combine(root, "k.iso") };
+
+    [Fact]
+    public async Task ABuildStartsOnlyAfterAPassingCheckOfAVerifiedBuildAndShowsItsStages()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var runner = new BuildRunner(Ok, ["##kos stage mount start", "x", "##kos stage mount done", "##kos stage iso start", "##kos stage iso done"], 0);
+            var page = Page(runner, root);
+            Assert.False(page.CanStart); // no checks yet
+            await page.RunPreflightAsync();
+            Assert.True(page.CanStart);
+            await page.BuildAsync(resume: false);
+            var args = Assert.Single(runner.Builds);
+            Assert.Equal(["-Run", "t", "-Extras", ""], args.Skip(6));
+            Assert.Equal([("mount", StageStatus.Done), ("iso", StageStatus.Done)], page.Stages.Select(s => (s.Id, s.Status)));
+            Assert.Equal(Txt.BuilderBuildDone, page.BuildSummary);
+            Assert.False(page.BuildFailed);
+            Assert.Equal(Path.Combine(root, "kos-build-logs", "20261201-000000"), page.LogFolder);
+            Assert.True(File.Exists(Path.Combine(page.LogFolder!, "01-mount.log")));
+            Assert.False(page.CanStart); // the checks were for before the build
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task AFailedOrUnverifiedPreflightKeepsTheBuildClosed()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var bad = Page(new BuildRunner(Bad, [], 0), root);
+            await bad.RunPreflightAsync();
+            Assert.False(bad.CanStart);
+            var other = Page(new BuildRunner(Ok.Replace("26300.1", "26100.1"), [], 0), root);
+            await other.RunPreflightAsync();
+            Assert.False(other.Failed);
+            Assert.False(other.CanStart);
+            Assert.Equal(Txt.BuilderBuildNeedsVerified, other.BuildSummary);
+            await other.BuildAsync(resume: false); // refused, not started
+            Assert.Empty(other.Stages);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task ChangingAPathAfterTheCheckNeedsTheCheckAgain()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var page = Page(new BuildRunner(Ok, [], 0), root);
+            await page.RunPreflightAsync();
+            Assert.True(page.CanStart);
+            page.OutIso = Path.Combine(root, "other.iso");
+            Assert.False(page.CanStart);
+            Assert.Empty(page.Checks);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task AStoppedBuildCanBeResumedAndAFailureSaysSo()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var runner = new BuildRunner(Ok, ["##kos stage mount skip", "##kos stage boot start", "##kos stage boot fail"], 1);
+            var page = Page(runner, root);
+            Assert.False(page.CanResume);
+            File.WriteAllText(Path.Combine(root, "mount.kos-build.json"), "{}"); // what build.ps1 leaves when it stops
+            Assert.True(page.CanResume);
+            await page.BuildAsync(resume: true);
+            Assert.Equal(["-Run", "t", "-Resume"], Assert.Single(runner.Builds).Skip(6));
+            Assert.Equal([("mount", StageStatus.Skipped), ("boot", StageStatus.Failed)], page.Stages.Select(s => (s.Id, s.Status)));
+            Assert.True(page.BuildFailed);
+            Assert.Equal(Txt.BuilderBuildFailed(1), page.BuildSummary);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Fact]
     public void WithoutAnEngineTheCheckCannotRunAndSaysWhy()
     {
