@@ -44,6 +44,40 @@ function New-ProtectedFolder([string]$Path) {
 # A line KOS Builder reads to split the log by stage and show progress: "##kos stage <id> start|done|skip|fail".
 function Write-StageMark([string]$Id, [string]$What) { Write-Host "##kos stage $Id $What" }
 
+# --- Build options (KOS Builder's choices; -Options "profile=basic,anticheat=on") ---------------------------------------------------
+# Each option has a closed list of values (the first is the default) and is recorded in the image's HKLM\SOFTWARE\TheKOS: BuildOptions
+# holds them all, and an option the image already reads writes its own value (Profile skips RunOnce's question, AntiCheatCompat is read
+# by the Toolbox and KOS Engine). A default writes nothing of its own: the image behaves as it always did.
+$script:OptionChoices = [ordered]@{
+    profile   = @('ask', 'basic', 'advanced')
+    anticheat = @('default', 'on', 'off')
+}
+
+# "key=value" pairs (comma or semicolon separated) into an ordered table with every option, defaults filled; throws on an unknown key or value.
+function ConvertTo-BuildOptions([string]$Text) {
+    $o = [ordered]@{}
+    foreach ($k in $script:OptionChoices.Keys) { $o[$k] = $script:OptionChoices[$k][0] }
+    foreach ($pair in @($Text -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($pair -notmatch '^([a-z]+)=([a-z]+)$') { throw "Not an option: '$pair' (expected key=value)." }
+        $k = $Matches[1]; $v = $Matches[2]
+        if (-not $script:OptionChoices.Contains($k)) { throw "Unknown option: $k. Options: $($script:OptionChoices.Keys -join ', ')." }
+        if ($v -cnotin $script:OptionChoices[$k]) { throw "Option ${k}: '$v' is not one of $($script:OptionChoices[$k] -join ', ')." }
+        $o[$k] = $v
+    }
+    $o
+}
+
+# The options in one canonical line ("profile=basic;anticheat=default"), as recorded in the image and in the resume state.
+function Format-BuildOptions($Options) { ($script:OptionChoices.Keys | ForEach-Object { "$_=$($Options[$_])" }) -join ';' }
+
+# The values the options write under HKLM\SOFTWARE\TheKOS of the image: @(name, kind, value) each.
+function Get-OptionValues($Options) {
+    $v = @(, @('BuildOptions', 'String', (Format-BuildOptions $Options)))
+    if ($Options.profile -ne 'ask') { $v += , @('Profile', 'String', $Options.profile) }
+    if ($Options.anticheat -ne 'default') { $v += , @('AntiCheatCompat', 'DWord', $(if ($Options.anticheat -eq 'on') { 1 } else { 0 })) }
+    $v
+}
+
 # --- State of a whole build (T or R), to resume it from the stage that stopped -----------------------------------------------------
 # The file lists the stages done and, after each one, a stamp of what the build works on: the DISM mount (its id changes with every
 # mount), install.wim/esd, boot.wim and the ISO (size and time). Resuming needs the same paths, kind and extras and an unchanged stamp:
@@ -78,8 +112,8 @@ function Get-BuildStamp([string]$IsoDir, [string]$MountDir, [string]$OutIso) {
     ) -join ';'
 }
 
-function New-BuildState([string]$Kind, [string]$IsoDir, [string]$MountDir, [string]$OutIso, [string[]]$Extras) {
-    [pscustomobject]@{ version = 1; kind = $Kind; isoDir = $IsoDir; mountDir = $MountDir; outIso = $OutIso; extras = @($Extras); done = @(); stamp = '' }
+function New-BuildState([string]$Kind, [string]$IsoDir, [string]$MountDir, [string]$OutIso, [string[]]$Extras, [string]$Options = '') {
+    [pscustomobject]@{ version = 1; kind = $Kind; isoDir = $IsoDir; mountDir = $MountDir; outIso = $OutIso; extras = @($Extras); options = $Options; done = @(); stamp = '' }
 }
 
 function Read-BuildState([string]$File) {
@@ -98,7 +132,7 @@ function Save-BuildState($State, [string]$File) {
 }
 
 # The state to resume, checked against this build; throws with the reason when it can't be resumed.
-function Resolve-Resume([string]$File, [string]$Kind, [string]$IsoDir, [string]$MountDir, [string]$OutIso, [string[]]$Extras, [bool]$ExtrasGiven) {
+function Resolve-Resume([string]$File, [string]$Kind, [string]$IsoDir, [string]$MountDir, [string]$OutIso, [string[]]$Extras, [bool]$ExtrasGiven, [string]$Options = '', [bool]$OptionsGiven = $false) {
     $s = Read-BuildState $File
     if (-not $s) { throw "There is no stopped build to resume ($File)." }
     foreach ($p in @(@('kind', $Kind), @('isoDir', $IsoDir), @('mountDir', $MountDir), @('outIso', $OutIso))) {
@@ -106,6 +140,10 @@ function Resolve-Resume([string]$File, [string]$Kind, [string]$IsoDir, [string]$
     }
     if ($ExtrasGiven -and ((@($Extras) | Sort-Object) -join ',') -ne ((@($s.extras) | Sort-Object) -join ',')) {
         throw "The stopped build used other extras ($($s.extras -join ', ')): resume without -Extras or start a new build."
+    }
+    # The options are what the build records in the image: a resume with others would record what the stopped build never applied.
+    if ($OptionsGiven -and $Options -ne "$($s.options)") {
+        throw "The stopped build used other options ($($s.options)): resume without -Options or start a new build."
     }
     $now = Get-BuildStamp $IsoDir $MountDir $OutIso
     if ($s.stamp -ne $now) { throw "What the build works on changed since it stopped (was $($s.stamp), now $now): start a new build." }

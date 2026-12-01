@@ -41,6 +41,27 @@ $buildExtras = @((Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'BuildExtras') -split ',' | Wh
 Write-Result 'INFO' 'Build' ("build extras: {0}" -f $(if ($null -eq (Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'BuildExtras')) { 'not recorded (ISO made without build.ps1)' } elseif ($buildExtras) { $buildExtras -join ', ' } else { 'none' }))
 if ($buildExtras -contains 'winsxs') { Write-Result 'INFO' 'Build' 'WinSxS removed in the build: Windows Update, sfc, DISM /RestoreHealth and optional features do not work' }
 
+# Options KOS Builder recorded (build.ps1 -Options): what was chosen must be what the image has
+Invoke-Check 'Build options' {
+    $area = 'Build options'
+    $recorded = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'BuildOptions'
+    if ($null -eq $recorded) { Write-Result 'INFO' $area 'not recorded (ISO made without -Options)'; return }
+    Write-Result 'INFO' $area "recorded: $recorded"
+    $opt = @{}
+    foreach ($pair in $recorded -split ';') { if ($pair -match '^([a-z]+)=([a-z]+)$') { $opt[$Matches[1]] = $Matches[2] } }
+    $profileName = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'Profile'
+    if ($opt.profile -in 'basic', 'advanced') { Test-Item $area ($profileName -eq $opt.profile) "profile chosen in the build: $($opt.profile), saved profile: $profileName" }
+    elseif ($opt.profile -eq 'ask') { Write-Result 'INFO' $area "profile asked at first sign-in: $profileName" }
+    else { Test-Item $area $false "unknown profile option '$($opt.profile)'" }
+    $compat = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'AntiCheatCompat'
+    switch ($opt.anticheat) {
+        'on' { Test-Item $area ($compat -eq 1) "anticheat compatibility on: AntiCheatCompat=$compat (expected 1)" }
+        'off' { Test-Item $area ($compat -eq 0) "anticheat compatibility off: AntiCheatCompat=$compat (expected 0)" }
+        'default' { Test-Item $area ($null -eq $compat) "anticheat compatibility follows the profile: AntiCheatCompat=$(if ($null -eq $compat) { 'absent' } else { $compat }) (expected absent until changed in the Toolbox)" }
+        default { Test-Item $area $false "unknown anticheat option '$($opt.anticheat)'" }
+    }
+}
+
 Invoke-Check 'KOS version' {
     $ver = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'currentver'
     Test-Item 'KOS version' ($ver -eq '400') "HKLM\SOFTWARE\TheKOS currentver = $ver (expected 400)"

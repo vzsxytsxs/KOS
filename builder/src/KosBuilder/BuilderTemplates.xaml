@@ -104,6 +104,18 @@
                         <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.BuilderStartTest}"
                                 ToolTip="{x:Static t:Txt.BuilderStartTestTip}" Command="{Binding StartTestBuildCommand}" VerticalAlignment="Center" />
                     </Grid>
+                    <!-- Item 4: the options the engine records in the image. -->
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel ToolTip="{x:Static t:Txt.BuilderOptionProfileTip}">
+                            <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionProfile}" />
+                            <ComboBox ItemsSource="{Binding ProfileChoices}" SelectedItem="{Binding SelectedProfile}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" ToolTip="{x:Static t:Txt.BuilderOptionAntiCheatTip}">
+                            <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionAntiCheat}" />
+                            <ComboBox ItemsSource="{Binding AntiCheatChoices}" SelectedItem="{Binding SelectedAntiCheat}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                    </Grid>
                     <!-- Decision 10: a build that isn't verified (or not in en-US/pt-BR) starts only after its build number is typed. -->
                     <StackPanel Visibility="{Binding NeedsConfirmation, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
                         <TextBlock Text="{Binding ConfirmationPrompt}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />

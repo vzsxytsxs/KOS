@@ -117,13 +117,30 @@ public class BuilderPageTests
             Assert.True(page.CanStart);
             await page.BuildAsync(resume: false);
             var args = Assert.Single(runner.Builds);
-            Assert.Equal(["-Run", "t", "-Extras", ""], args.Skip(6));
+            Assert.Equal(["-Run", "t", "-Extras", "", "-Options", "profile=ask,anticheat=default"], args.Skip(6));
             Assert.Equal([("mount", StageStatus.Done), ("iso", StageStatus.Done)], page.Stages.Select(s => (s.Id, s.Status)));
             Assert.Equal(Txt.BuilderBuildDone, page.BuildSummary);
             Assert.False(page.BuildFailed);
             Assert.Equal(Path.Combine(root, "kos-build-logs", "20261201-000000"), page.LogFolder);
             Assert.True(File.Exists(Path.Combine(page.LogFolder!, "01-mount.log")));
             Assert.False(page.CanStart); // the checks were for before the build
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task TheChosenOptionsGoToTheEngine()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var runner = new BuildRunner(Ok, [], 0);
+            var page = Page(runner, root);
+            page.SelectedProfile = page.ProfileChoices.Single(c => c.Value == "advanced");
+            page.SelectedAntiCheat = page.AntiCheatChoices.Single(c => c.Value == "on");
+            await page.RunPreflightAsync();
+            await page.BuildAsync(resume: false);
+            Assert.Equal(["-Options", "profile=advanced,anticheat=on"], Assert.Single(runner.Builds).Skip(10));
         }
         finally { Directory.Delete(root, true); }
     }

@@ -87,8 +87,25 @@ public sealed partial class BuildLog : IDisposable
     }
 }
 
-/// <summary>What a whole build was asked to do.</summary>
-public sealed record BuildRequest(BuildPaths Paths, bool Release, IReadOnlyList<string> Extras, bool Resume);
+/// <summary>
+/// The build options recorded in the image (build-lib.ps1 holds the same closed lists and checks them again): the security profile
+/// ("ask" keeps RunOnce's question) and the anticheat compatibility mode ("default" follows the profile).
+/// </summary>
+public sealed record BuildOptions(string Profile = "ask", string AntiCheat = "default")
+{
+    public static readonly IReadOnlyList<string> Profiles = ["ask", "basic", "advanced"];
+    public static readonly IReadOnlyList<string> AntiCheats = ["default", "on", "off"];
+
+    /// <summary>build.ps1's -Options value; a value outside the lists is refused before anything runs.</summary>
+    public string ToArgument()
+    {
+        if (!Profiles.Contains(Profile) || !AntiCheats.Contains(AntiCheat)) throw new ArgumentException($"Not a build option: profile={Profile}, anticheat={AntiCheat}");
+        return $"profile={Profile},anticheat={AntiCheat}";
+    }
+}
+
+/// <summary>What a whole build was asked to do. A resume takes the stopped build's extras and options; the engine refuses others.</summary>
+public sealed record BuildRequest(BuildPaths Paths, bool Release, IReadOnlyList<string> Extras, bool Resume, BuildOptions? Options = null);
 
 public sealed record BuildResult(int ExitCode, bool TimedOut, string LogFolder)
 {
@@ -107,7 +124,7 @@ public static class BuildRun
             if (e.Length == 0 || !e.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')) throw new ArgumentException($"Not an extra: {e}");
         var a = new List<string> { "-IsoDir", r.Paths.IsoDir, "-MountDir", r.Paths.MountDir, "-OutIso", r.Paths.OutIso, "-Run", r.Release ? "r" : "t" };
         if (r.Resume) a.Add("-Resume");
-        else a.AddRange(["-Extras", string.Join(",", r.Extras)]);
+        else a.AddRange(["-Extras", string.Join(",", r.Extras), "-Options", (r.Options ?? new BuildOptions()).ToArgument()]);
         return a;
     }
 

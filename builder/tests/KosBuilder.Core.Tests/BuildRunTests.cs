@@ -52,9 +52,9 @@ public class BuildRunTests : IDisposable
     [Fact]
     public void ANewBuildPassesItsExtrasAndAResumeLetsTheEngineTakeTheStoppedOnes()
     {
-        Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "t", "-Extras", "winre,lockapp"],
+        Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "t", "-Extras", "winre,lockapp", "-Options", "profile=ask,anticheat=default"],
             BuildRun.Arguments(new BuildRequest(P, false, ["winre", "lockapp"], false)));
-        Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "r", "-Extras", ""],
+        Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "r", "-Extras", "", "-Options", "profile=ask,anticheat=default"],
             BuildRun.Arguments(new BuildRequest(P, true, [], false)));
         Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "t", "-Resume"],
             BuildRun.Arguments(new BuildRequest(P, false, ["winre"], true)));
@@ -67,6 +67,16 @@ public class BuildRunTests : IDisposable
     [InlineData("x -Run r")]
     public void AnExtraThatIsNotAKeyIsRefused(string extra) =>
         Assert.Throws<ArgumentException>(() => BuildRun.Arguments(new BuildRequest(P, false, [extra], false)));
+
+    [Fact]
+    public void OptionsArePassedAndValuesOutsideTheListsAreRefused()
+    {
+        Assert.Equal(["-Options", "profile=basic,anticheat=off"], BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions("basic", "off"))).Skip(10));
+        Assert.Throws<ArgumentException>(() => BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions("extreme"))));
+        Assert.Throws<ArgumentException>(() => BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions(AntiCheat: "on,profile=advanced"))));
+        // A resume passes none: the engine takes the stopped build's own.
+        Assert.DoesNotContain("-Options", BuildRun.Arguments(new BuildRequest(P, false, [], true, new BuildOptions("basic"))));
+    }
 
     [Fact]
     public void TheStateFileIsTheEnginesDefault() => Assert.Equal(@"D:\m.kos-build.json", BuildRun.StateFile(P));

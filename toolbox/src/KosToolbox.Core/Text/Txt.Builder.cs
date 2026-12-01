@@ -33,6 +33,13 @@ public static partial class Txt
         BuilderBuildRunning = "Building…", BuilderBuildDone = "The ISO is written.",
         BuilderBuildTimedOut = "KOS Builder: the build did not finish in 8 hours and was stopped.";
 
+    // Build options (item 4)
+    public const string BuilderOptions = "Options", BuilderOptionProfile = "Security profile", BuilderOptionAntiCheat = "Anticheat compatibility",
+        BuilderProfileAsk = "Ask at the first sign-in", BuilderProfileBasic = "Basic", BuilderProfileAdvanced = "Advanced",
+        BuilderAntiCheatDefault = "The profile's default", BuilderAntiCheatOn = "On", BuilderAntiCheatOff = "Off",
+        BuilderOptionProfileTip = "Written into the image: the first sign-in uses it instead of asking. Basic keeps UAC and the firewall on; Advanced turns them off (docs/security-profiles.md).",
+        BuilderOptionAntiCheatTip = "Written into the image (AntiCheatCompat): on skips what anticheats block; the default follows the profile (Basic on, Advanced off).";
+
     public static string BuilderBuildFailed(int code) => $"The build stopped (exit code {code}). Its log is below; fix the cause and resume it.";
     public static string BuilderBuildCouldNotStart(string why) => $"The build could not start: {why}";
 

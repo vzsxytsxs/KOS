@@ -22,6 +22,8 @@ param(
     [string]$Label = 'Final',
     [string]$Run = '',
     [string]$Extras,
+    # KOS Builder's options, "key=value,..." (build-lib.ps1: profile, anticheat); without it, the defaults.
+    [string]$Options,
     [switch]$Resume,
     [string]$StateFile
 )
@@ -41,6 +43,7 @@ $BootWim = Join-Path $IsoDir 'sources\boot.wim'
 $Steps = Join-Path $PSScriptRoot 'steps'
 $Oscdimg = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
 $ExtrasGiven = $PSBoundParameters.ContainsKey('Extras')
+$OptionsGiven = $PSBoundParameters.ContainsKey('Options')
 $BuildExtras = @()
 if (-not $StateFile) { $StateFile = "$MountDir.kos-build.json" }
 $StateFile = [IO.Path]::GetFullPath($StateFile)
@@ -257,7 +260,8 @@ function Assert-Preflight {
 function Invoke-Build([string]$Kind) {
     $given = @($Extras -split '[\s,]+' | Where-Object { $_ })
     if ($Resume) {
-        $script:State = Resolve-Resume $StateFile $Kind $IsoDir $MountDir $OutIso $given $ExtrasGiven
+        $script:State = Resolve-Resume $StateFile $Kind $IsoDir $MountDir $OutIso $given $ExtrasGiven (Format-BuildOptions (ConvertTo-BuildOptions $Options)) $OptionsGiven
+        $script:BuildOptions = ConvertTo-BuildOptions (("$($State.options)") -replace ';', ',')
         # After a restart DISM keeps the mount but needs it remounted; the mount stage is done, so it would not do it.
         if ((Get-Mount $MountDir).MountStatus -eq 'NeedsRemount') { Dism /Remount-Wim /MountDir:$MountDir }
         $script:BuildExtras = @($State.extras)
@@ -269,15 +273,22 @@ function Invoke-Build([string]$Kind) {
         $unknown = @($BuildExtras | Where-Object { $_ -notin $known })
         if ($unknown) { throw "Unknown extra: $($unknown -join ', '). Available: $($known -join ', ')." }
         Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue
-        $script:State = New-BuildState $Kind $IsoDir $MountDir $OutIso $BuildExtras
+        $script:BuildOptions = ConvertTo-BuildOptions $Options
+        $script:State = New-BuildState $Kind $IsoDir $MountDir $OutIso $BuildExtras (Format-BuildOptions $BuildOptions)
     }
     Write-Host "Extras: $(if ($BuildExtras) { $BuildExtras -join ', ' } else { 'none' })" -ForegroundColor Cyan
+    Write-Host "Options: $(Format-BuildOptions $BuildOptions)" -ForegroundColor Cyan
     Invoke-Stage 'preflight' { Assert-Preflight }
     Invoke-Stage 'mount' { Mount-Install }
     foreach ($s in Get-Steps 'install') { Invoke-Stage "install:$($s.Name)" { Invoke-Step $s $MountDir } }
     foreach ($s in Get-Steps 'extras') { if ($BuildExtras -contains (Get-ExtraKey $s)) { Invoke-Stage "extra:$($s.Name)" { Invoke-Step $s $MountDir } } }
     $mark = ($BuildExtras | Where-Object { $_ -ne 'esd' }) -join ','
-    Invoke-Stage 'mark' { Edit-ImageRegistry $MountDir 'SOFTWARE' { param($root) New-Item "$root\TheKOS" -Force | Out-Null; Set-ItemProperty "$root\TheKOS" 'BuildExtras' $mark } }
+    $values = Get-OptionValues $BuildOptions
+    Invoke-Stage 'mark' { Edit-ImageRegistry $MountDir 'SOFTWARE' { param($root)
+        New-Item "$root\TheKOS" -Force | Out-Null
+        Set-ItemProperty "$root\TheKOS" 'BuildExtras' $mark
+        foreach ($v in $values) { New-ItemProperty "$root\TheKOS" -Name $v[0] -PropertyType $v[1] -Value $v[2] -Force | Out-Null }
+    } }
     Invoke-Stage 'unmount' { Dismount-Install }
     Invoke-Stage 'boot' { Invoke-BootSteps }
     Invoke-Stage 'convert' { Convert-Install $(if ($BuildExtras -contains 'esd') { 'esd' } else { 'wim' }) }

@@ -98,6 +98,15 @@ public sealed class BuilderPageViewModel : PageViewModel
         finally { Preparing = false; }
     }
 
+    // Build options (item 4): recorded in the image by the engine.
+    public sealed record Choice(string Value, string Label);
+    public IReadOnlyList<Choice> ProfileChoices { get; } =
+        [new("ask", Txt.BuilderProfileAsk), new("basic", Txt.BuilderProfileBasic), new("advanced", Txt.BuilderProfileAdvanced)];
+    public IReadOnlyList<Choice> AntiCheatChoices { get; } =
+        [new("default", Txt.BuilderAntiCheatDefault), new("on", Txt.BuilderAntiCheatOn), new("off", Txt.BuilderAntiCheatOff)];
+    Choice? _profile, _antiCheat;
+    public Choice SelectedProfile { get => _profile ??= ProfileChoices[0]; set => Set(ref _profile, value); }
+    public Choice SelectedAntiCheat { get => _antiCheat ??= AntiCheatChoices[0]; set => Set(ref _antiCheat, value); }
     // A base folder from Microsoft's catalogs (decision 0010).
     public sealed record ReleaseChoice(MediaRelease Release, string Label);
     public IReadOnlyList<ReleaseChoice> Releases { get; } = [new(MediaRelease.Latest, Txt.BuilderReleaseLatest), new(MediaRelease.Release25H2, Txt.BuilderRelease25H2)];
@@ -228,7 +237,7 @@ public sealed class BuilderPageViewModel : PageViewModel
                 if (Stages.FirstOrDefault(r => r.Id == s.Id) is { } row) row.Update(s);
                 else Stages.Add(new StageRow(s));
             });
-            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: [], Resume: resume), _runner, log);
+            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: [], Resume: resume, new BuildOptions(SelectedProfile.Value, SelectedAntiCheat.Value)), _runner, log);
             BuildFailed = !result.Succeeded;
             BuildSummary = result.Succeeded ? Txt.BuilderBuildDone : result.TimedOut ? Txt.BuilderBuildTimedOut : Txt.BuilderBuildFailed(result.ExitCode);
         }
