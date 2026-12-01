@@ -51,11 +51,11 @@ PowerRun cmd.exe /c rmdir /s /q "%mountDir%\Windows\systemapps\Microsoft.AIFabri
 PowerRun cmd.exe /c rmdir /s /q "%mountDir%\Windows\systemapps\MicrosoftWindows.Client.AIX_cw5n1h2txyewy"
 PowerRun cmd.exe /c rmdir /s /q "%mountDir%\Windows\systemapps\Microsoft.Windows.AugLoop.CBS_8wekyb3d8bbwe"
 
-:: CrossDeviceResume and SoftLanding are apps inside the Client.CBS package, which can't be removed: only their files go.
-:: The CrossDeviceResume*.dll stay: the package declares them as a taskbar extension, and removing them is untested.
+:: SoftLanding is an app inside the Client.CBS package, which can't be removed: only its files go.
+:: CrossDeviceResume stays: the shell starts its exe at every sign-in and, when the exe is missing, shows "Windows cannot find ...".
+:: It is turned off by the Connectivity/DisableCrossDeviceResume policy instead (TheKOS_reg.reg).
 set "cbs=%mountDir%\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy"
-for %%d in (CrossDeviceResume SoftLanding SoftLandingTask) do PowerRun cmd.exe /c rmdir /s /q "%cbs%\%%d"
-PowerRun cmd.exe /c del /f "%cbs%\CrossDeviceResume.exe"
+for %%d in (SoftLanding SoftLandingTask) do PowerRun cmd.exe /c rmdir /s /q "%cbs%\%%d"
 
 :: remove anything related to windows defender
 echo win def 
