@@ -64,7 +64,8 @@ public class BuildLibTests : IDisposable
         var direct = new System.Text.RegularExpressions.Regex(@"\b(dism|reg|oscdimg)\.exe\b|&\s*\$Oscdimg\b|(^|[\s;{(|])reg\s+(load|unload|add|delete|import|query)\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         // What runs during a build: build.ps1 and every step it loads (Generate-KosExpected.ps1 parses scripts as text and calls nothing).
-        var files = Directory.GetFiles(Path.Combine(Engine.Folder, "steps"), "*.ps1", SearchOption.AllDirectories).Append(Engine.BuildScript).ToList();
+        var files = Directory.GetFiles(Path.Combine(Engine.Folder, "steps"), "*.ps1", SearchOption.AllDirectories)
+            .Concat([Engine.BuildScript, Engine.EsdToBaseScript, Engine.PrepareBaseScript, Engine.PreflightScript]).ToList();
         Assert.True(files.Count > 10, string.Join(", ", files));
         var bad = new List<string>();
         foreach (var f in files)

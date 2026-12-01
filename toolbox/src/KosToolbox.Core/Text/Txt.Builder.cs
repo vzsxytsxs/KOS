@@ -48,6 +48,22 @@ public static partial class Txt
     public static string BuilderPrepared(string sha256, int files) =>
         $"Extracted {files} files. SHA-256 {sha256}: compare it with the one the download page lists for this file.";
 
+    // Windows media from Microsoft's catalogs (decision 0010)
+    public const string BuilderFromMicrosoft = "Download from Microsoft",
+        BuilderFromMicrosoftTip = "Microsoft's own catalog (the one the Media Creation Tool reads): the Pro ESD for the language, checked against its SHA-256, made into a base folder with DISM.",
+        BuilderReleaseLatest = "Latest (Windows Update catalog)", BuilderRelease25H2 = "25H2 (Download Center catalog)",
+        BuilderLanguage = "Language", BuilderDownload = "Download", BuilderMediaReading = "Reading Microsoft's catalog…",
+        BuilderMediaConverting = "Making the base folder with DISM…",
+        BuilderMediaNoCatalog = "Microsoft's answer has no products catalog.", BuilderMediaNoHash = "Microsoft's catalog link has no SHA-256.",
+        BuilderMediaTooBig = "Microsoft's catalog answer is larger than expected; nothing was used.",
+        BuilderMediaNotFound = "The catalog lists no Pro x64 ESD with a SHA-256 for this language.";
+    public static string BuilderMediaBadHost(string host) => $"A link points to {host}, not to Microsoft's download servers; nothing was downloaded from it.";
+    public static string BuilderMediaHashMismatch(string file) => $"{file} doesn't match the SHA-256 in Microsoft's catalog; it was deleted.";
+    public static string BuilderMediaNotSigned(string file) => $"{file} isn't signed by Microsoft; it wasn't used.";
+    public static string BuilderMediaFound(string file, string? build, long size) => $"{file} (build {build ?? "?"}, {size / 1073741824.0:0.0} GB)";
+    public static string BuilderMediaDownloading(string file, long received, long total) => $"Downloading {file}: {received / 1073741824.0:0.0} of {total / 1073741824.0:0.0} GB";
+    public static string BuilderMediaDone(string build, string folder) => $"Build {build} is ready in {folder}.";
+
     // Gates (decision 10): Pro only; en-US or pt-BR; a build or language outside the list asks for its build number typed.
     public const string BuilderCheckEdition = "Edition", BuilderCheckLanguage = "Language", BuilderEditionPro = "Windows 11 Pro.",
         BuilderConfirmTip = "Type the build number exactly as shown to build it anyway.";

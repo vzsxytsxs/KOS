@@ -98,6 +98,45 @@ public sealed class BuilderPageViewModel : PageViewModel
         finally { Preparing = false; }
     }
 
+    // A base folder from Microsoft's catalogs (decision 0010).
+    public sealed record ReleaseChoice(MediaRelease Release, string Label);
+    public IReadOnlyList<ReleaseChoice> Releases { get; } = [new(MediaRelease.Latest, Txt.BuilderReleaseLatest), new(MediaRelease.Release25H2, Txt.BuilderRelease25H2)];
+    public IReadOnlyList<string> MediaLanguages => WindowsMedia.Languages;
+    ReleaseChoice? _release;
+    string _mediaLanguage = "en-us";
+    public ReleaseChoice SelectedRelease { get => _release ??= Releases[0]; set => Set(ref _release, value); }
+    public string MediaLanguage { get => _mediaLanguage; set => Set(ref _mediaLanguage, value); }
+    public ICommand DownloadMediaCommand => _download ??= new AsyncCommand(DownloadMediaAsync, () => _engine is not null && !_preparing && !_building && !_running);
+    ICommand? _download;
+
+    public async Task DownloadMediaAsync()
+    {
+        if (_engine is null) return;
+        Preparing = true;
+        PrepareFailed = false;
+        try
+        {
+            var status = new Progress<string>(s => PrepareSummary = s);
+            var progress = new Progress<KosToolbox.Core.Setup.DownloadProgress>(p => PrepareSummary = Txt.BuilderMediaDownloading("ESD", p.Received, p.Total ?? 0));
+            var (r, _) = await WindowsMedia.PrepareBaseAsync(_engine, SelectedRelease.Release, MediaLanguage, BaseDestination, _runner, status, progress);
+            PrepareFailed = !r.Succeeded;
+            PrepareSummary = r.Succeeded ? Txt.BuilderMediaDone(r.Build ?? "?", r.Destination!) : r.Error;
+            if (r.Succeeded)
+            {
+                IsoDir = r.Destination!;
+                FromIso = true;
+            }
+        }
+        // The network, a full disk, or a catalog or file that doesn't check out: said on the page.
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException
+                                      or System.Text.Json.JsonException or System.Xml.XmlException or FormatException or TaskCanceledException)
+        {
+            PrepareFailed = true;
+            PrepareSummary = e.Message;
+        }
+        finally { Preparing = false; }
+    }
+
     public string IsoDir { get => _isoDir; set { if (Set(ref _isoDir, value.Trim())) { FromIso = false; PathsChanged(); } } }
     public string MountDir { get => _mountDir; set { if (Set(ref _mountDir, value.Trim())) PathsChanged(); } }
     public string OutIso { get => _outIso; set { if (Set(ref _outIso, value.Trim())) PathsChanged(); } }

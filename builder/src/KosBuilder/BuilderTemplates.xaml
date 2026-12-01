@@ -48,7 +48,16 @@
                     <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderIsoFile}" ToolTip="{x:Static t:Txt.BuilderIsoFileTip}" />
                     <TextBox Text="{Binding IsoFile, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
                     <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderBaseDestination}" ToolTip="{x:Static t:Txt.BuilderBaseDestinationTip}" />
-                    <TextBox Text="{Binding BaseDestination, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox Text="{Binding BaseDestination, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" />
+                    <!-- Or from Microsoft's own catalog: the Pro ESD for the language, its SHA-256 checked, made into the base with DISM. -->
+                    <Grid ToolTip="{x:Static t:Txt.BuilderFromMicrosoftTip}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.BuilderFromMicrosoft}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Releases}" SelectedItem="{Binding SelectedRelease}" DisplayMemberPath="Label" Margin="0,0,8,0" />
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding MediaLanguages}" SelectedItem="{Binding MediaLanguage}" Width="90" Margin="0,0,8,0"
+                                  ToolTip="{x:Static t:Txt.BuilderLanguage}" />
+                        <Button Grid.Column="3" Content="{x:Static t:Txt.BuilderDownload}" Command="{Binding DownloadMediaCommand}" />
+                    </Grid>
                     <TextBlock x:Name="prepareSummary" Style="{StaticResource Secondary}" Text="{Binding PrepareSummary}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     <TextBlock Text="{x:Static t:Txt.BuilderPresetGap}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
                                Visibility="{Binding FromIso, Converter={StaticResource BoolToVis}}" />
