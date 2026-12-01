@@ -15,6 +15,7 @@ copied into the guest next to `verify-iso.ps1`).
 | `vm.sh` | queue a job and wait for its output. |
 | `vmallow/` | opens the KOS Firewall permit for the server (dynamic WFP session, gone when the process exits, 3 hours at most). Needs an elevated shell. |
 | `vnc.py` | screenshots, keys, typing and clicks through the VM's VNC (`shot`, `key`, `type`, `click`, `wait`). |
+| `new-test-vm.ps1` | creates a new, empty `kos-test-*` VM that boots an ISO (UEFI, 4 vCPU, 4 GB, new 64 GB NVMe disk, NAT, VNC on 127.0.0.1 only); refuses a folder that exists or a VNC port another VM uses. Windows and the agent are installed after (below). |
 | `cleanup.ps1` | a job: removes the agent task, turns autologon off, shuts the guest down. |
 | `test_server.py` | tests of the server's rules (`python -I scripts/vm/test_server.py -v`). |
 
@@ -80,7 +81,7 @@ files from `/f/<name>` (files in `STATE/files`) and send files to `/up?name=<nam
 
 ## Install the agent in a new VM
 
-1. Create the VM (NAT, so it is on VMnet8, 192.168.235.0/24). If you want the screen, add `RemoteDisplay.vnc.enabled = "TRUE"`, `RemoteDisplay.vnc.port = "5913"`
+1. Create the VM (`scripts\vm\new-test-vm.ps1 -Name kos-test-<x> -Iso <iso> -VncPort <59xx> -Start` does it; then press a key through VNC so UEFI boots the CD) or by hand (NAT, so it is on VMnet8, 192.168.235.0/24). If you want the screen, add `RemoteDisplay.vnc.enabled = "TRUE"`, `RemoteDisplay.vnc.port = "5913"`
    **and** `RemoteDisplay.vnc.ip = "127.0.0.1"` to the `.vmx` (without the `ip` line VMware's VNC has no password and listens on every interface). Install Windows and sign in to the account the agent should run as (a blank password is what the
    autologon uses). Take a snapshot named `kos-clean` right after the first boot, before installing anything.
 2. On the host: start the server and `vmallow` (above).
