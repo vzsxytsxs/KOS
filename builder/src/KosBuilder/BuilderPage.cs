@@ -86,7 +86,14 @@ public sealed class BuilderPageViewModel : PageViewModel
     /// A new build needs a passing preflight of these paths and a verified Windows build (the typed confirmation for others comes with
     /// the ISO selection); nothing else may run.
     /// </summary>
-    public bool CanStart => _engine is not null && !_running && !_building && Report is { Failed: false, Validated: not null };
+    public bool CanStart => _engine is not null && !_running && !_building && Report is { } r && r.Allows(TypedConfirmation);
+
+    /// <summary>The checked build needs its build number typed (not verified, or not in a supported language).</summary>
+    public bool NeedsConfirmation => Report is { Failed: false, NeedsConfirmation: true };
+    public string? ConfirmationPrompt => Report?.Build is { } b && NeedsConfirmation ? Txt.BuilderConfirmBuild(b) : null;
+    /// <summary>What the user typed to confirm; cleared with every new check and every path change.</summary>
+    public string TypedConfirmation { get => _typed; set { if (Set(ref _typed, value ?? "")) CommandManager.InvalidateRequerySuggested(); } }
+    string _typed = "";
 
     /// <summary>A stopped build of these paths can go on (the engine checks again that nothing changed since).</summary>
     public bool CanResume => _engine is not null && !_running && !_building && Paths.Problem() is null && File.Exists(BuildRun.StateFile(Paths));
@@ -94,11 +101,18 @@ public sealed class BuilderPageViewModel : PageViewModel
     void PathsChanged()
     {
         // A report is for the paths it checked.
+        TypedConfirmation = "";
         if (Report is null) return;
-        Report = null;
+        SetReport(null);
         Checks.Clear();
         Summary = null;
         BuildSummary = Txt.BuilderBuildIdle;
+    }
+
+    void SetReport(PreflightReport? r)
+    {
+        Report = r;
+        Raise(nameof(Report)); Raise(nameof(NeedsConfirmation)); Raise(nameof(ConfirmationPrompt));
     }
 
     public async Task RunPreflightAsync()
@@ -107,13 +121,15 @@ public sealed class BuilderPageViewModel : PageViewModel
         Running = true;
         Summary = Txt.BuilderPreflightRunning;
         Checks.Clear();
+        TypedConfirmation = "";
         try
         {
-            Report = await PreflightReport.RunAsync(_engine, Paths, _runner);
-            foreach (var c in Report.Checks) Checks.Add(new CheckRow(c));
-            Failed = Report.Failed;
+            var report = await PreflightReport.RunAsync(_engine, Paths, _runner);
+            SetReport(report);
+            foreach (var c in report.Checks) Checks.Add(new CheckRow(c));
+            Failed = report.Failed;
             Summary = Failed ? Txt.BuilderPreflightFailed : Txt.BuilderPreflightOk;
-            BuildSummary = Failed ? Txt.BuilderBuildIdle : Report.Validated is null ? Txt.BuilderBuildNeedsVerified : null;
+            BuildSummary = Failed ? Txt.BuilderBuildIdle : null;
         }
         finally { Running = false; }
     }
@@ -149,7 +165,8 @@ public sealed class BuilderPageViewModel : PageViewModel
         {
             Building = false;
             // The checks were for the state before the build: a new build needs them again.
-            Report = null;
+            SetReport(null);
+            TypedConfirmation = "";
         }
     }
 }

@@ -19,7 +19,7 @@ public class BuilderPageTests
         }
     }
 
-    const string Ok = """{ "checks": [ { "id": "admin", "status": "ok", "detail": "" } ], "build": "26300.1", "edition": "Professional" }""";
+    const string Ok = """{ "checks": [ { "id": "admin", "status": "ok", "detail": "" } ], "build": "26300.1", "edition": "Professional", "languages": "en-US" }""";
     const string Bad = """{ "checks": [ { "id": "oscdimg", "status": "fail", "detail": "missing" } ], "build": null, "edition": null }""";
 
     [Fact]
@@ -29,8 +29,8 @@ public class BuilderPageTests
         var page = new BuilderPageViewModel(new Engine(@"C:\eng"), runner) { IsoDir = @"  D:\base  " };
         await page.RunPreflightAsync();
         Assert.Equal(@"D:\base", runner.Args![1]); // trimmed
-        Assert.Equal(["admin", "windows"], page.Report!.Checks.Select(c => c.Id));
-        Assert.Equal([Txt.BuilderCheckAdmin, Txt.BuilderCheckWindows], page.Checks.Select(c => c.Label));
+        Assert.Equal(["admin", "windows", "edition", "language"], page.Report!.Checks.Select(c => c.Id));
+        Assert.Equal([Txt.BuilderCheckAdmin, Txt.BuilderCheckWindows, Txt.BuilderCheckEdition, Txt.BuilderCheckLanguage], page.Checks.Select(c => c.Label));
         Assert.False(page.Failed);
         Assert.Equal(Txt.BuilderPreflightOk, page.Summary);
         Assert.False(page.Running);
@@ -126,7 +126,15 @@ public class BuilderPageTests
             await other.RunPreflightAsync();
             Assert.False(other.Failed);
             Assert.False(other.CanStart);
-            Assert.Equal(Txt.BuilderBuildNeedsVerified, other.BuildSummary);
+            Assert.True(other.NeedsConfirmation);
+            Assert.Contains("26100.1", other.ConfirmationPrompt);
+            other.TypedConfirmation = "26100";
+            Assert.False(other.CanStart);
+            other.TypedConfirmation = "26100.1";
+            Assert.True(other.CanStart);
+            other.IsoDir = Path.Combine(root, "another base"); // a new path: the check and the typed number are gone
+            Assert.Equal("", other.TypedConfirmation);
+            Assert.False(other.CanStart);
             await other.BuildAsync(resume: false); // refused, not started
             Assert.Empty(other.Stages);
         }

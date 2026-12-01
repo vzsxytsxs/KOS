@@ -77,6 +77,11 @@
                         <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.BuilderStartTest}"
                                 ToolTip="{x:Static t:Txt.BuilderStartTestTip}" Command="{Binding StartTestBuildCommand}" VerticalAlignment="Center" />
                     </Grid>
+                    <!-- Decision 10: a build that isn't verified (or not in en-US/pt-BR) starts only after its build number is typed. -->
+                    <StackPanel Visibility="{Binding NeedsConfirmation, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding ConfirmationPrompt}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding TypedConfirmation, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static t:Txt.BuilderConfirmTip}" Width="220" HorizontalAlignment="Left" />
+                    </StackPanel>
                     <ItemsControl ItemsSource="{Binding Stages}" />
                 </StackPanel>
             </Border>

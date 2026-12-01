@@ -18,6 +18,7 @@ $checks = New-Object System.Collections.Generic.List[object]
 function Add-Check([string]$Id, [string]$Status, [string]$Detail) { $checks.Add([ordered]@{ id = $Id; status = $Status; detail = $Detail }) }
 $build = $null
 $edition = $null
+$languages = @()
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 Add-Check 'admin' $(if ($admin) { 'ok' } else { 'fail' }) $(if ($admin) { 'Running as administrator.' } else { 'DISM needs administrator.' })
@@ -98,11 +99,12 @@ else {
             $v = [version]$pro.Version
             $build = '{0}.{1}' -f $v.Build, $pro.SPBuild
             $edition = $pro.EditionId
+            $languages = @($pro.Languages)
             Add-Check 'image' 'ok' "$($pro.ImageName), build $build, $($pro.Languages -join ', ')"
         }
     } catch { Add-Check 'image' 'fail' "$(Split-Path $install -Leaf) could not be read: $($_.Exception.Message)" }
 }
 
-$result = [ordered]@{ checks = $checks; build = $build; edition = $edition }
+$result = [ordered]@{ checks = $checks; build = $build; edition = $edition; languages = @($languages) }
 [IO.File]::WriteAllText($ResultFile, ($result | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
 exit 0
