@@ -27,13 +27,15 @@ public sealed class StageRow(StageState stage) : ObservableObject
     public string Id => _stage.Id;
     public StageStatus Status => _stage.Status;
     public string? LogFile => _stage.LogFile;
+    /// <summary>The stage's log file name; the folder is shown once above the list.</summary>
+    public string? LogName => _stage.LogFile is { } f ? Path.GetFileName(f) : null;
     public bool IsFail => _stage.Status == StageStatus.Failed;
     public string Glyph => _stage.Status switch { StageStatus.Done => "", StageStatus.Skipped => "", StageStatus.Failed => "", _ => "" };
 
     internal void Update(StageState s)
     {
         _stage = s;
-        Raise(nameof(Status)); Raise(nameof(Glyph)); Raise(nameof(IsFail)); Raise(nameof(LogFile));
+        Raise(nameof(Status)); Raise(nameof(Glyph)); Raise(nameof(IsFail)); Raise(nameof(LogFile)); Raise(nameof(LogName));
     }
 }
 
@@ -201,6 +203,7 @@ public sealed class BuilderPageViewModel : PageViewModel
             // The checks were for the state before the build: a new build needs them again.
             SetReport(null);
             TypedConfirmation = "";
+            Summary = Txt.BuilderCheckAgain;
         }
     }
 }

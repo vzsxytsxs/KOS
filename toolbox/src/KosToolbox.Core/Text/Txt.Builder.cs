@@ -14,7 +14,7 @@ public static partial class Txt
 
     // Preflight
     public const string BuilderPreflight = "Checks", BuilderRunPreflight = "Check", BuilderRunPreflightTip = "Reads the PC and the base folder; changes nothing.",
-        BuilderPreflightRunning = "Checking…", BuilderPreflightOk = "Everything a build needs is here.",
+        BuilderPreflightRunning = "Checking…", BuilderCheckAgain = "These checks were for before the build: check again before another one.", BuilderPreflightOk = "Everything a build needs is here.",
         BuilderPreflightFailed = "A build can't start until the failed checks are fixed.",
         BuilderPreflightTimedOut = "The checks did not finish in 10 minutes.",
         BuilderNoEngine = "The image engine (image\\building with build.ps1 and preflight.ps1) was not found next to KOS Builder.",
