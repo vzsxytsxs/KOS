@@ -57,7 +57,18 @@ public sealed class PowerShellRunner : IScriptRunner
     public static string PowerShell => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
 
     public Task<ProcessResult> RunAsync(string script, IReadOnlyList<string> arguments, Action<string>? onLine, TimeSpan timeout, CancellationToken ct) =>
-        ProcessRunner.RunAsync(PowerShell, CommandLine(script, arguments), timeout: timeout, ct: ct, onLine: onLine);
+        ProcessRunner.RunAsync(PowerShell, CommandLine(script, arguments), timeout: timeout, ct: ct, onLine: onLine, environment: ChildEnvironment);
+
+    /// <summary>
+    /// Windows PowerShell's own module folders only: started from PowerShell 7 (as on CI) it inherits PSModulePath with 7's modules first,
+    /// and 5.1 then fails to load its own cmdlets (Get-FileHash "not recognized" broke the CI runs of 74b94e4..77748c4).
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> ChildEnvironment = new Dictionary<string, string>
+    {
+        ["PSModulePath"] = string.Join(';',
+            Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles), "WindowsPowerShell", "Modules"),
+            Path.Combine(System.Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "Modules")),
+    };
 
     internal static string CommandLine(string script, IReadOnlyList<string> arguments) =>
         "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + string.Join(" ", new[] { script }.Concat(arguments).Select(Quote));

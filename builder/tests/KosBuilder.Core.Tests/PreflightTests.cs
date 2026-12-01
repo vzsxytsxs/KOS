@@ -234,6 +234,28 @@ public class PreflightTests
     }
 
     [Fact]
+    public async Task WindowsPowerShellGetsOnlyItsOwnModulesEvenFromPowerShell7()
+    {
+        // As on CI: the parent's PSModulePath lists PowerShell 7's modules first. The runner must not pass that on.
+        var old = Environment.GetEnvironmentVariable("PSModulePath");
+        var script = Path.Combine(Path.GetTempPath(), $"kos-psmod-{Guid.NewGuid():N}.ps1");
+        try
+        {
+            Environment.SetEnvironmentVariable("PSModulePath", @"C:\Program Files\PowerShell\7\Modules;" + old);
+            File.WriteAllText(script, "$env:PSModulePath; (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.Length");
+            var r = await new PowerShellRunner().RunAsync(script, [], null, TimeSpan.FromMinutes(1), default);
+            Assert.DoesNotContain(@"PowerShell\7", r.Output);
+            Assert.Contains("64", r.Output);
+            Assert.Equal(0, r.ExitCode);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PSModulePath", old);
+            File.Delete(script);
+        }
+    }
+
+    [Fact]
     public void FindsTheEngineInACheckoutFromAnyFolderBelowIt()
     {
         var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
