@@ -117,7 +117,7 @@ public sealed class BuilderPageViewModel : PageViewModel
         try
         {
             var status = new Progress<string>(s => PrepareSummary = s);
-            var progress = new Progress<KosToolbox.Core.Setup.DownloadProgress>(p => PrepareSummary = Txt.BuilderMediaDownloading("ESD", p.Received, p.Total ?? 0));
+            var progress = new Progress<KosToolbox.Core.Setup.DownloadProgress>(p => PrepareSummary = Txt.BuilderMediaDownloadingEsd(p.Received, p.Total ?? 0));
             var (r, _) = await WindowsMedia.PrepareBaseAsync(_engine, SelectedRelease.Release, MediaLanguage, BaseDestination, _runner, status, progress);
             PrepareFailed = !r.Succeeded;
             PrepareSummary = r.Succeeded ? Txt.BuilderMediaDone(r.Build ?? "?", r.Destination!) : r.Error;

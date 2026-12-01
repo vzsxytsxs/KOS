@@ -52,7 +52,7 @@ public static class BaseIso
             using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false));
             string? S(string n) => doc.RootElement.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             var error = S("error") ?? (r.ExitCode == 0 ? null : Txt.BuilderPreflightNoResult(r.ExitCode, ""));
-            return error is null && S("destination") is { } d ? new(null, d, 0, null) { Build = S("build") } : new(null, null, 0, error ?? Txt.BuilderPreflightUnreadable("no destination"));
+            return error is null && S("destination") is { } d ? new(null, d, 0, null) { Build = S("build") } : new(null, null, 0, error ?? Txt.BuilderPreflightUnreadable(Txt.BuilderResultNoFolder));
         }
         catch (JsonException e) { return new(null, null, 0, Txt.BuilderPreflightUnreadable(e.Message)); }
         finally
@@ -85,7 +85,7 @@ public static class BaseIso
                 var result = Parse(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false));
                 // A result that says it worked while the script failed, or without the ISO's hash, is not believed.
                 if (r.ExitCode != 0 && result.Error is null) return result with { Error = Txt.BuilderPreflightNoResult(r.ExitCode, "") };
-                if (result.Error is null && result.Sha256 is not { Length: 64 }) return result with { Error = Txt.BuilderPreflightUnreadable("no SHA-256") };
+                if (result.Error is null && result.Sha256 is not { Length: 64 }) return result with { Error = Txt.BuilderPreflightUnreadable(Txt.BuilderResultNoHash) };
                 return result;
             }
             catch (JsonException e) { return new(null, null, 0, Txt.BuilderPreflightUnreadable(e.Message)); }

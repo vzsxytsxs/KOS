@@ -111,7 +111,8 @@ public class WindowsMediaTests : IDisposable
     void ServeLatest(byte[] cab, string? digest = null, string host = "tlu.dl.delivery.mp.microsoft.com")
     {
         digest ??= Convert.ToBase64String(SHA256.HashData(cab));
-        var json = $$"""{"UpdateIds":["x"],"FileLocations":[{"FileName":"products.cab","Size":{{cab.Length}},"Digest":"{{digest}}","ContentType":"Metadata","Url":"http://{{host}}/filestreamingservice/files/g?P1=1"}]}""";
+        // The shape Windows Update really answers with (2026-12-01): a list holding the update.
+        var json = $$"""[{"UpdateIds":["x"],"FileLocations":[{"FileName":"products.cab","Size":{{cab.Length}},"Language":null,"Digest":"{{digest}}","ContentType":"Metadata","Url":"http://{{host}}/filestreamingservice/files/g?P1=1"}]}]""";
         Serve(r => r.Method == HttpMethod.Post ? Ok(Encoding.UTF8.GetBytes(json)) : Ok(cab));
     }
 
@@ -184,9 +185,22 @@ public class WindowsMediaTests : IDisposable
 
     [Theory]
     [InlineData("""{"FileLocations":[]}""", "no products catalog")]
+    [InlineData("""[]""", "no products catalog")]
+    [InlineData("""[{"UpdateIds":[]}]""", "no products catalog")]
+    [InlineData("""[{"FileLocations":[{"FileName":"products.cab","Url":null,"Digest":"AAAA"}]}]""", "no products catalog")]
+    [InlineData("""[1, "x"]""", "no products catalog")]
     [InlineData("""{"FileLocations":[{"FileName":"products.cab","Url":"http://tlu.dl.delivery.mp.microsoft.com/x","Digest":"AAAA"}]}""", "SHA-256")]
     public void AWindowsUpdateAnswerWithoutACatalogOrItsHashIsRefused(string json, string reason) =>
+        // Every malformed answer becomes the page's InvalidOperationException, never another exception type that would crash the app.
         Assert.Contains(reason, Assert.Throws<InvalidOperationException>(() => WindowsMedia.ParseCatalogLocation(json)).Message);
+
+    [Fact]
+    public void TheRealAnswerShapeIsRead()
+    {
+        var (url, digest) = WindowsMedia.ParseCatalogLocation("""[{"UpdateIds":["7c564c1d"],"FileLocations":[{"FileName":"products.cab","Size":43535,"Language":null,"Digest":"4YZJZyI22DOUVU5s5jOi84mDR7clHjpmDCU/yft71vI=","ContentType":"Metadata","Url":"http://tlu.dl.delivery.mp.microsoft.com/filestreamingservice/files/3c17de4b?P1=1&P2=404"}]}]""");
+        Assert.Equal("tlu.dl.delivery.mp.microsoft.com", url.Host);
+        Assert.Equal("4YZJZyI22DOUVU5s5jOi84mDR7clHjpmDCU/yft71vI=", digest);
+    }
 
     [Fact]
     public async Task The25H2CatalogIsPinnedAndAnotherFileIsRefused()
@@ -261,6 +275,58 @@ public class WindowsMediaTests : IDisposable
         Assert.True(body.BytesRead <= 4L << 20, $"read {body.BytesRead} bytes");
         Assert.False(File.Exists(Path.Combine(Media, "big_en-us.esd.part")));
     }
+
+    /// <summary>Records what the engine was asked and answers as esd-to-base.ps1 would.</summary>
+    sealed class EngineFake : IScriptRunner
+    {
+        public IReadOnlyList<string>? Args { get; private set; }
+        public Task<KosToolbox.Core.Execution.ProcessResult> RunAsync(string script, IReadOnlyList<string> a, Action<string>? onLine, TimeSpan timeout, CancellationToken ct)
+        {
+            Args = a;
+            File.WriteAllText(a[a.ToList().IndexOf("-ResultFile") + 1], $$"""{ "destination": {{System.Text.Json.JsonSerializer.Serialize(a[a.ToList().IndexOf("-Destination") + 1])}}, "build": "26200.6584", "error": null }""");
+            return Task.FromResult(new KosToolbox.Core.Execution.ProcessResult(0, "", false));
+        }
+    }
+
+    [Fact]
+    public async Task TheWholeWayFromTheCatalogToABaseFolder()
+    {
+        var esdBody = Encoding.UTF8.GetBytes("pretend this is the 25H2 ESD");
+        var sha = Convert.ToHexString(SHA256.HashData(esdBody)).ToLowerInvariant();
+        var xml = Encoding.UTF8.GetBytes($"<?xml version=\"1.0\"?><PublishedMedia><Files>{Entry("26200.6584.x_pt-br.esd", "pt-br", sha256: sha, size: esdBody.Length.ToString())}</Files></PublishedMedia>");
+        WindowsMedia.Catalog25H2Sha256 = Convert.ToHexString(SHA256.HashData(xml)).ToLowerInvariant();
+        Serve(r => r.RequestUri!.AbsoluteUri == WindowsMedia.Catalog25H2 ? Ok(xml) : Ok(esdBody));
+        var engine = new EngineFake();
+        var said = new List<string>();
+        var dest = Path.Combine(_root, "new base");
+        var (r, esd) = await WindowsMedia.PrepareBaseAsync(new Engine(@"C:\eng"), MediaRelease.Release25H2, "pt-br", dest, engine, new SyncProgress<string>(said.Add), new Progress<DownloadProgress>());
+        Assert.True(r.Succeeded, r.Error);
+        Assert.Equal((dest, "26200.6584"), (r.Destination, r.Build));
+        Assert.Equal("26200.6584.x_pt-br.esd", esd!.FileName);
+        // The ESD the engine converts is the checked one, in the admin-only media folder, with its catalog SHA-256.
+        Assert.Equal(["-Esd", Path.Combine(Media, "26200.6584.x_pt-br.esd"), "-Sha256", sha], engine.Args!.Take(4));
+        Assert.Equal(esdBody, File.ReadAllBytes(Path.Combine(Media, "26200.6584.x_pt-br.esd")));
+        Assert.Equal(3, said.Count); // reading, found, converting
+    }
+
+    [Theory]
+    [InlineData("de-de")]   // not a language KOS is built in: nothing is asked of the network
+    [InlineData("en-us")]   // the catalog lists none for it
+    public async Task ALanguageWithoutAnEsdStopsBeforeAnyDownload(string language)
+    {
+        var xml = Encoding.UTF8.GetBytes($"<?xml version=\"1.0\"?><PublishedMedia><Files>{Entry(PtBr, "pt-br", sha256: ShaB)}</Files></PublishedMedia>");
+        WindowsMedia.Catalog25H2Sha256 = Convert.ToHexString(SHA256.HashData(xml)).ToLowerInvariant();
+        Serve(_ => Ok(xml));
+        var engine = new EngineFake();
+        var (r, esd) = await WindowsMedia.PrepareBaseAsync(new Engine(@"C:\eng"), MediaRelease.Release25H2, language, Path.Combine(_root, "b"), engine, new Progress<string>(), new Progress<DownloadProgress>());
+        Assert.False(r.Succeeded);
+        Assert.Null(esd);
+        Assert.Null(engine.Args);
+        Assert.True(_requests.Count <= 1); // at most the catalog
+        if (language == "de-de") Assert.Empty(_requests);
+    }
+
+    sealed class SyncProgress<T>(Action<T> report) : IProgress<T> { public void Report(T value) => report(value); }
 
     [Fact]
     public async Task ATooBigCatalogAnswerIsNotRead()

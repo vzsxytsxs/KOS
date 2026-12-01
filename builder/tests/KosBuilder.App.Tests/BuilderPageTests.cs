@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using KosBuilder.Core;
 using KosBuilderApp;
 using KosToolbox.Core.Execution;
@@ -74,6 +75,13 @@ public class BuilderPageTests
         public List<IReadOnlyList<string>> Builds { get; } = [];
         public Task<ProcessResult> RunAsync(string script, IReadOnlyList<string> arguments, Action<string>? onLine, TimeSpan timeout, CancellationToken ct)
         {
+            if (script.EndsWith("esd-to-base.ps1"))
+            {
+                var dest = arguments[arguments.ToList().IndexOf("-Destination") + 1];
+                File.WriteAllText(arguments[arguments.ToList().IndexOf("-ResultFile") + 1],
+                    $$"""{ "destination": {{System.Text.Json.JsonSerializer.Serialize(dest)}}, "build": "26200.6584", "error": null }""");
+                return Task.FromResult(new ProcessResult(0, "", false));
+            }
             if (script.EndsWith("prepare-base.ps1"))
             {
                 var dest = arguments[arguments.ToList().IndexOf("-Destination") + 1];
@@ -254,6 +262,53 @@ public class BuilderPageTests
             Assert.False(page.FromIso);
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    sealed class FakeHttp(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) { var a = answer(r); a.RequestMessage ??= r; return Task.FromResult(a); }
+    }
+
+    [Fact]
+    public async Task DownloadingFromMicrosoftMakesTheBaseOrSaysWhyNot()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        var oldHttp = KosToolbox.Core.Setup.Downloader.Http;
+        var oldPin = WindowsMedia.Catalog25H2Sha256;
+        try
+        {
+            var esdBody = System.Text.Encoding.UTF8.GetBytes("pretend ESD");
+            var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(esdBody)).ToLowerInvariant();
+            var xml = System.Text.Encoding.UTF8.GetBytes($"<?xml version=\"1.0\"?><PublishedMedia><Files><File><FileName>26200.6584.x_en-us.esd</FileName><LanguageCode>en-us</LanguageCode><Edition>Professional</Edition><Architecture>x64</Architecture><Size>{esdBody.Length}</Size><Sha256>{sha}</Sha256><FilePath>http://dl.delivery.mp.microsoft.com/f/26200.6584.x_en-us.esd</FilePath></File></Files></PublishedMedia>");
+            WindowsMedia.Catalog25H2Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(xml)).ToLowerInvariant();
+            KosToolbox.Core.Setup.Downloader.Http = new HttpClient(new FakeHttp(r => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                { Content = new ByteArrayContent(r.RequestUri!.AbsoluteUri == WindowsMedia.Catalog25H2 ? xml : esdBody) }));
+            var page = Page(new BuildRunner(Ok, [], 0), root);
+            page.SelectedRelease = page.Releases.Single(x => x.Release == MediaRelease.Release25H2);
+            page.MediaLanguage = "en-us";
+            page.BaseDestination = Path.Combine(root, "from microsoft");
+            await page.DownloadMediaAsync();
+            Assert.False(page.PrepareFailed, page.PrepareSummary);
+            Assert.Equal(Path.Combine(root, "from microsoft"), page.IsoDir);
+            Assert.True(page.FromIso);
+            Assert.Contains("26200.6584", page.PrepareSummary);
+
+            // Microsoft unreachable or refusing: said on the page, the base stays as it was, the app goes on.
+            KosToolbox.Core.Setup.Downloader.Http = new HttpClient(new FakeHttp(_ => new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)));
+            var before = page.IsoDir;
+            page.BaseDestination = Path.Combine(root, "another");
+            await page.DownloadMediaAsync();
+            Assert.True(page.PrepareFailed);
+            Assert.False(string.IsNullOrEmpty(page.PrepareSummary));
+            Assert.Equal(before, page.IsoDir);
+            Assert.False(page.Preparing);
+        }
+        finally
+        {
+            KosToolbox.Core.Setup.Downloader.Http = oldHttp;
+            WindowsMedia.Catalog25H2Sha256 = oldPin;
+            Directory.Delete(root, true);
+        }
     }
 
     [Fact]

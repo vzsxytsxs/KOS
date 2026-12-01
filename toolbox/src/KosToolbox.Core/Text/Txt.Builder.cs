@@ -58,11 +58,13 @@ public static partial class Txt
         BuilderMediaTooBig = "Microsoft's catalog answer is larger than expected; nothing was used.",
         BuilderMediaNotFound = "The catalog lists no Pro x64 ESD with a SHA-256 for this language.",
         BuilderMedia25H2Changed = "Microsoft's 25H2 catalog isn't the file KOS Builder pinned (Microsoft changed it, or the answer came from elsewhere): nothing was used.";
+    public const string BuilderResultNoHash = "the result has no SHA-256", BuilderResultNoFolder = "the result names no folder";
+    public static string BuilderMediaWrongSize(string file) => $"{file} isn't the size in Microsoft's catalog; it was deleted.";
+    public static string BuilderMediaDownloadingEsd(long received, long total) => $"Downloading Windows: {received / 1073741824.0:0.0} of {total / 1073741824.0:0.0} GB";
     public static string BuilderMediaBadHost(string host) => $"A link points to {host}, not to Microsoft's download servers; nothing was downloaded from it.";
     public static string BuilderMediaHashMismatch(string file) => $"{file} doesn't match the SHA-256 in Microsoft's catalog; it was deleted.";
     public static string BuilderMediaNotSigned(string file) => $"{file} isn't signed by Microsoft; it wasn't used.";
     public static string BuilderMediaFound(string file, string? build, long size) => $"{file} (build {build ?? "?"}, {size / 1073741824.0:0.0} GB)";
-    public static string BuilderMediaDownloading(string file, long received, long total) => $"Downloading {file}: {received / 1073741824.0:0.0} of {total / 1073741824.0:0.0} GB";
     public static string BuilderMediaDone(string build, string folder) => $"Build {build} is ready in {folder}.";
 
     // Gates (decision 10): Pro only; en-US or pt-BR; a build or language outside the list asks for its build number typed.

@@ -92,11 +92,14 @@ public static class WindowsMedia
         try
         {
             using var doc = JsonDocument.Parse(json);
-            foreach (var f in doc.RootElement.GetProperty("FileLocations").EnumerateArray())
+            // Windows Update answers with a list of updates (seen 2026-12-01: [{ "UpdateIds": [...], "FileLocations": [...] }]); one object is read the same way.
+            var updates = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.EnumerateArray().ToList() : [doc.RootElement];
+            foreach (var f in updates.Where(u => u.ValueKind == JsonValueKind.Object && u.TryGetProperty("FileLocations", out var l) && l.ValueKind == JsonValueKind.Array)
+                         .SelectMany(u => u.GetProperty("FileLocations").EnumerateArray()))
             {
-                if (f.GetProperty("FileName").GetString() is not { } name || !name.Equals("products.cab", StringComparison.OrdinalIgnoreCase)) continue;
-                var url = new Uri(f.GetProperty("Url").GetString()!);
-                var digest = f.GetProperty("Digest").GetString()!;
+                if (f.ValueKind != JsonValueKind.Object || f.GetProperty("FileName").GetString() is not { } name || !name.Equals("products.cab", StringComparison.OrdinalIgnoreCase)) continue;
+                if (f.GetProperty("Url").GetString() is not { } link || f.GetProperty("Digest").GetString() is not { } digest) throw new InvalidOperationException(Txt.BuilderMediaNoCatalog);
+                var url = new Uri(link);
                 if (!MicrosoftHost(url)) throw new InvalidOperationException(Txt.BuilderMediaBadHost(url.Host));
                 if (Convert.FromBase64String(digest).Length != 32) throw new InvalidOperationException(Txt.BuilderMediaNoHash);
                 return (url, digest);
@@ -201,11 +204,11 @@ public static class WindowsMedia
                 {
                     received += n;
                     // A server that sends more than the catalog says is cut off before it fills the disk.
-                    if (received > esd.Size) throw new InvalidOperationException(Txt.BuilderMediaHashMismatch(esd.FileName));
+                    if (received > esd.Size) throw new InvalidOperationException(Txt.BuilderMediaWrongSize(esd.FileName));
                     await f.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
                     if (received - lastReport >= 64 << 20 || received == esd.Size) { progress.Report(new DownloadProgress(received, esd.Size, 0)); lastReport = received; }
                 }
-                if (received != esd.Size) throw new InvalidOperationException(Txt.BuilderMediaHashMismatch(esd.FileName));
+                if (received != esd.Size) throw new InvalidOperationException(Txt.BuilderMediaWrongSize(esd.FileName));
             }
             string hash;
             await using (var r = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true))

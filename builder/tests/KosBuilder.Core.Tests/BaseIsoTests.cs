@@ -125,6 +125,51 @@ public class BaseIsoTests : IDisposable
         Assert.Equal(["keep.txt"], Directory.GetFileSystemEntries(dest).Select(Path.GetFileName));
     }
 
+    /// <summary>A stand-in engine that writes <paramref name="json"/> as the result and exits with <paramref name="code"/>.</summary>
+    sealed class Fake(string? json, int code) : IScriptRunner
+    {
+        public IReadOnlyList<string>? Args { get; private set; }
+        public Task<KosToolbox.Core.Execution.ProcessResult> RunAsync(string script, IReadOnlyList<string> arguments, Action<string>? onLine, TimeSpan timeout, CancellationToken ct)
+        {
+            Args = arguments;
+            if (json is not null) File.WriteAllText(arguments[arguments.ToList().IndexOf("-ResultFile") + 1], json);
+            return Task.FromResult(new KosToolbox.Core.Execution.ProcessResult(code, "", false));
+        }
+    }
+
+    [Fact]
+    public async Task AnIsoResultWithoutItsSha256IsNotBelieved()
+    {
+        var r = await BaseIso.PrepareAsync(Engine, @"D:\w.iso", Path.Combine(_root, "b"), new Fake("""{ "sha256": null, "destination": "D:\\b", "files": 3, "error": null }""", 0));
+        Assert.False(r.Succeeded);
+        Assert.Contains(KosToolbox.Core.Text.Txt.BuilderResultNoHash, r.Error);
+    }
+
+    [Fact]
+    public async Task AnEsdResultGivesTheFolderAndBuildAndPassesTheHashToTheEngine()
+    {
+        var sha = new string('b', 64);
+        var fake = new Fake("""{ "destination": "D:\\kosbuild\\new", "build": "26300.9974", "error": null }""", 0);
+        var r = await BaseIso.FromEsdAsync(Engine, @"C:\m\w.esd", sha, Path.Combine(_root, "b"), fake);
+        Assert.True(r.Succeeded, r.Error);
+        Assert.Equal((@"D:\kosbuild\new", "26300.9974"), (r.Destination, r.Build));
+        Assert.Equal(["-Esd", @"C:\m\w.esd", "-Sha256", sha], fake.Args!.Take(4));
+        // The result file is in the builder's admin-only work folder, never in TEMP.
+        Assert.StartsWith(Path.Combine(TestFolders.Root, "work"), fake.Args![fake.Args.ToList().IndexOf("-ResultFile") + 1]);
+    }
+
+    [Theory]
+    [InlineData("""{ "destination": null, "build": null, "error": null }""", 0, "names no folder")]   // exit 0 but no folder
+    [InlineData("""{ "destination": null, "build": null, "error": "DISM exited with code 2." }""", 1, "DISM exited")]
+    [InlineData("""{ "destination": "D:\\b", "build": "1", "error": null }""", 1, "exit code 1")]   // says it worked, exit code says not
+    [InlineData(null, 1, "no result")]
+    public async Task AnEsdResultThatIsNotASuccessIsAFailure(string? json, int code, string reason)
+    {
+        var r = await BaseIso.FromEsdAsync(Engine, @"C:\m\w.esd", new string('b', 64), Path.Combine(_root, "b"), new Fake(json, code));
+        Assert.False(r.Succeeded);
+        Assert.Contains(reason, r.Error);
+    }
+
     [Theory]
     [InlineData(@"D:\w.iso", @"D:\new", null)]
     [InlineData(@"D:\w.img", @"D:\new", "Not an .iso")]
