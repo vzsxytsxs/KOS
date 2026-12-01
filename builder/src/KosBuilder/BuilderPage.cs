@@ -187,7 +187,16 @@ public sealed class BuilderPageViewModel : PageViewModel
     string _typed = "";
 
     /// <summary>A stopped build of these paths can go on (the engine checks again that nothing changed since).</summary>
-    public bool CanResume => _engine is not null && !_running && !_building && Paths.Problem() is null && File.Exists(BuildRun.StateFile(Paths));
+    public bool CanResume
+    {
+        get
+        {
+            if (_engine is null || _running || _building || Paths.Problem() is not null) return false;
+            // The work folder refused (a link or a foreign owner): no resume offered; the build itself says why when it starts.
+            try { return File.Exists(BuildRun.StateFile(Paths)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
+        }
+    }
 
     void PathsChanged()
     {
@@ -253,7 +262,7 @@ public sealed class BuilderPageViewModel : PageViewModel
             BuildSummary = result.Succeeded ? Txt.BuilderBuildDone : result.TimedOut ? Txt.BuilderBuildTimedOut : Txt.BuilderBuildFailed(result.ExitCode);
         }
         // The log folder can't be written, or PowerShell can't start: said on the page, not left as "Building…".
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             BuildFailed = true;
             BuildSummary = Txt.BuilderBuildCouldNotStart(e.Message);
