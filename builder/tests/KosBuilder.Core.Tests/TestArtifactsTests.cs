@@ -111,6 +111,42 @@ public class TestArtifactsTests : IDisposable
         Assert.Contains(await Find(unattend: f), x => x.StartsWith(expected) && x.EndsWith("unattend.xml"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AWrongHiveOrDriveIsAnErrorNotACleanResult(bool hive)
+    {
+        // a hive loaded under another name or an empty mount folder would otherwise find nothing and pass
+        if (hive) Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(_key + @"\Microsoft\Windows NT\CurrentVersion\Winlogon");
+        else Directory.Delete(Path.Combine(_root, @"Windows\System32\Tasks"));
+        var file = Path.Combine(_root, "t.ps1");
+        File.WriteAllText(file, $$"""
+            $ErrorActionPreference = 'Stop'
+            . '{{Path.Combine(Tests, "test-artifacts.ps1")}}'
+            $r = Find-TestArtifacts -Software 'HKCU:\{{_key}}' -Root '{{_root}}'
+            "count=$($r.Count)"
+            """);
+        var r = await new PowerShellRunner().RunAsync(file, [], null, TimeSpan.FromMinutes(1), default);
+        Assert.NotEqual(0, r.ExitCode);
+        Assert.DoesNotContain("count=", r.Output);
+        Assert.Contains(hive ? "not a Windows SOFTWARE hive" : "not a Windows drive", r.Output);
+    }
+
+    [Fact]
+    public async Task AnswerFilesAloneNeedNoHive()
+    {
+        var f = Unattend("autounattend.xml", "<settings><component><AutoLogon/></component></settings>");
+        var file = Path.Combine(_root, "t.ps1");
+        File.WriteAllText(file, $$"""
+            $ErrorActionPreference = 'Stop'
+            . '{{Path.Combine(Tests, "test-artifacts.ps1")}}'
+            Find-TestArtifacts -UnattendOnly -Unattend @('{{f}}') | ForEach-Object { "found: $_" }
+            """);
+        var r = await new PowerShellRunner().RunAsync(file, [], null, TimeSpan.FromMinutes(1), default);
+        Assert.True(r.ExitCode == 0, r.Output);
+        Assert.Contains("found: automatic sign-in in autounattend.xml", r.Output);
+    }
+
     [Fact]
     public void VerifyIsoFailsOnThemUnlessItRunsInATestVm()
     {

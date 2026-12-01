@@ -7,17 +7,22 @@ $TestAccounts = 'tester', 'jkhg'
 
 # What was found, one line each; empty when nothing. $Software is the SOFTWARE hive as a PowerShell path (HKLM:\SOFTWARE, or a
 # loaded offline copy), $Root the Windows drive (C:\, or a mounted image), $Accounts the local account names (none offline),
-# $Unattend the answer files to read.
+# $Unattend the answer files to read; -UnattendOnly reads only those (an ISO's own answer files). Throws when $Software or $Root
+# isn't a Windows SOFTWARE hive and drive, so a wrong path can't come back as "nothing found".
 function Find-TestArtifacts {
-    param([string]$Software = 'HKLM:\SOFTWARE', [string]$Root = "$env:SystemDrive\", [string[]]$Accounts = @(), [string[]]$Unattend = @())
+    param([string]$Software = 'HKLM:\SOFTWARE', [string]$Root = "$env:SystemDrive\", [string[]]$Accounts = @(), [string[]]$Unattend = @(), [switch]$UnattendOnly)
     $found = New-Object System.Collections.Generic.List[string]
-    if (Test-Path -LiteralPath (Join-Path $Root 'kosagent')) { $found.Add('the test agent folder kosagent') }
-    if (Test-Path -LiteralPath (Join-Path $Root 'Windows\System32\Tasks\KosAgent')) { $found.Add('the KosAgent task file') }
-    if (Test-Path -LiteralPath "$Software\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\KosAgent") { $found.Add('the KosAgent scheduled task') }
-    $w = Get-ItemProperty -LiteralPath "$Software\Microsoft\Windows NT\CurrentVersion\Winlogon" -ErrorAction SilentlyContinue
-    if ($w -and "$($w.AutoAdminLogon)".Trim() -ne '' -and "$($w.AutoAdminLogon)".Trim() -ne '0') { $found.Add("automatic sign-in (AutoAdminLogon=$($w.AutoAdminLogon))") }
-    if ($w -and $w.PSObject.Properties['DefaultPassword']) { $found.Add('a stored sign-in password (Winlogon DefaultPassword)') }
-    foreach ($a in $Accounts) { if ($TestAccounts -contains $a) { $found.Add("the test account $a") } }
+    if (-not $UnattendOnly) {
+        if (-not (Test-Path -LiteralPath "$Software\Microsoft\Windows NT\CurrentVersion\Winlogon")) { throw "$Software is not a Windows SOFTWARE hive (no Winlogon key)" }
+        if (-not (Test-Path -LiteralPath (Join-Path $Root 'Windows\System32\Tasks'))) { throw "$Root is not a Windows drive (no Windows\System32\Tasks)" }
+        if (Test-Path -LiteralPath (Join-Path $Root 'kosagent')) { $found.Add('the test agent folder kosagent') }
+        if (Test-Path -LiteralPath (Join-Path $Root 'Windows\System32\Tasks\KosAgent')) { $found.Add('the KosAgent task file') }
+        if (Test-Path -LiteralPath "$Software\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\KosAgent") { $found.Add('the KosAgent scheduled task') }
+        $w = Get-ItemProperty -LiteralPath "$Software\Microsoft\Windows NT\CurrentVersion\Winlogon" -ErrorAction SilentlyContinue
+        if ($w -and "$($w.AutoAdminLogon)".Trim() -ne '' -and "$($w.AutoAdminLogon)".Trim() -ne '0') { $found.Add("automatic sign-in (AutoAdminLogon=$($w.AutoAdminLogon))") }
+        if ($w -and $w.PSObject.Properties['DefaultPassword']) { $found.Add('a stored sign-in password (Winlogon DefaultPassword)') }
+        foreach ($a in $Accounts) { if ($TestAccounts -contains $a) { $found.Add("the test account $a") } }
+    }
     foreach ($f in $Unattend) {
         $text = [IO.File]::ReadAllText($f)
         $name = Split-Path -Leaf $f

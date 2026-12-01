@@ -25,7 +25,7 @@ try {
     $found = New-Object System.Collections.Generic.List[string]
     # answer files Windows Setup reads from the medium
     $media = @('autounattend.xml', 'sources\autounattend.xml', 'sources\unattend.xml') | ForEach-Object { Join-Path $isoRoot $_ } | Where-Object { Test-Path -LiteralPath $_ }
-    foreach ($f in (Find-TestArtifacts -Software 'HKLM:\KOS_NONE' -Root (Join-Path $work 'none') -Unattend $media)) { $found.Add("ISO: $f") }
+    foreach ($f in (Find-TestArtifacts -UnattendOnly -Unattend $media)) { $found.Add("ISO: $f") }
     foreach ($img in $images) {
         Mount-WindowsImage -ImagePath $wim -Index $img.ImageIndex -Path $mount -ReadOnly | Out-Null; $mounted = $true
         $copy = Join-Path $work "SOFTWARE-$($img.ImageIndex)"
