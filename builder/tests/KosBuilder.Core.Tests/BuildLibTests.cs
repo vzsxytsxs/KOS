@@ -127,6 +127,15 @@ public class BuildLibTests : IDisposable
     }
 
     [Fact]
+    public async Task AProtectedFolderIsNeverMadeFromOneThatAlreadyExists()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_root, "there")).FullName;
+        var o = await Run($"try {{ New-ProtectedFolder '{dir}'; 'MADE' }} catch {{ \"refused: $($_.Exception.Message)\" }}");
+        Assert.Contains("already exists", o);
+        Assert.DoesNotContain("MADE", o);
+    }
+
+    [Fact]
     public async Task EsdToBaseRefusesAnEsdThatIsNotTheCatalogsBeforeWritingAnything()
     {
         var esd = Path.Combine(_root, "w.esd");

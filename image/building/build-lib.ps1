@@ -21,15 +21,23 @@ function Assert-NoLinkInPath([string]$Path) {
     }
 }
 
-# A new folder only administrators can write (owner Administrators, no inherited rights; SYSTEM and Administrators full, Users read):
-# made before anything elevated writes into it, so a standard user's program can't plant a link inside while DISM or a copy runs.
+# A NEW folder only administrators can write (owner Administrators, no inherited rights; SYSTEM and Administrators full, Users read),
+# born with that ACL in one call: there is no moment a standard user's program could open it, or plant a link in it, before DISM or a
+# copy writes. A folder that already exists is refused (someone may already hold a handle to it).
 function New-ProtectedFolder([string]$Path) {
     Assert-NoLinkInPath $Path
-    New-Item -ItemType Directory -Force -Path $Path | Out-Null
-    $code = Invoke-Native (Join-Path $env:SystemRoot 'System32\icacls.exe') @($Path, '/setowner', '*S-1-5-32-544', '/Q') -Quiet
-    if ($code) { throw "icacls could not set the owner of $Path (code $code)." }
-    $code = Invoke-Native (Join-Path $env:SystemRoot 'System32\icacls.exe') @($Path, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q') -Quiet
-    if ($code) { throw "icacls could not protect $Path (code $code)." }
+    if (Test-Path -LiteralPath $Path) { throw "$Path already exists: choose a new folder." }
+    $parent = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null; Assert-NoLinkInPath $parent }
+    $sec = New-Object Security.AccessControl.DirectorySecurity
+    $admins = New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'
+    $sec.SetOwner($admins)
+    $sec.SetAccessRuleProtection($true, $false)
+    $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    foreach ($r in @(@('S-1-5-18', 'FullControl'), @('S-1-5-32-544', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
+        $sec.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], $inherit, 'None', 'Allow')))
+    }
+    [IO.Directory]::CreateDirectory($Path, $sec) | Out-Null
     Assert-NoLinkInPath $Path
 }
 

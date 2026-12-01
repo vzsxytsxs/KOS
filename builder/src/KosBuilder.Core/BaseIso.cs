@@ -23,18 +23,18 @@ public static class BaseIso
                 || !Path.IsPathFullyQualified(value)) return Txt.BuilderPathInvalid(label, value);
         }
         if (!iso.EndsWith(".iso", StringComparison.OrdinalIgnoreCase)) return Txt.BuilderNotAnIso(iso);
-        if (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any()) return Txt.BuilderBaseNotEmpty(destination);
+        if (Path.Exists(destination)) return Txt.BuilderBaseExists(destination);
         return null;
     }
 
-    /// <summary>Why a new base folder can't be made here (empty, not a full path, not empty on disk); null when it can.</summary>
+    /// <summary>Why a new base folder can't be made here (empty, not a full path, already there: it must be created admin-only); null when it can.</summary>
     public static string? DestinationProblem(string destination)
     {
         if (string.IsNullOrWhiteSpace(destination)) return Txt.BuilderPathEmpty(Txt.BuilderBaseDestination);
         if (destination.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || destination.Contains('"') || destination.IndexOf('*') >= 0 || destination.IndexOf('?') >= 0
             || !Path.IsPathFullyQualified(destination) || Path.GetDirectoryName(Path.GetFullPath(destination)) is null)
             return Txt.BuilderPathInvalid(Txt.BuilderBaseDestination, destination);
-        if (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any()) return Txt.BuilderBaseNotEmpty(destination);
+        if (Path.Exists(destination)) return Txt.BuilderBaseExists(destination);
         return null;
     }
 

@@ -77,11 +77,13 @@ public class BaseIsoTests : IDisposable
         var dest = Directory.CreateDirectory(Path.Combine(_root, "old base")).FullName;
         File.WriteAllText(Path.Combine(dest, "keep.txt"), "built");
         // Refused by the builder before anything runs, and by the engine on its own.
-        Assert.Contains("not empty", BaseIso.Problem(iso, dest));
+        Assert.Contains("already exists", BaseIso.Problem(iso, dest));
+        // Even an empty folder that already exists: someone may hold a handle to it; the base is created admin-only by KOS Builder.
+        Assert.Contains("already exists", BaseIso.Problem(iso, Directory.CreateDirectory(Path.Combine(_root, "empty")).FullName));
         var file = Path.Combine(_root, "r.json");
         var run = await new PowerShellRunner().RunAsync(Engine.PrepareBaseScript, ["-Iso", iso, "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
         Assert.Equal(1, run.ExitCode);
-        Assert.Contains("not empty", BaseIso.Parse(File.ReadAllText(file)).Error);
+        Assert.Contains("already exists", BaseIso.Parse(File.ReadAllText(file)).Error);
         Assert.Equal(["keep.txt"], Directory.GetFileSystemEntries(dest).Select(Path.GetFileName));
     }
 
@@ -111,7 +113,7 @@ public class BaseIsoTests : IDisposable
     {
         var dest = Directory.CreateDirectory(Path.Combine(_root, "old base")).FullName;
         File.WriteAllText(Path.Combine(dest, "keep.txt"), "built");
-        Assert.Contains("not empty", (await BaseIso.FromEsdAsync(Engine, Path.Combine(_root, "w.esd"), new string('a', 64), dest, new PowerShellRunner())).Error);
+        Assert.Contains("already exists", (await BaseIso.FromEsdAsync(Engine, Path.Combine(_root, "w.esd"), new string('a', 64), dest, new PowerShellRunner())).Error);
         // The engine refuses on its own too (called directly, past the builder's check).
         var file = Path.Combine(_root, "r.json");
         var run = await new PowerShellRunner().RunAsync(Engine.EsdToBaseScript, ["-Esd", Path.Combine(_root, "w.esd"), "-Sha256", new string('a', 64), "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
@@ -119,7 +121,7 @@ public class BaseIsoTests : IDisposable
         Assert.Contains("does not exist", File.ReadAllText(file));
         File.WriteAllText(Path.Combine(_root, "w.esd"), "not an esd");
         run = await new PowerShellRunner().RunAsync(Engine.EsdToBaseScript, ["-Esd", Path.Combine(_root, "w.esd"), "-Sha256", new string('a', 64), "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
-        Assert.Contains("not empty", File.ReadAllText(file));
+        Assert.Contains("already exists", File.ReadAllText(file));
         Assert.Equal(["keep.txt"], Directory.GetFileSystemEntries(dest).Select(Path.GetFileName));
     }
 

@@ -38,13 +38,13 @@ public static partial class Txt
 
     // A base folder from an ISO file
     public const string BuilderFromIso = "Windows ISO", BuilderIsoFile = "ISO file", BuilderIsoFileTip = "An official Windows 11 ISO (x64, Pro edition inside).",
-        BuilderBaseDestination = "New base folder", BuilderBaseDestinationTip = "A new or empty folder: an existing base is never overwritten.",
+        BuilderBaseDestination = "New base folder", BuilderBaseDestinationTip = "A folder that doesn't exist yet: KOS Builder creates it admin-only, and an existing base is never overwritten.",
         BuilderPrepare = "Extract", BuilderPrepareTip = "Copies the ISO into the new folder and computes its SHA-256; nothing else is changed.",
         BuilderPreparing = "Extracting…", BuilderPrepareTimedOut = "Extracting the ISO did not finish in an hour.",
         BuilderPresetGap = "A base made straight from Microsoft's ISO hasn't been through the image preset step yet (docs/building.md): " +
             "until KOS Builder does that step itself, a build from it is not the same image as KOS's.";
     public static string BuilderNotAnIso(string path) => $"Not an .iso file: {path}";
-    public static string BuilderBaseNotEmpty(string path) => $"{path} is not empty: choose a new folder (a base that builds changed is never overwritten).";
+    public static string BuilderBaseExists(string path) => $"{path} already exists: choose a new folder (KOS Builder creates it admin-only; a base that builds changed is never overwritten).";
     public static string BuilderPrepared(string sha256, int files) =>
         $"Extracted {files} files. SHA-256 {sha256}: compare it with the one the download page lists for this file.";
 

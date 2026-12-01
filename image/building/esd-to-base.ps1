@@ -21,8 +21,8 @@ try {
     $Esd = [IO.Path]::GetFullPath($Esd)
     $Destination = [IO.Path]::GetFullPath($Destination)
     if (-not (Test-Path -LiteralPath $Esd -PathType Leaf)) { throw "The ESD does not exist: $Esd" }
-    if ((Test-Path -LiteralPath $Destination) -and @(Get-ChildItem -LiteralPath $Destination -Force).Count) {
-        throw "The destination is not empty: $Destination. Choose a new folder (a base that was already built is changed in place)."
+    if (Test-Path -LiteralPath $Destination) {
+        throw "The destination already exists: $Destination. Choose a new folder (it is created admin-only; a base that was already built is changed in place)."
     }
     Assert-NoLinkInPath $Destination
     if ($Sha256 -notmatch '^[0-9a-f]{64}$') { throw 'The expected SHA-256 is not 64 hex digits.' }

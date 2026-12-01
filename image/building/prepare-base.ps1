@@ -21,8 +21,8 @@ try {
     if (-not (Test-Path -LiteralPath $Iso -PathType Leaf)) { throw "The ISO file does not exist: $Iso" }
     if ([IO.Path]::GetExtension($Iso) -ne '.iso') { throw "Not an .iso file: $Iso" }
     if (Test-Path -LiteralPath $Destination -PathType Leaf) { throw "The destination is a file: $Destination" }
-    if ((Test-Path -LiteralPath $Destination) -and @(Get-ChildItem -LiteralPath $Destination -Force).Count) {
-        throw "The destination is not empty: $Destination. Choose a new folder (a base that was already built is changed in place)."
+    if (Test-Path -LiteralPath $Destination) {
+        throw "The destination already exists: $Destination. Choose a new folder (it is created admin-only; a base that was already built is changed in place)."
     }
     # A link in the destination's path would send the elevated copy somewhere else.
     Assert-NoLinkInPath $Destination
