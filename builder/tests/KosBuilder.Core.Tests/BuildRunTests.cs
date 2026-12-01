@@ -52,9 +52,9 @@ public class BuildRunTests : IDisposable
     [Fact]
     public void ANewBuildPassesItsExtrasAndAResumeLetsTheEngineTakeTheStoppedOnes()
     {
-        Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "t", "-Extras", "winre,lockapp", "-Options", "profile=ask,anticheat=default"],
+        Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "t", "-Extras", "winre,lockapp", "-Options", "profile=ask,anticheat=default,defender=removed,utilman=off"],
             BuildRun.Arguments(new BuildRequest(P, false, ["winre", "lockapp"], false)));
-        Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "r", "-Extras", "", "-Options", "profile=ask,anticheat=default"],
+        Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "r", "-Extras", "", "-Options", "profile=ask,anticheat=default,defender=removed,utilman=off"],
             BuildRun.Arguments(new BuildRequest(P, true, [], false)));
         Assert.Equal(["-IsoDir", @"D:\base", "-MountDir", @"D:\m", "-OutIso", @"D:\o.iso", "-Run", "t", "-Resume"],
             BuildRun.Arguments(new BuildRequest(P, false, ["winre"], true)));
@@ -71,7 +71,9 @@ public class BuildRunTests : IDisposable
     [Fact]
     public void OptionsArePassedAndValuesOutsideTheListsAreRefused()
     {
-        Assert.Equal(["-Options", "profile=basic,anticheat=off"], BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions("basic", "off"))).Skip(10));
+        Assert.Equal(["-Options", "profile=basic,anticheat=off,defender=disabled,utilman=on"], BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions("basic", "off", "disabled", "on"))).Skip(10));
+        Assert.Throws<ArgumentException>(() => BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions(Defender: "off"))));
+        Assert.Throws<ArgumentException>(() => BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions(Utilman: "yes"))));
         Assert.Throws<ArgumentException>(() => BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions("extreme"))));
         Assert.Throws<ArgumentException>(() => BuildRun.Arguments(new BuildRequest(P, false, [], false, new BuildOptions(AntiCheat: "on,profile=advanced"))));
         // A resume passes none: the engine takes the stopped build's own.

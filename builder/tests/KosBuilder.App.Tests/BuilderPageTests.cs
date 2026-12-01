@@ -117,7 +117,7 @@ public class BuilderPageTests
             Assert.True(page.CanStart);
             await page.BuildAsync(resume: false);
             var args = Assert.Single(runner.Builds);
-            Assert.Equal(["-Run", "t", "-Extras", "", "-Options", "profile=ask,anticheat=default"], args.Skip(6));
+            Assert.Equal(["-Run", "t", "-Extras", "", "-Options", "profile=ask,anticheat=default,defender=removed,utilman=off"], args.Skip(6));
             Assert.Equal([("mount", StageStatus.Done), ("iso", StageStatus.Done)], page.Stages.Select(s => (s.Id, s.Status)));
             Assert.Equal(Txt.BuilderBuildDone, page.BuildSummary);
             Assert.False(page.BuildFailed);
@@ -140,7 +140,54 @@ public class BuilderPageTests
             page.SelectedAntiCheat = page.AntiCheatChoices.Single(c => c.Value == "on");
             await page.RunPreflightAsync();
             await page.BuildAsync(resume: false);
-            Assert.Equal(["-Options", "profile=advanced,anticheat=on"], Assert.Single(runner.Builds).Skip(10));
+            Assert.Equal(["-Options", "profile=advanced,anticheat=on,defender=removed,utilman=off"], Assert.Single(runner.Builds).Skip(10));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    sealed class FakeConfirm(bool answer) : KosToolbox.ViewModels.IRiskConfirmer
+    {
+        public List<string> Asked { get; } = [];
+        public bool Confirm(string title, string consequence, string applyText) { Asked.Add(consequence); return answer; }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UtilmanOnAsksOnceAndBuildsOnlyWhenConfirmed(bool confirmed)
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var runner = new BuildRunner(Ok, [], 0);
+            var confirm = new FakeConfirm(confirmed);
+            var page = new BuilderPageViewModel(new Engine(@"C:\eng"), runner, () => new DateTime(2026, 12, 1), a => a(), confirm)
+                { IsoDir = Path.Combine(root, "base"), MountDir = Path.Combine(root, "mount"), OutIso = Path.Combine(root, "k.iso") };
+            page.SelectedUtilman = page.UtilmanChoices.Single(c => c.Value == "on");
+            page.SelectedDefender = page.DefenderChoices.Single(c => c.Value == "disabled");
+            await page.RunPreflightAsync();
+            await page.BuildAsync(resume: false);
+            Assert.Equal([Txt.BuilderUtilmanRisk], confirm.Asked);
+            if (confirmed) Assert.Equal(["-Options", "profile=ask,anticheat=default,defender=disabled,utilman=on"], Assert.Single(runner.Builds).Skip(10));
+            else { Assert.Empty(runner.Builds); Assert.Equal(Txt.BuilderNotConfirmed, page.BuildSummary); }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task WithoutHighRiskOptionsNothingIsAsked()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var confirm = new FakeConfirm(false);
+            var runner = new BuildRunner(Ok, [], 0);
+            var page = new BuilderPageViewModel(new Engine(@"C:\eng"), runner, () => new DateTime(2026, 12, 1), a => a(), confirm)
+                { IsoDir = Path.Combine(root, "base"), MountDir = Path.Combine(root, "mount"), OutIso = Path.Combine(root, "k.iso") };
+            await page.RunPreflightAsync();
+            await page.BuildAsync(resume: false);
+            Assert.Empty(confirm.Asked);
+            Assert.Single(runner.Builds);
         }
         finally { Directory.Delete(root, true); }
     }

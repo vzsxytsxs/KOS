@@ -69,4 +69,15 @@ echo [K?] Suspend ctfmon fix
 reg add "HKLM\Software\Microsoft\Input" /v "InputServiceEnabled" /t REG_DWORD /d "0" /f
 reg add "HKLM\Software\Microsoft\Input" /v "InputServiceEnabledForCCI" /t REG_DWORD /d "0" /f
 
+:: Utilman at the sign-in screen replaced by cmd, only when KOS Builder recorded Utilman = 1 (a build option, off by default; High risk:
+:: anyone at the sign-in screen gets a SYSTEM prompt). The same script as the Toolbox's switch, which turns it back.
+set "KOS_UTILMAN=off"
+for /f "tokens=3" %%A in ('reg query "HKLM\SOFTWARE\TheKOS" /v Utilman 2^>nul ^| findstr /i "REG_DWORD"') do if /i "%%A"=="0x1" set "KOS_UTILMAN=on"
+if /i not "%KOS_UTILMAN%"=="on" goto skipUtilman
+echo [K?] Utilman: cmd at the sign-in screen (build option)
+call "%ProgramData%\TheKOS\Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd" on
+set "KOS_RC=!errorlevel!"
+call "%KOS_LIB%" --lib :KOSResult "utilman" "!KOS_RC!" "215" "Utilman replaced by cmd (build option)"
+:skipUtilman
+
 exit /b 0

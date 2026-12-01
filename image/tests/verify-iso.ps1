@@ -60,6 +60,29 @@ Invoke-Check 'Build options' {
         'default' { Test-Item $area ($null -eq $compat) "anticheat compatibility follows the profile: AntiCheatCompat=$(if ($null -eq $compat) { 'absent' } else { $compat }) (expected absent until changed in the Toolbox)" }
         default { Test-Item $area $false "unknown anticheat option '$($opt.anticheat)'" }
     }
+    # Defender (and SmartScreen with it): removed = gone for good; disabled = installed, and off once Tamper Protection is off.
+    $mode = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'DefenderMode'
+    $engine = Test-Path "$env:ProgramFiles\Windows Defender\MsMpEng.exe"
+    $service = Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\WinDefend'
+    switch ($opt.defender) {
+        'disabled' {
+            Test-Item $area ($mode -eq 'Disabled' -and $engine -and $service) "Defender kept installed: DefenderMode=$mode, MsMpEng.exe present=$engine, WinDefend service=$service"
+            $tamper = Get-Reg 'HKLM:\SOFTWARE\Microsoft\Windows Defender\Features' 'TamperProtection'
+            $off = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'DefenderOff'
+            Write-Result 'INFO' $area "Tamper Protection=$tamper, DefenderOff=$off (Defender is off only after Tamper Protection is turned off in Windows Security; see runonce.log code 214)"
+        }
+        'removed' { Test-Item $area ($mode -eq 'Removed' -and -not $engine -and -not $service) "Defender removed: DefenderMode=$mode, MsMpEng.exe present=$engine, WinDefend service=$service" }
+        default { if ($null -ne $opt.defender) { Test-Item $area $false "unknown defender option '$($opt.defender)'" } }
+    }
+    # Utilman: on = the accessibility button at the sign-in screen is cmd; off = Windows' own.
+    $utilman = Get-Item "$env:windir\System32\Utilman.exe" -ErrorAction SilentlyContinue
+    $cmd = Get-Item "$env:windir\System32\cmd.exe" -ErrorAction SilentlyContinue
+    $isCmd = $utilman -and $cmd -and $utilman.Length -eq $cmd.Length -and (Get-FileHash $utilman.FullName).Hash -eq (Get-FileHash $cmd.FullName).Hash
+    switch ($opt.utilman) {
+        'on' { Test-Item $area $isCmd "Utilman replaced by cmd (build option): $isCmd" }
+        'off' { Test-Item $area (-not $isCmd) "Utilman is Windows' own: $(-not $isCmd)" }
+        default { if ($null -ne $opt.utilman) { Test-Item $area $false "unknown utilman option '$($opt.utilman)'" } }
+    }
 }
 
 Invoke-Check 'KOS version' {

@@ -156,19 +156,21 @@ public class BuildLibTests : IDisposable
             "default: $(Format-BuildOptions $d) | values: $((Get-OptionValues $d | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
             $b = ConvertTo-BuildOptions 'anticheat=off, profile=basic'
             "chosen: $(Format-BuildOptions $b) | values: $((Get-OptionValues $b | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
-            $a = ConvertTo-BuildOptions 'profile=advanced;anticheat=on'
+            $a = ConvertTo-BuildOptions 'profile=advanced;anticheat=on;defender=disabled;utilman=on'
             "on: $((Get-OptionValues $a | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
             """);
         // A default writes only the record: the image asks for the profile and follows it for anticheat, as it always did.
-        Assert.Contains("default: profile=ask;anticheat=default | values: BuildOptions/String/profile=ask;anticheat=default <END", o);
-        Assert.Contains("chosen: profile=basic;anticheat=off | values: BuildOptions/String/profile=basic;anticheat=off + Profile/String/basic + AntiCheatCompat/DWord/0 <END", o);
-        Assert.Contains("on: BuildOptions/String/profile=advanced;anticheat=on + Profile/String/advanced + AntiCheatCompat/DWord/1 <END", o);
+        Assert.Contains("default: profile=ask;anticheat=default;defender=removed;utilman=off | values: BuildOptions/String/profile=ask;anticheat=default;defender=removed;utilman=off <END", o);
+        Assert.Contains("chosen: profile=basic;anticheat=off;defender=removed;utilman=off | values: BuildOptions/String/profile=basic;anticheat=off;defender=removed;utilman=off + Profile/String/basic + AntiCheatCompat/DWord/0 <END", o);
+        Assert.Contains("on: BuildOptions/String/profile=advanced;anticheat=on;defender=disabled;utilman=on + Profile/String/advanced + AntiCheatCompat/DWord/1 + DefenderMode/String/Disabled + Utilman/DWord/1 <END", o);
     }
 
     [Theory]
     [InlineData("profile=extreme", "is not one of")]   // a value the image doesn't know
     [InlineData("profile=Basic", "is not one of")]     // exact lower case
-    [InlineData("utilman=on", "Unknown option")]
+    [InlineData("smartscreen=on", "Unknown option")]   // SmartScreen follows the Defender option
+    [InlineData("defender=off", "is not one of")]
+    [InlineData("utilman=yes", "is not one of")]
     [InlineData("profile", "expected key=value")]
     [InlineData("profile=basic;x", "expected key=value")]
     [InlineData("profile=basic' -Run 'r", "expected key=value")]
@@ -187,18 +189,18 @@ public class BuildLibTests : IDisposable
         FakeBase();
         Environment.SetEnvironmentVariable("FAKE_MOUNT", "M1");
         await Run("""
-            $script:State = New-BuildState 't' $IsoDir $MountDir $OutIso @() 'profile=basic;anticheat=default'
+            $script:State = New-BuildState 't' $IsoDir $MountDir $OutIso @() 'profile=basic;anticheat=default;defender=removed;utilman=off'
             Invoke-Stage 'a' { }
             """);
         var o = await Run("""
-            try { $null = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=advanced;anticheat=default' $true; 'RESUMED-OTHER' } catch { "refused: $($_.Exception.Message)" }
-            try { $s = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=basic;anticheat=default' $true; "same: $($s.options)" } catch { "same refused: $($_.Exception.Message)" }
+            try { $null = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=advanced;anticheat=default;defender=removed;utilman=off' $true; 'RESUMED-OTHER' } catch { "refused: $($_.Exception.Message)" }
+            try { $s = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=basic;anticheat=default;defender=removed;utilman=off' $true; "same: $($s.options)" } catch { "same refused: $($_.Exception.Message)" }
             try { $s = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false '' $false; "none given: $($s.options)" } catch { "none refused: $($_.Exception.Message)" }
             """);
         Assert.DoesNotContain("RESUMED-OTHER", o);
         Assert.Contains("other options", o);
-        Assert.Contains("same: profile=basic;anticheat=default", o);
-        Assert.Contains("none given: profile=basic;anticheat=default", o); // the stopped build's own
+        Assert.Contains("same: profile=basic;anticheat=default;defender=removed;utilman=off", o);
+        Assert.Contains("none given: profile=basic;anticheat=default;defender=removed;utilman=off", o); // the stopped build's own
     }
 
     [Fact]

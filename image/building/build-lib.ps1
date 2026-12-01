@@ -51,7 +51,15 @@ function Write-StageMark([string]$Id, [string]$What) { Write-Host "##kos stage $
 $script:OptionChoices = [ordered]@{
     profile   = @('ask', 'basic', 'advanced')
     anticheat = @('default', 'on', 'off')
+    # Defender and SmartScreen together (as Defender Enable-Disable.cmd and the Toolbox treat them): removed (irreversible, KOS's default
+    # until the disabled mode is proven in a VM: decision 0010) or disabled (installed and off; prepareiso keeps the files).
+    defender  = @('removed', 'disabled')
+    # Utilman at the sign-in screen replaced by cmd (a SYSTEM prompt without signing in): off unless chosen.
+    utilman   = @('off', 'on')
 }
+
+# What the image reads and Generate-KosExpected assumes for every option: the defaults (the build every PC gets unless told otherwise).
+$script:OptionDefaults = @{ KOS_DEFENDER_MODE = 'removed'; KOS_UTILMAN = 'off' }
 
 # "key=value" pairs (comma or semicolon separated) into an ordered table with every option, defaults filled; throws on an unknown key or value.
 function ConvertTo-BuildOptions([string]$Text) {
@@ -75,6 +83,10 @@ function Get-OptionValues($Options) {
     $v = @(, @('BuildOptions', 'String', (Format-BuildOptions $Options)))
     if ($Options.profile -ne 'ask') { $v += , @('Profile', 'String', $Options.profile) }
     if ($Options.anticheat -ne 'default') { $v += , @('AntiCheatCompat', 'DWord', $(if ($Options.anticheat -eq 'on') { 1 } else { 0 })) }
+    # RunOnce's 44-defender-services keeps Defender (and turns it off) only when this says Disabled; otherwise it removes it and writes Removed.
+    if ($Options.defender -eq 'disabled') { $v += , @('DefenderMode', 'String', 'Disabled') }
+    # RunOnce's 80-misc turns Utilman into cmd only when this is 1.
+    if ($Options.utilman -eq 'on') { $v += , @('Utilman', 'DWord', 1) }
     $v
 }
 

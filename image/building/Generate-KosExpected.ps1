@@ -22,6 +22,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
 $repo = Split-Path $PSScriptRoot
+# The build options' defaults (OptionDefaults): a test on one of them is read as the default build runs it.
+. (Join-Path $PSScriptRoot 'build-lib.ps1')
 $bin2 = Join-Path $repo 'src\ProgramData\TheKOS\bin\2'
 $script:BatchDir = $null # the folder of the batch being read, for %~dp0 calls
 if (-not $Out) { $Out = Join-Path $bin2 'kos-expected.json' }
@@ -470,6 +472,15 @@ function Invoke-Batch($items, [string]$file, $vars) {
                 Invoke-Batch @($expanded) $file $vars
             }
             continue
+        }
+        # A build option (a KOS_* variable of build-lib.ps1's OptionDefaults: KOS_DEFENDER_MODE, KOS_UTILMAN): the expected state is the
+        # default build's, so the test is evaluated with the default instead of the lines being left out (single command or goto only).
+        if ($t -match '(?i)^if\s+/i\s+(not\s+)?"%(\w+)%"=="([^"]*)"\s+(.+)$' -and $OptionDefaults.ContainsKey($Matches[2])) {
+            $holds = ($OptionDefaults[$Matches[2]] -ieq $Matches[3]) -xor [bool]$Matches[1]
+            $rest = $Matches[4].Trim()
+            if ($rest -match '(?i)^goto\s+:?(\w+)\s*$') { if ($holds) { $plainTargets[$Matches[1].ToLowerInvariant()] = $true; $dead = $true } }
+            elseif ($holds) { Invoke-Batch @([pscustomobject]@{ Text = $rest; Line = $it.Line }) $file $vars }
+            $i++; continue
         }
         if ($t -match '(?i)^if\b') {
             if ($t -match '(?i)\bgoto\s+:?(\w+)\s*$' -and $Matches[1] -ine 'eof') { $skipTo = $Matches[1].ToLowerInvariant(); $i++; continue }

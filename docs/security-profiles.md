@@ -43,7 +43,7 @@ These changes may:
 
 The preparation script preserves the original `Utilman.exe`. The toolbox offers replacing it with `cmd.exe` as an explicit option: when on, anyone with physical access can get a SYSTEM-privileged prompt on the sign-in screen. To go back to the original application, turn the option off.
 
-KOS's tweaks focus on performance and compatibility. Today the image is built with Microsoft Defender removed in every profile (mode `Removed`); a build that keeps it installed but off (mode `Disabled`, the product default) comes with the builder in Phase 4. The Toolbox already handles both modes (see below).
+KOS's tweaks focus on performance and compatibility. By default the image is built with Microsoft Defender removed in every profile (mode `Removed`). KOS Builder's *Defender and SmartScreen in the image* option (`build.ps1 -Options defender=disabled`) builds one that keeps it installed but off (mode `Disabled`). `Disabled` is the product default on paper, but it stays an option until a test install proves it: a fresh install has Tamper Protection on, so Defender stays on until you turn Tamper Protection off in Windows Security (decision recorded 2026-12-01). The Toolbox handles both modes (see below).
 
 ## Microsoft Defender and SmartScreen
 
@@ -54,7 +54,7 @@ This is a fixed product decision: the builder offers two modes, recorded in `HKL
 | `Disabled` (the default) | Defender is installed and off: the policies of the KOS setup are written and its services are disabled. | The *Microsoft Defender and SmartScreen* control (Windows › Security) reads the real state (the policies and the `WinDefend` start value) and turns it on or off through the pinned script `Setup\3-Support\Windows Features\Defender Enable-Disable.cmd`. It is a **high-risk** change: turning it off shows one confirmation. |
 | `Removed` | Defender's services and components are gone (irreversible). | The control is unavailable and says why. |
 
-`RunOnce.cmd` writes `Removed`, because the images built so far remove Defender (RunOnce deletes its service keys and `prepareiso.cmd` deletes its files). A build that keeps Defender installed and off (`Disabled`) is a Phase 4 task of the builder: RunOnce must then skip that removal and run the script with `off`, and `prepareiso.cmd` must stop deleting Defender's files, all following the marker. An image from before the marker counts as `Disabled` only when its `WinDefend` service key **and** its engine (`MsMpEng.exe`) are on disk; a leftover key without the files is a removed Defender. Only a `REG_SZ` of exactly `Disabled` or `Removed` is a marker (the Toolbox and the script read it the same way).
+In a default build, RunOnce (module `44-defender-services`) deletes Defender's service keys and writes `Removed`, and `prepareiso.cmd` deletes its files and the Windows Security app. A `defender=disabled` build writes `Disabled` into the image: `prepareiso.cmd` keeps Defender's files and Windows Security (where Tamper Protection is turned off), and the module skips the removal and runs `Defender Enable-Disable.cmd off`. With Tamper Protection on (a fresh install) the script refuses: Defender stays on, `runonce.log` has a WARN with code 214, and the sign-in hook turns Defender off once Tamper Protection is off. SmartScreen follows the Defender mode (one switch in the script and the Toolbox). An image from before the marker counts as `Disabled` only when its `WinDefend` service key **and** its engine (`MsMpEng.exe`) are on disk; a leftover key without the files is a removed Defender. Only a `REG_SZ` of exactly `Disabled` or `Removed` is a marker (the Toolbox and the script read it the same way).
 
 Two things can undo "off", and both are handled:
 
@@ -68,7 +68,7 @@ The Basic and Advanced profiles let you choose the protections during installati
 
 ## Decisions for the next phases
 
-- Defender and SmartScreen: installed but off by default, with a switch in the Toolbox; the builder offers removing them as an irreversible option (`HKLM\SOFTWARE\TheKOS\DefenderMode` = `Disabled` or `Removed`). The marker, the script and the Toolbox control exist since Phase 2; the builder option comes in Phase 4.
+- Defender and SmartScreen: installed but off by default, with a switch in the Toolbox; the builder offers removing them as an irreversible option (`HKLM\SOFTWARE\TheKOS\DefenderMode` = `Disabled` or `Removed`). The marker, the script and the Toolbox control exist since Phase 2; KOS Builder's option since Phase 4 (still not the default: see above).
 - The RW driver has left the image (Phase 1): the Toolbox offers it as an opt-in, high-risk feature. One check (`RwDriver.Blocked`: blocklist, Smart App Control, VBS, HVCI, unreadable) gates it; `Rw.exe` is installed on demand from a pinned SHA-256 (`RwPackage`; the download URL is empty until it is verified, so the file is placed by hand in `%ProgramData%\TheKOS\Toolbox\RwDrop`).
 - KOS Shell is off by default.
 - High-risk changes (VBS and memory integrity, Windows Firewall to KOS Firewall, Windows Update off or paused, Defender, Utilman to cmd, CFG, mitigations, DEP) will ask for one confirmation.

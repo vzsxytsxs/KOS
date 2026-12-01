@@ -116,6 +116,17 @@
                             <ComboBox ItemsSource="{Binding AntiCheatChoices}" SelectedItem="{Binding SelectedAntiCheat}" DisplayMemberPath="Label" />
                         </StackPanel>
                     </Grid>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel ToolTip="{x:Static t:Txt.BuilderOptionDefenderTip}">
+                            <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionDefender}" />
+                            <ComboBox ItemsSource="{Binding DefenderChoices}" SelectedItem="{Binding SelectedDefender}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" ToolTip="{x:Static t:Txt.BuilderOptionUtilmanTip}">
+                            <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionUtilman}" />
+                            <ComboBox ItemsSource="{Binding UtilmanChoices}" SelectedItem="{Binding SelectedUtilman}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                    </Grid>
                     <!-- Decision 10: a build that isn't verified (or not in en-US/pt-BR) starts only after its build number is typed. -->
                     <StackPanel Visibility="{Binding NeedsConfirmation, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
                         <TextBlock Text="{Binding ConfirmationPrompt}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />

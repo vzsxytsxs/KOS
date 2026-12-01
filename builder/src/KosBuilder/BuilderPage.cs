@@ -45,15 +45,16 @@ public sealed class BuilderPageViewModel : PageViewModel
     readonly Engine? _engine;
     readonly IScriptRunner _runner;
     readonly Func<DateTime> _now;
+    readonly IRiskConfirmer _confirm;
     readonly Action<Action> _ui;
     string _isoDir, _mountDir, _outIso;
     string? _summary, _buildSummary, _logFolder;
     bool _running, _failed, _building, _buildFailed;
 
-    public BuilderPageViewModel(Engine? engine, IScriptRunner runner, Func<DateTime>? now = null, Action<Action>? ui = null)
+    public BuilderPageViewModel(Engine? engine, IScriptRunner runner, Func<DateTime>? now = null, Action<Action>? ui = null, IRiskConfirmer? confirm = null)
         : base("builder", Txt.PageBuilder, "", Txt.PageBuilderSubtitle)
     {
-        (_engine, _runner, _now) = (engine, runner, now ?? (() => DateTime.Now));
+        (_engine, _runner, _now, _confirm) = (engine, runner, now ?? (() => DateTime.Now), confirm ?? new DialogRiskConfirmer());
         // Stage changes come from the build's reading threads: shown on the UI thread (tests pass a direct call).
         _ui = ui ?? (a => { if (Application.Current?.Dispatcher is { } d && !d.CheckAccess()) d.Invoke(a); else a(); });
         (_isoDir, _mountDir, _outIso) = BuildPaths.Default;
@@ -104,7 +105,11 @@ public sealed class BuilderPageViewModel : PageViewModel
         [new("ask", Txt.BuilderProfileAsk), new("basic", Txt.BuilderProfileBasic), new("advanced", Txt.BuilderProfileAdvanced)];
     public IReadOnlyList<Choice> AntiCheatChoices { get; } =
         [new("default", Txt.BuilderAntiCheatDefault), new("on", Txt.BuilderAntiCheatOn), new("off", Txt.BuilderAntiCheatOff)];
-    Choice? _profile, _antiCheat;
+    public IReadOnlyList<Choice> DefenderChoices { get; } = [new("removed", Txt.BuilderDefenderRemoved), new("disabled", Txt.BuilderDefenderDisabled)];
+    public IReadOnlyList<Choice> UtilmanChoices { get; } = [new("off", Txt.BuilderUtilmanOff), new("on", Txt.BuilderUtilmanOn)];
+    Choice? _profile, _antiCheat, _defender, _utilman;
+    public Choice SelectedDefender { get => _defender ??= DefenderChoices[0]; set => Set(ref _defender, value); }
+    public Choice SelectedUtilman { get => _utilman ??= UtilmanChoices[0]; set => Set(ref _utilman, value); }
     public Choice SelectedProfile { get => _profile ??= ProfileChoices[0]; set => Set(ref _profile, value); }
     public Choice SelectedAntiCheat { get => _antiCheat ??= AntiCheatChoices[0]; set => Set(ref _antiCheat, value); }
     // A base folder from Microsoft's catalogs (decision 0010).
@@ -223,6 +228,12 @@ public sealed class BuilderPageViewModel : PageViewModel
     public async Task BuildAsync(bool resume)
     {
         if (_engine is null || (resume ? !CanResume : !CanStart)) return;
+        // High risk (CLAUDE.md): one confirmation stating the consequence, Cancel focused; a resume keeps what was confirmed then.
+        if (!resume && SelectedUtilman.Value == "on" && !_confirm.Confirm(Txt.RiskTitle(Txt.BuilderOptionUtilman), Txt.BuilderUtilmanRisk, Txt.BuilderBuildAnyway))
+        {
+            BuildSummary = Txt.BuilderNotConfirmed;
+            return;
+        }
         Building = true;
         BuildFailed = false;
         BuildSummary = Txt.BuilderBuildRunning;
@@ -237,7 +248,7 @@ public sealed class BuilderPageViewModel : PageViewModel
                 if (Stages.FirstOrDefault(r => r.Id == s.Id) is { } row) row.Update(s);
                 else Stages.Add(new StageRow(s));
             });
-            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: [], Resume: resume, new BuildOptions(SelectedProfile.Value, SelectedAntiCheat.Value)), _runner, log);
+            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: [], Resume: resume, new BuildOptions(SelectedProfile.Value, SelectedAntiCheat.Value, SelectedDefender.Value, SelectedUtilman.Value)), _runner, log);
             BuildFailed = !result.Succeeded;
             BuildSummary = result.Succeeded ? Txt.BuilderBuildDone : result.TimedOut ? Txt.BuilderBuildTimedOut : Txt.BuilderBuildFailed(result.ExitCode);
         }
