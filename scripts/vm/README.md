@@ -2,8 +2,9 @@
 
 A developer tool. It runs PowerShell jobs inside a VMware guest that has **no VMware Tools**: the host serves a queue over HTTP, an
 agent in the guest polls it, runs each job and posts the output back. It exists only for test VMs: **the agent, the passwordless
-autologon and the `tester`-style accounts must never be in an image that is released** (`image/tests/verify-iso.ps1` is meant to
-fail on them; that check is a Phase 4 item).
+autologon and the `tester`-style accounts must never be in an image that is released** (`image/tests/verify-iso.ps1` fails on them unless it
+is run with `-TestVm`, and `image/tests/check-release-iso.ps1` checks a built ISO for them offline; both use `test-artifacts.ps1`, which must be
+copied into the guest next to `verify-iso.ps1`).
 
 ## What is where
 

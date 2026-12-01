@@ -2,10 +2,12 @@
 # system against what KOS should have left behind. Read-only: changes nothing. One line per item: [OK], [FAIL] or [INFO].
 # Functional tests (the Store installing an app, an image opening in Photo Viewer) remain manual.
 # Usage (PowerShell as administrator):
-#   powershell -NoProfile -ExecutionPolicy Bypass -File verify-iso.ps1 [-OutputPath report.txt]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File verify-iso.ps1 [-OutputPath report.txt] [-TestVm]
 # Output: the exit code is the number of [FAIL] items (0 = all good). The report also goes to a file
 # (by default %ProgramData%\TheKOS\Logs\verify-iso-<date>.txt).
-param([string]$OutputPath = '')
+# test-artifacts.ps1 must be next to this file. The test agent, automatic sign-in and the test accounts are a [FAIL]; -TestVm (a VM
+# set up with scripts\vm, where they are expected) makes them [INFO].
+param([string]$OutputPath = '', [switch]$TestVm)
 
 $ErrorActionPreference = 'Continue'
 if (-not $OutputPath) {
@@ -329,6 +331,16 @@ Invoke-Check 'UScheduler' {
         Get-ChildItem $root -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }
     }
     if ($other) { Write-Result 'INFO' 'UScheduler' "other entries (check whether they are bloatware):$(($other | Sort-Object -Unique) -join ', ')" }
+}
+
+Invoke-Check 'Test artifacts' {
+    $helper = Join-Path $PSScriptRoot 'test-artifacts.ps1'
+    if (-not (Test-Path -LiteralPath $helper)) { Write-Result 'FAIL' 'Test artifacts' "not checked: $helper is missing"; return }
+    . $helper
+    $answer = @("$env:SystemRoot\Panther\unattend.xml", "$env:SystemRoot\System32\Sysprep\unattend.xml") | Where-Object { Test-Path -LiteralPath $_ }
+    $found = Find-TestArtifacts -Accounts @(Get-LocalUser -ErrorAction Stop | ForEach-Object Name) -Unattend $answer
+    if (-not $found) { Write-Result 'OK' 'Test artifacts' 'no test agent, automatic sign-in or test account' }
+    foreach ($f in $found) { Write-Result $(if ($TestVm) { 'INFO' } else { 'FAIL' }) 'Test artifacts' "$f$(if ($TestVm) { ' (test VM)' } else { ': must not be in a released image' })" }
 }
 
 # ---------- summary ----------

@@ -84,7 +84,7 @@ Until these validations are implemented, manually review the origin and integrit
 
 ## Recommended testing
 
-Every release must be validated first in a virtual machine, covering at least the following. Most of the system state is checked by `tests/verify-iso.ps1` (read-only; `[OK]`/`[FAIL]` per item, exit code = number of failures).
+Every release must be validated first in a virtual machine, covering at least the following. Most of the system state is checked by `tests/verify-iso.ps1` (read-only; `[OK]`/`[FAIL]` per item, exit code = number of failures; `test-artifacts.ps1` must be next to it). It fails on the test VMs' agent, automatic sign-in and test accounts unless run with `-TestVm`; `tests/check-release-iso.ps1 -Iso <file>` (administrator) checks a built ISO for the same things offline, read-only, before it is released.
 
 - Clean installation and first boot, in both security profiles.
 - Restart and shutdown.
