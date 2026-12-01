@@ -36,6 +36,18 @@ public static partial class Txt
     public static string BuilderBuildFailed(int code) => $"The build stopped (exit code {code}). Its log is below; fix the cause and resume it.";
     public static string BuilderBuildCouldNotStart(string why) => $"The build could not start: {why}";
 
+    // A base folder from an ISO file
+    public const string BuilderFromIso = "Windows ISO", BuilderIsoFile = "ISO file", BuilderIsoFileTip = "An official Windows 11 ISO (x64, Pro edition inside).",
+        BuilderBaseDestination = "New base folder", BuilderBaseDestinationTip = "A new or empty folder: an existing base is never overwritten.",
+        BuilderPrepare = "Extract", BuilderPrepareTip = "Copies the ISO into the new folder and computes its SHA-256; nothing else is changed.",
+        BuilderPreparing = "Extracting…", BuilderPrepareTimedOut = "Extracting the ISO did not finish in an hour.",
+        BuilderPresetGap = "A base made straight from Microsoft's ISO hasn't been through the image preset step yet (docs/building.md): " +
+            "until KOS Builder does that step itself, a build from it is not the same image as KOS's.";
+    public static string BuilderNotAnIso(string path) => $"Not an .iso file: {path}";
+    public static string BuilderBaseNotEmpty(string path) => $"{path} is not empty: choose a new folder (a base that builds changed is never overwritten).";
+    public static string BuilderPrepared(string sha256, int files) =>
+        $"Extracted {files} files. SHA-256 {sha256}: compare it with the one the download page lists for this file.";
+
     // Gates (decision 10): Pro only; en-US or pt-BR; a build or language outside the list asks for its build number typed.
     public const string BuilderCheckEdition = "Edition", BuilderCheckLanguage = "Language", BuilderEditionPro = "Windows 11 Pro.",
         BuilderConfirmTip = "Type the build number exactly as shown to build it anyway.";

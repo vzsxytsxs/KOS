@@ -37,6 +37,24 @@
 
     <DataTemplate DataType="{x:Type vm:BuilderPageViewModel}">
         <StackPanel>
+            <!-- A base folder from a Windows ISO the user has: extracted into a new folder, with its SHA-256. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BuilderFromIso}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="{x:Static t:Txt.BuilderPrepare}" ToolTip="{x:Static t:Txt.BuilderPrepareTip}" Command="{Binding PrepareCommand}" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderIsoFile}" ToolTip="{x:Static t:Txt.BuilderIsoFileTip}" />
+                    <TextBox Text="{Binding IsoFile, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                    <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderBaseDestination}" ToolTip="{x:Static t:Txt.BuilderBaseDestinationTip}" />
+                    <TextBox Text="{Binding BaseDestination, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock x:Name="prepareSummary" Style="{StaticResource Secondary}" Text="{Binding PrepareSummary}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <TextBlock Text="{x:Static t:Txt.BuilderPresetGap}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Visibility="{Binding FromIso, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                 <StackPanel>
                     <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderIsoDir}" ToolTip="{x:Static t:Txt.BuilderIsoDirTip}" />
@@ -88,6 +106,7 @@
         </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding Failed}" Value="True"><Setter TargetName="summary" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding PrepareFailed}" Value="True"><Setter TargetName="prepareSummary" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
             <DataTrigger Binding="{Binding BuildFailed}" Value="True"><Setter TargetName="buildSummary" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>

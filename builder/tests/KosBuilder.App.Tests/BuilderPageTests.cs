@@ -74,6 +74,13 @@ public class BuilderPageTests
         public List<IReadOnlyList<string>> Builds { get; } = [];
         public Task<ProcessResult> RunAsync(string script, IReadOnlyList<string> arguments, Action<string>? onLine, TimeSpan timeout, CancellationToken ct)
         {
+            if (script.EndsWith("prepare-base.ps1"))
+            {
+                var dest = arguments[arguments.ToList().IndexOf("-Destination") + 1];
+                File.WriteAllText(arguments[arguments.ToList().IndexOf("-ResultFile") + 1],
+                    $$"""{ "sha256": "{{new string('a', 64)}}", "destination": {{System.Text.Json.JsonSerializer.Serialize(dest)}}, "files": 12, "error": null }""");
+                return Task.FromResult(new ProcessResult(0, "", false));
+            }
             if (script.EndsWith("preflight.ps1"))
             {
                 File.WriteAllText(arguments[arguments.ToList().IndexOf("-ResultFile") + 1], preflight);
@@ -190,6 +197,44 @@ public class BuilderPageTests
             Assert.True(page.BuildFailed);
             Assert.StartsWith("The build could not start", page.BuildSummary);
             Assert.False(page.Building);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task AnExtractedIsoBecomesTheBaseAndThePresetGapIsShownUntilThePathChanges()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var page = Page(new BuildRunner(Ok, [], 0), root);
+            page.IsoFile = @"D:\Win11_26H2_English_x64.iso";
+            page.BaseDestination = Path.Combine(root, "fresh base");
+            await page.PrepareAsync();
+            Assert.False(page.PrepareFailed);
+            Assert.Equal(Path.Combine(root, "fresh base"), page.IsoDir);
+            Assert.True(page.FromIso);
+            Assert.Contains(new string('a', 64), page.PrepareSummary);
+            page.IsoDir = Path.Combine(root, "another base");
+            Assert.False(page.FromIso);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task AnExtractThatIsRefusedLeavesTheBaseAlone()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var page = Page(new BuildRunner(Ok, [], 0), root);
+            var before = page.IsoDir;
+            page.IsoFile = @"D:\Win11.img";
+            page.BaseDestination = Path.Combine(root, "x");
+            await page.PrepareAsync();
+            Assert.True(page.PrepareFailed);
+            Assert.Equal(before, page.IsoDir);
+            Assert.False(page.FromIso);
         }
         finally { Directory.Delete(root, true); }
     }

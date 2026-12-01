@@ -62,7 +62,41 @@ public sealed class BuilderPageViewModel : PageViewModel
         ResumeCommand = new AsyncCommand(() => BuildAsync(resume: true), () => CanResume);
     }
 
-    public string IsoDir { get => _isoDir; set { if (Set(ref _isoDir, value.Trim())) PathsChanged(); } }
+    // A base folder from an ISO file the user has.
+    string _isoFile = "", _baseDestination = "";
+    string? _prepareSummary;
+    bool _preparing, _prepareFailed, _fromIso;
+    public string IsoFile { get => _isoFile; set => Set(ref _isoFile, value.Trim()); }
+    public string BaseDestination { get => _baseDestination; set => Set(ref _baseDestination, value.Trim()); }
+    public string? PrepareSummary { get => _prepareSummary; private set => Set(ref _prepareSummary, value); }
+    public bool PrepareFailed { get => _prepareFailed; private set => Set(ref _prepareFailed, value); }
+    public bool Preparing { get => _preparing; private set => Set(ref _preparing, value); }
+    /// <summary>The base folder in use came straight from an ISO: it hasn't been through the image preset step, the page says so.</summary>
+    public bool FromIso { get => _fromIso; private set => Set(ref _fromIso, value); }
+    public ICommand PrepareCommand => _prepare ??= new AsyncCommand(PrepareAsync, () => _engine is not null && !_preparing && !_building && !_running);
+    ICommand? _prepare;
+
+    public async Task PrepareAsync()
+    {
+        if (_engine is null) return;
+        Preparing = true;
+        PrepareFailed = false;
+        PrepareSummary = Txt.BuilderPreparing;
+        try
+        {
+            var r = await BaseIso.PrepareAsync(_engine, IsoFile, BaseDestination, _runner);
+            PrepareFailed = !r.Succeeded;
+            PrepareSummary = r.Succeeded ? Txt.BuilderPrepared(r.Sha256!, r.Files) : r.Error;
+            if (r.Succeeded)
+            {
+                IsoDir = r.Destination!;
+                FromIso = true;
+            }
+        }
+        finally { Preparing = false; }
+    }
+
+    public string IsoDir { get => _isoDir; set { if (Set(ref _isoDir, value.Trim())) { FromIso = false; PathsChanged(); } } }
     public string MountDir { get => _mountDir; set { if (Set(ref _mountDir, value.Trim())) PathsChanged(); } }
     public string OutIso { get => _outIso; set { if (Set(ref _outIso, value.Trim())) PathsChanged(); } }
     public ObservableCollection<CheckRow> Checks { get; } = [];

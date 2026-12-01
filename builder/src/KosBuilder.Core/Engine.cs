@@ -11,6 +11,7 @@ public sealed record Engine(string Folder)
 {
     public string BuildScript => Path.Combine(Folder, "build.ps1");
     public string PreflightScript => Path.Combine(Folder, "preflight.ps1");
+    public string PrepareBaseScript => Path.Combine(Folder, "prepare-base.ps1");
 
     /// <summary>From <paramref name="start"/> upwards: an "engine" folder next to the app, or image\building of a checkout. Null when neither is found.</summary>
     public static Engine? Find(string start)
