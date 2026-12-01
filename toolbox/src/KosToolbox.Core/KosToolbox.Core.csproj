@@ -10,8 +10,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="KosToolbox.Core.Tests" />
     <InternalsVisibleTo Include="KosToolbox.App.Tests" />
-    <!-- KOS Builder downloads Windows media through the same client and folder rules (Downloader). -->
-    <InternalsVisibleTo Include="KosBuilder.Core" />
+    <!-- KOS Builder's tests replace the shared HTTP client (Downloader.Http) with a fake one. -->
     <InternalsVisibleTo Include="KosBuilder.Core.Tests" />
   </ItemGroup>
   <ItemGroup>

@@ -129,7 +129,8 @@ public sealed class BuilderPageViewModel : PageViewModel
         }
         // The network, a full disk, or a catalog or file that doesn't check out: said on the page.
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException
-                                      or System.Text.Json.JsonException or System.Xml.XmlException or FormatException or TaskCanceledException)
+                                      or System.Text.Json.JsonException or System.Xml.XmlException or FormatException or TaskCanceledException
+                                      or KeyNotFoundException or TimeoutException)
         {
             PrepareFailed = true;
             PrepareSummary = e.Message;

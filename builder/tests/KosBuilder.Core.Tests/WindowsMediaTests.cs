@@ -20,14 +20,16 @@ public class WindowsMediaTests : IDisposable
     readonly string _root = Directory.CreateTempSubdirectory("kos-media-").FullName;
     readonly HttpClient _old = Downloader.Http;
     readonly Func<string, string?> _oldSigner = WindowsMedia.SignerOf;
+    readonly string _oldPin = WindowsMedia.Catalog25H2Sha256;
     readonly List<string> _requests = [];
 
-    public WindowsMediaTests() => Downloader.DisableAria2 = true;
+    string Media => Path.Combine(TestFolders.Root, "media");
 
     public void Dispose()
     {
         Downloader.Http = _old;
         WindowsMedia.SignerOf = _oldSigner;
+        WindowsMedia.Catalog25H2Sha256 = _oldPin;
         Directory.Delete(_root, true);
     }
 
@@ -37,7 +39,7 @@ public class WindowsMediaTests : IDisposable
     }
 
     void Serve(Func<HttpRequestMessage, HttpResponseMessage> answer) =>
-        Downloader.Http = new HttpClient(new Fake(r => { _requests.Add($"{r.Method} {r.RequestUri}"); return answer(r); }));
+        Downloader.Http = new HttpClient(new Fake(r => { _requests.Add($"{r.Method} {r.RequestUri}"); var a = answer(r); a.RequestMessage ??= r; return a; }));
 
     static HttpResponseMessage Ok(byte[] body) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
 
@@ -86,8 +88,10 @@ public class WindowsMediaTests : IDisposable
     [Fact]
     public async Task The25H2CatalogIsReadOverHttpsFromTheDownloadCenter()
     {
-        Serve(r => Ok(Encoding.UTF8.GetBytes(Catalog(false))));
-        var list = await WindowsMedia.ReadCatalogAsync(MediaRelease.Release25H2, _root);
+        var xml = Encoding.UTF8.GetBytes(Catalog(false));
+        WindowsMedia.Catalog25H2Sha256 = Convert.ToHexString(SHA256.HashData(xml)).ToLowerInvariant();
+        Serve(r => Ok(xml));
+        var list = await WindowsMedia.ReadCatalogAsync(MediaRelease.Release25H2);
         Assert.Equal(["GET " + WindowsMedia.Catalog25H2], _requests);
         Assert.StartsWith("https://download.microsoft.com/", WindowsMedia.Catalog25H2);
         Assert.Equal(3, list.Count);
@@ -116,7 +120,7 @@ public class WindowsMediaTests : IDisposable
     {
         ServeLatest(Cab(Catalog(true)));
         WindowsMedia.SignerOf = _ => "Microsoft Corporation";
-        var list = await WindowsMedia.ReadCatalogAsync(MediaRelease.Latest, _root);
+        var list = await WindowsMedia.ReadCatalogAsync(MediaRelease.Latest);
         Assert.Equal(3, list.Count);
         Assert.Equal("POST " + WindowsMedia.UpdateService, _requests[0]);
         Assert.StartsWith("GET http://tlu.dl.delivery.mp.microsoft.com/", _requests[1]);
@@ -127,7 +131,7 @@ public class WindowsMediaTests : IDisposable
     {
         ServeLatest(Cab(Catalog(true)), digest: Convert.ToBase64String(new byte[32]));
         WindowsMedia.SignerOf = _ => "Microsoft Corporation";
-        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Latest, _root));
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Latest));
         Assert.Contains("SHA-256", e.Message);
     }
 
@@ -139,7 +143,7 @@ public class WindowsMediaTests : IDisposable
     {
         ServeLatest(Cab(Catalog(true)));
         WindowsMedia.SignerOf = _ => signer;
-        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Latest, _root));
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Latest));
         Assert.Contains("signed by Microsoft", e.Message);
     }
 
@@ -148,7 +152,7 @@ public class WindowsMediaTests : IDisposable
     {
         ServeLatest(Cab(Catalog(true)), host: "cdn.example.com");
         WindowsMedia.SignerOf = _ => "Microsoft Corporation";
-        await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Latest, _root));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Latest));
         Assert.Single(_requests); // the query only
     }
 
@@ -158,14 +162,15 @@ public class WindowsMediaTests : IDisposable
         var body = Encoding.UTF8.GetBytes("pretend this is 6 GB of Windows");
         var good = new EsdFile("w_en-us.esd", "en-us", body.Length, Convert.ToHexString(SHA256.HashData(body)).ToLowerInvariant(), new Uri("http://dl.delivery.mp.microsoft.com/f/w_en-us.esd"));
         Serve(_ => Ok(body));
-        var path = await WindowsMedia.DownloadAsync(good, _root, new Progress<DownloadProgress>());
+        var path = await WindowsMedia.DownloadAsync(good, new Progress<DownloadProgress>());
         Assert.Equal(body, File.ReadAllBytes(path));
-        Assert.Equal(Path.Combine(_root, "w_en-us.esd"), path);
+        Assert.Equal(Path.Combine(Media, "w_en-us.esd"), path);
 
         var bad = good with { FileName = "x_en-us.esd", Sha256 = ShaA };
-        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.DownloadAsync(bad, _root, new Progress<DownloadProgress>()));
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.DownloadAsync(bad, new Progress<DownloadProgress>()));
         Assert.Contains("SHA-256", e.Message);
-        Assert.False(File.Exists(Path.Combine(_root, "x_en-us.esd"))); // deleted
+        Assert.False(File.Exists(Path.Combine(Media, "x_en-us.esd"))); // deleted
+        Assert.False(File.Exists(Path.Combine(Media, "x_en-us.esd.part")));
     }
 
     [Fact]
@@ -173,7 +178,7 @@ public class WindowsMediaTests : IDisposable
     {
         Serve(_ => Ok([1]));
         var esd = new EsdFile("w_en-us.esd", "en-us", 1, ShaA, new Uri("http://cdn.example.com/w_en-us.esd"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.DownloadAsync(esd, _root, new Progress<DownloadProgress>()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.DownloadAsync(esd, new Progress<DownloadProgress>()));
         Assert.Empty(_requests);
     }
 
@@ -184,10 +189,84 @@ public class WindowsMediaTests : IDisposable
         Assert.Contains(reason, Assert.Throws<InvalidOperationException>(() => WindowsMedia.ParseCatalogLocation(json)).Message);
 
     [Fact]
+    public async Task The25H2CatalogIsPinnedAndAnotherFileIsRefused()
+    {
+        Serve(_ => Ok(Encoding.UTF8.GetBytes(Catalog(false))));
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Release25H2));
+        Assert.Contains("25H2 catalog", e.Message);
+        Assert.Matches("^[0-9a-f]{64}$", _oldPin); // the shipped pin
+    }
+
+    [Fact]
+    public async Task AnAnswerRedirectedOffMicrosoftsHostsIsRefused()
+    {
+        var xml = Encoding.UTF8.GetBytes(Catalog(false));
+        WindowsMedia.Catalog25H2Sha256 = Convert.ToHexString(SHA256.HashData(xml)).ToLowerInvariant();
+        // As HttpClient reports a followed redirect: the final request is elsewhere.
+        Serve(r => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(xml), RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://cdn.example.com/products.xml") });
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Release25H2));
+        Assert.Contains("cdn.example.com", e.Message);
+    }
+
+    [Fact]
+    public void ACatalogWithADtdIsNotParsed()
+    {
+        const string laughs = """<?xml version="1.0"?><!DOCTYPE l [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><PublishedMedia><Files>&b;</Files></PublishedMedia>""";
+        Assert.Throws<System.Xml.XmlException>(() => WindowsMedia.ParseCatalog(laughs));
+    }
+
+    [Theory]
+    [InlineData(1)]   // more than the catalog says: cut off
+    [InlineData(-1)]  // less: not the file
+    public async Task AnEsdOfAnotherSizeThanTheCatalogsIsRefusedAndRemoved(int delta)
+    {
+        var body = Encoding.UTF8.GetBytes("pretend this is 6 GB of Windows");
+        var esd = new EsdFile("s_en-us.esd", "en-us", body.Length - delta, Convert.ToHexString(SHA256.HashData(body)).ToLowerInvariant(), new Uri("http://dl.delivery.mp.microsoft.com/f/s_en-us.esd"));
+        Serve(_ => Ok(body));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.DownloadAsync(esd, new Progress<DownloadProgress>()));
+        Assert.False(File.Exists(Path.Combine(Media, "s_en-us.esd")));
+        Assert.False(File.Exists(Path.Combine(Media, "s_en-us.esd.part")));
+    }
+
+    /// <summary>A body of <paramref name="length"/> zero bytes that counts how much was read from it.</summary>
+    sealed class CountingStream(long length) : Stream
+    {
+        public long BytesRead { get; private set; }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = (int)Math.Min(count, length - BytesRead);
+            Array.Clear(buffer, offset, n);
+            BytesRead += n;
+            return n;
+        }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => BytesRead; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task AServerThatSendsMoreThanTheCatalogsSizeIsCutOffEarly()
+    {
+        // 256 MB offered for a 10-byte ESD (no Content-Length): reading stops right after the catalog's size, it never fills the disk.
+        var body = new CountingStream(256L << 20);
+        Serve(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) });
+        var esd = new EsdFile("big_en-us.esd", "en-us", 10, ShaA, new Uri("http://dl.delivery.mp.microsoft.com/f/big_en-us.esd"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.DownloadAsync(esd, new Progress<DownloadProgress>()));
+        Assert.True(body.BytesRead <= 4L << 20, $"read {body.BytesRead} bytes");
+        Assert.False(File.Exists(Path.Combine(Media, "big_en-us.esd.part")));
+    }
+
+    [Fact]
     public async Task ATooBigCatalogAnswerIsNotRead()
     {
         Serve(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new MemoryStream(new byte[40 * 1024 * 1024])) });
-        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Release25H2, _root));
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => WindowsMedia.ReadCatalogAsync(MediaRelease.Release25H2));
         Assert.Contains("larger than expected", e.Message);
     }
 }

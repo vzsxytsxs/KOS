@@ -100,7 +100,7 @@ public sealed record PreflightReport(IReadOnlyList<PreflightCheck> Checks, strin
     public static async Task<PreflightReport> RunAsync(Engine engine, BuildPaths paths, IScriptRunner runner, CancellationToken ct = default)
     {
         if (paths.Problem() is { } problem) return new([new PreflightCheck("paths", CheckStatus.Fail, problem)], null, null);
-        var file = Path.Combine(Path.GetTempPath(), $"kos-preflight-{Guid.NewGuid():N}.json");
+        var file = BuilderFolders.ResultFile("preflight");
         try
         {
             var result = await runner.RunAsync(engine.PreflightScript,

@@ -3,7 +3,6 @@ using KosToolbox.Core.Text;
 
 namespace KosBuilder.Core;
 
-/// <summary>What prepare-base.ps1 did with an ISO file: its SHA-256 and the base folder it filled, or why it didn't.</summary>
 /// <summary>A base folder made from an ISO file (with that file's SHA-256) or from a Microsoft ESD (with the build it holds).</summary>
 public sealed record BaseIsoResult(string? Sha256, string? Destination, int Files, string? Error)
 {
@@ -40,26 +39,26 @@ public static class BaseIso
     }
 
     /// <summary>A base folder from a Media Creation Tool ESD (already checked against its catalog SHA-256): the engine's esd-to-base.ps1.</summary>
-    public static async Task<BaseIsoResult> FromEsdAsync(Engine engine, string esd, string destination, IScriptRunner runner, CancellationToken ct = default)
+    public static async Task<BaseIsoResult> FromEsdAsync(Engine engine, string esd, string sha256, string destination, IScriptRunner runner, CancellationToken ct = default)
     {
         if (DestinationProblem(destination) is { } problem) return new(null, null, 0, problem);
-        var file = Path.Combine(Path.GetTempPath(), $"kos-esd-{Guid.NewGuid():N}.json");
+        // The result file in the admin-only work folder: a standard user's program can't rewrite it between the script and this read.
+        var file = BuilderFolders.ResultFile("esd");
         try
         {
-            var r = await runner.RunAsync(engine.EsdToBaseScript, ["-Esd", esd, "-Destination", destination, "-ResultFile", file], null, TimeSpan.FromHours(2), ct).ConfigureAwait(false);
+            var r = await runner.RunAsync(engine.EsdToBaseScript, ["-Esd", esd, "-Sha256", sha256, "-Destination", destination, "-ResultFile", file], null, TimeSpan.FromHours(2), ct).ConfigureAwait(false);
             if (r.TimedOut) return new(null, null, 0, Txt.BuilderPrepareTimedOut);
             if (!File.Exists(file)) return new(null, null, 0, Txt.BuilderPreflightNoResult(r.ExitCode, r.Output.Trim()));
             using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false));
             string? S(string n) => doc.RootElement.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             var error = S("error") ?? (r.ExitCode == 0 ? null : Txt.BuilderPreflightNoResult(r.ExitCode, ""));
-            // The ESD's SHA-256 was checked against Microsoft's catalog before it got here.
             return error is null && S("destination") is { } d ? new(null, d, 0, null) { Build = S("build") } : new(null, null, 0, error ?? Txt.BuilderPreflightUnreadable("no destination"));
         }
         catch (JsonException e) { return new(null, null, 0, Txt.BuilderPreflightUnreadable(e.Message)); }
         finally
         {
             try { File.Delete(file); }
-            catch (IOException) { /* a temp file left behind is harmless; the next run uses a new name */ }
+            catch (IOException) { /* a result file left behind is harmless; the next run uses a new name */ }
         }
     }
 
@@ -74,7 +73,7 @@ public static class BaseIso
     public static async Task<BaseIsoResult> PrepareAsync(Engine engine, string iso, string destination, IScriptRunner runner, Action<string>? onLine = null, CancellationToken ct = default)
     {
         if (Problem(iso, destination) is { } problem) return new(null, null, 0, problem);
-        var file = Path.Combine(Path.GetTempPath(), $"kos-base-{Guid.NewGuid():N}.json");
+        var file = BuilderFolders.ResultFile("base");
         try
         {
             // Hashing and copying a 7 GB ISO takes minutes, more on a slow disk.
@@ -94,7 +93,7 @@ public static class BaseIso
         finally
         {
             try { File.Delete(file); }
-            catch (IOException) { /* a temp file left behind is harmless; the next run uses a new name */ }
+            catch (IOException) { /* a result file left behind is harmless; the next run uses a new name */ }
         }
     }
 }

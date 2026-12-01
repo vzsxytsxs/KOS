@@ -56,7 +56,8 @@ public static partial class Txt
         BuilderMediaConverting = "Making the base folder with DISM…",
         BuilderMediaNoCatalog = "Microsoft's answer has no products catalog.", BuilderMediaNoHash = "Microsoft's catalog link has no SHA-256.",
         BuilderMediaTooBig = "Microsoft's catalog answer is larger than expected; nothing was used.",
-        BuilderMediaNotFound = "The catalog lists no Pro x64 ESD with a SHA-256 for this language.";
+        BuilderMediaNotFound = "The catalog lists no Pro x64 ESD with a SHA-256 for this language.",
+        BuilderMedia25H2Changed = "Microsoft's 25H2 catalog isn't the file KOS Builder pinned (Microsoft changed it, or the answer came from elsewhere): nothing was used.";
     public static string BuilderMediaBadHost(string host) => $"A link points to {host}, not to Microsoft's download servers; nothing was downloaded from it.";
     public static string BuilderMediaHashMismatch(string file) => $"{file} doesn't match the SHA-256 in Microsoft's catalog; it was deleted.";
     public static string BuilderMediaNotSigned(string file) => $"{file} isn't signed by Microsoft; it wasn't used.";

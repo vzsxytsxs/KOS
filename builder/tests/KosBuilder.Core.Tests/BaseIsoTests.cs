@@ -111,14 +111,14 @@ public class BaseIsoTests : IDisposable
     {
         var dest = Directory.CreateDirectory(Path.Combine(_root, "old base")).FullName;
         File.WriteAllText(Path.Combine(dest, "keep.txt"), "built");
-        Assert.Contains("not empty", (await BaseIso.FromEsdAsync(Engine, Path.Combine(_root, "w.esd"), dest, new PowerShellRunner())).Error);
+        Assert.Contains("not empty", (await BaseIso.FromEsdAsync(Engine, Path.Combine(_root, "w.esd"), new string('a', 64), dest, new PowerShellRunner())).Error);
         // The engine refuses on its own too (called directly, past the builder's check).
         var file = Path.Combine(_root, "r.json");
-        var run = await new PowerShellRunner().RunAsync(Engine.EsdToBaseScript, ["-Esd", Path.Combine(_root, "w.esd"), "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
+        var run = await new PowerShellRunner().RunAsync(Engine.EsdToBaseScript, ["-Esd", Path.Combine(_root, "w.esd"), "-Sha256", new string('a', 64), "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
         Assert.Equal(1, run.ExitCode);
         Assert.Contains("does not exist", File.ReadAllText(file));
         File.WriteAllText(Path.Combine(_root, "w.esd"), "not an esd");
-        run = await new PowerShellRunner().RunAsync(Engine.EsdToBaseScript, ["-Esd", Path.Combine(_root, "w.esd"), "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
+        run = await new PowerShellRunner().RunAsync(Engine.EsdToBaseScript, ["-Esd", Path.Combine(_root, "w.esd"), "-Sha256", new string('a', 64), "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
         Assert.Contains("not empty", File.ReadAllText(file));
         Assert.Equal(["keep.txt"], Directory.GetFileSystemEntries(dest).Select(Path.GetFileName));
     }

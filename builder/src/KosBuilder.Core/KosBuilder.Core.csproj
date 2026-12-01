@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="KosBuilder.Core.Tests" />
+    <InternalsVisibleTo Include="KosBuilder.App.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\toolbox\src\KosToolbox.Core\KosToolbox.Core.csproj" />

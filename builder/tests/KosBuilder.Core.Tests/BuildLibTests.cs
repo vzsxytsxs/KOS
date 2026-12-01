@@ -85,6 +85,60 @@ public class BuildLibTests : IDisposable
         Assert.True(bad.Count == 0, "Direct native calls: " + string.Join(" | ", bad));
     }
 
+    static bool Elevated => new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
+        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+
+    [Fact]
+    public async Task ALinkAnywhereAboveAFolderIsRefused()
+    {
+        // A junction (no administrator needed to make one) in the middle of the path: the elevated write would follow it.
+        var target = Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName;
+        var link = Path.Combine(_root, "link");
+        var mk = await KosToolbox.Core.Execution.ProcessRunner.RunAsync("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"");
+        Assert.True(Directory.Exists(link), mk.Output);
+        var o = await Run($$"""
+            try { Assert-NoLinkInPath '{{link}}\a\b'; 'PASSED' } catch { "refused: $($_.Exception.Message)" }
+            try { Assert-NoLinkInPath '{{_root}}\plain\a'; 'plain ok' } catch { "plain refused: $($_.Exception.Message)" }
+            """);
+        Assert.Contains("refused:", o);
+        Assert.Contains("is a link", o);
+        Assert.DoesNotContain("PASSED", o);
+        Assert.Contains("plain ok", o);
+        Directory.Delete(link);
+    }
+
+    [Fact]
+    public async Task AProtectedFolderIsOwnedByAdministratorsWithoutInheritedRights()
+    {
+        var dir = Path.Combine(_root, "protected");
+        var o = await Run($$"""
+            try { New-ProtectedFolder '{{dir}}'; 'MADE' } catch { "failed: $($_.Exception.Message)" }
+            """);
+        if (!Elevated) { Assert.Contains("failed:", o); return; } // a standard user can't give the folder to Administrators
+        Assert.Contains("MADE", o);
+        var acl = new DirectoryInfo(dir).GetAccessControl();
+        Assert.Equal("S-1-5-32-544", acl.GetOwner(typeof(System.Security.Principal.SecurityIdentifier))!.Value);
+        Assert.True(acl.AreAccessRulesProtected);
+        var rules = acl.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Cast<System.Security.AccessControl.FileSystemAccessRule>().ToList();
+        Assert.All(rules, r => Assert.False(r.IsInherited));
+        // Users may read and run, never write.
+        Assert.DoesNotContain(rules, r => r.IdentityReference.Value == "S-1-5-32-545" && (r.FileSystemRights & System.Security.AccessControl.FileSystemRights.Write) != 0);
+        Assert.Contains(rules, r => r.IdentityReference.Value == "S-1-5-18" && r.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.FullControl));
+    }
+
+    [Fact]
+    public async Task EsdToBaseRefusesAnEsdThatIsNotTheCatalogsBeforeWritingAnything()
+    {
+        var esd = Path.Combine(_root, "w.esd");
+        File.WriteAllText(esd, "not the file the catalog lists");
+        var dest = Path.Combine(_root, "base");
+        var file = Path.Combine(_root, "r.json");
+        var r = await new PowerShellRunner().RunAsync(Engine.EsdToBaseScript, ["-Esd", esd, "-Sha256", new string('a', 64), "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
+        Assert.Equal(1, r.ExitCode);
+        Assert.Contains("SHA-256 is not the catalog", File.ReadAllText(file)); // (the apostrophe after it is written as ')
+        Assert.False(Directory.Exists(dest));
+    }
+
     [Fact]
     public async Task StagesAreMarkedRecordedAndAFailureStopsTheRecord()
     {

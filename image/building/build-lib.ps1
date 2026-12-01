@@ -10,6 +10,29 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments, [switch]$Quiet) {
     return $LASTEXITCODE
 }
 
+# Throws when the path or any folder above it is a link (junction, symbolic link, mount point): an elevated write would follow it.
+function Assert-NoLinkInPath([string]$Path) {
+    $p = [IO.Path]::GetFullPath($Path)
+    while ($p) {
+        if ((Test-Path -LiteralPath $p) -and ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "$p is a link: refused." }
+        $parent = [IO.Path]::GetDirectoryName($p)
+        if ($parent -eq $p) { break }
+        $p = $parent
+    }
+}
+
+# A new folder only administrators can write (owner Administrators, no inherited rights; SYSTEM and Administrators full, Users read):
+# made before anything elevated writes into it, so a standard user's program can't plant a link inside while DISM or a copy runs.
+function New-ProtectedFolder([string]$Path) {
+    Assert-NoLinkInPath $Path
+    New-Item -ItemType Directory -Force -Path $Path | Out-Null
+    $code = Invoke-Native (Join-Path $env:SystemRoot 'System32\icacls.exe') @($Path, '/setowner', '*S-1-5-32-544', '/Q') -Quiet
+    if ($code) { throw "icacls could not set the owner of $Path (code $code)." }
+    $code = Invoke-Native (Join-Path $env:SystemRoot 'System32\icacls.exe') @($Path, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q') -Quiet
+    if ($code) { throw "icacls could not protect $Path (code $code)." }
+    Assert-NoLinkInPath $Path
+}
+
 # A line KOS Builder reads to split the log by stage and show progress: "##kos stage <id> start|done|skip|fail".
 function Write-StageMark([string]$Id, [string]$What) { Write-Host "##kos stage $Id $What" }
 
