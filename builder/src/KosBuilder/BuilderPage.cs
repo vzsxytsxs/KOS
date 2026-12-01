@@ -228,8 +228,8 @@ public sealed class BuilderPageViewModel : PageViewModel
     public async Task BuildAsync(bool resume)
     {
         if (_engine is null || (resume ? !CanResume : !CanStart)) return;
-        // High risk (CLAUDE.md): one confirmation stating the consequence, Cancel focused; a resume keeps what was confirmed then.
-        if (!resume && SelectedUtilman.Value == "on" && !_confirm.Confirm(Txt.RiskTitle(Txt.BuilderOptionUtilman), Txt.BuilderUtilmanRisk, Txt.BuilderBuildAnyway))
+        // High risk (CLAUDE.md): one confirmation stating the consequence, Cancel focused, for a resume too (the options go to the engine again).
+        if (SelectedUtilman.Value == "on" && !_confirm.Confirm(Txt.RiskTitle(Txt.BuilderOptionUtilman), Txt.BuilderUtilmanRisk, Txt.BuilderBuildAnyway))
         {
             BuildSummary = Txt.BuilderNotConfirmed;
             return;

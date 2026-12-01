@@ -109,7 +109,7 @@ public sealed record BuildOptions(string Profile = "ask", string AntiCheat = "de
     }
 }
 
-/// <summary>What a whole build was asked to do. A resume takes the stopped build's extras and options; the engine refuses others.</summary>
+/// <summary>What a whole build was asked to do. A resume keeps the stopped build's extras; its options are passed again and the engine refuses others.</summary>
 public sealed record BuildRequest(BuildPaths Paths, bool Release, IReadOnlyList<string> Extras, bool Resume, BuildOptions? Options = null);
 
 public sealed record BuildResult(int ExitCode, bool TimedOut, string LogFolder)
@@ -120,16 +120,26 @@ public sealed record BuildResult(int ExitCode, bool TimedOut, string LogFolder)
 /// <summary>Runs build.ps1 for a whole build (T or R, or -Resume) and keeps its log split by stage.</summary>
 public static class BuildRun
 {
-    /// <summary>The state a stopped build leaves (build.ps1's default -StateFile): when it exists, the build can be resumed.</summary>
-    public static string StateFile(BuildPaths paths) => Path.GetFullPath(paths.MountDir) + ".kos-build.json";
+    /// <summary>
+    /// The state a stopped build leaves, passed to build.ps1 as -StateFile: in the admin-only work folder (BuilderFolders), one per set of
+    /// paths, so no unelevated program can edit what a resume reads (its stages, extras or options). When it exists, the build can be resumed.
+    /// </summary>
+    public static string StateFile(BuildPaths paths)
+    {
+        var key = string.Join("|", new[] { paths.IsoDir, paths.MountDir, paths.OutIso }.Select(p => Path.GetFullPath(p).TrimEnd('\\').ToLowerInvariant()));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..16].ToLowerInvariant();
+        return Path.Combine(BuilderFolders.Work, $"build-state-{hash}.json");
+    }
 
     internal static IReadOnlyList<string> Arguments(BuildRequest r)
     {
         foreach (var e in r.Extras)
             if (e.Length == 0 || !e.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')) throw new ArgumentException($"Not an extra: {e}");
-        var a = new List<string> { "-IsoDir", r.Paths.IsoDir, "-MountDir", r.Paths.MountDir, "-OutIso", r.Paths.OutIso, "-Run", r.Release ? "r" : "t" };
+        var a = new List<string> { "-IsoDir", r.Paths.IsoDir, "-MountDir", r.Paths.MountDir, "-OutIso", r.Paths.OutIso, "-Run", r.Release ? "r" : "t", "-StateFile", StateFile(r.Paths) };
+        // The options go with a resume too: the engine refuses any that differ from what the stopped build recorded.
         if (r.Resume) a.Add("-Resume");
-        else a.AddRange(["-Extras", string.Join(",", r.Extras), "-Options", (r.Options ?? new BuildOptions()).ToArgument()]);
+        else a.AddRange(["-Extras", string.Join(",", r.Extras)]);
+        a.AddRange(["-Options", (r.Options ?? new BuildOptions()).ToArgument()]);
         return a;
     }
 

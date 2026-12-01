@@ -40,6 +40,8 @@ echo [K?] Keeping Windows Defender installed, turning it off
 call "%ProgramData%\TheKOS\Setup\3-Support\Windows Features\Defender Enable-Disable.cmd" off
 set "KOS_RC=!errorlevel!"
 if "!KOS_RC!"=="4" (
+    rem The script refused before writing DefenderOff: written here, so the sign-in hook (reapply) turns Defender off once Tamper Protection is off.
+    reg add "HKLM\SOFTWARE\TheKOS" /v "DefenderOff" /t REG_SZ /d "1" /f >nul 2>&1
     call "%KOS_LIB%" --lib :KOSLog "defender-off" "WARN" "4" "Tamper Protection is on: Defender stays on until it is turned off in Windows Security" "214"
 ) else (
     call "%KOS_LIB%" --lib :KOSResult "defender-off" "!KOS_RC!" "214" "Defender kept installed and turned off"
