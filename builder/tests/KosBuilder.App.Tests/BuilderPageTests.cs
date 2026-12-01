@@ -149,6 +149,23 @@ public class BuilderPageTests
     }
 
     [Fact]
+    public async Task AVerifiedBuildInAnotherLanguageAsksAboutTheLanguage()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var page = Page(new BuildRunner(Ok.Replace("\"en-US\"", "\"de-DE\""), [], 0), root);
+            await page.RunPreflightAsync();
+            Assert.True(page.NeedsConfirmation);
+            Assert.Equal(Txt.BuilderConfirmLanguage("26300.1"), page.ConfirmationPrompt);
+            Assert.False(page.CanStart);
+            page.TypedConfirmation = "26300.1";
+            Assert.True(page.CanStart);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task ChangingAPathAfterTheCheckNeedsTheCheckAgain()
     {
         var root = Directory.CreateTempSubdirectory("kos-page-").FullName;

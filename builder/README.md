@@ -4,9 +4,11 @@ A WPF app (a sibling of KOS Firewall and KOS Equalizer: the toolbox's `AppWindow
 
 - `src/KosBuilder.Core`: finds the engine (an `engine` folder next to the app, or `image\building` of a checkout), runs its scripts through Windows PowerShell 5.1 (`PowerShellRunner`) and reads the files they write (`PreflightReport`); the version gate (`WindowsBuilds`, from `data/validated-windows-builds.json`, embedded).
 - `src/KosBuilder`: the page (`BuilderPageViewModel`, `BuilderTemplates.xaml`).
-- `tests/KosBuilder.Core.Tests`: L1 with a fake engine, L2 with the real `preflight.ps1` on folders in a temp folder (it only reads). `tests/KosBuilder.App.Tests`: the page's view model with a fake engine.
+- `tests/KosBuilder.Core.Tests`: L1 with a fake engine, L2 with the real engine scripts. `tests/KosBuilder.App.Tests`: the page's view model with a fake engine.
 
-Today: the preflight, and a test build (no extras) with its log split by stage (`kos-build-logs\<date-time>` next to the ISO: `build.log` plus one file per stage) and Resume for a build that stopped. Coming in Phase 4: ISO selection, build options, VM verification, the image without the third-party image editor. See [docs/building.md](../docs/building.md).
+Today: a base folder from a Windows ISO file you have (`prepare-base.ps1`: a new or empty folder only, SHA-256 shown to compare with the download page), the preflight with its gates (Pro only; en-US or pt-BR and a verified build, or the build number typed in the page), and a test build (no extras) with its log split by stage (`kos-build-logs\<date-time>` next to the ISO: `build.log` plus one file per stage) and Resume for a build that stopped. The gates are the builder's: `build.cmd` run by hand builds what it is given. Coming in Phase 4: downloading the ISO, build options, VM verification, the image without the third-party image editor.
+
+The L2 tests run the real engine scripts on temp folders; `BaseIsoTests` also attach small ISOs they write with IMAPI2 (read-only, detached again). See [docs/building.md](../docs/building.md).
 
 ```powershell
 $dotnet = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe"

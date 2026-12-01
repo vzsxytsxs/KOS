@@ -126,7 +126,8 @@ public sealed class BuilderPageViewModel : PageViewModel
 
     /// <summary>The checked build needs its build number typed (not verified, or not in a supported language).</summary>
     public bool NeedsConfirmation => Report is { Failed: false, NeedsConfirmation: true };
-    public string? ConfirmationPrompt => Report?.Build is { } b && NeedsConfirmation ? Txt.BuilderConfirmBuild(b) : null;
+    public string? ConfirmationPrompt => Report is { Build: { } b } r && NeedsConfirmation
+        ? (r.Validated is null ? Txt.BuilderConfirmBuild(b) : Txt.BuilderConfirmLanguage(b)) : null;
     /// <summary>What the user typed to confirm; cleared with every new check and every path change.</summary>
     public string TypedConfirmation { get => _typed; set { if (Set(ref _typed, value ?? "")) CommandManager.InvalidateRequerySuggested(); } }
     string _typed = "";

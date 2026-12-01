@@ -34,8 +34,9 @@ try {
         $letter = ($image | Get-Volume).DriveLetter
         if (-not $letter) { throw 'The mounted ISO got no drive letter.' }
         $source = "${letter}:\"
-        if (-not (Test-Path -LiteralPath (Join-Path $source 'sources\install.wim')) -and -not (Test-Path -LiteralPath (Join-Path $source 'sources\install.esd'))) {
-            throw 'This ISO has no sources\install.wim or install.esd: not a Windows setup ISO.'
+        if (-not (Test-Path -LiteralPath (Join-Path $source 'sources\install.wim'))) {
+            if (Test-Path -LiteralPath (Join-Path $source 'sources\install.esd')) { throw 'This ISO has sources\install.esd, which the build cannot mount: use an ISO with install.wim (Microsoft''s download page has one).' }
+            throw 'This ISO has no sources\install.wim: not a Windows setup ISO.'
         }
         New-Item -ItemType Directory -Force -Path $Destination | Out-Null
         Write-Host "Copying $source to $Destination..."

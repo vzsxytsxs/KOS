@@ -95,6 +95,17 @@ public class BaseIsoTests : IDisposable
         File.Delete(iso); // detached even when refused
     }
 
+    [Fact]
+    public async Task AnIsoWithOnlyInstallEsdIsRefusedAtExtractNotLater()
+    {
+        var iso = await MakeIso((@"sources\install.esd", "esd"));
+        var r = await BaseIso.PrepareAsync(Engine, iso, Path.Combine(_root, "b"), new PowerShellRunner());
+        Assert.False(r.Succeeded);
+        Assert.Contains("install.esd", r.Error);
+        Assert.False(Directory.Exists(Path.Combine(_root, "b")));
+        File.Delete(iso);
+    }
+
     [Theory]
     [InlineData(@"D:\w.iso", @"D:\new", null)]
     [InlineData(@"D:\w.img", @"D:\new", "Not an .iso")]

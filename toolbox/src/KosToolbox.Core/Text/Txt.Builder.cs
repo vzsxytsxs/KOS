@@ -55,6 +55,7 @@ public static partial class Txt
     public static string BuilderLanguageNotSupported(string languages) =>
         $"{languages}: KOS is built and tested in en-US and pt-BR. Building it asks for a typed confirmation.";
     public static string BuilderConfirmBuild(string build) => $"Not verified: type {build} to build it anyway.";
+    public static string BuilderConfirmLanguage(string build) => $"Not in en-US or pt-BR: type {build} to build it anyway.";
 
     public static string BuilderCheckSpace(string drive) => $"Free space on {drive}";
     public static string BuilderPreflightNoResult(int exitCode, string output) => $"The checks wrote no result (exit code {exitCode}). {output}".Trim();
