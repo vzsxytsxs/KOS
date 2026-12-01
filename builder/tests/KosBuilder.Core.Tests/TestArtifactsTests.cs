@@ -74,6 +74,37 @@ public class TestArtifactsTests : IDisposable
         Assert.Contains(found, f => f.Contains("KosAgent scheduled task"));
     }
 
+    [Fact]
+    public async Task OfflineATestAccountIsFoundByItsProfile()
+    {
+        // an image has no account list: the profile folder and the ProfileList entry give a test account away
+        Directory.CreateDirectory(Path.Combine(_root, @"Users\Tester"));
+        using (var p = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(_key + @"\Microsoft\Windows NT\CurrentVersion\ProfileList\S-1-5-21-1-2-3-1001"))
+            p.SetValue("ProfileImagePath", @"C:\Users\jkhg", Microsoft.Win32.RegistryValueKind.ExpandString);
+        using (var p = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(_key + @"\Microsoft\Windows NT\CurrentVersion\ProfileList\S-1-5-21-1-2-3-1002"))
+            p.SetValue("ProfileImagePath", @"C:\Users\Owner", Microsoft.Win32.RegistryValueKind.ExpandString);
+        var found = await Find("");
+        Assert.Equal(2, found.Length);
+        Assert.Contains(found, f => f == "the profile folder of the test account tester");
+        Assert.Contains(found, f => f == "the profile of the test account jkhg");
+    }
+
+    [Fact]
+    public async Task TheAgentStartedByARunValueOrSetupCompleteIsFound()
+    {
+        using (var r = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(_key + @"\Microsoft\Windows\CurrentVersion\RunOnce"))
+        {
+            r.SetValue("Agent", @"powershell -File E:\Bootstrap.ps1");
+            r.SetValue("Fine", @"C:\Windows\RunOnce.cmd");
+        }
+        Directory.CreateDirectory(Path.Combine(_root, @"Windows\Setup\Scripts"));
+        File.WriteAllText(Path.Combine(_root, @"Windows\Setup\Scripts\SetupComplete.cmd"), @"xcopy E:\x C:\KosAgent\");
+        var found = await Find();
+        Assert.Equal(2, found.Length);
+        Assert.Contains(found, f => f == @"the test agent in Microsoft\Windows\CurrentVersion\RunOnce\Agent");
+        Assert.Contains(found, f => f == "the test agent in SetupComplete.cmd");
+    }
+
     [Theory]
     [InlineData("1")]
     [InlineData(" 1")]
@@ -145,6 +176,23 @@ public class TestArtifactsTests : IDisposable
         var r = await new PowerShellRunner().RunAsync(file, [], null, TimeSpan.FromMinutes(1), default);
         Assert.True(r.ExitCode == 0, r.Output);
         Assert.Contains("found: automatic sign-in in autounattend.xml", r.Output);
+    }
+
+    [Theory]
+    [InlineData("check-release-iso.ps1")]
+    [InlineData("verify-iso.ps1")]
+    [InlineData("test-artifacts.ps1")]
+    public async Task TheScriptsParseInWindowsPowerShell(string name)
+    {
+        // they only run elevated against an ISO or an installed system; a parse error ("$hive:") would show only there
+        var file = Path.Combine(_root, "p.ps1");
+        File.WriteAllText(file, $$"""
+            $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile('{{Path.Combine(Tests, name)}}', [ref]$null, [ref]$e)
+            "errors=$($e.Count)"; $e | ForEach-Object { "$($_.Extent.StartLineNumber): $($_.Message)" }
+            """);
+        var r = await new PowerShellRunner().RunAsync(file, [], null, TimeSpan.FromMinutes(1), default);
+        Assert.Contains("errors=0", r.Output);
     }
 
     [Fact]

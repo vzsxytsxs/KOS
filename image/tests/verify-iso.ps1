@@ -337,7 +337,8 @@ Invoke-Check 'Test artifacts' {
     $helper = Join-Path $PSScriptRoot 'test-artifacts.ps1'
     if (-not (Test-Path -LiteralPath $helper)) { Write-Result 'FAIL' 'Test artifacts' "not checked: $helper is missing"; return }
     . $helper
-    $answer = @("$env:SystemRoot\Panther\unattend.xml", "$env:SystemRoot\System32\Sysprep\unattend.xml") | Where-Object { Test-Path -LiteralPath $_ }
+    $answer = @(@("$env:SystemRoot\Panther\unattend.xml", "$env:SystemRoot\System32\Sysprep\unattend.xml") | Where-Object { Test-Path -LiteralPath $_ })
+    $answer += @(Get-ChildItem -LiteralPath "$env:SystemRoot\Panther\Unattend" -Filter *.xml -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
     $found = Find-TestArtifacts -Accounts @(Get-LocalUser -ErrorAction Stop | ForEach-Object Name) -Unattend $answer
     if (-not $found) { Write-Result 'OK' 'Test artifacts' 'no test agent, automatic sign-in or test account' }
     foreach ($f in $found) { Write-Result $(if ($TestVm) { 'INFO' } else { 'FAIL' }) 'Test artifacts' "$f$(if ($TestVm) { ' (test VM)' } else { ': must not be in a released image' })" }

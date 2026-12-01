@@ -17,6 +17,8 @@ if (Test-Path -LiteralPath $dir) { throw "$dir already exists: pick another name
 # another VM already serving VNC on that port would hand its screen to whoever drives this one
 $busy = Get-ChildItem -LiteralPath $VmDir -Filter *.vmx -Recurse -ErrorAction SilentlyContinue | Select-String -Pattern "^RemoteDisplay\.vnc\.port = `"$VncPort`"" -List
 if ($busy) { throw "VNC port $VncPort is already used by $($busy.Path -join ', ')" }
+# ... or by anything listening there now (a VM kept elsewhere)
+if (Get-NetTCPConnection -State Listen -LocalPort $VncPort -ErrorAction SilentlyContinue) { throw "something already listens on port $VncPort" }
 
 New-Item -ItemType Directory -Path $dir | Out-Null
 & "$ws\vmware-vdiskmanager.exe" -c -s 64GB -a nvme -t 0 (Join-Path $dir "$Name.vmdk") | Out-Null

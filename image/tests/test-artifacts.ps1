@@ -22,6 +22,19 @@ function Find-TestArtifacts {
         if ($w -and "$($w.AutoAdminLogon)".Trim() -ne '' -and "$($w.AutoAdminLogon)".Trim() -ne '0') { $found.Add("automatic sign-in (AutoAdminLogon=$($w.AutoAdminLogon))") }
         if ($w -and $w.PSObject.Properties['DefaultPassword']) { $found.Add('a stored sign-in password (Winlogon DefaultPassword)') }
         foreach ($a in $Accounts) { if ($TestAccounts -contains $a) { $found.Add("the test account $a") } }
+        # offline there is no account list: a test account that ever signed in has a profile folder and a ProfileList entry
+        foreach ($a in $TestAccounts) { if (Test-Path -LiteralPath (Join-Path $Root "Users\$a")) { $found.Add("the profile folder of the test account $a") } }
+        foreach ($p in Get-ChildItem -LiteralPath "$Software\Microsoft\Windows NT\CurrentVersion\ProfileList" -ErrorAction SilentlyContinue) {
+            $leaf = Split-Path -Leaf "$((Get-ItemProperty -LiteralPath $p.PSPath -ErrorAction SilentlyContinue).ProfileImagePath)"
+            if ($leaf -and $TestAccounts -contains $leaf) { $found.Add("the profile of the test account $leaf") }
+        }
+        # the agent started some other way: a Run/RunOnce value or SetupComplete.cmd
+        foreach ($k in 'Microsoft\Windows\CurrentVersion\Run', 'Microsoft\Windows\CurrentVersion\RunOnce') {
+            $v = Get-ItemProperty -LiteralPath "$Software\$k" -ErrorAction SilentlyContinue
+            if ($v) { foreach ($pr in $v.PSObject.Properties) { if ($pr.Name -notlike 'PS*' -and "$($pr.Value)" -match 'kosagent|bootstrap\.ps1') { $found.Add("the test agent in $k\$($pr.Name)") } } }
+        }
+        $setup = Join-Path $Root 'Windows\Setup\Scripts\SetupComplete.cmd'
+        if ((Test-Path -LiteralPath $setup) -and [IO.File]::ReadAllText($setup) -match 'kosagent|bootstrap\.ps1') { $found.Add('the test agent in SetupComplete.cmd') }
     }
     foreach ($f in $Unattend) {
         $text = [IO.File]::ReadAllText($f)
