@@ -166,6 +166,30 @@ public class BuildLibTests : IDisposable
     }
 
     [Theory]
+    // the defaults give ONE value: the first real build failed there ("Could not convert "u" to RegistryValueKind")
+    [InlineData("", "esd,winre", "BuildExtras=String:esd,winre|BuildOptions=String:profile=ask;anticheat=default;defender=removed;utilman=off")]
+    [InlineData("profile=basic", "", "BuildExtras=String:|BuildOptions=String:profile=basic;anticheat=default;defender=removed;utilman=off|Profile=String:basic")]
+    [InlineData("profile=basic,anticheat=on,defender=disabled,utilman=on", "",
+        "AntiCheatCompat=DWord:1|BuildExtras=String:|BuildOptions=String:profile=basic;anticheat=on;defender=disabled;utilman=on|DefenderMode=String:Disabled|Profile=String:basic|Utilman=DWord:1")]
+    public async Task TheMarkStageWritesTheOptionsWithTheirKinds(string options, string extras, string expected)
+    {
+        // the mark stage's own function, on a temporary HKCU key instead of the image's loaded SOFTWARE hive
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                Set-BuildMarks 'HKCU:\{{key}}\TheKOS' '{{extras}}' (ConvertTo-BuildOptions '{{options}}')
+                "done"
+                """);
+            Assert.Contains("exit=0", o);
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\TheKOS")!;
+            var got = string.Join("|", k.GetValueNames().Order(StringComparer.Ordinal).Select(n => $"{n}={k.GetValueKind(n)}:{k.GetValue(n)}"));
+            Assert.Equal(expected, got);
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Theory]
     [InlineData("profile=extreme", "is not one of")]   // a value the image doesn't know
     [InlineData("profile=Basic", "is not one of")]     // exact lower case
     [InlineData("smartscreen=on", "Unknown option")]   // SmartScreen follows the Defender option

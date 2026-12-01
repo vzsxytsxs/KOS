@@ -90,6 +90,14 @@ function Get-OptionValues($Options) {
     $v
 }
 
+# The build's 'mark' stage: writes the extras and the option values under $Key (HKLM:\KOS_SOFTWARE\TheKOS of the mounted image).
+function Set-BuildMarks([string]$Key, [string]$Extras, $Options) {
+    New-Item $Key -Force | Out-Null
+    Set-ItemProperty $Key 'BuildExtras' $Extras
+    # @(): with the defaults there is one value, and a lone @(name, kind, value) returned from a function is unrolled into its three strings
+    foreach ($v in @(Get-OptionValues $Options)) { New-ItemProperty $Key -Name $v[0] -PropertyType $v[1] -Value $v[2] -Force | Out-Null }
+}
+
 # --- State of a whole build (T or R), to resume it from the stage that stopped -----------------------------------------------------
 # The file lists the stages done and, after each one, a stamp of what the build works on: the DISM mount (its id changes with every
 # mount), install.wim/esd, boot.wim and the ISO (size and time). Resuming needs the same paths, kind and extras and an unchanged stamp:

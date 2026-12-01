@@ -285,12 +285,7 @@ function Invoke-Build([string]$Kind) {
     foreach ($s in Get-Steps 'install') { Invoke-Stage "install:$($s.Name)" { Invoke-Step $s $MountDir } }
     foreach ($s in Get-Steps 'extras') { if ($BuildExtras -contains (Get-ExtraKey $s)) { Invoke-Stage "extra:$($s.Name)" { Invoke-Step $s $MountDir } } }
     $mark = ($BuildExtras | Where-Object { $_ -ne 'esd' }) -join ','
-    $values = Get-OptionValues $BuildOptions
-    Invoke-Stage 'mark' { Edit-ImageRegistry $MountDir 'SOFTWARE' { param($root)
-        New-Item "$root\TheKOS" -Force | Out-Null
-        Set-ItemProperty "$root\TheKOS" 'BuildExtras' $mark
-        foreach ($v in $values) { New-ItemProperty "$root\TheKOS" -Name $v[0] -PropertyType $v[1] -Value $v[2] -Force | Out-Null }
-    } }
+    Invoke-Stage 'mark' { Edit-ImageRegistry $MountDir 'SOFTWARE' { param($root) Set-BuildMarks "$root\TheKOS" $mark $BuildOptions } }
     Invoke-Stage 'unmount' { Dismount-Install }
     Invoke-Stage 'boot' { Invoke-BootSteps }
     Invoke-Stage 'convert' { Convert-Install $(if ($BuildExtras -contains 'esd') { 'esd' } else { 'wim' }) }
