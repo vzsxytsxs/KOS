@@ -261,6 +261,25 @@
   },
   {
     "type": "tweak",
+    "id": "cross-device-resume",
+    "kind": "toggle",
+    "name": "Cross Device Resume",
+    "description": "Lets you continue on this PC what you were doing on your phone (Settings > Apps > Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \"Windows cannot find ...CrossDeviceResume.exe\" at every sign-in. Takes effect after a restart.",
+    "page": "windows",
+    "tab": "System",
+    "group": "Apps",
+    "settings": [
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity", "name": "DisableCrossDeviceResume", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\default\\Connectivity\\DisableCrossDeviceResume", "name": "value", "kind": "DWord", "targets": {"on": "0", "off": "1"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Configuration", "name": "IsResumeAllowed", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": "0"}}
+    ],
+    "requiresReboot": true,
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "bin\\2\\TheKOS_reg.reg (DisableCrossDeviceResume); bin\\2\\RunOnce\\64-searchhost.cmd (IsResumeAllowed)"
+  },
+  {
+    "type": "tweak",
     "id": "diagnostics-services",
     "kind": "toggle",
     "name": "System usage and diagnostics",
