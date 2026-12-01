@@ -139,6 +139,12 @@ public sealed class BuilderPageViewModel : PageViewModel
             BuildFailed = !result.Succeeded;
             BuildSummary = result.Succeeded ? Txt.BuilderBuildDone : result.TimedOut ? Txt.BuilderBuildTimedOut : Txt.BuilderBuildFailed(result.ExitCode);
         }
+        // The log folder can't be written, or PowerShell can't start: said on the page, not left as "Building…".
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
+        {
+            BuildFailed = true;
+            BuildSummary = Txt.BuilderBuildCouldNotStart(e.Message);
+        }
         finally
         {
             Building = false;

@@ -170,6 +170,23 @@ public class BuilderPageTests
     }
 
     [Fact]
+    public async Task ALogFolderThatCantBeWrittenFailsTheBuildOnThePage()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var page = Page(new BuildRunner(Ok, ["##kos stage mount start"], 0), root);
+            await page.RunPreflightAsync();
+            File.WriteAllText(Path.Combine(root, "kos-build-logs"), "a file where the log folder goes");
+            await page.BuildAsync(resume: false);
+            Assert.True(page.BuildFailed);
+            Assert.StartsWith("The build could not start", page.BuildSummary);
+            Assert.False(page.Building);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void WithoutAnEngineTheCheckCannotRunAndSaysWhy()
     {
         var page = new BuilderPageViewModel(null, new FakeRunner(Ok));

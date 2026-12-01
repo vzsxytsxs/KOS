@@ -6,7 +6,7 @@ A WPF app (a sibling of KOS Firewall and KOS Equalizer: the toolbox's `AppWindow
 - `src/KosBuilder`: the page (`BuilderPageViewModel`, `BuilderTemplates.xaml`).
 - `tests/KosBuilder.Core.Tests`: L1 with a fake engine, L2 with the real `preflight.ps1` on folders in a temp folder (it only reads). `tests/KosBuilder.App.Tests`: the page's view model with a fake engine.
 
-Today: the preflight. Coming in Phase 4: per-step log and resume, ISO selection, build options, VM verification, the image without the third-party image editor. See [docs/building.md](../docs/building.md).
+Today: the preflight, and a test build (no extras) with its log split by stage (`kos-build-logs\<date-time>` next to the ISO: `build.log` plus one file per stage) and Resume for a build that stopped. Coming in Phase 4: ISO selection, build options, VM verification, the image without the third-party image editor. See [docs/building.md](../docs/building.md).
 
 ```powershell
 $dotnet = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe"

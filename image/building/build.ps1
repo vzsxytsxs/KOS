@@ -121,7 +121,7 @@ function Wait-MountFree([string]$Dir) {
 function Reset-MountDir([string]$Dir) {
     if (Get-Mount $Dir) { Dism /Unmount-Wim /MountDir:$Dir /Discard }
     if (Test-Path $Dir) {
-        & dism.exe /Cleanup-Mountpoints | Out-Null
+        $null = Invoke-Native (Join-Path $env:SystemRoot 'System32\dism.exe') @('/Cleanup-Mountpoints') -Quiet
         Remove-Item $Dir -Recurse -Force
     }
     New-Item -ItemType Directory $Dir | Out-Null
@@ -258,6 +258,8 @@ function Invoke-Build([string]$Kind) {
     $given = @($Extras -split '[\s,]+' | Where-Object { $_ })
     if ($Resume) {
         $script:State = Resolve-Resume $StateFile $Kind $IsoDir $MountDir $OutIso $given $ExtrasGiven
+        # After a restart DISM keeps the mount but needs it remounted; the mount stage is done, so it would not do it.
+        if ((Get-Mount $MountDir).MountStatus -eq 'NeedsRemount') { Dism /Remount-Wim /MountDir:$MountDir }
         $script:BuildExtras = @($State.extras)
         Write-Host "Resuming: done $(@($State.done).Count) stage(s) ($($State.done -join ', '))." -ForegroundColor Cyan
     } else {

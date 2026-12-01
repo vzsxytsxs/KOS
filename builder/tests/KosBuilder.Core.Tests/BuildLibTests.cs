@@ -57,6 +57,34 @@ public class BuildLibTests : IDisposable
     }
 
     [Fact]
+    public void TheEngineCallsDismRegAndOscdimgOnlyThroughInvokeNative()
+    {
+        // A direct call ends a redirected build on the first stderr line (the oscdimg failure); build-lib.ps1 itself is the one place allowed.
+        // The Dism function (no .exe) already goes through Invoke-Native; dism.exe / reg.exe by name, a bare "reg load", or "& $Oscdimg" don't.
+        var direct = new System.Text.RegularExpressions.Regex(@"\b(dism|reg|oscdimg)\.exe\b|&\s*\$Oscdimg\b|(^|[\s;{(|])reg\s+(load|unload|add|delete|import|query)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        // What runs during a build: build.ps1 and every step it loads (Generate-KosExpected.ps1 parses scripts as text and calls nothing).
+        var files = Directory.GetFiles(Path.Combine(Engine.Folder, "steps"), "*.ps1", SearchOption.AllDirectories).Append(Engine.BuildScript).ToList();
+        Assert.True(files.Count > 10, string.Join(", ", files));
+        var bad = new List<string>();
+        foreach (var f in files)
+        {
+            var lines = File.ReadAllLines(f);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var code = lines[i].TrimStart();
+                if (code.StartsWith('#')) continue;
+                // A path in a string is not a call ($Oscdimg = '...\oscdimg.exe'); "& '<path>'" runs whatever the string names, so it is one.
+                if (System.Text.RegularExpressions.Regex.IsMatch(code, @"&\s*['""]") && !code.Contains("Invoke-Native")) { bad.Add($"{Path.GetFileName(f)}:{i + 1}: {code}"); continue; }
+                code = System.Text.RegularExpressions.Regex.Replace(code, "'[^']*'", "''");
+                // The Dism function and Invoke-Native's own callers name the exe as an argument, not as a command.
+                if (direct.IsMatch(code) && !code.Contains("Invoke-Native")) bad.Add($"{Path.GetFileName(f)}:{i + 1}: {code}");
+            }
+        }
+        Assert.True(bad.Count == 0, "Direct native calls: " + string.Join(" | ", bad));
+    }
+
+    [Fact]
     public async Task StagesAreMarkedRecordedAndAFailureStopsTheRecord()
     {
         FakeBase();

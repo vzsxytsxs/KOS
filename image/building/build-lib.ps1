@@ -16,7 +16,9 @@ function Write-StageMark([string]$Id, [string]$What) { Write-Host "##kos stage $
 # --- State of a whole build (T or R), to resume it from the stage that stopped -----------------------------------------------------
 # The file lists the stages done and, after each one, a stamp of what the build works on: the DISM mount (its id changes with every
 # mount), install.wim/esd, boot.wim and the ISO (size and time). Resuming needs the same paths, kind and extras and an unchanged stamp:
-# anything else (an image mounted again, a file changed by hand or by a stage that failed half-way) refuses to resume.
+# an image mounted again, or one of those files changed by hand or by a stage that failed half-way, refuses to resume. What a failed
+# install step changed inside the mounted image is not in the stamp: resuming runs that step again on top of it (the steps delete,
+# copy and set values, so running one twice gives the same result).
 
 # The DISM mount at $MountDir: the key DISM keeps for each mounted image (a new name for every mount), or '' when nothing is mounted there.
 $script:MountIdReader = {

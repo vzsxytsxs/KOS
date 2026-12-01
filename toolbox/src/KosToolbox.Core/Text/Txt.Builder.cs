@@ -35,7 +35,7 @@ public static partial class Txt
         BuilderBuildTimedOut = "KOS Builder: the build did not finish in 8 hours and was stopped.";
 
     public static string BuilderBuildFailed(int code) => $"The build stopped (exit code {code}). Its log is below; fix the cause and resume it.";
-    public static string BuilderLogFolder(string folder) => $"Log: {folder}";
+    public static string BuilderBuildCouldNotStart(string why) => $"The build could not start: {why}";
 
     public static string BuilderCheckSpace(string drive) => $"Free space on {drive}";
     public static string BuilderPreflightNoResult(int exitCode, string output) => $"The checks wrote no result (exit code {exitCode}). {output}".Trim();
