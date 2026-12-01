@@ -14,6 +14,25 @@ public sealed record Engine(string Folder)
     public string PrepareBaseScript => Path.Combine(Folder, "prepare-base.ps1");
     public string EsdToBaseScript => Path.Combine(Folder, "esd-to-base.ps1");
 
+    /// <summary>
+    /// The build extras the engine has (steps\extras\NN-key.ps1, the first line its text, as build.ps1's menu shows them), plus "esd"
+    /// (install.esd instead of install.wim): the same keys build.ps1 -Extras accepts.
+    /// </summary>
+    public IReadOnlyList<BuildExtra> Extras()
+    {
+        var dir = Path.Combine(Folder, "steps", "extras");
+        var list = new List<BuildExtra>();
+        if (Directory.Exists(dir))
+            foreach (var f in Directory.GetFiles(dir, "*.ps1").Order(StringComparer.OrdinalIgnoreCase))
+            {
+                var key = System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(f), @"^\d+-", "");
+                var first = File.ReadLines(f).FirstOrDefault() ?? "";
+                list.Add(new BuildExtra(key, first.TrimStart('﻿').TrimStart('#').Trim()));
+            }
+        list.Add(new BuildExtra("esd", Txt.BuilderExtraEsd));
+        return list;
+    }
+
     /// <summary>From <paramref name="start"/> upwards: an "engine" folder next to the app, or image\building of a checkout. Null when neither is found.</summary>
     public static Engine? Find(string start)
     {
@@ -25,6 +44,9 @@ public sealed record Engine(string Folder)
         return null;
     }
 }
+
+/// <summary>A build extra: its key (build.ps1 -Extras) and what it does.</summary>
+public sealed record BuildExtra(string Key, string Text);
 
 /// <summary>The folders and file a build uses: the base ISO folder, where install.wim is mounted, and the ISO it writes.</summary>
 public sealed record BuildPaths(string IsoDir, string MountDir, string OutIso)

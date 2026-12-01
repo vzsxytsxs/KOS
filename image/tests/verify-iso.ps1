@@ -80,7 +80,7 @@ Invoke-Check 'Build options' {
     $isCmd = $utilman -and $cmd -and $utilman.Length -eq $cmd.Length -and (Get-FileHash $utilman.FullName).Hash -eq (Get-FileHash $cmd.FullName).Hash
     switch ($opt.utilman) {
         'on' { Test-Item $area $isCmd "Utilman replaced by cmd (build option): $isCmd" }
-        'off' { Test-Item $area (-not $isCmd) "Utilman is Windows' own: $(-not $isCmd)" }
+        'off' { Test-Item $area ($utilman -and -not $isCmd) "Utilman is Windows' own: present=$([bool]$utilman), cmd=$isCmd" }
         default { if ($null -ne $opt.utilman) { Test-Item $area $false "unknown utilman option '$($opt.utilman)'" } }
     }
 }

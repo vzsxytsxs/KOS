@@ -104,7 +104,8 @@
                         <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.BuilderStartTest}"
                                 ToolTip="{x:Static t:Txt.BuilderStartTestTip}" Command="{Binding StartTestBuildCommand}" VerticalAlignment="Center" />
                     </Grid>
-                    <!-- Item 4: the options the engine records in the image. -->
+                    <!-- Item 4: the options the engine records in the image, and the extras it can run. -->
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BuilderOptions}" FontSize="13" Margin="0,4,0,6" />
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <StackPanel ToolTip="{x:Static t:Txt.BuilderOptionProfileTip}">
@@ -127,6 +128,16 @@
                             <ComboBox ItemsSource="{Binding UtilmanChoices}" SelectedItem="{Binding SelectedUtilman}" DisplayMemberPath="Label" />
                         </StackPanel>
                     </Grid>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BuilderExtras}" FontSize="13" Margin="0,0,0,4" />
+                    <ItemsControl ItemsSource="{Binding Extras}" Margin="0,0,0,10">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Key, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Text, Mode=OneWay}" /></TextBlock>
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <!-- Decision 10: a build that isn't verified (or not in en-US/pt-BR) starts only after its build number is typed. -->
                     <StackPanel Visibility="{Binding NeedsConfirmation, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
                         <TextBlock Text="{Binding ConfirmationPrompt}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />

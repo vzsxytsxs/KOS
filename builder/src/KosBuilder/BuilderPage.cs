@@ -20,6 +20,15 @@ public sealed class CheckRow(PreflightCheck check)
     public string Glyph => check.Status switch { CheckStatus.Ok => "", CheckStatus.Warn => "", CheckStatus.Fail => "", _ => "" };
 }
 
+/// <summary>A build extra as shown: its key, what it does, and whether it is chosen.</summary>
+public sealed class ExtraRow(BuildExtra extra) : ObservableObject
+{
+    bool _on;
+    public string Key => extra.Key;
+    public string Text => extra.Text;
+    public bool IsChecked { get => _on; set => Set(ref _on, value); }
+}
+
 /// <summary>A stage of the build as shown: its id, status glyph and log file.</summary>
 public sealed class StageRow(StageState stage) : ObservableObject
 {
@@ -59,6 +68,7 @@ public sealed class BuilderPageViewModel : PageViewModel
         _ui = ui ?? (a => { if (Application.Current?.Dispatcher is { } d && !d.CheckAccess()) d.Invoke(a); else a(); });
         (_isoDir, _mountDir, _outIso) = BuildPaths.Default;
         if (engine is null) (_summary, _failed) = (Txt.BuilderNoEngine, true);
+        Extras = engine is null ? [] : engine.Extras().Select(e => new ExtraRow(e)).ToList();
         _buildSummary = Txt.BuilderBuildIdle;
         RunPreflightCommand = new AsyncCommand(RunPreflightAsync, () => _engine is not null && !_running && !_building);
         StartTestBuildCommand = new AsyncCommand(() => BuildAsync(resume: false), () => CanStart);
@@ -157,6 +167,8 @@ public sealed class BuilderPageViewModel : PageViewModel
     public string OutIso { get => _outIso; set { if (Set(ref _outIso, value.Trim())) PathsChanged(); } }
     public ObservableCollection<CheckRow> Checks { get; } = [];
     public ObservableCollection<StageRow> Stages { get; } = [];
+    /// <summary>The engine's extras (steps\extras) and ESD; none chosen by default.</summary>
+    public IReadOnlyList<ExtraRow> Extras { get; }
     public string? Summary { get => _summary; private set => Set(ref _summary, value); }
     public bool Failed { get => _failed; private set => Set(ref _failed, value); }
     public bool Running { get => _running; private set => Set(ref _running, value); }
@@ -257,7 +269,7 @@ public sealed class BuilderPageViewModel : PageViewModel
                 if (Stages.FirstOrDefault(r => r.Id == s.Id) is { } row) row.Update(s);
                 else Stages.Add(new StageRow(s));
             });
-            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: [], Resume: resume, new BuildOptions(SelectedProfile.Value, SelectedAntiCheat.Value, SelectedDefender.Value, SelectedUtilman.Value)), _runner, log);
+            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: Extras.Where(x => x.IsChecked).Select(x => x.Key).ToList(), Resume: resume, new BuildOptions(SelectedProfile.Value, SelectedAntiCheat.Value, SelectedDefender.Value, SelectedUtilman.Value)), _runner, log);
             BuildFailed = !result.Succeeded;
             BuildSummary = result.Succeeded ? Txt.BuilderBuildDone : result.TimedOut ? Txt.BuilderBuildTimedOut : Txt.BuilderBuildFailed(result.ExitCode);
         }

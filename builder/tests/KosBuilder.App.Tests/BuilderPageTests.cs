@@ -194,6 +194,24 @@ public class BuilderPageTests
     }
 
     [Fact]
+    public async Task TheCheckedExtrasGoToTheEngine()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-page-").FullName;
+        try
+        {
+            var runner = new BuildRunner(Ok, [], 0);
+            var page = Page(runner, root);
+            Assert.Equal("esd", Assert.Single(page.Extras).Key); // a fake engine folder has no steps: only ESD
+            page.Extras[0].IsChecked = true;
+            await page.RunPreflightAsync();
+            await page.BuildAsync(resume: false);
+            var args = Assert.Single(runner.Builds).ToList();
+            Assert.Equal("esd", args[args.IndexOf("-Extras") + 1]);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task WithoutHighRiskOptionsNothingIsAsked()
     {
         var root = Directory.CreateTempSubdirectory("kos-page-").FullName;

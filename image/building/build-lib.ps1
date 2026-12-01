@@ -155,7 +155,7 @@ function Resolve-Resume([string]$File, [string]$Kind, [string]$IsoDir, [string]$
     }
     # The options are what the build records in the image: a resume with others would record what the stopped build never applied.
     if ($OptionsGiven -and $Options -ne "$($s.options)") {
-        throw "The stopped build used other options ($($s.options)): resume without -Options or start a new build."
+        throw "The stopped build used other options ($($s.options)): resume with those same options (in KOS Builder, choose them again) or start a new build."
     }
     $now = Get-BuildStamp $IsoDir $MountDir $OutIso
     if ($s.stamp -ne $now) { throw "What the build works on changed since it stopped (was $($s.stamp), now $now): start a new build." }

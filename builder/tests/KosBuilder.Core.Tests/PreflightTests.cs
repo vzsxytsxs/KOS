@@ -256,6 +256,18 @@ public class PreflightTests
     }
 
     [Fact]
+    public void TheExtrasAreTheEnginesOwnStepsPlusEsd()
+    {
+        // The real engine: its extras folder, the key without the number, the first line as the text.
+        var engine = Engine.Find(AppContext.BaseDirectory)!;
+        var extras = engine.Extras();
+        Assert.Equal(["edge-webview2", "winre", "lockapp", "winsxs", "esd"], extras.Select(e => e.Key));
+        Assert.All(extras, e => Assert.False(e.Text.StartsWith('#') || e.Text.StartsWith('﻿') || e.Text.Length < 10, e.Text));
+        Assert.StartsWith("Removes the lock screen", extras.Single(e => e.Key == "lockapp").Text);
+        Assert.Equal(["esd"], new Engine(Path.Combine(Path.GetTempPath(), "no-engine-here")).Extras().Select(e => e.Key));
+    }
+
+    [Fact]
     public void FindsTheEngineInACheckoutFromAnyFolderBelowIt()
     {
         var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;

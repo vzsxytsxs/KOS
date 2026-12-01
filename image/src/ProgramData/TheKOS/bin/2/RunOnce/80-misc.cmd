@@ -24,7 +24,10 @@ reg add "HKEY_CURRENT_USER\SOFTWARE\Microsoft\MediaPlayer\Preferences" /v "Usage
 :: Mitigate CVE-2022-30190
 reg delete "HKEY_CLASSES_ROOT\ms-msdt" /f >NUL 2>&1
 
-reg delete "HKLM\Software\Microsoft\Windows\CurrentVersion\Run" /v "SecurityHealth" /f >NUL 2>&1
+:: Windows Security's tray icon stays in a build that keeps Defender: it shows Defender's state there.
+set "KOS_DEFENDER_MODE=removed"
+for /f "tokens=2*" %%A in ('reg query "HKLM\SOFTWARE\TheKOS" /v DefenderMode 2^>nul ^| findstr /i "REG_SZ"') do if /i "%%B"=="Disabled" set "KOS_DEFENDER_MODE=disabled"
+if /i not "%KOS_DEFENDER_MODE%"=="disabled" reg delete "HKLM\Software\Microsoft\Windows\CurrentVersion\Run" /v "SecurityHealth" /f >NUL 2>&1
 :: disable phishing protection
 reg add "HKLM\Software\Microsoft\Windows\CurrentVersion\WTDS\Components" /v "ServiceEnabled" /t REG_DWORD /d "0" /f >NUL 2>&1
 

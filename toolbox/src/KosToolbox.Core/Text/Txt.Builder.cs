@@ -27,7 +27,7 @@ public static partial class Txt
     public static string BuilderPathNotIso(string value) => $"The ISO to create must end in .iso: {value}";
 
     // Build
-    public const string BuilderBuild = "Build", BuilderStartTest = "Test build", BuilderStartTestTip = "Mounts install.wim, runs every step and writes the ISO with install.wim (no extras).",
+    public const string BuilderBuild = "Build", BuilderStartTest = "Build", BuilderStartTestTip = "Mounts install.wim, runs every step and the chosen extras, and writes the ISO.",
         BuilderResume = "Resume", BuilderResumeTip = "Goes on with the build that stopped, from the stage that didn't finish.",
         BuilderBuildIdle = "Run the checks first: the build starts only when none failed.",
         BuilderBuildRunning = "Building…", BuilderBuildDone = "The ISO is written.",
@@ -44,7 +44,8 @@ public static partial class Txt
         BuilderUtilmanOff = "Normal (Ease of access)", BuilderUtilmanOn = "cmd (High risk)",
         BuilderOptionDefenderTip = "Removed: deleted from the image, cannot be turned back on (the Toolbox control says so). Installed and off: kept and turned off at the first sign-in, " +
             "but a fresh install has Tamper Protection on, so Defender stays on until you turn Tamper Protection off in Windows Security (then KOS turns Defender off at the next sign-in).",
-        BuilderOptionUtilmanTip = "cmd replaces the accessibility button at the sign-in screen: whoever sits at the PC gets an administrator prompt without signing in. The Toolbox can turn it back.",
+        BuilderOptionUtilmanTip = "cmd replaces the accessibility button at the sign-in screen: whoever sits at the PC gets a SYSTEM prompt without signing in. The Toolbox can turn it back.",
+        BuilderExtras = "Extras", BuilderExtraEsd = "install.esd instead of install.wim: a much smaller ISO (about an hour more; DISM can't mount install.esd to edit it again).",
         BuilderUtilmanRisk = "Utilman at the sign-in screen becomes cmd: anyone who can reach this PC's sign-in screen gets a SYSTEM command prompt without a password, " +
             "until it is turned back in the Toolbox.",
         BuilderBuildAnyway = "Build anyway", BuilderNotConfirmed = "Not started: the High-risk option wasn't confirmed.";
