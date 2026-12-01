@@ -8,9 +8,9 @@
 // - in File Explorer: only dialogs (#32770), each when it's shown, and the windows inside them; Explorer's own windows, its app mode
 //   and the taskbar are left alone;
 // - each window by its class, as it's created (a WinEvent hook inside this process only): title bar (DWM attribute 20), tree and
-//   list views, headers, tabs, status bars, edits, combo and list boxes, buttons, scroll bars, rebars, toolbars, the MDI client,
-//   dialogs (WM_CTLCOLOR*) and the menu bar (the undocumented UAH messages). Windows Forms controls (managed snap-ins) and what's
-//   inside them stay light: they paint with colors this DLL can't reach.
+//   list views, headers, tabs, status bars, edits, combo and list boxes, buttons (group boxes drawn here), scroll bars, trackbars,
+//   rebars, toolbars, the MDI client, dialogs (WM_CTLCOLOR*) and the menu bar (the undocumented UAH messages). Windows Forms
+//   controls (managed snap-ins) and what's inside them stay light: they paint with colors this DLL can't reach.
 // Nothing else: no other process is touched, and no API is hooked except GetSysColor and GetSysColorBrush in the DarkTools apps
 // (import table pointers, no code patched). The DLL stays loaded until the app exits (its windows use it).
 #include <windows.h>
@@ -19,6 +19,7 @@
 #include <dwmapi.h>
 #include <psapi.h>
 #include <richedit.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <initializer_list>
@@ -26,7 +27,7 @@
 namespace
 {
     constexpr COLORREF Back = RGB(32, 32, 32), Field = RGB(45, 45, 45), Hot = RGB(65, 65, 65), Text = RGB(240, 240, 240), Dim = RGB(150, 150, 150), Lines = RGB(90, 90, 90);
-    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305;
+    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306;
     constexpr const wchar_t* Mark = L"KosShell.Dark";
     HBRUSH g_back, g_field, g_hot, g_lines;
     std::atomic<bool> g_started{ false };
@@ -180,6 +181,8 @@ namespace
         const auto folder = GetSystemWindowsDirectoryW(windows, MAX_PATH);
         if (length == 0 || length >= MAX_PATH || folder == 0 || folder >= MAX_PATH) return Scope::None;
         auto is = [&](const wchar_t* name) { return wcscpy_s(path, windows) == 0 && wcscat_s(path, name) == 0 && SamePath(exe, path); };
+        // Without the system colors: with them, Registry Editor's Font dialog drew its lists' text dim and the consoles' snap-ins
+        // drew dark text on their dark headers (seen in the VM).
         if (is(L"\\regedit.exe") || is(L"\\System32\\mmc.exe") || is(L"\\System32\\notepad.exe")) return Scope::App;
         // DarkDialogs' tools: System Configuration, Color Management, ODBC Data Sources (KOS Engine's DarkApps.Apps has the same list).
         if (is(L"\\System32\\msconfig.exe") || is(L"\\System32\\colorcpl.exe") || is(L"\\System32\\odbcad32.exe")) return Scope::App;
@@ -472,6 +475,62 @@ namespace
         return DefSubclassProc(h, msg, w, l);
     }
 
+    /// A group box's frame and title. Unthemed, Windows draws its frame with the light 3D system colors; drawn here, the frame in
+    /// the line color with a gap for the title. Its inside is never painted: the controls it groups are its siblings, behind it.
+    void PaintGroup(HWND h, HDC dc)
+    {
+        RECT rc;
+        GetClientRect(h, &rc);
+        wchar_t text[256] = {};
+        GetWindowTextW(h, text, 256);
+        const auto font = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(h, WM_GETFONT, 0, 0)));
+        TEXTMETRICW metrics{};
+        GetTextMetricsW(dc, &metrics);
+        const UINT prefix = SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL ? DT_HIDEPREFIX : 0;
+        RECT title{ rc.left + 8, rc.top, rc.right - 8, rc.top + metrics.tmHeight };
+        if (text[0]) DrawTextW(dc, text, -1, &title, DT_CALCRECT | DT_SINGLELINE | prefix);
+        RECT frame = rc;
+        frame.top += metrics.tmHeight / 2;
+        FrameRect(dc, &frame, g_lines);
+        if (text[0])
+        {
+            RECT gap{ title.left - 2, frame.top, (std::min)(title.right + 2, rc.right - 6), frame.top + 1 };
+            FillRect(dc, &gap, g_back);
+            title.right = (std::min)(title.right, rc.right - 8);
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, IsWindowEnabled(h) ? Text : Dim);
+            DrawTextW(dc, text, -1, &title, DT_SINGLELINE | DT_END_ELLIPSIS | prefix);
+        }
+        SelectObject(dc, font);
+    }
+
+    LRESULT CALLBACK GroupProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
+    {
+        if (msg == WM_ERASEBKGND) return 1;
+        if (msg == WM_PAINT)
+        {
+            PAINTSTRUCT paint;
+            if (const auto dc = BeginPaint(h, &paint)) PaintGroup(h, dc);
+            EndPaint(h, &paint);
+            return 0;
+        }
+        if (msg == WM_SETTEXT || msg == WM_ENABLE || msg == WM_UPDATEUISTATE)
+        {
+            // Windows paints the title itself right away for these: the parent's background (a shorter title leaves none of the
+            // old one) and the frame and title again over it.
+            const auto result = DefSubclassProc(h, msg, w, l);
+            RECT rc;
+            if (const auto parent = GetParent(h); parent && GetWindowRect(h, &rc))
+            {
+                MapWindowPoints(nullptr, parent, reinterpret_cast<POINT*>(&rc), 2);
+                RedrawWindow(parent, &rc, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+            }
+            return result;
+        }
+        if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, GroupProc, GroupId);
+        return DefSubclassProc(h, msg, w, l);
+    }
+
 #ifdef KOS_SHELL_PROBE // test build: each step to %TEMP%\KosShell-probe.txt, opened per line so a crash keeps what came before it
     void Probe(const char* what, HWND h)
     {
@@ -574,6 +633,9 @@ namespace
             SetWindowTheme(h, L"", L""); // the rebar's colors apply only unthemed
             SendMessageW(h, RB_SETBKCOLOR, 0, Back);
             SendMessageW(h, RB_SETTEXTCOLOR, 0, Text);
+            // Its band borders (the light line between a console's menu bar and its toolbar) take its color scheme.
+            COLORSCHEME scheme{ sizeof scheme, Back, Back };
+            SendMessageW(h, RB_SETCOLORSCHEME, 0, reinterpret_cast<LPARAM>(&scheme));
         }
         else if (Is(cls, WC_EDITW) || Is(cls, WC_COMBOBOXW) || Is(cls, WC_LISTBOXW) || Is(cls, L"ComboLBox"))
         {
@@ -589,6 +651,14 @@ namespace
             // Push buttons have a dark theme; check boxes, radio buttons and group boxes take WM_CTLCOLOR* text colors only unthemed.
             if (push) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
             else SetWindowTheme(h, L"", L"");
+            if (type == BS_GROUPBOX) SetWindowSubclass(h, GroupProc, GroupId, 0); // unthemed, its frame would be light
+            ParentColors(h);
+        }
+        else if (Is(cls, TRACKBAR_CLASSW))
+        {
+            // Its background comes from its parent's WM_CTLCOLORSTATIC. Progress bars, up-down controls, date pickers and month
+            // calendars are left as they are: the dark theme drew a white progress bar and changed nothing visible on the others.
+            SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
             ParentColors(h);
         }
         else if (Is(cls, TOOLBARCLASSNAMEW))
