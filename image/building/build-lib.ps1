@@ -135,6 +135,28 @@ function Set-ImageValues([string]$Root, $Entries) {
     }
 }
 
+# The 'USERLOGON' entries as a .reg file for HKEY_CURRENT_USER, imported once per user at first sign-in (Active Setup, registry.json):
+# HKCU\Software\Classes lives in each user's UsrClass.dat, which the default user's NTUSER.DAT can't seed.
+# shortcut: dword and string only (all these values are); other kinds throw until one is needed.
+function ConvertTo-UserRegFile($Entries) {
+    $sb = New-Object Text.StringBuilder
+    [void]$sb.AppendLine('Windows Registry Editor Version 5.00')
+    foreach ($g in @($Entries) | Group-Object { $_.key }) {
+        if ([string]::IsNullOrEmpty($g.Name) -or $g.Name.StartsWith('\') -or $g.Name.Contains('..') -or $g.Name.Contains(']')) { throw "Bad key '$($g.Name)'." }
+        [void]$sb.AppendLine().AppendLine("[HKEY_CURRENT_USER\$($g.Name)]")
+        foreach ($e in $g.Group) {
+            $name = if ([string]::IsNullOrEmpty($e.name)) { '@' } else { '"' + ($e.name -replace '\\', '\\' -replace '"', '\"') + '"' }
+            $data = switch ($e.type) {
+                'dword' { 'dword:{0:x8}' -f [uint32][int64]$e.value }
+                'string' { '"' + ([string]$e.value -replace '\\', '\\' -replace '"', '\"') + '"' }
+                default { throw "A first-sign-in value of type '$($e.type)' is not supported ($($e.key)\$($e.name))." }
+            }
+            [void]$sb.AppendLine("$name=$data")
+        }
+    }
+    $sb.ToString()
+}
+
 function Initialize-KosRegWriter {
     if ('KosRegWriter' -as [type]) { return }
     Add-Type -TypeDefinition @'

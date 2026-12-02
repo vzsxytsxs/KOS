@@ -34,7 +34,8 @@ are listed so they can be reviewed as product decisions, not changed silently:
 - **Provisioned apps** (26, `components.json` `appx`): the NTLite base had them removed; the build removes them with `Remove-AppxProvisionedPackage`.
 - **Capabilities** (16 patterns): `Remove-WindowsCapability`; the language ones match any language (`Language.OCR~~~*`).
 - **Optional features** (14): on or off as the preset had them; SmbDirect and TIFFIFilter with their payload removed (as in the NTLite base); Work Folders and the Remote Desktop client turned off in place of NTLite's component removals.
-- **Registry values** (`registry.json`, 195): every preset tweak with its real key, in SOFTWARE, SYSTEM, the default user (what NTLite's first-sign-in script `NTLRunUser.cmd` wrote for each user goes into the default user's hive instead) and Setup's SYSTEM. `ImageComponentsParityTests` checks that each value equals the tweak's value in the preset.
+- **Registry values** (`registry.json`): every preset tweak with its real key, in SOFTWARE, SYSTEM, the default user's NTUSER.DAT and Setup's SYSTEM. `ImageComponentsParityTests` checks that each value equals the tweak's value in the preset.
+- **Each user's first sign-in** (hive `USERLOGON`): the 7 values NTLite's `NTLRunUser.cmd` set for every user at first sign-in go into `Windows\KOS-user-defaults.reg`, which an Active Setup component (in `registry.json`) imports once per user. Four of them are under `HKCU\Software\Classes` (the classic context menu, the navigation pane), which lives in each user's UsrClass.dat: writing them into the default user's NTUSER.DAT had no effect (found in the first VM round).
 - **The answer file** (`autounattend.xml`): KOS's own, with the preset's settings (OEM information, the hidden OOBE pages, no automatic activation, no Dynamic Update). It has no account, password or automatic sign-in (`check-release-iso.ps1`).
 
 ## What is not reproduced, and why

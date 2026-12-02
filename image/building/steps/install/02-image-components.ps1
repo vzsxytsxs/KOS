@@ -37,5 +37,9 @@ Edit-ImageRegistry $Mount 'SOFTWARE' { param($root) Set-ImageValues $root (Selec
 Edit-ImageRegistry $Mount 'SYSTEM' { param($root) Set-ImageValues $root (Select-ImageValues $values 'SYSTEM' $options) }
 Edit-ImageRegistry $Mount 'DEFAULTUSER' { param($root) Set-ImageValues $root (Select-ImageValues $values 'DEFAULTUSER' $options) } 'Users\Default\NTUSER.DAT'
 Write-Host "registry values written: $(@('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' | ForEach-Object { Select-ImageValues $values $_ $options }).Count) (defender=$($options.defender))"
+# each user's own values at first sign-in (registry.json's Active Setup entry imports this file once per user)
+$logon = Select-ImageValues $values 'USERLOGON' $options
+[IO.File]::WriteAllText((Join-Path $Mount 'Windows\KOS-user-defaults.reg'), (ConvertTo-UserRegFile $logon), [Text.Encoding]::Unicode)
+Write-Host "first-sign-in values: $($logon.Count) (Windows\KOS-user-defaults.reg)"
 
 Copy-Item -LiteralPath (Join-Path $ImageData 'autounattend.xml') -Destination (Join-Path $Iso 'autounattend.xml') -Force

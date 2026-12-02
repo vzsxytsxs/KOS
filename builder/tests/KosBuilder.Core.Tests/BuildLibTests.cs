@@ -239,6 +239,34 @@ public class BuildLibTests : IDisposable
     }
 
     [Fact]
+    public async Task FirstSignInValuesBecomeARegFileThatImportsIntoTheUser()
+    {
+        // the values NTLite set at each user's first sign-in (HKCU\Software\Classes can't be seeded through the default user's NTUSER.DAT)
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        var reg = Path.Combine(_root, "user.reg");
+        try
+        {
+            var o = await Run($$"""
+                $e = @([pscustomobject]@{ hive = 'USERLOGON'; key = '{{key}}\Classes\CLSID\{86ca1aa0}\InprocServer32'; name = ''; type = 'string'; value = '' },
+                       [pscustomobject]@{ hive = 'USERLOGON'; key = '{{key}}\A'; name = 'BagMRU Size'; type = 'dword'; value = 1 },
+                       [pscustomobject]@{ hive = 'USERLOGON'; key = '{{key}}\A'; name = 'S'; type = 'string'; value = 'C:\x "y"' })
+                [IO.File]::WriteAllText('{{reg}}', (ConvertTo-UserRegFile $e), [Text.Encoding]::Unicode)
+                $rc = Invoke-Native reg.exe @('import', '{{reg}}') -Quiet
+                "import=$rc"
+                try { ConvertTo-UserRegFile @([pscustomobject]@{ hive = 'USERLOGON'; key = 'K'; name = 'Q'; type = 'qword'; value = 1 }) | Out-Null; 'qword=accepted' } catch { 'qword=refused' }
+                """);
+            Assert.Contains("import=0", o);
+            Assert.Contains("qword=refused", o);
+            using var d = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Classes\CLSID\{86ca1aa0}\InprocServer32")!;
+            Assert.Equal("", d.GetValue(""));
+            using var a = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A")!;
+            Assert.Equal(1, a.GetValue("BagMRU Size"));
+            Assert.Equal("C:\\x \"y\"", a.GetValue("S"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
     public async Task ImageValuesGetPastAKeyWhoseAclRefusesAdministrators()
     {
         // offline hives have TrustedInstaller keys that refuse Administrators (the first real run failed there): a key whose ACL only lets

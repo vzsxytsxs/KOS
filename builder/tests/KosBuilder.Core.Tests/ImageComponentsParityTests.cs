@@ -88,7 +88,7 @@ public class ImageComponentsParityTests
     [Fact]
     public void TheRegistryEntriesAreWellFormed()
     {
-        var hives = new[] { "SOFTWARE", "SYSTEM", "DEFAULTUSER", "SETUP-SYSTEM" };
+        var hives = new[] { "SOFTWARE", "SYSTEM", "DEFAULTUSER", "USERLOGON", "SETUP-SYSTEM" };
         var types = new[] { "dword", "qword", "string", "expandstring", "multistring", "binary" };
         foreach (var e in Registry)
         {
