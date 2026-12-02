@@ -2890,6 +2890,96 @@ tweak background-apps
   ]
   Tab = "System"
   WindowsDefault = "on"
+tweak cross-device-resume
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in. Takes effect after a restart."
+  Group = "Apps"
+  Id = "cross-device-resume"
+  Kind = Toggle
+  KosDefault = "off"
+  LessSecureOption = null
+  Name = "Cross Device Resume"
+  NeedsAdmin = True
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = True
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Cross Device Resume Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in. Takes effect after a restart. System Apps"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "bin\\2\\TheKOS_reg.reg (DisableCrossDeviceResume); bin\\2\\RunOnce\\64-searchhost.cmd (IsResumeAllowed)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity \u2192 DisableCrossDeviceResume"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity\\DisableCrossDeviceResume"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableCrossDeviceResume"
+            Path = "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\default\\Connectivity\\DisableCrossDeviceResume \u2192 value"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\default\\Connectivity\\DisableCrossDeviceResume\\value"
+            Kind = DWord
+            MachineWide = True
+            Name = "value"
+            Path = "SOFTWARE\\Microsoft\\PolicyManager\\default\\Connectivity\\DisableCrossDeviceResume"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Configuration \u2192 IsResumeAllowed"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Configuration\\IsResumeAllowed"
+            Kind = DWord
+            MachineWide = False
+            Name = "IsResumeAllowed"
+            Path = "Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Configuration"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = True }
+        }
+      }
+  ]
+  Tab = "System"
+  WindowsDefault = "on"
 tweak diagnostics-services
   Compatibility = null
   ConfirmationNote = null
@@ -7913,7 +8003,7 @@ tweak defender
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Whether Windows\u0027 antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets HKLM\\SOFTWARE\\TheKOS\\DefenderMode to Disabled and this control turns it on and off; an image that removed it (DefenderMode Removed) cannot get it back, and this says so. Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on: while you leave it off, KOS turns it off again at every sign-in (startuptweaks.cmd)."
+  Description = "Whether Windows\u0027 antivirus (real-time protection) and SmartScreen run. A KOS image removes them (HKLM\\SOFTWARE\\TheKOS\\DefenderMode = Removed): there this control is unavailable and says why. On another Windows, Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on."
   Group = "Windows protections"
   Id = "defender"
   Kind = Toggle
@@ -7942,7 +8032,7 @@ tweak defender
     off: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7 | args "off" | stdin null | admin True | timeout 00:05:00 }
     on: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7 | args "on" | stdin null | admin True | timeout 00:05:00 }
   }
-  SearchText = "Microsoft Defender and SmartScreen Whether Windows\u0027 antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets HKLM\\SOFTWARE\\TheKOS\\DefenderMode to Disabled and this control turns it on and off; an image that removed it (DefenderMode Removed) cannot get it back, and this says so. Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on: while you leave it off, KOS turns it off again at every sign-in (startuptweaks.cmd). Security Windows protections"
+  SearchText = "Microsoft Defender and SmartScreen Whether Windows\u0027 antivirus (real-time protection) and SmartScreen run. A KOS image removes them (HKLM\\SOFTWARE\\TheKOS\\DefenderMode = Removed): there this control is unavailable and says why. On another Windows, Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on. Security Windows protections"
   SecurityDetail = null
   SecurityNote = "Defender and SmartScreen are off: files and downloads are no longer scanned."
   Source = "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd; RunOnce.cmd (Defender policies)"

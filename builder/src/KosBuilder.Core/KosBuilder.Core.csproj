@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- KOS Builder's logic, no WPF: it runs the image engine (image\building\*.ps1) and reads what it writes. -->
+  <PropertyGroup>
+    <RootNamespace>KosBuilder.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="KosBuilder.Core.Tests" />
+    <InternalsVisibleTo Include="KosBuilder.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\toolbox\src\KosToolbox.Core\KosToolbox.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Windows builds KOS was verified on (a link to the file in data\, not a copy). -->
+    <EmbeddedResource Include="..\..\..\data\validated-windows-builds.json" LogicalName="validated-windows-builds.json" />
+  </ItemGroup>
+</Project>

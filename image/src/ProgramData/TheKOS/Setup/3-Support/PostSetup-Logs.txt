@@ -32,6 +32,7 @@ Every runonce.log result records the native command exit code and a KOS code:
            Open-Shell, Notepad++)
   211-213  Laptop/desktop profile, security profile (Basic/Advanced),
            startup logon task (\TheKOS\Startup)
+  215      Utilman replaced by cmd (build option)
   301-303  Default service capture, TheKOS capture, service comparison
   401-405  Photo Viewer, security-app script (older builds), Edge/WebView
            invocation, OneDrive removal (onedrive.log beside runonce.log),

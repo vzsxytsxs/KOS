@@ -1,0 +1,1597 @@
+[
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\PolicyManager\\current\\device\\System",
+        "name": "AllowLocation",
+        "type": "dword",
+        "value": 0,
+        "source": "AppAccess | System\\AllowLocation = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\appointments",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | appointments\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\appointments",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | appointments\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\phoneCallHistory",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | phoneCallHistory\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\phoneCallHistory",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | phoneCallHistory\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\webcam",
+        "name": "Value",
+        "type": "string",
+        "value": "Allow",
+        "source": "AppAccess | webcam\\Value = Allow"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\webcam",
+        "name": "Value",
+        "type": "string",
+        "value": "Allow",
+        "source": "AppAccess | webcam\\Value = Allow"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\contacts",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | contacts\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\contacts",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | contacts\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\appDiagnostics",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | appDiagnostics\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\appDiagnostics",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | appDiagnostics\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\documentsLibrary",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | documentsLibrary\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\documentsLibrary",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | documentsLibrary\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\email",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | email\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\email",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | email\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\broadFileSystemAccess",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | broadFileSystemAccess\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\broadFileSystemAccess",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | broadFileSystemAccess\\Value = Deny"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications",
+        "name": "GlobalUserDisabled",
+        "type": "dword",
+        "value": 1,
+        "source": "AppAccess | BackgroundAccessApplications\\GlobalUserDisabled = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\chat",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | chat\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\chat",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | chat\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone",
+        "name": "Value",
+        "type": "string",
+        "value": "Allow",
+        "source": "AppAccess | microphone\\Value = Allow"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone",
+        "name": "Value",
+        "type": "string",
+        "value": "Allow",
+        "source": "AppAccess | microphone\\Value = Allow"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userNotificationListener",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | userNotificationListener\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userNotificationListener",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | userNotificationListener\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\phoneCall",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | phoneCall\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\phoneCall",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | phoneCall\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\picturesLibrary",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | picturesLibrary\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\picturesLibrary",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | picturesLibrary\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\radios",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | radios\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\radios",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | radios\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\DeviceAccess\\Global\\LooselyCoupled",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | LooselyCoupled\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userDataTasks",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | userDataTasks\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userDataTasks",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | userDataTasks\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userAccountInformation",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | userAccountInformation\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userAccountInformation",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | userAccountInformation\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\videosLibrary",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | videosLibrary\\Value = Deny"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\videosLibrary",
+        "name": "Value",
+        "type": "string",
+        "value": "Deny",
+        "source": "AppAccess | videosLibrary\\Value = Deny"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableWindowsConsumerFeatures",
+        "type": "dword",
+        "value": 1,
+        "source": "BundledApps | CloudContent\\DisableWindowsConsumerFeatures = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SilentInstalledAppsEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | ContentDeliveryManager\\SilentInstalledAppsEnabled = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableCloudOptimizedContent",
+        "type": "dword",
+        "value": 1,
+        "source": "BundledApps | CloudContent\\DisableCloudOptimizedContent = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\OOBE\\AppSettings",
+        "name": "Skype-UserConsentAccepted",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | AppSettings\\Skype-UserConsentAccepted = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SystemPaneSuggestionsEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | ContentDeliveryManager\\SystemPaneSuggestionsEnabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "PreInstalledAppsEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | ContentDeliveryManager\\PreInstalledAppsEnabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "OemPreInstalledAppsEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | ContentDeliveryManager\\OemPreInstalledAppsEnabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SystemSettings\\AccountNotifications",
+        "name": "EnableAccountNotifications",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | AccountNotifications\\EnableAccountNotifications = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338393Enabled",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | ContentDeliveryManager\\SubscribedContent-338393Enabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement",
+        "name": "ScoobeSystemSettingEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | UserProfileEngagement\\ScoobeSystemSettingEnabled = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Communications",
+        "name": "ConfigureChatAutoInstall",
+        "type": "dword",
+        "value": 0,
+        "source": "BundledApps | Communications\\ConfigureChatAutoInstall = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableWindowsSpotlightFeatures",
+        "type": "dword",
+        "value": 1,
+        "source": "BundledApps | CloudContent\\DisableWindowsSpotlightFeatures = 1"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
+        "name": "",
+        "type": "string",
+        "value": "",
+        "source": "ContextMenu | InprocServer32\\ ="
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "name": "TurnOffWindowsCopilot",
+        "type": "dword",
+        "value": 1,
+        "source": "CopilotAI | WindowsCopilot\\TurnOffWindowsCopilot = 1"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\CrashControl",
+        "name": "AutoReboot",
+        "type": "dword",
+        "value": 0,
+        "source": "CrashControl | CrashControl\\AutoReboot = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\CrashControl",
+        "name": "EnableLogFile",
+        "type": "dword",
+        "value": 0,
+        "source": "CrashControl | CrashControl\\EnableLogFile = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Control Panel\\Keyboard",
+        "name": "PrintScreenKeyForSnippingEnabled",
+        "type": "dword",
+        "value": 1,
+        "source": "DesktopTweaks | Keyboard\\PrintScreenKeyForSnippingEnabled = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\AutoplayHandlers",
+        "name": "DisableAutoplay",
+        "type": "dword",
+        "value": 1,
+        "source": "Explorer | AutoplayHandlers\\DisableAutoplay = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ControlPanel",
+        "name": "AllItemsIconView",
+        "type": "dword",
+        "value": 0,
+        "source": "Explorer | ControlPanel\\AllItemsIconView = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "LaunchTo",
+        "type": "dword",
+        "value": 1,
+        "source": "Explorer | Advanced\\LaunchTo = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+        "name": "NoReadingPane",
+        "type": "dword",
+        "value": 1,
+        "source": "Explorer | Explorer\\NoReadingPane = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+        "name": "ShowCloudFilesInQuickAccess",
+        "type": "dword",
+        "value": 0,
+        "source": "Explorer | Explorer\\ShowCloudFilesInQuickAccess = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+        "name": "ShowFrequent",
+        "type": "dword",
+        "value": 0,
+        "source": "Explorer | Explorer\\ShowFrequent = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+        "name": "NoNetConnectDisconnect",
+        "type": "dword",
+        "value": 1,
+        "source": "Explorer | Explorer\\NoNetConnectDisconnect = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+        "name": "ShowRecent",
+        "type": "dword",
+        "value": 0,
+        "source": "Explorer | Explorer\\ShowRecent = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "HideDrivesWithNoMedia",
+        "type": "dword",
+        "value": 1,
+        "source": "FolderOptions | Advanced\\HideDrivesWithNoMedia = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Hidden",
+        "type": "dword",
+        "value": 1,
+        "source": "FolderOptions | Advanced\\Hidden = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowSuperHidden",
+        "type": "dword",
+        "value": 0,
+        "source": "FolderOptions | Advanced\\ShowSuperHidden = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\GraphicsDrivers",
+        "name": "HwSchMode",
+        "type": "dword",
+        "value": 2,
+        "source": "Graphics | GraphicsDrivers\\HwSchMode = 2"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\DirectX\\UserGpuPreferences",
+        "name": "DirectXUserGlobalSettings",
+        "type": "string",
+        "value": "VRROptimizeEnable=0;",
+        "source": "Graphics | UserGpuPreferences\\DirectXUserGlobalSettings = VRROptimizeEnable=0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}",
+        "name": "HiddenByDefault",
+        "type": "dword",
+        "value": 1,
+        "source": "NavigationPane | {e88865ea-0e1c-4e20-9aa6-edcd0212c87c}\\HiddenByDefault = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}",
+        "name": "HiddenByDefault",
+        "type": "dword",
+        "value": 1,
+        "source": "NavigationPane | {e88865ea-0e1c-4e20-9aa6-edcd0212c87c}\\HiddenByDefault = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}",
+        "name": "HiddenByDefault",
+        "type": "dword",
+        "value": 1,
+        "source": "NavigationPane | {f874310e-b6b7-47dc-bc84-b9e6b38f5903}\\HiddenByDefault = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\NameSpace\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}",
+        "name": "HiddenByDefault",
+        "type": "dword",
+        "value": 1,
+        "source": "NavigationPane | {f874310e-b6b7-47dc-bc84-b9e6b38f5903}\\HiddenByDefault = 1"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\CLSID\\{031E4825-7B94-4dc3-B131-E946B44C8DD5}",
+        "name": "System.IsPinnedToNameSpaceTree",
+        "type": "dword",
+        "value": 0,
+        "source": "NavigationPane | {031E4825-7B94-4dc3-B131-E946B44C8DD5}\\System.IsPinnedToNameSpaceTree = 0"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\Wow6432Node\\CLSID\\{031E4825-7B94-4dc3-B131-E946B44C8DD5}",
+        "name": "System.IsPinnedToNameSpaceTree",
+        "type": "dword",
+        "value": 0,
+        "source": "NavigationPane | {031E4825-7B94-4dc3-B131-E946B44C8DD5}\\System.IsPinnedToNameSpaceTree = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Classes\\CLSID\\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\\ShellFolder",
+        "name": "Attributes",
+        "type": "dword",
+        "value": 2962489444,
+        "source": "NavigationPane | {F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\\ShellFolder\\Attributes = -1332477852"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "NavPaneShowAllFolders",
+        "type": "dword",
+        "value": 0,
+        "source": "NavigationPane | Advanced\\NavPaneShowAllFolders = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\WcmSvc\\wifinetworkmanager\\features",
+        "name": "PaidWifi",
+        "type": "dword",
+        "value": 0,
+        "source": "Network | features\\PaidWifi = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\WcmSvc\\wifinetworkmanager\\features",
+        "name": "WiFiSenseOpen",
+        "type": "dword",
+        "value": 0,
+        "source": "Network | features\\WiFiSenseOpen = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\WlanSvc\\AnqpCache",
+        "name": "OsuRegistrationStatus",
+        "type": "dword",
+        "value": 0,
+        "source": "Network | AnqpCache\\OsuRegistrationStatus = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Internet Explorer\\FlipAhead",
+        "name": "FPEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "Network | FlipAhead\\FPEnabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "EnableLegacyBalloonNotifications",
+        "type": "dword",
+        "value": 0,
+        "source": "Notifications | Explorer\\EnableLegacyBalloonNotifications = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows Defender Security Center\\Notifications",
+        "name": "DisableEnhancedNotifications",
+        "type": "dword",
+        "value": 1,
+        "source": "Notifications | Notifications\\DisableEnhancedNotifications = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications",
+        "name": "ToastEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "Notifications | PushNotifications\\ToastEnabled = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\CurrentVersion\\PushNotifications",
+        "name": "NoCloudApplicationNotification",
+        "type": "dword",
+        "value": 1,
+        "source": "Notifications | PushNotifications\\NoCloudApplicationNotification = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowInfoTip",
+        "type": "dword",
+        "value": 0,
+        "source": "Notifications | Advanced\\ShowInfoTip = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowSyncProviderNotifications",
+        "type": "dword",
+        "value": 0,
+        "source": "Notifications | Advanced\\ShowSyncProviderNotifications = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows Defender Security Center\\Notifications",
+        "name": "DisableNotifications",
+        "type": "dword",
+        "value": 1,
+        "source": "Notifications | Notifications\\DisableNotifications = 1"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\Session Manager\\Power",
+        "name": "HiberbootEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "Performance | Power\\HiberbootEnabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Control Panel\\Desktop",
+        "name": "ForegroundLockTimeout",
+        "type": "dword",
+        "value": 0,
+        "source": "Performance | Desktop\\ForegroundLockTimeout = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows NT\\Printers\\PointAndPrint",
+        "name": "RestrictDriverInstallationToAdministrators",
+        "type": "dword",
+        "value": 1,
+        "source": "PrinterSharing | PointAndPrint\\RestrictDriverInstallationToAdministrators = 0",
+        "decision": "user 2026-12-02: only administrators install printer drivers through Point and Print (the NTLite preset had 0)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\System",
+        "name": "EnableActivityFeed",
+        "type": "dword",
+        "value": 0,
+        "source": "Privacy | System\\EnableActivityFeed = 0"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell",
+        "name": "BagMRU Size",
+        "type": "dword",
+        "value": 1,
+        "source": "Privacy | Shell\\BagMRU Size = 1"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\Terminal Server\\WinStations\\RDP-Tcp",
+        "name": "UserAuthentication",
+        "type": "dword",
+        "value": 1,
+        "source": "RemoteDesktop | RDP-Tcp\\UserAuthentication = 0",
+        "decision": "user 2026-12-02: Remote Desktop requires Network Level Authentication (Windows' value; the NTLite preset had 0)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\Windows Search",
+        "name": "AllowCloudSearch",
+        "type": "dword",
+        "value": 0,
+        "source": "PrivacySearch | Windows Search\\AllowCloudSearch = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "DisableSearchBoxSuggestions",
+        "type": "dword",
+        "value": 1,
+        "source": "PrivacySearch | Explorer\\DisableSearchBoxSuggestions = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        "name": "BingSearchEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "PrivacySearch | Search\\BingSearchEnabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings",
+        "name": "IsDeviceSearchHistoryEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "PrivacySearch | SearchSettings\\IsDeviceSearchHistoryEnabled = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows NT\\CurrentVersion\\Windows",
+        "name": "DisableATMFD",
+        "type": "dword",
+        "value": 1,
+        "source": "Security | Windows\\DisableATMFD = 1"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\BitLocker",
+        "name": "PreventDeviceEncryption",
+        "type": "dword",
+        "value": 1,
+        "source": "Security | BitLocker\\PreventDeviceEncryption = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows Security Health\\State",
+        "name": "AccountProtection_MicrosoftAccount_Disconnected",
+        "type": "dword",
+        "value": 0,
+        "source": "Security | State\\AccountProtection_MicrosoftAccount_Disconnected = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Ole\\AppCompat",
+        "name": "RequireIntegrityActivationAuthenticationLevel",
+        "type": "dword",
+        "value": 1,
+        "source": "Security | AppCompat\\RequireIntegrityActivationAuthenticationLevel = 0",
+        "decision": "user 2026-12-02: DCOM activation hardening on (the NTLite preset had 0)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows Defender",
+        "name": "DisableAntiSpyware",
+        "type": "dword",
+        "value": 1,
+        "source": "Security | Windows Defender\\DisableAntiSpyware = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\\Zones\\3",
+        "name": "1806",
+        "type": "dword",
+        "value": 0,
+        "source": "Security | 3\\1806 = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows NT\\CurrentVersion\\PasswordLess\\Device",
+        "name": "DevicePasswordLessBuildVersion",
+        "type": "dword",
+        "value": 0,
+        "source": "Security | Device\\DevicePasswordLessBuildVersion = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\CI\\Policy",
+        "name": "VerifiedAndReputablePolicyState",
+        "type": "dword",
+        "value": 0,
+        "source": "Security | Policy\\VerifiedAndReputablePolicyState = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows Defender\\Features",
+        "name": "TamperProtection",
+        "type": "dword",
+        "value": 0,
+        "source": "Security | Features\\TamperProtection = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\ReserveManager",
+        "name": "ShippedWithReserves",
+        "type": "dword",
+        "value": 0,
+        "source": "Servicing | ReserveManager\\ShippedWithReserves = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\OOBE",
+        "name": "BypassNRO",
+        "type": "dword",
+        "value": 1,
+        "source": "Setup | OOBE\\BypassNRO = 1"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "Setup\\LabConfig",
+        "name": "BypassRAMCheck",
+        "type": "dword",
+        "value": 1,
+        "source": "Setup | LabConfig\\BypassRAMCheck = 1"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "Setup\\LabConfig",
+        "name": "BypassTPMCheck",
+        "type": "dword",
+        "value": 1,
+        "source": "Setup | LabConfig\\BypassTPMCheck = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "HideFastUserSwitching",
+        "type": "dword",
+        "value": 0,
+        "source": "SignIn | System\\HideFastUserSwitching = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "NoConnectedUser",
+        "type": "dword",
+        "value": 3,
+        "source": "SignIn | System\\NoConnectedUser = 3"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\System",
+        "name": "DisableLogonBackgroundImage",
+        "type": "dword",
+        "value": 1,
+        "source": "SignIn | System\\DisableLogonBackgroundImage = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "DisableAutomaticRestartSignOn",
+        "type": "dword",
+        "value": 1,
+        "source": "SignIn | System\\DisableAutomaticRestartSignOn = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_TrackProgs",
+        "type": "dword",
+        "value": 0,
+        "source": "StartTweaks | Advanced\\Start_TrackProgs = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_IrisRecommendations",
+        "type": "dword",
+        "value": 0,
+        "source": "StartTweaks | Advanced\\Start_IrisRecommendations = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_TrackDocs",
+        "type": "dword",
+        "value": 0,
+        "source": "StartTweaks | Advanced\\Start_TrackDocs = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy",
+        "name": "512",
+        "type": "dword",
+        "value": 0,
+        "source": "Storage | StoragePolicy\\512 = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy",
+        "name": "256",
+        "type": "dword",
+        "value": 0,
+        "source": "Storage | StoragePolicy\\256 = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy",
+        "name": "04",
+        "type": "dword",
+        "value": 0,
+        "source": "Storage | StoragePolicy\\04 = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows NT\\DiskQuota",
+        "name": "Enable",
+        "type": "dword",
+        "value": 0,
+        "source": "Storage | DiskQuota\\Enable = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\FileSystem",
+        "name": "LongPathsEnabled",
+        "type": "dword",
+        "value": 1,
+        "source": "Storage | FileSystem\\LongPathsEnabled = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows NT\\CurrentVersion\\EMDMgmt",
+        "name": "GroupPolicyDisallowCaches",
+        "type": "dword",
+        "value": 1,
+        "source": "Storage | EMDMgmt\\GroupPolicyDisallowCaches = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy",
+        "name": "01",
+        "type": "dword",
+        "value": 0,
+        "source": "Storage | StoragePolicy\\01 = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\GameBar",
+        "name": "UseNexusForGameBarEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "System | GameBar\\UseNexusForGameBarEnabled = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\Appx",
+        "name": "AllowAutomaticAppArchiving",
+        "type": "dword",
+        "value": 0,
+        "source": "System | Appx\\AllowAutomaticAppArchiving = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\System",
+        "name": "AllowClipboardHistory",
+        "type": "dword",
+        "value": 0,
+        "source": "System | System\\AllowClipboardHistory = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "EnableLinkedConnections",
+        "type": "dword",
+        "value": 0,
+        "source": "System | System\\EnableLinkedConnections = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\OneDrive",
+        "name": "DisableFileSyncNGSC",
+        "type": "dword",
+        "value": 1,
+        "source": "System | OneDrive\\DisableFileSyncNGSC = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\System",
+        "name": "EnableCdp",
+        "type": "dword",
+        "value": 0,
+        "source": "System | System\\EnableCdp = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Control Panel\\Accessibility\\StickyKeys",
+        "name": "Flags",
+        "type": "string",
+        "value": "506",
+        "source": "System | StickyKeys\\Flags = 506"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "VerboseStatus",
+        "type": "dword",
+        "value": 1,
+        "source": "System | System\\VerboseStatus = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowTaskViewButton",
+        "type": "dword",
+        "value": 0,
+        "source": "TaskbarTweaks | Advanced\\ShowTaskViewButton = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\NVIDIA Corporation\\NVControlPanel2\\Client",
+        "name": "OptInOrOutPreference",
+        "type": "dword",
+        "value": 0,
+        "source": "Telemetry | Client\\OptInOrOutPreference = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\PolicyManager\\current\\device\\System",
+        "name": "AllowExperimentation",
+        "type": "dword",
+        "value": 0,
+        "source": "Telemetry | System\\AllowExperimentation = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection",
+        "name": "AllowTelemetry",
+        "type": "dword",
+        "value": 0,
+        "source": "Telemetry | DataCollection\\AllowTelemetry = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\AppCompat",
+        "name": "DisableInventory",
+        "type": "dword",
+        "value": 1,
+        "source": "Telemetry | AppCompat\\DisableInventory = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Siuf\\Rules",
+        "name": "NumberOfSIUFInPeriod",
+        "type": "dword",
+        "value": 0,
+        "source": "Telemetry | Rules\\NumberOfSIUFInPeriod = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo",
+        "name": "Enabled",
+        "type": "dword",
+        "value": 0,
+        "source": "Telemetry | AdvertisingInfo\\Enabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy",
+        "name": "TailoredExperiencesWithDiagnosticDataEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "Telemetry | Privacy\\TailoredExperiencesWithDiagnosticDataEnabled = 0"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Control Panel\\International\\User Profile",
+        "name": "HttpAcceptLanguageOptOut",
+        "type": "dword",
+        "value": 1,
+        "source": "Telemetry | User Profile\\HttpAcceptLanguageOptOut = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Policies\\Microsoft\\Windows\\AppCompat",
+        "name": "DisablePCA",
+        "type": "dword",
+        "value": 1,
+        "source": "Telemetry | AppCompat\\DisablePCA = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\TabletTip\\1.7",
+        "name": "EnableAutocorrection",
+        "type": "dword",
+        "value": 0,
+        "source": "TypingAndSpeech | 1.7\\EnableAutocorrection = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\InputPersonalization\\TrainedDataStore",
+        "name": "HarvestContacts",
+        "type": "dword",
+        "value": 0,
+        "source": "TypingAndSpeech | TrainedDataStore\\HarvestContacts = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Policies\\Microsoft\\InputPersonalization",
+        "name": "RestrictImplicitTextCollection",
+        "type": "dword",
+        "value": 1,
+        "source": "TypingAndSpeech | InputPersonalization\\RestrictImplicitTextCollection = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Policies\\Microsoft\\InputPersonalization",
+        "name": "RestrictImplicitInkCollection",
+        "type": "dword",
+        "value": 1,
+        "source": "TypingAndSpeech | InputPersonalization\\RestrictImplicitInkCollection = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\TabletTip\\1.7",
+        "name": "EnableSpellchecking",
+        "type": "dword",
+        "value": 0,
+        "source": "TypingAndSpeech | 1.7\\EnableSpellchecking = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\InputPersonalization",
+        "name": "AllowInputPersonalization",
+        "type": "dword",
+        "value": 0,
+        "source": "TypingAndSpeech | InputPersonalization\\AllowInputPersonalization = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Personalization\\Settings",
+        "name": "AcceptedPrivacyPolicy",
+        "type": "dword",
+        "value": 0,
+        "source": "TypingAndSpeech | Settings\\AcceptedPrivacyPolicy = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Input\\TIPC",
+        "name": "Enabled",
+        "type": "dword",
+        "value": 0,
+        "source": "TypingAndSpeech | TIPC\\Enabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\input\\TIPC",
+        "name": "Enabled",
+        "type": "dword",
+        "value": 0,
+        "source": "TypingAndSpeech | TIPC\\Enabled = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\input\\Settings",
+        "name": "InsightsEnabled",
+        "type": "dword",
+        "value": 0,
+        "source": "TypingAndSpeech | Settings\\InsightsEnabled = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "EnableLUA",
+        "type": "dword",
+        "value": 0,
+        "source": "UAC | System\\EnableLUA = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "FilterAdministratorToken",
+        "type": "dword",
+        "value": 0,
+        "source": "UAC | System\\FilterAdministratorToken = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "EnableInstallerDetection",
+        "type": "dword",
+        "value": 0,
+        "source": "UAC | System\\EnableInstallerDetection = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "PromptOnSecureDesktop",
+        "type": "dword",
+        "value": 0,
+        "source": "UAC | System\\PromptOnSecureDesktop = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "ConsentPromptBehaviorAdmin",
+        "type": "dword",
+        "value": 0,
+        "source": "UAC | System\\ConsentPromptBehaviorAdmin = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "ConsentPromptBehaviorUser",
+        "type": "dword",
+        "value": 0,
+        "source": "UAC | System\\ConsentPromptBehaviorUser = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "EnableSecureUIAPaths",
+        "type": "dword",
+        "value": 0,
+        "source": "UAC | System\\EnableSecureUIAPaths = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "EnableVirtualization",
+        "type": "dword",
+        "value": 0,
+        "source": "UAC | System\\EnableVirtualization = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Speech_OneCore\\Preferences",
+        "name": "ModelDownloadAllowed",
+        "type": "dword",
+        "value": 0,
+        "source": "WindowsUpdate | Preferences\\ModelDownloadAllowed = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\DeliveryOptimization",
+        "name": "DODownloadMode",
+        "type": "dword",
+        "value": 100,
+        "source": "WindowsUpdate | DeliveryOptimization\\DODownloadMode = 100"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\WindowsUpdate\\UX\\Settings",
+        "name": "AllowAutoWindowsUpdateDownloadOverMeteredNetwork",
+        "type": "dword",
+        "value": 0,
+        "source": "WindowsUpdate | Settings\\AllowAutoWindowsUpdateDownloadOverMeteredNetwork = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Device Metadata",
+        "name": "PreventDeviceMetadataFromNetwork",
+        "type": "dword",
+        "value": 1,
+        "source": "WindowsUpdate | Device Metadata\\PreventDeviceMetadataFromNetwork = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "ExcludeWUDriversInQualityUpdate",
+        "type": "dword",
+        "value": 1,
+        "source": "WindowsUpdate | WindowsUpdate\\ExcludeWUDriversInQualityUpdate = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\DriverSearching",
+        "name": "SearchOrderConfig",
+        "type": "dword",
+        "value": 0,
+        "source": "WindowsUpdate | DriverSearching\\SearchOrderConfig = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "DisableWUfBSafeguards",
+        "type": "dword",
+        "value": 1,
+        "source": "WindowsUpdate | WindowsUpdate\\DisableWUfBSafeguards = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\WindowsUpdate\\UX\\Settings",
+        "name": "IsContinuousInnovationOptedIn",
+        "type": "dword",
+        "value": 0,
+        "source": "WindowsUpdate | Settings\\IsContinuousInnovationOptedIn = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\MRT",
+        "name": "DontOfferThroughWUAU",
+        "type": "dword",
+        "value": 1,
+        "source": "WindowsUpdate | MRT\\DontOfferThroughWUAU = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Policies\\Microsoft\\WindowsStore",
+        "name": "AutoDownload",
+        "type": "dword",
+        "value": 0,
+        "source": "WindowsUpdate | WindowsStore\\AutoDownload = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\WindowsUpdate\\UX\\Settings",
+        "name": "HideMCTLink",
+        "type": "dword",
+        "value": 1,
+        "source": "WindowsUpdate | Settings\\HideMCTLink = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\WindowsUpdate\\UX\\Settings",
+        "name": "IsExpedited",
+        "type": "dword",
+        "value": 0,
+        "source": "WindowsUpdate | Settings\\IsExpedited = 0"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\WindowsUpdate\\UX\\Settings",
+        "name": "RestartNotificationsAllowed2",
+        "type": "dword",
+        "value": 0,
+        "source": "WindowsUpdate | Settings\\RestartNotificationsAllowed2 = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\WMI\\Autologger\\DefenderApiLogger",
+        "name": "Start",
+        "type": "dword",
+        "value": 0,
+        "source": "AutoLogger | DefenderApiLogger\\Start = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\WMI\\Autologger\\DiagLog",
+        "name": "Start",
+        "type": "dword",
+        "value": 0,
+        "source": "AutoLogger | DiagLog\\Start = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\WMI\\Autologger\\Diagtrack-Listener",
+        "name": "Start",
+        "type": "dword",
+        "value": 0,
+        "source": "AutoLogger | Diagtrack-Listener\\Start = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\WMI\\Autologger\\NetCore",
+        "name": "Start",
+        "type": "dword",
+        "value": 0,
+        "source": "AutoLogger | NetCore\\Start = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\WMI\\Autologger\\NtfsLog",
+        "name": "Start",
+        "type": "dword",
+        "value": 0,
+        "source": "AutoLogger | NtfsLog\\Start = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\WMI\\Autologger\\RadioMgr",
+        "name": "Start",
+        "type": "dword",
+        "value": 0,
+        "source": "AutoLogger | RadioMgr\\Start = 0"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Control\\WMI\\Autologger\\ReadyBoot",
+        "name": "Start",
+        "type": "dword",
+        "value": 0,
+        "source": "AutoLogger | ReadyBoot\\Start = 0"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+        "name": "AltTabSettings",
+        "type": "dword",
+        "value": 1,
+        "source": "OtherVisuals | Explorer\\AltTabSettings = 1"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "EnableFirstLogonAnimation",
+        "type": "dword",
+        "value": 1,
+        "source": "OtherVisuals | System\\EnableFirstLogonAnimation = 1"
+    },
+    {
+        "hive": "DEFAULTUSER",
+        "key": "Control Panel\\Desktop",
+        "name": "MenuShowDelay",
+        "type": "string",
+        "value": "0",
+        "source": "PointerOptions | Desktop\\MenuShowDelay = 0"
+    },
+    {
+        "hive": "SETUP-SYSTEM",
+        "key": "Setup\\LabConfig",
+        "name": "BypassCPUCheck",
+        "type": "dword",
+        "value": 1,
+        "source": "Setup | LabConfig"
+    },
+    {
+        "hive": "SETUP-SYSTEM",
+        "key": "Setup\\LabConfig",
+        "name": "BypassRAMCheck",
+        "type": "dword",
+        "value": 1,
+        "source": "Setup | LabConfig"
+    },
+    {
+        "hive": "SETUP-SYSTEM",
+        "key": "Setup\\LabConfig",
+        "name": "BypassSecureBootCheck",
+        "type": "dword",
+        "value": 1,
+        "source": "Setup | LabConfig"
+    },
+    {
+        "hive": "SETUP-SYSTEM",
+        "key": "Setup\\LabConfig",
+        "name": "BypassTPMCheck",
+        "type": "dword",
+        "value": 1,
+        "source": "Setup | LabConfig"
+    },
+    {
+        "hive": "SETUP-SYSTEM",
+        "key": "Setup\\MoSetup",
+        "name": "AllowUpgradesWithUnsupportedTPMOrCPU",
+        "type": "dword",
+        "value": 1,
+        "source": "Setup | LabConfig"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Services\\UsoSvc",
+        "name": "Start",
+        "type": "dword",
+        "value": 3,
+        "source": "services | UsoSvc\\UsoSvc"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Services\\WaaSMedicSvc",
+        "name": "Start",
+        "type": "dword",
+        "value": 4,
+        "source": "services | WaaSMedicSvc\\WaaSMedicSvc"
+    },
+    {
+        "hive": "SYSTEM",
+        "key": "ControlSet001\\Services\\wuauserv",
+        "name": "Start",
+        "type": "dword",
+        "value": 4,
+        "source": "services | wuauserv\\wuauserv"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\.NETFramework",
+        "name": "OnlyUseLatestCLR",
+        "type": "dword",
+        "value": 0,
+        "source": "Servicing | .NETFramework\\OnlyUseLatestCLR"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "WOW6432Node\\Microsoft\\.NETFramework",
+        "name": "OnlyUseLatestCLR",
+        "type": "dword",
+        "value": 0,
+        "source": "Servicing | .NETFramework\\OnlyUseLatestCLR"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\SmartGlass",
+        "name": "BluetoothPolicy",
+        "type": "dword",
+        "value": 0,
+        "source": "System | SmartGlass\\BluetoothPolicy"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Windows\\CurrentVersion\\SmartGlass",
+        "name": "UserAuthPolicy",
+        "type": "dword",
+        "value": 0,
+        "source": "System | SmartGlass\\UserAuthPolicy"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        "name": "BackgroundAppGlobalToggle",
+        "type": "dword",
+        "value": 0,
+        "source": "AppAccess | Search\\BackgroundAppGlobalToggle"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Active Setup\\Installed Components\\{5A3F0C2E-7B1D-4C8A-9E5F-2D6B8A4C1E07}",
+        "name": "",
+        "type": "string",
+        "value": "KOS user defaults",
+        "source": "KOS | user values at first sign-in (Active Setup)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Active Setup\\Installed Components\\{5A3F0C2E-7B1D-4C8A-9E5F-2D6B8A4C1E07}",
+        "name": "Version",
+        "type": "string",
+        "value": "1",
+        "source": "KOS | user values at first sign-in (Active Setup)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Active Setup\\Installed Components\\{5A3F0C2E-7B1D-4C8A-9E5F-2D6B8A4C1E07}",
+        "name": "IsInstalled",
+        "type": "dword",
+        "value": 1,
+        "source": "KOS | user values at first sign-in (Active Setup)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Active Setup\\Installed Components\\{5A3F0C2E-7B1D-4C8A-9E5F-2D6B8A4C1E07}",
+        "name": "StubPath",
+        "type": "expandstring",
+        "value": "%SystemRoot%\\System32\\reg.exe import \"%SystemRoot%\\KOS-user-defaults.reg\"",
+        "source": "KOS | user values at first sign-in (Active Setup)"
+    }
+]

@@ -51,6 +51,7 @@ public static partial class KosCatalog
         "first-day-of-week",
         "ntp-server",
         "background-apps",
+        "cross-device-resume",
         "diagnostics-services",
         "windows-search",
         "themes-service",

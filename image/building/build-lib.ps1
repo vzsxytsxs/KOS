@@ -1,0 +1,291 @@
+# Functions build.ps1 loads (dot-sourced) and the tests load on their own: native commands that can't end the build through their
+# stderr, the stage markers KOS Builder reads, and the state file a stopped build is resumed from.
+
+# Runs a native command and shows its output (stderr included) as text; returns its exit code. Windows PowerShell 5.1 turns each stderr
+# line into an error when the build's output is redirected inside PowerShell (*>, 2>&1), and with ErrorActionPreference Stop the first
+# one ended the build: oscdimg writes its progress to stderr. Here stderr is only text, and the caller decides on the exit code.
+function Invoke-Native([string]$Exe, [string[]]$Arguments, [switch]$Quiet) {
+    $ErrorActionPreference = 'Continue'
+    & $Exe @Arguments 2>&1 | ForEach-Object { if (-not $Quiet) { Write-Host "$_" } }
+    return $LASTEXITCODE
+}
+
+# Throws when the path or any folder above it is a link (junction, symbolic link, mount point): an elevated write would follow it.
+function Assert-NoLinkInPath([string]$Path) {
+    $p = [IO.Path]::GetFullPath($Path)
+    while ($p) {
+        if ((Test-Path -LiteralPath $p) -and ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "$p is a link: refused." }
+        $parent = [IO.Path]::GetDirectoryName($p)
+        if ($parent -eq $p) { break }
+        $p = $parent
+    }
+}
+
+# A NEW folder only administrators can write (owner Administrators, no inherited rights; SYSTEM and Administrators full, Users read),
+# born with that ACL in one call: there is no moment a standard user's program could open it, or plant a link in it, before DISM or a
+# copy writes. A folder that already exists is refused (someone may already hold a handle to it).
+function New-ProtectedFolder([string]$Path) {
+    Assert-NoLinkInPath $Path
+    if (Test-Path -LiteralPath $Path) { throw "$Path already exists: choose a new folder." }
+    $parent = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null; Assert-NoLinkInPath $parent }
+    $sec = New-Object Security.AccessControl.DirectorySecurity
+    $admins = New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'
+    $sec.SetOwner($admins)
+    $sec.SetAccessRuleProtection($true, $false)
+    $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    foreach ($r in @(@('S-1-5-18', 'FullControl'), @('S-1-5-32-544', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
+        $sec.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], $inherit, 'None', 'Allow')))
+    }
+    [IO.Directory]::CreateDirectory($Path, $sec) | Out-Null
+    Assert-NoLinkInPath $Path
+}
+
+# A line KOS Builder reads to split the log by stage and show progress: "##kos stage <id> start|done|skip|fail".
+function Write-StageMark([string]$Id, [string]$What) { Write-Host "##kos stage $Id $What" }
+
+# --- Build options (KOS Builder's choices; -Options "profile=basic,anticheat=on") ---------------------------------------------------
+# Each option has a closed list of values (the first is the default) and is recorded in the image's HKLM\SOFTWARE\TheKOS: BuildOptions
+# holds them all, and an option the image already reads writes its own value (Profile skips RunOnce's question, AntiCheatCompat is read
+# by the Toolbox and KOS Engine). A default writes nothing of its own: the image behaves as it always did.
+$script:OptionChoices = [ordered]@{
+    profile   = @('ask', 'basic', 'advanced')
+    anticheat = @('default', 'on', 'off')
+    # Utilman at the sign-in screen replaced by cmd (a SYSTEM prompt without signing in): off unless chosen.
+    utilman   = @('off', 'on')
+}
+
+# What the image reads and Generate-KosExpected assumes for every option: the defaults (the build every PC gets unless told otherwise).
+$script:OptionDefaults = @{ KOS_UTILMAN = 'off' }
+
+# "key=value" pairs (comma or semicolon separated) into an ordered table with every option, defaults filled; throws on an unknown key or value.
+function ConvertTo-BuildOptions([string]$Text) {
+    $o = [ordered]@{}
+    foreach ($k in $script:OptionChoices.Keys) { $o[$k] = $script:OptionChoices[$k][0] }
+    foreach ($pair in @($Text -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($pair -notmatch '^([a-z]+)=([a-z]+)$') { throw "Not an option: '$pair' (expected key=value)." }
+        $k = $Matches[1]; $v = $Matches[2]
+        if (-not $script:OptionChoices.Contains($k)) { throw "Unknown option: $k. Options: $($script:OptionChoices.Keys -join ', ')." }
+        if ($v -cnotin $script:OptionChoices[$k]) { throw "Option ${k}: '$v' is not one of $($script:OptionChoices[$k] -join ', ')." }
+        $o[$k] = $v
+    }
+    $o
+}
+
+# The options in one canonical line ("profile=basic;anticheat=default"), as recorded in the image and in the resume state.
+function Format-BuildOptions($Options) { ($script:OptionChoices.Keys | ForEach-Object { "$_=$($Options[$_])" }) -join ';' }
+
+# The values the options write under HKLM\SOFTWARE\TheKOS of the image: @(name, kind, value) each.
+function Get-OptionValues($Options) {
+    $v = @(, @('BuildOptions', 'String', (Format-BuildOptions $Options)))
+    if ($Options.profile -ne 'ask') { $v += , @('Profile', 'String', $Options.profile) }
+    if ($Options.anticheat -ne 'default') { $v += , @('AntiCheatCompat', 'DWord', $(if ($Options.anticheat -eq 'on') { 1 } else { 0 })) }
+    # RunOnce's 80-misc turns Utilman into cmd only when this is 1.
+    if ($Options.utilman -eq 'on') { $v += , @('Utilman', 'DWord', 1) }
+    $v
+}
+
+# The build's 'mark' stage: writes the extras and the option values under $Key (HKLM:\KOS_SOFTWARE\TheKOS of the mounted image).
+function Set-BuildMarks([string]$Key, [string]$Extras, $Options) {
+    New-Item $Key -Force | Out-Null
+    Set-ItemProperty $Key 'BuildExtras' $Extras
+    # @(): with the defaults there is one value, and a lone @(name, kind, value) returned from a function is unrolled into its three strings
+    foreach ($v in @(Get-OptionValues $Options)) { New-ItemProperty $Key -Name $v[0] -PropertyType $v[1] -Value $v[2] -Force | Out-Null }
+}
+
+# --- What the build removes from and writes into a Microsoft image (data\image: components.json, registry.json, autounattend.xml) ---
+# shortcut: found next to a checkout (repo\data\image); a packaged engine needs the folder copied beside it (BACKLOG, Builder packaging).
+$script:ImageData = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\data\image'))
+
+# The registry.json entries of one hive ('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' = Users\Default\NTUSER.DAT, 'USERLOGON' = each user at first
+# sign-in, 'SETUP-SYSTEM' = boot.wim's Setup SYSTEM).
+function Select-ImageValues($Entries, [string]$Hive) {
+    # ForEach-Object first: ConvertFrom-Json inside @() hands the whole array over as one item, which a plain filter would let through
+    @($Entries | ForEach-Object { $_ } | Where-Object { $_.hive -eq $Hive })
+}
+
+# Writes registry.json entries under $Root (a loaded hive, e.g. HKLM:\KOS_SOFTWARE): the key is created, the value gets its kind; the name ''
+# is the key's default value. Many keys of an offline hive belong to TrustedInstaller and refuse Administrators, so keys are opened as a
+# backup program does (SeRestorePrivilege, REG_OPTION_BACKUP_RESTORE): the write gets past their ACL without changing it.
+function Set-ImageValues([string]$Root, $Entries) {
+    if ($Root -notmatch '^(HKLM|HKCU):\\(.+)$') { throw "Root must be HKLM:\... or HKCU:\...: $Root" }
+    $hive = $Matches[1]; $under = $Matches[2]
+    Initialize-KosRegWriter
+    $kinds = @{ dword = 4; qword = 11; string = 1; expandstring = 2; multistring = 7; binary = 3 }
+    # the privileges only while these values are written: the build's later child processes must not inherit them
+    [KosRegWriter]::Privileges($true)
+    try {
+    foreach ($e in @($Entries)) {
+        $kind = $kinds[[string]$e.type]
+        if (-not $kind) { throw "Unknown value type '$($e.type)' for $($e.key)\$($e.name)." }
+        if ([string]::IsNullOrEmpty($e.key) -or $e.key.StartsWith('\') -or $e.key.Contains('..')) { throw "Bad key '$($e.key)'." }
+        $bytes = switch ($e.type) {
+            'dword' { [BitConverter]::GetBytes([uint32][int64]$e.value) }
+            'qword' { [BitConverter]::GetBytes([uint64]$e.value) }
+            'multistring' { [Text.Encoding]::Unicode.GetBytes((@($e.value) -join [char]0) + [char]0 + [char]0) }
+            'binary' { [byte[]]@(for ($i = 0; $i -lt $e.value.Length; $i += 2) { [Convert]::ToByte($e.value.Substring($i, 2), 16) }) }
+            default { [Text.Encoding]::Unicode.GetBytes([string]$e.value + [char]0) }
+        }
+        [KosRegWriter]::Set($hive -eq 'HKLM', "$under\$($e.key)", [string]$e.name, $kind, [byte[]]$bytes)
+    }
+    } finally { [KosRegWriter]::Privileges($false) }
+}
+
+# The 'USERLOGON' entries as a .reg file for HKEY_CURRENT_USER, imported once per user at first sign-in (Active Setup, registry.json):
+# HKCU\Software\Classes lives in each user's UsrClass.dat, which the default user's NTUSER.DAT can't seed.
+# shortcut: dword and string only (all these values are); other kinds throw until one is needed.
+function ConvertTo-UserRegFile($Entries) {
+    $sb = New-Object Text.StringBuilder
+    [void]$sb.AppendLine('Windows Registry Editor Version 5.00')
+    # a line break or NUL would start a line of its own in the file (a [HKEY_LOCAL_MACHINE\...] section, imported by an administrator)
+    foreach ($e in @($Entries)) { if ("$($e.key)|$($e.name)|$($e.value)" -match "[`r`n`0]") { throw "A first-sign-in value has a line break or NUL: $($e.key)\$($e.name)." } }
+    foreach ($g in @($Entries) | Group-Object { $_.key }) {
+        if ([string]::IsNullOrEmpty($g.Name) -or $g.Name.StartsWith('\') -or $g.Name.Contains('..') -or $g.Name.Contains(']')) { throw "Bad key '$($g.Name)'." }
+        [void]$sb.AppendLine().AppendLine("[HKEY_CURRENT_USER\$($g.Name)]")
+        foreach ($e in $g.Group) {
+            $name = if ([string]::IsNullOrEmpty($e.name)) { '@' } else { '"' + ($e.name -replace '\\', '\\' -replace '"', '\"') + '"' }
+            $data = switch ($e.type) {
+                'dword' { 'dword:{0:x8}' -f [uint32][int64]$e.value }
+                'string' { '"' + ([string]$e.value -replace '\\', '\\' -replace '"', '\"') + '"' }
+                default { throw "A first-sign-in value of type '$($e.type)' is not supported ($($e.key)\$($e.name))." }
+            }
+            [void]$sb.AppendLine("$name=$data")
+        }
+    }
+    $sb.ToString()
+}
+
+function Initialize-KosRegWriter {
+    if ('KosRegWriter' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class KosRegWriter
+{
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyEx(UIntPtr hKey, string subKey, int reserved, string cls, int options, int sam, IntPtr security, out UIntPtr result, out int disposition);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueEx(UIntPtr hKey, string name, int reserved, int type, byte[] data, int size);
+    [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr hKey);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool LookupPrivilegeValue(string system, string name, out long luid);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref Privilege state, int length, IntPtr previous, IntPtr returned);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Privilege { public int Count; public long Luid; public int Attributes; }
+
+    static void Adjust(string name, bool on)
+    {
+        IntPtr token; long luid;
+        if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) throw new InvalidOperationException("The process token could not be opened.");
+        try
+        {
+            if (!LookupPrivilegeValue(null, name, out luid)) throw new InvalidOperationException(name + " could not be looked up.");
+            var p = new Privilege { Count = 1, Luid = luid, Attributes = on ? 2 : 0 };
+            if (!AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero) || Marshal.GetLastWin32Error() != 0)
+                throw new InvalidOperationException(name + " could not be " + (on ? "enabled (run as administrator)." : "turned off."));
+        }
+        finally { CloseHandle(token); }
+    }
+
+    /// <summary>SeRestorePrivilege and SeBackupPrivilege on (before writing) or off (after).</summary>
+    public static void Privileges(bool on) { Adjust("SeRestorePrivilege", on); Adjust("SeBackupPrivilege", on); }
+
+    public static void Set(bool machine, string key, string name, int type, byte[] data)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h; int disposition;
+        // REG_OPTION_BACKUP_RESTORE (4): opened with the privileges above, not the key's ACL; KEY_SET_VALUE | KEY_CREATE_SUB_KEY
+        int rc = RegCreateKeyEx(root, key, 0, null, 4, 0x6, IntPtr.Zero, out h, out disposition);
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try
+        {
+            rc = RegSetValueEx(h, name, 0, type, data, data.Length);
+            if (rc != 0) throw new InvalidOperationException("Could not write " + key + "\\" + name + " (" + rc + ").");
+        }
+        finally { RegCloseKey(h); }
+    }
+}
+'@
+}
+
+# --- State of a whole build (T or R), to resume it from the stage that stopped -----------------------------------------------------
+# The file lists the stages done and, after each one, a stamp of what the build works on: the DISM mount (its id changes with every
+# mount), install.wim/esd, boot.wim and the ISO (size and time). Resuming needs the same paths, kind and extras and an unchanged stamp:
+# an image mounted again, or one of those files changed by hand or by a stage that failed half-way, refuses to resume. What a failed
+# install step changed inside the mounted image is not in the stamp: resuming runs that step again on top of it (the steps delete,
+# copy and set values, so running one twice gives the same result).
+
+# The DISM mount at $MountDir: the key DISM keeps for each mounted image (a new name for every mount), or '' when nothing is mounted there.
+$script:MountIdReader = {
+    param([string]$MountDir)
+    $full = [IO.Path]::GetFullPath($MountDir).TrimEnd('\')
+    foreach ($k in Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\WIMMount\Mounted Images' -ErrorAction SilentlyContinue) {
+        $path = (Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue).'Mount Path'
+        if ($path -and $path.TrimEnd('\') -eq $full) { return $k.PSChildName }
+    }
+    ''
+}
+
+function Get-FileStamp([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '-' }
+    $f = Get-Item -LiteralPath $Path -Force
+    '{0}@{1}' -f $f.Length, $f.LastWriteTimeUtc.Ticks
+}
+
+function Get-BuildStamp([string]$IsoDir, [string]$MountDir, [string]$OutIso) {
+    @(
+        "mount=$(& $script:MountIdReader $MountDir)",
+        "wim=$(Get-FileStamp (Join-Path $IsoDir 'sources\install.wim'))",
+        "esd=$(Get-FileStamp (Join-Path $IsoDir 'sources\install.esd'))",
+        "boot=$(Get-FileStamp (Join-Path $IsoDir 'sources\boot.wim'))",
+        "iso=$(Get-FileStamp $OutIso)"
+    ) -join ';'
+}
+
+function New-BuildState([string]$Kind, [string]$IsoDir, [string]$MountDir, [string]$OutIso, [string[]]$Extras, [string]$Options = '') {
+    [pscustomobject]@{ version = 1; kind = $Kind; isoDir = $IsoDir; mountDir = $MountDir; outIso = $OutIso; extras = @($Extras); options = $Options; done = @(); stamp = '' }
+}
+
+function Read-BuildState([string]$File) {
+    if (-not (Test-Path -LiteralPath $File -PathType Leaf)) { return $null }
+    $s = Get-Content -Raw -LiteralPath $File | ConvertFrom-Json
+    if ($s.version -ne 1) { throw "The build state $File has an unknown version ($($s.version))." }
+    $s.done = @($s.done | Where-Object { $_ })
+    $s.extras = @($s.extras | Where-Object { $_ })
+    $s
+}
+
+function Save-BuildState($State, [string]$File) {
+    $tmp = "$File.tmp"
+    [IO.File]::WriteAllText($tmp, ($State | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath $tmp -Destination $File -Force
+}
+
+# The state to resume, checked against this build; throws with the reason when it can't be resumed.
+function Resolve-Resume([string]$File, [string]$Kind, [string]$IsoDir, [string]$MountDir, [string]$OutIso, [string[]]$Extras, [bool]$ExtrasGiven, [string]$Options = '', [bool]$OptionsGiven = $false) {
+    $s = Read-BuildState $File
+    if (-not $s) { throw "There is no stopped build to resume ($File)." }
+    foreach ($p in @(@('kind', $Kind), @('isoDir', $IsoDir), @('mountDir', $MountDir), @('outIso', $OutIso))) {
+        if ($s.($p[0]) -ne $p[1]) { throw "The stopped build used another $($p[0]) ($($s.($p[0])), now $($p[1])): start a new build." }
+    }
+    if ($ExtrasGiven -and ((@($Extras) | Sort-Object) -join ',') -ne ((@($s.extras) | Sort-Object) -join ',')) {
+        throw "The stopped build used other extras ($($s.extras -join ', ')): resume without -Extras or start a new build."
+    }
+    # The options are what the build records in the image: a resume with others would record what the stopped build never applied.
+    if ($OptionsGiven -and $Options -ne "$($s.options)") {
+        throw "The stopped build used other options ($($s.options)): resume with those same options (in KOS Builder, choose them again) or start a new build."
+    }
+    $now = Get-BuildStamp $IsoDir $MountDir $OutIso
+    if ($s.stamp -ne $now) { throw "What the build works on changed since it stopped (was $($s.stamp), now $now): start a new build." }
+    $s
+}
+
+# Runs one stage of a whole build: skipped when the state says it's done, marked and recorded otherwise.
+function Invoke-Stage([string]$Id, [scriptblock]$Body) {
+    if ($script:State.done -contains $Id) { Write-StageMark $Id 'skip'; return }
+    Write-StageMark $Id 'start'
+    try { & $Body }
+    catch { Write-StageMark $Id 'fail'; throw }
+    $script:State.done = @($script:State.done) + $Id
+    $script:State.stamp = Get-BuildStamp $script:State.isoDir $script:State.mountDir $script:State.outIso
+    Save-BuildState $script:State $script:StateFile
+    Write-StageMark $Id 'done'
+}

@@ -25,7 +25,8 @@
 | `installer/` | The online installer (Inno Setup) and the release script | |
 | `image/` | The scripts, presets and checks of the KOS Windows image | [docs/image.md](docs/image.md), [docs/building.md](docs/building.md), [docs/security-profiles.md](docs/security-profiles.md) |
 | `manifests/` | Third-party programs the image uses: official URL, version, SHA-256, license (they are not in Git) | [THIRD-PARTY.md](THIRD-PARTY.md) |
-| `data/`, `builder/`, `scripts/` | Shared data (planned), the image builder (planned), developer tools | |
+| `builder/` | **KOS Builder** (in progress): builds the KOS ISO by running the image engine (`image/building`); today its preflight checks | [docs/building.md](docs/building.md) |
+| `data/`, `scripts/` | Shared data (tweak catalog, verified Windows builds), developer tools | [data/README.md](data/README.md) |
 
 ## Screenshots
 

@@ -177,7 +177,7 @@ echo      firewall rules cleared. Some anti-cheats such as FACEIT and Vanguard
 echo      may refuse to run.
 echo.
 echo  Both get the same debloat, privacy, services and performance tweaks.
-echo  Defender and SmartScreen are removed in both.
+echo  Defender and SmartScreen: as chosen when this image was built (removed unless the build kept them).
 echo  To switch later: Setup\3-Support\Windows Features\Security Profile Basic-Advanced.cmd
 echo.
 set "KOS_PROFILE=basic"

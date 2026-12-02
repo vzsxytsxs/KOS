@@ -2,8 +2,9 @@
 
 A developer tool. It runs PowerShell jobs inside a VMware guest that has **no VMware Tools**: the host serves a queue over HTTP, an
 agent in the guest polls it, runs each job and posts the output back. It exists only for test VMs: **the agent, the passwordless
-autologon and the `tester`-style accounts must never be in an image that is released** (`image/tests/verify-iso.ps1` is meant to
-fail on them; that check is a Phase 4 item).
+autologon and the `tester`-style accounts must never be in an image that is released** (`image/tests/verify-iso.ps1` fails on them unless it
+is run with `-TestVm`, and `image/tests/check-release-iso.ps1` checks a built ISO for them offline; both use `test-artifacts.ps1`, which must be
+copied into the guest next to `verify-iso.ps1`).
 
 ## What is where
 
@@ -14,6 +15,7 @@ fail on them; that check is a Phase 4 item).
 | `vm.sh` | queue a job and wait for its output. |
 | `vmallow/` | opens the KOS Firewall permit for the server (dynamic WFP session, gone when the process exits, 3 hours at most). Needs an elevated shell. |
 | `vnc.py` | screenshots, keys, typing and clicks through the VM's VNC (`shot`, `key`, `type`, `click`, `wait`). |
+| `new-test-vm.ps1` | creates a new, empty `kos-test-*` VM that boots an ISO (UEFI, 4 vCPU, 4 GB, new 64 GB NVMe disk, NAT, VNC on 127.0.0.1 only); refuses a folder that exists or a VNC port another VM uses. Windows and the agent are installed after (below). |
 | `cleanup.ps1` | a job: removes the agent task, turns autologon off, shuts the guest down. |
 | `test_server.py` | tests of the server's rules (`python -I scripts/vm/test_server.py -v`). |
 
@@ -29,7 +31,7 @@ misbehave can still print text meant to steer whoever reads it. `server.py` also
 
 ## The test VM
 
-`C:\Users\hos\Documents\Virtual Machines\KOS-test\KOS-test.vmx` (4 vCPU, 4 GB, UEFI, NAT = VMnet8, VNC on 127.0.0.1:5913). Guest user `jkhg`
+`D:\kosbuild\vms\KOS-test\KOS-test.vmx` (`%KOS_VM_DIR%`; moved there on 2026-11-30 with `uuid.action = "keep"`, so its MAC and DHCP address stay) (4 vCPU, 4 GB, UEFI, NAT = VMnet8, VNC on 127.0.0.1:5913). Guest user `jkhg`
 (machine `KOS-W11`), blank password, autologon. `vmrun`: `C:\Program Files\VMware\VMware Workstation\vmrun.exe` (`KOS_VMRUN`). `vmrun` is only for
 power and snapshots here (`start "<vmx>" nogui`, `revertToSnapshot`, `stop`): guest operations need VMware Tools, which the VMs don't have.
 Only `KOS-test` and VMs named `kos-test-*` are ever touched; never any other VM.
@@ -79,7 +81,7 @@ files from `/f/<name>` (files in `STATE/files`) and send files to `/up?name=<nam
 
 ## Install the agent in a new VM
 
-1. Create the VM (NAT, so it is on VMnet8, 192.168.235.0/24). If you want the screen, add `RemoteDisplay.vnc.enabled = "TRUE"`, `RemoteDisplay.vnc.port = "5913"`
+1. Create the VM (`scripts\vm\new-test-vm.ps1 -Name kos-test-<x> -Iso <iso> -VncPort <59xx> -Start` does it; then press a key through VNC so UEFI boots the CD) or by hand (NAT, so it is on VMnet8, 192.168.235.0/24). If you want the screen, add `RemoteDisplay.vnc.enabled = "TRUE"`, `RemoteDisplay.vnc.port = "5913"`
    **and** `RemoteDisplay.vnc.ip = "127.0.0.1"` to the `.vmx` (without the `ip` line VMware's VNC has no password and listens on every interface). Install Windows and sign in to the account the agent should run as (a blank password is what the
    autologon uses). Take a snapshot named `kos-clean` right after the first boot, before installing anything.
 2. On the host: start the server and `vmallow` (above).

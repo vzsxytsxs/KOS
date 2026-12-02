@@ -46,7 +46,7 @@
     "id": "defender",
     "kind": "toggle",
     "name": "Microsoft Defender and SmartScreen",
-    "description": "Whether Windows' antivirus (real-time protection) and SmartScreen run. KOS images have it off: a build that keeps Defender installed sets HKLM\\SOFTWARE\\TheKOS\\DefenderMode to Disabled and this control turns it on and off; an image that removed it (DefenderMode Removed) cannot get it back, and this says so. Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on: while you leave it off, KOS turns it off again at every sign-in (startuptweaks.cmd).",
+    "description": "Whether Windows' antivirus (real-time protection) and SmartScreen run. A KOS image removes them (HKLM\\SOFTWARE\\TheKOS\\DefenderMode = Removed): there this control is unavailable and says why. On another Windows, Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on.",
     "page": "windows",
     "tab": "Security",
     "group": "Windows protections",

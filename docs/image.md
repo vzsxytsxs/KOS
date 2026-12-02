@@ -25,7 +25,7 @@ KOS-W11 is not affiliated with, endorsed by or maintained by Microsoft.
 
 ## Main features
 
-- NTLite preset for customizing Windows 11.
+- The image's own changes (`data/image`: apps, capabilities, features, registry values and the answer file), applied by the build; `building/ntlite.xml` is kept only as the reference of the parity report (`docs/image-components.md`).
 - Post-install script that runs on first logon.
 - Registry, services, BCD, power, network and interface tweaks.
 - Separate settings for AMD, Intel and NVIDIA GPUs.
@@ -84,7 +84,7 @@ Until these validations are implemented, manually review the origin and integrit
 
 ## Recommended testing
 
-Every release must be validated first in a virtual machine, covering at least the following. Most of the system state is checked by `tests/verify-iso.ps1` (read-only; `[OK]`/`[FAIL]` per item, exit code = number of failures).
+Every release must be validated first in a virtual machine, covering at least the following. Most of the system state is checked by `tests/verify-iso.ps1` (read-only; `[OK]`/`[FAIL]` per item, exit code = number of failures; `test-artifacts.ps1` must be next to it). It fails on the test VMs' agent, automatic sign-in and test accounts unless run with `-TestVm`; `tests/check-release-iso.ps1 -Iso <file>` (administrator) checks a built ISO for the same things offline, read-only, before it is released.
 
 - Clean installation and first boot, in both security profiles.
 - Restart and shutdown.

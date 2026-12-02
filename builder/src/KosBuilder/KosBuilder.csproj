@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- KOS Builder: one page in the toolbox's window style (AppWindow), with the toolbox's theme and helpers. It runs the image
+       engine (image\building) and shows what it reports; it never does the engine's work itself. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>KosBuilderApp</RootNamespace>
+    <AssemblyName>KosBuilder</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\..\toolbox\src\KosToolbox\Assets\kos.ico</ApplicationIcon>
+    <Title>KOS Builder</Title>
+    <StartupObject>KosBuilderApp.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="KosBuilder.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\KosBuilder.Core\KosBuilder.Core.csproj" />
+    <ProjectReference Include="..\..\..\toolbox\src\KosToolbox\KosToolbox.csproj" />
+    <ProjectReference Include="..\..\..\toolbox\src\KosToolbox.Wpf\KosToolbox.Wpf.csproj" />
+    <!-- The toolbox's templates use "/Assets/..." relative to the running app: the same files go in this one. -->
+    <Resource Include="..\..\..\toolbox\src\KosToolbox\Assets\*.png;..\..\..\toolbox\src\KosToolbox\Assets\*.ico" Link="Assets\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- Referencing the toolbox (an exe) brings its app host and runtimeconfig into the publish folder: they aren't part of this app. -->
+  <Target Name="DropToolboxHost" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(RelativePath)' == 'KosToolbox.exe' Or '%(RelativePath)' == 'KosToolbox.runtimeconfig.json'" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <Using Include="KosToolbox.Wpf" />
+  </ItemGroup>
+</Project>

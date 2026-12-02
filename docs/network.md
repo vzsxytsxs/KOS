@@ -37,6 +37,17 @@ Hosts that only appear in the answers of the services above (NVIDIA's `download.
 
 Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pci.ids` on a branch of a third-party repository, the newest-release lookups through the GitHub and winget APIs, and the NVIDIA profiles downloaded from the owner's GitHub (now embedded and pinned, see `Gpu\NipProfiles.cs`).
 
+## KOS Builder (Windows media, only when you click Download)
+
+| Host | Why | What is sent | How what comes back is checked |
+|---|---|---|---|
+| `fe3.delivery.mp.microsoft.com` (`/UpdateMetadataService/updates/search/v1/bydeviceinfo`) | *Latest*: asks Windows Update for the Media Creation Tool's current catalog, as the tool itself does | A fixed product and device description (Windows 11 x64 Pro, retail, `US`), nothing about the PC | The answer must name `products.cab` on a `*.delivery.mp.microsoft.com` host with a 32-byte SHA-256. |
+| `*.delivery.mp.microsoft.com` (the `products.cab` link from that answer, plain `http`) | Downloads the catalog (about 45 KB) | The request itself | Its SHA-256 must be the one Windows Update gave, and it must carry a valid Authenticode signature by `Microsoft Corporation`; it is then expanded with `expand.exe`. |
+| `download.microsoft.com` (`products.xml` of the Download Center's *products_25H2*) | *25H2*: Microsoft's 25H2 catalog (about 1.6 MB, `https`) | The request itself | The XML carries no signature: its SHA-256 is pinned in KOS Builder (the catalog is frozen), so any other file is refused; read with a 32 MB limit. |
+| `dl.delivery.mp.microsoft.com` (the ESD link in the catalog, plain `http`) | Downloads the Windows 11 ESD for the chosen language (5-7 GB) into `%ProgramData%\TheKOS\Builder\media` (administrators only) | The request itself | Only Pro x64 entries in en-US or pt-BR with a 64-digit SHA-256 and a Microsoft download host are used; reading stops at the catalog's size, and the file is kept only if its size and SHA-256 are the catalog's, otherwise deleted. `esd-to-base.ps1` checks the SHA-256 again through a handle nobody can write while DISM reads it. |
+
+Every answer must still come from a Microsoft download host after any redirect. Catalogs, ESDs and the engine's result files stay in `%ProgramData%\TheKOS\Builder` (born admin-only, links refused). The Windows 11 download page on microsoft.com is not used: it asks for an anti-automation step before it hands out links. KOS Builder makes no other request (the preflight and the build are local).
+
 ## KOS Setup (the online installer)
 
 | Host | Why | How it is checked |

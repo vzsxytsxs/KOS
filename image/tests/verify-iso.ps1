@@ -2,10 +2,12 @@
 # system against what KOS should have left behind. Read-only: changes nothing. One line per item: [OK], [FAIL] or [INFO].
 # Functional tests (the Store installing an app, an image opening in Photo Viewer) remain manual.
 # Usage (PowerShell as administrator):
-#   powershell -NoProfile -ExecutionPolicy Bypass -File verify-iso.ps1 [-OutputPath report.txt]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File verify-iso.ps1 [-OutputPath report.txt] [-TestVm]
 # Output: the exit code is the number of [FAIL] items (0 = all good). The report also goes to a file
 # (by default %ProgramData%\TheKOS\Logs\verify-iso-<date>.txt).
-param([string]$OutputPath = '')
+# test-artifacts.ps1 must be next to this file. The test agent, automatic sign-in and the test accounts are a [FAIL]; -TestVm (a VM
+# set up with scripts\vm, where they are expected) makes them [INFO].
+param([string]$OutputPath = '', [switch]$TestVm)
 
 $ErrorActionPreference = 'Continue'
 if (-not $OutputPath) {
@@ -41,14 +43,51 @@ $buildExtras = @((Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'BuildExtras') -split ',' | Wh
 Write-Result 'INFO' 'Build' ("build extras: {0}" -f $(if ($null -eq (Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'BuildExtras')) { 'not recorded (ISO made without build.ps1)' } elseif ($buildExtras) { $buildExtras -join ', ' } else { 'none' }))
 if ($buildExtras -contains 'winsxs') { Write-Result 'INFO' 'Build' 'WinSxS removed in the build: Windows Update, sfc, DISM /RestoreHealth and optional features do not work' }
 
+# Options KOS Builder recorded (build.ps1 -Options): what was chosen must be what the image has
+Invoke-Check 'Build options' {
+    $area = 'Build options'
+    $recorded = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'BuildOptions'
+    if ($null -eq $recorded) { Write-Result 'INFO' $area 'not recorded (ISO made without -Options)'; return }
+    Write-Result 'INFO' $area "recorded: $recorded"
+    $opt = @{}
+    foreach ($pair in $recorded -split ';') { if ($pair -match '^([a-z]+)=([a-z]+)$') { $opt[$Matches[1]] = $Matches[2] } }
+    $profileName = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'Profile'
+    if ($opt.profile -in 'basic', 'advanced') { Test-Item $area ($profileName -eq $opt.profile) "profile chosen in the build: $($opt.profile), saved profile: $profileName" }
+    elseif ($opt.profile -eq 'ask') { Write-Result 'INFO' $area "profile asked at first sign-in: $profileName" }
+    else { Test-Item $area $false "unknown profile option '$($opt.profile)'" }
+    $compat = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'AntiCheatCompat'
+    switch ($opt.anticheat) {
+        'on' { Test-Item $area ($compat -eq 1) "anticheat compatibility on: AntiCheatCompat=$compat (expected 1)" }
+        'off' { Test-Item $area ($compat -eq 0) "anticheat compatibility off: AntiCheatCompat=$compat (expected 0)" }
+        'default' { Test-Item $area ($null -eq $compat) "anticheat compatibility follows the profile: AntiCheatCompat=$(if ($null -eq $compat) { 'absent' } else { $compat }) (expected absent until changed in the Toolbox)" }
+        default { Test-Item $area $false "unknown anticheat option '$($opt.anticheat)'" }
+    }
+    # Defender (and SmartScreen with it): a KOS image always removes it (no build option)
+    $mode = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'DefenderMode'
+    $engine = Test-Path "$env:ProgramFiles\Windows Defender\MsMpEng.exe"
+    $service = Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\WinDefend'
+    Test-Item $area ($mode -eq 'Removed' -and -not $engine -and -not $service) "Defender removed: DefenderMode=$mode, MsMpEng.exe present=$engine, WinDefend service=$service"
+    if ($null -ne $opt.defender) { Test-Item $area $false "a defender option is recorded ('$($opt.defender)'): there is none any more" }
+    # Utilman: on = the accessibility button at the sign-in screen is cmd; off = Windows' own.
+    $utilman = Get-Item "$env:windir\System32\Utilman.exe" -ErrorAction SilentlyContinue
+    $cmd = Get-Item "$env:windir\System32\cmd.exe" -ErrorAction SilentlyContinue
+    $isCmd = $utilman -and $cmd -and $utilman.Length -eq $cmd.Length -and (Get-FileHash $utilman.FullName).Hash -eq (Get-FileHash $cmd.FullName).Hash
+    switch ($opt.utilman) {
+        'on' { Test-Item $area $isCmd "Utilman replaced by cmd (build option): $isCmd" }
+        'off' { Test-Item $area ($utilman -and -not $isCmd) "Utilman is Windows' own: present=$([bool]$utilman), cmd=$isCmd" }
+        default { if ($null -ne $opt.utilman) { Test-Item $area $false "unknown utilman option '$($opt.utilman)'" } }
+    }
+}
+
 Invoke-Check 'KOS version' {
     $ver = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'currentver'
     Test-Item 'KOS version' ($ver -eq '400') "HKLM\SOFTWARE\TheKOS currentver = $ver (expected 400)"
 }
 
-# The legacy updater (it ran a script fetched from a mutable branch) and the old NVIDIA tool (it downloaded an executable without a hash) are not in the image any more.
+# The legacy updater (it ran a script fetched from a mutable branch), the old NVIDIA tool (it downloaded an executable without a hash) and the Defender
+# on/off script (KOS removes Defender; the script is only for the Toolbox on another Windows) are not in the image any more.
 Invoke-Check 'Legacy updater' {
-    foreach ($rel in 'Setup\3-Support\Windows Features\TheKOS Updater.cmd', 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd', 'bin\update.cmd') {
+    foreach ($rel in 'Setup\3-Support\Windows Features\TheKOS Updater.cmd', 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd', 'bin\update.cmd', 'Setup\3-Support\Windows Features\Defender Enable-Disable.cmd', 'bin\2\legalnotice.reg') {
         Test-Item 'Legacy updater' (-not (Test-Path -LiteralPath (Join-Path $env:ProgramData ('TheKOS\' + $rel)))) "$rel is not on disk"
     }
 }
@@ -285,6 +324,17 @@ Invoke-Check 'UScheduler' {
         Get-ChildItem $root -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }
     }
     if ($other) { Write-Result 'INFO' 'UScheduler' "other entries (check whether they are bloatware):$(($other | Sort-Object -Unique) -join ', ')" }
+}
+
+Invoke-Check 'Test artifacts' {
+    $helper = Join-Path $PSScriptRoot 'test-artifacts.ps1'
+    if (-not (Test-Path -LiteralPath $helper)) { Write-Result 'FAIL' 'Test artifacts' "not checked: $helper is missing"; return }
+    . $helper
+    $answer = @(@("$env:SystemRoot\Panther\unattend.xml", "$env:SystemRoot\System32\Sysprep\unattend.xml") | Where-Object { Test-Path -LiteralPath $_ })
+    $answer += @(Get-ChildItem -LiteralPath "$env:SystemRoot\Panther\Unattend" -Filter *.xml -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    $found = Find-TestArtifacts -Accounts @(Get-LocalUser -ErrorAction Stop | ForEach-Object Name) -Unattend $answer
+    if (-not $found) { Write-Result 'OK' 'Test artifacts' 'no test agent, automatic sign-in or test account' }
+    foreach ($f in $found) { Write-Result $(if ($TestVm) { 'INFO' } else { 'FAIL' }) 'Test artifacts' "$f$(if ($TestVm) { ' (test VM)' } else { ': must not be in a released image' })" }
 }
 
 # ---------- summary ----------

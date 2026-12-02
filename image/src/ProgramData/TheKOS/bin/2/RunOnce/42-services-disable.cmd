@@ -141,6 +141,10 @@ for %%z in (
 for %%z in (DiagTrack SessionEnv cbdhsvc diagsvc WdiServiceHost WdiSystemHost RasMan RasAuto PolicyAgent RASSSTP StiSvc PrintNotify usbprint PrintScanBrokerService PrintDeviceConfigurationService) do (
     reg query "HKLM\SYSTEM\CurrentControlSet\Services\%%z" >nul 2>&1 && PowerRun.exe /SW:0 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%%z" /v "Start" /t REG_DWORD /d "4" /f
 )
+:: DiagTrack still runs in this first session (the start type above applies from the next boot), and it writes its logger's Start back
+:: to 1 when it stops (seen in a test VM): stop it now, then turn the logger off, as TheKOS_reg.reg does.
+powershell -NoProfile -Command "Stop-Service DiagTrack -Force -ErrorAction SilentlyContinue" >nul 2>&1
+reg add "HKLM\SYSTEM\CurrentControlSet\Control\WMI\Autologger\Diagtrack-Listener" /v "Start" /t REG_DWORD /d "0" /f >nul 2>&1
 :: Services nothing in KOS uses (only where they exist): UCPD = User Choice Protection Driver, which blocks programs from
 :: setting the default browser and PDF reader (its "UCPD velocity" task turns it back on); MapsBroker = offline maps; kdnic =
 :: kernel debugging network adapter; storqosflt = storage QoS filter (Hyper-V/server); fhsvc = File History;

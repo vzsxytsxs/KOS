@@ -1,0 +1,152 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:KosBuilderApp"
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+
+    <Style x:Key="BuilderLabel" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+
+    <!-- A preflight check: status glyph (error and warning brushes only, the theme is monochrome), label, what the engine said. -->
+    <DataTemplate DataType="{x:Type vm:CheckRow}">
+        <Grid Margin="0,4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="220" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <TextBlock x:Name="glyph" Style="{StaticResource Icon}" Text="{Binding Glyph}" VerticalAlignment="Top" Margin="0,2,0,0" />
+            <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,12,0" />
+            <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{Binding Detail}" TextWrapping="Wrap" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsFail}" Value="True"><Setter TargetName="glyph" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsWarn}" Value="True"><Setter TargetName="glyph" Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- A stage of the build: status glyph, the engine's id, its own log file. -->
+    <DataTemplate DataType="{x:Type vm:StageRow}">
+        <Grid Margin="0,3">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="260" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <TextBlock x:Name="glyph" Style="{StaticResource Icon}" Text="{Binding Glyph}" VerticalAlignment="Top" Margin="0,2,0,0" />
+            <TextBlock Grid.Column="1" Text="{Binding Id}" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+            <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{Binding LogName}" ToolTip="{Binding LogFile}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsFail}" Value="True"><Setter TargetName="glyph" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:BuilderPageViewModel}">
+        <StackPanel>
+            <!-- A base folder from a Windows ISO the user has: extracted into a new folder, with its SHA-256. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BuilderFromIso}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="{x:Static t:Txt.BuilderPrepare}" ToolTip="{x:Static t:Txt.BuilderPrepareTip}" Command="{Binding PrepareCommand}" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderIsoFile}" ToolTip="{x:Static t:Txt.BuilderIsoFileTip}" />
+                    <TextBox Text="{Binding IsoFile, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                    <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderBaseDestination}" ToolTip="{x:Static t:Txt.BuilderBaseDestinationTip}" />
+                    <TextBox Text="{Binding BaseDestination, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" />
+                    <!-- Or from Microsoft's own catalog: the Pro ESD for the language, its SHA-256 checked, made into the base with DISM. -->
+                    <Grid ToolTip="{x:Static t:Txt.BuilderFromMicrosoftTip}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.BuilderFromMicrosoft}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Releases}" SelectedItem="{Binding SelectedRelease}" DisplayMemberPath="Label" Margin="0,0,8,0" />
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding MediaLanguages}" SelectedItem="{Binding MediaLanguage}" Width="90" Margin="0,0,8,0"
+                                  ToolTip="{x:Static t:Txt.BuilderLanguage}" />
+                        <Button Grid.Column="3" Content="{x:Static t:Txt.BuilderDownload}" Command="{Binding DownloadMediaCommand}" />
+                    </Grid>
+                    <TextBlock x:Name="prepareSummary" Style="{StaticResource Secondary}" Text="{Binding PrepareSummary}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <TextBlock Text="{x:Static t:Txt.BuilderPresetGap}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Visibility="{Binding FromIso, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderIsoDir}" ToolTip="{x:Static t:Txt.BuilderIsoDirTip}" />
+                    <TextBox Text="{Binding IsoDir, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                    <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderMountDir}" ToolTip="{x:Static t:Txt.BuilderMountDirTip}" />
+                    <TextBox Text="{Binding MountDir, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                    <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOutIso}" ToolTip="{x:Static t:Txt.BuilderOutIsoTip}" />
+                    <TextBox Text="{Binding OutIso, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BuilderPreflight}" />
+                            <TextBlock x:Name="summary" Style="{StaticResource Secondary}" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,2,16,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.BuilderRunPreflight}"
+                                ToolTip="{x:Static t:Txt.BuilderRunPreflightTip}" Command="{Binding RunPreflightCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Checks}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BuilderBuild}" />
+                            <TextBlock x:Name="buildSummary" Style="{StaticResource Secondary}" Text="{Binding BuildSummary}" TextWrapping="Wrap" Margin="0,2,16,0" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding LogFolder}" TextWrapping="Wrap" Margin="0,2,16,0" FontSize="12" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{x:Static t:Txt.BuilderResume}" ToolTip="{x:Static t:Txt.BuilderResumeTip}"
+                                Command="{Binding ResumeCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.BuilderStartTest}"
+                                ToolTip="{x:Static t:Txt.BuilderStartTestTip}" Command="{Binding StartTestBuildCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                    <!-- Item 4: the options the engine records in the image, and the extras it can run. -->
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BuilderOptions}" FontSize="13" Margin="0,4,0,6" />
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel ToolTip="{x:Static t:Txt.BuilderOptionProfileTip}">
+                            <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionProfile}" />
+                            <ComboBox ItemsSource="{Binding ProfileChoices}" SelectedItem="{Binding SelectedProfile}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" ToolTip="{x:Static t:Txt.BuilderOptionAntiCheatTip}">
+                            <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionAntiCheat}" />
+                            <ComboBox ItemsSource="{Binding AntiCheatChoices}" SelectedItem="{Binding SelectedAntiCheat}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel ToolTip="{x:Static t:Txt.BuilderOptionUtilmanTip}">
+                            <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionUtilman}" />
+                            <ComboBox ItemsSource="{Binding UtilmanChoices}" SelectedItem="{Binding SelectedUtilman}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BuilderExtras}" FontSize="13" Margin="0,0,0,4" />
+                    <ItemsControl ItemsSource="{Binding Extras}" Margin="0,0,0,10">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Key, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Text, Mode=OneWay}" /></TextBlock>
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- Decision 10: a build that isn't verified (or not in en-US/pt-BR) starts only after its build number is typed. -->
+                    <StackPanel Visibility="{Binding NeedsConfirmation, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding ConfirmationPrompt}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding TypedConfirmation, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static t:Txt.BuilderConfirmTip}" Width="220" HorizontalAlignment="Left" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Stages}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Failed}" Value="True"><Setter TargetName="summary" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding PrepareFailed}" Value="True"><Setter TargetName="prepareSummary" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding BuildFailed}" Value="True"><Setter TargetName="buildSummary" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

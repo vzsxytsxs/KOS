@@ -1,4 +1,4 @@
-﻿# Builds the KOS ISO from the ISO folder already processed by NTLite (C:\base). Does what used to be manual:
+﻿# Builds the KOS ISO from a Windows ISO folder (C:\base: Microsoft's media, prepare-base.ps1 or esd-to-base.ps1). Does what used to be manual:
 # mounts install.wim, runs the steps in steps\install, slims boot.wim with the steps in steps\boot,
 # unmounts and creates the ISO with install.wim (to test and mount again) or install.esd (release).
 #
@@ -12,13 +12,20 @@
 #
 # Usage (administrator): build.cmd                                menu
 #                        build.cmd -Run "R" -Extras "winre,esd"   no menu (same keys; without -Extras, the default for T or R)
+#                        build.cmd -Run "T" -Resume               a T or R build that stopped goes on from the stage that failed
+# A whole build (T or R) prints "##kos stage <id> start|done|skip|fail" around each stage (KOS Builder splits its log by them) and keeps
+# its state in -StateFile (default: next to the mount folder) until the ISO is written; see build-lib.ps1.
 param(
     [string]$IsoDir = 'C:\base',
     [string]$MountDir = (Join-Path $env:TEMP 'MOUNT_DIR'),
     [string]$OutIso = 'C:\Final.iso',
     [string]$Label = 'Final',
     [string]$Run = '',
-    [string]$Extras
+    [string]$Extras,
+    # KOS Builder's options, "key=value,..." (build-lib.ps1: profile, anticheat); without it, the defaults.
+    [string]$Options,
+    [switch]$Resume,
+    [string]$StateFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,7 +43,11 @@ $BootWim = Join-Path $IsoDir 'sources\boot.wim'
 $Steps = Join-Path $PSScriptRoot 'steps'
 $Oscdimg = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
 $ExtrasGiven = $PSBoundParameters.ContainsKey('Extras')
+$OptionsGiven = $PSBoundParameters.ContainsKey('Options')
 $BuildExtras = @()
+if (-not $StateFile) { $StateFile = "$MountDir.kos-build.json" }
+$StateFile = [IO.Path]::GetFullPath($StateFile)
+. (Join-Path $PSScriptRoot 'build-lib.ps1')
 
 # This process and the ones above it (the prompt that opened the build) mention the mount when it comes via -MountDir: do not wait for them
 $Ancestors = @{}
@@ -44,8 +55,8 @@ $p = $PID
 while ($p -and -not $Ancestors.ContainsKey([int]$p)) { $Ancestors[[int]$p] = $true; $p = (Get-CimInstance Win32_Process -Filter "ProcessId=$p").ParentProcessId }
 
 function Dism {
-    & dism.exe @args
-    if ($LASTEXITCODE -notin 0, 3010) { throw "DISM exited with code $LASTEXITCODE." }
+    $code = Invoke-Native (Join-Path $env:SystemRoot 'System32\dism.exe') $args
+    if ($code -notin 0, 3010) { throw "DISM exited with code $code." }
 }
 
 function Get-Mount([string]$Dir) { Get-WindowsImage -Mounted | Where-Object { $_.Path.TrimEnd('\') -eq $Dir } }
@@ -88,15 +99,15 @@ function Clear-ImageFolderWithSxs([string]$Mount, [string[]]$Paths, [string]$Sxs
 
 # Loads a hive of the mounted image (SOFTWARE, SYSTEM...) into HKLM\KOS_<hive>, runs $Edit with the path
 # (HKLM:\KOS_<hive>) and unloads it; the commit fails if an image hive is left loaded.
-function Edit-ImageRegistry([string]$Mount, [string]$Hive, [scriptblock]$Edit) {
+function Edit-ImageRegistry([string]$Mount, [string]$Hive, [scriptblock]$Edit, [string]$File = "Windows\System32\config\$Hive") {
     $key = "HKLM\KOS_$Hive"
-    & reg.exe load $key (Join-Path $Mount "Windows\System32\config\$Hive") | Out-Null
-    if ($LASTEXITCODE) { throw "reg load of the image's $Hive hive failed." }
+    if (Invoke-Native reg.exe @('load', $key, (Join-Path $Mount $File)) -Quiet) { throw "reg load of the image's $Hive hive failed." }
     try { & $Edit "HKLM:\KOS_$Hive" }
     finally {
         [GC]::Collect(); [GC]::WaitForPendingFinalizers()
-        for ($i = 0; $i -lt 5; $i++) { & reg.exe unload $key | Out-Null; if (-not $LASTEXITCODE) { break }; Start-Sleep -Seconds 1 }
-        if ($LASTEXITCODE) { throw "Could not unload ${key}: close regedit and run 'reg unload $key' before unmounting." }
+        $code = 1
+        for ($i = 0; $i -lt 5; $i++) { $code = Invoke-Native reg.exe @('unload', $key) -Quiet; if (-not $code) { break }; Start-Sleep -Seconds 1 }
+        if ($code) { throw "Could not unload ${key}: close regedit and run 'reg unload $key' before unmounting." }
     }
 }
 
@@ -113,7 +124,7 @@ function Wait-MountFree([string]$Dir) {
 function Reset-MountDir([string]$Dir) {
     if (Get-Mount $Dir) { Dism /Unmount-Wim /MountDir:$Dir /Discard }
     if (Test-Path $Dir) {
-        & dism.exe /Cleanup-Mountpoints | Out-Null
+        $null = Invoke-Native (Join-Path $env:SystemRoot 'System32\dism.exe') @('/Cleanup-Mountpoints') -Quiet
         Remove-Item $Dir -Recurse -Force
     }
     New-Item -ItemType Directory $Dir | Out-Null
@@ -205,8 +216,8 @@ function New-Iso {
     # efisys_ex.bin = boot via the 2023 certificate, put there by the steps\boot\40-boot-2023 step
     $efi = Join-Path $IsoDir 'efi\microsoft\boot\efisys_ex.bin'
     if (-not (Test-Path $efi)) { $efi = Join-Path $IsoDir 'efi\microsoft\boot\efisys.bin' }
-    & $Oscdimg -m -o -u2 -udfver102 "-l$Label" "-bootdata:2#p0,e,b$etfs#pEF,e,b$efi" $IsoDir $OutIso
-    if ($LASTEXITCODE) { throw "oscdimg exited with code $LASTEXITCODE." }
+    $code = Invoke-Native $Oscdimg @('-m', '-o', '-u2', '-udfver102', "-l$Label", "-bootdata:2#p0,e,b$etfs#pEF,e,b$efi", $IsoDir, $OutIso)
+    if ($code) { throw "oscdimg exited with code $code." }
     Write-Host ('{0}: {1:N2} GB' -f $OutIso, ((Get-Item $OutIso).Length / 1GB)) -ForegroundColor Green
 }
 
@@ -230,23 +241,55 @@ function Select-Extras([string[]]$Default) {
     @($list.Key | Where-Object { $on[$_] })
 }
 
+# preflight.ps1 before a whole build: stops before anything is mounted when a check fails.
+function Assert-Preflight {
+    $file = Join-Path $env:TEMP ('kos-preflight-' + [guid]::NewGuid() + '.json')
+    try {
+        & (Join-Path $PSScriptRoot 'preflight.ps1') -IsoDir $IsoDir -MountDir $MountDir -OutIso $OutIso -Oscdimg $Oscdimg -ResultFile $file
+        $checks = @((Get-Content -Raw -LiteralPath $file | ConvertFrom-Json).checks)
+    } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    foreach ($c in $checks) { Write-Host ('  {0,-5} {1}: {2}' -f $c.status, $c.id, $c.detail) -ForegroundColor $(if ($c.status -eq 'fail') { 'Red' } else { 'DarkGray' }) }
+    # As in KOS Builder: a status other than ok, warn or skip (exact, lower case) is a failure, never a pass.
+    $failed = @($checks | Where-Object { $_.status -cnotin 'ok', 'warn', 'skip' })
+    if (-not $checks.Count) { throw 'Preflight wrote no checks.' }
+    if ($failed) { throw "Preflight failed: $(($failed | ForEach-Object id) -join ', ')." }
+}
+
 # T (test, default without extras) or R (release, default with ESD): mount, steps, extras, unmount, boot.wim, ISO
+# Each part runs as a stage (build-lib.ps1): with -Resume, the stages a stopped build finished are skipped.
 function Invoke-Build([string]$Kind) {
-    $default = if ($Kind -eq 'r') { @('esd') } else { @() }
-    $script:BuildExtras = if ($ExtrasGiven) { @($Extras -split '[\s,]+' | Where-Object { $_ }) } elseif ($Run) { $default } else { Select-Extras $default }
-    $known = @(Get-Steps 'extras' | ForEach-Object { Get-ExtraKey $_ }) + 'esd'
-    $unknown = @($BuildExtras | Where-Object { $_ -notin $known })
-    if ($unknown) { throw "Unknown extra: $($unknown -join ', '). Available: $($known -join ', ')." }
+    $given = @($Extras -split '[\s,]+' | Where-Object { $_ })
+    if ($Resume) {
+        $script:State = Resolve-Resume $StateFile $Kind $IsoDir $MountDir $OutIso $given $ExtrasGiven (Format-BuildOptions (ConvertTo-BuildOptions $Options)) $OptionsGiven
+        $script:BuildOptions = ConvertTo-BuildOptions (("$($State.options)") -replace ';', ',')
+        # After a restart DISM keeps the mount but needs it remounted; the mount stage is done, so it would not do it.
+        if ((Get-Mount $MountDir).MountStatus -eq 'NeedsRemount') { Dism /Remount-Wim /MountDir:$MountDir }
+        $script:BuildExtras = @($State.extras)
+        Write-Host "Resuming: done $(@($State.done).Count) stage(s) ($($State.done -join ', '))." -ForegroundColor Cyan
+    } else {
+        $default = if ($Kind -eq 'r') { @('esd') } else { @() }
+        $script:BuildExtras = if ($ExtrasGiven) { $given } elseif ($Run) { $default } else { Select-Extras $default }
+        $known = @(Get-Steps 'extras' | ForEach-Object { Get-ExtraKey $_ }) + 'esd'
+        $unknown = @($BuildExtras | Where-Object { $_ -notin $known })
+        if ($unknown) { throw "Unknown extra: $($unknown -join ', '). Available: $($known -join ', ')." }
+        Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue
+        $script:BuildOptions = ConvertTo-BuildOptions $Options
+        $script:State = New-BuildState $Kind $IsoDir $MountDir $OutIso $BuildExtras (Format-BuildOptions $BuildOptions)
+    }
     Write-Host "Extras: $(if ($BuildExtras) { $BuildExtras -join ', ' } else { 'none' })" -ForegroundColor Cyan
-    Mount-Install
-    foreach ($s in Get-Steps 'install') { Invoke-Step $s $MountDir }
-    foreach ($s in Get-Steps 'extras') { if ($BuildExtras -contains (Get-ExtraKey $s)) { Invoke-Step $s $MountDir } }
+    Write-Host "Options: $(Format-BuildOptions $BuildOptions)" -ForegroundColor Cyan
+    Invoke-Stage 'preflight' { Assert-Preflight }
+    Invoke-Stage 'mount' { Mount-Install }
+    foreach ($s in Get-Steps 'install') { Invoke-Stage "install:$($s.Name)" { Invoke-Step $s $MountDir } }
+    foreach ($s in Get-Steps 'extras') { if ($BuildExtras -contains (Get-ExtraKey $s)) { Invoke-Stage "extra:$($s.Name)" { Invoke-Step $s $MountDir } } }
     $mark = ($BuildExtras | Where-Object { $_ -ne 'esd' }) -join ','
-    Edit-ImageRegistry $MountDir 'SOFTWARE' { param($root) New-Item "$root\TheKOS" -Force | Out-Null; Set-ItemProperty "$root\TheKOS" 'BuildExtras' $mark }
-    Dismount-Install
-    Invoke-BootSteps
-    Convert-Install $(if ($BuildExtras -contains 'esd') { 'esd' } else { 'wim' })
-    New-Iso
+    Invoke-Stage 'mark' { Edit-ImageRegistry $MountDir 'SOFTWARE' { param($root) Set-BuildMarks "$root\TheKOS" $mark $BuildOptions } }
+    Invoke-Stage 'unmount' { Dismount-Install }
+    Invoke-Stage 'boot' { Invoke-BootSteps }
+    Invoke-Stage 'convert' { Convert-Install $(if ($BuildExtras -contains 'esd') { 'esd' } else { 'wim' }) }
+    Invoke-Stage 'iso' { New-Iso }
+    # Finished: nothing to resume.
+    Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue
 }
 
 function Show-Menu {
@@ -276,6 +319,8 @@ function Show-Menu {
 
 function Invoke-Key([string]$Key) {
     $install = Get-Steps 'install'
+    # A step run by hand changes what a stopped whole build would resume: that build can't be resumed any more.
+    if ($Key -notmatch '^[tr]$') { Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue }
     switch -Regex ($Key) {
         '^[tr]$' { Invoke-Build $Key; break }
         '^1$' { Mount-Install }

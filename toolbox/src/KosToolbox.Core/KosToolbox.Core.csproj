@@ -10,6 +10,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="KosToolbox.Core.Tests" />
     <InternalsVisibleTo Include="KosToolbox.App.Tests" />
+    <!-- KOS Builder's tests replace the shared HTTP client (Downloader.Http) with a fake one. -->
+    <InternalsVisibleTo Include="KosBuilder.Core.Tests" />
+    <InternalsVisibleTo Include="KosBuilder.App.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- What a KOS install leaves on the system: a copy of the image's bin\2\kos-expected.json (image\src\ProgramData\TheKOS; a test checks they match byte for byte). -->

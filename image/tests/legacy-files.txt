@@ -1,5 +1,7 @@
-# Files the repository stopped shipping, relative to ProgramData\TheKOS. building\steps\install\12-legacy-files.ps1 removes them from a base that an older build already filled
+# Files not in the image any more (the repository stopped shipping them, or keeps them only for the online installer), relative to ProgramData\TheKOS. building\steps\install\12-legacy-files.ps1 removes them from a base that an older build already filled
 # (robocopy /E never deletes) and tests\verify-iso.ps1 ("Legacy updater") fails when one is still on a built image. A test keeps verify-iso's list equal to this one.
 Setup\3-Support\Windows Features\TheKOS Updater.cmd
 Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd
 bin\update.cmd
+Setup\3-Support\Windows Features\Defender Enable-Disable.cmd
+bin\2\legalnotice.reg

@@ -1,0 +1,428 @@
+using KosBuilder.Core;
+
+namespace KosBuilder.Core.Tests;
+
+/// <summary>
+/// L2: image\building\build-lib.ps1 in a real Windows PowerShell, on files in a temp folder: native commands that can't end the build
+/// through stderr, the stage marks, and the state a stopped build is resumed from. No image is mounted; the DISM mount id is faked.
+/// </summary>
+public class BuildLibTests : IDisposable
+{
+    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory) ?? throw new InvalidOperationException("image\\building not found.");
+    readonly string _root = Directory.CreateTempSubdirectory("kos-lib-").FullName;
+
+    public void Dispose() => Directory.Delete(_root, true);
+
+    string Lib => Path.Combine(Engine.Folder, "build-lib.ps1");
+    string StateFile => Path.Combine(_root, "state.json");
+    string IsoDir => Path.Combine(_root, "base");
+
+    /// <summary>Runs a script that has build-lib.ps1 loaded, a fake mount id ($env:FAKE_MOUNT) and the base folder's paths.</summary>
+    async Task<string> Run(string body)
+    {
+        var file = Path.Combine(_root, $"t-{Guid.NewGuid():N}.ps1");
+        File.WriteAllText(file, $$"""
+            $ErrorActionPreference = 'Stop'
+            . '{{Lib}}'
+            $script:MountIdReader = { param($d) $env:FAKE_MOUNT }
+            $IsoDir = '{{IsoDir}}'; $MountDir = '{{_root}}\mount'; $OutIso = '{{_root}}\out.iso'; $script:StateFile = '{{StateFile}}'
+            {{body}}
+            """);
+        var r = await new PowerShellRunner().RunAsync(file, [], null, TimeSpan.FromMinutes(2), default);
+        return $"exit={r.ExitCode}\n{r.Output}";
+    }
+
+    void FakeBase()
+    {
+        Directory.CreateDirectory(Path.Combine(IsoDir, "sources"));
+        File.WriteAllText(Path.Combine(IsoDir, @"sources\install.wim"), "wim");
+        File.WriteAllText(Path.Combine(IsoDir, @"sources\boot.wim"), "boot");
+    }
+
+    [Fact]
+    public async Task StderrOfANativeCommandDoesNotEndARedirectedBuild()
+    {
+        // As build.ps1 under "*> file": oscdimg's progress on stderr ended the build with an empty ERROR before this.
+        var log = Path.Combine(_root, "out.txt");
+        var o = await Run($$"""
+            & { $c = Invoke-Native cmd.exe @('/c', 'echo progress 1>&2 & echo normal & exit 3'); "code=$c" } *> '{{log}}'
+            'reached the end'
+            """);
+        Assert.Contains("reached the end", o);
+        Assert.StartsWith("exit=0", o);
+        var text = File.ReadAllText(log);
+        Assert.Contains("progress", text);
+        Assert.Contains("normal", text);
+        Assert.Contains("code=3", text); // the exit code comes back; the caller decides
+    }
+
+    [Fact]
+    public void TheEngineCallsDismRegAndOscdimgOnlyThroughInvokeNative()
+    {
+        // A direct call ends a redirected build on the first stderr line (the oscdimg failure); build-lib.ps1 itself is the one place allowed.
+        // The Dism function (no .exe) already goes through Invoke-Native; dism.exe / reg.exe by name, a bare "reg load", or "& $Oscdimg" don't.
+        var direct = new System.Text.RegularExpressions.Regex(@"\b(dism|reg|oscdimg)\.exe\b|&\s*\$Oscdimg\b|(^|[\s;{(|])reg\s+(load|unload|add|delete|import|query)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        // What runs during a build: build.ps1 and every step it loads (Generate-KosExpected.ps1 parses scripts as text and calls nothing).
+        var files = Directory.GetFiles(Path.Combine(Engine.Folder, "steps"), "*.ps1", SearchOption.AllDirectories)
+            .Concat([Engine.BuildScript, Engine.EsdToBaseScript, Engine.PrepareBaseScript, Engine.PreflightScript]).ToList();
+        Assert.True(files.Count > 10, string.Join(", ", files));
+        var bad = new List<string>();
+        foreach (var f in files)
+        {
+            var lines = File.ReadAllLines(f);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var code = lines[i].TrimStart();
+                if (code.StartsWith('#')) continue;
+                // A path in a string is not a call ($Oscdimg = '...\oscdimg.exe'); "& '<path>'" runs whatever the string names, so it is one.
+                if (System.Text.RegularExpressions.Regex.IsMatch(code, @"&\s*['""]") && !code.Contains("Invoke-Native")) { bad.Add($"{Path.GetFileName(f)}:{i + 1}: {code}"); continue; }
+                code = System.Text.RegularExpressions.Regex.Replace(code, "'[^']*'", "''");
+                // The Dism function and Invoke-Native's own callers name the exe as an argument, not as a command.
+                if (direct.IsMatch(code) && !code.Contains("Invoke-Native")) bad.Add($"{Path.GetFileName(f)}:{i + 1}: {code}");
+            }
+        }
+        Assert.True(bad.Count == 0, "Direct native calls: " + string.Join(" | ", bad));
+    }
+
+    static bool Elevated => new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
+        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+
+    [Fact]
+    public async Task ALinkAnywhereAboveAFolderIsRefused()
+    {
+        // A junction (no administrator needed to make one) in the middle of the path: the elevated write would follow it.
+        var target = Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName;
+        var link = Path.Combine(_root, "link");
+        var mk = await KosToolbox.Core.Execution.ProcessRunner.RunAsync("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"");
+        Assert.True(Directory.Exists(link), mk.Output);
+        var o = await Run($$"""
+            try { Assert-NoLinkInPath '{{link}}\a\b'; 'PASSED' } catch { "refused: $($_.Exception.Message)" }
+            try { Assert-NoLinkInPath '{{_root}}\plain\a'; 'plain ok' } catch { "plain refused: $($_.Exception.Message)" }
+            """);
+        Assert.Contains("refused:", o);
+        Assert.Contains("is a link", o);
+        Assert.DoesNotContain("PASSED", o);
+        Assert.Contains("plain ok", o);
+        Directory.Delete(link);
+    }
+
+    [Fact]
+    public async Task AProtectedFolderIsOwnedByAdministratorsWithoutInheritedRights()
+    {
+        var dir = Path.Combine(_root, "protected");
+        var o = await Run($$"""
+            try { New-ProtectedFolder '{{dir}}'; 'MADE' } catch { "failed: $($_.Exception.Message)" }
+            """);
+        if (!Elevated) { Assert.Contains("failed:", o); return; } // a standard user can't give the folder to Administrators
+        Assert.Contains("MADE", o);
+        var acl = new DirectoryInfo(dir).GetAccessControl();
+        Assert.Equal("S-1-5-32-544", acl.GetOwner(typeof(System.Security.Principal.SecurityIdentifier))!.Value);
+        Assert.True(acl.AreAccessRulesProtected);
+        var rules = acl.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Cast<System.Security.AccessControl.FileSystemAccessRule>().ToList();
+        Assert.All(rules, r => Assert.False(r.IsInherited));
+        // Users may read and run, never write.
+        Assert.DoesNotContain(rules, r => r.IdentityReference.Value == "S-1-5-32-545" && (r.FileSystemRights & System.Security.AccessControl.FileSystemRights.Write) != 0);
+        Assert.Contains(rules, r => r.IdentityReference.Value == "S-1-5-18" && r.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.FullControl));
+    }
+
+    [Fact]
+    public async Task AProtectedFolderIsNeverMadeFromOneThatAlreadyExists()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_root, "there")).FullName;
+        var o = await Run($"try {{ New-ProtectedFolder '{dir}'; 'MADE' }} catch {{ \"refused: $($_.Exception.Message)\" }}");
+        Assert.Contains("already exists", o);
+        Assert.DoesNotContain("MADE", o);
+    }
+
+    [Fact]
+    public async Task EsdToBaseRefusesAnEsdThatIsNotTheCatalogsBeforeWritingAnything()
+    {
+        var esd = Path.Combine(_root, "w.esd");
+        File.WriteAllText(esd, "not the file the catalog lists");
+        var dest = Path.Combine(_root, "base");
+        var file = Path.Combine(_root, "r.json");
+        var r = await new PowerShellRunner().RunAsync(Engine.EsdToBaseScript, ["-Esd", esd, "-Sha256", new string('a', 64), "-Destination", dest, "-ResultFile", file], null, TimeSpan.FromMinutes(2), default);
+        Assert.Equal(1, r.ExitCode);
+        Assert.Contains("SHA-256 is not the catalog", File.ReadAllText(file)); // (the apostrophe after it is written as ')
+        Assert.False(Directory.Exists(dest));
+    }
+
+    [Fact]
+    public async Task OptionsAreReadWithDefaultsAndBecomeTheImagesValues()
+    {
+        var o = await Run("""
+            $d = ConvertTo-BuildOptions ''
+            "default: $(Format-BuildOptions $d) | values: $((Get-OptionValues $d | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
+            $b = ConvertTo-BuildOptions 'anticheat=off, profile=basic'
+            "chosen: $(Format-BuildOptions $b) | values: $((Get-OptionValues $b | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
+            $a = ConvertTo-BuildOptions 'profile=advanced;anticheat=on;utilman=on'
+            "on: $((Get-OptionValues $a | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
+            """);
+        // A default writes only the record: the image asks for the profile and follows it for anticheat, as it always did.
+        Assert.Contains("default: profile=ask;anticheat=default;utilman=off | values: BuildOptions/String/profile=ask;anticheat=default;utilman=off <END", o);
+        Assert.Contains("chosen: profile=basic;anticheat=off;utilman=off | values: BuildOptions/String/profile=basic;anticheat=off;utilman=off + Profile/String/basic + AntiCheatCompat/DWord/0 <END", o);
+        Assert.Contains("on: BuildOptions/String/profile=advanced;anticheat=on;utilman=on + Profile/String/advanced + AntiCheatCompat/DWord/1 + Utilman/DWord/1 <END", o);
+    }
+
+    [Theory]
+    // the defaults give ONE value: the first real build failed there ("Could not convert "u" to RegistryValueKind")
+    [InlineData("", "esd,winre", "BuildExtras=String:esd,winre|BuildOptions=String:profile=ask;anticheat=default;utilman=off")]
+    [InlineData("profile=basic", "", "BuildExtras=String:|BuildOptions=String:profile=basic;anticheat=default;utilman=off|Profile=String:basic")]
+    [InlineData("profile=basic,anticheat=on,utilman=on", "",
+        "AntiCheatCompat=DWord:1|BuildExtras=String:|BuildOptions=String:profile=basic;anticheat=on;utilman=on|Profile=String:basic|Utilman=DWord:1")]
+    public async Task TheMarkStageWritesTheOptionsWithTheirKinds(string options, string extras, string expected)
+    {
+        // the mark stage's own function, on a temporary HKCU key instead of the image's loaded SOFTWARE hive
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                Set-BuildMarks 'HKCU:\{{key}}\TheKOS' '{{extras}}' (ConvertTo-BuildOptions '{{options}}')
+                "done"
+                """);
+            Assert.Contains("exit=0", o);
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\TheKOS")!;
+            var got = string.Join("|", k.GetValueNames().Order(StringComparer.Ordinal).Select(n => $"{n}={k.GetValueKind(n)}:{k.GetValue(n)}"));
+            Assert.Equal(expected, got);
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public async Task ImageValuesAreWrittenWithTheirKindsUnderTheirHive()
+    {
+        // the writer the image-components step uses on the image's hives, on a temporary HKCU key
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                $entries = '[
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Dw","type":"dword","value":2962489444},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Qw","type":"qword","value":5},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Sz","type":"string","value":"X:\\y"},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Ex","type":"expandstring","value":"%SystemRoot%\\z"},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Ms","type":"multistring","value":["one","two"]},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Bi","type":"binary","value":"01ff"},
+                  {"hive":"SOFTWARE","key":"A\\C\\{86ca1aa0}\\InprocServer32","name":"","type":"string","value":""},
+                  {"hive":"SYSTEM","key":"Other","name":"N","type":"dword","value":1}
+                ]' | ConvertFrom-Json
+                "software selected=$(@(Select-ImageValues $entries 'SOFTWARE').Count)"
+                "wrapped selected=$(@(Select-ImageValues @(, $entries) 'SOFTWARE').Count)"   # @(... | ConvertFrom-Json) is one item
+                Set-ImageValues 'HKCU:\{{key}}' (Select-ImageValues $entries 'SOFTWARE')
+                "done"
+                """);
+            Assert.Contains("exit=0", o);
+            Assert.Contains("software selected=7", o);   // the SYSTEM entry is not SOFTWARE's
+            Assert.Contains("wrapped selected=7", o);
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A\B")!;
+            Assert.Equal(Microsoft.Win32.RegistryValueKind.DWord, k.GetValueKind("Dw"));
+            Assert.Equal(unchecked((int)0xB0940064), k.GetValue("Dw"));
+            Assert.Equal(Microsoft.Win32.RegistryValueKind.QWord, k.GetValueKind("Qw"));
+            Assert.Equal(5L, k.GetValue("Qw"));
+            Assert.Equal(@"X:\y", k.GetValue("Sz"));
+            Assert.Equal(Microsoft.Win32.RegistryValueKind.ExpandString, k.GetValueKind("Ex"));
+            Assert.Equal(@"%SystemRoot%\z", k.GetValue("Ex", null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames));
+            Assert.Equal(new[] { "one", "two" }, (string[])k.GetValue("Ms")!);
+            Assert.Equal(new byte[] { 1, 0xff }, (byte[])k.GetValue("Bi")!);
+            using var d = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A\C\{86ca1aa0}\InprocServer32")!;
+            Assert.Equal(Microsoft.Win32.RegistryValueKind.String, d.GetValueKind(""));   // the default value, set and empty
+            Assert.Equal("", d.GetValue(""));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public async Task FirstSignInValuesBecomeARegFileThatImportsIntoTheUser()
+    {
+        // the values NTLite set at each user's first sign-in (HKCU\Software\Classes can't be seeded through the default user's NTUSER.DAT)
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        var reg = Path.Combine(_root, "user.reg");
+        try
+        {
+            var o = await Run($$"""
+                $e = @([pscustomobject]@{ hive = 'USERLOGON'; key = '{{key}}\Classes\CLSID\{86ca1aa0}\InprocServer32'; name = ''; type = 'string'; value = '' },
+                       [pscustomobject]@{ hive = 'USERLOGON'; key = '{{key}}\A'; name = 'BagMRU Size'; type = 'dword'; value = 1 },
+                       [pscustomobject]@{ hive = 'USERLOGON'; key = '{{key}}\A'; name = 'S'; type = 'string'; value = 'C:\x "y"' })
+                [IO.File]::WriteAllText('{{reg}}', (ConvertTo-UserRegFile $e), [Text.Encoding]::Unicode)
+                $rc = Invoke-Native reg.exe @('import', '{{reg}}') -Quiet
+                "import=$rc"
+                try { ConvertTo-UserRegFile @([pscustomobject]@{ hive = 'USERLOGON'; key = 'K'; name = 'Q'; type = 'qword'; value = 1 }) | Out-Null; 'qword=accepted' } catch { 'qword=refused' }
+                # a line break would start a section of its own (an HKEY_LOCAL_MACHINE one, imported by an administrator)
+                try { ConvertTo-UserRegFile @([pscustomobject]@{ hive = 'USERLOGON'; key = 'K'; name = 'N'; type = 'string'; value = "x`r`n[HKEY_LOCAL_MACHINE\SOFTWARE\Evil]" }) | Out-Null; 'newline=accepted' } catch { 'newline=refused' }
+                """);
+            Assert.Contains("import=0", o);
+            Assert.Contains("qword=refused", o);
+            Assert.Contains("newline=refused", o);
+            using var d = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Classes\CLSID\{86ca1aa0}\InprocServer32")!;
+            Assert.Equal("", d.GetValue(""));
+            using var a = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A")!;
+            Assert.Equal(1, a.GetValue("BagMRU Size"));
+            Assert.Equal("C:\\x \"y\"", a.GetValue("S"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public async Task ImageValuesGetPastAKeyWhoseAclRefusesAdministrators()
+    {
+        // offline hives have TrustedInstaller keys that refuse Administrators (the first real run failed there): a key whose ACL only lets
+        // SYSTEM read, where a plain write is refused and the build's writer still writes, under it too
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                $k = 'HKCU:\{{key}}\Locked'
+                New-Item $k -Force | Out-Null
+                $open = New-Object Security.AccessControl.RegistrySecurity
+                $open.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'ContainerInherit', 'None', 'Allow')))
+                $acl = Get-Acl $k
+                $acl.SetAccessRuleProtection($true, $false)
+                foreach ($r in @($acl.Access)) { [void]$acl.RemoveAccessRule($r) }
+                $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule((New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'), 'ReadKey', 'Allow')))
+                Set-Acl $k $acl
+                try { New-ItemProperty $k -Name Plain -Value 1 -ErrorAction Stop | Out-Null; 'plain=written' } catch { 'plain=refused' }
+                Set-ImageValues 'HKCU:\{{key}}' @([pscustomobject]@{ hive = 'SOFTWARE'; key = 'Locked'; name = 'V'; type = 'dword'; value = 7 },
+                                                  [pscustomobject]@{ hive = 'SOFTWARE'; key = 'Locked\Sub'; name = 'W'; type = 'string'; value = 'x' })
+                # the privileges are off again afterwards (a child process inherits the token's state)
+                $priv = & (Join-Path $env:SystemRoot 'System32\whoami.exe') /priv | Select-String 'SeRestorePrivilege'
+                "restore-after=$(if ("$priv" -match 'Disabled') { 'off' } else { 'on' })"
+                # the owner can always change the ACL back (Set-Acl would first need to read the key)
+                $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('{{key}}\Locked', 'ReadWriteSubTree', 'ChangePermissions')
+                $rk.SetAccessControl($open); $rk.Close()
+                $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('{{key}}' + '\Locked\Sub', 'ReadWriteSubTree', 'ChangePermissions')
+                $rk.SetAccessControl($open); $rk.Close()
+                "done"
+                """);
+            Assert.Contains("plain=refused", o);   // control: the ACL really refuses
+            Assert.Contains("restore-after=off", o);
+            Assert.Contains("exit=0", o);
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Locked")!;
+            Assert.Equal(7, k.GetValue("V"));
+            using var s = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Locked\Sub")!;
+            Assert.Equal("x", s.GetValue("W"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Theory]
+    [InlineData("profile=extreme", "is not one of")]   // a value the image doesn't know
+    [InlineData("profile=Basic", "is not one of")]     // exact lower case
+    [InlineData("smartscreen=on", "Unknown option")]
+    [InlineData("defender=removed", "Unknown option")]   // Defender is always removed: no option
+    [InlineData("utilman=yes", "is not one of")]
+    [InlineData("profile", "expected key=value")]
+    [InlineData("profile=basic;x", "expected key=value")]
+    [InlineData("profile=basic' -Run 'r", "expected key=value")]
+    public async Task AnOptionOutsideTheListIsRefused(string text, string reason)
+    {
+        var o = await Run($$"""
+            try { $null = ConvertTo-BuildOptions '{{text.Replace("'", "''")}}'; 'ACCEPTED' } catch { "refused: $($_.Exception.Message)" }
+            """);
+        Assert.DoesNotContain("ACCEPTED", o);
+        Assert.Contains(reason, o);
+    }
+
+    [Fact]
+    public async Task AResumeWithOtherOptionsIsRefusedAndTheSameOnesResume()
+    {
+        FakeBase();
+        Environment.SetEnvironmentVariable("FAKE_MOUNT", "M1");
+        await Run("""
+            $script:State = New-BuildState 't' $IsoDir $MountDir $OutIso @() 'profile=basic;anticheat=default;utilman=off'
+            Invoke-Stage 'a' { }
+            """);
+        var o = await Run("""
+            try { $null = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=advanced;anticheat=default;utilman=off' $true; 'RESUMED-OTHER' } catch { "refused: $($_.Exception.Message)" }
+            try { $s = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=basic;anticheat=default;utilman=off' $true; "same: $($s.options)" } catch { "same refused: $($_.Exception.Message)" }
+            try { $s = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false '' $false; "none given: $($s.options)" } catch { "none refused: $($_.Exception.Message)" }
+            """);
+        Assert.DoesNotContain("RESUMED-OTHER", o);
+        Assert.Contains("other options", o);
+        Assert.Contains("same: profile=basic;anticheat=default;utilman=off", o);
+        Assert.Contains("none given: profile=basic;anticheat=default;utilman=off", o); // the stopped build's own
+    }
+
+    [Fact]
+    public async Task StagesAreMarkedRecordedAndAFailureStopsTheRecord()
+    {
+        FakeBase();
+        Environment.SetEnvironmentVariable("FAKE_MOUNT", null);
+        var o = await Run("""
+            $script:State = New-BuildState 't' $IsoDir $MountDir $OutIso @('lockapp')
+            Invoke-Stage 'a' { 'running a' }
+            try { Invoke-Stage 'b' { throw 'b broke' } } catch { "caught: $($_.Exception.Message)" }
+            """);
+        Assert.Contains("##kos stage a start", o);
+        Assert.Contains("##kos stage a done", o);
+        Assert.Contains("##kos stage b start", o);
+        Assert.Contains("##kos stage b fail", o);
+        Assert.DoesNotContain("##kos stage b done", o);
+        Assert.Contains("caught: b broke", o);
+        var state = File.ReadAllText(StateFile);
+        Assert.Contains("\"a\"", state);
+        Assert.DoesNotContain("\"b\"", state);
+        Assert.Contains("lockapp", state);
+    }
+
+    async Task<string> StopAfterA(string mount = "M1")
+    {
+        FakeBase();
+        Environment.SetEnvironmentVariable("FAKE_MOUNT", mount);
+        return await Run("""
+            $script:State = New-BuildState 't' $IsoDir $MountDir $OutIso @('lockapp')
+            Invoke-Stage 'a' { }
+            """);
+    }
+
+    [Fact]
+    public async Task AResumedBuildSkipsTheFinishedStagesAndRunsTheRest()
+    {
+        await StopAfterA();
+        var o = await Run("""
+            $script:State = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false
+            "extras: $($State.extras -join ',')"
+            Invoke-Stage 'a' { 'ran a again' }
+            Invoke-Stage 'b' { 'ran b' }
+            """);
+        Assert.Contains("##kos stage a skip", o);
+        Assert.DoesNotContain("ran a again", o);
+        Assert.Contains("ran b", o);
+        Assert.Contains("##kos stage b done", o);
+        Assert.Contains("extras: lockapp", o); // the stopped build's extras, not new ones
+    }
+
+    [Theory]
+    [InlineData("$OutIso = $OutIso + '.other'", "outIso")]                                          // another output
+    [InlineData("$k = 'r'", "kind")]                                                                  // T stopped, R resumed
+    [InlineData("$given = @('winre'); $isGiven = $true", "other extras")]
+    [InlineData("Set-Content (Join-Path $IsoDir 'sources\\install.wim') 'changed'", "changed since")] // a file changed by hand
+    [InlineData("$env:FAKE_MOUNT = 'M2'", "changed since")]                                           // mounted again: steps never ran on it
+    [InlineData("Remove-Item $script:StateFile", "no stopped build")]
+    public async Task ResumeIsRefusedWhenTheBuildIsNotTheSame(string change, string reason)
+    {
+        await StopAfterA();
+        var o = await Run($$"""
+            $k = 't'; $given = @(); $isGiven = $false
+            {{change}}
+            try { $null = Resolve-Resume $script:StateFile $k $IsoDir $MountDir $OutIso $given $isGiven; 'RESUMED' } catch { "refused: $($_.Exception.Message)" }
+            """);
+        Assert.DoesNotContain("RESUMED", o);
+        Assert.Contains(reason, o);
+    }
+
+    [Fact]
+    public async Task TheSameExtrasGivenAgainInAnotherOrderStillResume()
+    {
+        FakeBase();
+        Environment.SetEnvironmentVariable("FAKE_MOUNT", "M1");
+        await Run("""
+            $script:State = New-BuildState 't' $IsoDir $MountDir $OutIso @('winre', 'lockapp')
+            Invoke-Stage 'a' { }
+            """);
+        var o = await Run("""
+            try { $null = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @('lockapp', 'winre') $true; 'RESUMED' } catch { "refused: $($_.Exception.Message)" }
+            """);
+        Assert.Contains("RESUMED", o);
+    }
+}

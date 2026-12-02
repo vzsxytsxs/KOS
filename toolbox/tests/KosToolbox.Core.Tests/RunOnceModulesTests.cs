@@ -39,6 +39,18 @@ internal static class RunOnceFiles
 public class RunOnceModulesTests
 {
     [Fact]
+    public void DiagTrackIsStoppedBeforeItsLoggerIsTurnedOff()
+    {
+        // DiagTrack writes Autologger\Diagtrack-Listener\Start back to 1 when it stops (kos-test-p4n3): in the first session it still runs,
+        // so module 42 disables it, stops it, and only then sets the logger's Start to 0
+        var text = File.ReadAllText(RunOnceFiles.ModulePath("42-services-disable"));
+        var disable = text.IndexOf("for %%z in (DiagTrack ", StringComparison.Ordinal);
+        var stop = text.IndexOf("Stop-Service DiagTrack", StringComparison.Ordinal);
+        var off = text.IndexOf(@"reg add ""HKLM\SYSTEM\CurrentControlSet\Control\WMI\Autologger\Diagtrack-Listener"" /v ""Start"" /t REG_DWORD /d ""0""", StringComparison.Ordinal);
+        Assert.True(disable > 0 && stop > disable && off > stop, $"disable {disable}, stop {stop}, logger off {off}");
+    }
+
+    [Fact]
     public void TheOrchestratorRunsExactlyTheModulesOfTheFolder_InAscendingNumberOrder_EachOnce()
     {
         var order = RunOnceFiles.Order();
