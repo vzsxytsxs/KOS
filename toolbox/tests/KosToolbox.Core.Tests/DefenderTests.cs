@@ -226,17 +226,17 @@ public class DefenderTests : IDisposable
     }
 
     [Fact]
-    public void RunOnceRecordsThatThisImageRemovedDefender_AndTheSignInHookOnlyReappliesWhenElevated()
+    public void RunOnceRecordsThatThisImageRemovedDefender_AndNothingInTheImageTurnsItOnOrOff()
     {
         var runOnce = RunOnce();
-        Assert.DoesNotContain("goto :kosDefenderKept", runOnce);                   // no conditional removal (a Disabled build is Phase 4: builder, this block and prepareiso.cmd together)
+        Assert.DoesNotContain("goto :kosDefenderKept", runOnce);                   // no conditional removal: a KOS image always removes Defender
+        Assert.DoesNotContain("keepDefender", runOnce);
         var removal = runOnce.IndexOf("echo [K?] Deleting Windows Defender Services", StringComparison.Ordinal);
         var marker = runOnce.IndexOf(@"/v ""DefenderMode"" /t REG_SZ /d ""Removed""", StringComparison.Ordinal);
         Assert.True(removal > 0 && marker > removal, "the marker is written after the removal it describes");
-        var startup = File.ReadAllText(Path.Combine(ImageScripts(), "bin", "3", "startuptweaks.cmd"));
-        // never a UAC prompt for a standard user; and the path is this file's own location, not an environment variable a user can override
-        Assert.Contains(@"fltmc >nul 2>&1 && call ""%~dp0..\..\Setup\3-Support\Windows Features\Defender Enable-Disable.cmd"" reapply", startup);
-        Assert.DoesNotContain("%programdata%", startup.Split('\n').Single(l => l.Contains("Defender Enable-Disable.cmd")), StringComparison.OrdinalIgnoreCase);
+        // no sign-in hook (it re-applied "off" for a build that kept Defender), and the on/off script stays out of the image's copy of src\
+        Assert.DoesNotContain("Defender Enable-Disable.cmd", File.ReadAllText(Path.Combine(ImageScripts(), "bin", "3", "startuptweaks.cmd")));
+        Assert.Contains(@"/XF ""Defender Enable-Disable.cmd""", File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), "building", "steps", "install", "10-copy-src.ps1")));
     }
 
     [Fact]

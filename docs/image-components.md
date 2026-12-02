@@ -26,7 +26,7 @@ are listed so they can be reviewed as product decisions, not changed silently:
 | `PointAndPrint\RestrictDriverInstallationToAdministrators` = 0 | standard users may install printer drivers through Point and Print |
 | `CI\Policy\VerifiedAndReputablePolicyState` = 0 | Smart App Control off |
 | `Internet Settings\Zones\3\1806` = 0 (default user) | programs from the Internet zone start without the "open file" prompt |
-| `Policies\Windows Defender\DisableAntiSpyware` = 1, `Windows Defender\Features\TamperProtection` = 0, Security Center notifications off, the `DefenderApiLogger` autologger off | only in a build with `defender=removed` (where Defender is deleted anyway); a `defender=disabled` build gets none of them |
+| `Policies\Windows Defender\DisableAntiSpyware` = 1, `Windows Defender\Features\TamperProtection` = 0, Security Center notifications off, the `DefenderApiLogger` autologger off | Defender is deleted from the image anyway (KOS always removes it) |
 | Setup's `LabConfig` (TPM, Secure Boot, CPU, RAM checks off) and `MoSetup\AllowUpgradesWithUnsupportedTPMOrCPU` | Windows Setup installs on PCs and VMs Windows 11's requirements turn away |
 
 ## What is reproduced
@@ -69,18 +69,12 @@ last NTLite ISO and on new VMs from this build:
   as Microsoft's newer media do.
 - Open, cause unknown: after a restart the "Welcome to TheKOS" sign-in notice ignored keys and clicks in three of the new VMs
   (one with default options); a hard reset of the VM cleared it.
-- `defender=disabled`: Defender stays installed and on until Tamper Protection is turned off; then `Defender Enable-Disable.cmd off`
-  writes its policies (real-time protection read off after a restart), `reapply` writes them again and `on` removes them. Not verified:
-  that real-time protection comes back after `on` (it still read off right after, and there was no read after a restart). The
-  Toolbox catalog's `defender` entry: `on` read back as set, `off` was refused ("not confirmed when read again: Partial"). The kept Defender quarantined RunOnce module 48 (its Defender-off block,
-  `VirTool:Script/MassTampering.SB`); the build now cuts that block out of the module in such a build (`steps/install/42-defender-disabled.ps1`).
-  It also quarantines `PowerRun.exe` (`HackTool:Win32/PowerRun`) at first sign-in, so the device-profile step fails (KOS code 211).
-  Open: `defender=disabled` stays a non-default option until that is decided (antivirus exclusions for KOS's tools, or no PowerRun in that mode).
+- A build that kept Defender installed (an option tried in this phase) was dropped: the Defender it kept quarantined KOS's own RunOnce
+  module 48 and `PowerRun.exe`. KOS always removes Defender (decision of 2026-12-02).
 
 ## Consequences
 
 - `kos-expected.json` (what the Toolbox's KOS state page checks) now lists as removed components only the apps the build removes, plus
   the build's features; the NTLite-only removals are no longer expected, so a new install does not show them as drift.
-- A base from Microsoft's media keeps Defender's files until `prepareiso.cmd` removes them in a `defender=removed` build, so
-  `defender=disabled` can now be built and tested (no NTLite base had Defender any more).
+- A base from Microsoft's media has Defender's files; `prepareiso.cmd` and RunOnce remove them, as they always did.
 - The ISO no longer carries NTLite's `NTLite.log` and preset file at its root.

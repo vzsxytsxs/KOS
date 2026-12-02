@@ -156,21 +156,21 @@ public class BuildLibTests : IDisposable
             "default: $(Format-BuildOptions $d) | values: $((Get-OptionValues $d | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
             $b = ConvertTo-BuildOptions 'anticheat=off, profile=basic'
             "chosen: $(Format-BuildOptions $b) | values: $((Get-OptionValues $b | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
-            $a = ConvertTo-BuildOptions 'profile=advanced;anticheat=on;defender=disabled;utilman=on'
+            $a = ConvertTo-BuildOptions 'profile=advanced;anticheat=on;utilman=on'
             "on: $((Get-OptionValues $a | ForEach-Object { $_ -join '/' }) -join ' + ') <END"
             """);
         // A default writes only the record: the image asks for the profile and follows it for anticheat, as it always did.
-        Assert.Contains("default: profile=ask;anticheat=default;defender=removed;utilman=off | values: BuildOptions/String/profile=ask;anticheat=default;defender=removed;utilman=off <END", o);
-        Assert.Contains("chosen: profile=basic;anticheat=off;defender=removed;utilman=off | values: BuildOptions/String/profile=basic;anticheat=off;defender=removed;utilman=off + Profile/String/basic + AntiCheatCompat/DWord/0 <END", o);
-        Assert.Contains("on: BuildOptions/String/profile=advanced;anticheat=on;defender=disabled;utilman=on + Profile/String/advanced + AntiCheatCompat/DWord/1 + DefenderMode/String/Disabled + Utilman/DWord/1 <END", o);
+        Assert.Contains("default: profile=ask;anticheat=default;utilman=off | values: BuildOptions/String/profile=ask;anticheat=default;utilman=off <END", o);
+        Assert.Contains("chosen: profile=basic;anticheat=off;utilman=off | values: BuildOptions/String/profile=basic;anticheat=off;utilman=off + Profile/String/basic + AntiCheatCompat/DWord/0 <END", o);
+        Assert.Contains("on: BuildOptions/String/profile=advanced;anticheat=on;utilman=on + Profile/String/advanced + AntiCheatCompat/DWord/1 + Utilman/DWord/1 <END", o);
     }
 
     [Theory]
     // the defaults give ONE value: the first real build failed there ("Could not convert "u" to RegistryValueKind")
-    [InlineData("", "esd,winre", "BuildExtras=String:esd,winre|BuildOptions=String:profile=ask;anticheat=default;defender=removed;utilman=off")]
-    [InlineData("profile=basic", "", "BuildExtras=String:|BuildOptions=String:profile=basic;anticheat=default;defender=removed;utilman=off|Profile=String:basic")]
-    [InlineData("profile=basic,anticheat=on,defender=disabled,utilman=on", "",
-        "AntiCheatCompat=DWord:1|BuildExtras=String:|BuildOptions=String:profile=basic;anticheat=on;defender=disabled;utilman=on|DefenderMode=String:Disabled|Profile=String:basic|Utilman=DWord:1")]
+    [InlineData("", "esd,winre", "BuildExtras=String:esd,winre|BuildOptions=String:profile=ask;anticheat=default;utilman=off")]
+    [InlineData("profile=basic", "", "BuildExtras=String:|BuildOptions=String:profile=basic;anticheat=default;utilman=off|Profile=String:basic")]
+    [InlineData("profile=basic,anticheat=on,utilman=on", "",
+        "AntiCheatCompat=DWord:1|BuildExtras=String:|BuildOptions=String:profile=basic;anticheat=on;utilman=on|Profile=String:basic|Utilman=DWord:1")]
     public async Task TheMarkStageWritesTheOptionsWithTheirKinds(string options, string extras, string expected)
     {
         // the mark stage's own function, on a temporary HKCU key instead of the image's loaded SOFTWARE hive
@@ -190,7 +190,7 @@ public class BuildLibTests : IDisposable
     }
 
     [Fact]
-    public async Task ImageValuesAreWrittenWithTheirKindsAndTheDefenderOnesOnlyWhenRemoved()
+    public async Task ImageValuesAreWrittenWithTheirKindsUnderTheirHive()
     {
         // the writer the image-components step uses on the image's hives, on a temporary HKCU key
         var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
@@ -205,20 +205,15 @@ public class BuildLibTests : IDisposable
                   {"hive":"SOFTWARE","key":"A\\B","name":"Ms","type":"multistring","value":["one","two"]},
                   {"hive":"SOFTWARE","key":"A\\B","name":"Bi","type":"binary","value":"01ff"},
                   {"hive":"SOFTWARE","key":"A\\C\\{86ca1aa0}\\InprocServer32","name":"","type":"string","value":""},
-                  {"hive":"SOFTWARE","key":"Policies\\Windows Defender","name":"DisableAntiSpyware","type":"dword","value":1,"only":"defender=removed"},
                   {"hive":"SYSTEM","key":"Other","name":"N","type":"dword","value":1}
                 ]' | ConvertFrom-Json
-                foreach ($mode in 'removed', 'disabled') {
-                    $sel = Select-ImageValues $entries 'SOFTWARE' @{ defender = $mode }
-                    "$mode selected=$($sel.Count)"
-                }
-                "wrapped selected=$(@(Select-ImageValues @(, $entries) 'SOFTWARE' @{ defender = 'disabled' }).Count)"   # @(... | ConvertFrom-Json) is one item
-                Set-ImageValues 'HKCU:\{{key}}' (Select-ImageValues $entries 'SOFTWARE' @{ defender = 'disabled' })
+                "software selected=$(@(Select-ImageValues $entries 'SOFTWARE').Count)"
+                "wrapped selected=$(@(Select-ImageValues @(, $entries) 'SOFTWARE').Count)"   # @(... | ConvertFrom-Json) is one item
+                Set-ImageValues 'HKCU:\{{key}}' (Select-ImageValues $entries 'SOFTWARE')
                 "done"
                 """);
             Assert.Contains("exit=0", o);
-            Assert.Contains("removed selected=8", o);
-            Assert.Contains("disabled selected=7", o);
+            Assert.Contains("software selected=7", o);   // the SYSTEM entry is not SOFTWARE's
             Assert.Contains("wrapped selected=7", o);
             using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A\B")!;
             Assert.Equal(Microsoft.Win32.RegistryValueKind.DWord, k.GetValueKind("Dw"));
@@ -233,36 +228,8 @@ public class BuildLibTests : IDisposable
             using var d = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A\C\{86ca1aa0}\InprocServer32")!;
             Assert.Equal(Microsoft.Win32.RegistryValueKind.String, d.GetValueKind(""));   // the default value, set and empty
             Assert.Equal("", d.GetValue(""));
-            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Policies"));   // a Disabled build gets no Defender policy
         }
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
-    }
-
-    [Fact]
-    public async Task ADisabledBuildCutsTheDefenderPoliciesOutOfModule48()
-    {
-        // Defender quarantined the whole module as VirTool:Script/MassTampering.SB in a defender=disabled install (kos-test-p4n2)
-        var real = Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2\RunOnce\48-defender-policy.cmd"));
-        var copy = Path.Combine(_root, "48.cmd");
-        File.Copy(real, copy);
-        var bad = Path.Combine(_root, "bad.cmd");
-        File.WriteAllText(bad, "@echo off\r\nreg add x\r\n:keepDefender\r\nexit /b 0\r\n");
-        var o = await Run($$"""
-            Remove-DefenderPolicyBlock '{{copy}}'
-            try { Remove-DefenderPolicyBlock '{{bad}}'; 'nomarker=accepted' } catch { 'nomarker=refused' }
-            """);
-        Assert.Contains("exit=0", o);
-        Assert.Contains("nomarker=refused", o);
-        var before = File.ReadAllText(real);
-        var after = File.ReadAllText(copy);
-        Assert.Contains("DisableAntiSpyware", before);                          // control: the source has the block
-        Assert.DoesNotContain("Windows Defender", after);
-        Assert.DoesNotContain("ThreatSeverityDefaultAction", after);
-        Assert.DoesNotContain("SmartScreen", after);
-        Assert.Contains("\"module\" \"START\" \"0\" \"48-defender-policy\"", after);   // the module still logs, sets the notification policies and exits 0
-        Assert.Contains("NoToastApplicationNotification", after);
-        Assert.Contains(":keepDefender\r\nexit /b 0", after);
-        Assert.DoesNotContain("\n", after.Replace("\r\n", ""));                  // CRLF only (cmd's label lookup needs it)
     }
 
     [Fact]
@@ -341,8 +308,8 @@ public class BuildLibTests : IDisposable
     [Theory]
     [InlineData("profile=extreme", "is not one of")]   // a value the image doesn't know
     [InlineData("profile=Basic", "is not one of")]     // exact lower case
-    [InlineData("smartscreen=on", "Unknown option")]   // SmartScreen follows the Defender option
-    [InlineData("defender=off", "is not one of")]
+    [InlineData("smartscreen=on", "Unknown option")]
+    [InlineData("defender=removed", "Unknown option")]   // Defender is always removed: no option
     [InlineData("utilman=yes", "is not one of")]
     [InlineData("profile", "expected key=value")]
     [InlineData("profile=basic;x", "expected key=value")]
@@ -362,18 +329,18 @@ public class BuildLibTests : IDisposable
         FakeBase();
         Environment.SetEnvironmentVariable("FAKE_MOUNT", "M1");
         await Run("""
-            $script:State = New-BuildState 't' $IsoDir $MountDir $OutIso @() 'profile=basic;anticheat=default;defender=removed;utilman=off'
+            $script:State = New-BuildState 't' $IsoDir $MountDir $OutIso @() 'profile=basic;anticheat=default;utilman=off'
             Invoke-Stage 'a' { }
             """);
         var o = await Run("""
-            try { $null = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=advanced;anticheat=default;defender=removed;utilman=off' $true; 'RESUMED-OTHER' } catch { "refused: $($_.Exception.Message)" }
-            try { $s = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=basic;anticheat=default;defender=removed;utilman=off' $true; "same: $($s.options)" } catch { "same refused: $($_.Exception.Message)" }
+            try { $null = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=advanced;anticheat=default;utilman=off' $true; 'RESUMED-OTHER' } catch { "refused: $($_.Exception.Message)" }
+            try { $s = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false 'profile=basic;anticheat=default;utilman=off' $true; "same: $($s.options)" } catch { "same refused: $($_.Exception.Message)" }
             try { $s = Resolve-Resume $script:StateFile 't' $IsoDir $MountDir $OutIso @() $false '' $false; "none given: $($s.options)" } catch { "none refused: $($_.Exception.Message)" }
             """);
         Assert.DoesNotContain("RESUMED-OTHER", o);
         Assert.Contains("other options", o);
-        Assert.Contains("same: profile=basic;anticheat=default;defender=removed;utilman=off", o);
-        Assert.Contains("none given: profile=basic;anticheat=default;defender=removed;utilman=off", o); // the stopped build's own
+        Assert.Contains("same: profile=basic;anticheat=default;utilman=off", o);
+        Assert.Contains("none given: profile=basic;anticheat=default;utilman=off", o); // the stopped build's own
     }
 
     [Fact]

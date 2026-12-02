@@ -115,10 +115,8 @@ public sealed class BuilderPageViewModel : PageViewModel
         [new("ask", Txt.BuilderProfileAsk), new("basic", Txt.BuilderProfileBasic), new("advanced", Txt.BuilderProfileAdvanced)];
     public IReadOnlyList<Choice> AntiCheatChoices { get; } =
         [new("default", Txt.BuilderAntiCheatDefault), new("on", Txt.BuilderAntiCheatOn), new("off", Txt.BuilderAntiCheatOff)];
-    public IReadOnlyList<Choice> DefenderChoices { get; } = [new("removed", Txt.BuilderDefenderRemoved), new("disabled", Txt.BuilderDefenderDisabled)];
     public IReadOnlyList<Choice> UtilmanChoices { get; } = [new("off", Txt.BuilderUtilmanOff), new("on", Txt.BuilderUtilmanOn)];
-    Choice? _profile, _antiCheat, _defender, _utilman;
-    public Choice SelectedDefender { get => _defender ??= DefenderChoices[0]; set => Set(ref _defender, value); }
+    Choice? _profile, _antiCheat, _utilman;
     public Choice SelectedUtilman { get => _utilman ??= UtilmanChoices[0]; set => Set(ref _utilman, value); }
     public Choice SelectedProfile { get => _profile ??= ProfileChoices[0]; set => Set(ref _profile, value); }
     public Choice SelectedAntiCheat { get => _antiCheat ??= AntiCheatChoices[0]; set => Set(ref _antiCheat, value); }
@@ -269,7 +267,7 @@ public sealed class BuilderPageViewModel : PageViewModel
                 if (Stages.FirstOrDefault(r => r.Id == s.Id) is { } row) row.Update(s);
                 else Stages.Add(new StageRow(s));
             });
-            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: Extras.Where(x => x.IsChecked).Select(x => x.Key).ToList(), Resume: resume, new BuildOptions(SelectedProfile.Value, SelectedAntiCheat.Value, SelectedDefender.Value, SelectedUtilman.Value)), _runner, log);
+            var result = await BuildRun.RunAsync(_engine, new BuildRequest(Paths, Release: false, Extras: Extras.Where(x => x.IsChecked).Select(x => x.Key).ToList(), Resume: resume, new BuildOptions(SelectedProfile.Value, SelectedAntiCheat.Value, SelectedUtilman.Value)), _runner, log);
             BuildFailed = !result.Succeeded;
             BuildSummary = result.Succeeded ? Txt.BuilderBuildDone : result.TimedOut ? Txt.BuilderBuildTimedOut : Txt.BuilderBuildFailed(result.ExitCode);
         }

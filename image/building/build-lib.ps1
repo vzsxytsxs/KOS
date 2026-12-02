@@ -51,15 +51,12 @@ function Write-StageMark([string]$Id, [string]$What) { Write-Host "##kos stage $
 $script:OptionChoices = [ordered]@{
     profile   = @('ask', 'basic', 'advanced')
     anticheat = @('default', 'on', 'off')
-    # Defender and SmartScreen together (as Defender Enable-Disable.cmd and the Toolbox treat them): removed (irreversible, KOS's default
-    # until the disabled mode is proven in a VM: decision 0010) or disabled (installed and off; prepareiso keeps the files).
-    defender  = @('removed', 'disabled')
     # Utilman at the sign-in screen replaced by cmd (a SYSTEM prompt without signing in): off unless chosen.
     utilman   = @('off', 'on')
 }
 
 # What the image reads and Generate-KosExpected assumes for every option: the defaults (the build every PC gets unless told otherwise).
-$script:OptionDefaults = @{ KOS_DEFENDER_MODE = 'removed'; KOS_UTILMAN = 'off' }
+$script:OptionDefaults = @{ KOS_UTILMAN = 'off' }
 
 # "key=value" pairs (comma or semicolon separated) into an ordered table with every option, defaults filled; throws on an unknown key or value.
 function ConvertTo-BuildOptions([string]$Text) {
@@ -83,8 +80,6 @@ function Get-OptionValues($Options) {
     $v = @(, @('BuildOptions', 'String', (Format-BuildOptions $Options)))
     if ($Options.profile -ne 'ask') { $v += , @('Profile', 'String', $Options.profile) }
     if ($Options.anticheat -ne 'default') { $v += , @('AntiCheatCompat', 'DWord', $(if ($Options.anticheat -eq 'on') { 1 } else { 0 })) }
-    # RunOnce's 44-defender-services keeps Defender (and turns it off) only when this says Disabled; otherwise it removes it and writes Removed.
-    if ($Options.defender -eq 'disabled') { $v += , @('DefenderMode', 'String', 'Disabled') }
     # RunOnce's 80-misc turns Utilman into cmd only when this is 1.
     if ($Options.utilman -eq 'on') { $v += , @('Utilman', 'DWord', 1) }
     $v
@@ -102,14 +97,11 @@ function Set-BuildMarks([string]$Key, [string]$Extras, $Options) {
 # shortcut: found next to a checkout (repo\data\image); a packaged engine needs the folder copied beside it (BACKLOG, Builder packaging).
 $script:ImageData = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\data\image'))
 
-# The registry.json entries of one hive ('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' = Users\Default\NTUSER.DAT, 'SETUP-SYSTEM' = boot.wim's Setup
-# SYSTEM) that this build writes: an entry with "only": "defender=removed" goes in only when that option has that value.
-function Select-ImageValues($Entries, [string]$Hive, $Options) {
+# The registry.json entries of one hive ('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' = Users\Default\NTUSER.DAT, 'USERLOGON' = each user at first
+# sign-in, 'SETUP-SYSTEM' = boot.wim's Setup SYSTEM).
+function Select-ImageValues($Entries, [string]$Hive) {
     # ForEach-Object first: ConvertFrom-Json inside @() hands the whole array over as one item, which a plain filter would let through
-    @($Entries | ForEach-Object { $_ } | Where-Object {
-        $only = $_.PSObject.Properties['only']
-        $_.hive -eq $Hive -and (-not $only -or ($only.Value -match '^(\w+)=(\w+)$' -and $Options[$Matches[1]] -eq $Matches[2]))
-    })
+    @($Entries | ForEach-Object { $_ } | Where-Object { $_.hive -eq $Hive })
 }
 
 # Writes registry.json entries under $Root (a loaded hive, e.g. HKLM:\KOS_SOFTWARE): the key is created, the value gets its kind; the name ''
@@ -137,18 +129,6 @@ function Set-ImageValues([string]$Root, $Entries) {
         [KosRegWriter]::Set($hive -eq 'HKLM', "$under\$($e.key)", [string]$e.name, $kind, [byte[]]$bytes)
     }
     } finally { [KosRegWriter]::Privileges($false) }
-}
-
-# A defender=disabled build: module 48's Defender-off policies (skipped there by its own goto) are cut out of the image's copy, because
-# the Defender this build keeps quarantines the whole file as VirTool:Script/MassTampering.SB before RunOnce calls it (kos-test-p4n2).
-# Keeps the goto line and everything from :keepDefender on; throws when either marker is missing. Line endings are kept (CRLF).
-function Remove-DefenderPolicyBlock([string]$File) {
-    $text = [IO.File]::ReadAllText($File)
-    $goto = [regex]::Match($text, '(?im)^if /i "%KOS_DEFENDER_MODE%"=="disabled" goto keepDefender\r?\n')
-    $label = [regex]::Match($text, '(?im)^:keepDefender\r?$')
-    if (-not $goto.Success -or -not $label.Success -or $label.Index -lt $goto.Index) { throw "$File has no Defender policy block between the disabled goto and :keepDefender." }
-    $start = $goto.Index + $goto.Length
-    [IO.File]::WriteAllText($File, $text.Substring(0, $start) + $text.Substring($label.Index), (New-Object Text.UTF8Encoding $false))
 }
 
 # The 'USERLOGON' entries as a .reg file for HKEY_CURRENT_USER, imported once per user at first sign-in (Active Setup, registry.json):

@@ -119,11 +119,7 @@
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <StackPanel ToolTip="{x:Static t:Txt.BuilderOptionDefenderTip}">
-                            <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionDefender}" />
-                            <ComboBox ItemsSource="{Binding DefenderChoices}" SelectedItem="{Binding SelectedDefender}" DisplayMemberPath="Label" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" ToolTip="{x:Static t:Txt.BuilderOptionUtilmanTip}">
+                        <StackPanel ToolTip="{x:Static t:Txt.BuilderOptionUtilmanTip}">
                             <TextBlock Style="{StaticResource BuilderLabel}" Text="{x:Static t:Txt.BuilderOptionUtilman}" />
                             <ComboBox ItemsSource="{Binding UtilmanChoices}" SelectedItem="{Binding SelectedUtilman}" DisplayMemberPath="Label" />
                         </StackPanel>

@@ -84,10 +84,7 @@ powerrun /SW:0 "schtasks.exe" /Change /Disable /TN "Microsoft\Windows\Customer E
 powerrun /SW:0 "schtasks.exe" /Change /Disable /TN "Microsoft\Windows\Shell\FamilySafetyRefresh" >NUL 2>&1
 powerrun /SW:0 "schtasks.exe" /Change /Disable /TN "Microsoft\Windows\Shell\FamilySafetyUpload" >NUL 2>&1
 powerrun /SW:0 "schtasks.exe" /Change /Disable /TN "Microsoft\Windows\Application Experience\AitAgent" >NUL 2>&1
-:: SmartScreen's task stays in a build that keeps Defender (and SmartScreen) installed: Defender Enable-Disable.cmd turns them on and off together.
-set "KOS_DEFENDER_MODE=removed"
-for /f "tokens=2*" %%A in ('reg query "HKLM\SOFTWARE\TheKOS" /v DefenderMode 2^>nul ^| findstr /i "REG_SZ"') do if /i "%%B"=="Disabled" set "KOS_DEFENDER_MODE=disabled"
-if /i not "%KOS_DEFENDER_MODE%"=="disabled" powerrun /SW:0 "schtasks.exe" /Change /Disable /TN "Microsoft\Windows\AppID\SmartScreenSpecific" >NUL 2>&1
+powerrun /SW:0 "schtasks.exe" /Change /Disable /TN "Microsoft\Windows\AppID\SmartScreenSpecific" >NUL 2>&1
 powerrun /SW:0 "schtasks.exe" /Change /Disable /TN "Microsoft\Windows\NetTrace\GatherNetworkInfo" >NUL 2>&1
 powerrun /SW:0 "schtasks.exe" /Change /Disable /TN "Microsoft\Windows\FileHistory\File History (maintenance mode)" >NUL 2>&1
 cls

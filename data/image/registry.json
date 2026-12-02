@@ -645,8 +645,7 @@
         "name": "DisableEnhancedNotifications",
         "type": "dword",
         "value": 1,
-        "source": "Notifications | Notifications\\DisableEnhancedNotifications = 1",
-        "only": "defender=removed"
+        "source": "Notifications | Notifications\\DisableEnhancedNotifications = 1"
     },
     {
         "hive": "DEFAULTUSER",
@@ -686,8 +685,7 @@
         "name": "DisableNotifications",
         "type": "dword",
         "value": 1,
-        "source": "Notifications | Notifications\\DisableNotifications = 1",
-        "only": "defender=removed"
+        "source": "Notifications | Notifications\\DisableNotifications = 1"
     },
     {
         "hive": "SYSTEM",
@@ -807,8 +805,7 @@
         "name": "DisableAntiSpyware",
         "type": "dword",
         "value": 1,
-        "source": "Security | Windows Defender\\DisableAntiSpyware = 1",
-        "only": "defender=removed"
+        "source": "Security | Windows Defender\\DisableAntiSpyware = 1"
     },
     {
         "hive": "DEFAULTUSER",
@@ -840,8 +837,7 @@
         "name": "TamperProtection",
         "type": "dword",
         "value": 0,
-        "source": "Security | Features\\TamperProtection = 0",
-        "only": "defender=removed"
+        "source": "Security | Features\\TamperProtection = 0"
     },
     {
         "hive": "SOFTWARE",
@@ -1385,8 +1381,7 @@
         "name": "Start",
         "type": "dword",
         "value": 0,
-        "source": "AutoLogger | DefenderApiLogger\\Start = 0",
-        "only": "defender=removed"
+        "source": "AutoLogger | DefenderApiLogger\\Start = 0"
     },
     {
         "hive": "SYSTEM",

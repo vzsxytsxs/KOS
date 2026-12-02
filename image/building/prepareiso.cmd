@@ -9,8 +9,7 @@ where powerrun >nul 2>&1 || (echo PowerRun not found in PATH. & exit /b 1)
 echo appx\
 set "appxFailed=0"
 call :removeAppx Microsoft.WindowsNotepad
-:: A disabled-Defender build (KOS_DEFENDER_MODE from build.ps1) keeps Windows Security: Tamper Protection is turned off there.
-if /i not "%KOS_DEFENDER_MODE%"=="disabled" call :removeAppx Microsoft.SecHealthUI
+call :removeAppx Microsoft.SecHealthUI
 if "%appxFailed%"=="1" exit /b 1
 :: notepad.exe redirects to the new Notepad's alias: without this key it always opens the classic one
 reg load HKLM\KOS_SOFTWARE "%mountDir%\Windows\System32\config\SOFTWARE" >nul || exit /b 1
@@ -28,6 +27,8 @@ for %%a in (dark spotlight themeA themeB themeC themeD) do powerrun cmd.exe /c d
 echo system32\
 for %%a in (
     mobsync.exe 
+    smartscreen.exe
+    smartscreen.dll 
     mblctr.exe 
     gamebarpresencewriter.exe 
     gamebarpresencewriter.proxy.dll 
@@ -60,13 +61,11 @@ for %%d in (SoftLanding SoftLandingTask) do PowerRun cmd.exe /c rmdir /s /q "%cb
 for %%d in ("%mountDir%\Windows\System32\DWWIN.EXE" "%mountDir%\Windows\SysWOW64\GameBarPresenceWriter.exe" "%mountDir%\Windows\System32\GameBarPresenceWriter.exe") DO PowerRun cmd.exe /c del /f "%%~d"
 for /d %%d in ("%mountDir%\Windows\GameBarPresenceWriter" "%mountDir%\Windows\bcastdvr") DO PowerRun cmd.exe /c rmdir "%%~d" /s /q
 
-:: remove anything related to windows defender (and SmartScreen with it), unless the build keeps Defender installed and off
-if /i "%KOS_DEFENDER_MODE%"=="disabled" goto keepDefender
+:: remove anything related to windows defender (and SmartScreen with it)
 echo win def 
 for %%d in ("%mountDir%\Windows\System32\SecurityAndMaintenance_Error.png" "%mountDir%\Windows\System32\SecurityAndMaintenance.png" "%mountDir%\Windows\System32\SecurityHealthSystray.exe" "%mountDir%\Windows\System32\SecurityHealthService.exe" "%mountDir%\Windows\System32\SecurityHealthHost.exe" "%mountDir%\Windows\System32\drivers\WdDevFlt.sys" "%mountDir%\Windows\System32\drivers\WdBoot.sys" "%mountDir%\Windows\System32\drivers\WdFilter.sys" "%mountDir%\Windows\System32\wscsvc.dll" "%mountDir%\Windows\System32\drivers\WdNisDrv.sys" "%mountDir%\Windows\System32\wscsvc.dll" "%mountDir%\Windows\System32\wscproxystub.dll" "%mountDir%\Windows\System32\wscisvif.dll" "%mountDir%\Windows\System32\SecurityHealthProxyStub.dll" "%mountDir%\Windows\System32\smartscreen.dll" "%mountDir%\Windows\SysWOW64\smartscreen.dll" "%mountDir%\Windows\System32\smartscreen.exe" "%mountDir%\Windows\SysWOW64\smartscreenps.dll" "%mountDir%\Windows\System32\smartscreenps.dll" "%mountDir%\Windows\System32\SecurityHealthCore.dll" "%mountDir%\Windows\System32\SecurityHealthSsoUdk.dll" "%mountDir%\Windows\System32\SecurityHealthUdk.dll" "%mountDir%\Windows\System32\SecurityHealthAgent.dll" "%mountDir%\Windows\System32\wscapi.dll" "%mountDir%\Windows\System32\wscadminui.exe" "%mountDir%\Windows\system32\drivers\msseccore.sys" "%mountDir%\Windows\system32\drivers\MsSecFlt.sys") DO PowerRun cmd.exe /c del /f "%%d"
 :: /d: the items with wildcards are folders (without /d, for only finds files and nothing was deleted)
 for /d %%d in ("%mountDir%\Windows\WinSxS\amd64_security-octagon*" "%mountDir%\Windows\WinSxS\x86_windows-defender*" "%mountDir%\Windows\WinSxS\wow64_windows-defender*" "%mountDir%\Windows\WinSxS\amd64_windows-defender*" "%mountDir%\Windows\SystemApps\Microsoft.Windows.AppRep.ChxApp_cw5n1h2txyewy" "%mountDir%\ProgramData\Microsoft\Windows Defender" "%mountDir%\ProgramData\Microsoft\Windows Defender Advanced Threat Protection" "%mountDir%\Program Files\Windows Defender Advanced Threat Protection" "%mountDir%\ProgramData\Microsoft\Windows Security Health" "%mountDir%\ProgramData\Microsoft\Storage Health" "%mountDir%\Program Files (x86)\Windows Defender" "%mountDir%\Program Files\Windows Defender" "%mountDir%\Windows\System32\SecurityHealth" "%mountDir%\Windows\System32\WebThreatDefSvc" "%mountDir%\Windows\SysWOW64\WindowsPowerShell\v1.0\Modules\DefenderPerformance" "%mountDir%\Windows\System32\WindowsPowerShell\v1.0\Modules\DefenderPerformance" "%mountDir%\Windows\System32\WindowsPowerShell\v1.0\Modules\Defender" "%mountDir%\Windows\SysWOW64\WindowsPowerShell\v1.0\Modules\Defender" "%mountDir%\Windows\System32\HealthAttestationClient") DO PowerRun cmd.exe /c rmdir "%%~d" /s /q
-:keepDefender
 
 echo inboxapps\
 powerrun cmd.exe /c rmdir /s /q "%mountDir%\Windows\inboxapps"

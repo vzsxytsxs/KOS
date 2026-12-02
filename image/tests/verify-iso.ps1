@@ -62,20 +62,12 @@ Invoke-Check 'Build options' {
         'default' { Test-Item $area ($null -eq $compat) "anticheat compatibility follows the profile: AntiCheatCompat=$(if ($null -eq $compat) { 'absent' } else { $compat }) (expected absent until changed in the Toolbox)" }
         default { Test-Item $area $false "unknown anticheat option '$($opt.anticheat)'" }
     }
-    # Defender (and SmartScreen with it): removed = gone for good; disabled = installed, and off once Tamper Protection is off.
+    # Defender (and SmartScreen with it): a KOS image always removes it (no build option)
     $mode = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'DefenderMode'
     $engine = Test-Path "$env:ProgramFiles\Windows Defender\MsMpEng.exe"
     $service = Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\WinDefend'
-    switch ($opt.defender) {
-        'disabled' {
-            Test-Item $area ($mode -eq 'Disabled' -and $engine -and $service) "Defender kept installed: DefenderMode=$mode, MsMpEng.exe present=$engine, WinDefend service=$service"
-            $tamper = Get-Reg 'HKLM:\SOFTWARE\Microsoft\Windows Defender\Features' 'TamperProtection'
-            $off = Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'DefenderOff'
-            Write-Result 'INFO' $area "Tamper Protection=$tamper, DefenderOff=$off (Defender is off only after Tamper Protection is turned off in Windows Security; see runonce.log code 214)"
-        }
-        'removed' { Test-Item $area ($mode -eq 'Removed' -and -not $engine -and -not $service) "Defender removed: DefenderMode=$mode, MsMpEng.exe present=$engine, WinDefend service=$service" }
-        default { if ($null -ne $opt.defender) { Test-Item $area $false "unknown defender option '$($opt.defender)'" } }
-    }
+    Test-Item $area ($mode -eq 'Removed' -and -not $engine -and -not $service) "Defender removed: DefenderMode=$mode, MsMpEng.exe present=$engine, WinDefend service=$service"
+    if ($null -ne $opt.defender) { Test-Item $area $false "a defender option is recorded ('$($opt.defender)'): there is none any more" }
     # Utilman: on = the accessibility button at the sign-in screen is cmd; off = Windows' own.
     $utilman = Get-Item "$env:windir\System32\Utilman.exe" -ErrorAction SilentlyContinue
     $cmd = Get-Item "$env:windir\System32\cmd.exe" -ErrorAction SilentlyContinue
@@ -92,9 +84,10 @@ Invoke-Check 'KOS version' {
     Test-Item 'KOS version' ($ver -eq '400') "HKLM\SOFTWARE\TheKOS currentver = $ver (expected 400)"
 }
 
-# The legacy updater (it ran a script fetched from a mutable branch) and the old NVIDIA tool (it downloaded an executable without a hash) are not in the image any more.
+# The legacy updater (it ran a script fetched from a mutable branch), the old NVIDIA tool (it downloaded an executable without a hash) and the Defender
+# on/off script (KOS removes Defender; the script is only for the Toolbox on another Windows) are not in the image any more.
 Invoke-Check 'Legacy updater' {
-    foreach ($rel in 'Setup\3-Support\Windows Features\TheKOS Updater.cmd', 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd', 'bin\update.cmd') {
+    foreach ($rel in 'Setup\3-Support\Windows Features\TheKOS Updater.cmd', 'Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd', 'bin\update.cmd', 'Setup\3-Support\Windows Features\Defender Enable-Disable.cmd') {
         Test-Item 'Legacy updater' (-not (Test-Path -LiteralPath (Join-Path $env:ProgramData ('TheKOS\' + $rel)))) "$rel is not on disk"
     }
 }

@@ -91,21 +91,19 @@ public sealed partial class BuildLog : IDisposable
 /// The build options recorded in the image (build-lib.ps1 holds the same closed lists and checks them again): the security profile
 /// ("ask" keeps RunOnce's question) and the anticheat compatibility mode ("default" follows the profile).
 /// </summary>
-public sealed record BuildOptions(string Profile = "ask", string AntiCheat = "default", string Defender = "removed", string Utilman = "off")
+public sealed record BuildOptions(string Profile = "ask", string AntiCheat = "default", string Utilman = "off")
 {
     public static readonly IReadOnlyList<string> Profiles = ["ask", "basic", "advanced"];
     public static readonly IReadOnlyList<string> AntiCheats = ["default", "on", "off"];
-    /// <summary>Defender and SmartScreen together: removed (irreversible, the default for now: decision 0010) or disabled (installed and off).</summary>
-    public static readonly IReadOnlyList<string> Defenders = ["removed", "disabled"];
     /// <summary>Utilman at the sign-in screen replaced by cmd (High risk).</summary>
     public static readonly IReadOnlyList<string> Utilmans = ["off", "on"];
 
     /// <summary>build.ps1's -Options value; a value outside the lists is refused before anything runs.</summary>
     public string ToArgument()
     {
-        if (!Profiles.Contains(Profile) || !AntiCheats.Contains(AntiCheat) || !Defenders.Contains(Defender) || !Utilmans.Contains(Utilman))
-            throw new ArgumentException($"Not a build option: profile={Profile}, anticheat={AntiCheat}, defender={Defender}, utilman={Utilman}");
-        return $"profile={Profile},anticheat={AntiCheat},defender={Defender},utilman={Utilman}";
+        if (!Profiles.Contains(Profile) || !AntiCheats.Contains(AntiCheat) || !Utilmans.Contains(Utilman))
+            throw new ArgumentException($"Not a build option: profile={Profile}, anticheat={AntiCheat}, utilman={Utilman}");
+        return $"profile={Profile},anticheat={AntiCheat},utilman={Utilman}";
     }
 }
 

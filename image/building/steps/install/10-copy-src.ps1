@@ -6,5 +6,7 @@ $src = Join-Path $PSScriptRoot '..\..\..\src'
 # jumped to the cleanup and the reboot. Refuses before copying.
 $lf = Get-ChildItem $src -Recurse -File -Include *.cmd, *.bat | Where-Object { [IO.File]::ReadAllText($_.FullName) -match '(?<!\r)\n' }
 if ($lf) { throw "Convert these to CRLF before building the image:`n$($lf.FullName -join "`n")" }
-robocopy $src $Mount /E /B /R:0 /W:0 /NFL /NDL /NP /NJH
+# Defender Enable-Disable.cmd stays out of the image (KOS always removes Defender); it is in src\ for the Toolbox on another Windows, where
+# the online installer puts the Setup scripts.
+robocopy $src $Mount /E /B /R:0 /W:0 /NFL /NDL /NP /NJH /XF "Defender Enable-Disable.cmd"
 if ($LASTEXITCODE -ge 8) { throw "robocopy exited with code $LASTEXITCODE." }

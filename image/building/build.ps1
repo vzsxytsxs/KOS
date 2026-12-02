@@ -279,7 +279,6 @@ function Invoke-Build([string]$Kind) {
     Write-Host "Extras: $(if ($BuildExtras) { $BuildExtras -join ', ' } else { 'none' })" -ForegroundColor Cyan
     Write-Host "Options: $(Format-BuildOptions $BuildOptions)" -ForegroundColor Cyan
     # prepareiso.cmd (a step, run in its own cmd) keeps Defender's files in a disabled build: it reads this.
-    $env:KOS_DEFENDER_MODE = $BuildOptions.defender
     Invoke-Stage 'preflight' { Assert-Preflight }
     Invoke-Stage 'mount' { Mount-Install }
     foreach ($s in Get-Steps 'install') { Invoke-Stage "install:$($s.Name)" { Invoke-Step $s $MountDir } }
@@ -321,7 +320,6 @@ function Show-Menu {
 
 function Invoke-Key([string]$Key) {
     # Steps run by hand from the menu build the default image (prepareiso removes Defender, as it always did).
-    if ($Key -notmatch '^[tr]$') { $env:KOS_DEFENDER_MODE = 'removed' }
     $install = Get-Steps 'install'
     # A step run by hand changes what a stopped whole build would resume: that build can't be resumed any more.
     if ($Key -notmatch '^[tr]$') { Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue }

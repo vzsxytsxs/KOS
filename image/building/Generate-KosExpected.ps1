@@ -473,7 +473,7 @@ function Invoke-Batch($items, [string]$file, $vars) {
             }
             continue
         }
-        # A build option (a KOS_* variable of build-lib.ps1's OptionDefaults: KOS_DEFENDER_MODE, KOS_UTILMAN): the expected state is the
+        # A build option (a KOS_* variable of build-lib.ps1's OptionDefaults: KOS_UTILMAN): the expected state is the
         # default build's, so the test is evaluated with the default instead of the lines being left out (single command or goto only).
         if ($t -match '(?i)^if\s+/i\s+(not\s+)?"%(\w+)%"=="([^"]*)"\s+(.+)$' -and $OptionDefaults.ContainsKey($Matches[2])) {
             $holds = ($OptionDefaults[$Matches[2]] -ieq $Matches[3]) -xor [bool]$Matches[1]
@@ -511,13 +511,13 @@ function Invoke-Batch($items, [string]$file, $vars) {
 # ---------- the image's own changes (data\image) ----------
 
 # What the build itself removes from and sets in the image (steps\install\02-image-components.ps1). Of registry.json's values, only the
-# services and autologgers are checked (as the preset's were); the rest are counted as left out. Values for a build option follow its default.
+# services and autologgers are checked (as the preset's were); the rest are counted as left out.
 function Import-ImageData([string]$dir) {
     $src = 'data\image\registry.json'
     $values = @(Get-Content -Raw -LiteralPath (Join-Path $dir 'registry.json') | ConvertFrom-Json)
     $c = Get-Content -Raw -LiteralPath (Join-Path $dir 'components.json') | ConvertFrom-Json
     $checked = 0
-    foreach ($e in Select-ImageValues $values 'SYSTEM' @{ defender = $OptionDefaults.KOS_DEFENDER_MODE }) {
+    foreach ($e in Select-ImageValues $values 'SYSTEM') {
         $m = [regex]::Match([string]$e.key, '^ControlSet001\\(Services\\[^\\]+|Control\\WMI\\Autologger\\[^\\]+)$')
         if ($e.type -eq 'dword' -and $m.Success) {
             Set-RegValue 'HKLM' "SYSTEM\CurrentControlSet\$($m.Groups[1].Value)" $e.name 'dword' ([uint32]$e.value).ToString() $src $null $false

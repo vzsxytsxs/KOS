@@ -1,11 +1,10 @@
 # Turns a Microsoft install image into the KOS base (what an NTLite preset used to do by hand; data\image, parity in docs\image-components.md):
 # removes the provisioned apps and capabilities of components.json, sets its optional features, writes registry.json's values into
 # SOFTWARE, SYSTEM and the default user, and puts autounattend.xml at the root of the ISO. Every action is idempotent: a base that
-# already had them (an NTLite base) changes nothing. Values marked only for defender=removed are left out of a Disabled build.
+# already had them (an NTLite base) changes nothing.
 param([string]$Mount, [string]$Iso)
 $c = Get-Content -Raw -LiteralPath (Join-Path $ImageData 'components.json') | ConvertFrom-Json
 $values = Get-Content -Raw -LiteralPath (Join-Path $ImageData 'registry.json') | ConvertFrom-Json
-$options = @{ defender = $(if ($env:KOS_DEFENDER_MODE) { $env:KOS_DEFENDER_MODE } else { 'removed' }) }
 
 $provisioned = @(Get-AppxProvisionedPackage -Path $Mount)
 foreach ($a in $c.appx) {
@@ -37,17 +36,12 @@ foreach ($f in $c.features) {
 foreach ($p in 'Windows\System32\config\SOFTWARE', 'Windows\System32\config\SYSTEM', 'Users\Default\NTUSER.DAT', 'Windows\KOS-user-defaults.reg') {
     Assert-NoLinkInPath (Join-Path $Mount $p)
 }
-Edit-ImageRegistry $Mount 'SOFTWARE' { param($root)
-    # an old NTLite base already carries Defender's "off" policy, which a Disabled build must not have
-    if ($options.defender -eq 'disabled' -and $null -ne (Get-ItemProperty -LiteralPath "$root\Policies\Microsoft\Windows Defender" -Name DisableAntiSpyware -ErrorAction SilentlyContinue)) {
-        throw 'This base already has the policy that turns Defender off (an NTLite base): build defender=disabled from Microsoft''s media.'
-    }
-    Set-ImageValues $root (Select-ImageValues $values 'SOFTWARE' $options) }
-Edit-ImageRegistry $Mount 'SYSTEM' { param($root) Set-ImageValues $root (Select-ImageValues $values 'SYSTEM' $options) }
-Edit-ImageRegistry $Mount 'DEFAULTUSER' { param($root) Set-ImageValues $root (Select-ImageValues $values 'DEFAULTUSER' $options) } 'Users\Default\NTUSER.DAT'
-Write-Host "registry values written: $(@('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' | ForEach-Object { Select-ImageValues $values $_ $options }).Count) (defender=$($options.defender))"
+Edit-ImageRegistry $Mount 'SOFTWARE' { param($root) Set-ImageValues $root (Select-ImageValues $values 'SOFTWARE') }
+Edit-ImageRegistry $Mount 'SYSTEM' { param($root) Set-ImageValues $root (Select-ImageValues $values 'SYSTEM') }
+Edit-ImageRegistry $Mount 'DEFAULTUSER' { param($root) Set-ImageValues $root (Select-ImageValues $values 'DEFAULTUSER') } 'Users\Default\NTUSER.DAT'
+Write-Host "registry values written: $(@('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' | ForEach-Object { Select-ImageValues $values $_ }).Count)"
 # each user's own values at first sign-in (registry.json's Active Setup entry imports this file once per user)
-$logon = Select-ImageValues $values 'USERLOGON' $options
+$logon = Select-ImageValues $values 'USERLOGON'
 [IO.File]::WriteAllText((Join-Path $Mount 'Windows\KOS-user-defaults.reg'), (ConvertTo-UserRegFile $logon), [Text.Encoding]::Unicode)
 Write-Host "first-sign-in values: $($logon.Count) (Windows\KOS-user-defaults.reg)"
 

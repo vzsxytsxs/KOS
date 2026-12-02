@@ -39,11 +39,8 @@ public static partial class Txt
         BuilderAntiCheatDefault = "The profile's default", BuilderAntiCheatOn = "On", BuilderAntiCheatOff = "Off",
         BuilderOptionProfileTip = "Written into the image: the first sign-in uses it instead of asking. Basic keeps UAC and the firewall on; Advanced turns them off (docs/security-profiles.md).",
         BuilderOptionAntiCheatTip = "Written into the image (AntiCheatCompat): on skips what anticheats block; the default follows the profile (Basic on, Advanced off).",
-        BuilderOptionDefender = "Defender and SmartScreen in the image", BuilderOptionUtilman = "Utilman at the sign-in screen",
-        BuilderDefenderRemoved = "Removed (KOS's default, irreversible)", BuilderDefenderDisabled = "Installed and off",
+        BuilderOptionUtilman = "Utilman at the sign-in screen",
         BuilderUtilmanOff = "Normal (Ease of access)", BuilderUtilmanOn = "cmd (High risk)",
-        BuilderOptionDefenderTip = "Removed: deleted from the image, cannot be turned back on (the Toolbox control says so). Installed and off: kept and turned off at the first sign-in, " +
-            "but a fresh install has Tamper Protection on, so Defender stays on until you turn Tamper Protection off in Windows Security (then KOS turns Defender off at the next sign-in).",
         BuilderOptionUtilmanTip = "cmd replaces the accessibility button at the sign-in screen: whoever sits at the PC gets a SYSTEM prompt without signing in. The Toolbox can turn it back.",
         BuilderExtras = "Extras", BuilderExtraEsd = "install.esd instead of install.wim: a much smaller ISO (about an hour more; DISM can't mount install.esd to edit it again).",
         BuilderUtilmanRisk = "Utilman at the sign-in screen becomes cmd: anyone who can reach this PC's sign-in screen gets a SYSTEM command prompt without a password, " +

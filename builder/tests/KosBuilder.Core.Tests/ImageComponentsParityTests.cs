@@ -96,20 +96,10 @@ public class ImageComponentsParityTests
             Assert.Contains(e.GetProperty("hive").GetString(), hives);
             Assert.Contains(e.GetProperty("type").GetString(), types);
             Assert.False(key.Length == 0 || key.StartsWith('\\') || key.Contains(".."), key);
-            if (e.TryGetProperty("only", out var only)) Assert.Equal("defender=removed", only.GetString());
+            Assert.False(e.TryGetProperty("only", out _), "no build option selects image values any more");
         }
         // Setup's own checks are the only thing written into boot.wim
         Assert.All(Registry.Where(e => e.GetProperty("hive").GetString() == "SETUP-SYSTEM"), e => Assert.Matches(@"^Setup\\(LabConfig|MoSetup)$", e.GetProperty("key").GetString()!));
-    }
-
-    [Fact]
-    public void EveryDefenderValueIsOnlyForARemovedDefender()
-    {
-        // a Disabled build keeps Defender with its protections (RunOnce 48 leaves its policies out the same way)
-        var defender = Registry.Where(e => e.GetProperty("key").GetString()!.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase)
-            || e.GetProperty("key").GetString()!.EndsWith(@"Autologger\DefenderApiLogger", StringComparison.OrdinalIgnoreCase)).ToArray();
-        Assert.NotEmpty(defender);
-        Assert.All(defender, e => Assert.True(e.TryGetProperty("only", out var o) && o.GetString() == "defender=removed", e.GetProperty("key").GetString()));
     }
 
     [Fact]

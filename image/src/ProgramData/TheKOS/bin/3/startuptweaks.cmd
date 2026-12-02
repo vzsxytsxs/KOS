@@ -25,8 +25,4 @@ wmic process where name="ctfmon.exe" call setpriority "below normal" >nul 2>&1
 :: Apply the selected Windows Update policy without changing the user's mode.
 call "%~dp0windows-update-policy.cmd"
 
-:: Defender: when it is installed and was left off, turn it off again if Windows or a Defender update turned it back on (it does nothing otherwise).
-:: (The path comes from this file's own location, not from the ProgramData variable, which a user can override in HKCU\Environment: this runs elevated. Every call here uses %~dp0.)
-fltmc >nul 2>&1 && call "%~dp0..\..\Setup\3-Support\Windows Features\Defender Enable-Disable.cmd" reapply >nul 2>&1
-
 exit
