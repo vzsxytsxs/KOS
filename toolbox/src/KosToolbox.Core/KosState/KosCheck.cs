@@ -301,8 +301,8 @@ public static class KosCheck
 
     /// <summary>
     /// Why a raw item (a value, key or task, by its key path and value name) is shown but never written here, or null: the Defender mode marker
-    /// and DefenderOff are never written by the check, and while Defender is installed (mode Disabled) nothing of Defender, SmartScreen or its
-    /// services is, since the only gate that checks Tamper Protection and asks first is the Defender entry.
+    /// and DefenderOff are never written by the check, and while Defender is installed (a regular Windows) nothing of Defender, SmartScreen or
+    /// its services is, since the only gate that checks Tamper Protection and asks first is the Defender entry.
     /// </summary>
     internal static string? DefenderProtected(string key, string name)
     {

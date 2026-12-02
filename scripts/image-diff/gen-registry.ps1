@@ -18,8 +18,6 @@ function Add($hive, $key, $name, $type, $value, $source) {
     if ($seen.ContainsKey($id)) { return }
     $seen[$id] = 1
     $e = [ordered]@{ hive = $hive; key = $key; name = $name; type = $type; value = $value; source = $source }
-    # Defender's policy values only in a build where Defender is removed: a Disabled build keeps Defender and its protections
-    if ($key -match '(^|\\)Windows Defender' -or $key -match 'Autologger\\DefenderApiLogger$') { $e.only = 'defender=removed' }
     $out.Add($e)
 }
 foreach ($line in Get-Content "$rep\tweaks-map.txt") {

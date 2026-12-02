@@ -90,7 +90,6 @@ public class ImageImportTests
         "src/ProgramData/TheKOS/Setup/2-Install-Drivers/Intel/tweaks/igfxCUIService2.0.0.0 Disable.reg",
         "src/ProgramData/TheKOS/Setup/2-Install-Drivers/Intel/tweaks/igfxCUIService2.0.0.0 Enable.reg",
         "src/ProgramData/TheKOS/Setup/2-Install-Drivers/Intel/tweaks/tweak intel hd graphics.reg",
-        "src/Users/Default/Desktop/Remove Startup Notification.reg",
     ];
 
     static byte[] Head(string rel, int n)

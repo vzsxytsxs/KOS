@@ -7,7 +7,6 @@ tweaks into real keys and values:
    the lists and reg exports. The two base folders and the output folder are at its top.
 2. `compare.ps1`: set differences of the lists, the registry values only one side has, and each preset tweak matched to its values
    (`report\tweaks-map.txt`).
-3. `gen-registry.ps1`: writes `data\image\registry.json` from that map (boot.wim copies and WinPE paths left out; the Defender values
-   marked for `defender=removed`; the services and what NTLite's first-sign-in scripts wrote added by hand).
+3. `gen-registry.ps1`: writes `data\image\registry.json` from that map (boot.wim copies and WinPE paths left out; the services and what NTLite's first-sign-in scripts wrote added by hand).
 
 Nothing they write goes into the repository except `registry.json`; their output folders are outside it.

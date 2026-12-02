@@ -1,4 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- KOS: the NTLite preset applied to the last NTLite base, kept only as the reference of the parity test and docs/image-components.md. The build does not read it. Superseded on purpose: Point-and-Print restriction, RDP Network Level Authentication and DCOM hardening are written as 1 (data/image/registry.json, user decision 2026-12-02), not 0 as here. -->
 <Preset isAutoSaved="true" xmlns="urn:schemas-nliteos-com:pn.v1">
 	<Date>11/05/2026 20:59:20</Date>
 	<Version>1.1</Version>

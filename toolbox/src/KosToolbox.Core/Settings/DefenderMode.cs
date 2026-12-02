@@ -7,7 +7,7 @@ namespace KosToolbox.Core.Settings;
 /// <summary>How the image treats Microsoft Defender (HKLM\SOFTWARE\TheKOS\DefenderMode).</summary>
 public enum DefenderModeKind
 {
-    /// <summary>Defender is installed and off by default; the Toolbox can turn it on and off (Defender Enable-Disable.cmd).</summary>
+    /// <summary>Defender is installed (a regular Windows; a KOS image always removes it): the Toolbox can turn it on and off (Defender Enable-Disable.cmd).</summary>
     Disabled,
     /// <summary>Defender was removed from the image: irreversible, the Toolbox control is unavailable.</summary>
     Removed,
