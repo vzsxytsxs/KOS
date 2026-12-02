@@ -1575,7 +1575,7 @@
         "key": "Microsoft\\Active Setup\\Installed Components\\{5A3F0C2E-7B1D-4C8A-9E5F-2D6B8A4C1E07}",
         "name": "Version",
         "type": "string",
-        "value": "1",
+        "value": "2",
         "source": "KOS | user values at first sign-in (Active Setup)"
     },
     {

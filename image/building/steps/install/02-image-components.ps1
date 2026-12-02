@@ -57,8 +57,13 @@ Write-Host "registry values written: $(@('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' | F
 $src = [IO.Path]::GetFullPath((Join-Path $ImageData '..\..\image\src\ProgramData\TheKOS\bin\2'))
 $expected = Get-Content -Raw -LiteralPath (Join-Path $src 'kos-expected.json') | ConvertFrom-Json
 $logon = Get-UserDefaults (Select-ImageValues $values 'USERLOGON') $expected
-[IO.File]::WriteAllText((Join-Path $Mount 'Windows\KOS-user-defaults.reg'), (ConvertTo-UserRegFile $logon), [Text.Encoding]::Unicode)
-Write-Host "first-sign-in values: $($logon.Count) (Windows\KOS-user-defaults.reg)"
+# Software\Classes lives in each user's UsrClass.dat (Active Setup imports it); the rest goes into the default profile's hive, which
+# every new profile copies (a standard user's token can't write HKCU\Software\Policies, so an import at sign-in would be refused there).
+$classes = @($logon | Where-Object { $_.key -match '^Software\\Classes\\' })
+$profileValues = @($logon | Where-Object { $_.key -notmatch '^Software\\Classes\\' })
+Edit-ImageRegistry $Mount 'DEFAULTUSER' { param($root) Set-DefaultProfileValues $root $profileValues } 'Users\Default\NTUSER.DAT'
+[IO.File]::WriteAllText((Join-Path $Mount 'Windows\KOS-user-defaults.reg'), (ConvertTo-UserRegFile $classes), [Text.Encoding]::Unicode)
+Write-Host "first-sign-in values: $($profileValues.Count) in the default profile, $($classes.Count) in Windows\KOS-user-defaults.reg"
 Copy-Item -LiteralPath (Join-Path $src 'config.xml') -Destination (Join-Path $Mount 'Windows\KOS-openshell.xml') -Force
 $npp = Join-Path $Mount 'Users\Default\AppData\Roaming\Notepad++'
 New-Item -ItemType Directory -Path $npp -Force | Out-Null

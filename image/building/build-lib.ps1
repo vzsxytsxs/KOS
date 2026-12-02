@@ -189,8 +189,23 @@ function Get-UserDefaults($Logon, $Expected) {
     @($keys) + @($out.Values)
 }
 
+# Writes per-user entries (Get-UserDefaults) into the default profile's hive loaded at $Root (HKLM:\KOS_DEFAULTUSER): every new profile
+# starts as a copy of it, so a user gets them at profile creation, before anything runs with their token. HKCU\Software\Policies is not
+# writable by a standard user's token, so only Software\Classes (UsrClass.dat, not part of the default profile) is left to Active Setup.
+function Set-DefaultProfileValues([string]$Root, $Entries) {
+    if ($Root -notmatch '^HKLM:\\KOS_DEFAULTUSER$' -and $Root -notmatch '^HKCU:\\.+') { throw "Root must be the loaded default profile hive: $Root" }
+    $kinds = @{ sz = 'string'; string = 'string'; dword = 'dword'; binary = 'binary' }
+    foreach ($e in @($Entries) | Where-Object type -eq 'keyabsent') { Remove-Item -LiteralPath "$Root\$($e.key)" -Recurse -Force -ErrorAction SilentlyContinue }
+    foreach ($e in @($Entries) | Where-Object type -eq 'absent') { Remove-ItemProperty -LiteralPath "$Root\$($e.key)" -Name $e.name -Force -ErrorAction SilentlyContinue }
+    $set = foreach ($e in @($Entries) | Where-Object { $_.type -notin 'absent', 'keyabsent' }) {
+        if (-not $kinds[[string]$e.type]) { throw "Unknown first-sign-in value type '$($e.type)' for $($e.key)\$($e.name)." }
+        [pscustomobject]@{ key = $e.key; name = $e.name; type = $kinds[[string]$e.type]; value = $e.value }
+    }
+    Set-ImageValues $Root @($set)
+}
+
 # Per-user entries as a .reg file for HKEY_CURRENT_USER only (every section is written as [HKEY_CURRENT_USER\...]: the file is imported
-# by each user, with a full token where UAC is off). Kinds: dword, string/sz, binary (hex), absent (the value deleted) and keyabsent (the
+# by each user at first sign-in through Active Setup; only Software\Classes goes there). Kinds: dword, string/sz, binary (hex), absent (the value deleted) and keyabsent (the
 # key deleted, written before the values).
 function ConvertTo-UserRegFile($Entries) {
     $sb = New-Object Text.StringBuilder

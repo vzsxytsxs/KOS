@@ -314,6 +314,61 @@ public class BuildLibTests : IDisposable
     }
 
     [Fact]
+    public async Task EveryOpenCommandLaterUsersGetIsAWholeCommandLine()
+    {
+        // kos-expected once cut 7zip-pexp.bat's /d "\"C:\Program Files\...\7zFM.exe\" \"%%1\"" at the first escaped quote: every later
+        // user's archives then opened with "\"C:\Program". Every shell command they get names an .exe and passes the file on.
+        var o = await Run($$"""
+            $values = Get-Content -Raw (Join-Path $ImageData 'registry.json') | ConvertFrom-Json
+            $expected = Get-Content -Raw '{{Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2\kos-expected.json"))}}' | ConvertFrom-Json
+            $all = Get-UserDefaults (Select-ImageValues $values 'USERLOGON') $expected
+            $cmds = @($all | Where-Object { $_.key -match '\\shell\\[^\\]+\\command$' -and $_.type -in 'sz', 'string' })
+            "commands=$($cmds.Count)"
+            $cmds | Where-Object { $_.value -notmatch '^"[A-Z]:\\[^"]+\.exe" "%1"$' } | ForEach-Object { "BAD $($_.key) = $($_.value)" }
+            """);
+        Assert.Matches(@"commands=(3[8-9]|[4-9]\d)", o);   // the 38 7-Zip archive types at least
+        Assert.DoesNotContain("BAD ", o);
+    }
+
+    [Fact]
+    public async Task ProfileValuesGoIntoTheDefaultProfileWithTheirKindsAndDeletions()
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key + @"\Policies\A")) k.SetValue("Old", 1);
+        Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key + @"\Gone\Child").Dispose();
+        try
+        {
+            var o = await Run($$"""
+                Set-DefaultProfileValues 'HKCU:\{{key}}' @(
+                    [pscustomobject]@{ key = 'Gone'; name = ''; type = 'keyabsent'; value = $null },
+                    [pscustomobject]@{ key = 'Policies\A'; name = 'Old'; type = 'absent'; value = $null },
+                    [pscustomobject]@{ key = 'Policies\A'; name = 'D'; type = 'dword'; value = '1' },
+                    [pscustomobject]@{ key = 'Policies\A'; name = 'S'; type = 'sz'; value = 'x y' },
+                    [pscustomobject]@{ key = 'Policies\B'; name = 'Bin'; type = 'binary'; value = '0a0b' })
+                try { Set-DefaultProfileValues 'HKLM:\SOFTWARE' @() ; 'host=accepted' } catch { 'host=refused' }
+                """);
+            Assert.Contains("host=refused", o);
+            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Gone"));
+            using var a = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Policies\A")!;
+            Assert.Null(a.GetValue("Old"));
+            Assert.Equal(1, a.GetValue("D"));
+            Assert.Equal("x y", a.GetValue("S"));
+            using var b = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Policies\B")!;
+            Assert.Equal(new byte[] { 0x0a, 0x0b }, (byte[])b.GetValue("Bin")!);
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public void LaterUsersRegFileHoldsOnlyClassesAndTheRestGoesToTheDefaultProfile()
+    {
+        var step = File.ReadAllText(Path.Combine(Engine.Folder, @"steps\install\02-image-components.ps1"));
+        Assert.Contains("ConvertTo-UserRegFile $classes", step);
+        Assert.Contains("Set-DefaultProfileValues $root $profileValues", step);
+        Assert.Contains(@"$classes = @($logon | Where-Object { $_.key -match '^Software\\Classes\\' })", step);
+    }
+
+    [Fact]
     public async Task FirstSignInValuesBecomeARegFileThatImportsIntoTheUser()
     {
         // the values NTLite set at each user's first sign-in (HKCU\Software\Classes can't be seeded through the default user's NTUSER.DAT)
