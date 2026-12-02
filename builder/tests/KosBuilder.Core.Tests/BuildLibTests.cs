@@ -386,6 +386,62 @@ public class BuildLibTests : IDisposable
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
     }
 
+    [Fact]
+    public async Task AnOwnersKeyIsDeletedPastAnAclThatRefusesAdministrators()
+    {
+        // a package's Owners key belongs to TrustedInstaller: a key only SYSTEM may read is deleted by the backup-mode delete; a key with
+        // subkeys is refused (only a leaf is deleted), a missing one is reported as missing and not left behind
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                $k = 'HKCU:\{{key}}\Pkg\Owners'
+                New-Item $k -Force | Out-Null
+                New-ItemProperty $k -Name 'Parent~31bf3856ad364e35~amd64~~10.0.1' -Value 1 -PropertyType DWord | Out-Null
+                New-Item 'HKCU:\{{key}}\Tree\Child' -Force | Out-Null
+                $acl = Get-Acl $k
+                $acl.SetAccessRuleProtection($true, $false)
+                foreach ($r in @($acl.Access)) { [void]$acl.RemoveAccessRule($r) }
+                $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule((New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'), 'ReadKey', 'Allow')))
+                Set-Acl $k $acl
+                try { Remove-Item $k -ErrorAction Stop; 'plain=deleted' } catch { 'plain=refused' }
+                Initialize-KosRegWriter
+                [KosRegWriter]::Privileges($true)
+                try {
+                    "owners=$([KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Owners'))"
+                    "missing=$([KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Nothing'))"
+                    try { [void][KosRegWriter]::DeleteLeaf($false, '{{key}}\Tree'); 'tree=deleted' } catch { 'tree=refused' }
+                } finally { [KosRegWriter]::Privileges($false) }
+                """);
+            Assert.Contains("plain=refused", o);   // control: the ACL really refuses
+            Assert.Contains("owners=True", o);
+            Assert.Contains("missing=False", o);
+            Assert.Contains("tree=refused", o);
+            using var pkg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Pkg")!;
+            Assert.Empty(pkg.GetSubKeyNames());   // Owners gone, Nothing not left behind
+            Assert.NotNull(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Tree\Child"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public async Task PackageFamiliesMatchWholeNamesInEveryVersionArchAndLanguage()
+    {
+        var o = await Run("""
+            $names = 'A-Package~31bf3856ad364e35~amd64~~10.0.26100.1591', 'A-Package~31bf3856ad364e35~amd64~~10.0.26100.9818',
+                     'A-Package~31bf3856ad364e35~amd64~en-US~10.0.26100.1', 'A-Package~31bf3856ad364e35~wow64~~10.0.26100.1',
+                     'A-Package-Wrapper~31bf3856ad364e35~amd64~~10.0.1', 'A-WOW64-Package~31bf3856ad364e35~amd64~~10.0.1',
+                     'X-A-Package~31bf3856ad364e35~amd64~~10.0.1', 'A-Package~0000000000000000~amd64~~10.0.1', 'B.C-Package~31bf3856ad364e35~amd64~~1.0'
+            "got=$((Select-PackageKeys $names @('A-Package', 'B.C-Package')) -join ',')"
+            "dot=$(@(Select-PackageKeys @('BxC-Package~31bf3856ad364e35~amd64~~1.0') @('B.C-Package')).Count)"
+            try { Select-PackageKeys $names @('A.*') | Out-Null; 'pattern=accepted' } catch { 'pattern=refused' }
+            """);
+        Assert.Contains("got=A-Package~31bf3856ad364e35~amd64~~10.0.26100.1591,A-Package~31bf3856ad364e35~amd64~~10.0.26100.9818,"
+            + "A-Package~31bf3856ad364e35~amd64~en-US~10.0.26100.1,A-Package~31bf3856ad364e35~wow64~~10.0.26100.1,B.C-Package~31bf3856ad364e35~amd64~~1.0", o);
+        Assert.Contains("dot=0", o);   // '.' is literal
+        Assert.Contains("pattern=refused", o);
+    }
+
     [Theory]
     [InlineData("profile=extreme", "is not one of")]   // a value the image doesn't know
     [InlineData("profile=Basic", "is not one of")]     // exact lower case

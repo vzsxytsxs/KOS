@@ -31,6 +31,16 @@ foreach ($f in $c.features) {
         Write-Host "feature disabled: $($f.name)$(if ($f.removePayload) { ' (payload removed)' })"
     }
 }
+# Windows components that are whole servicing packages (the NTLite base was missing them): made removable (Unlock-ImagePackages) and
+# removed with DISM, so the servicing stack knows they are gone (Windows Update and sfc keep working). A package another one already took
+# with it is skipped; one not in this image is skipped.
+$families = @($c.packages | ForEach-Object { $_.families })
+$names = Edit-ImageRegistry $Mount 'SOFTWARE' { param($root) Unlock-ImagePackages $root $families }
+foreach ($n in @($names) | Sort-Object { $_ -notmatch '~[a-z]{2}-[A-Z]{2}~' }) {   # language packages first
+    if ($n -notin @(Get-WindowsPackage -Path $Mount | ForEach-Object PackageName)) { continue }
+    Dism /Image:$Mount /Remove-Package /PackageName:$n /NoRestart
+    Write-Host "package removed: $n"
+}
 
 # a base with a link where these writes go would send them outside the image (a hand-made base, not Microsoft's media)
 foreach ($p in 'Windows\System32\config\SOFTWARE', 'Windows\System32\config\SYSTEM', 'Users\Default\NTUSER.DAT', 'Windows\KOS-user-defaults.reg',

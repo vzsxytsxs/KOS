@@ -97,8 +97,6 @@ for %%z in (
       MSDTC
       QWAVE
       RmSvc
-      TsUsbFlt
-      tsusbhub
       storflt
       RDPDR
       hvservice
@@ -150,8 +148,8 @@ reg add "HKLM\SYSTEM\CurrentControlSet\Control\WMI\Autologger\Diagtrack-Listener
 :: kernel debugging network adapter; storqosflt = storage QoS filter (Hyper-V/server); fhsvc = File History;
 :: CloudBackupRestoreSvc, CloudIdSvc = cloud backup and work-account identity; McpManagementService = cloud printing;
 :: WPCMonSvc = parental controls; semgrsvc = payments and NFC; diagnosticshub = Visual Studio diagnostics collector;
-:: MicrosoftEdgeElevationService = Edge.
-for %%z in (UCPD MapsBroker kdnic storqosflt fhsvc CloudBackupRestoreSvc CloudIdSvc McpManagementService WPCMonSvc semgrsvc diagnosticshub.standardcollector.service MicrosoftEdgeElevationService) do (
+:: MicrosoftEdgeElevationService = Edge; TsUsbFlt, tsusbhub = Remote Desktop USB redirection (its package is removed from the image).
+for %%z in (TsUsbFlt tsusbhub UCPD MapsBroker kdnic storqosflt fhsvc CloudBackupRestoreSvc CloudIdSvc McpManagementService WPCMonSvc semgrsvc diagnosticshub.standardcollector.service MicrosoftEdgeElevationService) do (
     reg query "HKLM\SYSTEM\CurrentControlSet\Services\%%z" >nul 2>&1 && PowerRun.exe /SW:0 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%%z" /v "Start" /t REG_DWORD /d "4" /f
 )
 powerrun "schtasks.exe" /change /disable /TN "\Microsoft\Windows\AppxDeploymentClient\UCPD velocity" >nul 2>&1

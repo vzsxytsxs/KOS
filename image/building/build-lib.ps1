@@ -131,6 +131,34 @@ function Set-ImageValues([string]$Root, $Entries) {
     } finally { [KosRegWriter]::Privileges($false) }
 }
 
+# The CBS package keys (names under ...\Component Based Servicing\Packages) of the given families: every version, architecture and
+# language of "<family>~31bf3856ad364e35~...". A family is matched whole: "X-Package" never takes "X-Package-Wrapper" or "X-WOW64-Package".
+function Select-PackageKeys([string[]]$Names, [string[]]$Families) {
+    $out = foreach ($f in $Families) {
+        if ($f -notmatch '^[A-Za-z0-9.-]+$') { throw "Bad package family '$f'." }
+        $Names | Where-Object { $_ -match ('^' + [regex]::Escape($f) + '~31bf3856ad364e35~(amd64|wow64|x86)~[A-Za-z-]*~[0-9.]+$') }
+    }
+    @($out | Sort-Object -Unique)
+}
+
+# Makes those packages removable in a loaded SOFTWARE hive ($Root, e.g. HKLM:\KOS_SOFTWARE): Microsoft's image hides them (Visibility 2)
+# and lists the package that installed them under Owners, which makes DISM refuse /Remove-Package. Visibility becomes 1 and Owners is
+# deleted (backup-mode writes: the keys belong to TrustedInstaller). Returns the package names.
+function Unlock-ImagePackages([string]$Root, [string[]]$Families) {
+    if ($Root -notmatch '^HKLM:\\(.+)$') { throw "Root must be HKLM:\...: $Root" }
+    $under = "$($Matches[1])\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages"
+    $names = Select-PackageKeys @(Get-ChildItem -LiteralPath "HKLM:\$under" | ForEach-Object PSChildName) $Families
+    Initialize-KosRegWriter
+    [KosRegWriter]::Privileges($true)
+    try {
+        foreach ($n in $names) {
+            [KosRegWriter]::Set($true, "$under\$n", 'Visibility', 4, [BitConverter]::GetBytes([uint32]1))
+            [void][KosRegWriter]::DeleteLeaf($true, "$under\$n\Owners")
+        }
+    } finally { [KosRegWriter]::Privileges($false) }
+    $names
+}
+
 # What every user gets at first sign-in (Active Setup imports it once per user): the image's 'USERLOGON' values and the per-user state
 # KOS's own first-sign-in scripts leave (kos-expected.json's HKCU values and absent keys, which they apply to the first user only).
 # A file association's UserChoice is left out: Windows hashes it with the user's SID, so a copied one is reset (associations for every
@@ -222,6 +250,24 @@ public static class KosRegWriter
         {
             rc = RegSetValueEx(h, name, 0, type, data, data.Length);
             if (rc != 0) throw new InvalidOperationException("Could not write " + key + "\\" + name + " (" + rc + ").");
+        }
+        finally { RegCloseKey(h); }
+    }
+
+    [DllImport("ntdll.dll")] static extern int NtDeleteKey(UIntPtr hKey);
+
+    /// <summary>Deletes one key past its ACL (privileges above); a key with subkeys is refused by the kernel. False when it wasn't there.</summary>
+    public static bool DeleteLeaf(bool machine, string key)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h; int disposition;
+        // DELETE, backup/restore semantics; a key that didn't exist is created here and deleted again below
+        int rc = RegCreateKeyEx(root, key, 0, null, 4, 0x10000, IntPtr.Zero, out h, out disposition);
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try
+        {
+            int st = NtDeleteKey(h);
+            if (st != 0) throw new InvalidOperationException("Could not delete " + key + " (0x" + st.ToString("X8") + ").");
+            return disposition == 2;   // REG_OPENED_EXISTING_KEY
         }
         finally { RegCloseKey(h); }
     }

@@ -34,6 +34,7 @@ These come from the NTLite preset and were already in every KOS image. Reviewed 
 - **Provisioned apps** (26, `components.json` `appx`): the NTLite base had them removed; the build removes them with `Remove-AppxProvisionedPackage`.
 - **Capabilities** (16 patterns): `Remove-WindowsCapability`; the language ones match any language (`Language.OCR~~~*`).
 - **Optional features** (14): on or off as the preset had them; SmbDirect and TIFFIFilter with their payload removed (as in the NTLite base); Work Folders and the Remote Desktop client turned off in place of NTLite's component removals.
+- **Servicing packages** (15 components, `components.json` `packages`): App-V, UE-V, BranchCache, the File Classification Infrastructure client, Windows Help, the kernel debugger transports, Windows Hello setup, the Edge DevTools client, Take a Test, MultiPoint, the 32-bit Remote Desktop client, Remote Assistance, RemoteFX, Remote Desktop USB redirection and the theme wallpapers are whole CBS packages. Microsoft's image hides them and lists the package that installed them under `Owners`, so DISM refuses to remove them; the build sets their `Visibility` to 1, deletes `Owners` (`Unlock-ImagePackages`, backup-mode registry writes) and removes them with `DISM /Remove-Package`, every version and language of each family. The servicing stack records them as removed, unlike NTLite's file deletions.
 - **Registry values** (`registry.json`): every preset tweak with its real key, in SOFTWARE, SYSTEM, the default user's NTUSER.DAT and Setup's SYSTEM. `ImageComponentsParityTests` checks that each value equals the tweak's value in the preset.
 - **Each user's first sign-in** (hive `USERLOGON`): the 7 values NTLite's `NTLRunUser.cmd` set for every user at first sign-in go into `Windows\KOS-user-defaults.reg`, which an Active Setup component (in `registry.json`) imports once per user. Four of them are under `HKCU\Software\Classes` (the classic context menu, the navigation pane), which lives in each user's UsrClass.dat: writing them into the default user's NTUSER.DAT had no effect (found in the first VM round).
 - **The answer file** (`autounattend.xml`): KOS's own, with the preset's settings (OEM information, the hidden OOBE pages, no automatic activation, no Dynamic Update). It has no account, password or automatic sign-in (`check-release-iso.ps1`).
@@ -41,12 +42,11 @@ These come from the NTLite preset and were already in every KOS image. Reviewed 
 ## What is not reproduced, and why
 
 NTLite deleted the files and registrations of Windows components that have no supported removal (no package, capability or feature
-behind them): App-V, BranchCache, Ease of Access themes, Enhanced Storage, File Server Resource Manager client, Windows Help, IAS, 32-bit
-Internet Explorer, kernel debugging, MultiPoint, other themes, the 32-bit Remote Desktop client, Routing and Remote Access, Remote
-Assistance, RemoteFX, the RDS port redirector, the support folder, System Restore, UE-V, Wallet, the default and theme wallpapers, Windows
-To Go; and 12 system apps (SystemApps: Windows Hello setup, Eye Control, Edge DevTools client, Add Folder Suggestions, Assigned Access lock
-app, Content Delivery Manager, Narrator quick start, People Experience Host, GPU eject dialog, Family Safety, barcode preview, SxS) and three
-Feature Experience Packs. The build keeps them: deleting servicing-owned files breaks Windows Update and `sfc`, which KOS relies on. Their
+behind them; their files belong to larger packages that also carry parts Windows needs): Ease of Access themes, Enhanced Storage, IAS,
+32-bit Internet Explorer, other themes, Routing and Remote Access, the support folder, System Restore, Wallet, the default wallpaper,
+Windows To Go; and the system apps that are not packages of their own (SystemApps: Eye Control, Add Folder Suggestions, Assigned Access
+lock app, Content Delivery Manager, Narrator quick start, People Experience Host, GPU eject dialog, Family Safety, barcode preview, SxS)
+and the Feature Experience Packs. The build keeps them: deleting servicing-owned files breaks Windows Update and `sfc`, which KOS relies on. Their
 effect is mostly covered by values the build does write (Content Delivery Manager's suggestions off, consumer features off). Each is listed
 with its reason in `components.json` `notReproduced`. Also kept: boot.wim's Windows PE index (Setup boots its own index).
 
