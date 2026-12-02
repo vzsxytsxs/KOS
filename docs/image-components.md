@@ -64,8 +64,9 @@ last NTLite ISO and on new VMs from this build:
   KOS install ends the same either way.
 - The first-sign-in values: missing in the first round (written to the default user's NTUSER.DAT), read back correctly after the
   Active Setup change.
-- Still different: `Autologger\Diagtrack-Listener\Start` is 1 after setup on the new image (0 on the NTLite one; the KOS state page
-  shows it as drift), and Windows Setup shows Microsoft's newer setup pages (language, keyboard, disk) and pins the Store on the taskbar,
+- `Autologger\Diagtrack-Listener\Start` was 1 after setup on the new image: DiagTrack still runs in the first session and writes 1 back
+  when it stops. RunOnce module 42 now stops it before setting 0 (checked across two restarts in a test VM).
+- Still different: Windows Setup shows Microsoft's newer setup pages (language, keyboard, disk) and pins the Store on the taskbar,
   as Microsoft's newer media do.
 - After a restart the "Welcome to TheKOS" sign-in notice ignored keys and clicks in three of the new VMs (a hard reset cleared it).
   The notice is no longer in the image (`bin\2\legalnotice.reg` and its import removed; a first-boot assistant replaces it later).
