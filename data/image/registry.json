@@ -708,8 +708,9 @@
         "key": "Policies\\Microsoft\\Windows NT\\Printers\\PointAndPrint",
         "name": "RestrictDriverInstallationToAdministrators",
         "type": "dword",
-        "value": 0,
-        "source": "PrinterSharing | PointAndPrint\\RestrictDriverInstallationToAdministrators = 0"
+        "value": 1,
+        "source": "PrinterSharing | PointAndPrint\\RestrictDriverInstallationToAdministrators = 0",
+        "decision": "user 2026-12-02: only administrators install printer drivers through Point and Print (the NTLite preset had 0)"
     },
     {
         "hive": "SOFTWARE",
@@ -732,8 +733,9 @@
         "key": "ControlSet001\\Control\\Terminal Server\\WinStations\\RDP-Tcp",
         "name": "UserAuthentication",
         "type": "dword",
-        "value": 0,
-        "source": "RemoteDesktop | RDP-Tcp\\UserAuthentication = 0"
+        "value": 1,
+        "source": "RemoteDesktop | RDP-Tcp\\UserAuthentication = 0",
+        "decision": "user 2026-12-02: Remote Desktop requires Network Level Authentication (Windows' value; the NTLite preset had 0)"
     },
     {
         "hive": "SOFTWARE",
@@ -796,8 +798,9 @@
         "key": "Microsoft\\Ole\\AppCompat",
         "name": "RequireIntegrityActivationAuthenticationLevel",
         "type": "dword",
-        "value": 0,
-        "source": "Security | AppCompat\\RequireIntegrityActivationAuthenticationLevel = 0"
+        "value": 1,
+        "source": "Security | AppCompat\\RequireIntegrityActivationAuthenticationLevel = 0",
+        "decision": "user 2026-12-02: DCOM activation hardening on (the NTLite preset had 0)"
     },
     {
         "hive": "SOFTWARE",

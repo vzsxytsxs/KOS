@@ -13,19 +13,19 @@ provisioned apps, capabilities, optional features, packages, files, SystemApps, 
 NTUSER.DAT and Setup's hives (`scripts/image-diff/`). A difference that only the NTLite base has is NTLite's work, or a cumulative-update
 difference between the two builds; every preset item was matched to its real key and value from that diff.
 
-## Values kept for parity that lower Windows' defaults
+## Preset values that lower Windows' defaults
 
-These come from the NTLite preset and were already in every KOS image; the build keeps them so a KOS install stays what it was. They
-are listed so they can be reviewed as product decisions, not changed silently:
+These come from the NTLite preset and were already in every KOS image. Reviewed by the user on 2026-12-02: three are back on
+(Windows' secure value, written explicitly so even an old base gets it), the others stay as they were:
 
 | Value (registry.json) | Effect |
 |---|---|
-| `Policies\System\EnableLUA` = 0 and the other UAC values (`ConsentPromptBehaviorAdmin` 0, `PromptOnSecureDesktop` 0, `EnableSecureUIAPaths` 0, `FilterAdministratorToken` 0, `EnableInstallerDetection` 0, `EnableVirtualization` 0) | UAC off in the image (KOS's own scripts decide at first sign-in; installed test VMs ended with UAC prompts on) |
-| `RDP-Tcp\UserAuthentication` = 0 | Remote Desktop without Network Level Authentication (the RDP server is not enabled by KOS) |
-| `Ole\AppCompat\RequireIntegrityActivationAuthenticationLevel` = 0 | DCOM activation hardening off |
-| `PointAndPrint\RestrictDriverInstallationToAdministrators` = 0 | standard users may install printer drivers through Point and Print |
-| `CI\Policy\VerifiedAndReputablePolicyState` = 0 | Smart App Control off |
-| `Internet Settings\Zones\3\1806` = 0 (default user) | programs from the Internet zone start without the "open file" prompt |
+| `Policies\System\EnableLUA` = 0 and the other UAC values (`ConsentPromptBehaviorAdmin` 0, `PromptOnSecureDesktop` 0, `EnableSecureUIAPaths` 0, `FilterAdministratorToken` 0, `EnableInstallerDetection` 0, `EnableVirtualization` 0) | Kept. UAC is off in the image so RunOnce runs with full rights at the first sign-in; the security profile then sets it: on in Basic, off in Advanced (`Security Profile Basic-Advanced.cmd`). It depends on the profile, so `kos-expected.json` holds no UAC value. |
+| `RDP-Tcp\UserAuthentication` | **Now 1**: Remote Desktop requires Network Level Authentication (the preset had 0) |
+| `Ole\AppCompat\RequireIntegrityActivationAuthenticationLevel` | **Now 1**: DCOM activation hardening on (the preset had 0) |
+| `PointAndPrint\RestrictDriverInstallationToAdministrators` | **Now 1**: only administrators install printer drivers through Point and Print (the preset had 0) |
+| `CI\Policy\VerifiedAndReputablePolicyState` = 0 | Kept for now: Smart App Control off |
+| `Internet Settings\Zones\3\1806` = 0 (default user) | Kept for now: programs from the Internet zone start without the "open file" prompt |
 | `Policies\Windows Defender\DisableAntiSpyware` = 1, `Windows Defender\Features\TamperProtection` = 0, Security Center notifications off, the `DefenderApiLogger` autologger off | Defender is deleted from the image anyway (KOS always removes it) |
 | Setup's `LabConfig` (TPM, Secure Boot, CPU, RAM checks off) and `MoSetup\AllowUpgradesWithUnsupportedTPMOrCPU` | Windows Setup installs on PCs and VMs Windows 11's requirements turn away |
 

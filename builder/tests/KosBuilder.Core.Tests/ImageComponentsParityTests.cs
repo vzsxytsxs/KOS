@@ -73,6 +73,7 @@ public class ImageComponentsParityTests
         foreach (var e in Registry)
         {
             if (!preset.TryGetValue(TweakOf(e), out var want)) continue;
+            if (e.TryGetProperty("decision", out _)) continue;   // differs from the preset on purpose (DeliberateDifferencesAreTheSecureValues)
             var v = e.GetProperty("value");
             var ok = e.GetProperty("type").GetString() switch
             {
@@ -83,6 +84,22 @@ public class ImageComponentsParityTests
             if (!ok) bad.Add($"{TweakOf(e)}: preset {want}, registry.json {v}");
         }
         Assert.Empty(bad);
+    }
+
+    [Fact]
+    public void DeliberateDifferencesAreTheSecureValues()
+    {
+        // user decision 2026-12-02: NLA, the Point-and-Print restriction and DCOM hardening back on (the NTLite preset had them off);
+        // UAC stays as it was (off in the image so RunOnce runs with full rights, then set by the security profile)
+        var decided = Registry.Where(e => e.TryGetProperty("decision", out _))
+            .ToDictionary(e => e.GetProperty("name").GetString()!, e => e.GetProperty("value").GetInt64());
+        Assert.Equal(new Dictionary<string, long>
+        {
+            ["UserAuthentication"] = 1,
+            ["RestrictDriverInstallationToAdministrators"] = 1,
+            ["RequireIntegrityActivationAuthenticationLevel"] = 1,
+        }, decided);
+        Assert.Contains(Registry, e => e.GetProperty("name").GetString() == "EnableLUA" && e.GetProperty("value").GetInt64() == 0);
     }
 
     [Fact]
