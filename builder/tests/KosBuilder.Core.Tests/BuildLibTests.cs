@@ -254,9 +254,12 @@ public class BuildLibTests : IDisposable
                 $rc = Invoke-Native reg.exe @('import', '{{reg}}') -Quiet
                 "import=$rc"
                 try { ConvertTo-UserRegFile @([pscustomobject]@{ hive = 'USERLOGON'; key = 'K'; name = 'Q'; type = 'qword'; value = 1 }) | Out-Null; 'qword=accepted' } catch { 'qword=refused' }
+                # a line break would start a section of its own (an HKEY_LOCAL_MACHINE one, imported by an administrator)
+                try { ConvertTo-UserRegFile @([pscustomobject]@{ hive = 'USERLOGON'; key = 'K'; name = 'N'; type = 'string'; value = "x`r`n[HKEY_LOCAL_MACHINE\SOFTWARE\Evil]" }) | Out-Null; 'newline=accepted' } catch { 'newline=refused' }
                 """);
             Assert.Contains("import=0", o);
             Assert.Contains("qword=refused", o);
+            Assert.Contains("newline=refused", o);
             using var d = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Classes\CLSID\{86ca1aa0}\InprocServer32")!;
             Assert.Equal("", d.GetValue(""));
             using var a = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A")!;
@@ -287,6 +290,9 @@ public class BuildLibTests : IDisposable
                 try { New-ItemProperty $k -Name Plain -Value 1 -ErrorAction Stop | Out-Null; 'plain=written' } catch { 'plain=refused' }
                 Set-ImageValues 'HKCU:\{{key}}' @([pscustomobject]@{ hive = 'SOFTWARE'; key = 'Locked'; name = 'V'; type = 'dword'; value = 7 },
                                                   [pscustomobject]@{ hive = 'SOFTWARE'; key = 'Locked\Sub'; name = 'W'; type = 'string'; value = 'x' })
+                # the privileges are off again afterwards (a child process inherits the token's state)
+                $priv = & (Join-Path $env:SystemRoot 'System32\whoami.exe') /priv | Select-String 'SeRestorePrivilege'
+                "restore-after=$(if ("$priv" -match 'Disabled') { 'off' } else { 'on' })"
                 # the owner can always change the ACL back (Set-Acl would first need to read the key)
                 $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('{{key}}\Locked', 'ReadWriteSubTree', 'ChangePermissions')
                 $rk.SetAccessControl($open); $rk.Close()
@@ -295,6 +301,7 @@ public class BuildLibTests : IDisposable
                 "done"
                 """);
             Assert.Contains("plain=refused", o);   // control: the ACL really refuses
+            Assert.Contains("restore-after=off", o);
             Assert.Contains("exit=0", o);
             using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Locked")!;
             Assert.Equal(7, k.GetValue("V"));

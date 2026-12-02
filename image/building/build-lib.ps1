@@ -120,6 +120,9 @@ function Set-ImageValues([string]$Root, $Entries) {
     $hive = $Matches[1]; $under = $Matches[2]
     Initialize-KosRegWriter
     $kinds = @{ dword = 4; qword = 11; string = 1; expandstring = 2; multistring = 7; binary = 3 }
+    # the privileges only while these values are written: the build's later child processes must not inherit them
+    [KosRegWriter]::Privileges($true)
+    try {
     foreach ($e in @($Entries)) {
         $kind = $kinds[[string]$e.type]
         if (-not $kind) { throw "Unknown value type '$($e.type)' for $($e.key)\$($e.name)." }
@@ -133,6 +136,7 @@ function Set-ImageValues([string]$Root, $Entries) {
         }
         [KosRegWriter]::Set($hive -eq 'HKLM', "$under\$($e.key)", [string]$e.name, $kind, [byte[]]$bytes)
     }
+    } finally { [KosRegWriter]::Privileges($false) }
 }
 
 # The 'USERLOGON' entries as a .reg file for HKEY_CURRENT_USER, imported once per user at first sign-in (Active Setup, registry.json):
@@ -141,6 +145,8 @@ function Set-ImageValues([string]$Root, $Entries) {
 function ConvertTo-UserRegFile($Entries) {
     $sb = New-Object Text.StringBuilder
     [void]$sb.AppendLine('Windows Registry Editor Version 5.00')
+    # a line break or NUL would start a line of its own in the file (a [HKEY_LOCAL_MACHINE\...] section, imported by an administrator)
+    foreach ($e in @($Entries)) { if ("$($e.key)|$($e.name)|$($e.value)" -match "[`r`n`0]") { throw "A first-sign-in value has a line break or NUL: $($e.key)\$($e.name)." } }
     foreach ($g in @($Entries) | Group-Object { $_.key }) {
         if ([string]::IsNullOrEmpty($g.Name) -or $g.Name.StartsWith('\') -or $g.Name.Contains('..') -or $g.Name.Contains(']')) { throw "Bad key '$($g.Name)'." }
         [void]$sb.AppendLine().AppendLine("[HKEY_CURRENT_USER\$($g.Name)]")
@@ -171,21 +177,28 @@ public static class KosRegWriter
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool LookupPrivilegeValue(string system, string name, out long luid);
     [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref Privilege state, int length, IntPtr previous, IntPtr returned);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Privilege { public int Count; public long Luid; public int Attributes; }
-    static bool enabled;
 
-    static void Enable(string name)
+    static void Adjust(string name, bool on)
     {
         IntPtr token; long luid;
-        if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token) || !LookupPrivilegeValue(null, name, out luid)) throw new InvalidOperationException(name + " could not be looked up.");
-        var p = new Privilege { Count = 1, Luid = luid, Attributes = 2 };
-        if (!AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero) || Marshal.GetLastWin32Error() != 0)
-            throw new InvalidOperationException(name + " could not be enabled (run as administrator).");
+        if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) throw new InvalidOperationException("The process token could not be opened.");
+        try
+        {
+            if (!LookupPrivilegeValue(null, name, out luid)) throw new InvalidOperationException(name + " could not be looked up.");
+            var p = new Privilege { Count = 1, Luid = luid, Attributes = on ? 2 : 0 };
+            if (!AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero) || Marshal.GetLastWin32Error() != 0)
+                throw new InvalidOperationException(name + " could not be " + (on ? "enabled (run as administrator)." : "turned off."));
+        }
+        finally { CloseHandle(token); }
     }
+
+    /// <summary>SeRestorePrivilege and SeBackupPrivilege on (before writing) or off (after).</summary>
+    public static void Privileges(bool on) { Adjust("SeRestorePrivilege", on); Adjust("SeBackupPrivilege", on); }
 
     public static void Set(bool machine, string key, string name, int type, byte[] data)
     {
-        if (!enabled) { Enable("SeRestorePrivilege"); Enable("SeBackupPrivilege"); enabled = true; }
         UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h; int disposition;
         // REG_OPTION_BACKUP_RESTORE (4): opened with the privileges above, not the key's ACL; KEY_SET_VALUE | KEY_CREATE_SUB_KEY
         int rc = RegCreateKeyEx(root, key, 0, null, 4, 0x6, IntPtr.Zero, out h, out disposition);

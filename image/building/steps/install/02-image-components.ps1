@@ -33,7 +33,16 @@ foreach ($f in $c.features) {
     }
 }
 
-Edit-ImageRegistry $Mount 'SOFTWARE' { param($root) Set-ImageValues $root (Select-ImageValues $values 'SOFTWARE' $options) }
+# a base with a link where these writes go would send them outside the image (a hand-made base, not Microsoft's media)
+foreach ($p in 'Windows\System32\config\SOFTWARE', 'Windows\System32\config\SYSTEM', 'Users\Default\NTUSER.DAT', 'Windows\KOS-user-defaults.reg') {
+    Assert-NoLinkInPath (Join-Path $Mount $p)
+}
+Edit-ImageRegistry $Mount 'SOFTWARE' { param($root)
+    # an old NTLite base already carries Defender's "off" policy, which a Disabled build must not have
+    if ($options.defender -eq 'disabled' -and $null -ne (Get-ItemProperty -LiteralPath "$root\Policies\Microsoft\Windows Defender" -Name DisableAntiSpyware -ErrorAction SilentlyContinue)) {
+        throw 'This base already has the policy that turns Defender off (an NTLite base): build defender=disabled from Microsoft''s media.'
+    }
+    Set-ImageValues $root (Select-ImageValues $values 'SOFTWARE' $options) }
 Edit-ImageRegistry $Mount 'SYSTEM' { param($root) Set-ImageValues $root (Select-ImageValues $values 'SYSTEM' $options) }
 Edit-ImageRegistry $Mount 'DEFAULTUSER' { param($root) Set-ImageValues $root (Select-ImageValues $values 'DEFAULTUSER' $options) } 'Users\Default\NTUSER.DAT'
 Write-Host "registry values written: $(@('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' | ForEach-Object { Select-ImageValues $values $_ $options }).Count) (defender=$($options.defender))"
