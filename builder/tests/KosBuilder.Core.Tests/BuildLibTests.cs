@@ -471,7 +471,7 @@ public class BuildLibTests : IDisposable
             // a link left behind by a failed run is removed as a link
             await Run($$"""
                 Initialize-KosRegWriter; [KosRegWriter]::Privileges($true)
-                try { [void][KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Owners') } catch { } finally { [KosRegWriter]::Privileges($false) }
+                try { [void][KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Owners') } catch { <# already gone: nothing to clean up #> } finally { [KosRegWriter]::Privileges($false) }
                 """);
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
         }
