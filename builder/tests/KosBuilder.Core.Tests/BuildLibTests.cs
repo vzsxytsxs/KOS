@@ -189,6 +189,55 @@ public class BuildLibTests : IDisposable
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
     }
 
+    [Fact]
+    public async Task ImageValuesAreWrittenWithTheirKindsAndTheDefenderOnesOnlyWhenRemoved()
+    {
+        // the writer the image-components step uses on the image's hives, on a temporary HKCU key
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                $entries = '[
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Dw","type":"dword","value":2962489444},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Qw","type":"qword","value":5},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Sz","type":"string","value":"X:\\y"},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Ex","type":"expandstring","value":"%SystemRoot%\\z"},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Ms","type":"multistring","value":["one","two"]},
+                  {"hive":"SOFTWARE","key":"A\\B","name":"Bi","type":"binary","value":"01ff"},
+                  {"hive":"SOFTWARE","key":"A\\C\\{86ca1aa0}\\InprocServer32","name":"","type":"string","value":""},
+                  {"hive":"SOFTWARE","key":"Policies\\Windows Defender","name":"DisableAntiSpyware","type":"dword","value":1,"only":"defender=removed"},
+                  {"hive":"SYSTEM","key":"Other","name":"N","type":"dword","value":1}
+                ]' | ConvertFrom-Json
+                foreach ($mode in 'removed', 'disabled') {
+                    $sel = Select-ImageValues $entries 'SOFTWARE' @{ defender = $mode }
+                    "$mode selected=$($sel.Count)"
+                }
+                "wrapped selected=$(@(Select-ImageValues @(, $entries) 'SOFTWARE' @{ defender = 'disabled' }).Count)"   # @(... | ConvertFrom-Json) is one item
+                Set-ImageValues 'HKCU:\{{key}}' (Select-ImageValues $entries 'SOFTWARE' @{ defender = 'disabled' })
+                "done"
+                """);
+            Assert.Contains("exit=0", o);
+            Assert.Contains("removed selected=8", o);
+            Assert.Contains("disabled selected=7", o);
+            Assert.Contains("wrapped selected=7", o);
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A\B")!;
+            Assert.Equal(Microsoft.Win32.RegistryValueKind.DWord, k.GetValueKind("Dw"));
+            Assert.Equal(unchecked((int)0xB0940064), k.GetValue("Dw"));
+            Assert.Equal(Microsoft.Win32.RegistryValueKind.QWord, k.GetValueKind("Qw"));
+            Assert.Equal(5L, k.GetValue("Qw"));
+            Assert.Equal(@"X:\y", k.GetValue("Sz"));
+            Assert.Equal(Microsoft.Win32.RegistryValueKind.ExpandString, k.GetValueKind("Ex"));
+            Assert.Equal(@"%SystemRoot%\z", k.GetValue("Ex", null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames));
+            Assert.Equal(new[] { "one", "two" }, (string[])k.GetValue("Ms")!);
+            Assert.Equal(new byte[] { 1, 0xff }, (byte[])k.GetValue("Bi")!);
+            using var d = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A\C\{86ca1aa0}\InprocServer32")!;
+            Assert.Equal(Microsoft.Win32.RegistryValueKind.String, d.GetValueKind(""));   // the default value, set and empty
+            Assert.Equal("", d.GetValue(""));
+            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Policies"));   // a Disabled build gets no Defender policy
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
     [Theory]
     [InlineData("profile=extreme", "is not one of")]   // a value the image doesn't know
     [InlineData("profile=Basic", "is not one of")]     // exact lower case

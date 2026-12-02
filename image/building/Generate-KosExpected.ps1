@@ -1,13 +1,13 @@
 <#
 Generates src\ProgramData\TheKOS\bin\2\kos-expected.json: the state a KOS install leaves on the system, read from the files
-that apply it, in the order they run: ntlite.xml (services, autologgers, features, components), boot.bat (first .reg import),
+that apply it, in the order they run: data\image (services, autologgers, features, components), boot.bat (first .reg import),
 RunOnce.cmd (with 7zip-pexp.bat and the second .reg import where they run) and prepareiso.cmd (deleted files and packages).
 The last write of a value wins. The startup scripts (bin\3, every logon) come last. The KOS Toolbox embeds the same file to find what Windows Update,
 SFC or DISM reverted.
 
 Only what is the same on every PC goes in. Left out (counted at the end): lines under an if, lines a conditional goto skips,
 for /f and for /d loops, and lines with a variable set at run time (they depend on hardware, profile or what is installed).
-The NTLite tweaks other than services and autologgers are left out too: the preset names only the last key, not the path.
+data\image\registry.json's values other than services and autologgers are left out too (counted).
 
 snapshotKeys lists every key the KOS files write or delete, the left-out lines and the hardware and profile scripts included
 (read for their keys only, every branch). At the end of the setup bin\2\Capture-KosBaseline.ps1 saves what those keys hold on
@@ -508,33 +508,31 @@ function Invoke-Batch($items, [string]$file, $vars) {
     }
 }
 
-# ---------- NTLite preset ----------
+# ---------- the image's own changes (data\image) ----------
 
-function Import-NTLite([string]$path) {
-    # Without the default namespace, so plain XPath works.
-    [xml]$x = [IO.File]::ReadAllText($path) -replace ' xmlns="[^"]*"', ''
-    foreach ($tw in $x.SelectNodes('//Services//Tweak')) {
-        $svc = ($tw.name -split '\\')[0]
-        Set-RegValue 'HKLM' "SYSTEM\CurrentControlSet\Services\$svc" 'Start' 'dword' ([uint32]$tw.InnerText).ToString() 'ntlite.xml' $null $false
+# What the build itself removes from and sets in the image (steps\install\02-image-components.ps1). Of registry.json's values, only the
+# services and autologgers are checked (as the preset's were); the rest are counted as left out. Values for a build option follow its default.
+function Import-ImageData([string]$dir) {
+    $src = 'data\image\registry.json'
+    $values = @(Get-Content -Raw -LiteralPath (Join-Path $dir 'registry.json') | ConvertFrom-Json)
+    $c = Get-Content -Raw -LiteralPath (Join-Path $dir 'components.json') | ConvertFrom-Json
+    $checked = 0
+    foreach ($e in Select-ImageValues $values 'SYSTEM' @{ defender = $OptionDefaults.KOS_DEFENDER_MODE }) {
+        $m = [regex]::Match([string]$e.key, '^ControlSet001\\(Services\\[^\\]+|Control\\WMI\\Autologger\\[^\\]+)$')
+        if ($e.type -eq 'dword' -and $m.Success) {
+            Set-RegValue 'HKLM' "SYSTEM\CurrentControlSet\$($m.Groups[1].Value)" $e.name 'dword' ([uint32]$e.value).ToString() $src $null $false
+            $checked++
+        }
     }
-    foreach ($tw in $x.SelectNodes('//Events//TweakGroup[@name="AutoLogger"]/Tweak')) {
-        $parts = $tw.name -split '\\'
-        Set-RegValue 'HKLM' "SYSTEM\CurrentControlSet\Control\WMI\Autologger\$($parts[0])" $parts[1] 'dword' ([uint32]$tw.InnerText).ToString() 'ntlite.xml' $null $false
-    }
-    $other = $x.SelectNodes('//Tweaks//Tweak').Count - $x.SelectNodes('//Services//Tweak').Count - $x.SelectNodes('//Events//TweakGroup[@name="AutoLogger"]/Tweak').Count
-    for ($k = 0; $k -lt $other; $k++) { Skip 'NTLite tweak without a full path' 'ntlite.xml' }
-    foreach ($f in $x.SelectNodes('/Preset/Features/Feature')) {
-        $name = $f.name
-        $Features[$name.ToLowerInvariant()] = [ordered]@{ name = $name; capability = $name.Contains('~'); enabled = ($f.InnerText -eq 'true'); source = 'ntlite.xml' }
-    }
-    foreach ($c in $x.SelectNodes('/Preset/RemoveComponents/c')) {
-        if ($c.InnerText -match "^(\S+)(?:\s+'(.*)')?$") { $Components[$Matches[1].ToLowerInvariant()] = [ordered]@{ id = $Matches[1]; label = $Matches[2]; source = 'ntlite.xml' } }
-    }
+    for ($k = 0; $k -lt $values.Count - $checked; $k++) { Skip 'image value not checked (only services and autologgers are)' $src }
+    $src = 'data\image\components.json'
+    foreach ($f in $c.features) { $Features[$f.name.ToLowerInvariant()] = [ordered]@{ name = $f.name; capability = $false; enabled = [bool]$f.enabled; source = $src } }
+    foreach ($p in $c.capabilities) { $Features[$p.preset.ToLowerInvariant()] = [ordered]@{ name = $p.preset; capability = $true; enabled = $false; source = $src } }
+    foreach ($a in $c.appx) { $Components[$a.preset.ToLowerInvariant()] = [ordered]@{ id = $a.preset; label = $a.displayName; source = $src } }
 }
-
 # ---------- run ----------
 
-Import-NTLite (Join-Path $PSScriptRoot 'ntlite.xml')
+Import-ImageData $ImageData
 Invoke-Batch (Read-Batch (Join-Path $repo 'src\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\boot.bat')) 'boot.bat' @{}
 Invoke-Batch (Read-Batch (Join-Path $repo 'src\Windows\RunOnce.cmd')) 'RunOnce.cmd' @{}
 # Every logon after the RunOnce reboot (startup.vbs): what these set last is what stays.

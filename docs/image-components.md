@@ -1,0 +1,61 @@
+# The image's own changes (no NTLite)
+
+Until Phase 4 the KOS base was a Windows ISO processed by hand with NTLite. The build now does that itself, from Microsoft's media:
+`image/building/steps/install/02-image-components.ps1` and `steps/boot/05-setup-checks.ps1`, with the data in `data/image`
+(`components.json`, `registry.json`, `autounattend.xml`). `image/building/ntlite.xml` is the preset that was actually applied to the last
+NTLite base (26H2 26300.9457, three sessions); it is kept only as the reference this report and `ImageComponentsParityTests` compare against.
+
+## How the parity was measured
+
+The same KOS build (same commit, default options) was run on two bases: the last NTLite base and Microsoft's own 26H2 media
+(26300.9974, made with `esd-to-base.ps1`). Both install images and boot.wim's Setup index were mounted read-only and compared:
+provisioned apps, capabilities, optional features, packages, files, SystemApps, and reg exports of SOFTWARE, SYSTEM, the default user's
+NTUSER.DAT and Setup's hives (`scripts/image-diff/`). A difference that only the NTLite base has is NTLite's work, or a cumulative-update
+difference between the two builds; every preset item was matched to its real key and value from that diff.
+
+## Values kept for parity that lower Windows' defaults
+
+These come from the NTLite preset and were already in every KOS image; the build keeps them so a KOS install stays what it was. They
+are listed so they can be reviewed as product decisions, not changed silently:
+
+| Value (registry.json) | Effect |
+|---|---|
+| `Policies\System\EnableLUA` = 0 and the other UAC values (`ConsentPromptBehaviorAdmin` 0, `PromptOnSecureDesktop` 0, `EnableSecureUIAPaths` 0, `FilterAdministratorToken` 0, `EnableInstallerDetection` 0, `EnableVirtualization` 0) | UAC off in the image (KOS's own scripts decide at first sign-in; installed test VMs ended with UAC prompts on) |
+| `RDP-Tcp\UserAuthentication` = 0 | Remote Desktop without Network Level Authentication (the RDP server is not enabled by KOS) |
+| `Ole\AppCompat\RequireIntegrityActivationAuthenticationLevel` = 0 | DCOM activation hardening off |
+| `PointAndPrint\RestrictDriverInstallationToAdministrators` = 0 | standard users may install printer drivers through Point and Print |
+| `CI\Policy\VerifiedAndReputablePolicyState` = 0 | Smart App Control off |
+| `Internet Settings\Zones\3\1806` = 0 (default user) | programs from the Internet zone start without the "open file" prompt |
+| `Policies\Windows Defender\DisableAntiSpyware` = 1, `Windows Defender\Features\TamperProtection` = 0, Security Center notifications off, the `DefenderApiLogger` autologger off | only in a build with `defender=removed` (where Defender is deleted anyway); a `defender=disabled` build gets none of them |
+| Setup's `LabConfig` (TPM, Secure Boot, CPU, RAM checks off) and `MoSetup\AllowUpgradesWithUnsupportedTPMOrCPU` | Windows Setup installs on PCs and VMs Windows 11's requirements turn away |
+
+## What is reproduced
+
+- **Provisioned apps** (26, `components.json` `appx`): the NTLite base had them removed; the build removes them with `Remove-AppxProvisionedPackage`.
+- **Capabilities** (16 patterns): `Remove-WindowsCapability`; the language ones match any language (`Language.OCR~~~*`).
+- **Optional features** (14): on or off as the preset had them; SmbDirect and TIFFIFilter with their payload removed (as in the NTLite base); Work Folders and the Remote Desktop client turned off in place of NTLite's component removals.
+- **Registry values** (`registry.json`, 195): every preset tweak with its real key, in SOFTWARE, SYSTEM, the default user (what NTLite's first-sign-in script `NTLRunUser.cmd` wrote for each user goes into the default user's hive instead) and Setup's SYSTEM. `ImageComponentsParityTests` checks that each value equals the tweak's value in the preset.
+- **The answer file** (`autounattend.xml`): KOS's own, with the preset's settings (OEM information, the hidden OOBE pages, no automatic activation, no Dynamic Update). It has no account, password or automatic sign-in (`check-release-iso.ps1`).
+
+## What is not reproduced, and why
+
+NTLite deleted the files and registrations of Windows components that have no supported removal (no package, capability or feature
+behind them): App-V, BranchCache, Ease of Access themes, Enhanced Storage, File Server Resource Manager client, Windows Help, IAS, 32-bit
+Internet Explorer, kernel debugging, MultiPoint, other themes, the 32-bit Remote Desktop client, Routing and Remote Access, Remote
+Assistance, RemoteFX, the RDS port redirector, the support folder, System Restore, UE-V, Wallet, the default and theme wallpapers, Windows
+To Go; and 12 system apps (SystemApps: Windows Hello setup, Eye Control, Edge DevTools client, Add Folder Suggestions, Assigned Access lock
+app, Content Delivery Manager, Narrator quick start, People Experience Host, GPU eject dialog, Family Safety, barcode preview, SxS) and three
+Feature Experience Packs. The build keeps them: deleting servicing-owned files breaks Windows Update and `sfc`, which KOS relies on. Their
+effect is mostly covered by values the build does write (Content Delivery Manager's suggestions off, consumer features off). Each is listed
+with its reason in `components.json` `notReproduced`. Also kept: boot.wim's Windows PE index (Setup boots its own index).
+
+Some preset tweaks need nothing from the build (`components.json` `tweaksElsewhere`): the UScheduler entries are removed at first sign-in
+by KOS's `TheKOS_reg.reg`, two Start values are already Microsoft's, and the per-app values of removed apps have nothing to apply to.
+
+## Consequences
+
+- `kos-expected.json` (what the Toolbox's KOS state page checks) now lists as removed components only the apps the build removes, plus
+  the build's features; the NTLite-only removals are no longer expected, so a new install does not show them as drift.
+- A base from Microsoft's media keeps Defender's files until `prepareiso.cmd` removes them in a `defender=removed` build, so
+  `defender=disabled` can now be built and tested (no NTLite base had Defender any more).
+- The ISO no longer carries NTLite's `NTLite.log` and preset file at its root.

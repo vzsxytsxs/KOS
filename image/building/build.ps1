@@ -1,4 +1,4 @@
-﻿# Builds the KOS ISO from the ISO folder already processed by NTLite (C:\base). Does what used to be manual:
+﻿# Builds the KOS ISO from a Windows ISO folder (C:\base: Microsoft's media, prepare-base.ps1 or esd-to-base.ps1). Does what used to be manual:
 # mounts install.wim, runs the steps in steps\install, slims boot.wim with the steps in steps\boot,
 # unmounts and creates the ISO with install.wim (to test and mount again) or install.esd (release).
 #
@@ -99,9 +99,9 @@ function Clear-ImageFolderWithSxs([string]$Mount, [string[]]$Paths, [string]$Sxs
 
 # Loads a hive of the mounted image (SOFTWARE, SYSTEM...) into HKLM\KOS_<hive>, runs $Edit with the path
 # (HKLM:\KOS_<hive>) and unloads it; the commit fails if an image hive is left loaded.
-function Edit-ImageRegistry([string]$Mount, [string]$Hive, [scriptblock]$Edit) {
+function Edit-ImageRegistry([string]$Mount, [string]$Hive, [scriptblock]$Edit, [string]$File = "Windows\System32\config\$Hive") {
     $key = "HKLM\KOS_$Hive"
-    if (Invoke-Native reg.exe @('load', $key, (Join-Path $Mount "Windows\System32\config\$Hive")) -Quiet) { throw "reg load of the image's $Hive hive failed." }
+    if (Invoke-Native reg.exe @('load', $key, (Join-Path $Mount $File)) -Quiet) { throw "reg load of the image's $Hive hive failed." }
     try { & $Edit "HKLM:\KOS_$Hive" }
     finally {
         [GC]::Collect(); [GC]::WaitForPendingFinalizers()

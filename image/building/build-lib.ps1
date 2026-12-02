@@ -98,6 +98,42 @@ function Set-BuildMarks([string]$Key, [string]$Extras, $Options) {
     foreach ($v in @(Get-OptionValues $Options)) { New-ItemProperty $Key -Name $v[0] -PropertyType $v[1] -Value $v[2] -Force | Out-Null }
 }
 
+# --- What the build removes from and writes into a Microsoft image (data\image: components.json, registry.json, autounattend.xml) ---
+# shortcut: found next to a checkout (repo\data\image); a packaged engine needs the folder copied beside it (BACKLOG, Builder packaging).
+$script:ImageData = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\data\image'))
+
+# The registry.json entries of one hive ('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' = Users\Default\NTUSER.DAT, 'SETUP-SYSTEM' = boot.wim's Setup
+# SYSTEM) that this build writes: an entry with "only": "defender=removed" goes in only when that option has that value.
+function Select-ImageValues($Entries, [string]$Hive, $Options) {
+    # ForEach-Object first: ConvertFrom-Json inside @() hands the whole array over as one item, which a plain filter would let through
+    @($Entries | ForEach-Object { $_ } | Where-Object {
+        $only = $_.PSObject.Properties['only']
+        $_.hive -eq $Hive -and (-not $only -or ($only.Value -match '^(\w+)=(\w+)$' -and $Options[$Matches[1]] -eq $Matches[2]))
+    })
+}
+
+# Writes registry.json entries under $Root (a loaded hive, e.g. HKLM:\KOS_SOFTWARE): the key is created, the value gets its kind; the name ''
+# is the key's default value.
+function Set-ImageValues([string]$Root, $Entries) {
+    $kinds = @{ dword = 'DWord'; qword = 'QWord'; string = 'String'; expandstring = 'ExpandString'; multistring = 'MultiString'; binary = 'Binary' }
+    foreach ($e in @($Entries)) {
+        $kind = $kinds[[string]$e.type]
+        if (-not $kind) { throw "Unknown value type '$($e.type)' for $($e.key)\$($e.name)." }
+        if ([string]::IsNullOrEmpty($e.key) -or $e.key.StartsWith('\') -or $e.key.Contains('..')) { throw "Bad key '$($e.key)'." }
+        $value = switch ($e.type) {
+            'dword' { [int64]$e.value }
+            'qword' { [int64]$e.value }
+            'multistring' { [string[]]@($e.value) }
+            'binary' { [byte[]]@(for ($i = 0; $i -lt $e.value.Length; $i += 2) { [Convert]::ToByte($e.value.Substring($i, 2), 16) }) }
+            default { [string]$e.value }
+        }
+        $key = "$Root\$($e.key)"
+        if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force | Out-Null }
+        $name = if ([string]::IsNullOrEmpty($e.name)) { '(default)' } else { $e.name }
+        New-ItemProperty -LiteralPath $key -Name $name -PropertyType $kind -Value $value -Force | Out-Null
+    }
+}
+
 # --- State of a whole build (T or R), to resume it from the stage that stopped -----------------------------------------------------
 # The file lists the stages done and, after each one, a stamp of what the build works on: the DISM mount (its id changes with every
 # mount), install.wim/esd, boot.wim and the ISO (size and time). Resuming needs the same paths, kind and extras and an unchanged stamp:

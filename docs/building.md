@@ -6,7 +6,6 @@ Moved from the KOS-W11 README. Paths are relative to `image/`.
 
 - A computer or virtual machine running Windows.
 - An original, legitimate Windows 11 ISO.
-- An NTLite version compatible with the project's preset.
 - Free space to extract, mount and rebuild the image.
 - Administrator privileges.
 - A VM with snapshots to validate the image before using it on real hardware.
@@ -14,13 +13,13 @@ Moved from the KOS-W11 README. Paths are relative to `image/`.
 ## Building the image
 
 > [!IMPORTANT]
-> NTLite is still manual; from there on, `building/build.cmd` does the rest. Review each step before running it.
+> `building/build.cmd` does everything from a Microsoft base; no NTLite step is needed any more. Review each step before running it.
 
 Current development flow:
 
 1. Get an original Windows 11 26H2 ISO from an official channel and extract it to `C:\base`. Its `boot.wim` must carry the boot signed with the new Secure Boot certificate (`Windows\Boot\EFI_EX`, `FONTS_EX` and `DVD_EX`, present since the April 2024 updates); the official 26H2 ISO has it.
 2. Create a test virtual machine and a clean snapshot.
-3. Import `building/ntlite.xml` into NTLite, confirm that the image version matches the one the preset expects and review the components marked for removal.
+3. Nothing to do by hand: the first install step (`02-image-components.ps1`) removes the apps and capabilities, sets the optional features and writes the values the NTLite preset used to (`data/image`; parity in `docs/image-components.md`), and puts KOS's answer file at the root of the ISO. `building/ntlite.xml` stays only as the reference of that parity.
 4. Run `building/build.cmd` (asks for administrator). **T** (test) and **R** (release) do everything: they mount `install.wim`, run the steps in `building/steps/install` (copy `src/`, remove Recall, ResetBase, .NET 3.5 and removal of `sources\sxs`, `prepareiso.cmd`, catroot2, Chinese, Japanese and Korean fonts, modem, IrDA and smart card drivers, IME, F12 and the 32-bit voice from `SysWOW64`) and the chosen extras, trim `boot.wim` with `building/steps/boot`, unmount and create `C:\Final.iso`. Before starting, the build asks about the extras (default: none on T, ESD on R):
    - `edge-webview2`: removes Edge, Edge Update and WebView2; apps that use WebView2 (new Outlook, Teams) do not open until it is reinstalled.
    - `winre`: removes the recovery environment (605 MB).

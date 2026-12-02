@@ -337,7 +337,10 @@ public class DefenderTests : IDisposable
     [Fact]
     public void PackagesComponentsFeaturesAndFilesOfDefenderAreNotOfferedOrWrittenWhileItIsInstalled()
     {
-        var expected = KosExpected.Embedded;
+        var expected = KosExpected.Parse(KosExpected.EmbeddedBytes);
+        // the components are now only the apps the build itself removes (data\image); the Windows Security app goes as a package (prepareiso),
+        // so the component kind gets a copy with the one the NTLite base listed
+        expected.Components.Add(new KosExpectedComponent { Id = "microsoft.sechealthui", Label = "Microsoft Defender Antivirus", Source = "test" });
         var package = expected.Packages.FindIndex(p => p.Name.Contains("SecHealthUI", StringComparison.OrdinalIgnoreCase));
         var component = expected.Components.FindIndex(c => c.Id.Contains("sechealthui", StringComparison.OrdinalIgnoreCase));
         var file = expected.Files.FindIndex(f => f.Path.Contains("smartscreen.exe", StringComparison.OrdinalIgnoreCase));

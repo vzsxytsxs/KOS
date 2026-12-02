@@ -6,6 +6,7 @@ The one place KOS data is written. The code and scripts that use it are **genera
 |---|---|
 | `tweaks/<category>.json` | tweak catalog entries of one category (Phase 3 item 1; **Services** is the first migrated) |
 | `schema/tweaks.schema.json` | the schema of those files (checked by `DataCatalogTests` with a small validator) |
+| `image/components.json`, `image/registry.json`, `image/autounattend.xml` | what the build removes from and writes into a Microsoft image (`image\building\steps\install\02-image-components.ps1`, `steps\boot\05-setup-checks.ps1`), and the answer file it puts on the ISO; every item of the old NTLite preset is reproduced or named with a reason (`ImageComponentsParityTests`, `docs/image-components.md`). `kos-expected.json` reads them through `Generate-KosExpected.ps1`. |
 | `Generate-Catalog.ps1` | `tweaks/*.json` → `toolbox/src/KosToolbox.Core/Catalog/Generated/KosCatalog.<Category>.g.cs` |
 
 ## Change an entry

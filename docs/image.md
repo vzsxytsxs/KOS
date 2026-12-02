@@ -25,7 +25,7 @@ KOS-W11 is not affiliated with, endorsed by or maintained by Microsoft.
 
 ## Main features
 
-- NTLite preset for customizing Windows 11.
+- The image's own changes (`data/image`: apps, capabilities, features, registry values and the answer file), applied by the build; `building/ntlite.xml` is kept only as the reference of the parity report (`docs/image-components.md`).
 - Post-install script that runs on first logon.
 - Registry, services, BCD, power, network and interface tweaks.
 - Separate settings for AMD, Intel and NVIDIA GPUs.

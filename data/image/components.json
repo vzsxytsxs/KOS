@@ -1,0 +1,469 @@
+{
+  "comment": "What the build removes from or turns on in a Microsoft install image (steps\\install\\02-image-components.ps1), and what the old NTLite preset removed that the build does not, with the reason. Values written into the image are in registry.json. Every item of image\\building\\ntlite.xml is accounted for here or there (ImageComponentsParityTests).",
+  "appx": [
+    {
+      "displayName": "Clipchamp.Clipchamp",
+      "preset": "clipchamp.clipchamp"
+    },
+    {
+      "displayName": "Microsoft.ApplicationCompatibilityEnhancements",
+      "preset": "microsoft.applicationcompatibilityenhancements"
+    },
+    {
+      "displayName": "Microsoft.BingNews",
+      "preset": "microsoft.bingnews"
+    },
+    {
+      "displayName": "Microsoft.BingSearch",
+      "preset": "microsoft.bingsearch"
+    },
+    {
+      "displayName": "Microsoft.BingWeather",
+      "preset": "microsoft.bingweather"
+    },
+    {
+      "displayName": "Microsoft.GetHelp",
+      "preset": "microsoft.gethelp"
+    },
+    {
+      "displayName": "Microsoft.MicrosoftOfficeHub",
+      "preset": "microsoft.microsoftofficehub"
+    },
+    {
+      "displayName": "Microsoft.MicrosoftSolitaireCollection",
+      "preset": "microsoft.microsoftsolitairecollection"
+    },
+    {
+      "displayName": "Microsoft.MicrosoftStickyNotes",
+      "preset": "microsoft.microsoftstickynotes"
+    },
+    {
+      "displayName": "Microsoft.OutlookForWindows",
+      "preset": "microsoft.outlookforwindows"
+    },
+    {
+      "displayName": "Microsoft.PowerAutomateDesktop",
+      "preset": "microsoft.powerautomatedesktop"
+    },
+    {
+      "displayName": "Microsoft.ScreenSketch",
+      "preset": "microsoft.screensketch"
+    },
+    {
+      "displayName": "Microsoft.Todos",
+      "preset": "microsoft.todos"
+    },
+    {
+      "displayName": "Microsoft.Windows.DevHome",
+      "preset": "microsoft.windows.devhome"
+    },
+    {
+      "displayName": "Microsoft.WindowsAlarms",
+      "preset": "microsoft.windowsalarms"
+    },
+    {
+      "displayName": "Microsoft.WindowsCamera",
+      "preset": "microsoft.windowscamera"
+    },
+    {
+      "displayName": "Microsoft.WindowsFeedbackHub",
+      "preset": "microsoft.windowsfeedbackhub"
+    },
+    {
+      "displayName": "Microsoft.WindowsSoundRecorder",
+      "preset": "microsoft.windowssoundrecorder"
+    },
+    {
+      "displayName": "Microsoft.WindowsTerminal",
+      "preset": "microsoft.windowsterminal"
+    },
+    {
+      "displayName": "Microsoft.XboxSpeechToTextOverlay",
+      "preset": "microsoft.xboxspeechtotextoverlay"
+    },
+    {
+      "displayName": "Microsoft.YourPhone",
+      "preset": "microsoft.yourphone"
+    },
+    {
+      "displayName": "Microsoft.ZuneMusic",
+      "preset": "microsoft.zunemusic"
+    },
+    {
+      "displayName": "MicrosoftCorporationII.QuickAssist",
+      "preset": "microsoftcorporationii.quickassist"
+    },
+    {
+      "displayName": "MicrosoftWindows.Client.WebExperience",
+      "preset": "microsoftwindows.client.webexperience"
+    },
+    {
+      "displayName": "MicrosoftWindows.CrossDevice",
+      "preset": "microsoftwindows.crossdevice"
+    },
+    {
+      "displayName": "MSTeams",
+      "preset": "msteams"
+    }
+  ],
+  "capabilities": [
+    {
+      "pattern": "App.StepsRecorder~~~~*",
+      "preset": "App.StepsRecorder~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Hello.Face.*",
+      "preset": "Hello.Face.20134~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Language.Handwriting~~~*",
+      "preset": "Language.Handwriting~~~en-us~0.0.1.0"
+    },
+    {
+      "pattern": "Language.OCR~~~*",
+      "preset": "Language.OCR~~~en-us~0.0.1.0"
+    },
+    {
+      "pattern": "Language.Speech~~~*",
+      "preset": "Language.Speech~~~en-us~0.0.1.0"
+    },
+    {
+      "pattern": "Language.TextToSpeech~~~*",
+      "preset": "Language.TextToSpeech~~~en-us~0.0.1.0"
+    },
+    {
+      "pattern": "MathRecognizer~~~~*",
+      "preset": "MathRecognizer~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Microsoft.Wallpapers.Extended~~~~*",
+      "preset": "Microsoft.Wallpapers.Extended~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Microsoft.Windows.PowerShell.ISE~~~~*",
+      "preset": "Microsoft.Windows.PowerShell.ISE~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Microsoft.Windows.Wifi.Client.Qualcomm.Athw8x~~~~*",
+      "preset": "Microsoft.Windows.Wifi.Client.Qualcomm.Athw8x~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Microsoft.Windows.Wifi.Client.Qualcomm.Athwnx~~~~*",
+      "preset": "Microsoft.Windows.Wifi.Client.Qualcomm.Athwnx~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Microsoft.Windows.Wifi.Client.Qualcomm.Qcamain10x64~~~~*",
+      "preset": "Microsoft.Windows.Wifi.Client.Qualcomm.Qcamain10x64~~~~0.0.1.0"
+    },
+    {
+      "pattern": "OneCoreUAP.OneSync~~~~*",
+      "preset": "OneCoreUAP.OneSync~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Print.Management.Console~~~~*",
+      "preset": "Print.Management.Console~~~~0.0.1.0"
+    },
+    {
+      "pattern": "Windows.WinOcr~~~~*",
+      "preset": "Windows.WinOcr~~~~"
+    },
+    {
+      "pattern": "Windows.SmbDirect~~~~*",
+      "preset": "Windows.SmbDirect~~~~"
+    }
+  ],
+  "features": [
+    {
+      "name": "NetFx4Extended-ASPNET45",
+      "enabled": true,
+      "preset": "NetFx4Extended-ASPNET45"
+    },
+    {
+      "name": "DirectPlay",
+      "enabled": true,
+      "preset": "DirectPlay"
+    },
+    {
+      "name": "LegacyComponents",
+      "enabled": true,
+      "preset": "LegacyComponents"
+    },
+    {
+      "name": "MediaPlayback",
+      "enabled": false,
+      "preset": "MediaPlayback"
+    },
+    {
+      "name": "WindowsMediaPlayer",
+      "enabled": false,
+      "preset": "WindowsMediaPlayer"
+    },
+    {
+      "name": "Printing-Foundation-InternetPrinting-Client",
+      "enabled": false,
+      "preset": "Printing-Foundation-InternetPrinting-Client"
+    },
+    {
+      "name": "Printing-PrintToPDFServices-Features",
+      "enabled": false,
+      "preset": "Printing-PrintToPDFServices-Features"
+    },
+    {
+      "name": "Printing-Foundation-Features",
+      "enabled": false,
+      "preset": "Printing-Foundation-Features"
+    },
+    {
+      "name": "MSRDC-Infrastructure",
+      "enabled": false,
+      "preset": "MSRDC-Infrastructure"
+    },
+    {
+      "name": "SmbDirect",
+      "enabled": false,
+      "removePayload": true,
+      "preset": "SmbDirect"
+    },
+    {
+      "name": "TIFFIFilter",
+      "enabled": false,
+      "removePayload": true,
+      "preset": "(image diff: payload removed in the NTLite image)"
+    },
+    {
+      "name": "SearchEngine-Client-Package",
+      "enabled": false,
+      "preset": "SearchEngine-Client-Package"
+    },
+    {
+      "name": "WorkFolders-Client",
+      "enabled": false,
+      "preset": "enterpriseclientsync"
+    },
+    {
+      "name": "Microsoft-RemoteDesktopConnection",
+      "enabled": false,
+      "preset": "rdpclient"
+    }
+  ],
+  "notReproduced": [
+    {
+      "preset": "Edge.Webview2.Platform~~~~",
+      "reason": "not a capability of current images; Edge and WebView2 are handled by KOS's own scripts (edge-webview2 extra)"
+    },
+    {
+      "preset": "appv",
+      "reason": "no supported DISM removal (NTLite deleted the component's files); the feature stays off by default"
+    },
+    {
+      "preset": "branchcacheclient",
+      "reason": "no supported DISM removal; the service stays at its default (manual)"
+    },
+    {
+      "preset": "easeofaccessthemes",
+      "reason": "no supported DISM removal (theme files only)"
+    },
+    {
+      "preset": "enhancedstorage",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "enterpriseclientsync",
+      "reason": "reproduced as the WorkFolders-Client feature turned off (features)"
+    },
+    {
+      "preset": "f46d4000-fd22-4db4-ac8e-4e1ddde828fe",
+      "reason": "system app (SystemApps folder): no supported DISM removal"
+    },
+    {
+      "preset": "fciclient",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "help",
+      "reason": "no supported DISM removal (help content files)"
+    },
+    {
+      "preset": "ias",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "internetexplorer32",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "kerneldebug",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "microsoft.bioenrollment",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoft.ecapp",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoft.microsoftedgedevtoolsclient",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoft.windows.assignedaccesslockapp",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoft.windows.augloop.cbs",
+      "reason": "not provisioned as an app in current images: no DISM removal"
+    },
+    {
+      "preset": "microsoft.windows.contentdeliverymanager",
+      "reason": "system app: no supported DISM removal; its suggestions are turned off by the ContentDeliveryManager values in registry.json"
+    },
+    {
+      "preset": "microsoft.windows.narratorquickstart",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoft.windows.parentalcontrols",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoft.windows.peopleexperiencehost",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoft.windows.secureassessmentbrowser",
+      "reason": "system app, not in current images"
+    },
+    {
+      "preset": "microsoft.windows.xgpuejectdialog",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoftwindows.client.coreai",
+      "reason": "Feature Experience Pack, not a provisioned app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoftwindows.client.photon",
+      "reason": "Feature Experience Pack, not a provisioned app: no supported DISM removal"
+    },
+    {
+      "preset": "microsoftwindows.sxs",
+      "reason": "Feature Experience Pack (SystemApps\\SxS): no supported DISM removal"
+    },
+    {
+      "preset": "multipointconnector",
+      "reason": "its features are already off in Microsoft's image"
+    },
+    {
+      "preset": "otherthemes",
+      "reason": "no supported DISM removal (theme files only)"
+    },
+    {
+      "preset": "rdpclient",
+      "reason": "reproduced as the Microsoft-RemoteDesktopConnection feature turned off (features)"
+    },
+    {
+      "preset": "rdpclient32",
+      "reason": "no supported DISM removal (32-bit files of the client turned off above)"
+    },
+    {
+      "preset": "remoteaccessservice",
+      "reason": "no supported DISM removal; the service stays at its default (disabled)"
+    },
+    {
+      "preset": "remoteassistance",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "remotefx",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "remoteportredirector",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "supportdir",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "systemrestore",
+      "reason": "no supported DISM removal; System Restore stays available (KOS's scripts decide whether it is on)"
+    },
+    {
+      "preset": "uev",
+      "reason": "no supported DISM removal; the feature stays off by default"
+    },
+    {
+      "preset": "wallet",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "wallpaperdefault",
+      "reason": "no supported DISM removal (wallpaper files only)"
+    },
+    {
+      "preset": "wallpapers",
+      "reason": "the extended wallpapers are removed as a capability (capabilities); the theme wallpapers stay"
+    },
+    {
+      "preset": "windows.cbspreview",
+      "reason": "system app: no supported DISM removal"
+    },
+    {
+      "preset": "windowstogo",
+      "reason": "no supported DISM removal"
+    },
+    {
+      "preset": "boot.wim index 1 (Windows PE)",
+      "reason": "kept: Setup boots its own index; removing it only saves space"
+    }
+  ],
+  "tweaksElsewhere": [
+    {
+      "tweak": "Setup | Setup\\CmdLine",
+      "reason": "NTLite's own Setup wrapper in boot.wim (HKLM\\SOFTWARE\\NTLite\\Setup): nothing of NTLite runs in a KOS build"
+    },
+    {
+      "tweak": "Privacy | Packages\\InstallLocation",
+      "reason": "per-app values of removed apps: nothing to set once the apps are not provisioned"
+    },
+    {
+      "tweak": "StartTweaks | Start\\ShowRecentList",
+      "reason": "same value in Microsoft's image (no difference found)"
+    },
+    {
+      "tweak": "StartTweaks | Start\\ShowFrequentList",
+      "reason": "same value in Microsoft's image (no difference found)"
+    },
+    {
+      "tweak": "WindowsUpdateTasks | CrossDeviceUpdate\\CrossDeviceUpdate",
+      "reason": "removed at first sign-in by KOS's TheKOS_reg.reg (checked by verify-iso 'UScheduler')"
+    },
+    {
+      "tweak": "WindowsUpdateTasks | DevHomeUpdate\\DevHomeUpdate",
+      "reason": "removed at first sign-in by KOS's TheKOS_reg.reg (checked by verify-iso 'UScheduler')"
+    },
+    {
+      "tweak": "WindowsUpdateTasks | EdgeUpdate\\EdgeUpdate",
+      "reason": "removed at first sign-in by KOS's TheKOS_reg.reg (checked by verify-iso 'UScheduler')"
+    },
+    {
+      "tweak": "WindowsUpdateTasks | IA\\IA",
+      "reason": "UScheduler entry not present in current images"
+    },
+    {
+      "tweak": "WindowsUpdateTasks | LXP\\LXP",
+      "reason": "UScheduler entry not present in current images"
+    },
+    {
+      "tweak": "WindowsUpdateTasks | OutlookUpdate\\OutlookUpdate",
+      "reason": "removed at first sign-in by KOS's TheKOS_reg.reg (checked by verify-iso 'UScheduler')"
+    },
+    {
+      "tweak": "WindowsUpdateTasks | TFLUpdate\\TFLUpdate",
+      "reason": "UScheduler entry not present in current images"
+    }
+  ]
+}
