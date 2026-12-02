@@ -113,25 +113,70 @@ function Select-ImageValues($Entries, [string]$Hive, $Options) {
 }
 
 # Writes registry.json entries under $Root (a loaded hive, e.g. HKLM:\KOS_SOFTWARE): the key is created, the value gets its kind; the name ''
-# is the key's default value.
+# is the key's default value. Many keys of an offline hive belong to TrustedInstaller and refuse Administrators, so keys are opened as a
+# backup program does (SeRestorePrivilege, REG_OPTION_BACKUP_RESTORE): the write gets past their ACL without changing it.
 function Set-ImageValues([string]$Root, $Entries) {
-    $kinds = @{ dword = 'DWord'; qword = 'QWord'; string = 'String'; expandstring = 'ExpandString'; multistring = 'MultiString'; binary = 'Binary' }
+    if ($Root -notmatch '^(HKLM|HKCU):\\(.+)$') { throw "Root must be HKLM:\... or HKCU:\...: $Root" }
+    $hive = $Matches[1]; $under = $Matches[2]
+    Initialize-KosRegWriter
+    $kinds = @{ dword = 4; qword = 11; string = 1; expandstring = 2; multistring = 7; binary = 3 }
     foreach ($e in @($Entries)) {
         $kind = $kinds[[string]$e.type]
         if (-not $kind) { throw "Unknown value type '$($e.type)' for $($e.key)\$($e.name)." }
         if ([string]::IsNullOrEmpty($e.key) -or $e.key.StartsWith('\') -or $e.key.Contains('..')) { throw "Bad key '$($e.key)'." }
-        $value = switch ($e.type) {
-            'dword' { [int64]$e.value }
-            'qword' { [int64]$e.value }
-            'multistring' { [string[]]@($e.value) }
+        $bytes = switch ($e.type) {
+            'dword' { [BitConverter]::GetBytes([uint32][int64]$e.value) }
+            'qword' { [BitConverter]::GetBytes([uint64]$e.value) }
+            'multistring' { [Text.Encoding]::Unicode.GetBytes((@($e.value) -join [char]0) + [char]0 + [char]0) }
             'binary' { [byte[]]@(for ($i = 0; $i -lt $e.value.Length; $i += 2) { [Convert]::ToByte($e.value.Substring($i, 2), 16) }) }
-            default { [string]$e.value }
+            default { [Text.Encoding]::Unicode.GetBytes([string]$e.value + [char]0) }
         }
-        $key = "$Root\$($e.key)"
-        if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force | Out-Null }
-        $name = if ([string]::IsNullOrEmpty($e.name)) { '(default)' } else { $e.name }
-        New-ItemProperty -LiteralPath $key -Name $name -PropertyType $kind -Value $value -Force | Out-Null
+        [KosRegWriter]::Set($hive -eq 'HKLM', "$under\$($e.key)", [string]$e.name, $kind, [byte[]]$bytes)
     }
+}
+
+function Initialize-KosRegWriter {
+    if ('KosRegWriter' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class KosRegWriter
+{
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyEx(UIntPtr hKey, string subKey, int reserved, string cls, int options, int sam, IntPtr security, out UIntPtr result, out int disposition);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueEx(UIntPtr hKey, string name, int reserved, int type, byte[] data, int size);
+    [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr hKey);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool LookupPrivilegeValue(string system, string name, out long luid);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref Privilege state, int length, IntPtr previous, IntPtr returned);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Privilege { public int Count; public long Luid; public int Attributes; }
+    static bool enabled;
+
+    static void Enable(string name)
+    {
+        IntPtr token; long luid;
+        if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token) || !LookupPrivilegeValue(null, name, out luid)) throw new InvalidOperationException(name + " could not be looked up.");
+        var p = new Privilege { Count = 1, Luid = luid, Attributes = 2 };
+        if (!AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero) || Marshal.GetLastWin32Error() != 0)
+            throw new InvalidOperationException(name + " could not be enabled (run as administrator).");
+    }
+
+    public static void Set(bool machine, string key, string name, int type, byte[] data)
+    {
+        if (!enabled) { Enable("SeRestorePrivilege"); Enable("SeBackupPrivilege"); enabled = true; }
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h; int disposition;
+        // REG_OPTION_BACKUP_RESTORE (4): opened with the privileges above, not the key's ACL; KEY_SET_VALUE | KEY_CREATE_SUB_KEY
+        int rc = RegCreateKeyEx(root, key, 0, null, 4, 0x6, IntPtr.Zero, out h, out disposition);
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try
+        {
+            rc = RegSetValueEx(h, name, 0, type, data, data.Length);
+            if (rc != 0) throw new InvalidOperationException("Could not write " + key + "\\" + name + " (" + rc + ").");
+        }
+        finally { RegCloseKey(h); }
+    }
+}
+'@
 }
 
 # --- State of a whole build (T or R), to resume it from the stage that stopped -----------------------------------------------------

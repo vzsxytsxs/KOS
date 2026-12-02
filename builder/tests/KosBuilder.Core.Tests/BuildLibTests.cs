@@ -238,6 +238,44 @@ public class BuildLibTests : IDisposable
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
     }
 
+    [Fact]
+    public async Task ImageValuesGetPastAKeyWhoseAclRefusesAdministrators()
+    {
+        // offline hives have TrustedInstaller keys that refuse Administrators (the first real run failed there): a key whose ACL only lets
+        // SYSTEM read, where a plain write is refused and the build's writer still writes, under it too
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                $k = 'HKCU:\{{key}}\Locked'
+                New-Item $k -Force | Out-Null
+                $open = New-Object Security.AccessControl.RegistrySecurity
+                $open.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'ContainerInherit', 'None', 'Allow')))
+                $acl = Get-Acl $k
+                $acl.SetAccessRuleProtection($true, $false)
+                foreach ($r in @($acl.Access)) { [void]$acl.RemoveAccessRule($r) }
+                $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule((New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'), 'ReadKey', 'Allow')))
+                Set-Acl $k $acl
+                try { New-ItemProperty $k -Name Plain -Value 1 -ErrorAction Stop | Out-Null; 'plain=written' } catch { 'plain=refused' }
+                Set-ImageValues 'HKCU:\{{key}}' @([pscustomobject]@{ hive = 'SOFTWARE'; key = 'Locked'; name = 'V'; type = 'dword'; value = 7 },
+                                                  [pscustomobject]@{ hive = 'SOFTWARE'; key = 'Locked\Sub'; name = 'W'; type = 'string'; value = 'x' })
+                # the owner can always change the ACL back (Set-Acl would first need to read the key)
+                $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('{{key}}\Locked', 'ReadWriteSubTree', 'ChangePermissions')
+                $rk.SetAccessControl($open); $rk.Close()
+                $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('{{key}}' + '\Locked\Sub', 'ReadWriteSubTree', 'ChangePermissions')
+                $rk.SetAccessControl($open); $rk.Close()
+                "done"
+                """);
+            Assert.Contains("plain=refused", o);   // control: the ACL really refuses
+            Assert.Contains("exit=0", o);
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Locked")!;
+            Assert.Equal(7, k.GetValue("V"));
+            using var s = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Locked\Sub")!;
+            Assert.Equal("x", s.GetValue("W"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
     [Theory]
     [InlineData("profile=extreme", "is not one of")]   // a value the image doesn't know
     [InlineData("profile=Basic", "is not one of")]     // exact lower case
