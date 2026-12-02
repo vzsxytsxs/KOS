@@ -186,7 +186,8 @@ public class ImageIsoGateTests
         {
             var mount = Path.Combine(dir, "mount"); var kos = Path.Combine(mount, "ProgramData", "TheKOS"); Directory.CreateDirectory(kos);
             var buildPc = Path.Combine(dir, "buildpc"); Directory.CreateDirectory(buildPc);
-            var victim = Path.Combine(buildPc, Path.GetFileName(ListedLegacyFiles().Single(l => l.StartsWith(@"bin\", StringComparison.OrdinalIgnoreCase))));
+            // a listed file directly in bin\ (the junction replaces bin\ itself)
+            var victim = Path.Combine(buildPc, Path.GetFileName(ListedLegacyFiles().First(l => l.StartsWith(@"bin\", StringComparison.OrdinalIgnoreCase) && l.Count(c => c == '\\') == 1)));
             File.WriteAllText(victim, "x");
             Junction(Path.Combine(kos, "bin"), buildPc);
 

@@ -67,8 +67,8 @@ last NTLite ISO and on new VMs from this build:
 - Still different: `Autologger\Diagtrack-Listener\Start` is 1 after setup on the new image (0 on the NTLite one; the KOS state page
   shows it as drift), and Windows Setup shows Microsoft's newer setup pages (language, keyboard, disk) and pins the Store on the taskbar,
   as Microsoft's newer media do.
-- Open, cause unknown: after a restart the "Welcome to TheKOS" sign-in notice ignored keys and clicks in three of the new VMs
-  (one with default options); a hard reset of the VM cleared it.
+- After a restart the "Welcome to TheKOS" sign-in notice ignored keys and clicks in three of the new VMs (a hard reset cleared it).
+  The notice is no longer in the image (`bin\legalnotice.reg` and its import removed; a first-boot assistant replaces it later).
 - A build that kept Defender installed (an option tried in this phase) was dropped: the Defender it kept quarantined KOS's own RunOnce
   module 48 and `PowerRun.exe`. KOS always removes Defender (decision of 2026-12-02).
 

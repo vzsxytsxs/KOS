@@ -4,3 +4,4 @@ Setup\3-Support\Windows Features\TheKOS Updater.cmd
 Setup\2-Install-Drivers\Nvidia\nvidia_tool.cmd
 bin\update.cmd
 Setup\3-Support\Windows Features\Defender Enable-Disable.cmd
+bin\2\legalnotice.reg

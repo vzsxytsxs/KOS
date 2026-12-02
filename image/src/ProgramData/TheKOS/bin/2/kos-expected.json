@@ -824,8 +824,6 @@
     {"root":"HKLM","key":"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System","name":"DelayedDesktopSwitchTimeout","type":"dword","data":"0","source":"TheKOS_reg.reg:1798"},
     {"root":"HKLM","key":"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System","name":"DisableAutomaticRestartSignOn","type":"dword","data":"1","source":"TheKOS_reg.reg:1240"},
     {"root":"HKLM","key":"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System","name":"DisableStartupSound","type":"dword","data":"1","source":"TheKOS_reg.reg:1430"},
-    {"root":"HKLM","key":"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System","name":"legalnoticecaption","type":"sz","data":"Welcome to TheKOS","source":"legalnotice.reg:4"},
-    {"root":"HKLM","key":"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System","name":"legalnoticetext","type":"sz","data":"this modified iso is completely free, if you paid for it, ask for a refund.","source":"legalnotice.reg:5"},
     {"root":"HKLM","key":"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System","name":"MSAOptional","type":"dword","data":"1","source":"TheKOS_reg.reg:938"},
     {"root":"HKLM","key":"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System","name":"VerboseStatus","type":"dword","data":"1","source":"TheKOS_reg.reg:1939"},
     {"root":"HKLM","key":"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\TextInput","name":"AllowLinguisticDataCollection","type":"dword","data":"0","source":"TheKOS_reg.reg:1634"},
