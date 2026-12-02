@@ -31,7 +31,7 @@ function Find-TestArtifacts {
         # the agent started some other way: a Run/RunOnce value or SetupComplete.cmd
         foreach ($k in 'Microsoft\Windows\CurrentVersion\Run', 'Microsoft\Windows\CurrentVersion\RunOnce') {
             $v = Get-ItemProperty -LiteralPath "$Software\$k" -ErrorAction SilentlyContinue
-            if ($v) { foreach ($pr in $v.PSObject.Properties) { if ($pr.Name -notlike 'PS*' -and "$($pr.Value)" -match 'kosagent|bootstrap\.ps1') { $found.Add("the test agent in $k\$($pr.Name)") } } }
+            if ($v) { foreach ($pr in $v.PSObject.Properties) { if ($pr.Name -notin 'PSPath', 'PSParentPath', 'PSChildName', 'PSDrive', 'PSProvider' -and "$($pr.Value)" -match 'kosagent|bootstrap\.ps1') { $found.Add("the test agent in $k\$($pr.Name)") } } }
         }
         $setup = Join-Path $Root 'Windows\Setup\Scripts\SetupComplete.cmd'
         if ((Test-Path -LiteralPath $setup) -and [IO.File]::ReadAllText($setup) -match 'kosagent|bootstrap\.ps1') { $found.Add('the test agent in SetupComplete.cmd') }
