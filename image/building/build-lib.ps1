@@ -131,22 +131,45 @@ function Set-ImageValues([string]$Root, $Entries) {
     } finally { [KosRegWriter]::Privileges($false) }
 }
 
-# The 'USERLOGON' entries as a .reg file for HKEY_CURRENT_USER, imported once per user at first sign-in (Active Setup, registry.json):
-# HKCU\Software\Classes lives in each user's UsrClass.dat, which the default user's NTUSER.DAT can't seed.
-# shortcut: dword and string only (all these values are); other kinds throw until one is needed.
+# What every user gets at first sign-in (Active Setup imports it once per user): the image's 'USERLOGON' values and the per-user state
+# KOS's own first-sign-in scripts leave (kos-expected.json's HKCU values and absent keys, which they apply to the first user only).
+# A file association's UserChoice is left out: Windows hashes it with the user's SID, so a copied one is reset (associations for every
+# user come from the image's default associations instead). Where both name a value, kos-expected (what KOS's scripts set last) wins.
+function Get-UserDefaults($Logon, $Expected) {
+    $out = [ordered]@{}
+    foreach ($e in @($Expected.registry | ForEach-Object { $_ } | Where-Object { $_.root -eq 'HKCU' -and $_.key -notmatch '\\UserChoice$' -and -not $_.PSObject.Properties['ifKeyExists'] })) {
+        $out["$($e.key)|$($e.name)".ToLowerInvariant()] = [pscustomobject]@{ key = $e.key; name = $e.name; type = $e.type; value = $e.data }
+    }
+    foreach ($e in @($Logon | ForEach-Object { $_ })) {
+        $id = "$($e.key)|$($e.name)".ToLowerInvariant()
+        if (-not $out.Contains($id)) { $out[$id] = [pscustomobject]@{ key = $e.key; name = $e.name; type = $e.type; value = $e.value } }
+    }
+    $keys = @($Expected.keysAbsent | ForEach-Object { $_ } | Where-Object { $_.root -eq 'HKCU' } | ForEach-Object { [pscustomobject]@{ key = $_.key; name = ''; type = 'keyabsent'; value = $null } })
+    @($keys) + @($out.Values)
+}
+
+# Per-user entries as a .reg file for HKEY_CURRENT_USER only (every section is written as [HKEY_CURRENT_USER\...]: the file is imported
+# by each user, with a full token where UAC is off). Kinds: dword, string/sz, binary (hex), absent (the value deleted) and keyabsent (the
+# key deleted, written before the values).
 function ConvertTo-UserRegFile($Entries) {
     $sb = New-Object Text.StringBuilder
     [void]$sb.AppendLine('Windows Registry Editor Version 5.00')
     # a line break or NUL would start a line of its own in the file (a [HKEY_LOCAL_MACHINE\...] section, imported by an administrator)
     foreach ($e in @($Entries)) { if ("$($e.key)|$($e.name)|$($e.value)" -match "[`r`n`0]") { throw "A first-sign-in value has a line break or NUL: $($e.key)\$($e.name)." } }
-    foreach ($g in @($Entries) | Group-Object { $_.key }) {
-        if ([string]::IsNullOrEmpty($g.Name) -or $g.Name.StartsWith('\') -or $g.Name.Contains('..') -or $g.Name.Contains(']')) { throw "Bad key '$($g.Name)'." }
+    foreach ($e in @($Entries)) { if ([string]::IsNullOrEmpty($e.key) -or $e.key.StartsWith('\') -or $e.key.Contains('..') -or $e.key.Contains(']')) { throw "Bad key '$($e.key)'." } }
+    foreach ($e in @($Entries) | Where-Object type -eq 'keyabsent') { [void]$sb.AppendLine().AppendLine("[-HKEY_CURRENT_USER\$($e.key)]") }
+    foreach ($g in @($Entries) | Where-Object type -ne 'keyabsent' | Group-Object { $_.key }) {
         [void]$sb.AppendLine().AppendLine("[HKEY_CURRENT_USER\$($g.Name)]")
         foreach ($e in $g.Group) {
             $name = if ([string]::IsNullOrEmpty($e.name)) { '@' } else { '"' + ($e.name -replace '\\', '\\' -replace '"', '\"') + '"' }
             $data = switch ($e.type) {
                 'dword' { 'dword:{0:x8}' -f [uint32][int64]$e.value }
-                'string' { '"' + ([string]$e.value -replace '\\', '\\' -replace '"', '\"') + '"' }
+                { $_ -in 'string', 'sz' } { '"' + ([string]$e.value -replace '\\', '\\' -replace '"', '\"') + '"' }
+                'binary' {
+                    if ([string]$e.value -notmatch '^([0-9a-fA-F]{2})*$') { throw "Not hex: $($e.key)\$($e.name)." }
+                    'hex:' + ((([string]$e.value) -split '(..)' | Where-Object { $_ }) -join ',').ToLowerInvariant()
+                }
+                'absent' { '-' }
                 default { throw "A first-sign-in value of type '$($e.type)' is not supported ($($e.key)\$($e.name))." }
             }
             [void]$sb.AppendLine("$name=$data")

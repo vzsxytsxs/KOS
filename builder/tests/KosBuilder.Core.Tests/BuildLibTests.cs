@@ -233,6 +233,87 @@ public class BuildLibTests : IDisposable
     }
 
     [Fact]
+    public async Task UserDefaultsTakeKosExpectedsPerUserStateWithoutUserChoice()
+    {
+        // what every user gets at first sign-in: HKCU of kos-expected (it wins over the image's USERLOGON value of the same name), its
+        // absent HKCU keys, the USERLOGON values it doesn't name; never a UserChoice (hashed per user), an HKLM value or an ifKeyExists one
+        var o = await Run("""
+            $expected = '{"registry":[
+              {"root":"HKCU","key":"A","name":"X","type":"dword","data":"1"},
+              {"root":"HKCU","key":"A","name":"Same","type":"sz","data":"fromScripts"},
+              {"root":"HKCU","key":"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.zip\\UserChoice","name":"ProgId","type":"sz","data":"7-Zip.zip"},
+              {"root":"HKLM","key":"M","name":"Y","type":"dword","data":"1"},
+              {"root":"HKCU","key":"Cond","name":"Z","type":"dword","data":"1","ifKeyExists":"Cond"}],
+              "keysAbsent":[{"root":"HKCU","key":"Gone"},{"root":"HKLM","key":"GoneM"}]}' | ConvertFrom-Json
+            $logon = @([pscustomobject]@{ hive='USERLOGON'; key='A'; name='Same'; type='string'; value='fromImage' },
+                       [pscustomobject]@{ hive='USERLOGON'; key='B'; name='W'; type='dword'; value=1 })
+            Get-UserDefaults $logon $expected | ForEach-Object { "got $($_.type) $($_.key)|$($_.name)=$($_.value)" }
+            """);
+        Assert.Contains("exit=0", o);
+        Assert.Contains("got keyabsent Gone|=", o);
+        Assert.Contains("got dword A|X=1", o);
+        Assert.Contains("got sz A|Same=fromScripts", o);
+        Assert.Contains("got dword B|W=1", o);
+        Assert.DoesNotContain("fromImage", o);
+        Assert.DoesNotContain("UserChoice", o);
+        Assert.DoesNotContain("GoneM", o);
+        Assert.DoesNotContain("|Y=", o);
+        Assert.DoesNotContain("Cond", o);
+    }
+
+    [Fact]
+    public async Task TheUserRegFileHandlesBinaryDeletionsAndKeyDeletionsInHkcuOnly()
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        var reg = Path.Combine(_root, "user2.reg");
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key + @"\A")) k.SetValue("Old", "x");
+        Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key + @"\Gone\Child").Dispose();
+        try
+        {
+            var o = await Run($$"""
+                $e = @([pscustomobject]@{ key = '{{key}}\Gone'; name = ''; type = 'keyabsent'; value = $null },
+                       [pscustomobject]@{ key = '{{key}}\A'; name = 'Bin'; type = 'binary'; value = '9012038010000000' },
+                       [pscustomobject]@{ key = '{{key}}\A'; name = 'Old'; type = 'absent'; value = $null },
+                       [pscustomobject]@{ key = '{{key}}\A'; name = 'S'; type = 'sz'; value = 'v' })
+                $text = ConvertTo-UserRegFile $e
+                "sections=$(([regex]::Matches($text, '(?m)^\[')).Count) hkcu=$(([regex]::Matches($text, '(?m)^\[-?HKEY_CURRENT_USER\\')).Count)"
+                [IO.File]::WriteAllText('{{reg}}', $text, [Text.Encoding]::Unicode)
+                "import=$(Invoke-Native reg.exe @('import', '{{reg}}') -Quiet)"
+                try { ConvertTo-UserRegFile @([pscustomobject]@{ key = 'K'; name = 'B'; type = 'binary'; value = 'zz' }) | Out-Null; 'nothex=accepted' } catch { 'nothex=refused' }
+                """);
+            Assert.Contains("sections=2 hkcu=2", o);   // every section is HKEY_CURRENT_USER
+            Assert.Contains("import=0", o);
+            Assert.Contains("nothex=refused", o);
+            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Gone"));
+            using var a = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A")!;
+            Assert.Equal(new byte[] { 0x90, 0x12, 0x03, 0x80, 0x10, 0, 0, 0 }, (byte[])a.GetValue("Bin")!);
+            Assert.Null(a.GetValue("Old"));
+            Assert.Equal("v", a.GetValue("S"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public async Task TheRealUserDefaultsAreAnHkcuOnlyFileWithoutUserChoice()
+    {
+        // the file the build writes, from the real kos-expected.json and registry.json
+        var o = await Run($$"""
+            $values = Get-Content -Raw (Join-Path $ImageData 'registry.json') | ConvertFrom-Json
+            $expected = Get-Content -Raw '{{Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2\kos-expected.json"))}}' | ConvertFrom-Json
+            $text = ConvertTo-UserRegFile (Get-UserDefaults (Select-ImageValues $values 'USERLOGON') $expected)
+            $sections = ([regex]::Matches($text, '(?m)^\[')).Count
+            "sections=$sections hkcu=$(([regex]::Matches($text, '(?m)^\[-?HKEY_CURRENT_USER\\')).Count) userchoice=$(([regex]::Matches($text, 'UserChoice')).Count)"
+            "classic=$($text.Contains('{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32]'))"
+            """);
+        var m = System.Text.RegularExpressions.Regex.Match(o, @"sections=(\d+) hkcu=(\d+) userchoice=(\d+)");
+        Assert.True(m.Success, o);
+        Assert.True(int.Parse(m.Groups[1].Value) > 100, o);
+        Assert.Equal(m.Groups[1].Value, m.Groups[2].Value);
+        Assert.Equal("0", m.Groups[3].Value);
+        Assert.Contains("classic=True", o);   // the image's USERLOGON values are in it too
+    }
+
+    [Fact]
     public async Task FirstSignInValuesBecomeARegFileThatImportsIntoTheUser()
     {
         // the values NTLite set at each user's first sign-in (HKCU\Software\Classes can't be seeded through the default user's NTUSER.DAT)

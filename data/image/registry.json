@@ -1593,5 +1593,37 @@
         "type": "expandstring",
         "value": "%SystemRoot%\\System32\\reg.exe import \"%SystemRoot%\\KOS-user-defaults.reg\"",
         "source": "KOS | user values at first sign-in (Active Setup)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Active Setup\\Installed Components\\{8C1D7B5E-2F4A-4E6B-9A3D-5B7E1C9F0A26}",
+        "name": "",
+        "type": "string",
+        "value": "KOS Open-Shell settings",
+        "source": "KOS | Open-Shell settings at first sign-in (Active Setup)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Active Setup\\Installed Components\\{8C1D7B5E-2F4A-4E6B-9A3D-5B7E1C9F0A26}",
+        "name": "Version",
+        "type": "string",
+        "value": "1",
+        "source": "KOS | Open-Shell settings at first sign-in (Active Setup)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Active Setup\\Installed Components\\{8C1D7B5E-2F4A-4E6B-9A3D-5B7E1C9F0A26}",
+        "name": "IsInstalled",
+        "type": "dword",
+        "value": 1,
+        "source": "KOS | Open-Shell settings at first sign-in (Active Setup)"
+    },
+    {
+        "hive": "SOFTWARE",
+        "key": "Microsoft\\Active Setup\\Installed Components\\{8C1D7B5E-2F4A-4E6B-9A3D-5B7E1C9F0A26}",
+        "name": "StubPath",
+        "type": "expandstring",
+        "value": "\"%ProgramFiles%\\Open-Shell\\StartMenu.exe\" -xml \"%SystemRoot%\\KOS-openshell.xml\"",
+        "source": "KOS | Open-Shell settings at first sign-in (Active Setup)"
     }
 ]

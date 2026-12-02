@@ -87,6 +87,26 @@ public class ImageComponentsParityTests
     }
 
     [Fact]
+    public void LaterUsersGetTheAssociationsTheFirstUsersScriptsSet()
+    {
+        // default associations (every user after setup) = the extensions PhotoViewer-SetDefaults.ps1 and NotepadPP-SetDefaults.ps1 set for the
+        // first user, plus .zip -> 7-Zip (7zip-pexp.bat)
+        var bin2 = Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2"));
+        static IEnumerable<string> Listed(string script) =>
+            System.Text.RegularExpressions.Regex.Match(File.ReadAllText(script), @"\$extensions = ((?:'\.[a-z]+',?\s*)+)").Groups[1].Value
+                .Split(',').Select(s => s.Trim().Trim('\''));
+        var photo = Listed(Path.Combine(bin2, "PhotoViewer-SetDefaults.ps1")).ToArray();
+        var npp = Listed(Path.Combine(bin2, "NotepadPP-SetDefaults.ps1")).ToArray();
+        Assert.True(photo.Length > 5 && npp.Length > 5);
+        var xml = XDocument.Load(Path.Combine(Data, "default-app-associations.xml"));
+        var map = xml.Root!.Elements("Association").ToDictionary(a => (string)a.Attribute("Identifier")!, a => (string)a.Attribute("ProgId")!);
+        var want = photo.ToDictionary(e => e, _ => "PhotoViewer.FileAssoc.Tiff");
+        foreach (var e in npp) want[e] = "Notepad++_file";
+        want[".zip"] = "7-Zip.zip";
+        Assert.Equal(want.OrderBy(p => p.Key), map.OrderBy(p => p.Key));
+    }
+
+    [Fact]
     public void DeliberateDifferencesAreTheSecureValues()
     {
         // user decision 2026-12-02: NLA, the Point-and-Print restriction and DCOM hardening back on (the NTLite preset had them off);
