@@ -477,6 +477,51 @@ public class BuildLibTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(@"Microsoft")]                    // a key on the way to Packages
+    [InlineData(@"Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\A-Package~31bf3856ad364e35~amd64~~10.0.1")]   // a package key
+    public async Task UnlockingRefusesALinkAnywhereOnThePathAndLeavesItsTargetAlone(string linked)
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                Add-Type -TypeDefinition @'
+                using System; using System.Runtime.InteropServices;
+                public static class KosLinkTest2 {
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyEx(UIntPtr h, string sub, int r, string c, int o, int sam, IntPtr s, out UIntPtr res, out int d);
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueEx(UIntPtr h, string n, int r, int t, byte[] d, int s);
+                    [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr h);
+                    public static int Make(string link, string target) {
+                        UIntPtr h; int d;
+                        int rc = RegCreateKeyEx(new UIntPtr(0x80000001u), link, 0, null, 2, 0xF003F | 0x20, IntPtr.Zero, out h, out d);
+                        if (rc != 0) return rc;
+                        var b = System.Text.Encoding.Unicode.GetBytes(target);
+                        rc = RegSetValueEx(h, "SymbolicLinkValue", 0, 6, b, b.Length); RegCloseKey(h); return rc;
+                    }
+                }
+                '@
+                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                # the target looks like a servicing tree with the family's package in it (as the host's would)
+                $tp = if ('{{linked}}' -eq 'Microsoft') { 'HKCU:\{{key}}\Target\Windows\CurrentVersion\Component Based Servicing\Packages\A-Package~31bf3856ad364e35~amd64~~10.0.1' } else { 'HKCU:\{{key}}\Target' }
+                New-Item "$tp\Owners" -Force | Out-Null
+                New-ItemProperty $tp -Name Visibility -Value 2 -PropertyType DWord | Out-Null
+                $parent = Split-Path '{{key}}\Image\{{linked}}'
+                New-Item "HKCU:\$parent" -Force | Out-Null
+                "link=$([KosLinkTest2]::Make('{{key}}\Image\{{linked}}', "\REGISTRY\USER\$sid\{{key}}\Target"))"
+                try { Unlock-ImagePackages 'HKCU:\{{key}}\Image' @('A-Package') | Out-Null; 'unlock=done' } catch { "unlock=refused $_" }
+                "visibility=$((Get-ItemProperty $tp).Visibility) owners=$(Test-Path "$tp\Owners")"
+                Initialize-KosRegWriter; [KosRegWriter]::Privileges($true)
+                try { [void][KosRegWriter]::DeleteLeaf($false, '{{key}}\Image\{{linked}}') } finally { [KosRegWriter]::Privileges($false) }
+                """);
+            Assert.Contains("link=0", o);
+            Assert.Contains("unlock=refused", o);
+            Assert.Contains("is a registry link", o);
+            Assert.Contains("visibility=2 owners=True", o);   // what the link points to is untouched
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
     [Fact]
     public async Task UnlockingMakesOnlyTheFamiliesPackagesRemovableAndNeverTouchesTheHostsServicing()
     {

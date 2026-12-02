@@ -149,8 +149,16 @@ function Unlock-ImagePackages([string]$Root, [string[]]$Families) {
     if ($Root -notmatch '^(HKLM):\\(KOS_[A-Z]+)$' -and $Root -notmatch '^(HKCU):\\(.+)$') { throw "Root must be a loaded image hive (HKLM:\KOS_...): $Root" }
     $drive = $Matches[1]; $machine = $drive -eq 'HKLM'
     $under = "$($Matches[2])\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages"
-    $names = Select-PackageKeys @(Get-ChildItem -LiteralPath "${drive}:\$under" | ForEach-Object PSChildName) $Families
     Initialize-KosRegWriter
+    # a hand-made base could make any key on the way a link elsewhere (the host's servicing key): each one, from the hive's root down to
+    # every package key, is checked before anything is read or written through it
+    $path = $Matches[2]
+    foreach ($part in 'Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'.Split('\')) {
+        $path += "\$part"
+        if ([KosRegWriter]::IsLink($machine, $path)) { throw "$path is a registry link: refused." }
+    }
+    $names = Select-PackageKeys @(Get-ChildItem -LiteralPath "${drive}:\$under" | ForEach-Object PSChildName) $Families
+    foreach ($n in $names) { if ([KosRegWriter]::IsLink($machine, "$under\$n")) { throw "$under\$n is a registry link: refused." } }
     [KosRegWriter]::Privileges($true)
     try {
         foreach ($n in $names) {
@@ -256,6 +264,19 @@ public static class KosRegWriter
             rc = RegSetValueEx(h, name, 0, type, data, data.Length);
             if (rc != 0) throw new InvalidOperationException("Could not write " + key + "\\" + name + " (" + rc + ").");
         }
+        finally { RegCloseKey(h); }
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegOpenKeyEx(UIntPtr hKey, string subKey, int options, int sam, out UIntPtr result);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegQueryValueEx(UIntPtr hKey, string name, IntPtr reserved, out int type, IntPtr data, IntPtr size);
+
+    /// <summary>True when the key itself (not what it points to) is a registry link (a REG_LINK SymbolicLinkValue).</summary>
+    public static bool IsLink(bool machine, string key)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h;
+        int rc = RegOpenKeyEx(root, key, 8, 0x1, out h);   // REG_OPTION_OPEN_LINK, KEY_QUERY_VALUE
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try { int type; return RegQueryValueEx(h, "SymbolicLinkValue", IntPtr.Zero, out type, IntPtr.Zero, IntPtr.Zero) == 0 && type == 6; }
         finally { RegCloseKey(h); }
     }
 
