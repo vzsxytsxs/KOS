@@ -144,16 +144,21 @@ function Select-PackageKeys([string[]]$Names, [string[]]$Families) {
 # Makes those packages removable in a loaded SOFTWARE hive ($Root, e.g. HKLM:\KOS_SOFTWARE): Microsoft's image hides them (Visibility 2)
 # and lists the package that installed them under Owners, which makes DISM refuse /Remove-Package. Visibility becomes 1 and Owners is
 # deleted (backup-mode writes: the keys belong to TrustedInstaller). Returns the package names.
+# Only a loaded image hive (HKLM:\KOS_...) or a key under HKCU: never the running system's own servicing key.
 function Unlock-ImagePackages([string]$Root, [string[]]$Families) {
-    if ($Root -notmatch '^HKLM:\\(.+)$') { throw "Root must be HKLM:\...: $Root" }
-    $under = "$($Matches[1])\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages"
-    $names = Select-PackageKeys @(Get-ChildItem -LiteralPath "HKLM:\$under" | ForEach-Object PSChildName) $Families
+    if ($Root -notmatch '^(HKLM):\\(KOS_[A-Z]+)$' -and $Root -notmatch '^(HKCU):\\(.+)$') { throw "Root must be a loaded image hive (HKLM:\KOS_...): $Root" }
+    $drive = $Matches[1]; $machine = $drive -eq 'HKLM'
+    $under = "$($Matches[2])\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages"
+    $names = Select-PackageKeys @(Get-ChildItem -LiteralPath "${drive}:\$under" | ForEach-Object PSChildName) $Families
     Initialize-KosRegWriter
     [KosRegWriter]::Privileges($true)
     try {
         foreach ($n in $names) {
-            [KosRegWriter]::Set($true, "$under\$n", 'Visibility', 4, [BitConverter]::GetBytes([uint32]1))
-            [void][KosRegWriter]::DeleteLeaf($true, "$under\$n\Owners")
+            # what installed it (the build log keeps it: the evidence of which parent each removed package belonged to)
+            $owners = (Get-Item -LiteralPath "${drive}:\$under\$n\Owners" -ErrorAction SilentlyContinue).Property
+            Write-Host "unlocked: $n (owners: $(@($owners) -join '; '))"
+            [KosRegWriter]::Set($machine, "$under\$n", 'Visibility', 4, [BitConverter]::GetBytes([uint32]1))
+            [void][KosRegWriter]::DeleteLeaf($machine, "$under\$n\Owners")
         }
     } finally { [KosRegWriter]::Privileges($false) }
     $names
@@ -260,8 +265,9 @@ public static class KosRegWriter
     public static bool DeleteLeaf(bool machine, string key)
     {
         UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h; int disposition;
-        // DELETE, backup/restore semantics; a key that didn't exist is created here and deleted again below
-        int rc = RegCreateKeyEx(root, key, 0, null, 4, 0x10000, IntPtr.Zero, out h, out disposition);
+        // DELETE, backup/restore semantics (4) and REG_OPTION_OPEN_LINK (8): a registry link is opened (and deleted) itself, never
+        // its target; a key that didn't exist is created here and deleted again below
+        int rc = RegCreateKeyEx(root, key, 0, null, 4 | 8, 0x10000, IntPtr.Zero, out h, out disposition);
         if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
         try
         {

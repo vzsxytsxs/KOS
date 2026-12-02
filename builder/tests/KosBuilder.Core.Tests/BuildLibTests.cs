@@ -425,6 +425,103 @@ public class BuildLibTests : IDisposable
     }
 
     [Fact]
+    public async Task AnOwnersKeyThatIsARegistryLinkIsDeletedItselfNotItsTarget()
+    {
+        // a crafted hive could make Owners a link to another key: the delete must take the link, never what it points to
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                Add-Type -TypeDefinition @'
+                using System; using System.Runtime.InteropServices;
+                public static class KosLinkTest {
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyEx(UIntPtr h, string sub, int r, string c, int o, int sam, IntPtr s, out UIntPtr res, out int d);
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueEx(UIntPtr h, string n, int r, int t, byte[] d, int s);
+                    [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr h);
+                    public static int Make(string link, string target) {
+                        UIntPtr h; int d;
+                        int rc = RegCreateKeyEx(new UIntPtr(0x80000001u), link, 0, null, 2, 0xF003F | 0x20, IntPtr.Zero, out h, out d);
+                        if (rc != 0) return rc;
+                        var b = System.Text.Encoding.Unicode.GetBytes(target);
+                        rc = RegSetValueEx(h, "SymbolicLinkValue", 0, 6, b, b.Length); RegCloseKey(h); return rc;
+                    }
+                }
+                '@
+                New-Item 'HKCU:\{{key}}\Target' -Force | Out-Null
+                New-ItemProperty 'HKCU:\{{key}}\Target' -Name Keep -Value 1 -PropertyType DWord | Out-Null
+                New-Item 'HKCU:\{{key}}\Pkg' -Force | Out-Null
+                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                "link=$([KosLinkTest]::Make('{{key}}\Pkg\Owners', "\REGISTRY\USER\$sid\{{key}}\Target"))"
+                "through=$((Get-ItemProperty 'HKCU:\{{key}}\Pkg\Owners' -ErrorAction SilentlyContinue).Keep)"
+                Initialize-KosRegWriter
+                [KosRegWriter]::Privileges($true)
+                try { "deleted=$([KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Owners'))" } finally { [KosRegWriter]::Privileges($false) }
+                """);
+            Assert.Contains("link=0", o);
+            Assert.Contains("through=1", o);   // control: the link really leads to Target
+            Assert.Contains("deleted=True", o);
+            using var target = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Target");
+            Assert.NotNull(target);
+            Assert.Equal(1, target!.GetValue("Keep"));
+            using var pkg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Pkg")!;
+            Assert.Empty(pkg.GetSubKeyNames());
+        }
+        finally
+        {
+            // a link left behind by a failed run is removed as a link
+            await Run($$"""
+                Initialize-KosRegWriter; [KosRegWriter]::Privileges($true)
+                try { [void][KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Owners') } catch { } finally { [KosRegWriter]::Privileges($false) }
+                """);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
+    public async Task UnlockingMakesOnlyTheFamiliesPackagesRemovableAndNeverTouchesTheHostsServicing()
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        var pk = key + @"\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
+        try
+        {
+            var o = await Run($$"""
+                foreach ($n in 'A-Package~31bf3856ad364e35~amd64~~10.0.1', 'A-Package~31bf3856ad364e35~amd64~en-US~10.0.1', 'B-Package~31bf3856ad364e35~amd64~~10.0.1') {
+                    New-Item "HKCU:\{{pk}}\$n\Owners" -Force | Out-Null
+                    New-ItemProperty "HKCU:\{{pk}}\$n" -Name Visibility -Value 2 -PropertyType DWord | Out-Null
+                    New-ItemProperty "HKCU:\{{pk}}\$n\Owners" -Name 'Parent~31bf3856ad364e35~amd64~~10.0.1' -Value 0x20070 -PropertyType DWord | Out-Null
+                }
+                "names=$((Unlock-ImagePackages 'HKCU:\{{key}}' @('A-Package')) -join ',')"
+                try { Unlock-ImagePackages 'HKLM:\SOFTWARE' @('A-Package') | Out-Null; 'host=accepted' } catch { 'host=refused' }
+                try { Unlock-ImagePackages 'HKLM:\KOS_SOFTWARE\x' @('A-Package') | Out-Null; 'sub=accepted' } catch { 'sub=refused' }
+                """);
+            Assert.Contains("names=A-Package~31bf3856ad364e35~amd64~~10.0.1,A-Package~31bf3856ad364e35~amd64~en-US~10.0.1", o);
+            Assert.Contains("unlocked: A-Package~31bf3856ad364e35~amd64~~10.0.1 (owners: Parent~31bf3856ad364e35~amd64~~10.0.1)", o);   // the log names the parent
+            Assert.Contains("host=refused", o);
+            Assert.Contains("sub=refused", o);
+            foreach (var n in new[] { "A-Package~31bf3856ad364e35~amd64~~10.0.1", "A-Package~31bf3856ad364e35~amd64~en-US~10.0.1" })
+            {
+                using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(pk + "\\" + n)!;
+                Assert.Equal(1, k.GetValue("Visibility"));
+                Assert.Empty(k.GetSubKeyNames());
+            }
+            using var b = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(pk + @"\B-Package~31bf3856ad364e35~amd64~~10.0.1")!;
+            Assert.Equal(2, b.GetValue("Visibility"));   // another family is left as it was
+            Assert.Equal(new[] { "Owners" }, b.GetSubKeyNames());
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public void PackagesAreUnlockedOnlyAfterTheImagesHivesAreCheckedForLinks()
+    {
+        var step = File.ReadAllText(Path.Combine(Engine.Folder, @"steps\install\02-image-components.ps1"));
+        var check = step.IndexOf("Assert-NoLinkInPath (Join-Path $Mount $p)", StringComparison.Ordinal);
+        var unlock = step.IndexOf("Unlock-ImagePackages $root", StringComparison.Ordinal);
+        Assert.True(check > 0 && unlock > 0, "markers not found");
+        Assert.True(check < unlock, "Unlock-ImagePackages runs before the link check of the image's SOFTWARE hive");
+    }
+
+    [Fact]
     public async Task PackageFamiliesMatchWholeNamesInEveryVersionArchAndLanguage()
     {
         var o = await Run("""

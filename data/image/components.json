@@ -397,7 +397,7 @@
     },
     {
       "preset": "internetexplorer32",
-      "reason": "no supported DISM removal"
+      "reason": "no package of its own: the only IE packages (Microsoft-Windows-InternetExplorer-Optional-*) are the Internet Explorer mode feature Edge uses, 64-bit included"
     },
     {
       "preset": "microsoft.ecapp",
@@ -405,7 +405,7 @@
     },
     {
       "preset": "microsoft.windows.assignedaccesslockapp",
-      "reason": "system app: no supported DISM removal"
+      "reason": "system app: no package of its own (Microsoft-Windows-Client-AssignedAccess-Package is the whole kiosk mode, not just this app)"
     },
     {
       "preset": "microsoft.windows.augloop.cbs",
@@ -461,7 +461,7 @@
     },
     {
       "preset": "systemrestore",
-      "reason": "no supported DISM removal; System Restore stays available (KOS's scripts decide whether it is on)"
+      "reason": "no package of its own (its files belong to larger packages); System Restore stays available (KOS's scripts decide whether it is on)"
     },
     {
       "preset": "wallet",

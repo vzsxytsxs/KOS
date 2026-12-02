@@ -46,7 +46,7 @@ public class ImageComponentsParityTests
         Assert.True(packages.Length >= 10);
         foreach (var p in packages)
         {
-            Assert.Contains(p.GetProperty("preset").GetString(), ids);
+            Assert.Contains(p.GetProperty("preset").GetString()!, ids);
             foreach (var f in p.GetProperty("families").EnumerateArray().Select(x => x.GetString()!))
                 Assert.Matches("^[A-Za-z0-9.-]+-Package(\\.ClientEnterprise)?$|^Microsoft-Windows-RemoteAssistance-Package-Client$", f);
         }
