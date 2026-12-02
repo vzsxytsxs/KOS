@@ -139,6 +139,18 @@ function Set-ImageValues([string]$Root, $Entries) {
     } finally { [KosRegWriter]::Privileges($false) }
 }
 
+# A defender=disabled build: module 48's Defender-off policies (skipped there by its own goto) are cut out of the image's copy, because
+# the Defender this build keeps quarantines the whole file as VirTool:Script/MassTampering.SB before RunOnce calls it (kos-test-p4n2).
+# Keeps the goto line and everything from :keepDefender on; throws when either marker is missing. Line endings are kept (CRLF).
+function Remove-DefenderPolicyBlock([string]$File) {
+    $text = [IO.File]::ReadAllText($File)
+    $goto = [regex]::Match($text, '(?im)^if /i "%KOS_DEFENDER_MODE%"=="disabled" goto keepDefender\r?\n')
+    $label = [regex]::Match($text, '(?im)^:keepDefender\r?$')
+    if (-not $goto.Success -or -not $label.Success -or $label.Index -lt $goto.Index) { throw "$File has no Defender policy block between the disabled goto and :keepDefender." }
+    $start = $goto.Index + $goto.Length
+    [IO.File]::WriteAllText($File, $text.Substring(0, $start) + $text.Substring($label.Index), (New-Object Text.UTF8Encoding $false))
+}
+
 # The 'USERLOGON' entries as a .reg file for HKEY_CURRENT_USER, imported once per user at first sign-in (Active Setup, registry.json):
 # HKCU\Software\Classes lives in each user's UsrClass.dat, which the default user's NTUSER.DAT can't seed.
 # shortcut: dword and string only (all these values are); other kinds throw until one is needed.

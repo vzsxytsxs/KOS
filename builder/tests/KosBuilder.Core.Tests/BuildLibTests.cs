@@ -239,6 +239,33 @@ public class BuildLibTests : IDisposable
     }
 
     [Fact]
+    public async Task ADisabledBuildCutsTheDefenderPoliciesOutOfModule48()
+    {
+        // Defender quarantined the whole module as VirTool:Script/MassTampering.SB in a defender=disabled install (kos-test-p4n2)
+        var real = Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2\RunOnce\48-defender-policy.cmd"));
+        var copy = Path.Combine(_root, "48.cmd");
+        File.Copy(real, copy);
+        var bad = Path.Combine(_root, "bad.cmd");
+        File.WriteAllText(bad, "@echo off\r\nreg add x\r\n:keepDefender\r\nexit /b 0\r\n");
+        var o = await Run($$"""
+            Remove-DefenderPolicyBlock '{{copy}}'
+            try { Remove-DefenderPolicyBlock '{{bad}}'; 'nomarker=accepted' } catch { 'nomarker=refused' }
+            """);
+        Assert.Contains("exit=0", o);
+        Assert.Contains("nomarker=refused", o);
+        var before = File.ReadAllText(real);
+        var after = File.ReadAllText(copy);
+        Assert.Contains("DisableAntiSpyware", before);                          // control: the source has the block
+        Assert.DoesNotContain("Windows Defender", after);
+        Assert.DoesNotContain("ThreatSeverityDefaultAction", after);
+        Assert.DoesNotContain("SmartScreen", after);
+        Assert.Contains("\"module\" \"START\" \"0\" \"48-defender-policy\"", after);   // the module still logs, sets the notification policies and exits 0
+        Assert.Contains("NoToastApplicationNotification", after);
+        Assert.Contains(":keepDefender\r\nexit /b 0", after);
+        Assert.DoesNotContain("\n", after.Replace("\r\n", ""));                  // CRLF only (cmd's label lookup needs it)
+    }
+
+    [Fact]
     public async Task FirstSignInValuesBecomeARegFileThatImportsIntoTheUser()
     {
         // the values NTLite set at each user's first sign-in (HKCU\Software\Classes can't be seeded through the default user's NTUSER.DAT)
