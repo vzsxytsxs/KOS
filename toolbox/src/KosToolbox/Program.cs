@@ -57,7 +57,7 @@ public static class Program
         // (one line each) to <file>: how a second user's KOS state is read (Phase 4b item 9). Refused outside a VMware test VM.
         if (args.Length == 2 && args[0] == "--kos-check")
         {
-            if (Core.Tweaks.HarnessGuard.ProblemHere() is { } refused) { System.IO.File.WriteAllText(args[1], "refused: " + refused); return 3; }
+            if (Core.Tweaks.HarnessGuard.ProblemHere(requireAdmin: false) is { } refused) { System.IO.File.WriteAllText(args[1], "refused: " + refused); return 3; }
             var report = Core.KosState.KosCheck.Run();
             var lines = new List<string> { $"user={Environment.UserName} compared={report.Compared} unreadable={report.Unreadable} items={report.Items.Count} clean={report.Clean}" };
             lines.AddRange(report.Items.Select(i => $"{i.Section}|{i.Area}|{i.Path}|expected={i.Expected}|current={i.Current}|machine={i.Machine}"));
