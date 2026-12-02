@@ -53,6 +53,25 @@ with its reason in `components.json` `notReproduced`. Also kept: boot.wim's Wind
 Some preset tweaks need nothing from the build (`components.json` `tweaksElsewhere`): the UScheduler entries are removed at first sign-in
 by KOS's `TheKOS_reg.reg`, two Start values are already Microsoft's, and the per-app values of removed apps have nothing to apply to.
 
+## Checked in new VMs (December 2026)
+
+Every value, app, capability and feature was read back on installed systems (a readback job of the VM channel), on a VM from the
+last NTLite ISO and on new VMs from this build:
+
+- Apps, capabilities and features: as set, on every VM.
+- Registry values: the same 14 differ on the NTLite VM and on the new ones, all changed after setup by KOS itself (the Basic security
+  profile turns UAC back on; RunOnce sets UsoSvc to disabled; Windows rewrites DirectX's and Delivery Optimization's values), so a
+  KOS install ends the same either way.
+- The first-sign-in values: missing in the first round (written to the default user's NTUSER.DAT), read back correctly after the
+  Active Setup change.
+- Still different: `Autologger\Diagtrack-Listener\Start` is 1 after setup on the new image (0 on the NTLite one), and Windows Setup
+  shows Microsoft's newer setup pages (language, keyboard, disk) and pins the Store on the taskbar, as Microsoft's newer media do.
+- `defender=disabled`: Defender stays installed and on until Tamper Protection is turned off, then `Defender Enable-Disable.cmd`
+  turns it off, re-applies and turns it back on. The kept Defender quarantined RunOnce module 48 (its Defender-off block,
+  `VirTool:Script/MassTampering.SB`); the build now cuts that block out of the module in such a build (`steps/install/42-defender-disabled.ps1`).
+  It also quarantines `PowerRun.exe` (`HackTool:Win32/PowerRun`) at first sign-in, so the device-profile step fails (KOS code 211).
+  Open: `defender=disabled` stays a non-default option until that is decided (antivirus exclusions for KOS's tools, or no PowerRun in that mode).
+
 ## Consequences
 
 - `kos-expected.json` (what the Toolbox's KOS state page checks) now lists as removed components only the apps the build removes, plus
