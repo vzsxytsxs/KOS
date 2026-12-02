@@ -53,6 +53,17 @@ public static class Program
         // Test build for the VM only: "--tweak-harness <folder> [only=a,b] [skip=a,b] [from=N] [count=N]" reads, applies every option, reads back and restores each catalog
         // tweak (Phase 2 item 5) and writes results.jsonl, progress.txt and summary.txt into <folder>. It refuses to run outside a VMware test VM.
         if (args.Length >= 2 && args[0] == "--tweak-harness") return TweakHarnessEntry.Run(args);
+        // Test build for the VM only: "--kos-check <file>" runs the KOS state page's check as the signed-in user and writes every item it reports
+        // (one line each) to <file>: how a second user's KOS state is read (Phase 4b item 9). Refused outside a VMware test VM.
+        if (args.Length == 2 && args[0] == "--kos-check")
+        {
+            if (Core.Tweaks.HarnessGuard.ProblemHere() is { } refused) { System.IO.File.WriteAllText(args[1], "refused: " + refused); return 3; }
+            var report = Core.KosState.KosCheck.Run();
+            var lines = new List<string> { $"user={Environment.UserName} compared={report.Compared} unreadable={report.Unreadable} items={report.Items.Count} clean={report.Clean}" };
+            lines.AddRange(report.Items.Select(i => $"{i.Section}|{i.Area}|{i.Path}|expected={i.Expected}|current={i.Current}|machine={i.Machine}"));
+            System.IO.File.WriteAllLines(args[1], lines);
+            return 0;
+        }
 #endif
 
         // Logon task of the GPU page: applies the saved values (revalidated) and exits.
