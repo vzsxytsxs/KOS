@@ -1,0 +1,95 @@
+using KosGovernor.Core;
+using Xunit;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>Item 5 of the UI phase: the director's snapshot (decisions and reasons, avoided cores), the engine → governor channel and the session section, with synthetic topologies and threads.</summary>
+public sealed class DirectorSnapshotTests
+{
+    static readonly CpuTopology Plain6 = new(Enumerable.Range(0, 6).Select(i => new LogicalCpu(i, (uint)(256 + i), i, 0)));
+
+    [Theory]
+    [InlineData(true, false, false, null, 0.74, "Own core: CPU 3")]
+    [InlineData(false, true, false, null, 0.9, "Left alone: can't be changed")]            // refused (an anti-cheat protects it)
+    [InlineData(false, false, false, "worker or pool thread", 0.6, "Left alone: worker or pool thread")]
+    [InlineData(false, false, false, "pinned by the game", 0.6, "Left alone: pinned by the game")]
+    [InlineData(false, false, false, "has a rule", 0.6, "Left alone: has a rule")]
+    [InlineData(false, false, true, null, 0.6, "Left alone: spins on a wait")]
+    [InlineData(false, false, false, null, 0.2, "Waits: under 40%")]
+    [InlineData(false, false, false, null, 0.6, "Waits for a free core")]
+    public void EachThreadGetsItsDecisionAndWhy(bool own, bool refused, bool spinner, string? ineligible, double busy, string expected) =>
+        Assert.Equal(expected, ThreadDirector.Decision(own, own ? 1UL << 3 : 0, busy, refused, spinner, ineligible).Replace(" %", "%"));
+
+    [Fact]
+    public void AvoidedCoresAreTheGamesUnreservedCoresWithInputOrInterruptWork()
+    {
+        var work = new Dictionary<int, double> { [0] = 0.9, [1] = 3.5, [2] = 0.2 };
+        var avoided = ThreadDirector.Avoided(Plain6, Plain6.AllMask, reserved: 1UL << 3 | 1UL << 4, work, new HashSet<int> { 0 });
+        Assert.Equal([0, 1], avoided.Keys.Order());
+        Assert.Equal("input stack in the last trace", avoided[0]);      // the input stack wins over the (low) interrupt work
+        Assert.StartsWith("interrupt work (3.5 ms", avoided[1]);
+        Assert.Empty(ThreadDirector.Avoided(Plain6, Plain6.AllMask, 0, null, null));   // no trace: nothing avoided
+        Assert.DoesNotContain(3, ThreadDirector.Avoided(Plain6, Plain6.AllMask, 1UL << 3, new Dictionary<int, double> { [3] = 9 }, null).Keys);   // a reserved core isn't "avoided"
+    }
+
+    [Fact]
+    public void TheChannelRoundTripsThroughTheSourceGeneratedJsonAndAStaleSnapshotReadsInactive()
+    {
+        var now = new DateTime(2026, 12, 2, 21, 56, 14);
+        var s = new DirectorSnapshot
+        {
+            At = now, Active = true, Game = "portal2.exe", Pid = 14872, GameCores = "0-5", Load = 0.72,
+            Cores = [new DirectorCore { Cpu = 3, Role = "Own", Tid = 8812, Thread = "RenderThread", Busy = 0.74 }, new DirectorCore { Cpu = 0, Role = "Avoided", Reason = "input stack in the last trace" }],
+            Threads = [new DirectorThread { Tid = 9318, Name = "TaskGraphWorker 3", Busy = 0.28, Switches = 3100, Decision = "Left alone: worker or pool thread" }],
+            History = [new DirectorEvent { Time = now, Text = "Thread 9120 got CPU 4" }], Moved = ["discord.exe"], Lowered = ["razer.exe"], LoweredThreads = 3,
+        };
+        var json = DirectorChannel.Serialize(s);
+        var back = DirectorChannel.Parse(json, now.AddSeconds(2))!;
+        Assert.True(back.Active);
+        Assert.Equal("portal2.exe", back.Game);
+        Assert.Equal("RenderThread", back.Cores[0].Thread);
+        Assert.Equal("Left alone: worker or pool thread", back.Threads[0].Decision);
+        Assert.Equal(3100, back.Threads[0].Switches);
+        Assert.Equal(["discord.exe"], back.Moved);
+        Assert.False(DirectorChannel.Parse(json, now.AddSeconds(30))!.Active);   // the engine stopped publishing: not "directing" any more
+        Assert.Null(DirectorChannel.Parse("{ not json", now));
+        Assert.Null(DirectorChannel.Parse("", now));
+    }
+
+    [Fact]
+    public void TheChannelReadsAFileAndToleratesAMissingOne()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kos-director-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "director.json");
+            Assert.Null(DirectorChannel.Read(path));
+            File.WriteAllText(path, DirectorChannel.Serialize(new DirectorSnapshot { At = DateTime.Now, Active = true, Game = "g.exe" }));
+            Assert.Equal("g.exe", DirectorChannel.Read(path)!.Game);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void TheSessionSectionSumsUpWhatTheDirectorDid()
+    {
+        var sum = new DirectorSummary();
+        Assert.Null(sum.Section());                                    // never directed a game: no section
+        DirectorSnapshot Snap(bool wide, params DirectorCore[] cores) => new()
+            { Active = true, Game = "portal2.exe", GameCores = "0-5", Widened = wide, Cores = cores.ToList(), Moved = ["discord.exe", "obs64.exe"], Lowered = ["razer.exe"], LoweredThreads = 3 };
+        sum.Observe(Snap(false, new DirectorCore { Cpu = 3, Role = "Own", Tid = 8812, Thread = "RenderThread" }), 1);
+        sum.Observe(Snap(true), 1);
+        sum.Observe(Snap(true), 20);
+        sum.Observe(Snap(false, new DirectorCore { Cpu = 4, Role = "Own", Tid = 9120 }), 1);
+        sum.Observe(Snap(true), 19);
+        sum.Observe(new DirectorSnapshot { Active = false }, 1);
+        var lines = sum.Section()!.Lines.ToDictionary(l => l.Label, l => l.Value);
+        Assert.Equal("Director", sum.Section()!.Title);
+        Assert.Equal("CPU 0-5", lines["Game cores"]);
+        Assert.Equal("2 thread(s): 8812 RenderThread → CPU 3, 9120 → CPU 4", lines["Own core"]);
+        Assert.Equal("2× · 40 s in total", lines["Widened"]);
+        Assert.Equal("2 program(s): discord.exe, obs64.exe", lines["Moved"]);
+        Assert.Equal("razer.exe (3 time-critical thread(s))", lines["Lowered"]);
+    }
+}

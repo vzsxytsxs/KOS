@@ -200,7 +200,11 @@ Process rules in the style of Process Lasso. It used to be the toolbox's Process
   - The folder is created writable only by administrators (the engine applies the rules as administrator).
   - A folder that is a link, or that isn't owned by SYSTEM/Administrators, is refused.
   - Every change rereads the file, validates and saves right away. The engine rereads on its own.
-- **Gamemode session reports:** `%ProgramData%\TheKOS\Governor\sessions.json`, the newest 20.
+- **Gamemode session reports:** `%ProgramData%\TheKOS\Governor\sessions.json`, the newest 20. With the thread director on, a report has a "Director" section (game cores, threads with a core of their own, widenings, programs moved and lowered).
+- **Director channel (engine → governor, read only):** `%ProgramData%\TheKOS\Governor\director.json`, what the thread director is doing (`DirectorSnapshot`: the game, each processor's role, the game's threads with the decision and why, the widen/narrow counters, the last 20 decisions, the programs moved and lowered).
+  - KOS Engine replaces it atomically (write a `.tmp`, then move) once a second while it directs a game, and once when it stops. JSON through the source-generated `GovernorJson` (the engine is Native AOT).
+  - One way: the engine never reads it back, and nothing in it is a command; KOS Governor only reads it for its Director page and the Processes column. It is local only (a file, no pipe or socket) and lives in the administrators-only config folder above, so only an administrator or the engine can write it.
+  - A snapshot older than 5 s that still says "active" reads as inactive (the engine stopped or hung).
 - **Log:** `%ProgramData%\TheKOS\ElevatedLogs\Governor\governor-YYYYMMDD.log` (an administrators-only folder made like the config folder: protected, never through a link), kept for 30 days and rotated every 5 MB. Lines the governor logs through the toolbox's code (GPU, fan curve, devices) go to `ElevatedLogs\Toolbox`. The old `Logs\Governor` folder is no longer used. If the engine runs without administrator, its lines go to `%LocalAppData%\KOS\Toolbox\Logs` instead.
 
 ## Known limits
