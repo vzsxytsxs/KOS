@@ -399,6 +399,14 @@ public static class Rtss
         catch (Exception ex) { return ex.Message; }
     }
 
+    /// <summary>Whether RTSS is installed (where the engine would load it from) and running; reads only.</summary>
+    public static (bool Installed, bool Running) State()
+    {
+        var installed = InstallFile("RTSS.exe", out _) is not null;
+        var running = System.Diagnostics.Process.GetProcessesByName("RTSS") is { Length: > 0 } p && p.All(x => { x.Dispose(); return true; });
+        return (installed, running);
+    }
+
     static string? InstallFile(string file, out string? problem)
     {
         problem = null;

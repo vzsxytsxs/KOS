@@ -69,6 +69,18 @@ public sealed class ThreadDirector(CpuTopology topo)
     readonly Dictionary<(int, long), int> _low = new();
     readonly HashSet<(int, long)> _moved = new(), _classChecked = new(), _threadsChecked = new(), _refused = new();
     readonly Dictionary<(int, long), bool> _leftAlone = new();
+    // ---- what the Director page shows (DirectorSnapshot): reasons, avoided cores, the last decisions, programs changed ----
+    const int HistoryLength = 20, ThreadsShown = 12;
+    readonly List<DirectorEvent> _history = new();
+    readonly Dictionary<(int, long), string> _reasons = new();
+    readonly SortedSet<string> _movedNames = new(StringComparer.OrdinalIgnoreCase), _loweredNames = new(StringComparer.OrdinalIgnoreCase);
+    List<DirectorThread> _threadView = new();
+    Dictionary<int, string> _avoided = new();
+    DateTime _since;
+    double _load;
+    int _loweredThreads;
+    /// <summary>Clock of the history and the snapshot (a test sets it).</summary>
+    internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
 
     /// <summary>The game being directed (pid, start); the engine keeps it while it runs, so two listed processes don't trade places.</summary>
     public (int Pid, long Create)? Game => _game;
@@ -132,7 +144,58 @@ public sealed class ThreadDirector(CpuTopology topo)
         _hot = _cool = 0;
         _moved.Clear(); _classChecked.Clear(); _threadsChecked.Clear(); _refused.Clear(); _leftAlone.Clear();
         _refusedLogged = false;
+        _reasons.Clear(); _movedNames.Clear(); _loweredNames.Clear(); _threadView = new(); _avoided = new();
+        _load = 0; _loweredThreads = 0;
     }
+
+    /// <summary>One line of the Director page's "last decisions" (newest first, the last <see cref="HistoryLength"/>).</summary>
+    internal void Note(string text)
+    {
+        _history.Insert(0, new DirectorEvent { Time = Now(), Text = text });
+        if (_history.Count > HistoryLength) _history.RemoveRange(HistoryLength, _history.Count - HistoryLength);
+    }
+
+    /// <summary>What the director is doing now (the engine publishes it through <see cref="DirectorChannel"/>).</summary>
+    public DirectorSnapshot Snapshot(GamemodeSystemState? state)
+    {
+        var s = new DirectorSnapshot { At = Now(), History = _history.ToList() };
+        if (_game is not { } g) return s;
+        var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
+        var mask = _widened ? topo.AllMask & ~reserved : _gameCores & ~reserved;
+        var own = state?.Isolated.Where(t => t.Pid == g.Pid).ToList() ?? new();
+        s.Active = true;
+        s.Game = _gameName; s.Pid = g.Pid; s.Since = _since;
+        s.GameCores = CpuSpec.FormatList(_gameCores);
+        s.Widened = _widened; s.Load = _load; s.HotSeconds = _hot; s.CoolSeconds = _cool;
+        s.Threads = _threadView.ToList();
+        s.Moved = _movedNames.ToList(); s.Lowered = _loweredNames.ToList(); s.LoweredThreads = _loweredThreads;
+        foreach (var cpu in Enumerable.Range(0, 64).Where(i => (topo.AllMask >> i & 1) == 1))
+        {
+            var bit = 1UL << cpu;
+            var core = new DirectorCore { Cpu = cpu };
+            if (own.Find(t => (t.Mask & bit) != 0) is { } t)
+            {
+                core.Role = "Own"; core.Tid = t.Tid;
+                var view = _threadView.Find(v => v.Tid == t.Tid);
+                core.Thread = view?.Name; core.Busy = view?.Busy ?? 0;
+            }
+            else if ((reserved & bit) != 0) core.Role = "Free";
+            else if ((mask & bit) != 0) core.Role = "Game";
+            else core.Role = "Other";
+            if (_avoided.TryGetValue(cpu, out var why) && core.Role == "Game") { core.Role = "Avoided"; core.Reason = why; }
+            s.Cores.Add(core);
+        }
+        return s;
+    }
+
+    /// <summary>The decision shown for a thread of the game: its own core, or why it was left alone or waits.</summary>
+    internal static string Decision(bool own, ulong core, double busy, bool refused, bool spinner, string? ineligible) =>
+        own ? $"Own core: CPU {CpuSpec.FormatList(core)}"
+        : refused ? "Left alone: can't be changed"
+        : ineligible is not null ? $"Left alone: {ineligible}"
+        : spinner ? "Left alone: spins on a wait"
+        : busy < HeavyShare ? $"Waits: under {HeavyShare:P0}"
+        : "Waits for a free core";
 
     bool Undo(GamemodeSystemState state)
     {
@@ -160,6 +223,8 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         _gameCores = GameCores(topo, current == topo.AllMask ? 0 : current);
         _cores = Reserve(topo, _gameCores, heavy, interrupts?.CpuMs, interrupts?.InputCpus);
+        _since = Now();
+        _avoided = Avoided(topo, _gameCores, _cores.Aggregate(0UL, (m, c) => m | c), interrupts?.CpuMs, interrupts?.InputCpus);
         var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
         _gameMask = _gameCores & ~reserved;
         if (_gameMask == topo.AllMask) _gameMask = 0;
@@ -167,6 +232,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         Log.Info($"Thread director: {game.Name} on CPUs {CpuSpec.FormatList(_gameCores)}"
                  + (_cores.Count == 0 ? " (too few cores to give its busiest threads their own)." : $"; CPUs {CpuSpec.FormatList(reserved)} kept for its {_cores.Count} busiest thread(s).")
                  + (interrupts is null ? "" : $" Most interrupt work: {interrupts.Busiest()}."));
+        Note($"Started on {game.Name} (CPUs {CpuSpec.FormatList(_gameCores)})");
         Measure(game, 0); // the starting point of the first window
         return changed;
     }
@@ -195,6 +261,22 @@ public sealed class ThreadDirector(CpuTopology topo)
             .ThenBy(c => Work(c) >= QuietInterruptMs ? 1 : 0).ThenByDescending(c => c.Max(l => l.SchedulingClass)).ThenBy(Work)
             .ThenBy(c => c.Any(l => l.Index == 0) ? 1 : 0).ThenBy(c => c[0].Index)
             .Take(count).Select(c => c.Aggregate(0UL, (m, l) => m | 1UL << l.Index)).ToList();
+    }
+
+    /// <summary>The game's processors a busy thread was kept off (not given as its own core), and why: the input stack ran there in the
+    /// last trace, or it had real interrupt work.</summary>
+    internal static Dictionary<int, string> Avoided(CpuTopology topo, ulong game, ulong reserved, IReadOnlyDictionary<int, double>? interrupts, IReadOnlySet<int>? inputCpus)
+    {
+        var result = new Dictionary<int, string>();
+        foreach (var c in topo.Cores.Where(c => c.All(l => (game >> l.Index & 1) == 1 && (reserved >> l.Index & 1) == 0)))
+        {
+            var input = inputCpus is not null && c.Any(l => inputCpus.Contains(l.Index));
+            var work = interrupts is null ? 0 : c.Sum(l => interrupts.GetValueOrDefault(l.Index));
+            if (!input && work < QuietInterruptMs) continue;
+            var why = input ? "input stack in the last trace" : $"interrupt work ({work:0.#} ms in the last trace)";
+            foreach (var l in c) result[l.Index] = why;
+        }
+        return result;
     }
 
     /// <summary>Where other programs go: off the game cores when there are others (E-cores, the other CCD), else off the busiest threads' cores.</summary>
@@ -289,7 +371,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         var processAffinity = Affinity.Read(game.Pid, game.CreateTime);
         var candidates = measured.Where(m => ids.Contains(m.Key)
             || m.Busy >= HeavyShare && !_refused.Contains(m.Key) && !IsSpinner(m.Busy, rates.TryGetValue(m.Key, out var r) ? r : null)
-               && processAffinity is { } a && Eligible(m.Key.Tid, m.Key.Create, a, threadHasRule)).ToList();
+               && processAffinity is { } a && Eligible(m.Key, a, threadHasRule)).ToList();
         var (release, add) = Choose(candidates, ids, _cores.Count);
         foreach (var key in release)
         {
@@ -298,6 +380,7 @@ public sealed class ThreadDirector(CpuTopology topo)
             state.Isolated.Remove(t);
             changed = true;
             Log.Info($"Thread director: {game.Name} thread {t.Tid} calmed down; back to the game's cores.");
+            Note($"Thread {t.Tid} calmed down; back to the game's cores");
         }
         var free = new Queue<ulong>(_cores.Where(c => !state.Isolated.Exists(t => t.Pid == game.Pid && t.Mask == c)));
         foreach (var key in add)
@@ -308,6 +391,19 @@ public sealed class ThreadDirector(CpuTopology topo)
             free.Dequeue();
             changed = true;
         }
+        // the Director page: the busiest threads with what was decided and why
+        var view = new List<DirectorThread>();
+        foreach (var m in measured.OrderByDescending(m => m.Busy).Take(ThreadsShown))
+        {
+            var mine = state.Isolated.Find(t => t.Pid == game.Pid && (t.Tid, t.Create) == m.Key);
+            double? rate = rates.TryGetValue(m.Key, out var rr) ? rr : null;
+            view.Add(new DirectorThread
+            {
+                Tid = m.Key.Tid, Name = ThreadControl.Description(m.Key.Tid), Busy = Math.Round(m.Busy, 3), Switches = rate is { } x ? Math.Round(x) : null,
+                Decision = Decision(mine is not null, mine?.Mask ?? 0, m.Busy, _refused.Contains(m.Key), IsSpinner(m.Busy, rate), _reasons.GetValueOrDefault(m.Key)),
+            });
+        }
+        _threadView = view;
         return changed;
     }
 
@@ -319,6 +415,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         if (wideMask == topo.AllMask) wideMask = 0;
         if (wideMask == _gameMask || seconds <= 0) return false; // already on every core it could get
         var load = used / Math.Max(1, BitOperations.PopCount(_gameCores & ~reserved));
+        _load = load;
         var wide = Widen(_widened, load, seconds, ref _hot, ref _cool);
         if (wide == _widened) return false;
         using var h = ProcessControl.Open(game.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
@@ -328,19 +425,29 @@ public sealed class ThreadDirector(CpuTopology topo)
         _widened = wide;
         Log.Info(wide ? $"Thread director: {game.Name} kept its cores {load:P0} busy for {WidenSeconds:0} s; widened to CPUs {CpuSpec.FormatList(wideMask == 0 ? topo.AllMask : wideMask)}."
                       : $"Thread director: {game.Name} calmed down; back to CPUs {CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)}.");
+        Note(wide ? $"Widened: game at {load:P0} for {WidenSeconds:0} s" : $"Narrowed back to CPUs {CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)}");
         return true;
     }
 
     /// <summary>A candidate for a core of its own: no thread rule, not a worker or pool thread, not pinned by the game (CPU sets or a narrower affinity).</summary>
-    bool Eligible(int tid, long created, ulong processAffinity, Func<int, long, bool> threadHasRule)
+    /// <summary>Whether a busy thread may get a core of its own; when not, why (kept for the Director page).</summary>
+    bool Eligible((int Tid, long Create) key, ulong processAffinity, Func<int, long, bool> threadHasRule)
     {
-        if (threadHasRule(tid, created)) return false;
-        if (ThreadControl.Description(tid) is { } d && PoolWords.Any(w => d.Contains(w, StringComparison.OrdinalIgnoreCase))) return false;
+        var why = Ineligible(key.Tid, key.Create, processAffinity, threadHasRule);
+        if (why is null) _reasons.Remove(key); else _reasons[key] = why;
+        return why is null;
+    }
+
+    string? Ineligible(int tid, long created, ulong processAffinity, Func<int, long, bool> threadHasRule)
+    {
+        if (threadHasRule(tid, created)) return "has a rule";
+        if (ThreadControl.Description(tid) is { } d && PoolWords.Any(w => d.Contains(w, StringComparison.OrdinalIgnoreCase))) return "worker or pool thread";
         using var h = ThreadControl.Open(tid, Native.ThreadQueryLimited);
-        if (h is null || ThreadControl.ReadCpuSets(h, topo) is not 0) return false;
+        if (h is null) return "can't be read";
+        if (ThreadControl.ReadCpuSets(h, topo) is not 0) return "pinned by the game";
         var basic = new Native.ThreadBasicInformation();
         return Native.NtQueryInformationThread(h, Native.ThreadBasicInformationClass, ref basic, Marshal.SizeOf<Native.ThreadBasicInformation>(), out _) >= 0
-               && (ulong)basic.AffinityMask == processAffinity;
+               && (ulong)basic.AffinityMask == processAffinity ? null : "pinned by the game";
     }
 
     bool Pin(GamemodeSystemState state, ProcessEntry game, int tid, long created, ulong core)
@@ -363,6 +470,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         state.Isolated.Add(new DirectedThread { Pid = game.Pid, Tid = tid, Create = created, Mask = core, Ideal = ideal });
         var name = ThreadControl.Description(tid) is { } d ? $" ({d})" : "";
         Log.Info($"Thread director: {game.Name} thread {tid}{name} gets CPUs {CpuSpec.FormatList(core)} to itself.");
+        Note($"Thread {tid}{name} got CPU {CpuSpec.FormatList(core)}");
         return true;
     }
 
@@ -399,9 +507,10 @@ public sealed class ThreadDirector(CpuTopology topo)
             using var h = ProcessControl.Open(p.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
             if (h is null || !Affinity.Same(h, p.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not 0
                 || !Native.GetProcessAffinityMask(h, out var mask, out var system) || mask != system) continue;
-            if (Place(state, h, p.Pid, p.CreateTime, target, 0)) moved++;
+            if (Place(state, h, p.Pid, p.CreateTime, target, 0)) { moved++; _movedNames.Add(p.Name); }
         }
         if (moved > 0) Log.Info($"Thread director: {moved} other program(s) moved to CPUs {CpuSpec.FormatList(target)}.");
+        if (moved > 0) Note($"{moved} other program(s) moved off the game's cores");
         return moved > 0;
     }
 
@@ -439,9 +548,11 @@ public sealed class ThreadDirector(CpuTopology topo)
                 if (Native.GetThreadPriority(h) != TimeCritical || !Native.SetThreadPriority(h, Highest)) continue;
                 state.LoweredThreads.Add(new DirectedThread { Pid = p.Pid, Tid = t.Tid, Create = t.CreateTime });
                 names.Add(p.Name);
+                _loweredThreads++;
             }
         }
         if (names.Count > 0) Log.Info($"Thread director: Realtime priority or time-critical threads lowered in {string.Join(", ", names)}.");
+        if (names.Count > 0) { _loweredNames.UnionWith(names); Note($"Lowered in {string.Join(", ", names)}"); }
         return names.Count > 0;
     }
 

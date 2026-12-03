@@ -3,7 +3,8 @@
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
                     xmlns:si="clr-namespace:KosToolbox.Core.SystemInfo;assembly=KosToolbox.Core"
-                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
+                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf">
 
     <!-- A toast at the bottom of the window (MainWindow, AppWindow). -->
     <DataTemplate x:Key="Toast" DataType="{x:Type vm:ToastItem}">
@@ -28,6 +29,7 @@
     <v:InverseBool x:Key="InvertBool" />
     <v:NotEmptyToVisibility x:Key="NotEmptyToVis" />
     <v:AnyVisibleConverter x:Key="AnyVisible" />
+    <v:NotNullToBool x:Key="NotNullToBool" />
 
     <!-- Text of an OptionItem in lists (the ComboBox never shows the class name). -->
     <DataTemplate x:Key="OptionText">
@@ -65,9 +67,9 @@
         </Border>
     </DataTemplate>
 
-    <!-- ===== Tweak card ===== -->
+    <!-- ===== Tweak row: name and one line of description (the full text in the (i) tooltip), controls on the right ===== -->
     <DataTemplate DataType="{x:Type vm:TweakViewModel}">
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource SettingRow}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -75,7 +77,10 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                     <WrapPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Name}" Margin="0,0,10,2" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" FontSize="13.5" Margin="0,0,0,1" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource InfoIcon}" Margin="6,1,10,0" AutomationProperties.HelpText="{Binding Description}">
+                            <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                        </TextBlock>
                         <Border Visibility="{Binding StatusText, Converter={StaticResource NotEmptyToVis}}" ToolTip="{Binding PartialTooltip}">
                             <Border.Style>
                                 <Style TargetType="Border" BasedOn="{StaticResource Pill}">
@@ -99,7 +104,7 @@
                                    ToolTip="{x:Static t:Txt.NeedsAdminTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsAdminTooltip}"
                                    Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
                     </WrapPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Description}" Margin="0,3,0,0" />
+                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Description}" Margin="0,1,0,0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding StatusDetail}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
                                Visibility="{Binding ShowDetailLine, Converter={StaticResource BoolToVis}}" />
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
@@ -132,9 +137,9 @@
         </Border>
     </DataTemplate>
 
-    <!-- ===== Action card ===== -->
+    <!-- ===== Action row (same layout as a tweak row) ===== -->
     <DataTemplate DataType="{x:Type vm:ActionViewModel}">
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource SettingRow}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -142,7 +147,10 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                     <WrapPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Name}" Margin="0,0,10,2" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" FontSize="13.5" Margin="0,0,0,1" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource InfoIcon}" Margin="6,1,10,0" AutomationProperties.HelpText="{Binding Description}">
+                            <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                        </TextBlock>
                         <TextBlock Style="{StaticResource Icon}" Text="&#xE7E8;" FontSize="12" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}"
                                    ToolTip="{x:Static t:Txt.NeedsRestartAfterTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsRestartAfterTooltip}"
                                    Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}" />
@@ -150,22 +158,62 @@
                                    ToolTip="{x:Static t:Txt.NeedsAdminTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsAdminTooltip}"
                                    Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
                     </WrapPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Description}" Margin="0,3,0,0" />
+                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Description}" Margin="0,1,0,0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
                                Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}" />
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
                 </StackPanel>
                 <Button Grid.Column="1" Content="{Binding ButtonText}" MinWidth="104" VerticalAlignment="Center" Command="{Binding RunCommand}"
-                        AutomationProperties.Name="{Binding Name}" />
+                        AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Description}" ToolTipService.ShowsToolTipOnKeyboardFocus="True">
+                    <Button.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip></Button.ToolTip>
+                </Button>
             </Grid>
         </Border>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:GroupViewModel}">
-        <Expander Style="{StaticResource GroupExpander}" Header="{Binding Title}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+        <Expander Style="{StaticResource GroupCard}" Header="{Binding Title}" Tag="{Binding CountText}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
             <ItemsControl ItemsSource="{Binding Items}" Focusable="False" />
         </Expander>
     </DataTemplate>
+
+    <!-- ===== Summary tiles (layout system): key, big value, one line; a button when the tile has a command ===== -->
+    <DataTemplate DataType="{x:Type vm:SummaryTile}">
+        <Button Command="{Binding Command}" CommandParameter="{Binding Parameter}" Focusable="{Binding Command, Converter={StaticResource NotNullToBool}}"
+                AutomationProperties.Name="{Binding Key}" ToolTip="{Binding ToolTip}" HorizontalContentAlignment="Stretch">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="tile" Style="{StaticResource Tile}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource TileKey}" Text="{Binding Key}" />
+                            <TextBlock x:Name="value" Style="{StaticResource TileValue}" Text="{Binding Value}" Margin="0,1,0,0" />
+                            <TextBlock Style="{StaticResource TileDetail}" Text="{Binding Detail}" />
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Warning}" Value="True"><Setter TargetName="value" Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Muted}" Value="True"><Setter TargetName="value" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                <Condition Binding="{Binding Command, Converter={StaticResource NotNullToBool}}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="tile" Property="Background" Value="{StaticResource HoverBrush}" />
+                        </MultiDataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </DataTemplate>
+    <!-- A strip of tiles: as many per row as fit at 170 px. -->
+    <Style x:Key="TileStrip" TargetType="ItemsControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Margin" Value="0,0,0,12" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="170" Spacing="10" MaxColumns="8" /></ItemsPanelTemplate></Setter.Value>
+        </Setter>
+    </Style>
 
     <!-- ===== Catalog page (tabs + groups) ===== -->
     <DataTemplate DataType="{x:Type vm:CatalogPageViewModel}">
@@ -179,7 +227,10 @@
             </DockPanel>
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NoSearchResults}"
                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
-            <ItemsControl ItemsSource="{Binding SelectedTab.Groups}" Focusable="False" v:Motion.Transition="{Binding SelectedTab}" />
+            <!-- One column in a normal window, two or more when maximized (cards of at least 560 px). -->
+            <ItemsControl ItemsSource="{Binding SelectedTab.Groups}" Focusable="False" v:Motion.Transition="{Binding SelectedTab}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
         </StackPanel>
     </DataTemplate>
 
@@ -427,7 +478,7 @@
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Card.MaxText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
                         <TextBlock Text="{Binding Card.Graph}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
                     </DockPanel>
-                    <v:Sparkline Values="{Binding Card.History}" Maximum="{Binding Card.Max}" Height="150" Framed="False" Margin="0,6,0,0" />
+                    <v:Sparkline Values="{Binding Card.History}" Maximum="{Binding Card.Max}" Height="120" Framed="False" Margin="0,6,0,0" />
                 </StackPanel>
             </Border>
             <ItemsControl ItemsSource="{Binding Card.Details}" Focusable="False" Margin="0,14,0,16">
@@ -620,7 +671,7 @@
             </Border>
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.AntiCheatSwitchHeading}" Margin="2,12,0,8" />
             <TextBlock Style="{StaticResource Secondary}" Text="{Binding SwitchText}" Margin="2,0,0,8" TextWrapping="Wrap" />
-            <ContentControl Content="{Binding Switch}" Focusable="False" />
+            <Border Style="{StaticResource Card}" Padding="16,2"><ContentControl Content="{Binding Switch}" Focusable="False" /></Border>
             <ItemsControl ItemsSource="{Binding Findings}" ItemTemplate="{StaticResource AntiCheatFindingTemplate}" Focusable="False" Margin="2,12,0,0" />
         </StackPanel>
     </DataTemplate>
@@ -648,26 +699,61 @@
     </DataTemplate>
 
     <!-- Home: the list (360 px) and the inspector, each scrolling on its own; MainWindow gives Home the full height. -->
+    <!-- A hardware tile of Home: name, big value, one line and its sparkline; selected = its details in the card below. -->
+    <DataTemplate x:Key="HomeHardwareTile">
+        <Button Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                AutomationProperties.Name="{Binding Title}" FocusVisualStyle="{StaticResource FocusVisual}" Cursor="Hand">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="tile" Style="{StaticResource Tile}">
+                        <Grid>
+                            <v:Sparkline Values="{Binding History}" Maximum="{Binding Max}" Width="60" Height="18" ShowGrid="False" Framed="False"
+                                         HorizontalAlignment="Right" VerticalAlignment="Top" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource TileKey}" Text="{Binding Title}" Margin="0,0,64,0" />
+                                <TextBlock Style="{StaticResource TileValue}" Text="{Binding Short}" Typography.NumeralAlignment="Tabular" Margin="0,1,0,0" />
+                                <TextBlock Style="{StaticResource TileDetail}" Text="{Binding Line}" ToolTip="{Binding Line}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </DataTemplate>
+
+    <!-- Home: the hardware as tiles on top; below, the system's state and the selected tile's (or row's) details, side by side when there is room. -->
     <DataTemplate DataType="{x:Type vm:HomeViewModel}">
-        <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="360" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,1,0,0" CornerRadius="10,0,0,0">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel Margin="0,4,0,12">
-                        <TextBlock Style="{StaticResource HomeHeader}" Text="{x:Static t:Txt.HomeHardwareHeader}" />
-                        <ItemsControl ItemsSource="{Binding Hardware}" ItemTemplate="{StaticResource HomeHardwareRow}" Focusable="False" />
-                        <ItemsControl ItemsSource="{Binding Resources}" ItemTemplate="{StaticResource HomeHardwareRow}" Focusable="False" />
-                        <TextBlock Style="{StaticResource HomeHeader}" Text="{x:Static t:Txt.HomeSystemHeader}" />
+        <StackPanel>
+            <StackPanel.Resources>
+                <CollectionViewSource x:Key="HomeHardware" Source="{Binding Hardware}" />
+                <CollectionViewSource x:Key="HomeResources" Source="{Binding Resources}" />
+            </StackPanel.Resources>
+            <ItemsControl Style="{StaticResource TileStrip}" ItemTemplate="{StaticResource HomeHardwareTile}" Margin="0,0,0,14">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="150" Spacing="10" MaxColumns="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemsSource>
+                    <CompositeCollection>
+                        <CollectionContainer Collection="{Binding Source={StaticResource HomeHardware}}" />
+                        <CollectionContainer Collection="{Binding Source={StaticResource HomeResources}}" />
+                    </CompositeCollection>
+                </ItemsControl.ItemsSource>
+            </ItemsControl>
+            <ItemsControl Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" MaxColumns="2" FirstColumnShare="0.3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <Border Style="{StaticResource Card}" Margin="0" Padding="0,8,0,8">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.HomeSystemHeader}" Margin="16,2,16,6" />
                         <ItemsControl ItemsSource="{Binding SystemRows}" ItemTemplate="{StaticResource HomeSystemRowTemplate}" Focusable="False" />
                     </StackPanel>
-                </ScrollViewer>
-            </Border>
-            <Border Grid.Column="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,1,0,0">
-                <ScrollViewer x:Name="InspectorScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <ContentControl Content="{Binding Inspector}" Focusable="False" Margin="28,20,28,24" v:Motion.Transition="{Binding Inspector}" />
-                </ScrollViewer>
-            </Border>
-        </Grid>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0" Padding="20,16">
+                    <ContentControl Content="{Binding Inspector}" Focusable="False" v:Motion.Transition="{Binding Inspector}" />
+                </Border>
+            </ItemsControl>
+        </StackPanel>
     </DataTemplate>
 
     <!-- ===== Settings ===== -->

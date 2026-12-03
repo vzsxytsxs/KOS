@@ -90,7 +90,7 @@ public static partial class Txt
     public const string RestartPendingTooltip = "The setting was written; Windows uses it only after a restart.";
     public const string NeedsRestartTooltip = "Takes effect after a restart.", NeedsRestartAfterTooltip = "Needs a restart afterwards.",
         NeedsAdminTooltip = "Asks for administrator confirmation (UAC).";
-    public const string RestartExplorerNow = "Restart Explorer now", MoreOptions = "More options", MoreOptionsTooltip = "Restore, defaults and details",
+    public const string RestartExplorerNow = "Restart Explorer now", MoreOptions = "More options", MoreInformation = "More information", MoreOptionsTooltip = "Restore, defaults and details",
         RestorePreviousMenu = "Restore previous state", RestoreOriginalMenu = "Restore original state (before the toolbox)", DetailsMenu = "Details and source";
     /// <summary><paramref name="profile"/>: security profile, only for tweaks whose default depends on it.</summary>
     public static string KosDefaultMenu(string? label, string? profile = null) => (label, profile) switch

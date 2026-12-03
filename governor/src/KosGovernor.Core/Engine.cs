@@ -26,6 +26,10 @@ public sealed class Engine
     readonly CpuLimiter _limiter = new();
     readonly Restraint _restraint = new();
     readonly ThreadDirector _director = new(CpuTopology.Current);
+    // The Director page's channel (DirectorChannel, one way: published here, read by the governor) and the session's Director section.
+    DirectorSummary _directorSummary = new();
+    long _directorPublishedMs = long.MinValue;
+    bool _directorIdlePublished;
     /// <summary>The thread director has a game: the engine samples every second (its measurements need it).</summary>
     public bool Directing => _director.Game is not null;
     /// <summary>The last interrupt trace (thread director), written by its own thread.</summary>
@@ -134,6 +138,7 @@ public sealed class Engine
             }
             catch (Exception ex) { Log.Warn($"Thread director failed: {ex.Message}"); }
         }
+        PublishDirector(nowMs);
         SampleInterrupts(nowMs);
         _limiter.Tick(snapshot, p => _active.GetValueOrDefault(p.Name), _usage, nowMs);
         _extras.Tick(snapshot, p => p.SessionId == _session ? _active.GetValueOrDefault(p.Name) : null, Gamemode && Sys.PowerPlan);
@@ -174,6 +179,34 @@ public sealed class Engine
             p => p.SessionId != _session || tree.Contains(p.Pid) || _active.ContainsKey(p.Name) || _tree.ContainsKey(p.Pid),
             (tid, created) => _seenThreads.TryGetValue(tid, out var c) && c == created, _interrupts, nowMs);
     }
+
+    /// <summary>
+    /// What the thread director does, for KOS Governor (DirectorChannel): once a second while it directs a game, once when it stops. The
+    /// session's Director section follows the same snapshots. A failed write is logged once and retried every 30 s (DirectorChannel.Due).
+    /// </summary>
+    void PublishDirector(long nowMs)
+    {
+        var active = Gamemode && _system is not null && _director.Game is not null;
+        if (!DirectorChannel.Due(active, _directorIdlePublished, _directorPublishFailed, _directorPublishedMs == long.MinValue ? long.MaxValue : nowMs - _directorPublishedMs)) return;
+        var seconds = _directorPublishedMs == long.MinValue ? 0 : (nowMs - _directorPublishedMs) / 1000.0;
+        _directorPublishedMs = nowMs;
+        // Never lets anything out: the rest of the tick (limiter, timers, memory, sessions) must run whatever happens here, a refused
+        // config folder (InvalidOperationException from PrepareDirectory) included.
+        try
+        {
+            var snap = _director.Snapshot(_system);
+            if (Gamemode) _directorSummary.Observe(snap, seconds);
+            DirectorChannel.Publish(snap);
+            _directorIdlePublished = !snap.Active;
+            _directorPublishFailed = false;
+        }
+        catch (Exception ex)
+        {
+            if (!_directorPublishFailed) Log.Warn($"Thread director: its state for KOS Governor couldn't be written (tried again every {DirectorChannel.RetryMs / 1000} s): {ex.Message}");
+            _directorPublishFailed = true;
+        }
+    }
+    bool _directorPublishFailed;
 
     /// <summary>Thread director: a 2 s interrupt trace at most once a minute, never in gamemode (the game's own load would steer the placement).</summary>
     void SampleInterrupts(long nowMs)
@@ -401,6 +434,8 @@ public sealed class Engine
             _gamemodeFlag ??= new EventWaitHandle(false, EventResetMode.ManualReset, Names.GamemodeOn);
             // Windows changes (plan, services, transparency...): the previous state is saved so it can be undone.
             if (_system is null) _system = GamemodeSystem.Apply(Sys);
+            _directorSummary = new DirectorSummary();
+            _directorIdlePublished = false;
             try { if (Config.General.SessionReport) _recorder ??= new SessionRecorder(profile.Name); }
             catch (Exception ex) { Log.Warn($"Session report: recording didn't start: {ex.Message}"); }
             _gamemodeSinceMs = Environment.TickCount64;
@@ -522,6 +557,7 @@ public sealed class Engine
         try
         {
             var report = recorder.Finish();
+            if (_directorSummary.Section() is { } director) report.Sections.Add(director);
             GamemodeSessions.Add(report);
             Log.Info($"Gamemode session report saved: {report.Summary}");
             SessionEnded?.Invoke(report);

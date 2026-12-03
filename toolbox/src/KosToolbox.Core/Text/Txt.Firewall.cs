@@ -62,6 +62,12 @@ public static partial class Txt
     public static string FwLeftOut(string reason) => $"Left out: {reason}";
     public static string FwNoServiceSid(string service) => $"{service} has no service SID, so it can't have a rule.";
     public static string FwRuleSet(string name, bool? allow) => allow switch { true => $"{name}: allowed.", false => $"{name}: blocked.", _ => $"{name}: rule removed." };
+    // layout system: the Apps table and its details panel (maximized window)
+    public const string FwColProgram = "Program", FwColAction = "Action", FwColDir = "Dir", FwColPath = "Path", FwDetailPath = "Path", FwDetailAdded = "Added",
+        FwDetailRule = "Rule", FwOpenFolder = "Open folder", FwPickRow = "Click a program to see its details.", FwStateShort = "Windows Firewall";
+    public static string FwAddedText(DateTime local) => local.ToString("MMM d, yyyy");
+    public static string FwRuleState(bool allow, string direction, bool enabled) => $"{(allow ? "Allowed" : "Blocked")} · {direction}{(enabled ? "" : " · off")}";
+
     public const string FwUntilRestart = "Until restart",
         FwUntilRestartTip = "Allowed until Windows restarts. Then the program's other rule applies again, or KOS Engine asks again.";
     public static string FwAllowedUntilRestart(string name) => $"{name}: allowed until Windows restarts.";

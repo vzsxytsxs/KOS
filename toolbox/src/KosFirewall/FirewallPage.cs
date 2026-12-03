@@ -43,6 +43,16 @@ public sealed class FirewallRuleRow : ObservableObject
     public ICommand SetActionCommand { get; }
     public ICommand ToggleEnabledCommand { get; }
     public ICommand RemoveCommand { get; }
+    /// <summary>The details panel (maximized window): when it was added, its state, the program's folder.</summary>
+    public string AddedText => Txt.FwAddedText(Rule.Added.ToLocalTime());
+    public string StateText => Txt.FwRuleState(Rule.Allow, Direction, Rule.Enabled);
+    public bool HasFolder => Rule.Path is { Length: > 0 } p && Directory.Exists(System.IO.Path.GetDirectoryName(p));
+    public ICommand OpenFolderCommand => new RelayCommand(() =>
+    {
+        // Explorer with the program selected: its path is the rule's own (shown above), quoted
+        if (Rule.Path is { Length: > 0 } p && File.Exists(p))
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{p}\"") { UseShellExecute = true })?.Dispose();
+    });
 }
 
 /// <summary>A service or Store app with its none / allow / block choice: one outbound rule, matched by service name or package SID.</summary>
@@ -198,7 +208,10 @@ public sealed class FirewallPageViewModel : PageViewModel
     public bool IsLogTab => _tab == "log";
     public bool IsHostsTab => _tab == "hosts";
 
-    public IReadOnlyList<FirewallRuleRow> AppRows { get => _appRows; private set { Set(ref _appRows, value); Raise(nameof(NoAppRows)); } }
+    public IReadOnlyList<FirewallRuleRow> AppRows { get => _appRows; private set { Set(ref _appRows, value); Raise(nameof(NoAppRows)); SelectedApp = value.FirstOrDefault(r => r.Rule.Id == _selectedApp?.Rule.Id); } }
+    /// <summary>The program shown in the details panel beside the list (maximized window).</summary>
+    public FirewallRuleRow? SelectedApp { get => _selectedApp; set => Set(ref _selectedApp, value); }
+    FirewallRuleRow? _selectedApp;
     public bool NoAppRows => _appRows.Count == 0;
     public ICommand AddProgramCommand { get; }
 

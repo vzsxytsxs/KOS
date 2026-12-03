@@ -18,6 +18,16 @@ public static partial class Txt
         StabilitySessionsNote = "KOS Engine records each gamemode session: CPU, memory and GPU load, clocks and limits, and what interfered (busy programs, the game losing focus, devices and network links dropping, driver resets).",
         StabilityNoSessions = "No sessions yet: turn gamemode on in KOS Governor, play, and turn it off.";
 
+    // layout system: tiles and grouped history
+    public const string StabilityTileRestarts = "Unexpected restarts · 30 days", StabilityTileBlueScreens = "Blue screens",
+        StabilityTileDriverResets = "Display driver resets", StabilityTileHardware = "Hardware errors (WHEA)", StabilityTileDumps = "Crash dumps",
+        StabilityDumpsOffShort = "Page file off: a crash leaves no dump", StabilityAfterOverclock = "Check here after an overclock or undervolt",
+        StabilityOff = "Off", StabilityLast30 = "last 30 days";
+    public static string StabilityTimes(int n) => $"{n}×";
+    public static string StabilityRange(DateTime first, DateTime last) =>
+        first.Date == last.Date ? $"{last:MMM d}, {last.ToShortTimeString()}" : $"{first:MMM d} → {last:MMM d}";
+    public static string StabilityDumpsCount(int n) => n == 0 ? "None" : n.ToString();
+
     public static string StabilitySessionLabel(DateTime start, DateTime end, string? game)
     {
         var t = end - start;
