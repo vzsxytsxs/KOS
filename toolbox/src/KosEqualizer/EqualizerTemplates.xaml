@@ -5,6 +5,7 @@
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
     <!-- ===================== KOS Equalizer ===================== -->
+    <v:WidthAtLeast x:Key="EqWide" />
     <!-- Uses Theme.xaml, Templates.xaml, GpuTemplates.xaml and AudioTemplates.xaml (AudioCard, AudioDeviceRow, AudioDeviceHeader/Cards). -->
     <Style x:Key="EqWarning" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
         <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
@@ -90,7 +91,7 @@
     <DataTemplate DataType="{x:Type vm:EqBandRow}">
         <Grid Margin="0,0,0,6">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="44" /><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="38" />
+                <ColumnDefinition Width="44" /><ColumnDefinition Width="140" /><ColumnDefinition Width="130" /><ColumnDefinition Width="110" /><ColumnDefinition Width="90" /><ColumnDefinition Width="38" />
             </Grid.ColumnDefinitions>
             <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.EqBandOn}" AutomationProperties.Name="{x:Static t:Txt.EqBandOn}" />
             <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:EqBandRow.Types}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding Type, Mode=TwoWay}"
@@ -114,168 +115,181 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- The selected device: KOS Equalizer's state and switch, profiles, the editor, import/export, then its Windows audio settings. -->
-    <DataTemplate DataType="{x:Type vm:EqDeviceViewModel}">
+    <!-- The device's state and its profiles: beside the editor when the window is wide, above it otherwise. -->
+    <DataTemplate x:Key="EqSideCards">
         <StackPanel>
-            <!-- In a Border: a ContentPresenter's own bindings would read its content (null when not connected), not this device. -->
-            <Border Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}">
-                <ContentPresenter Content="{Binding Settings}" ContentTemplate="{StaticResource AudioDeviceHeader}" />
-            </Border>
-            <StackPanel Margin="0,0,0,10" Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVis}}">
-                <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding FlowText}" />
-                <WrapPanel Margin="0,4,0,0">
-                    <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" />
-                    <Border Style="{StaticResource AudioBadge}" BorderBrush="{StaticResource WarningBrush}">
-                        <TextBlock Text="{x:Static t:Txt.EqNotConnected}" FontSize="11.5" Foreground="{StaticResource WarningBrush}" />
-                    </Border>
-                </WrapPanel>
-            </StackPanel>
-
-            <!-- 1. KOS Equalizer on this device: read from the system, again after each click. -->
-            <Border Style="{StaticResource AudioCard}">
-                <StackPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqCardTitle}" />
-                            <TextBlock Text="{Binding StateText}" Margin="0,2,0,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding StateWarning}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
-                                            <DataTrigger Binding="{Binding IsOn}" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}" /></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" MinWidth="104" VerticalAlignment="Center"
-                                Visibility="{Binding HasToggle, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding ToggleText}" />
-                    </Grid>
-                    <TextBlock Style="{StaticResource EqWarning}" Text="{Binding Detail}" Visibility="{Binding Detail, Converter={StaticResource NotEmptyToVis}}" />
-                    <TextBlock Style="{StaticResource EqWarning}" Text="{x:Static t:Txt.EqOtherNote}" Visibility="{Binding ShowOtherNote, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Style="{StaticResource EqWarning}" Text="{x:Static t:Txt.EqReplacedNote}" Visibility="{Binding ShowReplacedNote, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Style="{StaticResource EqWarning}" Text="{x:Static t:Txt.EqNotConnectedNote}" Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVis}}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding EffectText}" Margin="0,8,0,0" Visibility="{Binding EffectText, Converter={StaticResource NotEmptyToVis}}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding BusyText}" Margin="0,8,0,0" Visibility="{Binding BusyText, Converter={StaticResource NotEmptyToVis}}" />
-                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.EqRestartNote}" Margin="0,8,0,0" Visibility="{Binding HasToggle, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
-            </Border>
-
-            <StackPanel Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}">
-                <!-- 2. Profiles: the active one, the gamemode one, and their names. -->
+                <!-- 1. KOS Equalizer on this device: read from the system, again after each click. -->
                 <Border Style="{StaticResource AudioCard}">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqProfilesTitle}" Margin="0,0,0,10" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding ConfigError}" Foreground="{StaticResource ErrorBrush}" Margin="0,0,0,10"
-                                   Visibility="{Binding ConfigError, Converter={StaticResource NotEmptyToVis}}" />
-                        <Grid IsEnabled="{Binding IsEditable}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <StackPanel Margin="0,0,0,10">
-                                <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqActiveLabel}" />
-                                <ComboBox ItemsSource="{Binding ActiveItems}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding ActiveItem, Mode=TwoWay}"
-                                          AutomationProperties.Name="{x:Static t:Txt.EqActiveLabel}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqCardTitle}" />
+                                <TextBlock Text="{Binding StateText}" Margin="0,2,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding StateWarning}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding IsOn}" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Margin="0,0,0,10">
-                                <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqGamemodeLabel}" />
-                                <ComboBox ItemsSource="{Binding GamemodeItems}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding GamemodeItem, Mode=TwoWay}"
-                                          AutomationProperties.Name="{x:Static t:Txt.EqGamemodeLabel}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1">
-                                <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqNameLabel}" />
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.EqRename}" Command="{Binding RenameCommand}" Margin="8,0,0,0" />
-                                    <TextBox Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" IsEnabled="{Binding HasProfile}"
-                                             AutomationProperties.Name="{x:Static t:Txt.EqNameLabel}" />
-                                </DockPanel>
-                            </StackPanel>
-                            <WrapPanel Grid.Row="1" Grid.Column="2" VerticalAlignment="Bottom">
-                                <Button Content="{x:Static t:Txt.EqNew}" Command="{Binding NewCommand}" Margin="0,0,8,0" />
-                                <Button Content="{x:Static t:Txt.EqDuplicate}" Command="{Binding DuplicateCommand}" Margin="0,0,8,0" />
-                                <Button Content="{x:Static t:Txt.EqDelete}" Command="{Binding DeleteCommand}" />
-                            </WrapPanel>
+                            <Button Grid.Column="1" Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" MinWidth="104" VerticalAlignment="Center"
+                                    Visibility="{Binding HasToggle, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding ToggleText}" />
                         </Grid>
-                        <TextBlock Style="{StaticResource EqWarning}" Text="{Binding RenameProblem}" Visibility="{Binding RenameProblem, Converter={StaticResource NotEmptyToVis}}" />
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.EqGamemodeHint}" Margin="0,10,0,0" />
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{Binding GamemodeNote}" Visibility="{Binding GamemodeNote, Converter={StaticResource NotEmptyToVis}}" />
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{Binding OffHint}" Visibility="{Binding OffHint, Converter={StaticResource NotEmptyToVis}}" />
+                        <TextBlock Style="{StaticResource EqWarning}" Text="{Binding Detail}" Visibility="{Binding Detail, Converter={StaticResource NotEmptyToVis}}" />
+                        <TextBlock Style="{StaticResource EqWarning}" Text="{x:Static t:Txt.EqOtherNote}" Visibility="{Binding ShowOtherNote, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Style="{StaticResource EqWarning}" Text="{x:Static t:Txt.EqReplacedNote}" Visibility="{Binding ShowReplacedNote, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Style="{StaticResource EqWarning}" Text="{x:Static t:Txt.EqNotConnectedNote}" Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVis}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding EffectText}" Margin="0,8,0,0" Visibility="{Binding EffectText, Converter={StaticResource NotEmptyToVis}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding BusyText}" Margin="0,8,0,0" Visibility="{Binding BusyText, Converter={StaticResource NotEmptyToVis}}" />
+                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.EqRestartNote}" Margin="0,8,0,0" Visibility="{Binding HasToggle, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                 </Border>
-
-                <!-- 3. Editor: the active profile, applied live (saved and played once the edits rest); the response is drawn as it's edited. -->
-                <Border Style="{StaticResource AudioCard}">
-                    <StackPanel>
-                        <DockPanel>
-                            <ItemsControl DockPanel.Dock="Right" Style="{StaticResource Segmented}" ItemsSource="{Binding Modes}" Tag="{Binding SetModeCommand}"
-                                          Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsEditable}"
-                                          AutomationProperties.Name="{x:Static t:Txt.EqEditorTitle}" />
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqEditorTitle}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.EqFlatEditor}" Margin="0,8,0,0"
-                                   Visibility="{Binding HasProfile, Converter={StaticResource InverseBoolToVis}}" />
-                        <vm:EqGraph Points="{Binding Curve}" Height="180" Margin="0,12,0,0" AutomationProperties.Name="{x:Static t:Txt.EqResponse}" />
-                        <TextBlock Style="{StaticResource EqWarning}" Text="{Binding Problem}" Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
-                        <StackPanel Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsEditable}">
-                            <Grid Margin="0,14,0,0">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock Text="{x:Static t:Txt.EqPreamp}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                                <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="-30" Maximum="30" TickFrequency="0.5" SmallChange="0.5" LargeChange="3"
-                                        Value="{Binding Preamp, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.EqPreamp}" />
-                                <TextBlock Grid.Column="2" Text="{Binding PreampText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                <Button Grid.Column="3" Content="{Binding SuggestedText}" Command="{Binding SuggestedCommand}" Margin="16,0,0,0" ToolTip="{x:Static t:Txt.EqSuggestedTip}" />
+            <StackPanel Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}">
+                    <!-- 2. Profiles: the active one, the gamemode one, and their names. -->
+                    <Border Style="{StaticResource AudioCard}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqProfilesTitle}" Margin="0,0,0,10" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding ConfigError}" Foreground="{StaticResource ErrorBrush}" Margin="0,0,0,10"
+                                       Visibility="{Binding ConfigError, Converter={StaticResource NotEmptyToVis}}" />
+                            <Grid IsEnabled="{Binding IsEditable}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqActiveLabel}" />
+                                    <ComboBox ItemsSource="{Binding ActiveItems}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding ActiveItem, Mode=TwoWay}"
+                                              AutomationProperties.Name="{x:Static t:Txt.EqActiveLabel}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="0,0,0,10">
+                                    <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqGamemodeLabel}" />
+                                    <ComboBox ItemsSource="{Binding GamemodeItems}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding GamemodeItem, Mode=TwoWay}"
+                                              AutomationProperties.Name="{x:Static t:Txt.EqGamemodeLabel}" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1">
+                                    <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqNameLabel}" />
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.EqRename}" Command="{Binding RenameCommand}" Margin="8,0,0,0" />
+                                        <TextBox Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" IsEnabled="{Binding HasProfile}"
+                                                 AutomationProperties.Name="{x:Static t:Txt.EqNameLabel}" />
+                                    </DockPanel>
+                                </StackPanel>
+                                <WrapPanel Grid.Row="1" Grid.Column="2" VerticalAlignment="Bottom">
+                                    <Button Content="{x:Static t:Txt.EqNew}" Command="{Binding NewCommand}" Margin="0,0,8,0" />
+                                    <Button Content="{x:Static t:Txt.EqDuplicate}" Command="{Binding DuplicateCommand}" Margin="0,0,8,0" />
+                                    <Button Content="{x:Static t:Txt.EqDelete}" Command="{Binding DeleteCommand}" />
+                                </WrapPanel>
                             </Grid>
-
-                            <!-- Parametric: one row per band (up to 64). -->
-                            <StackPanel Margin="0,14,0,0" Visibility="{Binding IsParametric, Converter={StaticResource BoolToVis}}">
-                                <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="44" /><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="38" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqBandOn}" />
-                                    <TextBlock Grid.Column="1" Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqType}" />
-                                    <TextBlock Grid.Column="2" Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqFrequencyHeader}" />
-                                    <TextBlock Grid.Column="3" Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqGainHeader}" />
-                                    <TextBlock Grid.Column="4" Style="{StaticResource EqLabel}" Text="Q" />
-                                </Grid>
-                                <ItemsControl ItemsSource="{Binding Bands}" Focusable="False" />
-                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.EqNoBands}" Margin="0,0,0,8"
-                                           Visibility="{Binding NoBands, Converter={StaticResource BoolToVis}}" />
-                                <Button Content="{x:Static t:Txt.EqAddBand}" Command="{Binding AddBandCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
-                            </StackPanel>
-
-                            <!-- Graphic: 10, 15 or 31 sliders side by side. -->
-                            <ItemsControl ItemsSource="{Binding Graphic}" Focusable="False" Margin="0,14,0,0" Visibility="{Binding IsGraphic, Converter={StaticResource BoolToVis}}">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            </ItemsControl>
+                            <TextBlock Style="{StaticResource EqWarning}" Text="{Binding RenameProblem}" Visibility="{Binding RenameProblem, Converter={StaticResource NotEmptyToVis}}" />
+                            <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.EqGamemodeHint}" Margin="0,10,0,0" />
+                            <TextBlock Style="{StaticResource GpuHint}" Text="{Binding GamemodeNote}" Visibility="{Binding GamemodeNote, Converter={StaticResource NotEmptyToVis}}" />
+                            <TextBlock Style="{StaticResource GpuHint}" Text="{Binding OffHint}" Visibility="{Binding OffHint, Converter={StaticResource NotEmptyToVis}}" />
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- 4. Import and export: Equalizer APO / AutoEQ text, from a file or pasted, becomes a new profile. -->
-                <Border Style="{StaticResource AudioCard}">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqImportTitle}" Margin="0,0,0,10" />
-                        <WrapPanel>
-                            <Button Content="{x:Static t:Txt.EqImportFile}" Command="{Binding ImportFileCommand}" Margin="0,0,8,0" />
-                            <Button Content="{x:Static t:Txt.EqExport}" Command="{Binding ExportCommand}" />
-                        </WrapPanel>
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.EqExportHint}" />
-                        <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqPasteLabel}" Margin="0,12,0,4" />
-                        <TextBox Style="{StaticResource EqCodeEditor}" Text="{Binding PasteText, UpdateSourceTrigger=PropertyChanged}" Height="96" IsEnabled="{Binding IsEditable}"
-                                 AutomationProperties.Name="{x:Static t:Txt.EqPasteLabel}" />
-                        <Button Content="{x:Static t:Txt.EqImportPaste}" Command="{Binding ImportPasteCommand}" HorizontalAlignment="Right" Margin="0,8,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- 5. The device's Windows audio settings (the Audio page's cards). -->
-                <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.EqDeviceSettings}" Margin="4,10,0,8" />
-                <ContentPresenter Content="{Binding Settings}" ContentTemplate="{StaticResource AudioDeviceCards}" />
+                    </Border>
             </StackPanel>
         </StackPanel>
     </DataTemplate>
 
-    <!-- KOS Equalizer: playback and recording devices (280 px, scrolling on their own) and the selected one beside them (up to 760 px wide). -->
+    <!-- The selected device: the editor with the graph across the whole width, import/export, then its Windows audio settings; the state and
+         profiles beside it (340 px) when there is room (maximized), above it otherwise. -->
+    <DataTemplate DataType="{x:Type vm:EqDeviceViewModel}">
+        <Grid x:Name="eqArea">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <StackPanel>
+                <!-- In a Border: a ContentPresenter's own bindings would read its content (null when not connected), not this device. -->
+                <Border Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}">
+                    <ContentPresenter Content="{Binding Settings}" ContentTemplate="{StaticResource AudioDeviceHeader}" />
+                </Border>
+                <StackPanel Margin="0,0,0,10" Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVis}}">
+                    <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding FlowText}" />
+                    <WrapPanel Margin="0,4,0,0">
+                        <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" />
+                        <Border Style="{StaticResource AudioBadge}" BorderBrush="{StaticResource WarningBrush}">
+                            <TextBlock Text="{x:Static t:Txt.EqNotConnected}" FontSize="11.5" Foreground="{StaticResource WarningBrush}" />
+                        </Border>
+                    </WrapPanel>
+                </StackPanel>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource EqSideCards}"
+                                  Visibility="{Binding ActualWidth, ElementName=eqArea, Converter={StaticResource EqWide}, ConverterParameter=!1100}" />
+                <StackPanel Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}">
+                    <!-- 3. Editor: the active profile, applied live (saved and played once the edits rest); the response is drawn as it's edited. -->
+                    <Border Style="{StaticResource AudioCard}">
+                        <StackPanel>
+                            <DockPanel>
+                                <ItemsControl DockPanel.Dock="Right" Style="{StaticResource Segmented}" ItemsSource="{Binding Modes}" Tag="{Binding SetModeCommand}"
+                                              Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsEditable}"
+                                              AutomationProperties.Name="{x:Static t:Txt.EqEditorTitle}" />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqEditorTitle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.EqFlatEditor}" Margin="0,8,0,0"
+                                       Visibility="{Binding HasProfile, Converter={StaticResource InverseBoolToVis}}" />
+                            <vm:EqGraph Points="{Binding Curve}" Height="240" Margin="0,12,0,0" AutomationProperties.Name="{x:Static t:Txt.EqResponse}" />
+                            <TextBlock Style="{StaticResource EqWarning}" Text="{Binding Problem}" Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
+                            <StackPanel Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsEditable}">
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Static t:Txt.EqPreamp}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="-30" Maximum="30" TickFrequency="0.5" SmallChange="0.5" LargeChange="3"
+                                            Value="{Binding Preamp, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.EqPreamp}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding PreampText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                    <Button Grid.Column="3" Content="{Binding SuggestedText}" Command="{Binding SuggestedCommand}" Margin="16,0,0,0" ToolTip="{x:Static t:Txt.EqSuggestedTip}" />
+                                </Grid>
+    
+                                <!-- Parametric: one row per band (up to 64). -->
+                                <StackPanel Margin="0,14,0,0" Visibility="{Binding IsParametric, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="44" /><ColumnDefinition Width="140" /><ColumnDefinition Width="130" /><ColumnDefinition Width="110" /><ColumnDefinition Width="90" /><ColumnDefinition Width="38" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqBandOn}" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqType}" />
+                                        <TextBlock Grid.Column="2" Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqFrequencyHeader}" />
+                                        <TextBlock Grid.Column="3" Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqGainHeader}" />
+                                        <TextBlock Grid.Column="4" Style="{StaticResource EqLabel}" Text="Q" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding Bands}" Focusable="False" />
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.EqNoBands}" Margin="0,0,0,8"
+                                               Visibility="{Binding NoBands, Converter={StaticResource BoolToVis}}" />
+                                    <Button Content="{x:Static t:Txt.EqAddBand}" Command="{Binding AddBandCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+                                </StackPanel>
+    
+                                <!-- Graphic: 10, 15 or 31 sliders side by side. -->
+                                <ItemsControl ItemsSource="{Binding Graphic}" Focusable="False" Margin="0,14,0,0" Visibility="{Binding IsGraphic, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 4. Import and export: Equalizer APO / AutoEQ text, from a file or pasted, becomes a new profile. -->
+                    <Border Style="{StaticResource AudioCard}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqImportTitle}" Margin="0,0,0,10" />
+                            <WrapPanel>
+                                <Button Content="{x:Static t:Txt.EqImportFile}" Command="{Binding ImportFileCommand}" Margin="0,0,8,0" />
+                                <Button Content="{x:Static t:Txt.EqExport}" Command="{Binding ExportCommand}" />
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.EqExportHint}" />
+                            <TextBlock Style="{StaticResource EqLabel}" Text="{x:Static t:Txt.EqPasteLabel}" Margin="0,12,0,4" />
+                            <TextBox Style="{StaticResource EqCodeEditor}" Text="{Binding PasteText, UpdateSourceTrigger=PropertyChanged}" Height="96" IsEnabled="{Binding IsEditable}"
+                                     AutomationProperties.Name="{x:Static t:Txt.EqPasteLabel}" />
+                            <Button Content="{x:Static t:Txt.EqImportPaste}" Command="{Binding ImportPasteCommand}" HorizontalAlignment="Right" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 5. The device's Windows audio settings (the Audio page's cards). -->
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.EqDeviceSettings}" Margin="4,10,0,8" />
+                    <ContentPresenter Content="{Binding Settings}" ContentTemplate="{StaticResource AudioDeviceCards}" />
+                </StackPanel>
+            </StackPanel>
+            <ContentPresenter Grid.Column="1" Width="340" Margin="12,0,0,0" Content="{Binding}" ContentTemplate="{StaticResource EqSideCards}"
+                              Visibility="{Binding ActualWidth, ElementName=eqArea, Converter={StaticResource EqWide}, ConverterParameter=1100}" />
+        </Grid>
+    </DataTemplate>
+
+    <!-- KOS Equalizer: playback and recording devices (280 px, scrolling on their own) and the selected one beside them (the rest of the width). -->
     <DataTemplate DataType="{x:Type vm:EqualizerPageViewModel}">
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="280" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -295,7 +309,7 @@
             <Grid Grid.Column="1" Margin="24,0,0,0">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <!-- A microphone: listen to it live or record and play back, pinned above the editor so it stays in reach while the bands move. -->
-                <Border DataContext="{Binding Selected}" Style="{StaticResource AudioCard}" MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,8,10"
+                <Border DataContext="{Binding Selected}" Style="{StaticResource AudioCard}" Margin="0,0,8,10"
                         Visibility="{Binding CanMonitor, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <DockPanel>
@@ -314,7 +328,7 @@
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               vm:EqView.TopOn="{Binding Selected}">
                     <Grid Margin="0,0,8,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="760" /></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <ContentControl Content="{Binding Selected}" Focusable="False" v:Motion.Transition="{Binding Selected}" />
                     </Grid>
                 </ScrollViewer>
