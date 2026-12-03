@@ -48,6 +48,9 @@ public class ImageComponentsParityTests
         {
             Assert.Contains(p.GetProperty("preset").GetString()!, ids);
             foreach (var f in p.GetProperty("families").EnumerateArray().Select(x => x.GetString()!))
+                // the debugger transports carry kd.dll/kdcom.dll, which every boot loads: removing them made the first boot loop (test VM)
+                Assert.DoesNotContain("DebuggerTransport", f);
+            foreach (var f in p.GetProperty("families").EnumerateArray().Select(x => x.GetString()!))
                 Assert.Matches("^[A-Za-z0-9.-]+-Package(\\.ClientEnterprise)?$|^Microsoft-Windows-RemoteAssistance-Package-Client$", f);
         }
     }

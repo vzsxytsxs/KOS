@@ -293,16 +293,6 @@
       "what": "Windows Help content"
     },
     {
-      "preset": "kerneldebug",
-      "families": [
-        "Microsoft-Windows-Kernel-Package-DebuggerTransport-Network-Package",
-        "Microsoft-Windows-Kernel-Package-DebuggerTransport-Single-NIC-Debug-Package",
-        "Microsoft-Windows-Kernel-Package-DebuggerTransport-USB-Package",
-        "Microsoft-Windows-Kernel-Package-DebuggerTransport-Win0-Package"
-      ],
-      "what": "kernel debugger transports (network, USB)"
-    },
-    {
       "preset": "microsoft.bioenrollment",
       "families": [
         "Microsoft-Windows-BioEnrollment-UX-Package"
@@ -372,12 +362,16 @@
   ],
   "notReproduced": [
     {
-      "preset": "Edge.Webview2.Platform~~~~",
-      "reason": "not a capability of current images; Edge and WebView2 are handled by KOS's own scripts (edge-webview2 extra)"
+      "preset": "boot.wim index 1 (Windows PE)",
+      "reason": "kept: Setup boots its own index; removing it only saves space"
     },
     {
       "preset": "easeofaccessthemes",
       "reason": "no supported DISM removal (theme files only)"
+    },
+    {
+      "preset": "Edge.Webview2.Platform~~~~",
+      "reason": "not a capability of current images; Edge and WebView2 are handled by KOS's own scripts (edge-webview2 extra)"
     },
     {
       "preset": "enhancedstorage",
@@ -398,6 +392,10 @@
     {
       "preset": "internetexplorer32",
       "reason": "no package of its own: the only IE packages (Microsoft-Windows-InternetExplorer-Optional-*) are the Internet Explorer mode feature Edge uses, 64-bit included"
+    },
+    {
+      "preset": "kerneldebug",
+      "reason": "not removed: the debugger transport packages carry kd.dll, kdcom.dll and kdstub.dll, which every boot loads (an image without them restarts in a loop at its first boot, seen in a test VM)"
     },
     {
       "preset": "microsoft.ecapp",
@@ -478,10 +476,6 @@
     {
       "preset": "windowstogo",
       "reason": "no supported DISM removal"
-    },
-    {
-      "preset": "boot.wim index 1 (Windows PE)",
-      "reason": "kept: Setup boots its own index; removing it only saves space"
     }
   ],
   "tweaksElsewhere": [
