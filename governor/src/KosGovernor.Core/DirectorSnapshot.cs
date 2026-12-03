@@ -98,9 +98,17 @@ public static class DirectorChannel
     public static void Publish(DirectorSnapshot s)
     {
         ConfigStore.PrepareDirectory();
-        var tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, Serialize(s));
-        File.Move(tmp, FilePath, overwrite: true);
+        Write(FilePath, Serialize(s));
+    }
+
+    /// <summary>Atomic replace through a fresh .tmp: an old .tmp is deleted first, since it could be a hard link to another file
+    /// (or a file a standard user planted) and the engine writes as an administrator.</summary>
+    internal static void Write(string path, string json)
+    {
+        var tmp = path + ".tmp";
+        File.Delete(tmp);
+        File.WriteAllText(tmp, json);
+        File.Move(tmp, path, overwrite: true);
     }
 
     public static string Serialize(DirectorSnapshot s) => JsonSerializer.Serialize(s, GovernorJson.Default.DirectorSnapshot);

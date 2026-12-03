@@ -182,7 +182,7 @@ public sealed class Engine
 
     /// <summary>
     /// What the thread director does, for KOS Governor (DirectorChannel): once a second while it directs a game, once when it stops. The
-    /// session's Director section follows the same snapshots. A failed write is logged once and retried at the next second.
+    /// session's Director section follows the same snapshots. A failed write is logged once and retried every 30 s (DirectorChannel.Due).
     /// </summary>
     void PublishDirector(long nowMs)
     {
