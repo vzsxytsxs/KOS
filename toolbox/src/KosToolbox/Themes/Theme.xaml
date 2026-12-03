@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:v="clr-namespace:KosToolbox.Views">
+                    xmlns:v="clr-namespace:KosToolbox.Views"
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
     <!-- ===== Palette (monochrome, no blue) ===== -->
     <Color x:Key="BgColor">#000000</Color>
@@ -113,6 +114,12 @@
         <Setter Property="Margin" Value="6,1,0,0" />
         <Setter Property="ToolTipService.ShowDuration" Value="60000" />
         <Setter Property="ToolTipService.InitialShowDelay" Value="200" />
+        <!-- reachable with Tab: the full text opens on keyboard focus too (a screen reader gets it as the help text) -->
+        <Setter Property="Focusable" Value="True" />
+        <Setter Property="KeyboardNavigation.IsTabStop" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="ToolTipService.ShowsToolTipOnKeyboardFocus" Value="True" />
+        <Setter Property="AutomationProperties.Name" Value="{x:Static t:Txt.MoreInformation}" />
     </Style>
     <!-- A setting row inside a card: name and one line, controls on the right, a hairline under it. -->
     <Style x:Key="SettingRow" TargetType="Border">

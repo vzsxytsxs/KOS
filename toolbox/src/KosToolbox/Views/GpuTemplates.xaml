@@ -1193,7 +1193,7 @@
             </Border>
 
             <!-- The Windows › System › Updates item itself (same view model): Windows Update can replace a driver installed here. -->
-            <ContentControl Content="{Binding WindowsUpdateDrivers}" Focusable="False" Margin="0,0,0,10" />
+            <Border Style="{StaticResource Card}" Padding="16,2" Margin="0,0,0,10"><ContentControl Content="{Binding WindowsUpdateDrivers}" Focusable="False" /></Border>
 
             <!-- Display Driver Uninstaller, through its command line; now or in Safe Mode (RunOnce + safeboot) -->
             <Border Style="{StaticResource Card}">
