@@ -106,9 +106,14 @@ public sealed class ProcessRow : ObservableObject
     }
 
     /// <summary>Value used to sort by the column.</summary>
+    /// <summary>What the thread director did to this process (Game, Moved off game cores, Realtime lowered), or empty.</summary>
+    public string DirectorText { get => _directorText; set => Set(ref _directorText, value); }
+    string _directorText = "";
+
     public IComparable SortKey(string column) => column switch
     {
         "PID" => Pid,
+        "Director" => DirectorText.Length == 0 ? "~" : DirectorText,   // the empty ones last
         "CPU Priority" => (int?)Details.Priority ?? -1,
         "I/O Priority" => (int?)Details.Io ?? -1,
         "Memory Priority" => (int?)Details.Memory ?? -1,

@@ -95,12 +95,13 @@ public sealed partial class ConfigViewModel : ObservableObject
     public string Tab
     {
         get => _tab;
-        set { if (Set(ref _tab, value)) foreach (var n in new[] { nameof(IsRules), nameof(IsMasks), nameof(IsGamemode), nameof(IsRtss), nameof(IsGeneral) }) Raise(n); }
+        set { if (Set(ref _tab, value)) foreach (var n in new[] { nameof(IsRules), nameof(IsMasks), nameof(IsGamemode), nameof(IsRtss), nameof(IsGeneral), nameof(IsDirector) }) Raise(n); }
     }
     public bool IsRules { get => _tab == "Rules"; set { if (value) Tab = "Rules"; } }
     public bool IsMasks { get => _tab == "Masks"; set { if (value) Tab = "Masks"; } }
     public bool IsGamemode { get => _tab == "Gamemode"; set { if (value) Tab = "Gamemode"; } }
     public bool IsRtss { get => _tab == "Rtss"; set { if (value) Tab = "Rtss"; } }
+    public bool IsDirector { get => _tab == "Director"; set { if (value) Tab = "Director"; } }
     public bool IsGeneral { get => _tab == "General"; set { if (value) Tab = "General"; } }
 
     public string RuleSearch { get => _search; set { if (Set(ref _search, value ?? "")) Raise(nameof(RuleRows)); } }

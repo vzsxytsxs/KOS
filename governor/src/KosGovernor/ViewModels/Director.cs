@@ -1,0 +1,82 @@
+using System.Windows.Input;
+using KosGovernor.Core;
+
+namespace KosGovernor.ViewModels;
+
+/// <summary>One processor on the Director page: its number, role (Game, Own, Free, Avoided, Other), what runs there and how busy.</summary>
+public sealed record DirectorCoreTile(string Label, string Role, string Detail, double Busy, string Kind)
+{
+    public string BusyText => Busy > 0 ? $"{Busy:P0}" : "";
+}
+
+public sealed record DirectorThreadRow(string Tid, string Name, string Cpu, string Switches, string Decision, bool LeftAlone);
+public sealed record DirectorEventRow(string Time, string Text);
+
+/// <summary>
+/// The Director page (and the Processes column): what KOS Engine's thread director is doing, from the snapshot it publishes
+/// (<see cref="DirectorChannel"/>, read only). Without a game: "Waiting for a game" and what it will do.
+/// </summary>
+public sealed class DirectorViewModel : ObservableObject
+{
+    /// <summary>Where the snapshot comes from: the engine's file; the probe sets made-up data (KOS_PROBE_DIRECTOR=sample).</summary>
+    public static Func<DirectorSnapshot?> Source { get; set; } = () => DirectorChannel.Read();
+
+    DirectorSnapshot? _s;
+
+    public DirectorViewModel(Action? openGamemode = null) => OpenGamemodeCommand = new RelayCommand(() => openGamemode?.Invoke());
+
+    public ICommand OpenGamemodeCommand { get; }
+    public DirectorSnapshot? Snapshot => _s;
+    public bool Active => _s?.Active == true;
+    public bool Waiting => !Active;
+
+    public string Title => Active ? $"Directing {Pretty(_s!.Game)}" : "Waiting for a game";
+    public string Subtitle => Active ? $"{_s!.Game} · pid {_s.Pid} · for {Since(_s.At - _s.Since)}" : "";
+    public string Summary => Active
+        ? $"Game on CPU {_s!.GameCores}{(_s.Widened ? " (widened to all cores)" : "")} · {OwnCount} busiest thread(s) on their own core · game load {_s.Load:P0}"
+        : "When gamemode is on and a listed game runs, its busiest threads get a core of their own; other programs move off the game's cores.";
+    public double Load => _s?.Load ?? 0;
+    public string WidenText => _s is null ? "" : _s.Widened
+        ? $"Narrows back below {_s.NarrowAt:P0} for {_s.NarrowSeconds:0} s ({_s.CoolSeconds:0} s so far)"
+        : $"Widens to all cores at {_s.WidenAt:P0} for {_s.WidenSeconds:0} s ({_s.HotSeconds:0} s so far)";
+    public IReadOnlyList<DirectorCoreTile> Cores => _s?.Active != true ? [] : _s.Cores.Select(Tile).ToList();
+    public IReadOnlyList<DirectorThreadRow> Threads => _s?.Active != true ? [] : _s.Threads.Select(t => new DirectorThreadRow(t.Tid.ToString(), t.Name ?? "(no name)",
+        $"{t.Busy:P0}", t.Switches is { } x ? x.ToString("N0") : "—", t.Decision, t.Decision.StartsWith("Left alone", StringComparison.Ordinal))).ToList();
+    public IReadOnlyList<DirectorEventRow> History => _s?.History.Select(e => new DirectorEventRow(e.Time.ToString("T"), e.Text)).ToList() ?? [];
+    public string MovedText => _s is { Moved.Count: > 0 } s ? $"{s.Moved.Count} program(s): {string.Join(", ", s.Moved)}" : "None";
+    public string LoweredText => _s is { } s && (s.Lowered.Count > 0 || s.LoweredThreads > 0)
+        ? $"{string.Join(", ", s.Lowered)}{(s.LoweredThreads > 0 ? $" · {s.LoweredThreads} time-critical thread(s)" : "")}" : "None";
+    public string AvoidedText => _s?.Cores.Where(c => c.Role == "Avoided").Select(c => $"CPU {c.Cpu}: {c.Reason}").DefaultIfEmpty("").Aggregate((a, b) => a.Length == 0 ? b : $"{a} · {b}") ?? "";
+    /// <summary>The sidebar's count: the game's name while directing, else "idle".</summary>
+    public string SideText => Active ? Pretty(_s!.Game) : "idle";
+    int OwnCount => _s?.Cores.Count(c => c.Role == "Own") ?? 0;
+
+    /// <summary>The Processes column: what the director did to that process.</summary>
+    public string ColumnFor(int pid, string name) => _s?.ColumnFor(pid, name) ?? "";
+
+    /// <summary>The game process's panel: which threads have a core of their own.</summary>
+    public string OwnCoresFor(int pid) => _s?.OwnCoresFor(pid) ?? "";
+
+    /// <summary>Whether that process is the game being directed (the panel's Director block).</summary>
+    public bool IsGame(int pid) => _s is { Active: true } s && s.Pid == pid;
+
+    public void Update(DirectorSnapshot? s)
+    {
+        _s = s;
+        foreach (var n in new[] { nameof(Snapshot), nameof(Active), nameof(Waiting), nameof(Title), nameof(Subtitle), nameof(Summary), nameof(Load), nameof(WidenText),
+                     nameof(Cores), nameof(Threads), nameof(History), nameof(MovedText), nameof(LoweredText), nameof(AvoidedText), nameof(SideText) })
+            Raise(n);
+    }
+
+    static DirectorCoreTile Tile(DirectorCore c) => c.Role switch
+    {
+        "Own" => new($"CPU {c.Cpu}", $"Own core · thread {c.Tid}", c.Thread ?? "", c.Busy, "Own"),
+        "Free" => new($"CPU {c.Cpu}", "Kept for a busy thread", "", 0, "Free"),
+        "Avoided" => new($"CPU {c.Cpu}", "Game · no own core here", c.Reason ?? "", 0, "Avoided"),
+        "Game" => new($"CPU {c.Cpu}", "Game", "", 0, "Game"),
+        _ => new($"CPU {c.Cpu}", "Other programs", "", 0, "Other"),
+    };
+
+    static string Pretty(string exe) => exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe[..^4] : exe;
+    static string Since(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes} min" : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} min" : $"{Math.Max(0, (int)t.TotalSeconds)} s";
+}

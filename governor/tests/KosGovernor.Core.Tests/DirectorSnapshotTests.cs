@@ -103,4 +103,24 @@ public sealed class DirectorSnapshotTests
     [InlineData(false, false, true, 30_000, true)]    //   but tried again after 30 s
     public void TheEngineWritesOnceASecondOnceWhenItStopsAndRetriesSlowlyAfterAFailure(bool active, bool idlePublished, bool failed, long sinceMs, bool due) =>
         Assert.Equal(due, DirectorChannel.Due(active, idlePublished, failed, sinceMs));
+
+    [Fact]
+    public void TheProcessesColumnAndTheGamePanelSayWhatTheDirectorDidToEachProcess()
+    {
+        var s = new DirectorSnapshot
+        {
+            Active = true, Game = "portal2.exe", Pid = 100, Moved = ["discord.exe"], Lowered = ["razer.exe"],
+            Cores = [new DirectorCore { Cpu = 3, Role = "Own", Tid = 8812, Thread = "RenderThread" }, new DirectorCore { Cpu = 4, Role = "Own", Tid = 9120 }, new DirectorCore { Cpu = 0, Role = "Game" }],
+        };
+        Assert.Equal("Game · 2 own cores", s.ColumnFor(100, "portal2.exe"));
+        Assert.Equal("Moved off game cores", s.ColumnFor(7, "Discord.exe"));     // names compare without case
+        Assert.Equal("Realtime lowered", s.ColumnFor(8, "razer.exe"));
+        Assert.Equal("", s.ColumnFor(9, "explorer.exe"));
+        Assert.Equal($"8812 RenderThread → CPU 3{Environment.NewLine}9120 → CPU 4", s.OwnCoresFor(100));
+        Assert.Equal("", s.OwnCoresFor(7));
+        s.Active = false;                                                          // stale or stopped: nothing is claimed any more
+        Assert.Equal("", s.ColumnFor(100, "portal2.exe"));
+        Assert.Equal("", s.ColumnFor(7, "discord.exe"));
+        Assert.Equal("", s.OwnCoresFor(100));
+    }
 }

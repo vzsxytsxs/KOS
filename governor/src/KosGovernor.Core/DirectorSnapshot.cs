@@ -30,6 +30,23 @@ public sealed class DirectorSnapshot
     public List<string> Moved { get; set; } = new();
     public List<string> Lowered { get; set; } = new();
     public int LoweredThreads { get; set; }
+
+    int OwnCount => Cores.Count(c => c.Role == "Own");
+
+    /// <summary>KOS Governor's Processes column: what the director did to that process ("" when nothing, or when not directing).</summary>
+    public string ColumnFor(int pid, string name)
+    {
+        if (!Active) return "";
+        if (pid == Pid) return OwnCount > 0 ? $"Game · {OwnCount} own core{(OwnCount == 1 ? "" : "s")}" : "Game";
+        if (Lowered.Contains(name, StringComparer.OrdinalIgnoreCase)) return "Realtime lowered";
+        if (Moved.Contains(name, StringComparer.OrdinalIgnoreCase)) return "Moved off game cores";
+        return "";
+    }
+
+    /// <summary>The game process's panel: one line per thread with a core of its own ("" for any other process).</summary>
+    public string OwnCoresFor(int pid) => Active && pid == Pid
+        ? string.Join(Environment.NewLine, Cores.Where(c => c.Role == "Own").Select(c => c.Thread is { Length: > 0 } t ? $"{c.Tid} {t} → CPU {c.Cpu}" : $"{c.Tid} → CPU {c.Cpu}"))
+        : "";
 }
 
 /// <summary>One logical processor: Game, Own (a thread's core of its own: <see cref="Tid"/>), Free (kept for a busy thread, none yet),

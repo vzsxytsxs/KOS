@@ -114,9 +114,13 @@ public sealed class ProcessPanelViewModel : ObservableObject
 
     static string Size(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : $"{bytes / 1048576.0:N0} MB";
 
+    /// <summary>The game being directed: its threads with a core of their own, and a link to the Director page.</summary>
+    public bool IsDirectedGame => Single && _main.Director.IsGame(Owner!.Pid);
+    public string DirectorText => IsDirectedGame ? _main.Director.OwnCoresFor(Owner!.Pid) is { Length: > 0 } t ? $"Own core:{Environment.NewLine}{t}" : "Directed: no thread has a core of its own yet" : "";
+
     void RaiseNow()
     {
-        foreach (var n in new[] { nameof(CpuNow), nameof(MemoryNow), nameof(GpuNow), nameof(ThreadsNow), nameof(ThreadsText) }) Raise(n);
+        foreach (var n in new[] { nameof(CpuNow), nameof(MemoryNow), nameof(GpuNow), nameof(ThreadsNow), nameof(ThreadsText), nameof(IsDirectedGame), nameof(DirectorText) }) Raise(n);
     }
 
     // ---------- priority and processors (read back from the process) ----------

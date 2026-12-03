@@ -43,10 +43,11 @@ public sealed class MainViewModel : ObservableObject
         Sections = new[]
         {
             new SectionItem("Processes", "Processes", "\uE8FD"), new SectionItem("Rules", "Rules", "\uE9D5"), new SectionItem("Gamemode", "Gamemode", "\uE7FC"),
-            new SectionItem("Masks", "CPU masks", "\uE950"), new SectionItem("Rtss", "RTSS", "\uE7F4"), new SectionItem("Settings", "Settings", "\uE713"),
+            new SectionItem("Director", "Director", "\uE9D9"), new SectionItem("Masks", "CPU masks", "\uE950"), new SectionItem("Rtss", "RTSS", "\uE7F4"), new SectionItem("Settings", "Settings", "\uE713"),
         };
         _section = Sections[0];
         Panel = new ProcessPanelViewModel(this);
+        Director = new DirectorViewModel(() => ShowSection("Gamemode"));
         Config.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ConfigViewModel.StartWithWindows) or nameof(ConfigViewModel.SignInProblem)) Raise(nameof(EngineNote)); };
         ToggleGamemodeCommand = new RelayCommand(() => { EngineHost.EnsureRunning(); Names.Signal(Names.ToggleGamemode); });
         _timer.Tick += async (_, _) => await RefreshAsync();
@@ -65,6 +66,9 @@ public sealed class MainViewModel : ObservableObject
     public IReadOnlyList<SectionItem> Sections { get; }
     /// <summary>The details panel under the process list (the selected processes).</summary>
     public ProcessPanelViewModel Panel { get; }
+    /// <summary>The thread director's state from KOS Engine (Director page, Processes column), read at every refresh.</summary>
+    public DirectorViewModel Director { get; }
+    public ICommand OpenDirectorCommand => new RelayCommand(() => ShowSection("Director"));
 
     /// <summary>Processes, or one of the configuration views (Rules, Gamemode, CPU masks, RTSS, Settings = ConfigViewModel's tabs).</summary>
     public SectionItem SelectedSection
@@ -129,7 +133,7 @@ public sealed class MainViewModel : ObservableObject
     // ---------- reading ----------
 
     sealed record Reading(List<ProcessEntry> Processes, Dictionary<int, ProcessDetails> Details, Dictionary<int, List<HostedService>> Services,
-        Dictionary<int, double>? GpuPercent, Dictionary<int, long>? Vram);
+        Dictionary<int, double>? GpuPercent, Dictionary<int, long>? Vram, DirectorSnapshot? Director = null);
 
     async Task RefreshAsync()
     {
@@ -148,7 +152,7 @@ public sealed class MainViewModel : ObservableObject
                 foreach (var p in list)
                     if (p.Pid > 4) details[p.Pid] = ProcessControl.Read(p.Pid, !(known.TryGetValue(p.Pid, out var c) && c == p.CreateTime), Topology);
                 var (gpu, vram) = wantGpu ? ReadGpu() : (null, null);
-                return new Reading(list, details, Services.ByProcess(), gpu, vram);
+                return new Reading(list, details, Services.ByProcess(), gpu, vram, DirectorViewModel.Source());
             });
             Apply(reading);
             if (ConfigStore.Stamp != _configStamp) { _configStamp = ConfigStore.Stamp; Config.Reload(); }
@@ -161,6 +165,7 @@ public sealed class MainViewModel : ObservableObject
     {
         var alive = new HashSet<int>();
         var showIcon = !Config.Config.General.HiddenProcessColumns.Contains("Icon");
+        Director.Update(reading.Director);
         foreach (var e in reading.Processes)
         {
             alive.Add(e.Pid);
@@ -176,6 +181,7 @@ public sealed class MainViewModel : ObservableObject
             row.ShowIcon = showIcon;
             row.Update(e, d, Topology);
             row.UpdateUse(_usage.Percent(e), e.PrivateWorkingSet, reading.GpuPercent?.GetValueOrDefault(e.Pid), reading.Vram?.GetValueOrDefault(e.Pid));
+            row.DirectorText = Director.ColumnFor(e.Pid, e.Name);
             var services = (IReadOnlyList<HostedService>?)reading.Services.GetValueOrDefault(e.Pid) ?? Array.Empty<HostedService>();
             if (!services.Select(s => s.Name).SequenceEqual(row.Services.Select(s => s.Name)))
             {
@@ -194,8 +200,8 @@ public sealed class MainViewModel : ObservableObject
         EngineRunning = Names.EngineRunning;
         GamemodeOn = Names.Exists(Names.GamemodeOn);
         var config = Config.Config;
-        (Sections[0].Count, Sections[1].Count, Sections[2].Count, Sections[3].Count) =
-            (_byPid.Count.ToString(), config.Active.Rules.Count.ToString(), GamemodeOn ? "On" : "Off", config.Masks.Count.ToString());
+        (Sections[0].Count, Sections[1].Count, Sections[2].Count, Sections[3].Count, Sections[4].Count) =
+            (_byPid.Count.ToString(), config.Active.Rules.Count.ToString(), GamemodeOn ? "On" : "Off", Director.SideText, config.Masks.Count.ToString());
     }
 
     /// <summary>GPU counters, opened the first time a GPU column is shown; missing counters (no GPU driver) only blank the columns.</summary>
