@@ -10,6 +10,9 @@ namespace KosToolbox.ViewModels;
 
 public sealed record StabilityRow(string Time, string Title, string Detail, bool Severe);
 public sealed record SessionChoice(string Label, GamemodeSession Session);
+/// <summary>Events of the history with the same title, folded into one row ("Blue screen · 5× · Nov 16 → Nov 27"); Detail lists every
+/// folded event, newest first, with its time and own detail (bug check, dump, cause), so nothing the history read is hidden.</summary>
+public sealed record StabilityGroup(string Title, string Count, string Range, bool Severe, string Detail);
 
 /// <summary>
 /// Hardware › Stability: crash and hardware-error history from the System log (newest first) and the kernel crash dumps, the first
@@ -17,7 +20,7 @@ public sealed record SessionChoice(string Label, GamemodeSession Session);
 /// </summary>
 public sealed class StabilityPageViewModel : PageViewModel
 {
-    IReadOnlyList<StabilityRow> _events = Array.Empty<StabilityRow>();
+    IReadOnlyList<StabilityRow> _events = Array.Empty<StabilityRow>(); IReadOnlyList<StabilityGroup> _history = Array.Empty<StabilityGroup>(); IReadOnlyList<SummaryTile> _tiles = Array.Empty<SummaryTile>();
     IReadOnlyList<StabilityRow> _dumps = Array.Empty<StabilityRow>();
     string _summary = "", _dumpsNote = "";
     IReadOnlyList<SessionChoice> _sessions = Array.Empty<SessionChoice>();
@@ -37,6 +40,9 @@ public sealed class StabilityPageViewModel : PageViewModel
     public ICommand OpenDumpsCommand { get; }
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
     public IReadOnlyList<StabilityRow> Events { get => _events; private set { Set(ref _events, value); Raise(nameof(NoEvents)); } }
+    /// <summary>The history folded by title (newest group first), and the summary tiles of the last 30 days.</summary>
+    public IReadOnlyList<StabilityGroup> History { get => _history; private set => Set(ref _history, value); }
+    public IReadOnlyList<SummaryTile> Tiles { get => _tiles; private set => Set(ref _tiles, value); }
     public bool NoEvents => _events.Count == 0;
     public IReadOnlyList<StabilityRow> Dumps { get => _dumps; private set => Set(ref _dumps, value); }
     public string DumpsNote { get => _dumpsNote; private set => Set(ref _dumpsNote, value); }
@@ -61,8 +67,9 @@ public sealed class StabilityPageViewModel : PageViewModel
         Summary = error ?? Txt.StabilitySummary(Recent(events));
         // volmgr 46 repeats at every start while the page file is off: a setting, not an incident, so only the newest is listed.
         var dumpFailed = events.FirstOrDefault(e => e.Kind == StabilityKind.DumpFailed);
-        Events = events.Where(e => e.Kind != StabilityKind.DumpFailed || e == dumpFailed)
-            .Select(e => new StabilityRow(e.Time.ToString("g"), e.Title, e.Detail, e.Severe)).ToList();
+        var listed = events.Where(e => e.Kind != StabilityKind.DumpFailed || e == dumpFailed).ToList();
+        Events = listed.Select(e => new StabilityRow(e.Time.ToString("g"), e.Title, e.Detail, e.Severe)).ToList();
+        History = Fold(listed);
 
         var (dumps, note) = await Task.Run(() =>
         {
@@ -84,6 +91,29 @@ public sealed class StabilityPageViewModel : PageViewModel
 
         Dumps = dumps.Select(d => new StabilityRow(d.Time.ToString("g"), Path.GetFileName(d.Path), $"{d.Size / 1048576.0:N1} MB · {d.Path}", false)).ToList();
         DumpsNote = note;
+        Tiles = TilesOf(Recent(events), dumps.Count, dumpFailed is not null, error is null);
+    }
+
+    /// <summary>Events with the same title in one row, with how many and from when to when; newest group first.</summary>
+    internal static IReadOnlyList<StabilityGroup> Fold(IEnumerable<StabilityEvent> events) =>
+        events.GroupBy(e => e.Title)
+            .Select(g => (Last: g.Max(e => e.Time), Group: new StabilityGroup(g.Key, Txt.StabilityTimes(g.Count()), Txt.StabilityRange(g.Min(e => e.Time), g.Max(e => e.Time)),
+                g.Any(e => e.Severe), string.Join(Environment.NewLine, g.OrderByDescending(e => e.Time).Select(e => $"{e.Time:g}  {e.Detail}")))))
+            .OrderByDescending(x => x.Last).Select(x => x.Group).ToList();
+
+    /// <summary>The 30 days' counts by kind, and whether a crash can leave a dump.</summary>
+    internal static IReadOnlyList<SummaryTile> TilesOf(IReadOnlyDictionary<StabilityKind, int> recent, int dumps, bool dumpsOff, bool read)
+    {
+        int N(StabilityKind k) => recent.TryGetValue(k, out var n) ? n : 0;
+        SummaryTile Count(string key, StabilityKind k) => new(key, read ? N(k).ToString() : "?", N(k) > 0 ? Txt.StabilityLast30 : "", N(k) > 0);
+        return
+        [
+            Count(Txt.StabilityTileRestarts, StabilityKind.UnexpectedRestart), Count(Txt.StabilityTileBlueScreens, StabilityKind.BlueScreen),
+            Count(Txt.StabilityTileDriverResets, StabilityKind.DriverReset), Count(Txt.StabilityTileHardware, StabilityKind.HardwareError),
+            dumpsOff && dumps == 0
+                ? new SummaryTile(Txt.StabilityTileDumps, Txt.StabilityOff, Txt.StabilityDumpsOffShort, true, Txt.StabilityDumpsOff) { Muted = true }
+                : new SummaryTile(Txt.StabilityTileDumps, Txt.StabilityDumpsCount(dumps), ""),
+        ];
     }
 
     /// <summary>Incidents of the last 30 days, by kind (a clock set to the future once logged events years ahead: those don't count).</summary>

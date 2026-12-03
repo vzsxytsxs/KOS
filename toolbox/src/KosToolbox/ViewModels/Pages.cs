@@ -41,6 +41,8 @@ public sealed class GroupViewModel(string title, IReadOnlyList<ICatalogItem> ite
     bool _isExpanded = true;
     public string Title { get; } = title;
     public IReadOnlyList<ICatalogItem> Items { get; } = items;
+    /// <summary>"6 settings": shown on the right of the group's card header.</summary>
+    public string CountText => Core.Text.Txt.Count(Items.Count, "setting");
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 
@@ -169,8 +171,6 @@ public sealed partial class HomeViewModel : PageViewModel
         Select(Cpu);
     }
 
-    /// <summary>The list and the inspector scroll on their own, each beside the other.</summary>
-    public override bool ScrollsItself => true;
     public IReadOnlyList<HomeSystemRow> SystemRows { get; }
     /// <summary>What the inspector shows: a <see cref="HardwareInspector"/> or a <see cref="HomeSystemRow"/>.</summary>
     public object? Inspector { get => _inspector; private set => Set(ref _inspector, value); }

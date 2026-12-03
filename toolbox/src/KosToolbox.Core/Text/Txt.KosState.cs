@@ -12,6 +12,17 @@ public static partial class Txt
         KosChecking = "Checking…", KosNotChecked = "Not checked yet.";
     public const string KosApplyNote = "Checked items go back to the KOS value (or to the last good state's). Some need a restart. What you leave unchecked in the other changes is kept as the new last good state.";
 
+    // layout system: tiles, groups, one-line notes (the full text in the (i))
+    public const string KosApplyNoteShort = "Checked items go back to the KOS value. Some need a restart.",
+        KosTileUnreadable = "Couldn't be read", KosTileChecked = "Checked", KosUnreadableWhich = "Point here to see which", KosExpandAll = "Expand all", KosCollapseAll = "Collapse all";
+    public static string KosSectionShort(KosSection s) => s switch
+    {
+        KosSection.Outside => "Windows Update, sfc, DISM or by hand",
+        KosSection.Other => "KOS keys vs. the last good state",
+        _ => "Your own choices",
+    };
+    public static string KosLastCheck(DateTime? at) => at is { } t ? $"Last check {t:t} · check again" : "Not checked yet · check now";
+
     public const string KosAbsent = "absent", KosDeleted = "deleted", KosExists = "exists", KosDefaultValue = "(Default)";
 
     public static string KosSectionTitle(KosSection s) => s switch

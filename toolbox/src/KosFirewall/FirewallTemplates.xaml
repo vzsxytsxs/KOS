@@ -1,7 +1,10 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:KosFirewallApp"
-                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
+                    xmlns:tv="clr-namespace:KosToolbox.Views;assembly=KosToolbox">
+
+    <tv:WidthAtLeast x:Key="FwWide" />
 
     <!-- ===================== Firewall ===================== -->
     <Style x:Key="FwWarning" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
@@ -46,26 +49,54 @@
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="Auto" MinWidth="150" />
+                <ColumnDefinition Width="56" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="90" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="40" />
             </Grid.ColumnDefinitions>
             <CheckBox IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding ToggleEnabledCommand}" VerticalAlignment="Center" Margin="0,0,12,0"
                       ToolTip="{x:Static t:Txt.FwEnabledTip}" AutomationProperties.Name="{x:Static t:Txt.FwEnabledTip}" />
             <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" />
-                <TextBlock Style="{StaticResource FwWarning}" FontSize="12" Text="{Binding Problem}" Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                <TextBlock Style="{StaticResource FwWarning}" FontSize="12" Text="{Binding Problem}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Problem}"
+                           Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
             </StackPanel>
-            <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{Binding Direction}" VerticalAlignment="Center" />
-            <ItemsControl Grid.Column="3" Style="{StaticResource Segmented}" ItemsSource="{Binding Actions}" Tag="{Binding SetActionCommand}" VerticalAlignment="Center"
-                          AutomationProperties.Name="{Binding Name}" Visibility="{Binding UntilRestart, Converter={StaticResource InverseBoolToVis}}" />
-            <TextBlock Grid.Column="3" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwUntilRestart}" ToolTip="{x:Static t:Txt.FwUntilRestartTip}"
+            <ItemsControl Grid.Column="2" Style="{StaticResource Segmented}" ItemsSource="{Binding Actions}" Tag="{Binding SetActionCommand}" VerticalAlignment="Center"
+                          HorizontalAlignment="Left" AutomationProperties.Name="{Binding Name}" Visibility="{Binding UntilRestart, Converter={StaticResource InverseBoolToVis}}" />
+            <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwUntilRestart}" ToolTip="{x:Static t:Txt.FwUntilRestartTip}"
                        VerticalAlignment="Center" Visibility="{Binding UntilRestart, Converter={StaticResource BoolToVis}}" />
-            <Button Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE74D;" FontSize="13" Width="30" Height="28" HorizontalAlignment="Right"
+            <TextBlock Grid.Column="3" Style="{StaticResource Secondary}" Text="{Binding Direction}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <TextBlock Grid.Column="4" Style="{StaticResource OneLine}" Text="{Binding Detail}" ToolTip="{Binding Detail}" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <Button Grid.Column="5" Style="{StaticResource IconButton}" Content="&#xE74D;" FontSize="13" Width="30" Height="28" HorizontalAlignment="Right"
                     Command="{Binding RemoveCommand}" ToolTip="{x:Static t:Txt.FwRemove}" AutomationProperties.Name="{x:Static t:Txt.FwRemove}" />
         </Grid>
+    </DataTemplate>
+
+    <!-- The selected program's details beside the Apps list (maximized window). -->
+    <DataTemplate x:Key="FwAppDetails" DataType="{x:Type vm:FirewallRuleRow}">
+        <Border Style="{StaticResource Card}" Margin="0">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource Pill}" Margin="8,0,0,0"><TextBlock Text="{Binding StateText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" /></Border>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwDetailPath}" Margin="0,0,16,4" />
+                    <TextBox Grid.Column="1" Style="{StaticResource ReadOnlyText}" Text="{Binding Detail, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,4" />
+                    <TextBlock Grid.Row="1" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwDetailAdded}" Margin="0,0,16,4" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" FontSize="12" Text="{Binding AddedText}" Margin="0,0,0,4" />
+                    <TextBlock Grid.Row="2" Style="{StaticResource FwWarning}" Grid.ColumnSpan="2" FontSize="12" Text="{Binding Problem}" TextWrapping="Wrap"
+                               Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <Button Content="{x:Static t:Txt.FwOpenFolder}" Command="{Binding OpenFolderCommand}" IsEnabled="{Binding HasFolder}" Margin="0,0,8,0" />
+                    <Button Content="{x:Static t:Txt.FwRemove}" Command="{Binding RemoveCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
     </DataTemplate>
 
     <!-- A service or Store app: none / allow / block. -->
@@ -131,7 +162,10 @@
                             <!-- On and off: the master switch in the window's header. -->
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.FwKosSwitch}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding Status}" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource InfoIcon}" VerticalAlignment="Center" AutomationProperties.HelpText="{x:Static t:Txt.FwNote}">
+                                    <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.FwNote}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                                </TextBlock>
+                                <TextBlock Text="{Binding Status}" Margin="12,0,0,0" VerticalAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
                                             <Style.Triggers>
@@ -141,10 +175,12 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                             </StackPanel>
-                            <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.FwPopupsSwitch}" IsChecked="{Binding Popups, Mode=OneWay}" Command="{Binding TogglePopupsCommand}"
-                                      ToolTip="{x:Static t:Txt.FwPopupsTip}" HorizontalAlignment="Left" Margin="0,12,0,0" AutomationProperties.Name="{x:Static t:Txt.FwPopupsSwitch}" />
-                            <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.FwKillswitchLan}" IsChecked="{Binding KillswitchLan, Mode=OneWay}" Command="{Binding ToggleKillswitchLanCommand}"
-                                      ToolTip="{x:Static t:Txt.FwKillswitchLanTip}" HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="{x:Static t:Txt.FwKillswitchLan}" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.FwPopupsSwitch}" IsChecked="{Binding Popups, Mode=OneWay}" Command="{Binding TogglePopupsCommand}"
+                                          ToolTip="{x:Static t:Txt.FwPopupsTip}" Margin="0,0,28,4" AutomationProperties.Name="{x:Static t:Txt.FwPopupsSwitch}" />
+                                <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.FwKillswitchLan}" IsChecked="{Binding KillswitchLan, Mode=OneWay}" Command="{Binding ToggleKillswitchLanCommand}"
+                                          ToolTip="{x:Static t:Txt.FwKillswitchLanTip}" Margin="0,0,0,4" AutomationProperties.Name="{x:Static t:Txt.FwKillswitchLan}" />
+                            </WrapPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="1" VerticalAlignment="Top">
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding WindowsState}" HorizontalAlignment="Right" />
@@ -156,7 +192,7 @@
                             <DataTemplate><TextBlock Style="{StaticResource FwWarning}" Text="{Binding}" Margin="0,2,0,0" /></DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{x:Static t:Txt.FwNote}" TextWrapping="Wrap" Margin="0,6,0,0" />
+
                 </StackPanel>
             </Border>
 
@@ -179,9 +215,47 @@
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwAppsEmpty}" Margin="0,4,0,8"
                                Visibility="{Binding NoAppRows, Converter={StaticResource BoolToVis}}" />
-                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
-                        <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding AppRows}" AutomationProperties.Name="{x:Static t:Txt.FwTabApps}" />
-                    </Border>
+                    <Grid x:Name="appsArea">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+                            <DockPanel>
+                                <!-- column heads: program, action, direction, path -->
+                                <Grid DockPanel.Dock="Top" Margin="12,6,12,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="25" /><ColumnDefinition Width="220" /><ColumnDefinition Width="Auto" MinWidth="150" /><ColumnDefinition Width="56" /><ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwColProgram}" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwColAction}" />
+                                    <TextBlock Grid.Column="3" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwColDir}" Margin="12,0,0,0" />
+                                    <TextBlock Grid.Column="4" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FwColPath}" />
+                                </Grid>
+                                <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding AppRows}" SelectedItem="{Binding SelectedApp, Mode=TwoWay}"
+                                         AutomationProperties.Name="{x:Static t:Txt.FwTabApps}" />
+                            </DockPanel>
+                        </Border>
+                        <!-- details of the selected program, only when there is room for it (maximized) -->
+                        <StackPanel Grid.Column="1" Width="400" Margin="12,0,0,0"
+                                    Visibility="{Binding ActualWidth, ElementName=appsArea, Converter={StaticResource FwWide}, ConverterParameter=1400}">
+                            <ContentControl Content="{Binding SelectedApp}" ContentTemplate="{StaticResource FwAppDetails}" Focusable="False">
+                                <ContentControl.Style>
+                                    <Style TargetType="ContentControl">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedApp, Converter={StaticResource NotNullToBool}}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ContentControl.Style>
+                            </ContentControl>
+                            <TextBlock Text="{x:Static t:Txt.FwPickRow}" Margin="4,8,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedApp, Converter={StaticResource NotNullToBool}}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Grid>
                 </DockPanel>
 
                 <!-- Services: each one's outbound rule, by service SID. -->

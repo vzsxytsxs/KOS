@@ -2,7 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
-                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
+                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf">
 
     <!-- ===================== KOS state ===================== -->
     <DataTemplate DataType="{x:Type vm:KosSectionRow}">
@@ -14,33 +15,63 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- One difference in one line: box, name, "KOS → now"; the path and the detail in the tooltip. -->
     <DataTemplate DataType="{x:Type vm:KosItemRow}">
-        <Grid Margin="0,3" ToolTip="{Binding Tooltip}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid.Style>
-                <Style TargetType="Grid">
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding CanCheck}" Value="False">
-                            <Setter Property="Opacity" Value="0.5" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Grid.Style>
-            <CheckBox IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanCheck}" VerticalAlignment="Center" Margin="0,0,12,0"
-                      AutomationProperties.Name="{Binding Title}" />
-            <StackPanel Grid.Column="1" Margin="0,0,12,0">
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Values}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Path}" FontSize="11.5" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,4" Background="Transparent">
+            <Border.ToolTip>
+                <ToolTip MaxWidth="520">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Values}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Path}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding Tooltip}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding Tooltip, Converter={StaticResource NotEmptyToVis}}" />
+                    </StackPanel>
+                </ToolTip>
+            </Border.ToolTip>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="4*" />
+                    <ColumnDefinition Width="5*" />
+                </Grid.ColumnDefinitions>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CanCheck}" Value="False"><Setter Property="Opacity" Value="0.5" /></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <CheckBox IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanCheck}" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="{Binding Title}" />
+                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <TextBlock Grid.Column="2" Style="{StaticResource OneLine}" Text="{Binding Values}" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <!-- A kind of difference (settings, services...): chevron, box, name, count; its rows when open. -->
+    <DataTemplate DataType="{x:Type vm:KosAreaGroup}">
+        <Border Style="{StaticResource Card}" Margin="0" Padding="12,4,12,6">
+            <StackPanel>
+                <DockPanel Margin="0,4,0,2">
+                    <ToggleButton IsChecked="{Binding IsExpanded}" Cursor="Hand" FocusVisualStyle="{StaticResource FocusVisual}" AutomationProperties.Name="{Binding Title}">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border Background="Transparent" Padding="2,4,6,4">
+                                    <TextBlock x:Name="chev" Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="False"><Setter TargetName="chev" Property="v:Motion.Angle" Value="-90" /></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
+                    <CheckBox IsChecked="{Binding IsChecked}" IsThreeState="False" VerticalAlignment="Center" Margin="4,0,8,0" AutomationProperties.Name="{Binding Title}" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding Count}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Margin="22,2,0,0" Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
-            <Border Grid.Column="2" Style="{StaticResource Pill}" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Area}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
-            </Border>
-        </Grid>
+        </Border>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:RepairToolViewModel}">
@@ -98,48 +129,62 @@
                 </Border>
             </StackPanel>
 
-            <!-- Check -->
+            <!-- Check: one line and its (i), tiles (a section tile filters the list), filter, the groups (two columns at 1920), the apply bar -->
             <Grid Grid.Row="1" Visibility="{Binding ShowCheck, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowCheck}">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <StackPanel Margin="0,0,0,10">
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.KosStateIntro}" />
-                    <DockPanel Margin="0,10,0,0">
-                        <Button DockPanel.Dock="Left" Content="{x:Static t:Txt.KosCheckNow}" MinWidth="92" VerticalAlignment="Top" Command="{Binding CheckCommand}" />
-                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Top" Margin="12,0,0,0"
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Margin="12,0,0,0"
                                 Command="{Binding RestartAsAdminCommand}" Visibility="{Binding ShowRestartAsAdmin, Converter={StaticResource BoolToVis}}" />
-                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Reference}" Margin="0,2,0,0"
-                                       Visibility="{Binding Reference, Converter={StaticResource NotEmptyToVis}}" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Unreadable}" Foreground="{StaticResource WarningBrush}" Margin="0,2,0,0"
-                                       Visibility="{Binding Unreadable, Converter={StaticResource NotEmptyToVis}}" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            
+                            <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.KosStateIntro}">
+                                <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.KosStateIntro}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Summary}" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Summary}" />
                         </StackPanel>
                     </DockPanel>
-                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,10,0,0" IsIndeterminate="{Binding Applying}"
+                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,8,0,0" IsIndeterminate="{Binding Applying}"
                                  Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
 
-                <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
-                    <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding Rows}" AutomationProperties.Name="{x:Static t:Txt.PageKosState}" />
-                </Border>
+                <ItemsControl Grid.Row="1" Style="{StaticResource TileStrip}" ItemsSource="{Binding Tiles}" />
 
-                <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,10,0,0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.KosApplyNote}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding CheckedText}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <DockPanel Grid.Row="2" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" FontSize="12" Content="{x:Static t:Txt.KosCollapseAll}" Command="{Binding CollapseAllCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" FontSize="12" Content="{x:Static t:Txt.KosExpandAll}" Command="{Binding ExpandAllCommand}" VerticalAlignment="Center" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" HorizontalAlignment="Left" />
+                </DockPanel>
+
+                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.KosNothing}" Visibility="{Binding NoGroups, Converter={StaticResource BoolToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" MaxColumns="2" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,10,0,0" Background="{StaticResource ControlBrush}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CheckedText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
                             <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.KosApplyChecked}" Command="{Binding ApplyCommand}" />
                         </StackPanel>
-                    </Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.KosApplyNoteShort}" />
+                            <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.KosApplyNote}">
+                                <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.KosApplyNote}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                            </TextBlock>
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
             </Grid>
         </Grid>

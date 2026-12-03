@@ -13,6 +13,7 @@ public sealed class VisibleIf : System.Windows.Data.IValueConverter
         "false" => value is false,
         "text" => !string.IsNullOrEmpty(value as string),
         "empty" => value is System.Collections.ICollection { Count: 0 },
+        "null" => value is null or "",   // a menu with no value yet: its "Choose …" placeholder
         _ => value is true,
     }) ? Visibility.Visible : Visibility.Collapsed;
 

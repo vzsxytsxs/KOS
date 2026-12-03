@@ -2,7 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
-                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
+                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf">
 
     <!-- ===================== Audio ===================== -->
     <!-- Uses Theme.xaml, Templates.xaml and GpuTemplates.xaml (GpuSwitch, GpuSlider, GpuHint): an app showing the device settings panel
@@ -52,7 +53,8 @@
     </DataTemplate>
 
     <DataTemplate x:Key="AudioDeviceCards">
-        <StackPanel>
+        <!-- the device's cards in as many columns as fit (one in a normal window, two when maximized) -->
+        <w:AutoColumns MinColumnWidth="420" Spacing="10">
             <!-- Default device: for everything (console and multimedia roles) or for communications. -->
             <Border Style="{StaticResource AudioCard}">
                 <StackPanel>
@@ -122,7 +124,7 @@
                                Visibility="{Binding HasEnhancements, Converter={StaticResource InverseBoolToVis}}" />
                 </StackPanel>
             </Border>
-        </StackPanel>
+        </w:AutoColumns>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:AudioDeviceSettingsViewModel}">
@@ -150,7 +152,7 @@
                 </ScrollViewer>
             </Border>
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="24,0,0,0">
-                <ContentControl Content="{Binding Selected}" Focusable="False" MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,8,0"
+                <ContentControl Content="{Binding Selected}" Focusable="False" Margin="0,0,8,0"
                                 v:Motion.Transition="{Binding Selected}" />
             </ScrollViewer>
         </Grid>

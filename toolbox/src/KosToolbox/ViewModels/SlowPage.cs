@@ -16,13 +16,28 @@ public sealed class SlowPageViewModel : PageViewModel
     IReadOnlyList<StabilityRow> _hung = Array.Empty<StabilityRow>(), _disks = Array.Empty<StabilityRow>(), _hangs = Array.Empty<StabilityRow>(), _startup = Array.Empty<StabilityRow>();
     string _memory = "", _disksNote = "", _hangsNote = "", _boot = "", _startupNote = "", _bootLogNote = "";
     bool _loading;
+    IReadOnlyList<SummaryTile> _tiles = Array.Empty<SummaryTile>();
+    string _sampledAt = "";
 
     public SlowPageViewModel(TweakViewModel? diagnostics = null) : base("slow", Txt.PageSlow, "", Txt.PageSlowSubtitle) // Speed high
     {
         Diagnostics = diagnostics;
         OpenLatencyCommand = new RelayCommand(() => OpenLatency?.Invoke());
         OpenStabilityCommand = new RelayCommand(() => OpenStability?.Invoke());
+        SampleAgainCommand = new AsyncCommand(RefreshAsync);
     }
+
+    public ICommand SampleAgainCommand { get; }
+    /// <summary>The disks and memory of the last sample as summary tiles.</summary>
+    public IReadOnlyList<SummaryTile> Tiles { get => _tiles; private set => Set(ref _tiles, value); }
+    public string SampledAt { get => _sampledAt; private set => Set(ref _sampledAt, value); }
+    /// <summary>The banner: the first verdict line big, the others under it; OK when nothing stands out.</summary>
+    public string VerdictTitle => _verdict.FirstOrDefault() ?? "";
+    public string VerdictMore => string.Join(" ", _verdict.Skip(1));
+    public bool VerdictOk => _verdict.Count == 1 && _verdict[0] == Txt.SlowVerdictNothing;
+    /// <summary>Since boot: one short line; the notes (what the times mean, why the boot log is empty) in its (i).</summary>
+    public string StartupLine => _startup.Count == 0 ? Txt.SlowStartupNoneShort : "";
+    public string StartupAbout => string.Join(Environment.NewLine + Environment.NewLine, new[] { _startupNote, _bootLogNote }.Where(s => s.Length > 0));
 
     public TweakViewModel? Diagnostics { get; }
     public static Action? OpenLatency { get; set; }
@@ -31,7 +46,7 @@ public sealed class SlowPageViewModel : PageViewModel
     public ICommand OpenStabilityCommand { get; }
 
     public bool IsLoading { get => _loading; private set => Set(ref _loading, value); }
-    public IReadOnlyList<string> Verdict { get => _verdict; private set => Set(ref _verdict, value); }
+    public IReadOnlyList<string> Verdict { get => _verdict; private set { Set(ref _verdict, value); Raise(nameof(VerdictTitle)); Raise(nameof(VerdictMore)); Raise(nameof(VerdictOk)); } }
     public IReadOnlyList<StabilityRow> Hung { get => _hung; private set { Set(ref _hung, value); Raise(nameof(NoHung)); } }
     public bool NoHung => !_loading && _hung.Count == 0;
     public IReadOnlyList<StabilityRow> Disks { get => _disks; private set => Set(ref _disks, value); }
@@ -40,9 +55,9 @@ public sealed class SlowPageViewModel : PageViewModel
     public IReadOnlyList<StabilityRow> Hangs { get => _hangs; private set => Set(ref _hangs, value); }
     public string HangsNote { get => _hangsNote; private set => Set(ref _hangsNote, value); }
     public string Boot { get => _boot; private set => Set(ref _boot, value); }
-    public IReadOnlyList<StabilityRow> Startup { get => _startup; private set => Set(ref _startup, value); }
-    public string StartupNote { get => _startupNote; private set => Set(ref _startupNote, value); }
-    public string BootLogNote { get => _bootLogNote; private set => Set(ref _bootLogNote, value); }
+    public IReadOnlyList<StabilityRow> Startup { get => _startup; private set { Set(ref _startup, value); Raise(nameof(StartupLine)); } }
+    public string StartupNote { get => _startupNote; private set { Set(ref _startupNote, value); Raise(nameof(StartupAbout)); } }
+    public string BootLogNote { get => _bootLogNote; private set { Set(ref _bootLogNote, value); Raise(nameof(StartupAbout)); } }
 
     public override async Task RefreshAsync()
     {
@@ -85,6 +100,8 @@ public sealed class SlowPageViewModel : PageViewModel
                 Disks = sample.Disks.Select(d => new StabilityRow(Txt.SlowDiskSpeed(d.Speed), d.Name, Txt.SlowDiskDetail(d), d.Speed is DiskSpeed.Slow or DiskSpeed.VerySlow)).ToList();
                 DisksNote = sample.DisksNote ?? "";
                 Memory = Txt.SlowMemory(sample.Memory);
+                Tiles = TilesOf(sample);
+                SampledAt = Txt.SlowSampledAt(DateTime.Now);
             }
             Verdict = Slowness.Verdict(sample?.Hung ?? Array.Empty<HungWindow>(), sample?.Disks ?? Array.Empty<DiskSample>(), sample?.Memory, hangs);
         }
@@ -94,4 +111,11 @@ public sealed class SlowPageViewModel : PageViewModel
             Raise(nameof(NoHung));
         }
     }
+
+    /// <summary>One tile per disk (time per request, or idle) and one for memory; slow disks and memory pressure are warnings.</summary>
+    internal static IReadOnlyList<SummaryTile> TilesOf(SlowSample s) =>
+        s.Disks.Select(d => new SummaryTile(d.Name, Txt.SlowTileDiskValue(d), Txt.SlowTileDiskDetail(d), d.Speed is DiskSpeed.Slow or DiskSpeed.VerySlow,
+                Txt.SlowDiskDetail(d)) { Muted = d.Speed == DiskSpeed.Idle })
+            .Append(new SummaryTile(Txt.SlowTileMemory, Txt.SlowTileMemoryValue(s.Memory), Txt.SlowTileMemoryDetail(s.Memory), s.Memory.UnderPressure, Txt.SlowMemory(s.Memory)))
+            .ToList();
 }

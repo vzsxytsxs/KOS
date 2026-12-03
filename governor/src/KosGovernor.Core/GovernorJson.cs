@@ -12,4 +12,5 @@ namespace KosGovernor.Core;
 [JsonSerializable(typeof(RuleState))]
 [JsonSerializable(typeof(ConfigStore.ProfileFile))]
 [JsonSerializable(typeof(List<GameEntry>))]
+[JsonSerializable(typeof(DirectorSnapshot))]
 public sealed partial class GovernorJson : JsonSerializerContext { }

@@ -13,6 +13,7 @@ public partial class MainWindow : Window
         new("PID", "PID", 64, "PidText"),
         new("CPU %", "CPU %", 60, "CpuUseText"),
         new("Memory", "Memory", 84, "MemUseText"),
+        new("Director", "Director", 150, "DirectorText", Center: false),
         new("GPU %", "GPU %", 60, "GpuText"),
         new("VRAM", "VRAM", 80, "VramText"),
         new("CPU Priority", "CPU", 86, "CpuText"),
