@@ -3,7 +3,8 @@
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
                     xmlns:si="clr-namespace:KosToolbox.Core.SystemInfo;assembly=KosToolbox.Core"
-                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
+                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf">
 
     <!-- A toast at the bottom of the window (MainWindow, AppWindow). -->
     <DataTemplate x:Key="Toast" DataType="{x:Type vm:ToastItem}">
@@ -65,9 +66,9 @@
         </Border>
     </DataTemplate>
 
-    <!-- ===== Tweak card ===== -->
+    <!-- ===== Tweak row: name and one line of description (the full text in the (i) tooltip), controls on the right ===== -->
     <DataTemplate DataType="{x:Type vm:TweakViewModel}">
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource SettingRow}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -75,7 +76,10 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                     <WrapPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Name}" Margin="0,0,10,2" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" FontSize="13.5" Margin="0,0,0,1" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource InfoIcon}" Margin="6,1,10,0" AutomationProperties.Name="{Binding Description}">
+                            <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                        </TextBlock>
                         <Border Visibility="{Binding StatusText, Converter={StaticResource NotEmptyToVis}}" ToolTip="{Binding PartialTooltip}">
                             <Border.Style>
                                 <Style TargetType="Border" BasedOn="{StaticResource Pill}">
@@ -99,7 +103,7 @@
                                    ToolTip="{x:Static t:Txt.NeedsAdminTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsAdminTooltip}"
                                    Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
                     </WrapPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Description}" Margin="0,3,0,0" />
+                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Description}" Margin="0,1,0,0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding StatusDetail}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
                                Visibility="{Binding ShowDetailLine, Converter={StaticResource BoolToVis}}" />
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
@@ -132,9 +136,9 @@
         </Border>
     </DataTemplate>
 
-    <!-- ===== Action card ===== -->
+    <!-- ===== Action row (same layout as a tweak row) ===== -->
     <DataTemplate DataType="{x:Type vm:ActionViewModel}">
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource SettingRow}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -142,7 +146,10 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                     <WrapPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Name}" Margin="0,0,10,2" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" FontSize="13.5" Margin="0,0,0,1" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource InfoIcon}" Margin="6,1,10,0" AutomationProperties.Name="{Binding Description}">
+                            <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                        </TextBlock>
                         <TextBlock Style="{StaticResource Icon}" Text="&#xE7E8;" FontSize="12" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}"
                                    ToolTip="{x:Static t:Txt.NeedsRestartAfterTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsRestartAfterTooltip}"
                                    Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}" />
@@ -150,7 +157,7 @@
                                    ToolTip="{x:Static t:Txt.NeedsAdminTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsAdminTooltip}"
                                    Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
                     </WrapPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Description}" Margin="0,3,0,0" />
+                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Description}" Margin="0,1,0,0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
                                Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}" />
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
@@ -162,7 +169,7 @@
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:GroupViewModel}">
-        <Expander Style="{StaticResource GroupExpander}" Header="{Binding Title}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+        <Expander Style="{StaticResource GroupCard}" Header="{Binding Title}" Tag="{Binding CountText}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
             <ItemsControl ItemsSource="{Binding Items}" Focusable="False" />
         </Expander>
     </DataTemplate>
@@ -179,7 +186,10 @@
             </DockPanel>
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NoSearchResults}"
                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
-            <ItemsControl ItemsSource="{Binding SelectedTab.Groups}" Focusable="False" v:Motion.Transition="{Binding SelectedTab}" />
+            <!-- One column in a normal window, two or more when maximized (cards of at least 560 px). -->
+            <ItemsControl ItemsSource="{Binding SelectedTab.Groups}" Focusable="False" v:Motion.Transition="{Binding SelectedTab}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
         </StackPanel>
     </DataTemplate>
 

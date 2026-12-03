@@ -27,6 +27,8 @@
     <SolidColorBrush x:Key="ErrorBrush" Color="#F28B82" />
     <SolidColorBrush x:Key="WarningBrush" Color="#E6C27A" />
     <SolidColorBrush x:Key="SelectionBrush" Color="#5A5A5A" />
+    <!-- Line between the rows of a card (the governor's hairline). -->
+    <SolidColorBrush x:Key="HairlineBrush" Color="#1A1A1A" />
 
     <!-- No built-in WPF popup animations, which follow the Windows visual effects: the toolbox animates (Motion). -->
     <PopupAnimation x:Key="{x:Static SystemParameters.ToolTipPopupAnimationKey}">None</PopupAnimation>
@@ -48,7 +50,7 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style x:Key="Secondary" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
@@ -93,6 +95,87 @@
         <Setter Property="Padding" Value="8,1" />
         <Setter Property="Margin" Value="0,0,6,0" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- ===== Layout system (one-line rows, tiles, group cards) ===== -->
+    <!-- One line of secondary text; what doesn't fit is cut (the full text is in the row's (i) tooltip). -->
+    <Style x:Key="OneLine" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <!-- (i) beside a name: its ToolTip carries the full description. -->
+    <Style x:Key="InfoIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+        <Setter Property="Text" Value="&#xE946;" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Cursor" Value="Help" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Margin" Value="6,1,0,0" />
+        <Setter Property="ToolTipService.ShowDuration" Value="60000" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="200" />
+    </Style>
+    <!-- A setting row inside a card: name and one line, controls on the right, a hairline under it. -->
+    <Style x:Key="SettingRow" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="0,8" />
+        <Setter Property="MinHeight" Value="46" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+    <!-- Summary tile: a key, a big value and one line under it. -->
+    <Style x:Key="Tile" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource CardBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+    <Style x:Key="TileKey" TargetType="TextBlock" BasedOn="{StaticResource OneLine}" />
+    <Style x:Key="TileValue" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="TileDetail" TargetType="TextBlock" BasedOn="{StaticResource OneLine}" />
+    <!-- A group as a card: chevron, title, a count on the right; its rows inside. -->
+    <Style x:Key="GroupCard" TargetType="Expander">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Expander">
+                    <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6"
+                            Padding="16,4,16,6" SnapsToDevicePixels="True">
+                        <DockPanel>
+                            <ToggleButton DockPanel.Dock="Top" FocusVisualStyle="{StaticResource FocusVisual}" Cursor="Hand"
+                                          AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
+                                          IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent" Padding="0,8,0,6">
+                                            <DockPanel>
+                                                <TextBlock x:Name="chev" Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="10" Margin="0,0,8,0"
+                                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                           Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Expander}}" />
+                                                <TextBlock Style="{StaticResource CardTitle}" Foreground="{StaticResource TextBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                           Text="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}" />
+                                            </DockPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="False">
+                                                <Setter TargetName="chev" Property="v:Motion.Angle" Value="-90" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{TemplateBinding IsExpanded}" />
+                        </DockPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- ===== Buttons ===== -->
