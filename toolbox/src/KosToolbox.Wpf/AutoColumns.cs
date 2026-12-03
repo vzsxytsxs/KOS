@@ -17,6 +17,12 @@ public sealed class AutoColumns : Panel
     public static readonly DependencyProperty SpacingProperty = DependencyProperty.Register(nameof(Spacing), typeof(double), typeof(AutoColumns),
         new FrameworkPropertyMetadata(12.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+    /// <summary>With two columns, the first column's share of the width (0 = equal columns). The cards then go row by row
+    /// (first, second, first...), like a page with a narrow list beside a wide report.</summary>
+    public static readonly DependencyProperty FirstColumnShareProperty = DependencyProperty.Register(nameof(FirstColumnShare), typeof(double), typeof(AutoColumns),
+        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+    public double FirstColumnShare { get => (double)GetValue(FirstColumnShareProperty); set => SetValue(FirstColumnShareProperty, value); }
+
     public double MinColumnWidth { get => (double)GetValue(MinColumnWidthProperty); set => SetValue(MinColumnWidthProperty, value); }
     public int MaxColumns { get => (int)GetValue(MaxColumnsProperty); set => SetValue(MaxColumnsProperty, value); }
     public double Spacing { get => (double)GetValue(SpacingProperty); set => SetValue(SpacingProperty, value); }
@@ -45,15 +51,37 @@ public sealed class AutoColumns : Panel
     }
 
     int _columns = 1;
-    double _columnWidth;
     int[] _placement = [];
+
+    /// <summary>Width of each column: equal, or with two columns and a share, the first gets that share.</summary>
+    double[] Widths(double available)
+    {
+        var free = available - Spacing * (_columns - 1);
+        if (_columns == 2 && FirstColumnShare is > 0 and < 1) return [free * FirstColumnShare, free * (1 - FirstColumnShare)];
+        return Enumerable.Repeat(free / _columns, _columns).ToArray();
+    }
+    bool RowByRow => _columns == 2 && FirstColumnShare is > 0 and < 1;
 
     protected override Size MeasureOverride(Size available)
     {
         var children = InternalChildren.Cast<UIElement>().ToList();
         _columns = ColumnsFor(available.Width, MinColumnWidth, Spacing, Math.Min(MaxColumns, Math.Max(1, children.Count)));
-        _columnWidth = double.IsInfinity(available.Width) ? double.PositiveInfinity : (available.Width - Spacing * (_columns - 1)) / _columns;
-        foreach (var c in children) c.Measure(new Size(_columnWidth, double.PositiveInfinity));
+        double[] widths = double.IsInfinity(available.Width) ? [double.PositiveInfinity] : Widths(available.Width);
+        if (RowByRow)
+        {
+            var h2 = new double[2];
+            _placement = new int[children.Count];
+            var visible = 0;
+            for (var i = 0; i < children.Count; i++)
+            {
+                var k = children[i].Visibility == Visibility.Collapsed ? 0 : visible++ % 2;
+                _placement[i] = k;
+                children[i].Measure(new Size(widths[k], double.PositiveInfinity));
+                if (children[i].Visibility != Visibility.Collapsed) h2[k] += children[i].DesiredSize.Height + Spacing;
+            }
+            return new Size(available.Width, Math.Max(0, h2.Max() - Spacing));
+        }
+        foreach (var c in children) c.Measure(new Size(widths[0], double.PositiveInfinity));
         var (col, h) = Place(children.Select(c => c.Visibility == Visibility.Collapsed ? 0 : c.DesiredSize.Height).ToList(), _columns, Spacing);
         _placement = col;
         var width = double.IsInfinity(available.Width) ? children.Select(c => c.DesiredSize.Width).DefaultIfEmpty(0).Max() : available.Width;
@@ -62,7 +90,7 @@ public sealed class AutoColumns : Panel
 
     protected override Size ArrangeOverride(Size final)
     {
-        var width = (final.Width - Spacing * (_columns - 1)) / _columns;
+        var widths = Widths(final.Width);
         var y = new double[_columns];
         var children = InternalChildren.Cast<UIElement>().ToList();
         for (var i = 0; i < children.Count && i < _placement.Length; i++)
@@ -70,7 +98,9 @@ public sealed class AutoColumns : Panel
             var c = children[i];
             if (c.Visibility == Visibility.Collapsed) { c.Arrange(new Rect()); continue; }
             var k = _placement[i];
-            c.Arrange(new Rect(k * (width + Spacing), y[k], width, c.DesiredSize.Height));
+            var x = 0.0;
+            for (var j = 0; j < k; j++) x += widths[j] + Spacing;
+            c.Arrange(new Rect(x, y[k], widths[k], c.DesiredSize.Height));
             y[k] += c.DesiredSize.Height + Spacing;
         }
         return final;

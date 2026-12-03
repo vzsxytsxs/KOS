@@ -27,6 +27,16 @@ public static partial class Txt
         $"Memory is nearly full: {commitPercent:N0} % committed, {availableMb:N0} MB free, so Windows moves memory to the page file.";
     public static string SlowVerdictHangs(string program, int count) => $"{program} stopped responding {count} times in the last 30 days.";
 
+    // layout system: tiles, banner, short lines (the full text goes in the (i) tooltip)
+    public const string SlowTileMemory = "Memory", SlowSampleAgain = "Sample again", SlowAboutSinceBoot = "About these times",
+        SlowStartupNoneShort = "No sign-in program is still running from this boot.";
+    public static string SlowTileDiskValue(DiskSample d) => d.Speed == DiskSpeed.Idle ? SlowIdle : $"{d.LatencyMs:N1} ms";
+    public static string SlowTileDiskDetail(DiskSample d) => d.Speed == DiskSpeed.Idle ? $"{d.TransfersPerSecond:N0} requests/s"
+        : $"{d.BusyPercent:N0} % busy · queue {d.Queue:N1} · {d.TransfersPerSecond:N0} req/s";
+    public static string SlowTileMemoryValue(MemorySample m) => $"{m.CommitPercent:N0} %";
+    public static string SlowTileMemoryDetail(MemorySample m) => $"committed · {m.AvailableMb:N0} MB free";
+    public static string SlowSampledAt(DateTime at) => $"3 s sample · {at:t}";
+
     public static string SlowDiskName(string number, string? letters) => letters is null ? $"Disk {number}" : $"Disk {number} ({letters})";
     public static string SlowDiskSpeed(DiskSpeed s) => s switch { DiskSpeed.VerySlow => SlowVerySlow, DiskSpeed.Slow => SlowSlow, DiskSpeed.Idle => SlowIdle, _ => SlowFine };
     public static string SlowDiskDetail(DiskSample d) =>

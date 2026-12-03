@@ -161,10 +161,6 @@
                     <ContentControl.Style>
                         <Style TargetType="ContentControl">
                             <Setter Property="Margin" Value="28,0,28,24" />
-                            <Style.Triggers>
-                                <!-- Home: its list and inspector run to the window's right and bottom edges. -->
-                                <DataTrigger Binding="{Binding Current.Key}" Value="home"><Setter Property="Margin" Value="28,0,0,0" /></DataTrigger>
-                            </Style.Triggers>
                         </Style>
                     </ContentControl.Style>
                 </ContentControl>

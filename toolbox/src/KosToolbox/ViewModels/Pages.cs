@@ -171,8 +171,6 @@ public sealed partial class HomeViewModel : PageViewModel
         Select(Cpu);
     }
 
-    /// <summary>The list and the inspector scroll on their own, each beside the other.</summary>
-    public override bool ScrollsItself => true;
     public IReadOnlyList<HomeSystemRow> SystemRows { get; }
     /// <summary>What the inspector shows: a <see cref="HardwareInspector"/> or a <see cref="HomeSystemRow"/>.</summary>
     public object? Inspector { get => _inspector; private set => Set(ref _inspector, value); }

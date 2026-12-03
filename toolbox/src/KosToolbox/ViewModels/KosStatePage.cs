@@ -52,6 +52,33 @@ public sealed class KosSectionRow(KosStatePageViewModel page, KosSection section
     internal void Refresh() => Raise(nameof(IsChecked));
 }
 
+/// <summary>The rows of one kind (setting, service, task...) as a collapsible group with a count; its box checks them all.</summary>
+public sealed class KosAreaGroup(KosStatePageViewModel page, KosArea area, IReadOnlyList<KosItemRow> rows, bool expanded) : ObservableObject
+{
+    bool _expanded = expanded;
+    public KosArea Area { get; } = area;
+    public IReadOnlyList<KosItemRow> Rows { get; } = rows;
+    public string Title => Txt.KosAreaName(Area);
+    public string Count => Rows.Count.ToString("N0");
+    public bool IsExpanded { get => _expanded; set => Set(ref _expanded, value); }
+
+    public bool? IsChecked
+    {
+        get
+        {
+            var on = Rows.Count(r => r.IsChecked);
+            return on == 0 ? false : on == Rows.Count(r => r.CanCheck) ? true : null;
+        }
+        set
+        {
+            foreach (var r in Rows) r.IsChecked = value == true;
+            page.Changed();
+        }
+    }
+
+    internal void Refresh() => Raise(nameof(IsChecked));
+}
+
 /// <summary>sfc or DISM on the Repair Windows tab, with its own progress bar and result.</summary>
 public sealed class RepairToolViewModel : ObservableObject
 {
@@ -116,6 +143,12 @@ public sealed class KosStatePageViewModel : PageViewModel
     double _progress;
     string? _summary = Txt.KosNotChecked, _reference, _unreadable;
     int _checked;
+    KosReport? _report;
+    DateTime? _checkedAt;
+    KosSection? _filterSection;
+    string _searchText = "";
+    IReadOnlyList<KosAreaGroup> _groups = Array.Empty<KosAreaGroup>();
+    IReadOnlyList<SummaryTile> _tiles = Array.Empty<SummaryTile>();
 
     public KosStatePageViewModel(IEnumerable<TweakViewModel> tweaks) : base("kos-state", Txt.PageKosState, "", Txt.PageKosStateSubtitle)
     {
@@ -135,6 +168,55 @@ public sealed class KosStatePageViewModel : PageViewModel
             new RepairToolViewModel(WindowsRepair.StoreResetBase, Txt.StoreResetBaseTitle, Txt.StoreResetBaseCommand, Txt.StoreResetBaseDescription, RunRepairAsync, () => !RepairRunning),
         };
         CheckAfterRepairCommand = new AsyncCommand(async () => { SelectTab("check"); await CheckAsync(saveIfClean: true); }, () => !_busy);
+        FilterSectionCommand = new RelayCommand(p => { FilterSection = p is KosSection s && s != _filterSection ? s : null; });
+        ExpandAllCommand = new RelayCommand(() => { foreach (var g in _groups) g.IsExpanded = true; });
+        CollapseAllCommand = new RelayCommand(() => { foreach (var g in _groups) g.IsExpanded = false; });
+        ClearSearchCommand = new RelayCommand(() => SearchText = "");
+    }
+
+    // ----- layout system: tiles on top, the differences grouped by kind, filtered by a tile or by text (display only: Apply works on every checked item) -----
+    public IReadOnlyList<SummaryTile> Tiles { get => _tiles; private set => Set(ref _tiles, value); }
+    public IReadOnlyList<KosAreaGroup> Groups { get => _groups; private set { Set(ref _groups, value); Raise(nameof(NoGroups)); } }
+    public bool NoGroups => _report is not null && _groups.Count == 0;
+    public ICommand FilterSectionCommand { get; }
+    public ICommand ExpandAllCommand { get; }
+    public ICommand CollapseAllCommand { get; }
+    public ICommand ClearSearchCommand { get; }
+    /// <summary>Only this section's items (a tile clicked again shows them all).</summary>
+    public KosSection? FilterSection { get => _filterSection; set { if (Set(ref _filterSection, value)) Regroup(); } }
+    public string SearchText { get => _searchText; set { if (Set(ref _searchText, value ?? "")) Regroup(); } }
+
+    /// <summary>Groups by kind of the rows that pass the filters; the first two groups open, the others closed.</summary>
+    internal static IReadOnlyList<(KosArea Area, List<KosItemRow> Rows)> GroupRows(IEnumerable<KosItemRow> rows, KosSection? section, string search) =>
+        rows.Where(r => section is null || r.Item.Section == section)
+            .Where(r => search.Length == 0 || r.Title.Contains(search, StringComparison.OrdinalIgnoreCase) || r.Path.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(r => r.Item.Area).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+            .Select(g => (g.Key, g.ToList())).ToList();
+
+    void Regroup()
+    {
+        var old = _groups.ToDictionary(g => g.Area, g => g.IsExpanded);
+        Groups = GroupRows(_sections.SelectMany(s => s.Rows), _filterSection, _searchText.Trim())
+            .Select((g, i) => new KosAreaGroup(this, g.Area, g.Rows, old.TryGetValue(g.Area, out var e) ? e : i < 2)).ToList();
+        Tiles = TilesOf();
+    }
+
+    IReadOnlyList<SummaryTile> TilesOf()
+    {
+        if (_report is null)
+            return [new SummaryTile(Txt.KosTileChecked, "—", Txt.KosLastCheck(null)) { Command = CheckCommand }];
+        SummaryTile Section(KosSection s)
+        {
+            var n = _report.Items.Count(i => i.Section == s);
+            return new SummaryTile(Txt.KosSectionTitle(s), n.ToString("N0"), Txt.KosSectionShort(s), n > 0 && s != KosSection.Toolbox, Txt.KosSectionNote(s))
+                { Command = FilterSectionCommand, Parameter = s, IsSelected = _filterSection == s };
+        }
+        return
+        [
+            Section(KosSection.Outside), Section(KosSection.Other), Section(KosSection.Toolbox),
+            new SummaryTile(Txt.KosTileUnreadable, _report.Unreadable.ToString("N0"), _report.Unreadable > 0 ? Txt.KosUnreadableWhich : "", _report.Unreadable > 0, _unreadable),
+            new SummaryTile(Txt.KosTileChecked, _report.Compared.ToString("N0"), Txt.KosLastCheck(_checkedAt), false, _reference) { Command = CheckCommand },
+        ];
     }
 
     public IReadOnlyList<OptionItem> Tabs { get; }
@@ -229,6 +311,7 @@ public sealed class KosStatePageViewModel : PageViewModel
     {
         _checked = _sections.Sum(s => s.Rows.Count(r => r.IsChecked));
         foreach (var s in _sections) s.Refresh();
+        foreach (var g in _groups) g.Refresh();
         Raise(nameof(CheckedText));
         CommandManager.InvalidateRequerySuggested();
     }
@@ -270,6 +353,9 @@ public sealed class KosStatePageViewModel : PageViewModel
         Summary = Txt.KosSummary(report.Compared, Count(KosSection.Outside), Count(KosSection.Other), Count(KosSection.Toolbox));
         Reference = Txt.KosReferenceText(report.MachineReference, report.UserReference);
         Unreadable = report.Unreadable > 0 ? Txt.KosUnreadable(report.Unreadable, Elevation.IsAdmin) : null;
+        _report = report;
+        _checkedAt = DateTime.Now;
+        Regroup();
         Changed();
         int Count(KosSection s) => report.Items.Count(i => i.Section == s);
     }

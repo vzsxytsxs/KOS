@@ -50,7 +50,7 @@ public sealed class LayoutSystemTests
         Assert.All(panel.Children.Cast<Border>(), c => Assert.Equal(0, c.TranslatePoint(new Point(), panel).X));   // one column
     });
 
-    static void OnSta(Action a)
+    internal static void OnSta(Action a)
     {
         Exception? error = null;
         var t = new Thread(() => { try { a(); } catch (Exception e) { error = e; } });

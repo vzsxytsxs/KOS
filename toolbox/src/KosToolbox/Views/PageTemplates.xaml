@@ -975,59 +975,87 @@
         <Setter Property="Margin" Value="0,0,8,0" />
     </Style>
 
-    <!-- ===================== What's slow (rows are StabilityRow) ===================== -->
+    <!-- A compact table row (layout system): name sized to the content, the detail cut with its full text in the tooltip, the time last. -->
+    <DataTemplate x:Key="CompactRow" DataType="{x:Type vm:StabilityRow}">
+        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,5">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="CompactName" MinWidth="120" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="260" Margin="0,0,16,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Severe}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Grid.Column="1" Style="{StaticResource OneLine}" FontSize="13" Text="{Binding Detail}" ToolTip="{Binding Detail}" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="2" Style="{StaticResource OneLine}" Text="{Binding Time}" />
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <!-- ===================== What's slow: verdict banner, tiles (disks, memory), then the hangs and the boot side by side at 1920 ===================== -->
     <DataTemplate DataType="{x:Type vm:SlowPageViewModel}">
         <StackPanel>
-            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.SlowSampling}" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
-                    <ItemsControl ItemsSource="{Binding Verdict}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate><TextBlock Style="{StaticResource CardTitle}" Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" /></DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="16,12">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.SlowSampleAgain}" Command="{Binding SampleAgainCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding SampledAt}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <Ellipse x:Name="dot" Width="8" Height="8" Fill="{StaticResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.SlowSampling}" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding VerdictTitle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding VerdictMore}" Visibility="{Binding VerdictMore, Converter={StaticResource NotEmptyToVis}}" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
             </Border>
+            <ItemsControl Style="{StaticResource TileStrip}" ItemsSource="{Binding Tiles}" />
+            <TextBlock Style="{StaticResource Secondary}" Text="{Binding DisksNote}" Margin="0,0,0,10" Visibility="{Binding DisksNote, Converter={StaticResource NotEmptyToVis}}" />
 
-            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.SlowNow}" Margin="2,4,0,4" />
-            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,0,0,14">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.SlowHungNone}" Margin="10,6,0,2" Visibility="{Binding NoHung, Converter={StaticResource BoolToVis}}" />
-                    <ItemsControl ItemsSource="{Binding Hung}" Focusable="False" />
-                    <ItemsControl ItemsSource="{Binding Disks}" Focusable="False" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding DisksNote}" TextWrapping="Wrap" Margin="10,2,20,2" Visibility="{Binding DisksNote, Converter={StaticResource NotEmptyToVis}}" />
-                    <TextBlock Text="{Binding Memory}" TextWrapping="Wrap" Margin="10,4,20,2" Visibility="{Binding Memory, Converter={StaticResource NotEmptyToVis}}" />
-                </StackPanel>
-            </Border>
+            <ItemsControl Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" MaxColumns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <!-- Not responding now and the 30 days' hangs -->
+                <Border Style="{StaticResource Card}" Margin="0" Grid.IsSharedSizeScope="True">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.SlowRecentHangs}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Hung}" ItemTemplate="{StaticResource CompactRow}" Focusable="False" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding HangsNote}" Visibility="{Binding HangsNote, Converter={StaticResource NotEmptyToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Hangs}" ItemTemplate="{StaticResource CompactRow}" Focusable="False" />
+                    </StackPanel>
+                </Border>
+                <!-- Since boot: one line, the sign-in programs, the notes in the (i), the diagnostics setting -->
+                <Border Style="{StaticResource Card}" Margin="0" Grid.IsSharedSizeScope="True">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.SlowSinceBoot}" />
+                            <TextBlock Style="{StaticResource InfoIcon}" Margin="8,2,0,0" AutomationProperties.HelpText="{Binding StartupAbout}">
+                                <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding StartupAbout}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                            </TextBlock>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Boot}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding StartupLine}" Margin="0,2,0,0" Visibility="{Binding StartupLine, Converter={StaticResource NotEmptyToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Startup}" ItemTemplate="{StaticResource CompactRow}" Focusable="False" Margin="0,4,0,0" />
+                        <ContentControl Content="{Binding Diagnostics}" Focusable="False" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+            </ItemsControl>
 
-            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.SlowRecentHangs}" Margin="2,4,0,4" />
-            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,0,0,14">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding HangsNote}" TextWrapping="Wrap" Margin="10,6,20,0" Visibility="{Binding HangsNote, Converter={StaticResource NotEmptyToVis}}" />
-                    <ItemsControl ItemsSource="{Binding Hangs}" Focusable="False" />
-                </StackPanel>
-            </Border>
-
-            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.SlowSinceBoot}" Margin="2,4,0,4" />
-            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,0,0,14">
-                <StackPanel>
-                    <TextBlock Text="{Binding Boot}" TextWrapping="Wrap" Margin="10,6,20,4" />
-                    <ItemsControl ItemsSource="{Binding Startup}" Focusable="False" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding StartupNote}" TextWrapping="Wrap" Margin="10,6,20,0" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding BootLogNote}" TextWrapping="Wrap" Margin="10,4,20,0" Visibility="{Binding BootLogNote, Converter={StaticResource NotEmptyToVis}}" />
-                    <ContentControl Content="{Binding Diagnostics}" Focusable="False" Margin="0,10,0,0" />
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.SlowMore}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
-                    <Button Grid.Column="1" Content="{x:Static t:Txt.SlowOpenLatency}" Command="{Binding OpenLatencyCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button Grid.Column="2" Content="{x:Static t:Txt.SlowOpenStability}" Command="{Binding OpenStabilityCommand}" VerticalAlignment="Center" />
-                </Grid>
-            </Border>
+            <StackPanel Orientation="Horizontal" Margin="2,12,0,0">
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.SlowMore}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.SlowOpenLatency}" Command="{Binding OpenLatencyCommand}" FontSize="12" Margin="0,0,12,0" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.SlowOpenStability}" Command="{Binding OpenStabilityCommand}" FontSize="12" />
+            </StackPanel>
         </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding VerdictOk}" Value="True"><Setter TargetName="dot" Property="Fill" Value="{StaticResource TextBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- ===================== Stability ===================== -->
@@ -1106,89 +1134,104 @@
         </StackPanel>
     </DataTemplate>
 
+    <!-- A folded history row: dot, title, how many times, when. -->
+    <DataTemplate DataType="{x:Type vm:StabilityGroup}">
+        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,6" ToolTip="{Binding Detail}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="dot" Width="8" Height="8" Fill="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock x:Name="title" Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                <TextBlock Grid.Column="2" Style="{StaticResource OneLine}" FontSize="13" Text="{Binding Count}" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="3" Style="{StaticResource Secondary}" TextWrapping="NoWrap" Text="{Binding Range}" />
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Severe}" Value="True">
+                <Setter TargetName="dot" Property="Fill" Value="{StaticResource WarningBrush}" />
+                <Setter TargetName="title" Property="FontWeight" Value="SemiBold" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Stability: tiles of the last 30 days, then the folded history and the gamemode sessions side by side at 1920. -->
     <DataTemplate DataType="{x:Type vm:StabilityPageViewModel}">
         <StackPanel>
-            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Summary}" TextWrapping="Wrap" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StabilityNote}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                </StackPanel>
-            </Border>
-
-            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.StabilityEvents}" Margin="2,4,0,4" />
-            <Grid Margin="10,4,20,4">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="1.3*" /><ColumnDefinition Width="2.4*" /><ColumnDefinition Width="5.6*" /></Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource LatencyHead}" Text="{x:Static t:Txt.ColTime}" />
-                <TextBlock Grid.Column="1" Style="{StaticResource LatencyHead}" Text="{x:Static t:Txt.ColEvent}" />
-                <TextBlock Grid.Column="2" Style="{StaticResource LatencyHead}" Text="{x:Static t:Txt.ColDetails}" />
-            </Grid>
-            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,0,0,14">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StabilityNone}" Margin="10,6,0,0" Visibility="{Binding NoEvents, Converter={StaticResource BoolToVis}}" />
-                    <ItemsControl ItemsSource="{Binding Events}" Focusable="False" />
-                </StackPanel>
-            </Border>
-
-            <Grid Margin="2,4,0,4">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.StabilityDumps}" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="{x:Static t:Txt.StabilityOpenDumps}" Command="{Binding OpenDumpsCommand}" />
-            </Grid>
-            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,0,0,14">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding DumpsNote}" Margin="10,6,0,0" Visibility="{Binding DumpsNote, Converter={StaticResource NotEmptyToVis}}" />
-                    <ItemsControl ItemsSource="{Binding Dumps}" Focusable="False" />
-                </StackPanel>
-            </Border>
-
-            <Grid Margin="2,4,0,4">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.StabilitySessions}" VerticalAlignment="Center" />
-                <ComboBox Grid.Column="1" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession, Mode=TwoWay}" MinWidth="320"
-                          AutomationProperties.Name="{x:Static t:Txt.StabilitySessions}" Visibility="{Binding HasSessions, Converter={StaticResource BoolToVis}}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-            </Grid>
-            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StabilitySessionsNote}" TextWrapping="Wrap" Margin="10,6,20,4" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StabilityNoSessions}" Margin="10,2,0,0"
-                               Visibility="{Binding NoSessions, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="{Binding SelectedSession.Session.Summary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="10,6,20,2" />
-                    <ItemsControl ItemsSource="{Binding SessionSections}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="0,8,0,0">
-                                    <TextBlock Style="{StaticResource LatencyHead}" Text="{Binding Title}" Margin="10,0,0,2" />
-                                    <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Margin="10,2,20,2">
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="7*" /></Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding Warning}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
+            <ItemsControl Style="{StaticResource TileStrip}" ItemsSource="{Binding Tiles}" />
+            <ItemsControl Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="520" MaxColumns="2" FirstColumnShare="0.36" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <Border Style="{StaticResource Card}" Margin="0">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StabilityAfterOverclock}" />
+                                <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.StabilityNote}">
+                                    <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.StabilityNote}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                                </TextBlock>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.StabilityEvents}" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Summary}" Margin="0,0,0,4" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StabilityNone}" Visibility="{Binding NoEvents, Converter={StaticResource BoolToVis}}" />
+                        <ItemsControl ItemsSource="{Binding History}" Focusable="False" />
+                        <DockPanel Margin="0,12,0,4">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" FontSize="12" Content="{x:Static t:Txt.StabilityOpenDumps}" Command="{Binding OpenDumpsCommand}" />
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.StabilityDumps}" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding DumpsNote}" Visibility="{Binding DumpsNote, Converter={StaticResource NotEmptyToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Dumps}" ItemTemplate="{StaticResource CompactRow}" Focusable="False" Grid.IsSharedSizeScope="True" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession, Mode=TwoWay}" MinWidth="280"
+                                      AutomationProperties.Name="{x:Static t:Txt.StabilitySessions}" Visibility="{Binding HasSessions, Converter={StaticResource BoolToVis}}">
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.StabilitySessions}" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.StabilitySessionsNote}" VerticalAlignment="Center">
+                                <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.StabilitySessionsNote}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                            </TextBlock>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StabilityNoSessions}" Visibility="{Binding NoSessions, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding SelectedSession.Session.Summary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,10" />
+                        <!-- The report's sections as tiles (CPU, memory and GPU, what interfered...), as many per row as fit at 240 px -->
+                        <ItemsControl ItemsSource="{Binding SessionSections}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="240" Spacing="10" MaxColumns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Tile}" Grid.IsSharedSizeScope="True">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                            <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,1">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="SessionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Label}" MaxWidth="130" Margin="0,0,12,0" />
+                                                            <TextBlock Grid.Column="1" FontSize="12" Text="{Binding Value}" TextWrapping="Wrap">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Warning}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </ItemsControl>
         </StackPanel>
     </DataTemplate>
 

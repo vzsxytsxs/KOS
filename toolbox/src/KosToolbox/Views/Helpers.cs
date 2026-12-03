@@ -34,6 +34,13 @@ public sealed class NotEmptyToVisibility : IValueConverter
     public object ConvertBack(object value, Type t, object p, CultureInfo c) => throw new NotSupportedException();
 }
 
+/// <summary>True when the value isn't null (a tile with a command is a button; without one it is only shown).</summary>
+public sealed class NotNullToBool : IValueConverter
+{
+    public object Convert(object value, Type t, object p, CultureInfo c) => value is not null;
+    public object ConvertBack(object value, Type t, object p, CultureInfo c) => throw new NotSupportedException();
+}
+
 /// <summary>Visible when the width (ActualWidth) is at least the parameter; "!" before it inverts (narrower than).</summary>
 public sealed class WidthAtLeast : IValueConverter
 {
