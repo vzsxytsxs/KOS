@@ -71,6 +71,13 @@ public static class DirectorChannel
     /// <summary>Older than this, an "active" snapshot means the engine stopped publishing (it exited or hung).</summary>
     public static readonly TimeSpan Stale = TimeSpan.FromSeconds(5);
 
+    /// <summary>After a failed write, how long the engine waits before trying again (directing or not).</summary>
+    public const long RetryMs = 30_000;
+
+    /// <summary>Whether the engine writes now: once a second while directing, once when it stops, every <see cref="RetryMs"/> after a failure.</summary>
+    public static bool Due(bool active, bool idlePublished, bool failed, long sinceLastMs) =>
+        failed ? sinceLastMs >= RetryMs : active ? sinceLastMs >= 1000 : !idlePublished;
+
     public static void Publish(DirectorSnapshot s)
     {
         ConfigStore.PrepareDirectory();

@@ -187,24 +187,24 @@ public sealed class Engine
     void PublishDirector(long nowMs)
     {
         var active = Gamemode && _system is not null && _director.Game is not null;
-        if (!active && _directorIdlePublished) return;
-        if (active && nowMs - _directorPublishedMs < 1000) return;
+        if (!DirectorChannel.Due(active, _directorIdlePublished, _directorPublishFailed, _directorPublishedMs == long.MinValue ? long.MaxValue : nowMs - _directorPublishedMs)) return;
         var seconds = _directorPublishedMs == long.MinValue ? 0 : (nowMs - _directorPublishedMs) / 1000.0;
         _directorPublishedMs = nowMs;
-        var snap = _director.Snapshot(_system);
-        if (Gamemode) _directorSummary.Observe(snap, seconds);
+        // Never lets anything out: the rest of the tick (limiter, timers, memory, sessions) must run whatever happens here, a refused
+        // config folder (InvalidOperationException from PrepareDirectory) included.
         try
         {
+            var snap = _director.Snapshot(_system);
+            if (Gamemode) _directorSummary.Observe(snap, seconds);
             DirectorChannel.Publish(snap);
             _directorIdlePublished = !snap.Active;
+            _directorPublishFailed = false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            if (!_directorPublishFailed) Log.Warn($"Thread director: its state for KOS Governor couldn't be written: {ex.Message}");
+            if (!_directorPublishFailed) Log.Warn($"Thread director: its state for KOS Governor couldn't be written (tried again every {DirectorChannel.RetryMs / 1000} s): {ex.Message}");
             _directorPublishFailed = true;
-            return;
         }
-        _directorPublishFailed = false;
     }
     bool _directorPublishFailed;
 

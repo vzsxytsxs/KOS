@@ -92,4 +92,15 @@ public sealed class DirectorSnapshotTests
         Assert.Equal("2 program(s): discord.exe, obs64.exe", lines["Moved"]);
         Assert.Equal("razer.exe (3 time-critical thread(s))", lines["Lowered"]);
     }
+
+    [Theory]
+    [InlineData(true, false, false, 999, false)]     // directing: once a second
+    [InlineData(true, false, false, 1000, true)]
+    [InlineData(false, false, false, 5, true)]        // stopped directing: once, right away
+    [InlineData(false, true, false, 60_000, false)]   // ... and not again
+    [InlineData(true, false, true, 1000, false)]      // after a failure (a refused folder): not every tick
+    [InlineData(false, false, true, 1000, false)]     //   idle included
+    [InlineData(false, false, true, 30_000, true)]    //   but tried again after 30 s
+    public void TheEngineWritesOnceASecondOnceWhenItStopsAndRetriesSlowlyAfterAFailure(bool active, bool idlePublished, bool failed, long sinceMs, bool due) =>
+        Assert.Equal(due, DirectorChannel.Due(active, idlePublished, failed, sinceMs));
 }
