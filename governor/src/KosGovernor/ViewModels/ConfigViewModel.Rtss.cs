@@ -53,13 +53,28 @@ public sealed partial class ConfigViewModel
 
     void RemoveGameLimit(string exe) => Mutate(c => c.Active.System.RtssGameLimits.RemoveAll(g => g.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)), $"{exe}'s frame limit removed.");
 
-    public sealed record LimiterOption(string Label, RtssLimiterMode Value);
+    public sealed record LimiterOption(string Label, RtssLimiterMode Value, string Description = "");
 
+    /// <summary>The limiter modes side by side, each with one line (the long comparison is in the page's (i)).</summary>
     public IReadOnlyList<LimiterOption> LimiterModeOptions { get; } = new LimiterOption[]
     {
-        new("RTSS's own setting", RtssLimiterMode.Own), new("Async", RtssLimiterMode.Async), new("Front edge sync", RtssLimiterMode.FrontEdgeSync),
-        new("Back edge sync", RtssLimiterMode.BackEdgeSync), new("NVIDIA Reflex", RtssLimiterMode.Reflex),
+        new("RTSS's own setting", RtssLimiterMode.Own, "Leave the mode as RTSS has it."), new("Async", RtssLimiterMode.Async, "Strictest limit, lowest latency."),
+        new("Front edge sync", RtssLimiterMode.FrontEdgeSync, "Most even frame times, some latency."),
+        new("Back edge sync", RtssLimiterMode.BackEdgeSync, "Even frame starts, close to async."), new("NVIDIA Reflex", RtssLimiterMode.Reflex, "Driver limiter (D3D11/12, works with DLSS FG)."),
     };
+
+    /// <summary>RTSS installed / running, read when the page shows (the status card on top).</summary>
+    public string RtssStatus
+    {
+        get
+        {
+            var (installed, running) = Rtss.State();
+            return !installed ? "Not installed" : running ? "Installed · running" : "Installed · not running";
+        }
+    }
+
+    /// <summary>What the overlay would show with the chosen items, with made-up values (a preview: nothing is read from the game).</summary>
+    public IReadOnlyList<string> OsdPreview => RtssOsdPreview.Lines(Sys.RtssOsdItems);
 
     public RtssLimiterMode SysRtssLimiterMode
     {
