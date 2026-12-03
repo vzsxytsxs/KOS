@@ -71,7 +71,9 @@ public sealed class KosAreaGroup(KosStatePageViewModel page, KosArea area, IRead
         }
         set
         {
-            foreach (var r in Rows) r.IsChecked = value == true;
+            // the user's own toolbox choices are checked one by one, or with the "changed in the toolbox" tile's filter on: a group's box
+            // spans every section and must not put them back by accident
+            foreach (var r in Rows.Where(r => r.Item.Section != KosSection.Toolbox || page.FilterSection == KosSection.Toolbox)) r.IsChecked = value == true;
             page.Changed();
         }
     }

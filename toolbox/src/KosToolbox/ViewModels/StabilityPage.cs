@@ -10,7 +10,8 @@ namespace KosToolbox.ViewModels;
 
 public sealed record StabilityRow(string Time, string Title, string Detail, bool Severe);
 public sealed record SessionChoice(string Label, GamemodeSession Session);
-/// <summary>Events of the history with the same title, folded into one row: "Power button held · 5× · Nov 16 → Nov 27".</summary>
+/// <summary>Events of the history with the same title, folded into one row ("Blue screen · 5× · Nov 16 → Nov 27"); Detail lists every
+/// folded event, newest first, with its time and own detail (bug check, dump, cause), so nothing the history read is hidden.</summary>
 public sealed record StabilityGroup(string Title, string Count, string Range, bool Severe, string Detail);
 
 /// <summary>
@@ -97,7 +98,7 @@ public sealed class StabilityPageViewModel : PageViewModel
     internal static IReadOnlyList<StabilityGroup> Fold(IEnumerable<StabilityEvent> events) =>
         events.GroupBy(e => e.Title)
             .Select(g => (Last: g.Max(e => e.Time), Group: new StabilityGroup(g.Key, Txt.StabilityTimes(g.Count()), Txt.StabilityRange(g.Min(e => e.Time), g.Max(e => e.Time)),
-                g.Any(e => e.Severe), g.OrderByDescending(e => e.Time).First().Detail)))
+                g.Any(e => e.Severe), string.Join(Environment.NewLine, g.OrderByDescending(e => e.Time).Select(e => $"{e.Time:g}  {e.Detail}")))))
             .OrderByDescending(x => x.Last).Select(x => x.Group).ToList();
 
     /// <summary>The 30 days' counts by kind, and whether a crash can leave a dump.</summary>

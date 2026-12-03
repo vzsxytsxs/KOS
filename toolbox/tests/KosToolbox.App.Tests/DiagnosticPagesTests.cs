@@ -30,26 +30,48 @@ public sealed class DiagnosticPagesTests
     }
 
     [Fact]
-    public void StabilityFoldsEventsWithTheSameTitleNewestFirst()
+    public void StabilityFoldsEventsWithTheSameTitleAndKeepsEveryEventsDetail()
     {
+        // the titles Stability.cs really writes: restarts with different causes and blue screens with different bug checks share a title
         var d = new DateTime(2026, 11, 16, 10, 0, 0);
         var events = new[]
         {
-            new StabilityEvent(d, StabilityKind.UnexpectedRestart, "Power button held", "a", true),
-            new StabilityEvent(d.AddDays(11), StabilityKind.UnexpectedRestart, "Power button held", "latest", true),
-            new StabilityEvent(d.AddDays(5), StabilityKind.UnexpectedRestart, "Power button held", "b", true),
-            new StabilityEvent(d.AddDays(16), StabilityKind.DumpFailed, "No crash dump written", "c", false),
+            new StabilityEvent(d, StabilityKind.UnexpectedRestart, "Restarted without shutting down cleanly", "The power button was held.", true),
+            new StabilityEvent(d.AddDays(11), StabilityKind.UnexpectedRestart, "Restarted without shutting down cleanly", "No crash code.", true),
+            new StabilityEvent(d.AddDays(5), StabilityKind.BlueScreen, "Blue screen", "IRQL_NOT_LESS_OR_EQUAL · dump a.dmp", true),
+            new StabilityEvent(d.AddDays(6), StabilityKind.BlueScreen, "Blue screen", "WHEA_UNCORRECTABLE_ERROR · dump b.dmp", true),
+            new StabilityEvent(d.AddDays(16), StabilityKind.DumpFailed, "No crash dump written", "page file off", false),
         };
         var h = StabilityPageViewModel.Fold(events);
-        Assert.Equal(2, h.Count);
-        Assert.Equal("No crash dump written", h[0].Title);      // the newest group first
-        Assert.Equal("Power button held", h[1].Title);
-        Assert.Equal("3×", h[1].Count);
+        Assert.Equal(["No crash dump written", "Restarted without shutting down cleanly", "Blue screen"], h.Select(g => g.Title));   // newest group first
+        Assert.Equal("2×", h[1].Count);
         Assert.Equal("Nov 16 → Nov 27", h[1].Range);
-        Assert.Equal("latest", h[1].Detail);                    // the newest event's detail in the tooltip
         Assert.True(h[1].Severe);
+        // every folded event is still there, newest first, with its own cause or bug check
+        Assert.Contains("No crash code.", h[1].Detail);
+        Assert.Contains("The power button was held.", h[1].Detail);
+        Assert.True(h[1].Detail.IndexOf("No crash code.", StringComparison.Ordinal) < h[1].Detail.IndexOf("power button", StringComparison.Ordinal));
+        Assert.Contains("IRQL_NOT_LESS_OR_EQUAL", h[2].Detail);
+        Assert.Contains("WHEA_UNCORRECTABLE_ERROR", h[2].Detail);
         Assert.Equal("1×", h[0].Count);
         Assert.StartsWith("Dec 2, ", h[0].Range);               // one day: the date and the time, not "Dec 2, P"
+    }
+
+    [Fact]
+    public void AGroupsBoxLeavesTheUsersOwnToolboxChoicesUnlessThatFilterIsOn()
+    {
+        var page = new KosStatePageViewModel([]);
+        var outside = new KosItemRow(page, new KosItem("1", KosSection.Outside, KosArea.Settings, "CFG", "p", "x", "y", ""));
+        var mine = new KosItemRow(page, new KosItem("2", KosSection.Toolbox, KosArea.Settings, "DEP", "p", "x", "y", ""));
+        Assert.True(outside.IsChecked); Assert.False(mine.IsChecked);   // defaults: outside changes checked, the user's own not
+        var group = new KosAreaGroup(page, KosArea.Settings, [outside, mine], true);
+        group.IsChecked = true;
+        Assert.False(mine.IsChecked);                                     // not put back by a group's box
+        group.IsChecked = false;
+        Assert.False(outside.IsChecked);
+        page.FilterSection = KosSection.Toolbox;
+        group.IsChecked = true;
+        Assert.True(mine.IsChecked);                                      // with the toolbox filter on, deliberately
     }
 
     [Fact]
