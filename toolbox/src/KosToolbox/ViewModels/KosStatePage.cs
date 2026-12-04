@@ -422,19 +422,27 @@ public sealed class KosStatePageViewModel : PageViewModel
         int Count(KosSection s) => report.Items.Count(i => i.Section == s);
     }
 
+    // Seams for the tests: the Defender question, the raw items' apply and the check after (the real ones show a dialog, write the system, read it).
+    internal IRiskConfirmer DefenderConfirmer { get; set; } = new DialogRiskConfirmer();
+    internal Func<IReadOnlyList<string>, Task> RawApplier { get; set; } = raw =>
+        TweakEngine.Instance.RunExclusiveAsync(async () => { await KosStateFix.ApplyAsync(raw, TweakEngine.Instance.RunElevated); return true; });
+    internal Func<Task<KosReport?>>? Recheck { get; set; }
+
     async Task ApplyAsync(IReadOnlyList<KosItem> chosen)
     {
         if (chosen.Count == 0) return;
-        // Defender and SmartScreen items here are the raw keys and tasks of the KOS list (the values of the "defender" catalog entry are shown, not offered): ask once before changing them.
+        var declined = new HashSet<string>(); // risk questions answered no: left as they are, not a failure
+        // Defender and SmartScreen items here are the raw keys and tasks of the KOS list (the values of the "defender" catalog entry are shown, not offered):
+        // one question before changing them; a no leaves only them out
         if (chosen.Any(i => i.Area == KosArea.Defender)
-            && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle(Txt.KosDefenderRiskName), Txt.RiskMessage(Txt.KosDefenderRisk), Txt.RiskApply)) return;
+            && !DefenderConfirmer.Confirm(Txt.RiskTitle(Txt.KosDefenderRiskName), Txt.RiskMessage(Txt.KosDefenderRisk), Txt.RiskApply))
+            foreach (var i in chosen.Where(i => i.Area == KosArea.Defender)) declined.Add(i.Id);
         IsBusy = Applying = true;
         var warned = new List<string>(); // one warning at the end, as "KOS defaults" does
-        var declined = new HashSet<string>(); // High-risk entries whose question was answered no: not a failure
         string? error = null;
         try
         {
-            foreach (var item in chosen.Where(i => i.TweakId is not null))
+            foreach (var item in chosen.Where(i => i.TweakId is not null && !declined.Contains(i.Id)))
             {
                 if (_tweaks.FirstOrDefault(t => t.Tweak.Id == item.TweakId) is not { } t) continue;
                 await t.EnsureLoadedAsync();
@@ -442,9 +450,8 @@ public sealed class KosStatePageViewModel : PageViewModel
                 if (await t.ApplyAsync(option, warn: false)) { if (t.NeedsWarning(option)) warned.Add(t.Name); }
                 else if (t.Declined) declined.Add(item.Id);
             }
-            var raw = chosen.Where(i => i.TweakId is null).Select(i => i.Id).ToList();
-            var engine = TweakEngine.Instance;
-            await engine.RunExclusiveAsync(async () => { await KosStateFix.ApplyAsync(raw, engine.RunElevated); return true; });
+            var raw = chosen.Where(i => i.TweakId is null && !declined.Contains(i.Id)).Select(i => i.Id).ToList();
+            if (raw.Count > 0) await RawApplier(raw);
         }
         catch (ElevationCancelledException ex) { error = ex.Message; }
         catch (Exception ex)
@@ -454,12 +461,12 @@ public sealed class KosStatePageViewModel : PageViewModel
         }
         finally { IsBusy = Applying = false; }
 
-        var after = await CheckAsync(saveIfClean: false);
+        var after = await (Recheck ?? (() => CheckAsync(saveIfClean: false)))();
         var still = after?.Items.Select(i => i.Id).ToHashSet() ?? chosen.Select(i => i.Id).ToHashSet();
         var ok = chosen.Count(i => !still.Contains(i.Id));
         var total = chosen.Count(i => !declined.Contains(i.Id) || !still.Contains(i.Id));
         if (error is not null) Toasts.Show(Txt.KosApplyError(error), ToastKind.Error);
-        Toasts.Show(Txt.KosApplied(ok, total), ok == total ? ToastKind.Success : ToastKind.Error);
+        if (total > 0) Toasts.Show(Txt.KosApplied(ok, total), ok == total ? ToastKind.Success : ToastKind.Error);
         if (declined.Count > 0) Toasts.Show(Txt.KosDeclined(declined.Count), ToastKind.Info);
         if (warned.Count > 0) Toasts.Show(Txt.KosDefaultsWarned(warned), ToastKind.Warning);
         if (chosen.Any(i => i.Area == KosArea.Defender && !still.Contains(i.Id))) Toasts.Show(Txt.KosDefenderNote, ToastKind.Warning);
