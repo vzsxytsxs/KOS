@@ -92,12 +92,20 @@ public sealed class GamemodePeripheralEntry
     /// response) from before gamemode, written back as they were.</summary>
     public byte[]? MouseDpiReport { get; set; }
     public byte[]? MouseLightReport { get; set; }
+    /// <summary>A keyboard's Windows key lock in gamemode (a driver with <see cref="PeripheralDriver.WinLock"/>); in the state, what it had.</summary>
+    public bool? WinLock { get; set; }
+    /// <summary>State only: which keys the Windows key lock locks (turning the lock on can select the Windows key; this puts it back).</summary>
+    public uint? WinLockKeys { get; set; }
 }
 
-/// <summary>What the devices had before gamemode (same shape: the values to write back).</summary>
+/// <summary>What the devices had before gamemode (same shape: the values to write back), and what gamemode left them with.</summary>
 public sealed class GamemodePeripheralState
 {
     public List<GamemodePeripheralEntry> Before { get; set; } = new();
+    /// <summary>The values gamemode wrote to each device (what it was asked to change), and what the device had right after, read back
+    /// in the same shape as <see cref="Before"/>: gamemode off puts a value back only where the device still has what gamemode left.</summary>
+    public List<GamemodePeripheralEntry> Applied { get; set; } = new();
+    public List<GamemodePeripheralEntry> After { get; set; } = new();
     /// <summary>Applying the "on" values started; cleared when it returns.</summary>
     public bool Applying { get; set; }
 }

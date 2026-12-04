@@ -71,7 +71,7 @@ public class HardwareInfoTests
         var lines = new[]
         {
             "[Sun 09/27/2026 19:41:23.09] event=runonce status=START native_exit=0 kos_code= detail=Post-setup started",
-            "[Sun 09/27/2026 19:42:09.62] event=lightshot status=WARN native_exit=1 kos_code=205 detail=Lightshot installer",
+            "[Sun 09/27/2026 19:42:09.62] event=vlc status=WARN native_exit=1 kos_code=204 detail=VLC installer",
             "[Sun 09/27/2026 19:44:09.14] event=reboot-request status=FAIL native_exit=5 kos_code=503 detail=Windows rejected restart request",
         };
         var r = PostSetupLog.Parse("COMPLETED_WITH_WARNINGS warnings=1 errors=1", lines, @"C:\x\RunOnce-20260927-194122-998");
@@ -81,7 +81,7 @@ public class HardwareInfoTests
         Assert.Equal(new DateTime(2026, 9, 27, 19, 41, 22), r.Started);
         Assert.Equal(2, r.Issues.Count);
         Assert.False(r.Issues[0].IsError);
-        Assert.Contains("Lightshot installer", r.Issues[0].Explanation);
+        Assert.Contains("VLC installer", r.Issues[0].Explanation);
         Assert.Contains("Exit code 1", r.Issues[0].Explanation);
         Assert.True(r.Issues[1].IsError);
         Assert.Contains("restart request", r.Issues[1].Explanation);

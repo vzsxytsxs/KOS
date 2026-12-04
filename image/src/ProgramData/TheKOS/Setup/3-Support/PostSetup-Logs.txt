@@ -28,8 +28,8 @@ REG/JSON files are separate backups and are never cleaned by this logger.
 
 Every runonce.log result records the native command exit code and a KOS code:
   0        No KOS error for the event
-  201-207  Installer result (Visual C++, DirectX, 7-Zip, VLC, Lightshot,
-           Open-Shell, Notepad++)
+  201-207  Installer result (Visual C++, DirectX, 7-Zip, VLC, Open-Shell,
+           Notepad++; 205 is no longer used)
   211-213  Laptop/desktop profile, security profile (Basic/Advanced),
            startup logon task (\TheKOS\Startup)
   215      Utilman replaced by cmd (build option)

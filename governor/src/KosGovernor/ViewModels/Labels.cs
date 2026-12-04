@@ -92,7 +92,7 @@ public static class Labels
         if ((h.Modifiers & Core.Hotkey.Alt) != 0) parts.Add("Alt");
         if ((h.Modifiers & Core.Hotkey.Shift) != 0) parts.Add("Shift");
         if ((h.Modifiers & Core.Hotkey.Win) != 0) parts.Add("Win");
-        parts.Add(keyName(h.Key));
+        parts.Add(h.Key == ScreenshotSettings.PrintScreen ? "Print Screen" : keyName(h.Key)); // WPF calls it "Snapshot"
         return string.Join("+", parts);
     }
 }

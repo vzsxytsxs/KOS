@@ -122,7 +122,10 @@ Invoke-Check 'Installers' {
     Test-Item 'Installers' (Test-Path "$env:ProgramFiles\7-Zip\7z.exe") '7-Zip (7z.exe)'
     Test-Item 'Installers' (Test-Path "$env:ProgramFiles\VideoLAN\VLC\vlc.exe") 'VLC'
     Test-Item 'Installers' (Test-Path "$env:ProgramFiles\Open-Shell\StartMenu.exe") 'Open-Shell'
-    Test-Item 'Installers' ((Test-Path "${env:ProgramFiles(x86)}\Skillbrains\lightshot\Lightshot.exe") -or (Test-Path "$env:ProgramFiles\Skillbrains\lightshot\Lightshot.exe")) 'Lightshot'
+    # KOS Engine's screenshots take Win+Shift+S and Print Screen: the image frees them from Windows' own tool.
+    $hot = Get-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'DisabledHotkeys'
+    $prt = Get-Reg 'HKCU:\Control Panel\Keyboard' 'PrintScreenKeyForSnippingEnabled'
+    Test-Item 'Installers' ("$hot" -match 'S' -and $prt -eq 0) "screenshot keys free for KOS Engine (DisabledHotkeys = $hot, PrintScreenKeyForSnippingEnabled = $prt)"
     Test-Item 'Installers' (Test-Path "$env:ProgramFiles\Notepad++\notepad++.exe") 'Notepad++'
     Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\Notepad++\contextMenu") -and -not (Test-Path 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Classes\*\shell\ANotepad++64')) 'Notepad++ without its context menu entry'
 }

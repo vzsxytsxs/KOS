@@ -274,31 +274,6 @@
                                        ]
                          },
                          {
-                             "id":  "bin/lightshot",
-                             "name":  "lightshot",
-                             "version":  "5.5.0.7",
-                             "vendor":  "Skillbrains",
-                             "copyright":  "",
-                             "license":  null,
-                             "licenseStatus":  "unverified",
-                             "redistribution":  "unverified",
-                             "url":  null,
-                             "urlStatus":  "to be filled from the vendor page",
-                             "inGit":  false,
-                             "root":  "src/ProgramData/TheKOS/bin/1/lightshot.exe",
-                             "why":  "third-party binary (.exe)",
-                             "files":  [
-                                           {
-                                               "path":  "src/ProgramData/TheKOS/bin/1/lightshot.exe",
-                                               "size":  2786328,
-                                               "sha256":  "928c2808421dfd487ffa697379548cbe682c0e13aeb595eb89973ba9c515b8a1",
-                                               "signature":  "Valid",
-                                               "signer":  "Kilonova LLC",
-                                               "fileVersion":  "5.5.0.7"
-                                           }
-                                       ]
-                         },
-                         {
                              "id":  "bin/Newtonsoft.Json",
                              "name":  "Json.NET",
                              "version":  "13.0.3.27908",

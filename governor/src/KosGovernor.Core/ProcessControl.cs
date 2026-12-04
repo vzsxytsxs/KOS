@@ -98,7 +98,7 @@ public static class ProcessControl
             else Nt(Native.NtSuspendProcess(h), "suspend");
             return errors;
         }
-        if (r.Priority is { } p) Check(Native.SetPriorityClass(h, PriorityClasses[(int)p]), "CPU priority");
+        if (r.Priority is { } p) { if ((uint)p < (uint)PriorityClasses.Length) Check(Native.SetPriorityClass(h, PriorityClasses[(int)p]), "CPU priority"); else errors.Add("unknown CPU priority"); }
         if (r.Io is { } io) { var v = (int)io; Nt(Native.NtSetInformationProcess(h, Native.ProcessIoPriority, ref v, 4), "I/O priority"); }
         if (r.Memory is { } m) { var v = (uint)m + 1; Check(Native.SetProcessInformation(h, Native.ProcessMemoryPriority, ref v, 4), "memory priority"); }
         if (r.Boost is { } b) Check(Native.SetProcessPriorityBoost(h, !b), "priority boost");
@@ -254,7 +254,7 @@ public static class ThreadControl
         if (!(Native.GetThreadTimes(h, out var creation, out _, out _, out _) && creation == created)) return errors; // ended, id reused
         if (r.Action == RuleAction.Terminate) { Check(Native.TerminateThread(h, 1), "terminate"); return errors; }
         if (r.Action == RuleAction.Suspend) { Check(Native.SuspendThread(h) != uint.MaxValue, "suspend"); return errors; }
-        if (r.Priority is { } p) Check(Native.SetThreadPriority(h, Priorities[(int)p]), "priority");
+        if (r.Priority is { } p) { if ((uint)p < (uint)Priorities.Length) Check(Native.SetThreadPriority(h, Priorities[(int)p]), "priority"); else errors.Add("unknown priority"); }
         if (r.Io is { } io) { var v = (int)io; Nt(Native.NtSetInformationThread(h, Native.ThreadIoPriority, ref v, 4), "I/O priority"); }
         if (r.Memory is { } m) { var v = (uint)m + 1; Check(Native.SetThreadInformation(h, Native.ThreadMemoryPriority, ref v, 4), "memory priority"); }
         if (r.Boost is { } b) Check(Native.SetThreadPriorityBoost(h, !b), "priority boost");

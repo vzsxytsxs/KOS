@@ -51,15 +51,10 @@ powershell "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.
 :: re-enable taskmgr
 reg delete "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe" /f 
 
-echo [K?] Replacing Screen Sketch with Lightshot 
-:: disabling win shift s hotkeys
-reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" /v "DisabledHotkeys" /t REG_SZ /d "S" /f 
+echo [K?] Screenshot keys for KOS Engine
+:: frees Win+Shift+S and Print Screen from Windows' own tool: KOS Engine takes them
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" /v "DisabledHotkeys" /t REG_SZ /d "S" /f
 reg add "HKCU\Control Panel\Keyboard"                                      /v "PrintScreenKeyForSnippingEnabled" /t REG_DWORD /d "0" /f
-:: config lightshot to use win shift s
-reg add "HKCU\Software\SkillBrains\Lightshot"                              /v "Hotkey_main_mod"  /t REG_DWORD /d "12" /f 
-reg add "HKCU\Software\SkillBrains\Lightshot"                              /v "Hotkey_main_vk"   /t REG_DWORD /d "83" /f 
-reg add "HKCU\Software\SkillBrains\Lightshot"                              /v "JpegQuality"      /t REG_DWORD /d "100" /f 
-reg add "HKCU\Software\SkillBrains\Lightshot"                              /v "CaptureCursor"    /t REG_DWORD /d "0" /f 
 
 :: explorer titlebar full path
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState" /v "FullPath" /t REG_DWORD /d 1 /f

@@ -37,6 +37,54 @@ public sealed class GpuProfile
     public string? Hysteresis { get; set; }
 }
 
+/// <summary>
+/// The GPU section of a .kosprofile. Import only adds profiles to the list (names made unique): <see cref="GpuProfileStore.Selected"/>
+/// is never set, so a profile from another PC's card is applied only when chosen on the GPU page, where its values are checked
+/// against this card. The shape is checked here: short numeric texts, a known fan mode, bounded lists.
+/// </summary>
+internal static class GpuProfileTransfer
+{
+    const int MaxName = 60, MaxValue = 16, MaxPoints = 16, MaxVf = 512;
+
+    public static List<string> ExportAll(GpuProfileStore store) => store.Profiles.Select(p => JsonSerializer.Serialize(p)).ToList();
+
+    /// <summary>The profiles to add (renamed where a name is taken) and what is skipped. <paramref name="inUse"/>: names chosen elsewhere
+    /// (the gamemode's profiles) that may be missing from this list; an import never takes them, or it would be applied unchosen.</summary>
+    public static (List<GpuProfile> Add, List<Core.Profiles.ProfileSkip> Skipped) Plan(GpuProfileStore store, IEnumerable<string> items, IEnumerable<string>? inUse = null)
+    {
+        var add = new List<GpuProfile>();
+        var skipped = new List<Core.Profiles.ProfileSkip>();
+        var taken = store.Profiles.Select(p => p.Name).Append(store.Selected).Concat(inUse ?? []).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var json in items)
+        {
+            GpuProfile? read;
+            try { read = JsonSerializer.Deserialize<GpuProfile>(json); }
+            catch (JsonException ex) { skipped.Add(new(Txt.GpuProfileItem, ex.Message)); continue; }
+            if (read is null) { skipped.Add(new(Txt.GpuProfileItem, Txt.GpuProfileEmpty)); continue; }
+            if (Problem(read) is { } why) { skipped.Add(new(read.Name is { Length: > 0 and <= MaxName } n ? n : Txt.GpuProfileItem, why)); continue; }
+            var p = read;
+            var baseName = p.Name.Trim();
+            p.Name = baseName;
+            for (var i = 2; taken.Contains(p.Name); i++) p.Name = $"{baseName} ({i})";
+            taken.Add(p.Name);
+            add.Add(p);
+        }
+        return (add, skipped);
+    }
+
+    /// <summary>Why a profile from a file isn't in the shape the GPU page saves, or null.</summary>
+    internal static string? Problem(GpuProfile p)
+    {
+        if (string.IsNullOrWhiteSpace(p.Name) || p.Name.Trim().Length > MaxName) return Txt.GpuProfileBadName;
+        foreach (var v in new[] { p.Power, p.Thermal, p.Core, p.Mem, p.MinClock, p.Fan, p.Hysteresis })
+            if (v is not null && (v.Length > MaxValue || v.Any(c => !(char.IsAsciiDigit(c) || c is '-' or '+' or '.' or ',' or ' ')))) return Txt.GpuProfileNotNumber(v.Length > MaxValue ? v[..MaxValue] : v);
+        if (p.FanMode is not ("auto" or "fixed" or "curve")) return Txt.GpuProfileBadFanMode(p.FanMode);
+        if (p.Curve is { Count: > MaxPoints } || p.VfDeltas is { Count: > MaxVf }) return Txt.GpuProfileTooManyPoints;
+        if (p.Curve?.Any(x => x is null) == true) return Txt.ProfileGovernorNull("Curve");
+        return null;
+    }
+}
+
 /// <summary>Per-user saved profiles (%LocalAppData%\KOS\Toolbox\gpu-profiles.json).</summary>
 public sealed class GpuProfileStore
 {

@@ -57,6 +57,8 @@ public static class EngineHost
         using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown), sample), firewall.Answer);
         shown = tray;
         engine.ConfigChanged += tray.Refresh;
+        using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), (title, text, warning) => tray.Balloon(title, text, warning));
+        engine.ConfigChanged += screenshots.Refresh;
         engine.SessionEnded += report => tray.Balloon("Gamemode session", $"{report.Summary}. Report on the toolbox's Stability page.",
             report.Sections.Any(s => s.Lines.Any(l => l.Warning)));
         var shell = new ShellHost(text => tray.Balloon("Taskbar style", text, warning: true));

@@ -39,10 +39,21 @@ public sealed class LatencyTrace : IDisposable
         _timer = new Thread(MeasureTimer) { IsBackground = true, Name = "Latency timer" };
     }
 
+    static int s_live; // 1 while a trace of this process runs: the session name is shared, so a second Start would stop the first one
+
+    /// <summary>True while this toolbox has a trace running (the DPC/ISR tab or an A/B run).</summary>
+    public static bool Running => Volatile.Read(ref s_live) != 0;
+
     public static LatencyTrace Start()
     {
-        StopSession(); // one left running by a toolbox that crashed
-        var trace = new LatencyTrace(KernelModules.Read());
+        if (!TryEnter()) throw new InvalidOperationException(Text.Txt.LatencyTraceBusy);
+        LatencyTrace trace;
+        try
+        {
+            StopSession(); // one left running by a toolbox that crashed
+            trace = new LatencyTrace(KernelModules.Read());
+        }
+        catch { Leave(); throw; }
         try { trace.Open(); }
         catch { trace.Dispose(); throw; }
         trace._consumer.Start();
@@ -159,14 +170,21 @@ public sealed class LatencyTrace : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        AppDomain.CurrentDomain.ProcessExit -= OnExit;
-        _stopping = true;
-        StopSession(); // ProcessTrace returns once the session ends
-        if (_consumer.IsAlive) _consumer.Join(5000);
-        if (_trace != InvalidTrace) CloseTrace(_trace);
-        if (_timer.IsAlive) _timer.Join(2000);
-        Log.Info($"Latency: measurement stopped after {_clock.Elapsed:hh\\:mm\\:ss}.");
+        try
+        {
+            AppDomain.CurrentDomain.ProcessExit -= OnExit;
+            _stopping = true;
+            StopSession(); // ProcessTrace returns once the session ends
+            if (_consumer.IsAlive) _consumer.Join(5000);
+            if (_trace != InvalidTrace) CloseTrace(_trace);
+            if (_timer.IsAlive) _timer.Join(2000);
+            Log.Info($"Latency: measurement stopped after {_clock.Elapsed:hh\\:mm\\:ss}.");
+        }
+        finally { Leave(); } // a failed stop never blocks every later trace until the toolbox restarts
     }
+
+    internal static bool TryEnter() => Interlocked.CompareExchange(ref s_live, 1, 0) == 0;
+    internal static void Leave() => Volatile.Write(ref s_live, 0);
 
     /// <summary>Stops the session if it runs; true when it was running.</summary>
     public static bool StopSession()
