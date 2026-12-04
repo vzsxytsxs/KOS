@@ -37,7 +37,7 @@ foreach ($p in 'Windows\System32\config\SOFTWARE', 'Windows\System32\config\SYST
     Assert-NoLinkInPath (Join-Path $Mount $p)
 }
 # Windows components that are whole servicing packages (the NTLite base was missing them): made removable (Unlock-ImagePackages) and
-# removed with DISM, so the servicing stack knows they are gone (Windows Update and sfc keep working). A package another one already took
+# removed with DISM, so the servicing stack knows they are gone (sfc doesn't report them; a later cumulative update installing is not verified). A package another one already took
 # with it is skipped; a family with nothing in this image is reported. After the link check above: these are backup-mode writes.
 $families = @($c.packages | ForEach-Object { $_.families })
 $names = Edit-ImageRegistry $Mount 'SOFTWARE' { param($root) Unlock-ImagePackages $root $families }

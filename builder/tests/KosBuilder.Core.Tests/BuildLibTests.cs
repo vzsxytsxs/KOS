@@ -32,6 +32,19 @@ public class BuildLibTests : IDisposable
         return $"exit={r.ExitCode}\n{r.Output}";
     }
 
+    /// <summary>Removes a test key from this PC's HKCU without following any registry link in it (a link left by a failed run is
+    /// deleted itself) and fails when anything is left: these tests must leave the host's registry as they found it.</summary>
+    async Task DeleteHostKey(string key)
+    {
+        var o = await Run($$"""
+            Initialize-KosRegWriter
+            $p = $true; try { [KosRegWriter]::Privileges($true) } catch { $p = $false }
+            try { [void][KosRegWriter]::DeleteTree($false, '{{key}}') } finally { if ($p) { [KosRegWriter]::Privileges($false) } }
+            "left=$([KosRegWriter]::LinkState($false, '{{key}}'))"
+            """);
+        if (!o.Contains("left=-1")) throw new InvalidOperationException($"HKCU\\{key} was left on this PC: {o}");
+    }
+
     void FakeBase()
     {
         Directory.CreateDirectory(Path.Combine(IsoDir, "sources"));
@@ -186,7 +199,7 @@ public class BuildLibTests : IDisposable
             var got = string.Join("|", k.GetValueNames().Order(StringComparer.Ordinal).Select(n => $"{n}={k.GetValueKind(n)}:{k.GetValue(n)}"));
             Assert.Equal(expected, got);
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -229,7 +242,7 @@ public class BuildLibTests : IDisposable
             Assert.Equal(Microsoft.Win32.RegistryValueKind.String, d.GetValueKind(""));   // the default value, set and empty
             Assert.Equal("", d.GetValue(""));
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -290,7 +303,7 @@ public class BuildLibTests : IDisposable
             Assert.Null(a.GetValue("Old"));
             Assert.Equal("v", a.GetValue("S"));
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -356,7 +369,7 @@ public class BuildLibTests : IDisposable
             using var b = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Policies\B")!;
             Assert.Equal(new byte[] { 0x0a, 0x0b }, (byte[])b.GetValue("Bin")!);
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -366,6 +379,52 @@ public class BuildLibTests : IDisposable
         Assert.Contains("ConvertTo-UserRegFile $classes", step);
         Assert.Contains("Set-DefaultProfileValues $root $profileValues", step);
         Assert.Contains(@"$classes = @($logon | Where-Object { $_.key -match '^Software\\Classes\\' })", step);
+    }
+
+    [Theory]
+    [InlineData("path")]      // a link on the way to a value: refused before anything is written
+    [InlineData("inside")]    // a link inside a key that is deleted: the link goes, never what it points to
+    public async Task ProfileValuesNeverFollowARegistryLink(string where)
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                Add-Type -TypeDefinition @'
+                using System; using System.Runtime.InteropServices;
+                public static class KosLinkTest3 {
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyEx(UIntPtr h, string sub, int r, string c, int o, int sam, IntPtr s, out UIntPtr res, out int d);
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueEx(UIntPtr h, string n, int r, int t, byte[] d, int s);
+                    [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr h);
+                    public static int Make(string link, string target) {
+                        UIntPtr h; int d;
+                        int rc = RegCreateKeyEx(new UIntPtr(0x80000001u), link, 0, null, 2, 0xF003F | 0x20, IntPtr.Zero, out h, out d);
+                        if (rc != 0) return rc;
+                        var b = System.Text.Encoding.Unicode.GetBytes(target);
+                        rc = RegSetValueEx(h, "SymbolicLinkValue", 0, 6, b, b.Length); RegCloseKey(h); return rc;
+                    }
+                }
+                '@
+                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                New-Item 'HKCU:\{{key}}\Target\Sub' -Force | Out-Null
+                New-ItemProperty 'HKCU:\{{key}}\Target' -Name Keep -Value 1 -PropertyType DWord | Out-Null
+                New-Item 'HKCU:\{{key}}\Profile\Gone' -Force | Out-Null
+                $link = if ('{{where}}' -eq 'path') { '{{key}}\Profile\Policies' } else { '{{key}}\Profile\Gone\Inner' }
+                "link=$([KosLinkTest3]::Make($link, "\REGISTRY\USER\$sid\{{key}}\Target"))"
+                $entries = if ('{{where}}' -eq 'path') {
+                    @([pscustomobject]@{ key = 'Policies\Sub'; name = 'Keep'; type = 'absent'; value = $null },
+                      [pscustomobject]@{ key = 'Policies'; name = 'New'; type = 'dword'; value = '7' })
+                } else { @([pscustomobject]@{ key = 'Gone'; name = ''; type = 'keyabsent'; value = $null }) }
+                try { Set-DefaultProfileValues 'HKCU:\{{key}}\Profile' $entries; 'set=done' } catch { "set=refused $_" }
+                $t = Get-Item 'HKCU:\{{key}}\Target'
+                "keep=$($t.GetValue('Keep')) new=$($t.GetValue('New')) sub=$(Test-Path 'HKCU:\{{key}}\Target\Sub') gone=$(Test-Path 'HKCU:\{{key}}\Profile\Gone')"
+                """);
+            Assert.Contains("link=0", o);
+            Assert.Contains("keep=1 new= sub=True", o);   // the target is untouched either way
+            if (where == "path") Assert.Contains("is a registry link: refused", o);
+            else { Assert.Contains("set=done", o); Assert.Contains("gone=False", o); }
+        }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -396,7 +455,7 @@ public class BuildLibTests : IDisposable
             Assert.Equal(1, a.GetValue("BagMRU Size"));
             Assert.Equal("C:\\x \"y\"", a.GetValue("S"));
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -438,7 +497,7 @@ public class BuildLibTests : IDisposable
             using var s = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Locked\Sub")!;
             Assert.Equal("x", s.GetValue("W"));
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -476,7 +535,7 @@ public class BuildLibTests : IDisposable
             Assert.Empty(pkg.GetSubKeyNames());   // Owners gone, Nothing not left behind
             Assert.NotNull(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Tree\Child"));
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -521,15 +580,7 @@ public class BuildLibTests : IDisposable
             using var pkg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Pkg")!;
             Assert.Empty(pkg.GetSubKeyNames());
         }
-        finally
-        {
-            // a link left behind by a failed run is removed as a link
-            await Run($$"""
-                Initialize-KosRegWriter; [KosRegWriter]::Privileges($true)
-                try { [void][KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Owners') } catch { <# already gone: nothing to clean up #> } finally { [KosRegWriter]::Privileges($false) }
-                """);
-            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
-        }
+        finally { await DeleteHostKey(key); }   // a link left behind by a failed run is removed as a link
     }
 
     [Theory]
@@ -574,7 +625,7 @@ public class BuildLibTests : IDisposable
             Assert.Contains("is a registry link", o);
             Assert.Contains("visibility=2 owners=True", o);   // what the link points to is untouched
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -608,7 +659,7 @@ public class BuildLibTests : IDisposable
             Assert.Equal(2, b.GetValue("Visibility"));   // another family is left as it was
             Assert.Equal(new[] { "Owners" }, b.GetSubKeyNames());
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]

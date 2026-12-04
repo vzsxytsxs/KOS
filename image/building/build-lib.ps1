@@ -195,8 +195,27 @@ function Get-UserDefaults($Logon, $Expected) {
 function Set-DefaultProfileValues([string]$Root, $Entries) {
     if ($Root -notmatch '^HKLM:\\KOS_DEFAULTUSER$' -and $Root -notmatch '^HKCU:\\.+') { throw "Root must be the loaded default profile hive: $Root" }
     $kinds = @{ sz = 'string'; string = 'string'; dword = 'dword'; binary = 'binary' }
-    foreach ($e in @($Entries) | Where-Object type -eq 'keyabsent') { Remove-Item -LiteralPath "$Root\$($e.key)" -Recurse -Force -ErrorAction SilentlyContinue }
-    foreach ($e in @($Entries) | Where-Object type -eq 'absent') { Remove-ItemProperty -LiteralPath "$Root\$($e.key)" -Name $e.name -Force -ErrorAction SilentlyContinue }
+    $null = $Root -match '^(HKLM|HKCU):\\(.+)$'; $machine = $Matches[1] -eq 'HKLM'; $under = $Matches[2]
+    Initialize-KosRegWriter
+    # a hand-made base could put a registry link on the way (the deletes and backup-mode writes would follow it out of the hive): every
+    # key from the hive's root down to each entry's key is checked first
+    foreach ($e in @($Entries)) {
+        if ([string]::IsNullOrEmpty($e.key) -or $e.key.StartsWith('\') -or $e.key.Contains('..')) { throw "Bad key '$($e.key)'." }
+        $path = $under
+        foreach ($part in $e.key.Split('\')) {
+            $path += "\$part"
+            $state = [KosRegWriter]::LinkState($machine, $path)
+            if ($state -eq 1) { throw "$path is a registry link: refused." }
+            if ($state -eq -1) { break }
+        }
+    }
+    [KosRegWriter]::Privileges($true)
+    try { foreach ($e in @($Entries) | Where-Object type -eq 'keyabsent') { [void][KosRegWriter]::DeleteTree($machine, "$under\$($e.key)") } }
+    finally { [KosRegWriter]::Privileges($false) }
+    foreach ($e in @($Entries) | Where-Object type -eq 'absent') {
+        $k = Get-Item -LiteralPath "$Root\$($e.key)" -ErrorAction SilentlyContinue   # missing key: nothing to delete
+        if ($k -and $k.GetValueNames() -contains $e.name) { Remove-ItemProperty -LiteralPath "$Root\$($e.key)" -Name $e.name -Force -ErrorAction Stop }
+    }
     $set = foreach ($e in @($Entries) | Where-Object { $_.type -notin 'absent', 'keyabsent' }) {
         if (-not $kinds[[string]$e.type]) { throw "Unknown first-sign-in value type '$($e.type)' for $($e.key)\$($e.name)." }
         [pscustomobject]@{ key = $e.key; name = $e.name; type = $kinds[[string]$e.type]; value = $e.value }
@@ -292,6 +311,52 @@ public static class KosRegWriter
         int rc = RegOpenKeyEx(root, key, 8, 0x1, out h);   // REG_OPTION_OPEN_LINK, KEY_QUERY_VALUE
         if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
         try { int type; return RegQueryValueEx(h, "SymbolicLinkValue", IntPtr.Zero, out type, IntPtr.Zero, IntPtr.Zero) == 0 && type == 6; }
+        finally { RegCloseKey(h); }
+    }
+
+    /// <summary>-1 when the key isn't there, 1 when it is a registry link itself, 0 otherwise; any other failure to open it throws.</summary>
+    public static int LinkState(bool machine, string key)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h;
+        int rc = RegOpenKeyEx(root, key, 8, 0x1, out h);   // REG_OPTION_OPEN_LINK, KEY_QUERY_VALUE
+        if (rc == 2) return -1;
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try { int type; return RegQueryValueEx(h, "SymbolicLinkValue", IntPtr.Zero, out type, IntPtr.Zero, IntPtr.Zero) == 0 && type == 6 ? 1 : 0; }
+        finally { RegCloseKey(h); }
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegEnumKeyEx(UIntPtr hKey, int index, System.Text.StringBuilder name, ref int nameLength, IntPtr reserved, IntPtr cls, IntPtr clsLength, IntPtr lastWrite);
+
+    /// <summary>Deletes a key and everything under it without following a registry link anywhere in it (a link is deleted itself).
+    /// False when the key wasn't there. Needs the privileges above for keys whose ACL refuses the caller.</summary>
+    public static bool DeleteTree(bool machine, string key)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h;
+        // backup/restore semantics (4) and REG_OPTION_OPEN_LINK (8); DELETE | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE
+        int rc = RegOpenKeyEx(root, key, 4 | 8, 0x10000 | 0x8 | 0x1, out h);
+        if (rc == 2) return false;
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try
+        {
+            int type;
+            bool link = RegQueryValueEx(h, "SymbolicLinkValue", IntPtr.Zero, out type, IntPtr.Zero, IntPtr.Zero) == 0 && type == 6;
+            if (!link)
+            {
+                var names = new System.Collections.Generic.List<string>();
+                for (int i = 0; ; i++)
+                {
+                    var sb = new System.Text.StringBuilder(512); int len = sb.Capacity;
+                    rc = RegEnumKeyEx(h, i, sb, ref len, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    if (rc == 259) break;   // ERROR_NO_MORE_ITEMS
+                    if (rc != 0) throw new InvalidOperationException("Could not list " + key + " (" + rc + ").");
+                    names.Add(sb.ToString());
+                }
+                foreach (var n in names) DeleteTree(machine, key + "\\" + n);
+            }
+            int st = NtDeleteKey(h);
+            if (st != 0) throw new InvalidOperationException("Could not delete " + key + " (0x" + st.ToString("X8") + ").");
+            return true;
+        }
         finally { RegCloseKey(h); }
     }
 
