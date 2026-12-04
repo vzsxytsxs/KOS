@@ -9,10 +9,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (yyyy.M.d, the same as build-release.ps1 -Version)'
+        description: 'Release version: yyyy.M.d, three numbers of 1-4 digits (a form build-release.ps1 -Version also takes)'
         required: true
   pull_request:
-    paths: ['.github/workflows/release.yml']
+    paths: ['.github/workflows/release.yml', 'scripts/check-release-build.ps1']
 
 permissions:
   contents: read
@@ -35,9 +35,10 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      # Each part must fit a Windows file version (0-65535).
+      # ASCII digits only and nothing after the last one (\z, not $, which also matches before a final newline); at most 4 digits
+      # per part keeps every part a valid assembly version and a -Version that build-release.ps1 takes.
       - name: Check the version
-        run: if ($env:KOS_VERSION -notmatch '^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$' -or @($env:KOS_VERSION.Split('.') | Where-Object { [int]$_ -gt 65535 }).Count) { throw "version '$env:KOS_VERSION' is not yyyy.M.d" }
+        run: if ($env:KOS_VERSION -cnotmatch '^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\z') { throw "version '$env:KOS_VERSION' is not yyyy.M.d" }
 
       - name: Repository checks
         run: ./scripts/check-repo.ps1
@@ -95,12 +96,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Runs only when started by hand and once SignPath is configured (repository variables SIGNPATH_ORGANIZATION_ID and
-  # SIGNPATH_PROJECT_SLUG, secret SIGNPATH_API_TOKEN). The "release" environment should require the maintainer's approval;
-  # SignPath asks for its own manual approval of every signing request as well.
+  # Runs only when started by hand on main and once SignPath is configured (repository variables SIGNPATH_ORGANIZATION_ID and
+  # SIGNPATH_PROJECT_SLUG; SIGNPATH_API_TOKEN as a secret of the "release" environment, never of the repository). Set the
+  # environment up first (docs/code-signing.md): a required reviewer and deployments from main only. SignPath asks for its own
+  # manual approval of every signing request as well.
   sign:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && vars.SIGNPATH_ORGANIZATION_ID != ''
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.SIGNPATH_ORGANIZATION_ID != ''
     runs-on: windows-latest
     environment: release
     permissions:

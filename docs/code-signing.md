@@ -9,6 +9,15 @@
 - Every signing request is approved by hand by an approver (below). The workflow never creates a GitHub release.
 - What the online installer downloads is pinned separately: `kos-release.ini` lists the SHA-256 of every part and is signed with the KOS release key, which the installer and the Toolbox check before anything is installed ([installer](../installer/)).
 
+## Setting up the signing service (before the first signed release)
+
+The sign job of `release.yml` stays off until all of this is done, in this order:
+
+1. GitHub > Settings > Environments: create `release`, add the maintainer as a required reviewer and limit deployment branches to `main`.
+2. Store the signing service's API token as the secret `SIGNPATH_API_TOKEN` **of that environment** (never a repository secret: a workflow changed on another branch could read a repository secret).
+3. On the signing service, limit the signing policy `release-signing` to `refs/heads/main` and to this workflow, with manual approval; its artifact configuration `kos-apps` signs only the KOS exes (not the `.pdb` files or third-party files).
+4. Set the repository variables `SIGNPATH_ORGANIZATION_ID` and `SIGNPATH_PROJECT_SLUG` last: they switch the job on.
+
 ## Team roles
 
 The project has one maintainer, [vzsxytsxs](https://github.com/vzsxytsxs), who holds every role:
