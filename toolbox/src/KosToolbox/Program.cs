@@ -53,6 +53,8 @@ public static class Program
         // Test build for the VM only: "--tweak-harness <folder> [only=a,b] [skip=a,b] [from=N] [count=N]" reads, applies every option, reads back and restores each catalog
         // tweak (Phase 2 item 5) and writes results.jsonl, progress.txt and summary.txt into <folder>. It refuses to run outside a VMware test VM.
         if (args.Length >= 2 && args[0] == "--tweak-harness") return TweakHarnessEntry.Run(args);
+        // Test build for the VM only: "--profile-harness <folder> ids=a,b" (Phase 6 item 2 L3): a .kosprofile written, read, planned, applied, read back and restored.
+        if (args.Length >= 2 && args[0] == "--profile-harness") return ProfileHarnessEntry.Run(args);
 #endif
 
         // Logon task of the GPU page: applies the saved values (revalidated) and exits.

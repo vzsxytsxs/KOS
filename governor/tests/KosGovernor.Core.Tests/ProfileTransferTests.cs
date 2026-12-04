@@ -1,0 +1,74 @@
+using Xunit;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>The Governor section of a .kosprofile: added the Governor's own way, without the programs a profile would open.</summary>
+public sealed class ProfileTransferTests
+{
+    static GovernorConfig Source()
+    {
+        var c = new GovernorConfig { Masks = { new CpuMask { Name = "First", Cpus = "0" } } };
+        var p = c.Profiles[0];
+        p.Name = "Competitive";
+        p.AutoOpensPrograms = true;
+        p.Rules.Add(new ProcessRule { Exe = "game.exe", Affinity = "mask:First" });
+        p.Rules.Add(new ProcessRule { Exe = "updater.exe", Action = RuleAction.Terminate });
+        p.OnEnable.Rules.Add(new ProcessRule { Exe = "chat.exe", Action = RuleAction.Suspend });
+        p.OnEnable.Start.Add(new StartEntry { Path = @"C:\Tools\overlay.exe", Arguments = "--quiet" });
+        p.OnDisable.Start.Add(new StartEntry { Path = @"C:\Tools\backup.exe" });
+        return c;
+    }
+
+    [Fact]
+    public void ProfilesComeInWithTheirMasksButWithoutTheProgramsTheyWouldOpen()
+    {
+        var exported = ProfileTransfer.ExportAll(Source());
+        var target = new GovernorConfig();
+        var before = System.Text.Json.JsonSerializer.Serialize(target, GovernorJson.Default.GovernorConfig);
+
+        var (result, items) = ProfileTransfer.Plan(target, exported);
+
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(target, GovernorJson.Default.GovernorConfig)); // the current config isn't touched
+        var item = Assert.Single(items);
+        Assert.Null(item.Problem);
+        Assert.Equal("Competitive", item.Name);
+        Assert.Equal(new[] { "overlay.exe", "backup.exe" }, item.DroppedPrograms);
+        Assert.Equal(new[] { "updater.exe", "chat.exe" }, item.EndsOrPauses);   // listed in the preview
+        Assert.Equal(2, result.Profiles.Count);
+        var added = result.Profiles[1];
+        Assert.Empty(added.OnEnable.Start);
+        Assert.Empty(added.OnDisable.Start);
+        Assert.False(added.AutoOpensPrograms);
+        Assert.Contains(result.Masks, m => m.Name == "First" && m.Cpus == "0");
+        Assert.Empty(Validation.Problems(result, CpuTopology.Current));
+    }
+
+    [Fact]
+    public void ANameAlreadyTakenGetsANumber_AndAProfileThatFailsValidationIsSkippedAlone()
+    {
+        var exported = ProfileTransfer.ExportAll(Source());
+        var target = new GovernorConfig { Masks = { new CpuMask { Name = "First", Cpus = "0,1" } } }; // same mask name, other processors
+        target.Profiles[0].Name = "Competitive";
+        var ok = new GovernorConfig();
+        ok.Profiles[0].Name = "Competitive";
+        var (_, renamed) = ProfileTransfer.Plan(ok, exported);
+        Assert.Equal("Competitive (2)", Assert.Single(renamed).Name);
+
+        var (result, items) = ProfileTransfer.Plan(target, exported.Append("""{"Profile":{"Name":"Plain"}}"""));
+        Assert.NotNull(items[0].Problem);   // the mask clash
+        Assert.Null(items[1].Problem);
+        Assert.Equal(new[] { "Competitive", "Plain" }, result.Profiles.Select(p => p.Name));
+    }
+
+    [Theory]
+    [InlineData("""{"Profile":5}""")]
+    [InlineData("""{"Profile":{"Name":"x","Rules":[{"Exe":"","Action":"Terminate"}]}}""")]   // a rule without a program fails validation
+    [InlineData("""{"Profile":{"Name":"x","Rules":[{"Exe":"a.exe","Action":"Explode"}]}}""")]
+    public void AMalformedOrInvalidProfileIsSkippedWithItsReason(string json)
+    {
+        var target = new GovernorConfig();
+        var (result, items) = ProfileTransfer.Plan(target, new[] { json });
+        Assert.NotNull(Assert.Single(items).Problem);
+        Assert.Single(result.Profiles);
+    }
+}
