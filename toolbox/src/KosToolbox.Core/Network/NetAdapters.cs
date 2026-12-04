@@ -24,6 +24,8 @@ public sealed record NetProperty(string Keyword, string Name, string Type, strin
     public string Effective => Current ?? Default ?? "";
     /// <summary>Not in the driver's Ndi\Params: a known keyword (standard NDIS or vendor-specific) written straight to the registry.</summary>
     public bool Unlisted { get; init; }
+    /// <summary>Unlisted and one that KOS only writes where the driver lists it (<see cref="NetTweaks.IsBuffers"/>): shown, never written.</summary>
+    public bool Unsupported => Unlisted && NetTweaks.IsBuffers(Keyword);
 }
 
 public sealed record NetAdapterInfo(string Manufacturer, string HardwareId, string DriverVersion, string DriverFile, string RegistryKey);
@@ -164,6 +166,9 @@ public static class NetAdapters
     public static string? Problem(NetProperty p, string? value)
     {
         if (value is null) return null; // deleting always goes back to the driver default
+        if (p.Unsupported) return Txt.NicNotSupported;
+        if (NetTweaks.IsBuffers(p.Keyword) && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var buffers) && buffers < NetTweaks.MinBuffers)
+            return Txt.NicBuffersMin(NetTweaks.MinBuffers);
         if (p.IsEnum) return p.Options.Any(o => o.Key == value) ? null : Txt.NicNotAnOption;
         if (p.Type is "int" or "long" or "word" or "dword")
         {
@@ -174,6 +179,22 @@ public static class NetAdapters
             return null;
         }
         return value.Length > p.MaxLength || value.Any(char.IsControl) ? Txt.NicTextTooLong(p.MaxLength) : null;
+    }
+
+    /// <summary>
+    /// Recommended value this driver accepts: a number out of range becomes the nearest limit (e.g. 1024 buffers on a driver
+    /// that goes up to 512); an option the driver does not have is not recommended, nor are buffers the driver doesn't list or a count below
+    /// <see cref="NetTweaks.MinBuffers"/>.
+    /// </summary>
+    public static string? Fit(NetProperty p, string? recommended)
+    {
+        if (recommended is null || p.Unsupported) return null;
+        if (p.IsEnum) return p.Options.Any(o => o.Key == recommended) ? recommended : null;
+        if (!long.TryParse(recommended, out var n)) return recommended;
+        if (p.Max is { } max && n > max) n = max;
+        if (p.Min is { } min && n < min) n = min;
+        if (NetTweaks.IsBuffers(p.Keyword) && n < NetTweaks.MinBuffers) return null;
+        return n.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>Saves the original values (only on the first change), writes (elevated if needed), restarts and re-reads.</summary>

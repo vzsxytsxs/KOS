@@ -28,16 +28,19 @@ public sealed class NetPropertyViewModel : ObservableObject
         Options = options;
         _option = CurrentOption();
         _text = property.Effective;
-        UseDefaultCommand = new RelayCommand(() => Stage(null), () => property.Current is not null && !(_pending && _pendingValue is null));
-        DiscardCommand = new RelayCommand(Discard, () => _pending || _error is not null);
+        UseDefaultCommand = new RelayCommand(() => Stage(null), () => property.Current is not null && !(_pending && _pendingValue is null));        DiscardCommand = new RelayCommand(Discard, () => _pending || _error is not null);
         UseRecommendedCommand = new RelayCommand(() => SetValue(Recommended!), () => Recommended is not null && !IsRecommended);
     }
 
     public NetProperty Property { get; }
     public string Name => Property.Name;
     public string Keyword => Property.Keyword;
-    public bool IsEnum => Property.IsEnum;
-    public bool IsText => !Property.IsEnum;
+    public bool IsEnum => Property.IsEnum && !Property.Unsupported;
+    public bool IsText => !Property.IsEnum && !Property.Unsupported;
+    /// <summary>A setting KOS writes only where the driver lists it, and this driver doesn't: a note instead of an editor.</summary>
+    public bool IsUnsupported => Property.Unsupported;
+    public string UnsupportedText => Txt.NicNotSupported;
+    public string UnsupportedTip => Txt.NicNotSupportedTip;
     public bool IsDefault => Property.Current is null;
     /// <summary>The driver does not list this keyword: the value goes straight to the registry and may be ignored.</summary>
     public bool IsUnlisted => Property.Unlisted;
@@ -84,9 +87,10 @@ public sealed class NetPropertyViewModel : ObservableObject
         }
     }
 
-    /// <summary>Marks a value (recommended ones).</summary>
+    /// <summary>Marks a value (recommended ones); never on a setting this driver doesn't support.</summary>
     public void SetValue(string value)
     {
+        if (IsUnsupported) return;
         if (IsEnum) { _option = Options.FirstOrDefault(o => o.Key == value) ?? _option; Raise(nameof(SelectedOption)); }
         else { _text = value; Error = null; Raise(nameof(Text)); }
         Stage(value);
@@ -454,7 +458,7 @@ public sealed class NetworkPageViewModel : PageViewModel
             var (info, props) = await Task.Run(() => (NetAdapters.Info(a), NetAdapters.Properties(a)));
             if (_adapter != a) return;
             _info = info;
-            _all = props.Select(p => new NetPropertyViewModel(p, Fit(p, NetTweaks.Recommended(p.Keyword, vendor)), Changed)).ToList();
+            _all = props.Select(p => new NetPropertyViewModel(p, NetAdapters.Fit(p, NetTweaks.Recommended(p.Keyword, vendor)), Changed)).ToList();
             await LoadDnsAsync(a);
         }
         catch (Exception ex)
@@ -484,22 +488,8 @@ public sealed class NetworkPageViewModel : PageViewModel
     /// <summary>TCP/UDP and bindings still arriving (the adapter properties already show).</summary>
     public bool SlowLoading { get => _slowLoading; private set => Set(ref _slowLoading, value); }
 
-    /// <summary>
-    /// Recommended value this driver accepts: a number out of range becomes the nearest limit (e.g. 1024 buffers on a driver
-    /// that goes up to 512); an option the driver does not have is not recommended.
-    /// </summary>
-    static string? Fit(NetProperty p, string? recommended)
-    {
-        if (recommended is null) return null;
-        if (p.IsEnum) return p.Options.Any(o => o.Key == recommended) ? recommended : null;
-        if (!long.TryParse(recommended, out var n)) return recommended;
-        if (p.Max is { } max && n > max) n = max;
-        if (p.Min is { } min && n < min) n = min;
-        return n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }
-
     /// <summary>Keyword that the driver does not list and that does not exist in the registry.</summary>
-    static bool IsMissing(NetPropertyViewModel p) => p.IsUnlisted && p.Property.Current is null;
+    static bool IsMissing(NetPropertyViewModel p) => p.IsUnlisted && p.Property.Current is null && !p.IsUnsupported; // unsupported ones always show, saying so
 
     void RaiseAll()
     {

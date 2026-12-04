@@ -98,6 +98,8 @@
                           AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
                 <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="Enter value..." VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
                          ToolTip="{Binding Hint}" Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Text="{Binding UnsupportedText}" ToolTip="{Binding UnsupportedTip}" Style="{StaticResource Secondary}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Visibility="{Binding IsUnsupported, Converter={StaticResource BoolToVis}}" />
                 <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" FontSize="12" Foreground="{StaticResource ErrorBrush}" HorizontalAlignment="Right" Margin="0,0,8,0"
                            ToolTip="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
             </Grid>

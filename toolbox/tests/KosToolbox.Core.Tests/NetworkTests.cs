@@ -40,6 +40,32 @@ public class NetworkTests
         Assert.NotNull(NetAdapters.Problem(hex, "100"));
     }
 
+    static NetProperty Buffers(string keyword, long? min, long? max, bool unlisted = false) =>
+        new(keyword, keyword, "int", "512", null, Array.Empty<KeyValuePair<string, string>>(), min, max, 8, 10, 8) { Unlisted = unlisted };
+
+    [Theory]
+    [InlineData("*ReceiveBuffers")]
+    [InlineData("*TransmitBuffers")]
+    public void BuffersAreWrittenOnlyWhereTheDriverListsThemAndNeverBelow192(string keyword)
+    {
+        var listed = Buffers(keyword, 80, 4096);
+        Assert.Null(NetAdapters.Problem(listed, "192"));
+        Assert.Null(NetAdapters.Problem(listed, "2048"));
+        Assert.NotNull(NetAdapters.Problem(listed, "184")); // in the driver's range, but below 192
+        Assert.Equal("1024", NetAdapters.Fit(listed, "1024"));
+        Assert.Equal("512", NetAdapters.Fit(Buffers(keyword, 80, 512), "1024")); // the driver's maximum
+        Assert.Null(NetAdapters.Fit(Buffers(keyword, 64, 128), "1024"));         // its maximum is below 192: no recommendation
+
+        // A driver that doesn't list it (NetAdapterCx): shown as not supported, nothing is recommended or accepted, deleting still works.
+        var unlisted = Buffers(keyword, 64, 4096, unlisted: true);
+        Assert.True(unlisted.Unsupported);
+        Assert.Equal(Text.Txt.NicNotSupported, NetAdapters.Problem(unlisted, "1024"));
+        Assert.Null(NetAdapters.Fit(unlisted, "1024"));
+        Assert.Null(NetAdapters.Problem(unlisted, null));
+        // another keyword the driver doesn't list is still written straight to the registry, as before
+        Assert.False((Prop("int", 0, 10) with { Unlisted = true }).Unsupported);
+    }
+
     [Fact]
     public void EditTextIsLimited()
     {
