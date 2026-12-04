@@ -237,8 +237,8 @@ public static class PartitionOps
     }
 
     /// <summary>
-    /// The elevated side fails closed: a disk whose BitLocker state couldn't be read (the class is there but didn't answer) is refused,
-    /// since an encrypted volume can't be told from a plain one then. Unelevated the state is always Unknown and only shown.
+    /// The elevated side fails closed: a disk whose Storage Spaces pools or BitLocker state couldn't be read (the class is there but didn't
+    /// answer) is refused, since a pooled disk or an encrypted volume can't be told from a plain one then. Unelevated the state is always Unknown and only shown.
     /// </summary>
     internal static string? StateUnread(DiskInfo disk) =>
         disk.PoolUnread ? "Couldn't read whether this disk belongs to a Storage Spaces pool: nothing is changed."
