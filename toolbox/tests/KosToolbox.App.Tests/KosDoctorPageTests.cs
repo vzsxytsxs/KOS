@@ -56,8 +56,11 @@ public sealed class KosDoctorPageTests : IDisposable
     static KosItem Item(string id, KosArea area = KosArea.Settings) => new(id, KosSection.Outside, area, "T" + id, "p", "kos", "now", "");
     static KosReport Report(params KosItem[] items) => new(items, 10, 0, null, null, new KosSnapshot(), new KosSnapshot());
 
+    Confirmer? _defender;
+
     (KosStatePageViewModel Page, List<string> Engine, List<string> Raw) Page(Tweak t, bool tweakAnswer, bool defenderAnswer, KosReport after)
     {
+        _defender = new Confirmer(defenderAnswer);
         var engine = new List<string>();
         var raw = new List<string>();
         var card = new TweakViewModel(t, new Confirmer(tweakAnswer), (tw, option, ct, started, confirmed) =>
@@ -67,7 +70,7 @@ public sealed class KosDoctorPageTests : IDisposable
         });
         var page = new KosStatePageViewModel([card])
         {
-            DefenderConfirmer = new Confirmer(defenderAnswer),
+            DefenderConfirmer = _defender,
             RawApplier = ids => { raw.AddRange(ids); return Task.CompletedTask; },
             Recheck = () => Task.FromResult<KosReport?>(after),
         };
@@ -112,6 +115,32 @@ public sealed class KosDoctorPageTests : IDisposable
 
         Assert.Empty(engine);
         Assert.Empty(raw);
+        Assert.Equal(0, _defender!.Asked); // no Defender item: no Defender question
         Assert.DoesNotContain(Toasted(), x => x.Message.Contains("back to the KOS state"));
+    }
+
+    [Fact]
+    public async Task AYesToTheDefenderQuestionSendsItsItems_AndADeclinedOneNeverWarns()
+    {
+        var t = Risky();
+        var defender = Item("e:def", KosArea.Defender);
+        var (page, _, raw) = Page(t, tweakAnswer: true, defenderAnswer: true, after: Report());
+        page.Show(Report(defender));
+        page.ShowDoctorPlan(Report(defender));
+        page.DoctorRepairCommand.Execute(null);
+        await WaitUntil(() => Toasted().Any(x => x.Message == Txt.KosApplied(1, 1)));
+        Assert.Equal(1, _defender!.Asked);
+        Assert.Equal(new[] { "e:def" }, raw);
+        Assert.Contains((Txt.KosDefenderNote, ToastKind.Warning), Toasted());
+
+        // declined, and gone from the check after (Windows changed it meanwhile): KOS changed nothing, so no Defender warning
+        lock (_toasts) _toasts.Clear();
+        var (page2, _, raw2) = Page(t, tweakAnswer: true, defenderAnswer: false, after: Report());
+        page2.Show(Report(defender));
+        page2.ShowDoctorPlan(Report(defender));
+        page2.DoctorRepairCommand.Execute(null);
+        await WaitUntil(() => Toasted().Any(x => x.Message == Txt.KosDeclined(1)));
+        Assert.Empty(raw2);
+        Assert.DoesNotContain(Toasted(), x => x.Message == Txt.KosDefenderNote);
     }
 }

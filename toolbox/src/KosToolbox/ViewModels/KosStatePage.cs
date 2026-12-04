@@ -451,6 +451,7 @@ public sealed class KosStatePageViewModel : PageViewModel
                 else if (t.Declined) declined.Add(item.Id);
             }
             var raw = chosen.Where(i => i.TweakId is null && !declined.Contains(i.Id)).Select(i => i.Id).ToList();
+            // nothing raw left (all declined, or only catalog items): KosStateFix isn't run, so it doesn't save a "last good state" either
             if (raw.Count > 0) await RawApplier(raw);
         }
         catch (ElevationCancelledException ex) { error = ex.Message; }
@@ -469,7 +470,7 @@ public sealed class KosStatePageViewModel : PageViewModel
         if (total > 0) Toasts.Show(Txt.KosApplied(ok, total), ok == total ? ToastKind.Success : ToastKind.Error);
         if (declined.Count > 0) Toasts.Show(Txt.KosDeclined(declined.Count), ToastKind.Info);
         if (warned.Count > 0) Toasts.Show(Txt.KosDefaultsWarned(warned), ToastKind.Warning);
-        if (chosen.Any(i => i.Area == KosArea.Defender && !still.Contains(i.Id))) Toasts.Show(Txt.KosDefenderNote, ToastKind.Warning);
+        if (chosen.Any(i => i.Area == KosArea.Defender && !declined.Contains(i.Id) && !still.Contains(i.Id))) Toasts.Show(Txt.KosDefenderNote, ToastKind.Warning);
         if (chosen.Any(i => i.Id.StartsWith("f:", StringComparison.Ordinal) && !still.Contains(i.Id))) Toasts.Show(Txt.KosRestartToFinish, ToastKind.Info);
     }
 }
