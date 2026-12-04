@@ -368,11 +368,34 @@ public class PartitionTests
         Assert.EndsWith("/f BIOS /d", bios.Split('\n').Select(l => l.Trim()).First(l => l.Contains("bcdboot.exe")));
     }
 
+    // The BitLocker state of one volume as the read script maps it (run in PowerShell): it fails closed.
+    [Theory]
+    [InlineData("$null", "0", 0)]   // no conversion status read: Unknown, refused elevated
+    [InlineData("0", "0", 1)]       // fully decrypted, protection off: Off
+    [InlineData("0", "$null", 1)]
+    [InlineData("1", "0", 2)]       // fully encrypted
+    [InlineData("2", "1", 2)]       // encrypting
+    [InlineData("0", "2", 2)]       // protection unknown (a locked volume): counted as encrypted
+    public void BitLockerStateFailsClosed(string conversion, string protection, int expected)
+    {
+        var script = Path.Combine(Path.GetTempPath(), $"kos-bl-{Guid.NewGuid():N}.ps1");
+        File.WriteAllText(script, DiskLayout.BitLockerStateFunction + $"\nBlState {conversion} {protection}\n");
+        try
+        {
+            var r = ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", TimeSpan.FromSeconds(60));
+            Assert.Equal(expected.ToString(), r.Output.Trim());
+        }
+        finally { File.Delete(script); }
+    }
+
     /// <summary>Read only: this PC's disks are read and the one Windows runs from is refused without advanced mode.</summary>
     [Fact]
     public async Task ThisPcsDisksAreReadAndItsWindowsDiskIsGuarded()
     {
         var disks = await DiskLayout.ReadAsync();
+        // a KOS PC with the Storage Spaces driver at its KOS default (disabled) lists no disk at all: that is the expected read there
+        if (DiskLayout.StorageApiOff()) { Assert.Empty(disks); return; }
         var windows = disks.Where(d => d.IsWindowsDisk(DiskLayout.SystemDrive)).ToList();
         Assert.NotEmpty(windows);
         foreach (var d in windows)
