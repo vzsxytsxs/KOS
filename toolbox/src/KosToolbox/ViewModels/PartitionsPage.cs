@@ -16,9 +16,9 @@ public sealed record OpChoice(string Key, string Label);
 public sealed class DiskRow(DiskInfo disk)
 {
     public DiskInfo Disk { get; } = disk;
-    public string Title => $"Disk {Disk.Number} · {Disk.FriendlyName}";
+    public string Title => Txt.PartsDiskTitle(Disk.Number, Disk.FriendlyName);
     public string Details => $"{DiskInfo.SizeText(Disk.Size)} · {Disk.PartitionStyle} · {Disk.BusType}" +
-        (Disk.LargestFreeExtent >= 1L << 20 ? $" · {DiskInfo.SizeText(Disk.LargestFreeExtent)} {Txt.PartsFree}" : "") + (Disk.IsWindowsDisk(DiskLayout.SystemDrive) ? " · Windows" : "");
+        (Disk.LargestFreeExtent >= 1L << 20 ? $" · {DiskInfo.SizeText(Disk.LargestFreeExtent)} {Txt.PartsFree}" : "") + (Disk.IsWindowsDisk(DiskLayout.SystemDrive) ? " · " + Txt.PartsWindowsTag : "");
 }
 
 public sealed class PartitionRow(PartitionInfo p)
@@ -26,7 +26,7 @@ public sealed class PartitionRow(PartitionInfo p)
     public PartitionInfo Partition { get; } = p;
     public string Title => $"{Partition.PartitionNumber}  {(Partition.DriveLetter is { } l ? l + ":" : "")}  {(string.IsNullOrEmpty(Partition.Label) ? Partition.Type : Partition.Label)}";
     public string Details => $"{DiskInfo.SizeText(Partition.Size)} · {Partition.FileSystem ?? "RAW"}" + (Partition.IsEsp ? " · EFI" : "") +
-        (Partition.RunsWindows(DiskLayout.SystemDrive) ? " · Windows" : "") + (Partition.BitLocker == BitLockerState.Encrypted ? " · BitLocker" : "");
+        (Partition.RunsWindows(DiskLayout.SystemDrive) ? " · " + Txt.PartsWindowsTag : "") + (Partition.BitLocker == BitLockerState.Encrypted ? " · BitLocker" : "");
 }
 
 /// <summary>Where the page reads the disks and applies a change: the real system, or fakes in the tests.</summary>
@@ -282,7 +282,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
 
     void Browse()
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = _toUsb ? "ISO (*.iso)|*.iso" : "Windows image (*.wim;*.esd)|*.wim;*.esd" };
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = _toUsb ? Txt.PartsIsoFilter : Txt.PartsImageFilter };
         if (dlg.ShowDialog() == true) ImageFile = dlg.FileName;
     }
 

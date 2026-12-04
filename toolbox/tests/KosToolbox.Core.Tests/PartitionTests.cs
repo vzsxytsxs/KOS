@@ -22,7 +22,8 @@ public class PartitionTests
         """;
 
     static List<DiskInfo> Disks() => DiskLayout.Parse(Sample);
-    static DiskInfo Data() => Disks()[1];
+    /// <summary>Disk 1 as the elevated side reads it (BitLocker read: every volume Off).</summary>
+    static DiskInfo Data() { var d = Disks()[1]; foreach (var p in d.Partitions) if (p.BitLocker == BitLockerState.Unknown) p.BitLocker = BitLockerState.Off; return d; }
     static PartitionJob Job(DiskInfo d, PartitionOp op, string? typed = null, bool advanced = false) =>
         new() { Op = op, Fingerprint = d.Fingerprint, Typed = typed ?? d.ConfirmationText, Advanced = advanced, RunId = Guid.NewGuid().ToString() };
 
@@ -39,7 +40,7 @@ public class PartitionTests
         Assert.Equal(BitLockerState.Off, sys.Partitions[2].BitLocker);
         var data = disks[1];
         Assert.Equal(new[] { 1, 2 }, data.Partitions.Select(p => p.PartitionNumber)); // sorted by offset
-        Assert.Equal(BitLockerState.Unknown, data.Partitions[0].BitLocker);
+        Assert.Equal(BitLockerState.Unknown, data.Partitions[0].BitLocker); // couldn't be read (as unelevated)
         Assert.Equal("Games", data.Partitions[1].Label);
         Assert.False(data.IsWindowsDisk('C'));
         Assert.Equal("DISK 1 931.5 GB", data.ConfirmationText);
@@ -203,7 +204,7 @@ public class PartitionTests
         var d = Data();
         var job = Job(d, new PartitionOp { Kind = PartitionOpKind.Delete, Disk = 1, Partition = 2 }, "DISK 1 1.0 GB");
         var reads = 0;
-        var r = await PartitionOps.ExecuteAsync(job, () => { reads++; return Task.FromResult(Disks()); });
+        var r = await PartitionOps.ExecuteAsync(job, () => { reads++; return Task.FromResult(new List<DiskInfo> { Disks()[0], Data() }); });
         Assert.Equal(1, reads);
         Assert.False(r.Ok);
         Assert.Contains("typed confirmation", r.Error);
@@ -230,7 +231,7 @@ public class PartitionTests
     static DiskInfo Target()
     {
         var d = Data();
-        d.Partitions.Add(new PartitionInfo { DiskNumber = 1, PartitionNumber = 3, Offset = 400135266304, Size = 300 * MB, Type = "System", GptType = PartitionInfo.EspGuid, FileSystem = "FAT32" });
+        d.Partitions.Add(new PartitionInfo { DiskNumber = 1, PartitionNumber = 3, Offset = 400135266304, Size = 300 * MB, Type = "System", GptType = PartitionInfo.EspGuid, FileSystem = "FAT32", BitLocker = BitLockerState.Off });
         d.Partitions.Sort((a, b) => a.Offset.CompareTo(b.Offset));
         return d;
     }
@@ -247,6 +248,33 @@ public class PartitionTests
     {
         var job = Install(Target(), path);
         Assert.Throws<InvalidOperationException>(() => WindowsInstall.Validate(job));
+    }
+
+    [Fact]
+    public void TheImagePathNeverEntersTheScript()
+    {
+        // PowerShell takes ‘ ’ ‚ ‛ as single quotes too: a path is read from the environment, so none of it can become code.
+        var d = Target();
+        var job = Install(d, "D:\\a’; Write-Output INJECTED; ’.wim");
+        WindowsInstall.Validate(job); // a legitimate name ("Tom’s images") isn't refused
+        var s = WindowsInstall.Script(job, d);
+        Assert.DoesNotContain("INJECTED", s);
+        Assert.Contains("$img = $env:" + WindowsInstall.ImageVariable, s);
+        var usb = WindowsInstall.Script(new InstallJob { Mode = InstallJob.ToUsb, Disk = 1, ImageFile = "D:\\x‘; calc; ‘.iso" }, d);
+        Assert.DoesNotContain("calc", usb);
+        Assert.Contains("$iso = $env:" + WindowsInstall.ImageVariable, usb);
+    }
+
+    [Fact]
+    public void AnUnreadBitLockerStateIsRefusedByTheElevatedSide()
+    {
+        var unread = Disks()[1]; // the reserved partition's state couldn't be read
+        var op = new PartitionOp { Kind = PartitionOpKind.Create, Disk = 1, Size = GB };
+        Assert.Null(PartitionOps.Refusal(unread, op, false, 'C')); // the page only shows it
+        Assert.Contains("BitLocker", Assert.Throws<InvalidOperationException>(() => PartitionOps.CheckAgainst(unread, Job(unread, op), 'C')).Message);
+        var t = Target(); t.Partitions[0].BitLocker = BitLockerState.Unknown;
+        Assert.Contains("BitLocker", Assert.Throws<InvalidOperationException>(() => WindowsInstall.CheckAgainst(t, Install(t), 'C')).Message);
+        WindowsInstall.CheckAgainst(Target(), Install(Target()), 'C');
     }
 
     [Fact]
@@ -296,7 +324,7 @@ public class PartitionTests
         var boot = s.IndexOf("bcdboot.exe' D:\\Windows /s", StringComparison.OrdinalIgnoreCase);
         Assert.True(apply > 0 && boot > apply, s);
         Assert.Contains("/ApplyDir:D:\\", s);
-        Assert.Contains("/f UEFI", s);
+        Assert.Contains("/f UEFI /d /addlast", s); // the default boot entry and the firmware's first entry stay as they are
         Assert.Contains("Remove-PartitionAccessPath", s); // the ESP's temporary letter goes away again
     }
 

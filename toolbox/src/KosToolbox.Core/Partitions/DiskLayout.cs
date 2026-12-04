@@ -105,16 +105,18 @@ public static class DiskLayout
     /// Runs a PowerShell script passed as -EncodedCommand (no quoting of its text on the command line). A terminating error prints
     /// only its message (not PowerShell's CLIXML error record) and exits 1.
     /// </summary>
-    internal static Task<ProcessResult> RunScriptAsync(string script, TimeSpan timeout, Action<string>? onLine = null) =>
+    internal static Task<ProcessResult> RunScriptAsync(string script, TimeSpan timeout, Action<string>? onLine = null, IReadOnlyDictionary<string, string>? environment = null) =>
         ProcessRunner.RunAsync(PowerShell, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(
             "$ProgressPreference = 'SilentlyContinue'\ntry {\n" + script + "\n} catch { [Console]::Out.WriteLine('ERROR: ' + $_.Exception.Message); exit 1 }")),
-            timeout: timeout, onLine: onLine);
+            timeout: timeout, onLine: onLine, environment: environment);
 
     // BitLocker's WMI class needs administrator: unelevated it fails and every volume stays Unknown.
     const string ReadScript = """
         $ErrorActionPreference = 'Stop'
         $bl = @{}
-        try { Get-CimInstance -Namespace root\cimv2\Security\MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -ErrorAction Stop | ForEach-Object { $bl[$_.DeviceID.ToLowerInvariant()] = [int]$_.ConversionStatus } ; $blOk = $true } catch { $blOk = $false }
+        # No such namespace: this Windows has no BitLocker, so nothing can be encrypted (Off). Any other failure (access denied unelevated) stays Unknown.
+        try { Get-CimInstance -Namespace root\cimv2\Security\MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -ErrorAction Stop | ForEach-Object { $bl[$_.DeviceID.ToLowerInvariant()] = [int]$_.ConversionStatus } ; $blOk = $true }
+        catch { $blOk = [bool]($_.Exception.Message -match 'Invalid namespace' -or $_.FullyQualifiedErrorId -match '0x8004100e|HRESULT 0x8004100e') }
         $pool = @()
         try { $pool = @(Get-StoragePool -IsPrimordial $false -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop | ForEach-Object { [string]$_.DeviceId }) } catch { }
         $vf = @((Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{71a27cdd-812a-11d0-bec7-08002be2092f}' -Name UpperFilters -ErrorAction SilentlyContinue).UpperFilters)

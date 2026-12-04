@@ -8,7 +8,9 @@ public static partial class Txt
     public const string PartsDisks = "Disks", PartsPartitions = "Partitions", PartsChange = "Change", PartsInstall = "Install Windows";
     public const string PartsReading = "Reading the disks…", PartsApplying = "Applying the change…", PartsInstalling = "Installing… (applying an image takes several minutes)";
     public const string PartsNoPartitions = "No partitions: the disk is empty or not initialized.";
-    public const string PartsFree = "free";
+    public const string PartsFree = "free", PartsWindowsTag = "Windows";
+    public static string PartsDiskTitle(int n, string name) => $"Disk {n} · {name}";
+    public const string PartsIsoFilter = "ISO (*.iso)|*.iso", PartsImageFilter = "Windows image (*.wim;*.esd)|*.wim;*.esd";
     public const string PartsAdvanced = "Advanced mode: allow changes on the disk Windows runs from";
     public const string PartsAdvancedTooltip = "Without it, the disk Windows runs from is never changed. Even with it, the partitions Windows runs from can't be deleted, formatted or cleared.";
     public const string PartsOperation = "Operation", PartsSizeGb = "Size (GB, empty = all free space)", PartsNewSizeGb = "New size (GB)", PartsFileSystem = "File system",
@@ -35,7 +37,7 @@ public static partial class Txt
     public const string InstallRestart = "Restart now";
     public const string BuilderReadDisks = "Read disks";
     public const string BuilderPartitionsNote = "Prepare a disk, apply the built image's install.wim/esd to a partition, or copy the ISO to a USB stick. The disks are read only when you ask.";
-    public const string InstallDone = "Windows was applied and its boot entry added. Restart and choose it in the boot menu.";
+    public const string InstallDone = "Windows was applied and its boot entry added last (the default doesn't change). Restart and choose it in the boot menu, or in the firmware's boot menu for a UEFI disk of its own.";
     public const string UsbDone = "The USB stick is ready.";
     public const string InstallLimits = "Limits: BitLocker volumes are refused (decrypt first); Secure Boot needs the image's own signed boot files (bcdboot copies them); the EFI system partition needs about 100 MB free per Windows; a USB stick is FAT32 (up to 32 GB used, install.wim over 4 GB is split).";
 }

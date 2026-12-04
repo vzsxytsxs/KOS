@@ -39,8 +39,10 @@ public static class WindowsInstall
         if (job.Disk is < 0 or > 255) throw new InvalidOperationException("Invalid disk number.");
         if (job.ImageFile is { } f)
         {
-            // Quoted on dism's and robocopy's command lines: no quote, and a full local path.
-            if (f.Contains('"') || !Path.IsPathFullyQualified(f) || f.StartsWith(@"\\", StringComparison.Ordinal)) throw new InvalidOperationException("Invalid image path.");
+            // The script gets the path from an environment variable, never in its text (see Script), so quotes in it (' ‘ ’ ‚ ‛) are
+            // plain characters; a double quote (it would end the argument dism gets) and control characters are refused, and it is a full local path.
+            if (f.Contains('"') || f.Any(char.IsControl) || !Path.IsPathFullyQualified(f) || f.StartsWith(@"\\", StringComparison.Ordinal))
+                throw new InvalidOperationException("Invalid image path.");
             var ext = Path.GetExtension(f).ToLowerInvariant();
             if (job.Mode == InstallJob.ToPartition ? ext is not (".wim" or ".esd") : ext != ".iso") throw new InvalidOperationException($"Unsupported image file: {ext}");
         }
@@ -101,24 +103,30 @@ public static class WindowsInstall
         return new List<string>
         {
             $"Apply edition {job.Index} of {Path.GetFileName(job.ImageFile)} to {target?.DriveLetter}: (disk {disk.Number}, partition {job.Partition}). Files already on it stay, but Windows folders are overwritten: format it first.",
-            $"Write the boot files to partition {job.BootPartition} ({(disk.PartitionStyle == "GPT" ? "UEFI" : "BIOS")}) and add a boot entry for the new Windows{(bootPart?.IsSystem == true ? " to the running Windows' boot menu" : "")}.",
-            "Restart when it is done to choose it (the button appears after the install).",
+            $"Write the boot files to partition {job.BootPartition} ({(disk.PartitionStyle == "GPT" ? "UEFI" : "BIOS")}) and add a boot entry for the new Windows{(bootPart?.IsSystem == true ? " to the running Windows' boot menu" : "")}: added last, so what starts by default doesn't change.",
+            "Restart when it is done and choose it in the boot menu (or the firmware's boot menu, for a UEFI disk of its own).",
         };
     }
 
     /// <summary>The script the elevated side runs. Letters come from the fresh read; the image path was checked in <see cref="Validate"/>.</summary>
+    /// <summary>The image path's environment variable (the script reads it there: a path is never part of the script's text).</summary>
+    internal const string ImageVariable = "KOS_IMAGE";
+
     internal static string Script(InstallJob job, DiskInfo disk)
     {
         var dism = Path.Combine(Environment.SystemDirectory, "dism.exe");
         var bcdboot = Path.Combine(Environment.SystemDirectory, "bcdboot.exe");
+        var robocopy = Path.Combine(Environment.SystemDirectory, "robocopy.exe");
         if (job.Mode == InstallJob.ToPartition)
         {
             var target = disk.Partitions.First(p => p.PartitionNumber == job.Partition).DriveLetter!.Value;
             var firmware = disk.PartitionStyle == "GPT" ? "UEFI" : "BIOS";
-            // The boot partition gets a letter only while bcdboot runs (an ESP usually has none), and loses it again after.
+            // The boot partition gets a letter only while bcdboot runs (an ESP usually has none), and loses it again after. /d keeps the
+            // boot menu's default as it is; on UEFI /addlast puts the new firmware entry last, so the PC keeps starting what it starts now.
+            var order = firmware == "UEFI" ? " /d /addlast" : " /d";
             return $$"""
                 $ErrorActionPreference = 'Stop'
-                $img = '{{job.ImageFile!.Replace("'", "''")}}'
+                $img = $env:KOS_IMAGE
                 if (-not (Test-Path -LiteralPath $img -PathType Leaf)) { throw "The image file isn't there: $img" }
                 & '{{dism}}' /English /Apply-Image "/ImageFile:$img" /Index:{{job.Index}} /ApplyDir:{{target}}:\
                 if ($LASTEXITCODE -ne 0) { throw "DISM failed with exit code $LASTEXITCODE." }
@@ -126,7 +134,7 @@ public static class WindowsInstall
                 $added = $false
                 if (-not $b.DriveLetter -or [int][char]$b.DriveLetter -eq 0) { $b | Add-PartitionAccessPath -AssignDriveLetter; $added = $true; $b = Get-Partition -DiskNumber {{disk.Number}} -PartitionNumber {{job.BootPartition}} }
                 try {
-                  & '{{bcdboot}}' {{target}}:\Windows /s "$($b.DriveLetter):" /f {{firmware}}
+                  & '{{bcdboot}}' {{target}}:\Windows /s "$($b.DriveLetter):" /f {{firmware}}{{order}}
                   if ($LASTEXITCODE -ne 0) { throw "bcdboot failed with exit code $LASTEXITCODE." }
                 } finally { if ($added) { $b | Remove-PartitionAccessPath -AccessPath "$($b.DriveLetter):\" } }
                 "installed"
@@ -135,12 +143,12 @@ public static class WindowsInstall
         // Up to 32 GB the whole stick (the partition starts 1 MB in); a larger one gets a 32 GB partition.
         var size = disk.Size - (1L << 20) <= UsbPartitionMax ? "-UseMaximumSize" : "-Size " + UsbPartitionMax.ToString(CultureInfo.InvariantCulture);
         var copy = job.ImageFile is null ? "" : $$"""
-            $iso = '{{job.ImageFile.Replace("'", "''")}}'
+            $iso = $env:KOS_IMAGE
             $m = Mount-DiskImage -ImagePath $iso -PassThru
             try {
               $src = ($m | Get-Volume).DriveLetter + ':\'
               $dst = "$($p.DriveLetter):\"
-              robocopy $src $dst /E /NFL /NDL /NJH /NP /R:1 /W:1 /XF install.wim | Out-Null
+              & '{{robocopy}}' $src $dst /E /NFL /NDL /NJH /NP /R:1 /W:1 /XF install.wim | Out-Null
               if ($LASTEXITCODE -ge 8) { throw "Copying the ISO failed (robocopy $LASTEXITCODE)." }
               $wim = Join-Path $src 'sources\install.wim'
               if (Test-Path $wim) {
@@ -169,6 +177,7 @@ public static class WindowsInstall
         if (disk is null) throw new InvalidOperationException($"Disk {job.Disk} isn't there any more.");
         if (disk.Fingerprint != job.Fingerprint) throw new InvalidOperationException("The disk changed since the plan was shown: read it again and check the plan.");
         if (Refusal(disk, job, systemDrive) is { } why) throw new InvalidOperationException(why);
+        if (PartitionOps.BitLockerUnread(disk) is { } unread) throw new InvalidOperationException(unread);
         if (!string.Equals(job.Typed.Trim(), disk.ConfirmationText, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The typed confirmation doesn't match \"{disk.ConfirmationText}\".");
     }
@@ -182,7 +191,8 @@ public static class WindowsInstall
             var disk = disks.FirstOrDefault(d => d.Number == job.Disk);
             CheckAgainst(disk, job, DiskLayout.SystemDrive);
             Log.Info($"[elevated] install: {string.Join(" ", Plan(disk!, job))}");
-            var r = await DiskLayout.RunScriptAsync(Script(job, disk!), TimeSpan.FromHours(2)).ConfigureAwait(false);
+            var env = job.ImageFile is null ? null : new Dictionary<string, string> { [ImageVariable] = job.ImageFile };
+            var r = await DiskLayout.RunScriptAsync(Script(job, disk!), TimeSpan.FromHours(2), environment: env).ConfigureAwait(false);
             result.Output = r.Output.Trim();
             result.Ok = !r.TimedOut && r.ExitCode == 0;
             if (!result.Ok) result.Error = r.TimedOut ? "It took longer than 2 hours and was stopped." : PartitionOps.ErrorText(r.Output);
