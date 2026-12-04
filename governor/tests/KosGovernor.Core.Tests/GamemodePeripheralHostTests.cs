@@ -11,8 +11,11 @@ namespace KosGovernor.Core.Tests;
 /// </summary>
 public sealed class GamemodePeripheralHostTests
 {
-    sealed class FakeDriver(List<string> log) : PeripheralDriver(new HidDevice("fake", [new HidCollection(@"\\?\hid#fake", 0x1234, 0x5678, 1, 1, 2, 8, 8, 0, "Fake", null, false)]), "Fake", "Fake mouse", true)
+    /// <summary>A device; <paramref name="tag"/> prefixes its log lines when a test has two (the second has PID 0x5679).</summary>
+    sealed class FakeDriver(List<string> log, string tag = "", ushort pid = 0x5678)
+        : PeripheralDriver(new HidDevice("fake" + pid, [new HidCollection(@"\\?\hid#fake" + pid, 0x1234, pid, 1, 1, 2, 8, 8, 0, "Fake", null, false)]), "Fake", "Fake mouse", true)
     {
+        public bool Gone;                       // unplugged
         public int Dpi = 800;
         public int? Hz = 500;
         public bool? Lock = false;
@@ -28,11 +31,11 @@ public sealed class GamemodePeripheralHostTests
             Polling = Hz is { } h ? new PeripheralPolling(h, [125, 500, 1000]) : null,
         };
         void Fail() { if (WriteError is not null) throw WriteError; }
-        public override PeripheralState SetDpiLive(int x, int y) { Fail(); log.Add($"dpi {x}"); Dpi = x; return Read(); }
-        public override PeripheralState SetPollingRate(int hz) { Fail(); log.Add($"hz {hz}"); Hz = hz; return Read(); }
+        public override PeripheralState SetDpiLive(int x, int y) { Fail(); log.Add($"{tag}dpi {x}"); Dpi = x; return Read(); }
+        public override PeripheralState SetPollingRate(int hz) { Fail(); log.Add($"{tag}hz {hz}"); Hz = hz; return Read(); }
         // As the Corsair keyboard: turning the lock on with no key selected selects the Windows key (bit 1)
-        public override PeripheralState SetWinLock(bool on) { Fail(); log.Add($"winlock {on}"); Lock = on; if (on && Keys == 0) Keys = 1; return Read(); }
-        public override PeripheralState SetWinLockKeySelection(uint keys) { Fail(); log.Add($"keys {keys}"); Keys = keys; return Read(); }
+        public override PeripheralState SetWinLock(bool on) { Fail(); log.Add($"{tag}winlock {on}"); Lock = on; if (on && Keys == 0) Keys = 1; return Read(); }
+        public override PeripheralState SetWinLockKeySelection(uint keys) { Fail(); log.Add($"{tag}keys {keys}"); Keys = keys; return Read(); }
     }
 
     readonly List<string> _log = new();
@@ -41,8 +44,8 @@ public sealed class GamemodePeripheralHostTests
     bool _connected = true;
     int _configSaves;
 
-    GamemodePeripheralHost Host(FakeDriver d) => new(
-        drivers: () => _connected ? [d] : [],
+    GamemodePeripheralHost Host(params FakeDriver[] ds) => new(
+        drivers: () => _connected ? ds.Where(d => !d.Gone).ToList<PeripheralDriver>() : [],
         load: () => _config,
         loadState: () => _state,
         saveState: s =>
@@ -78,6 +81,64 @@ public sealed class GamemodePeripheralHostTests
         host.Switch(false);
         Assert.Equal(new[] { "hz 500", "keys 0", "state deleted" }, _log);
         Assert.Equal((3200, 500, false), (d.Dpi, d.Hz, d.Lock));
+    }
+
+    [Fact]
+    public void AWindowsKeyTheUserUnlockedDuringGamemodeStaysUnlocked()
+    {
+        var d = new FakeDriver(_log) { Lock = true, Keys = 1 };         // already locked; the profile says Locked, so gamemode writes nothing to it
+        var host = Host(d);
+        host.Switch(true);
+        Assert.DoesNotContain(_log, l => l.StartsWith("winlock") || l.StartsWith("keys"));
+        d.Lock = false;                                                   // the user unlocks it in the game
+        _log.Clear();
+        host.Switch(false);
+        Assert.DoesNotContain(_log, l => l.StartsWith("winlock"));
+        Assert.False(d.Lock);
+    }
+
+    [Fact]
+    public void ADeviceRestoredWhileAnotherWasMissingGetsItsProfileAtTheNextGamemode()
+    {
+        var a = new FakeDriver(_log);
+        var b = new FakeDriver(_log, "B ", 0x5679);
+        _config.Devices.Add(new() { VendorId = 0x1234, ProductId = 0x5679, Name = "Fake B", Dpi = 1600 });
+        var host = Host(a, b);
+        host.Switch(true);
+        b.Gone = true;                                                    // B unplugged during the game
+        host.Switch(false);
+        Assert.Equal((800, 1600), (a.Dpi, b.Dpi));                        // A back; B's entry kept
+        Assert.Equal(new ushort[] { 0x5679 }, _state!.Before.Select(e => e.ProductId));
+        _log.Clear();
+        host.Switch(true);                                                // B still gone: A is read again and gets its profile
+        Assert.Contains("dpi 1600", _log);
+        Assert.Equal(800, _state!.Before.Single(e => e.ProductId == 0x5678).Dpi);
+        b.Gone = false;
+        host.Switch(false);
+        Assert.Equal((800, 800), (a.Dpi, b.Dpi));
+        Assert.Null(_state);
+    }
+
+    [Fact]
+    public void EachValueGoesBackOnlyWhereTheDeviceStillHasWhatGamemodeLeft()
+    {
+        var light = new KosToolbox.Core.Peripherals.Royuan.RoyuanLight(1, 0, 4, 0, 0xFF0000);
+        var before = new GamemodePeripheralEntry { Dpi = 800, PollingHz = 500, WinLock = false, WinLockKeys = 0, Brightness = 60,
+            Effect = LightingEffect.Static, Color = 0x00FF00, KeyboardLight = light, LightBar = 0x0000FF };
+        var after = new GamemodePeripheralEntry { Dpi = 1600, PollingHz = 1000, WinLock = true, WinLockKeys = 1, Brightness = 0,
+            Effect = LightingEffect.Off, Color = null, KeyboardLight = light with { Brightness = 0 } };
+        var changed = new List<string>();
+        var same = GamemodePeripheralHost.StillAsLeft(before, after, new GamemodePeripheralEntry { Dpi = 1600, PollingHz = 1000, WinLock = true,
+            WinLockKeys = 1, Brightness = 0, Effect = LightingEffect.Off, KeyboardLight = light with { Brightness = 0 } }, changed);
+        Assert.Equal((800, 500, false, 0u, 60, LightingEffect.Static, 0x00FF00, light, 0x0000FF),
+            (same.Dpi, same.PollingHz, same.WinLock, same.WinLockKeys, same.Brightness, same.Effect, same.Color, same.KeyboardLight, same.LightBar));
+        Assert.Empty(changed);
+        // every value moved by the user (the color alone counts for the lighting); a light bar can't be read, so it always goes back
+        var moved = GamemodePeripheralHost.StillAsLeft(before, after, new GamemodePeripheralEntry { Dpi = 3200, PollingHz = 2000, WinLock = false,
+            WinLockKeys = 3, Brightness = 40, Effect = LightingEffect.Off, Color = 0x123456, KeyboardLight = light with { Brightness = 2 } }, changed);
+        Assert.Equal(((int?)null, (int?)null, (bool?)null, (uint?)null, (int?)null, (LightingEffect?)null, (int?)null, (object?)null, 0x0000FF),
+            (moved.Dpi, moved.PollingHz, moved.WinLock, moved.WinLockKeys, moved.Brightness, moved.Effect, moved.Color, (object?)moved.KeyboardLight, moved.LightBar));
+        Assert.Equal(new[] { "DPI", "polling rate", "Windows key lock", "Windows key lock keys", "brightness", "lighting", "lighting" }, changed);
     }
 
     [Fact]

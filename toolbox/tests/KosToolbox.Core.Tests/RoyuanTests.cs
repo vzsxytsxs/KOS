@@ -323,6 +323,20 @@ public class RoyuanTests
     }
 
     [Fact]
+    public void WhatGamemodeLeftSurvivesTheStateFile()
+    {
+        var state = new GamemodePeripheralState
+        {
+            Before = { new GamemodePeripheralEntry { VendorId = 1, ProductId = 2, WinLock = false, WinLockKeys = 0 } },
+            Applied = { new GamemodePeripheralEntry { VendorId = 1, ProductId = 2, WinLock = true } },
+            After = { new GamemodePeripheralEntry { VendorId = 1, ProductId = 2, WinLock = true, WinLockKeys = 1, Dpi = 1600 } },
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(state, KosToolbox.Core.Persistence.KosJson.Default.GamemodePeripheralState);
+        var back = System.Text.Json.JsonSerializer.Deserialize(json, KosToolbox.Core.Persistence.KosJson.Default.GamemodePeripheralState)!;
+        Assert.Equal((0u, true, 1u, 1600), (back.Before[0].WinLockKeys!.Value, back.Applied[0].WinLock!.Value, back.After[0].WinLockKeys!.Value, back.After[0].Dpi!.Value));
+    }
+
+    [Fact]
     public void EachCommitWaitsForTheBoardToComeBack()
     {
         var board = new Board { BusyAfterCommit = 6 }.Customized();

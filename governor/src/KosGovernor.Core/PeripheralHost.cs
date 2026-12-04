@@ -42,10 +42,10 @@ internal sealed class GamemodePeripheralHost(
         }
         var drivers = _drivers();
         // A state left by a gamemode that didn't end still holds what the devices had before that one.
-        var state = _loadState() is { Before.Count: > 0 } left ? left : new GamemodePeripheralState();
-        if (state.Before.Count == 0)
-            foreach (var e in config.Devices)
-                if (Find(drivers, e) is { } d && Read(d) is { } s) state.Before.Add(Before(d, s, e));
+        // A device not in it (restored while another wasn't there, or new) is read now.
+        var state = _loadState() ?? new GamemodePeripheralState();
+        foreach (var e in config.Devices)
+            if (Match(state.Before, e) is null && Find(drivers, e) is { } d && Read(d) is { } s) state.Before.Add(Before(d, s, e));
         state.Applying = true;
         state.Applied.Clear();
         state.After.Clear();

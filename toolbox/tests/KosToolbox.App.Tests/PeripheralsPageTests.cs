@@ -166,6 +166,21 @@ public sealed class PeripheralsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task TheGamemodePollingRowHasAtMostFourPerRow()
+    {
+        var (row, driver) = NewRow();
+        Assert.Equal(1, row.GmRateColumns);                                // nothing read yet
+        await row.ReadAsync();
+        Assert.Equal(4, row.GmRateColumns);                                // Keep + 3 rates: one row
+        driver.Current = driver.Current with { Polling = new PeripheralPolling(1000, new[] { 125, 250, 500, 1000, 2000, 4000, 8000 }) };
+        await row.ReadAsync();
+        Assert.Equal(4, row.GmRateColumns);                                // Keep + 7 rates: two rows of four
+        driver.Current = driver.Current with { Polling = new PeripheralPolling(1000, new[] { 1000 }) };
+        await row.ReadAsync();
+        Assert.Equal(2, row.GmRateColumns);
+    }
+
+    [Fact]
     public void GamemodeIsExperimentalWhereTheDriverIsNotMarkedTestedOnHardware()
     {
         Assert.False(NewRow(tested: true).Row.GmExperimental);
