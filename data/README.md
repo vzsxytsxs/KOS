@@ -36,3 +36,5 @@ The build of `KosToolbox.Core` runs the check and **fails** with the command abo
 ## What the generator refuses
 
 It is the first line of defence for data that becomes code: notes are written as comments with every non-ASCII character escaped; script paths are relative with no `..`; script `args` and `stdin` use a short alphabet; delegate names and setting classes come from lists; an entry that uses a protection-weakening setting (Utilman, CFG, process mitigations, KOS Firewall, the RW driver, memory integrity, driver blocklist, Defender or firewall policy keys, DEP / test signing) must be High risk with a note and a risky option. `DataGeneratorSecurityTests` runs hostile data through the real generator.
+
+A tweak entry may carry `"evidence": { "level": "proven" | "marginal" | "placebo", "note": "what was measured, on what" }`, absent = not measured. The Toolbox's Latency › A/B tab produces the line (Copy evidence) from a measure → apply → measure run; paste it into the entry and run `Generate-Catalog.ps1`.

@@ -240,6 +240,12 @@ function Get-TweakText($e, [string]$file) {
     }
     if (Has $e 'windowsDefault') { Check-Option $e.windowsDefault 'windowsDefault'; $with += 't.WindowsDefault = ' + (Get-Literal $e.windowsDefault) + ';' }
     if (Has $e 'source') { $with += 't.Source = ' + (Get-Text $e.source $where) + ';' }
+    if (Has $e 'evidence') {
+        $levels = @{ placebo = 'Placebo'; marginal = 'Marginal'; proven = 'Proven' }
+        if (-not (Has $e.evidence 'level') -or $e.evidence.level -isnot [string] -or -not $levels.ContainsKey($e.evidence.level)) { throw "$where : evidence.level is placebo, marginal or proven." }
+        if (-not (Has $e.evidence 'note')) { throw "$where : evidence needs a note (what was measured, on what)." }
+        $with += "t.Evidence = Evidence.$($levels[$e.evidence.level]); t.EvidenceNote = " + (Get-Text $e.evidence.note $where) + ';'
+    }
     foreach ($d in @(@('compatibility', 'Compatibility'), @('refuse', 'Refuse'), @('prepare', 'Prepare'), @('securityDetail', 'SecurityDetail'))) {
         if (Has $e $d[0]) { $with += "t.$($d[1]) = $(Get-DelegateName $e.($d[0]) $where);" }
     }

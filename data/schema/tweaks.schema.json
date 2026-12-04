@@ -164,6 +164,13 @@
         },
         "windowsDefault": { "$ref": "#/$defs/optionKey" },
         "source": { "$ref": "#/$defs/text" },
+        "evidence": {
+          "description": "What measure → apply → measure (the Toolbox's A/B tab) showed; absent = not measured. note: what was measured, on what.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "note"],
+          "properties": { "level": { "type": "string", "enum": ["placebo", "marginal", "proven"] }, "note": { "$ref": "#/$defs/text" } }
+        },
         "risk": {
           "description": "Present = High risk: applying lessSecureOption (and alsoOptions) asks for confirmation first, stating note.",
           "type": "object",

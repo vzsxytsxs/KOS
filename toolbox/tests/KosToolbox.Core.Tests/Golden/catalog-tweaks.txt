@@ -3,6 +3,8 @@ tweak windows-update
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Updates"
   Id = "windows-update"
   Kind = Choice
@@ -245,6 +247,8 @@ tweak wu-drivers
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Windows Update and device setup download drivers by themselves, and can replace a GPU driver installed by hand. Off excludes drivers from quality updates and stops the driver search on Windows Update."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Updates"
   Id = "wu-drivers"
   Kind = Toggle
@@ -335,6 +339,8 @@ tweak release-pin
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Windows Update installs security and quality updates but no feature update to the next Windows version (TargetReleaseVersion policy at this version, e.g. 26H2), which would undo the KOS changes. Off lets Windows Update offer the next version. Only matters with Windows Update on."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Updates"
   Id = "release-pin"
   Kind = Toggle
@@ -383,6 +389,8 @@ tweak ipv6
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "IPv6 on every network interface. Off is the supported way (DisabledComponents 0xFF): the loopback ::1 keeps working and the Tcpip6 driver stays loaded. A few games, Xbox party chat and some VPNs prefer IPv6; most connections use IPv4. On also turns the Tcpip6 driver back on where an older KOS had disabled it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Network services"
   Id = "ipv6"
   Kind = Toggle
@@ -455,6 +463,8 @@ tweak teredo
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The IP Helper service (iphlpsvc) and Teredo, which tunnels IPv6 over IPv4. Xbox party chat, its network check and some peer-to-peer games use Teredo: with it off they may report a strict NAT. KOS turns both off."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Network services"
   Id = "teredo"
   Kind = Toggle
@@ -527,6 +537,8 @@ tweak store-services
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The Store app\u0027s install service (InstallService) and installs sent from the web or another device (PushToInstall). The Store app also downloads through Windows Update\u0027s services, which KOS turns off: set Windows Update to Microsoft Store only for that. Install \u203A Microsoft Store installs Store apps without them."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Apps"
   Id = "store-services"
   Kind = Toggle
@@ -599,6 +611,8 @@ tweak appx-services
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "AppX Deployment (AppXSvc), Client License (ClipSVC) and License Manager install, update and license every Store and MSIX app, Calculator, Photos, Notepad and Terminal included, and Install \u203A Microsoft Store uses them. Off: those apps can\u0027t be installed or updated, and licensed ones may not start."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Apps"
   Id = "appx-services"
   Kind = Toggle
@@ -689,6 +703,8 @@ tweak windows-hello
   ConfirmationNote = "After the restart, an account that signs in only with a PIN, fingerprint or face (a Microsoft account without a password, or with \u0022Only allow Windows Hello sign-in\u0022 on) has no way left to sign in. Make sure it has a password before restarting."
   ConfirmationOption = "off"
   Description = "Microsoft Passport (NgcSvc) and its container (NgcCtnrSvc): signing in with a PIN, fingerprint or face, and passkeys. Off: only the password signs in."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Sign-in and input"
   Id = "windows-hello"
   Kind = Toggle
@@ -761,6 +777,8 @@ tweak notifications
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "System notifications (toasts) and the push notification services."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Search and notifications"
   Id = "notifications"
   Kind = Toggle
@@ -851,6 +869,8 @@ tweak clipboard
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Clipboard history (Win\u002BV), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it\u0027s off. \u0022Off, with notifications\u0022 also turns off the notification services and toasts, which the Notifications setting controls too."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Clipboard and capture"
   Id = "clipboard"
   Kind = Choice
@@ -1002,6 +1022,8 @@ tweak printing
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Print spooler, scanning (WIA), print notifications and USB printers. The script also turns virtual printers, scheduled tasks and the printing optional features (DISM) on or off, which can take a while; the check verifies the services."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Devices"
   Id = "printing"
   Kind = Toggle
@@ -1167,6 +1189,8 @@ tweak ctfmon
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Text Services Framework host: input methods (IMEs), handwriting, speech and touch keyboard input. Suspended turns the input service off, so ctfmon.exe stays running but idle instead of handling every keystroke. Disabled also points the Text Input Management service at MSCTF.DLL, so it fails to start. Apps keep typing through MSCTF.DLL in their own process."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Sign-in and input"
   Id = "ctfmon"
   Kind = Choice
@@ -1261,6 +1285,8 @@ tweak screen-capture
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The Win\u002BShift\u002BS shortcut and the Print Screen key opening the Snipping Tool. In KOS, Lightshot uses Win\u002BShift\u002BS."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Clipboard and capture"
   Id = "screen-capture"
   Kind = Toggle
@@ -1333,6 +1359,8 @@ tweak alt-tab
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Modern (immersive) or classic window switcher."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interface"
   Id = "alt-tab"
   Kind = Choice
@@ -1405,6 +1433,8 @@ tweak reliability
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Data collection for Reliability Monitor (perfmon /rel)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Diagnostics"
   Id = "reliability"
   Kind = Toggle
@@ -1459,6 +1489,8 @@ tweak transparency
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Translucent taskbar, Start menu and windows (Settings \u203A Personalization \u203A Colors)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interface"
   Id = "transparency"
   Kind = Toggle
@@ -1513,6 +1545,8 @@ tweak transparent-taskbar
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "How the taskbar is drawn, Windows 10 or Windows 11 style: Windows\u0027 own look, transparent, blurred, or acrylic (frosted and mostly the tint, like Windows\u0027 own). Blur and Acrylic need Transparency effects, which choosing them turns on (Start and menus turn translucent too; going back to another style leaves it on); while it\u0027s off the taskbar stays transparent. KOS Engine applies it and keeps it while it runs; for the Windows 11 taskbar it loads KOS Shell (KosShell.dll, beside the engine) into Explorer. Windows gives the taskbar its own look back. If Explorer closes right after KOS Shell loads, it isn\u0027t loaded again until this is set to Windows and back."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Taskbar"
   Id = "transparent-taskbar"
   Kind = Choice
@@ -1591,6 +1625,8 @@ tweak taskbar-tint
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "A color over the taskbar style (not over Windows\u0027 own look): black at three strengths, or Windows\u0027 accent color at half strength. Acrylic with no tint is dark gray. With Transparent, the Windows 11 hidden icons flyout (^) gets the same: transparent with this tint."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Taskbar"
   Id = "taskbar-tint"
   Kind = Choice
@@ -1651,6 +1687,8 @@ tweak taskbar-buttons
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "With a taskbar style on, the Windows 11 taskbar\u0027s hover and active button backgrounds (apps, Start and the tray) and the line under open apps in white or Windows\u0027 accent color, at Windows\u0027 own strength. The Windows 10 taskbar keeps its own."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Taskbar"
   Id = "taskbar-buttons"
   Kind = Choice
@@ -1707,6 +1745,8 @@ tweak dark-regedit
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Registry Editor in dark mode: title bar, menus, tree, list, status bar and its dialogs. When its window opens, KOS Engine loads KOS Shell (KosShell.dll, beside the engine) into regedit only, never into other programs. Turning it off applies the next time it\u0027s opened; an open window stays dark until it\u0027s closed."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Dark mode"
   Id = "dark-regedit"
   Kind = Toggle
@@ -1761,6 +1801,8 @@ tweak dark-consoles
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Services, Device Manager, Computer Management and the other consoles (mmc) in dark mode: title bar, menus, trees, lists and dialogs. Parts a snap-in draws itself (Event Viewer\u0027s panes) can stay light. KOS Engine loads KOS Shell (KosShell.dll) into mmc only, when its window opens. Turning it off applies the next time a console is opened."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Dark mode"
   Id = "dark-consoles"
   Kind = Toggle
@@ -1815,6 +1857,8 @@ tweak dark-notepad
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The classic Notepad (System32\\notepad.exe, the one left when the Store Notepad is removed) in dark mode: title bar, menus, text area, scroll bars and status bar. KOS Engine loads KOS Shell (KosShell.dll) into Notepad only, when its window opens. Turning it off applies the next time Notepad is opened."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Dark mode"
   Id = "dark-notepad"
   Kind = Toggle
@@ -1869,6 +1913,8 @@ tweak dark-dialogs
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Control Panel applets (Sound, Mouse, Network and the others that open as a dialog), System Properties, System Configuration (msconfig), Color Management, ODBC Data Sources and File Explorer\u0027s dialogs (Properties, Folder Options) in dark mode. Confirmation boxes keep their light body and the Run box stays as it is (it paints its own light body). In File Explorer KOS Shell (KosShell.dll) is loaded once a dialog opens and touches only dialogs; its folder windows and the taskbar are left as they are. Turning it off applies to dialogs opened after Explorer restarts."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Dark mode"
   Id = "dark-dialogs"
   Kind = Toggle
@@ -1923,6 +1969,8 @@ tweak dark-tools
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Character Map, System Information, Add Hardware, User Accounts (netplwiz) and Disk Cleanup in dark mode. These paint parts of themselves with the system colors (Character Map\u0027s grid, a wizard\u0027s header band, a drive list), so in these apps only KOS Shell (KosShell.dll) also replaces GetSysColor and GetSysColorBrush in their import tables. Turning it off applies the next time the app is opened."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Dark mode"
   Id = "dark-tools"
   Kind = Toggle
@@ -1977,6 +2025,8 @@ tweak no-blank-folders
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "File Explorer keeps the folder you\u0027re leaving on screen until the next one is ready, instead of an empty view with \u0022Working on it...\u0022 each time a folder opens: what pressing F11 twice does, for every window and tab. KOS Shell (KosShell.dll) is loaded into File Explorer once a folder window opens and only holds the tab\u0027s redraw while Explorer swaps the folder view. Turning it off works at once (the DLL stays in Explorer until it restarts)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "File Explorer"
   Id = "no-blank-folders"
   Kind = Toggle
@@ -2031,6 +2081,8 @@ tweak menu-icons
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "A monochrome icon on the common commands of File Explorer\u0027s classic context menus that have none (Cut, Copy, Paste, Delete, Rename, Properties, Refresh, Sort by and others), in the menu\u0027s text color. English command names only. KOS Shell (KosShell.dll) is loaded into File Explorer at its first menu and only draws into its menus; the first menu after Explorer starts has no icons yet. Turning it off works at once."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "File Explorer"
   Id = "menu-icons"
   Kind = Toggle
@@ -2085,6 +2137,8 @@ tweak context-menu
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Windows 11 menu or the classic full menu without \u0022Show more options\u0022. Classic blocks the Windows 11 menu\u0027s COM class for this user."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interface"
   Id = "context-menu"
   Kind = Choice
@@ -2134,6 +2188,8 @@ tweak start-menu
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Start menu"
   Id = "start-menu"
   Kind = Choice
@@ -2197,6 +2253,8 @@ tweak start-menu-search
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Windows Search in the Windows Start menu: the search box and type-to-search, the taskbar Search button and search shortcuts such as Win\u002BS (DisableSearch policy, Windows 11 22H2 or later). Open-Shell has its own search, so this is unavailable while it\u0027s the Start menu."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Start menu"
   Id = "start-menu-search"
   Kind = Toggle
@@ -2269,6 +2327,8 @@ tweak startup-sound
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The sound played at sign-in after Windows starts."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Audio"
   Id = "startup-sound"
   Kind = Toggle
@@ -2323,6 +2383,8 @@ tweak autoplay
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Asking what to do, or running autorun.inf, when a drive, media or phone is connected."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Devices"
   Id = "autoplay"
   Kind = Toggle
@@ -2395,6 +2457,8 @@ tweak comms-ducking
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "What Windows does to other sounds when it detects a call (Sound control panel \u203A Communications). Voice apps such as Discord can trigger it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Audio"
   Id = "comms-ducking"
   Kind = Choice
@@ -2453,6 +2517,8 @@ tweak mono-audio
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Combines the left and right channels into one (Settings \u203A Accessibility \u203A Audio)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Audio"
   Id = "mono-audio"
   Kind = Toggle
@@ -2507,6 +2573,8 @@ tweak short-date
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "How dates appear in the taskbar clock, Explorer and apps that follow Windows formats."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Date and time"
   Id = "short-date"
   Kind = Choice
@@ -2565,6 +2633,8 @@ tweak time-format
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "12-hour or 24-hour clock in the taskbar and in apps that follow Windows formats."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Date and time"
   Id = "time-format"
   Kind = Choice
@@ -2637,6 +2707,8 @@ tweak first-day-of-week
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "First day shown in the taskbar calendar and in apps that follow Windows formats."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Date and time"
   Id = "first-day-of-week"
   Kind = Choice
@@ -2693,6 +2765,8 @@ tweak ntp-server
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Server Windows uses to synchronize the clock. Takes effect when the Windows Time service restarts."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Date and time"
   Id = "ntp-server"
   Kind = Choice
@@ -2751,6 +2825,8 @@ tweak background-apps
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Lets Store apps keep running in the background for notifications and live updates; messaging apps from the Store need it. Desktop programs aren\u0027t affected. Disabling denies it to every app (LetAppsRunInBackground policy), turns off the per-user switch; on desktops KOS also turns off the Background Activity Moderator driver (bam), which On turns back on and Off leaves as the device profile set it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Apps"
   Id = "background-apps"
   Kind = Toggle
@@ -2895,6 +2971,8 @@ tweak cross-device-resume
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in. Takes effect after a restart."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Apps"
   Id = "cross-device-resume"
   Kind = Toggle
@@ -2985,6 +3063,8 @@ tweak diagnostics-services
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The Diagnostic Policy service and its hosts (problem detection, troubleshooters, the app history in Task Manager) and sleep study logging. Windows keeps working without them."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Diagnostics"
   Id = "diagnostics-services"
   Kind = Toggle
@@ -3291,6 +3371,8 @@ tweak windows-search
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "On: the search indexer and the search app. No indexing: the Windows Search service is off; searching still works, more slowly. Off: also blocks the search app (SearchHost.exe renamed to .old, as KOS does, and redirected to a program that does nothing) and hides the taskbar search box. Open-Shell\u0027s Start menu search uses neither."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Search and notifications"
   Id = "windows-search"
   Kind = Choice
@@ -3442,6 +3524,8 @@ tweak themes-service
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The Themes service draws the Windows visual styles. Off gives classic windows and dialogs their basic look; some apps look different."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interface"
   Id = "themes-service"
   Kind = Toggle
@@ -3496,6 +3580,8 @@ tweak quick-access
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The Quick Access entry in File Explorer\u0027s navigation pane."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "File Explorer"
   Id = "quick-access"
   Kind = Toggle
@@ -3550,6 +3636,8 @@ tweak visual-effects
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Window, taskbar and menu animations, shadows under the pointer and desktop icons, the translucent selection rectangle and Peek. Reduced is what KOS sets (Performance Options shows \u0022Custom\u0022). It rewrites the whole UserPreferencesMask value, as KOS does. Applies after signing out."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interface"
   Id = "visual-effects"
   Kind = Choice
@@ -3730,6 +3818,8 @@ tweak taskbar-end-task
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Adds End task to a taskbar button\u0027s right-click menu: it closes the program the way Task Manager does."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interface"
   Id = "taskbar-end-task"
   Kind = Toggle
@@ -3784,6 +3874,8 @@ tweak explorer-home
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The Home entry (recent and favorite files) in File Explorer\u0027s navigation pane."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "File Explorer"
   Id = "explorer-home"
   Kind = Toggle
@@ -3838,6 +3930,8 @@ tweak background-mouse-rate
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "How often apps in the background get raw mouse input; Windows 11 limits it to save power. The lower rate frees CPU time while a game is in front, but background apps that track the mouse (recorders, macro tools) may skip movements."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Mouse and keyboard"
   Id = "background-mouse-rate"
   Kind = Choice
@@ -3910,6 +4004,8 @@ tweak mouse-acceleration
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Moves the pointer further when the mouse moves faster. Off, the same mouse movement always moves the pointer the same distance. Takes effect at the next sign-in."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Mouse and keyboard"
   Id = "mouse-acceleration"
   Kind = Toggle
@@ -4000,6 +4096,8 @@ tweak device-coinstallers
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Lets a device run its maker\u0027s co-installer when it\u0027s plugged in, which can install a whole suite by itself (Razer Synapse is the known case). Off blocks co-installers; the driver itself still installs. Some older printer and audio drivers rely on them."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Devices"
   Id = "device-coinstallers"
   Kind = Toggle
@@ -4054,6 +4152,8 @@ tweak miracast
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Projecting to a wireless display or TV over Wi-Fi Direct (Win\u002BK)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Devices"
   Id = "miracast"
   Kind = Toggle
@@ -4108,6 +4208,8 @@ tweak serial-ports
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they\u0027re rarely used. On first boot KOS keeps them on laptops."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Devices"
   Id = "serial-ports"
   Kind = Toggle
@@ -4237,6 +4339,8 @@ tweak usb-power-saving
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "USB selective suspend and link power management, in the registry and in the active power plan (plugged in). Turning it off can fix USB devices that disconnect or lag after idling. The Desktop power profile turns it off too."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Devices"
   Id = "usb-power-saving"
   Kind = Toggle
@@ -4360,6 +4464,8 @@ tweak write-cache-flush
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Windows makes each disk flush its write cache so data really reaches the disk. Off makes writes faster, but data still in the cache can be lost and files damaged on a power cut or crash: use it with a UPS or a drive with power-loss protection. USB drives aren\u0027t changed."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Memory and storage"
   Id = "write-cache-flush"
   Kind = Toggle
@@ -4408,6 +4514,8 @@ tweak game-bar
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Xbox Game Bar (Win\u002BG), background recording and automatic Game Mode. Disabling also stops the Game Bar processes from starting (Image File Execution Options redirect to systray.exe); enabling removes the redirect."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Game Bar and Xbox"
   Id = "game-bar"
   Kind = Toggle
@@ -4714,6 +4822,8 @@ tweak fullscreen-mode
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "How fullscreen DirectX games are shown: with fullscreen optimizations (FSO) Windows runs them as borderless flip windows, so Alt\u002BTab and overlays are quick; exclusive fullscreen (FSE) gives the game the whole display."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Game Bar and Xbox"
   Id = "fullscreen-mode"
   Kind = Choice
@@ -4858,6 +4968,8 @@ tweak windowed-optimizations
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Moves DirectX 10 and 11 games that run windowed or borderless to the flip presentation model: lower latency, and Auto HDR and variable refresh rate work there (Settings \u203A Display \u203A Graphics)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Graphics"
   Id = "windowed-optimizations"
   Kind = Toggle
@@ -4907,6 +5019,8 @@ tweak variable-refresh-rate
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Lets G-SYNC or FreeSync drive windowed DirectX 11 and 12 games that don\u0027t support it themselves (Settings \u203A Display \u203A Graphics). Needs a variable refresh rate display."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Graphics"
   Id = "variable-refresh-rate"
   Kind = Toggle
@@ -4956,6 +5070,8 @@ tweak auto-hdr
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Turns SDR DirectX 11 and 12 games into HDR. Works only on an HDR display with HDR on."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Graphics"
   Id = "auto-hdr"
   Kind = Toggle
@@ -5005,6 +5121,8 @@ tweak fivem-services
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Some FiveM and Minecraft servers check that these Windows services run before letting you in: Program Compatibility Assistant, Diagnostic Policy, Connected User Experiences (DiagTrack), SysMain with prefetch, Data Usage and the Background Activity Moderator. Event Log, DNS Client and Application Information are only turned on, never off."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Game servers"
   Id = "fivem-services"
   Kind = Toggle
@@ -5221,6 +5339,8 @@ tweak xbox-services
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Xbox networking, cloud saves, sign-in and controller services."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Game Bar and Xbox"
   Id = "xbox-services"
   Kind = Toggle
@@ -5347,6 +5467,8 @@ tweak gpu-tdr
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "When the GPU stops responding, Windows restarts its driver (the screen flickers, the game may close) instead of the whole PC freezing. KOS keeps it on and waits 8 s instead of 2 before a busy GPU counts as hung (TdrDelay). Off (TdrLevel 0) turns recovery off: a driver hang then freezes the PC."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Graphics"
   Id = "gpu-tdr"
   Kind = Toggle
@@ -5419,6 +5541,8 @@ tweak hags
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The GPU schedules its own work instead of Windows (Settings \u203A Display \u203A Graphics). Needs a supported GPU and driver; NVIDIA DLSS Frame Generation requires it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Graphics"
   Id = "hags"
   Kind = Toggle
@@ -5473,6 +5597,8 @@ tweak hags-experimental
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Treats the GPU scheduler\u0027s experimental features as stable. Needs hardware-accelerated GPU scheduling on. On = enabled (1); off = the Windows default (absent)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Graphics"
   Id = "hags-experimental"
   Kind = Toggle
@@ -5527,6 +5653,8 @@ tweak mpo
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Hardware plane composition. Disabling it can fix flickering with some drivers, but can affect fullscreen optimizations."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Graphics"
   Id = "mpo"
   Kind = Toggle
@@ -5581,6 +5709,8 @@ tweak system-responsiveness
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Percentage of CPU the multimedia scheduler reserves for low-priority tasks. 100 turns MMCSS off altogether (Microsoft\u0027s documentation): audio, NDIS and KOS Governor\u0027s \u0022Desktop compositor in MMCSS\u0022 gamemode step then get no MMCSS priority."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "MMCSS"
   Id = "system-responsiveness"
   Kind = Choice
@@ -5637,6 +5767,8 @@ tweak no-lazy-mode
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Makes MMCSS run in a more \u0022real-time\u0022 mode, using more CPU cycles. Experimental: test before keeping it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "MMCSS"
   Id = "no-lazy-mode"
   Kind = Toggle
@@ -5691,6 +5823,8 @@ tweak lazy-mode-timeout
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "How long MMCSS waits between idle periods before suspending cycles. Experimental."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "MMCSS"
   Id = "lazy-mode-timeout"
   Kind = Choice
@@ -5749,6 +5883,8 @@ tweak mmcss
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Multimedia Class Scheduler. Disabling it can change latency in games and audio; test before keeping it. With it off, KOS Governor\u0027s \u0022Desktop compositor in MMCSS\u0022 gamemode step has no effect."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "MMCSS"
   Id = "mmcss"
   Kind = Toggle
@@ -5803,6 +5939,8 @@ tweak mmcss-preset
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "How the multimedia scheduler prioritizes audio and multimedia threads. Windows default puts back the Windows values. Low latency tunes for the lowest audio latency (scheduler period, idle detection, timer resolution, Audio task priority and the network receive thread). Background audio lowers the audio threads\u0027 priority (may crackle under load)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "MMCSS"
   Id = "mmcss-preset"
   Kind = Choice
@@ -5992,6 +6130,8 @@ tweak power-throttling
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Power limiting for background processes. Disabling it can improve performance at the cost of more power use and heat."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "CPU and scheduling"
   Id = "power-throttling"
   Kind = Toggle
@@ -6046,6 +6186,8 @@ tweak thread-dpc
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Threaded DPCs, which can be preempted. Disabling them can improve responsiveness or cause hangs on unstable hardware."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interrupts and DPC"
   Id = "thread-dpc"
   Kind = Toggle
@@ -6100,6 +6242,8 @@ tweak interrupt-steering
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Distribution of interrupts across CPU cores."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interrupts and DPC"
   Id = "interrupt-steering"
   Kind = Toggle
@@ -6154,6 +6298,8 @@ tweak xhci-imod
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Off by default. Turned on, it installs RW-Everything (not part of KOS: the toolbox puts the pinned Rw.exe in place first) and a sign-in task that sets the interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input reaches Windows without being batched. RW\u0027s driver is on Microsoft\u0027s vulnerable driver blocklist: Windows refuses it, and so does this, while the blocklist, Smart App Control, VBS or memory integrity is on."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Interrupts and DPC"
   Id = "xhci-imod"
   Kind = Toggle
@@ -6217,6 +6363,8 @@ tweak global-timer-resolution
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Since Windows 10 2004, a program\u0027s timer resolution request applies only to that program. Enabling brings back the old behavior, where one request raises the resolution for every process (Windows 11 and Server 2022 or later)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "global-timer-resolution"
   Kind = Toggle
@@ -6271,6 +6419,8 @@ tweak serialize-timer-expiration
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Whether timer DPCs run serialized. On = serialized (1); off = the Windows default (absent)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "serialize-timer-expiration"
   Kind = Toggle
@@ -6325,6 +6475,8 @@ tweak per-cpu-clock-tick
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Schedules the clock tick per processor. On = enabled (1); off = the Windows default (absent)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "per-cpu-clock-tick"
   Kind = Toggle
@@ -6379,6 +6531,8 @@ tweak cache-aware-scheduling
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "How the scheduler places threads by the processors\u0027 caches. Windows default = absent."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "CPU and scheduling"
   Id = "cache-aware-scheduling"
   Kind = Choice
@@ -6433,6 +6587,8 @@ tweak skip-tick-override
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The power manager\u0027s skip-tick override. Off = disabled (0); on = the Windows default (absent)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "skip-tick-override"
   Kind = Toggle
@@ -6487,6 +6643,8 @@ tweak tick-accumulation
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Accumulates ticks from the accounting periods. On = enabled (1); off = the Windows default (absent)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "tick-accumulation"
   Kind = Toggle
@@ -6541,6 +6699,8 @@ tweak small-processor-mask
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Which logical processors Windows treats as little (efficient) cores, read at boot. On = Windows decides from the CPU (absent); off = 0, no processor is treated as small. Only matters on hybrid CPUs where Windows gets the core types wrong."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "CPU and scheduling"
   Id = "small-processor-mask"
   Kind = Toggle
@@ -6595,6 +6755,8 @@ tweak worker-threads
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "AdditionalCriticalWorkerThreads and AdditionalDelayedWorkerThreads. Experimental."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Memory and storage"
   Id = "worker-threads"
   Kind = Choice
@@ -6670,6 +6832,8 @@ tweak large-system-cache
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Favors the file system cache over process memory. Experimental."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Memory and storage"
   Id = "large-system-cache"
   Kind = Toggle
@@ -6724,6 +6888,8 @@ tweak io-latency-cap
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Time after which StorPort holds new pending I/O requests. Experimental."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Memory and storage"
   Id = "io-latency-cap"
   Kind = Choice
@@ -6786,6 +6952,8 @@ tweak io-page-lock-limit
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Limit of memory locked for I/O. Experimental. (The script\u0027s \u0022based on RAM\u0022 option was left out: it writes the total memory instead of the calculated value.)"
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Memory and storage"
   Id = "io-page-lock-limit"
   Kind = Choice
@@ -6848,6 +7016,8 @@ tweak intel-ppm
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Intel processor power management driver. Disabling it is experimental and can cause stutters."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "CPU and scheduling"
   Id = "intel-ppm"
   Kind = Toggle
@@ -6902,6 +7072,8 @@ tweak amd-ppm
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "AMD processor power management driver. Disabling it is experimental and can cause stutters."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "CPU and scheduling"
   Id = "amd-ppm"
   Kind = Toggle
@@ -6956,6 +7128,8 @@ tweak native-nvme
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Turns on the new native Windows NVMe driver. It can stop some systems or SSDs from booting or make them unstable; use at your own risk."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Memory and storage"
   Id = "native-nvme"
   Kind = Toggle
@@ -7046,6 +7220,8 @@ tweak win32-priority-separation
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "How long a thread runs before Windows switches to another (the quantum), whether that length varies, and how much longer the program in front runs. On Windows 11, 2 picks the same short, variable quanta with a 3:1 boost as 38. Takes effect right away."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "CPU and scheduling"
   Id = "win32-priority-separation"
   Kind = Choice
@@ -7106,6 +7282,8 @@ tweak disable-dynamic-tick
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Turns off the tickless timer: the clock interrupt keeps firing while the processor idles, for steadier timer behavior at a small cost in idle power."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "disable-dynamic-tick"
   Kind = Choice
@@ -7157,6 +7335,8 @@ tweak use-platform-clock
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Forces HPET as the performance counter. It is slower to read than the processor\u0027s own counter (TSC), which games and Windows read constantly; KOS removes it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "use-platform-clock"
   Kind = Choice
@@ -7208,6 +7388,8 @@ tweak use-platform-tick
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Use the RTC as the clock tick source. Don\u0027t change it if HPET is disabled in the BIOS."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "use-platform-tick"
   Kind = Choice
@@ -7259,6 +7441,8 @@ tweak tsc-sync-policy
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "TSC synchronization policy across cores."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Timers"
   Id = "tsc-sync-policy"
   Kind = Choice
@@ -7310,6 +7494,8 @@ tweak increase-user-va
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Raises the user virtual address space to 3072 MB."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Memory and storage"
   Id = "increase-user-va"
   Kind = Toggle
@@ -7359,6 +7545,8 @@ tweak uac
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Confirmation prompts before administrative changes, and file virtualization (luafv)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Windows protections"
   Id = "uac"
   Kind = Toggle
@@ -7485,6 +7673,8 @@ tweak dep
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Stops code from running in data memory regions (bcdedit nx)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "dep"
   Kind = Toggle
@@ -7536,6 +7726,8 @@ tweak cfg
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "System-wide control-flow protection. The Basic profile uses the Windows default; Advanced disables it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "cfg"
   Kind = Toggle
@@ -7589,6 +7781,8 @@ tweak process-mitigations
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Mitigation masks for dwm.exe, lsass.exe, csrss.exe and seven other Windows processes. The Basic profile removes KOS overrides; Advanced disables them."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "process-mitigations"
   Kind = Toggle
@@ -7642,6 +7836,8 @@ tweak spectre-meltdown
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "CPU mitigations controlled by FeatureSettingsOverride. Enabling writes the documented values that turn them on (override 0, mask 3). The KOS Advanced profile disables them only on Intel processors."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "spectre-meltdown"
   Kind = Toggle
@@ -7734,6 +7930,8 @@ tweak lsa-protection
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Runs the Local Security Authority (lsass.exe) as a protected process, which blocks credential-dumping tools. Plug-ins that aren\u0027t signed for it (some smart card or VPN software) stop loading. A value of 1 (enabled with the UEFI lock) shows as Unknown."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Windows protections"
   Id = "lsa-protection"
   Kind = Toggle
@@ -7788,6 +7986,8 @@ tweak sehop
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Structured Exception Handler Overwrite Protection: blocks exploits that overwrite exception handlers."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "sehop"
   Kind = Toggle
@@ -7842,6 +8042,8 @@ tweak xfg
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "XFG, the stricter version of Control Flow Guard that also checks the function\u0027s type at each indirect call. Off disables it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "xfg"
   Kind = Toggle
@@ -7896,6 +8098,8 @@ tweak cfg-export-suppression
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Control Flow Guard\u0027s export suppression: exported functions aren\u0027t valid call targets until a program resolves them. Off disables it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "cfg-export-suppression"
   Kind = Toggle
@@ -7950,6 +8154,8 @@ tweak drive-remapping-mitigation
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Stops a program from remapping drive letters to redirect what an elevated process opens. On = the Windows default (absent); off = 0."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "drive-remapping-mitigation"
   Kind = Toggle
@@ -8004,6 +8210,8 @@ tweak defender
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Whether Windows\u0027 antivirus (real-time protection) and SmartScreen run. A KOS image removes them (HKLM\\SOFTWARE\\TheKOS\\DefenderMode = Removed): there this control is unavailable and says why. On another Windows, Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Windows protections"
   Id = "defender"
   Kind = Toggle
@@ -8117,6 +8325,8 @@ tweak driver-blocklist
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "On by default, as in Windows. Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list, and so does RW, which the opt-in option USB interrupt moderation off (XHCI IMOD) installs: that option can only be turned on while this is off, VBS and memory integrity are off, and Smart App Control is off."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Windows protections"
   Id = "driver-blocklist"
   Kind = Toggle
@@ -8173,6 +8383,8 @@ tweak anticheat-compat
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "While on, KOS skips what could conflict with an anti-cheat: KOS Governor\u0027s RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director (cores of their own for the game\u0027s threads, moving other programs off the game\u0027s cores, lowering other programs\u0027 priorities), gamemode\u0027s memory clean, and the RW driver option (USB interrupt moderation off). Rules you set for a game\u0027s own priority and CPU sets stay as you configured them. Nothing is removed: turn it off and they work again. This shows the state KOS acts on: with the value absent it follows the security profile (on in Basic, off in Advanced), a DWORD 0 is off and any other value that is present is on. It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Anti-cheat compatibility"
   Id = "anticheat-compat"
   Kind = Toggle
@@ -8235,6 +8447,8 @@ tweak firewall
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS\u0027s own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Firewall"
   Id = "firewall"
   Kind = Choice
@@ -8328,6 +8542,8 @@ tweak firewall-rules
   ConfirmationNote = "Restoring the default Windows Firewall rules resets the firewall and permanently removes rules created by you or your apps."
   ConfirmationOption = "on"
   Description = "Whether the default Windows Firewall rules are kept. Advanced clears the rules while leaving the firewall service running. Only the Windows default rules are compared: rules that apps add later don\u0027t change the state."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Firewall"
   Id = "firewall-rules"
   Kind = Toggle
@@ -8379,6 +8595,8 @@ tweak vbs
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Runs parts of Windows in a hypervisor-protected area. Memory integrity and Credential Guard need it, and so do some anti-cheats (for example Vanguard, FACEIT). Enabling also turns on the hypervisor, System Guard and Credential Guard (without the UEFI lock, so it can be turned off again from here). The state shown is the configured one; it takes effect after a restart."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Virtualization"
   Id = "vbs"
   Kind = Toggle
@@ -8623,6 +8841,8 @@ tweak hvci
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Core isolation \u203A Memory integrity: VBS checks every kernel driver before it runs, which blocks vulnerable and unsigned drivers. Works only with VBS on. While it runs, Windows blocks the RW driver, so the KOS USB interrupt moderation tweak at sign-in is skipped."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Virtualization"
   Id = "hvci"
   Kind = Toggle
@@ -8715,6 +8935,8 @@ tweak hyper-v
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Everything virtual machines, WSL 2, Docker and Android emulators need: the optional features (Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform), the Hyper-V drivers and services, the virtualization infrastructure device and the hypervisor at boot. Turning it off also disables the Hyper-V guest drivers, so don\u0027t turn it off inside a Hyper-V virtual machine. The optional features take a few minutes; the state shown is the configured one, which takes effect after a restart."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Virtualization"
   Id = "hyper-v"
   Kind = Toggle
@@ -8993,6 +9215,8 @@ tweak ps-execution-policy
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Which PowerShell scripts can run: Restricted runs none, RemoteSigned needs a signature on scripts downloaded from the internet, Unrestricted runs all of them (asking before downloaded ones). Set for the machine and for this user, whose setting wins."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Windows protections"
   Id = "ps-execution-policy"
   Kind = Choice
@@ -9068,6 +9292,8 @@ tweak hypervisor
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Loading of the hypervisor at boot (bcdedit). VBS and Hyper-V need it; turning Hyper-V on sets it too."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Virtualization"
   Id = "hypervisor"
   Kind = Toggle
@@ -9117,6 +9343,8 @@ tweak dma-remapping
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Hardware DMA protection declared by drivers. Advanced saves each original value and writes zero; Basic restores the saved values."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Virtualization"
   Id = "dma-remapping"
   Kind = Toggle
@@ -9168,6 +9396,8 @@ tweak kernel-shadow-stacks
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Uses CPU shadow stacks to protect kernel return addresses. Works only with memory integrity (Core isolation) on and an Intel 11th gen / AMD Zen 3 or newer CPU. Some anti-cheats and older drivers are incompatible."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Exploit mitigations"
   Id = "kernel-shadow-stacks"
   Kind = Toggle
@@ -9222,6 +9452,8 @@ tweak login-screen-command-prompt
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Replaces the accessibility app on the sign-in screen with cmd.exe. Anyone at the computer can open a SYSTEM command prompt before signing in."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Windows protections"
   Id = "login-screen-command-prompt"
   Kind = Toggle
@@ -9275,6 +9507,8 @@ tweak wifi
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "WLAN service and the virtual Wi-Fi filter. Enabling also turns on netprofm and NlaSvc. On first boot, KOS enables it on laptops and disables it on desktops."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Wireless"
   Id = "wifi"
   Kind = Toggle
@@ -9386,6 +9620,8 @@ tweak bluetooth
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Wireless"
   Id = "bluetooth"
   Kind = Toggle
@@ -9731,6 +9967,8 @@ tweak gdid
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Connected Devices Platform and Microsoft account services (CDPSvc, wlidsvc), and domain blocking in the hosts file. KOS leaves it on: the Microsoft account sign-in (Microsoft Store, Xbox, Game Pass, the Minecraft launcher) needs wlidsvc. Disabled, those sign-ins and Store downloads can fail."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Privacy"
   Id = "gdid"
   Kind = Toggle
@@ -9854,6 +10092,8 @@ tweak remote-desktop
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Lets other computers connect to this one with Remote Desktop (Pro editions and higher). Also sets the Remote Desktop services to manual (on) or disabled (off) and turns the Remote Desktop firewall rules on or off."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Remote access"
   Id = "remote-desktop"
   Kind = Toggle
@@ -9979,6 +10219,8 @@ tweak network-throttling
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Limits how many network packets per millisecond other traffic gets while multimedia plays (NetworkThrottlingIndex 10). Off removes the limit; on some network drivers that raises DPC latency, so test it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Network tuning"
   Id = "network-throttling"
   Kind = Toggle
@@ -10033,6 +10275,8 @@ tweak nagle
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Groups small TCP packets before sending them. Off sends them at once (TcpAckFrequency and TCPNoDelay on every network interface), which can lower latency in some games at the cost of a little bandwidth; test it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Network tuning"
   Id = "nagle"
   Kind = Toggle
@@ -10081,6 +10325,8 @@ tweak network-power-management
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Power management of the Windows connection manager (fDisablePowerManagement policy) and the DNS client\u0027s DisableCoalescing value. Off keeps Windows from saving power on network connections. Each adapter\u0027s own power options are on the Network page."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Network tuning"
   Id = "network-power-management"
   Kind = Toggle
@@ -10171,6 +10417,8 @@ tweak wpad
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Windows looks for a proxy configuration on the local network (WinHTTP auto-proxy). Off stops those lookups and closes the known spoofed-proxy attack; only company networks that hand out their proxy this way need it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Network services"
   Id = "wpad"
   Kind = Toggle
@@ -10225,6 +10473,8 @@ tweak dns-negative-cache
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "A name that failed to resolve is remembered for 5 s instead of minutes (MaxNegativeCacheTtl), so a site or game server that was briefly unreachable works again right away. Off = the Windows default."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Network services"
   Id = "dns-negative-cache"
   Kind = Toggle
@@ -10279,6 +10529,8 @@ tweak vpn-services
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The Windows VPN stack (Remote Access, IKE and AuthIP, IPsec Policy Agent, SSTP) that the built-in VPN client and some VPN apps need. Enabling also turns on the firewall, DHCP, DNS and network awareness services they depend on; disabling leaves those alone."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Network services"
   Id = "vpn-services"
   Kind = Toggle
@@ -10531,6 +10783,8 @@ tweak power-savings
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Desktop turns off USB/PCI device power saving, \u0022Allow the computer to turn off this device\u0022, sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan (co.pow). Laptop turns power saving back on (sound devices get their driver\u0027s values back) and activates the Balanced plan."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "KOS profiles"
   Id = "power-savings"
   Kind = Choice
@@ -10654,6 +10908,8 @@ tweak processor-idle
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Lets the CPU enter power-saving states when idle, in the active power plan (plugged in). Disabling keeps the CPU always active (more power use and heat)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "KOS profiles"
   Id = "processor-idle"
   Kind = Toggle
@@ -10705,6 +10961,8 @@ tweak core-parking
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Windows parks idle cores (no threads scheduled on them) and unparks them as load rises, in the active power plan (plugged in; minimum unparked cores 0%). Off keeps every core unparked (100%), as the KOS plan does. AMD\u0027s V-Cache driver for Ryzen X3D with two CCDs keeps games on the cache CCD by parking the other one, so it needs this on (and Game Bar, which KOS removes; KOS Governor\u0027s V-Cache affinity does the same job without it). On Intel hybrid CPUs it only covers the P-cores."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "KOS profiles"
   Id = "core-parking"
   Kind = Toggle
@@ -10756,6 +11014,8 @@ tweak hibernation
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Hibernate, with its hibernation file hiberfil.sys (powercfg /hibernate; enabling makes it the full size Hibernate needs), the AllowHibernate policy and the Hibernate entry in the power menu (ShowHibernateOption policy). Hybrid sleep and fast startup also need it. The Desktop/Laptop profile turns it off or on too."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Sleep and hibernation"
   Id = "hibernation"
   Kind = Toggle
@@ -10840,6 +11100,8 @@ tweak nv-pstate
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Lets the GPU lower clocks and voltage when idle. Off keeps it at full clocks (P0) all the time: more heat and power use."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-pstate"
   Kind = Toggle
@@ -10894,6 +11156,8 @@ tweak nv-hdcp
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "High-bandwidth Digital Content Protection on HDMI/DisplayPort. Off can stop protected video (streaming services, Blu-ray) from playing."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-hdcp"
   Kind = Toggle
@@ -10948,6 +11212,8 @@ tweak nv-msi
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Message-signaled interrupts for the GPU, with the interrupt priority left undefined. The same values as Devices \u203A Interrupts."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-msi"
   Kind = Toggle
@@ -11056,6 +11322,8 @@ tweak nv-write-combining
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The driver\u0027s write-combined memory writes. The NVIDIA tool turns it off (DisableWriteCombining)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-write-combining"
   Kind = Toggle
@@ -11110,6 +11378,8 @@ tweak nv-telemetry
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Telemetry sent by the display driver (SendTelemetryData)."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-telemetry"
   Kind = Toggle
@@ -11164,6 +11434,8 @@ tweak nv-logging
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Warning, paging, event and error entries the driver writes to the event log."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-logging"
   Kind = Toggle
@@ -11272,6 +11544,8 @@ tweak nv-display-power-saving
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The driver\u0027s display power saving."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-display-power-saving"
   Kind = Toggle
@@ -11344,6 +11618,8 @@ tweak nv-ecc
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "ECC on the GPU memory: catches and fixes memory errors, at a small cost in performance and usable VRAM. Available on cards that support it (workstation and data-center cards, and some GeForce RTX 40/50 like the RTX 4090 and 5090); detected through the driver."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-ecc"
   Kind = Toggle
@@ -11406,6 +11682,8 @@ tweak nv-registry-tweaks
   ConfirmationNote = "Optimized turns off DSC (high-refresh modes may go black), HDCP 2.2 (streaming DRM stops working) and ECC. The GPU stays at full power all the time. Driver default undoes it after a restart."
   ConfirmationOption = "optimized"
   Description = "About 70 driver registry values that turn off power gating, clock gating, ASPM, idle slowdown and several protections. Optimized keeps the GPU at full power all the time: more heat and power. Driver default removes every override. Optimized also turns off DSC (high-refresh modes may go black), HDCP 2.2 (protected video stops) and ECC."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Driver"
   Id = "nv-registry-tweaks"
   Kind = Choice
@@ -12594,6 +12872,8 @@ tweak nv-container
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The NVDisplay.ContainerLocalSystem service, which the NVIDIA Control Panel and the tray icon need."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Control Panel and tray"
   Id = "nv-container"
   Kind = Toggle
@@ -12648,6 +12928,8 @@ tweak nv-tray
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The NVIDIA icon in the notification area."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Control Panel and tray"
   Id = "nv-tray"
   Kind = Toggle
@@ -12738,6 +13020,8 @@ tweak nv-dlss-indicator
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Shows the DLSS version and mode in the corner of games that use it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Control Panel and tray"
   Id = "nv-dlss-indicator"
   Kind = Toggle
@@ -12792,6 +13076,8 @@ tweak nv-tasks
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Crash reports (NvTmRep), the daily driver update check and the GeForce Experience self-update. Tasks that don\u0027t exist are skipped."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Scheduled tasks"
   Id = "nv-tasks"
   Kind = Toggle
@@ -12906,6 +13192,8 @@ tweak amd-radeon-tweaks
   ConfirmationNote = "Experimental keeps the GPU at full clocks and turns off thermal auto-throttling: watch temperatures, and go back to Safe if you see crashes or artifacts."
   ConfirmationOption = "experimental"
   Description = "Driver overrides for Radeon cards. Safe turns off AMD telemetry, Chill, Boost, PCIe link power saving and spread spectrum, removes the ULPS overrides, disables the AMD crash defender and logging services, and turns off Multi-Plane Overlay. Experimental also turns off clock gating, power gating and deep sleep and forces the highest power state: more heat and power use, and not advised on RX 7000 and RX 9000 cards. Full (not recommended) adds about 250 more overrides, including turning off the driver\u0027s thermal management and the hardware thermal protection. Driver default removes the overrides the other modes write and sets the four AMD services back to automatic; it leaves the ULPS and D3cold values as they are. Applied to every AMD adapter."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "AMD Radeon"
   Id = "amd-radeon-tweaks"
   Kind = Choice
@@ -25884,6 +26172,8 @@ tweak amd-software-extras
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Automatic update checks, the tray icon, web content (news and ads), toast notifications and animations of AMD Software: Adrenalin Edition, for this user. Off turns them off."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "AMD Radeon"
   Id = "amd-software-extras"
   Kind = Toggle
@@ -26010,6 +26300,8 @@ tweak svc-vaultsvc
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Stores saved sign-ins in the Windows vault (Credential Manager): web and Windows credentials that apps and game launchers keep between sessions. Disabled, apps that keep their sign-in there ask for it again. Starts only when an app uses it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Accounts and sign-in"
   Id = "svc-vaultsvc"
   Kind = Choice
@@ -26064,6 +26356,8 @@ tweak svc-peauth
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Kernel driver for protected media (PlayReady DRM): streaming video in apps and browsers, e.g. Netflix in high resolution. Disabled, protected video refuses to play or drops to low resolution."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Media"
   Id = "svc-peauth"
   Kind = Choice
@@ -26120,6 +26414,8 @@ tweak svc-dsmsvc
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Finishes the setup of new devices: driver software, device apps and their information from Windows Update. Disabled, a new device can stay with its setup incomplete. Starts only when a device is connected."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Devices"
   Id = "svc-dsmsvc"
   Kind = Choice
@@ -26176,6 +26472,8 @@ tweak svc-acpitime
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Driver of the ACPI time and alarm device, which wakes a PC from sleep at a set time (wake timers, mostly on laptops and tablets). Not needed on a desktop."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Power (laptops)"
   Id = "svc-acpitime"
   Kind = Choice
@@ -26230,6 +26528,8 @@ tweak svc-acpipagr
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Driver that lets the firmware take processors out of use to cap power or heat (ACPI processor aggregator). Laptops and servers with that firmware feature use it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Power (laptops)"
   Id = "svc-acpipagr"
   Kind = Choice
@@ -26284,6 +26584,8 @@ tweak svc-acpipmi
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Driver of the ACPI power meter, which reports the PC\u0027s power draw to Windows (and power caps on servers). Rarely present on desktops."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Power (laptops)"
   Id = "svc-acpipmi"
   Kind = Choice
@@ -26338,6 +26640,8 @@ tweak svc-dam
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "Driver that pauses desktop apps while a laptop with Modern Standby sleeps, to save battery. Disabled, apps keep running in that sleep and the battery drains faster; desktops don\u0027t use it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Power (laptops)"
   Id = "svc-dam"
   Kind = Choice

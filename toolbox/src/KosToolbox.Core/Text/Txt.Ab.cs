@@ -1,0 +1,30 @@
+namespace KosToolbox.Core.Text;
+
+public static partial class Txt
+{
+    // ---------- Latency › A/B (measure → apply → measure) ----------
+    public const string AbNote = "Measures a tweak's effect: the chosen measurement runs several times, the option is applied once, the measurement runs the same number of times again, and the medians are compared. \"Better\" or \"worse\" only when the difference is beyond the run-to-run noise (95 %) and at least 2 %; otherwise \"no measurable difference\". Keep the PC as it is during the runs (same game, scene and settings). Tweaks that need a restart aren't listed.";
+    public const string AbTweak = "Tweak", AbOption = "Apply", AbSource = "Measure", AbProgram = "Program", AbSeconds = "Each run", AbRuns = "Runs (before and after)";
+    public const string AbStart = "Measure, apply, measure", AbCancel = "Cancel", AbRestore = "Restore the previous state", AbCopy = "Copy evidence for the catalog";
+    public const string AbSourceTimer = "Timer: Sleep(1) precision", AbSourceFrames = "Frames: a game's FPS (PresentMon)", AbSourceDpc = "DPC / ISR: the longest routine (administrator)";
+    public const string AbResults = "Result", AbMetric = "Metric", AbBefore = "Before (median ± spread)", AbAfter = "After", AbChange = "Change (95 % interval)", AbVerdictHeader = "Verdict";
+    public const string AbNoProgram = "Start the game first and choose it.", AbNeedsAdmin = "Measuring DPC/ISR needs the toolbox as administrator.", AbNoPresentMon = "PresentMon isn't in the KOS tools folder.";
+    public const string AbNotApplied = "Nothing was applied: the A/B stopped after the first runs.", AbCancelled = "A/B cancelled.";
+    public const string AbCopied = "The evidence line was copied: paste it into the entry in data\\tweaks and run data\\Generate-Catalog.ps1.";
+    public static string AbProgress(string step) => step == "applying" ? "Applying…" : $"Measuring: {step}";
+    public static string AbVerdict(Latency.AbVerdict v) => v switch
+    {
+        Latency.AbVerdict.Better => "Better",
+        Latency.AbVerdict.Worse => "Worse",
+        Latency.AbVerdict.NoDifference => "No measurable difference",
+        _ => "Not enough runs",
+    };
+    public static string AbEvidence(Tweaks.Evidence e) => e switch
+    {
+        Tweaks.Evidence.Proven => "Evidence: proven (a clear gain, 5 % or more)",
+        Tweaks.Evidence.Marginal => "Evidence: marginal (a real but small gain)",
+        Tweaks.Evidence.Placebo => "Evidence: placebo (no measurable gain, or something got worse)",
+        _ => "Evidence: not measured",
+    };
+    public static string AbDone(string tweak, string option) => $"A/B finished: {tweak} is now \"{option}\". Keep it, or restore the previous state.";
+}
