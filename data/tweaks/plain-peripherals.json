@@ -34,7 +34,7 @@
     "id": "screen-capture",
     "kind": "toggle",
     "name": "Windows screen capture shortcut (Win+Shift+S)",
-    "description": "The Win+Shift+S shortcut and the Print Screen key opening the Snipping Tool. In KOS, Lightshot uses Win+Shift+S.",
+    "description": "The Win+Shift+S shortcut and the Print Screen key opening the Snipping Tool. Off, KOS Engine's screenshots can take both keys (KOS Governor › Settings › General).",
     "page": "windows",
     "tab": "Peripherals",
     "group": "Clipboard and capture",

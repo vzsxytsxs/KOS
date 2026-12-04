@@ -47,6 +47,7 @@ public static class ConfigStore
         // The killswitch came later with Ctrl+Alt+K: a gamemode hotkey that was already that keeps it, the killswitch moves.
         if (config.KillswitchHotkey.Modifiers == config.Hotkey.Modifiers && config.KillswitchHotkey.Key == config.Hotkey.Key)
             config.KillswitchHotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Key = 0x4B };
+        ScreenshotSettings.Migrate(config); // the screenshots came later still: their keys move aside, never the user's
         return config;
     }
 

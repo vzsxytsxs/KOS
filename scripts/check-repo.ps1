@@ -80,6 +80,9 @@ $manifestSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringC
 foreach ($f in $allFiles) { [void]$manifestSet.Add('image/' + $f.path) }
 $strays = @(& git -c core.quotepath=off ls-files --others --ignored --exclude-standard -- image | Where-Object { -not $manifestSet.Contains($_) })
 Check 'every ignored file under image/ is a manifest path' ($strays.Count -eq 0) ("-> " + ($strays | Select-Object -First 3) -join ', ')
+# 3a2: an untracked binary that isn't ignored either (one the manifest dropped, left on this disk) would go into the ISO just the same
+$loose = @(& git -c core.quotepath=off ls-files --others --exclude-standard -- image | Where-Object { $_ -match $binRe -and -not $manifestSet.Contains($_) })
+Check 'no untracked binary under image/ outside the manifest' ($loose.Count -eq 0) ("-> " + ($loose | Select-Object -First 3) -join ', ')
 
 # 3: ask git itself, with NUL-separated paths (PowerShell pipes would add CR characters).
 $psi = New-Object Diagnostics.ProcessStartInfo 'git', 'check-ignore --no-index --stdin -z'

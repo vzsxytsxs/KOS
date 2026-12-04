@@ -53,7 +53,7 @@ public sealed class LatencyPageViewModel : PageViewModel
     public LatencyPageViewModel() : this(new RealLatencyService(), () => Elevation.IsAdmin) { }
 
     /// <summary>What the page and its tabs use, given so that tests run them without the kernel trace, raw input, PresentMon or the network.</summary>
-    internal LatencyPageViewModel(ILatencyService service, Func<bool> isAdmin) : base("latency", Txt.PageLatency, "", Txt.PageLatencySubtitle) // Stopwatch
+    internal LatencyPageViewModel(ILatencyService service, Func<bool> isAdmin, AbViewModel? ab = null) : base("latency", Txt.PageLatency, "", Txt.PageLatencySubtitle) // Stopwatch
     {
         _svc = service;
         _isAdmin = isAdmin;
@@ -61,7 +61,8 @@ public sealed class LatencyPageViewModel : PageViewModel
         Mouse = new MouseTestViewModel(service);
         Timer = new TimerBenchViewModel(service);
         Ping = new PingTestViewModel(service);
-        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", "") };
+        Ab = ab ?? new AbViewModel(service, isAdmin, new RealAbTweaks(), KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t));
+        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", ""), new GpuTab("ab", "A/B", "") };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
         ToggleCommand = new AsyncCommand(ToggleAsync, () => _isAdmin());
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
@@ -77,10 +78,12 @@ public sealed class LatencyPageViewModel : PageViewModel
     public bool IsTimerTab => Tabs[2].IsSelected;
     public bool IsFramesTab => Tabs[3].IsSelected;
     public bool IsPingTab => Tabs[4].IsSelected;
+    public bool IsAbTab => Tabs[5].IsSelected;
     public FramesViewModel Frames { get; }
     public MouseTestViewModel Mouse { get; }
     public TimerBenchViewModel Timer { get; }
     public PingTestViewModel Ping { get; }
+    public AbViewModel Ab { get; }
     /// <summary>The once-a-second refresh is running (tests read it: the timer is never pumped).</summary>
     internal bool IsRefreshing => _timer.IsEnabled;
 
@@ -94,9 +97,11 @@ public sealed class LatencyPageViewModel : PageViewModel
         Raise(nameof(IsTimerTab));
         Raise(nameof(IsFramesTab));
         Raise(nameof(IsPingTab));
+        Raise(nameof(IsAbTab));
         if (IsTimerTab) Timer.Refresh();
         if (IsFramesTab) { Frames.RefreshPrograms(); Frames.ReloadCaptures(); }
         if (IsPingTab) Ping.RefreshHosts();
+        if (IsAbTab) Ab.RefreshPrograms();
     }
     public bool NeedsAdmin => !_isAdmin();
     public bool IsRunning => _trace is not null;

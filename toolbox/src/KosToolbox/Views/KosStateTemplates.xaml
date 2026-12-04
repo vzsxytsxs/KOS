@@ -143,6 +143,8 @@
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Margin="12,0,0,0"
                                 Command="{Binding RestartAsAdminCommand}" Visibility="{Binding ShowRestartAsAdmin, Converter={StaticResource BoolToVis}}" />
+                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.DoctorButton}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                Command="{Binding DoctorCommand}" ToolTip="{x:Static t:Txt.DoctorTooltip}" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             
                             <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.KosStateIntro}">
@@ -165,6 +167,33 @@
 
                 <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
+                        <!-- KOS Doctor's preview: exactly what Repair applies -->
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding ShowDoctor, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="{x:Static t:Txt.DoctorCancel}" Command="{Binding DoctorCancelCommand}" Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.DoctorRepair}" Command="{Binding DoctorRepairCommand}" />
+                                    </StackPanel>
+                                    <TextBlock Text="{x:Static t:Txt.DoctorTitle}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding DoctorGroups}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,8">
+                                                <TextBlock Text="{Binding Header}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="12,1,0,1" /></DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding DoctorNote}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                         <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.KosNothing}" Visibility="{Binding NoGroups, Converter={StaticResource BoolToVis}}" />
                         <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" MaxColumns="2" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

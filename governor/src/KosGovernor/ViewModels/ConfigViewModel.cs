@@ -44,7 +44,9 @@ public sealed partial class ConfigViewModel : ObservableObject
     readonly MainViewModel _main;
     GovernorConfig _config = new();
     string _tab = "Rules", _search = "";
-    bool _enablePhase = true, _capturing, _forKillswitch;
+    bool _enablePhase = true, _capturing;
+    /// <summary>Which hotkey "Change" is capturing: gamemode, killswitch, region or full (the screenshot keys).</summary>
+    string _captureFor = "gamemode";
     bool? _signIn;
     string? _loadProblem;
 
@@ -61,14 +63,21 @@ public sealed partial class ConfigViewModel : ObservableObject
         ShowGameSettingsCommand = new RelayCommand(() => GameSettingsWindow.ShowSingle(_main));
         ImportCommand = new RelayCommand(Import);
         ExportCommand = new RelayCommand(Export);
-        ChangeHotkeyCommand = new RelayCommand(() => { _forKillswitch = false; CapturingHotkey = true; });
+        ChangeHotkeyCommand = new RelayCommand(() => Capture("gamemode"));
         ResetHotkeyCommand = new RelayCommand(() => Mutate(c => c.Hotkey = new Hotkey(), "Hotkey reset to Ctrl+Alt+G."));
-        ChangeKillswitchHotkeyCommand = new RelayCommand(() => { _forKillswitch = true; CapturingHotkey = true; });
+        ChangeKillswitchHotkeyCommand = new RelayCommand(() => Capture("killswitch"));
         ResetKillswitchHotkeyCommand = new RelayCommand(() => Mutate(c => c.KillswitchHotkey = new GovernorConfig().KillswitchHotkey, "Killswitch hotkey reset to Ctrl+Alt+K."));
         StartEngineCommand = new RelayCommand(() => { EngineHost.EnsureRunning(); _main.Report("Engine started."); });
         StopEngineCommand = new RelayCommand(() => { Names.Signal(Names.Stop); _main.Report("Engine stopped: rules aren't applied until it starts again."); });
+        ChangeRegionHotkeyCommand = new RelayCommand(() => Capture("region"));
+        ChangeFullHotkeyCommand = new RelayCommand(() => Capture("full"));
+        ResetScreenshotHotkeysCommand = new RelayCommand(ResetScreenshotHotkeys);
+        ChooseScreenshotFolderCommand = new RelayCommand(ChooseScreenshotFolder);
+        DefaultScreenshotFolderCommand = new RelayCommand(() => Mutate(c => c.Screenshots.Folder = null, "Screenshots go to Pictures\\Screenshots."));
         Load(firstRun: true);
     }
+
+    void Capture(string what) { _captureFor = what; CapturingHotkey = true; }
 
     public GovernorConfig Config => _config;
     public event Action? ColumnsChanged;
@@ -180,7 +189,8 @@ public sealed partial class ConfigViewModel : ObservableObject
     {
         foreach (var n in new[] { nameof(ProfileName), nameof(RuleRows), nameof(GamemodeRows), nameof(MaskRows), nameof(HotkeyText), nameof(KillswitchHotkeyText), nameof(GuiInterval), nameof(AutoGamemode),
                      nameof(AutoOffDelay), nameof(AutoOpensPrograms), nameof(GameListText), nameof(GameRows),
-                     nameof(EngineInterval), nameof(SessionReport), nameof(ProcessColumnOptions), nameof(ThreadColumnOptions), nameof(StartWithWindows), nameof(SignInProblem) })
+                     nameof(EngineInterval), nameof(SessionReport), nameof(ProcessColumnOptions), nameof(ThreadColumnOptions), nameof(StartWithWindows), nameof(SignInProblem),
+                     nameof(ScreenshotsOn), nameof(RegionHotkeyText), nameof(FullHotkeyText), nameof(ScreenshotFolderText), nameof(ScreenshotFormat) })
             Raise(n);
         foreach (var n in SystemNames) Raise(n);
         ColumnsChanged?.Invoke();

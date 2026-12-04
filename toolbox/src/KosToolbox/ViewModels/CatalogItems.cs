@@ -179,9 +179,11 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     /// </summary>
     internal async Task<bool> ApplyAsync(string key, bool warn = true)
     {
+        Declined = false;
         if (!CanChange) return false;
         if (!Confirmed(Tweak.ConfirmationFor(key)))
         {
+            Declined = true;
             PendingOption = Options.FirstOrDefault(o => o.IsSelected); // the list returns to the real state: nothing was applied
             return false;
         }
@@ -197,6 +199,9 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
         if (ok && warn) Warn(key);
         return ok;
     }
+
+    /// <summary>The last <see cref="ApplyAsync"/> stopped at the risk question (the user said no), not at a failure.</summary>
+    internal bool Declined { get; private set; }
 
     /// <summary>The applied option lowers a protection or deletes something irreversibly.</summary>
     internal bool NeedsWarning(string? option) => option is not null && (option == Tweak.LessSecureOption || option == Tweak.ConfirmationOption);

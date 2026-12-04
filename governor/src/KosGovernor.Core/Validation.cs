@@ -28,6 +28,7 @@ public static class Validation
             yield return "The killswitch hotkey isn't valid.";
         else if (c.KillswitchHotkey.Modifiers == c.Hotkey.Modifiers && c.KillswitchHotkey.Key == c.Hotkey.Key)
             yield return "The killswitch and gamemode hotkeys are the same.";
+        foreach (var e in ScreenshotSettings.Problems(c)) yield return e;
         if (c.General.GuiIntervalMs is < MinGuiMs or > MaxGuiMs) yield return $"The GUI refresh must be {MinGuiMs}–{MaxGuiMs} ms.";
         if (c.General.EngineIntervalMs is < MinEngineMs or > MaxEngineMs) yield return $"The tray refresh must be {MinEngineMs}–{MaxEngineMs} ms.";
         if (c.AutoGamemode.OffDelaySeconds is < MinOffDelay or > MaxOffDelay) yield return $"The automatic gamemode delay must be {MinOffDelay}–{MaxOffDelay} s.";
@@ -110,6 +111,12 @@ public static class Validation
         // An empty rule is valid (shows "—"): it serves as parent for service and thread rules.
         if (!Enum.IsDefined(r.Action)) return "Unknown action.";
         if (r is ProcessLevelRule { GpuPriority: { } gpu } && !Enum.IsDefined(gpu)) return "Unknown GPU priority.";
+        // a value outside the enum (a hand-edited or imported file) would index past the engine's tables: refused here
+        if (r is ProcessLevelRule { Priority: { } cpu } && !Enum.IsDefined(cpu)) return "Unknown CPU priority.";
+        if (r is ProcessLevelRule { Efficiency: { } eff } && !Enum.IsDefined(eff)) return "Unknown efficiency mode.";
+        if (r is ThreadRule { Priority: { } tp } && !Enum.IsDefined(tp)) return "Unknown thread priority.";
+        if (r.Io is { } io && !Enum.IsDefined(io)) return "Unknown I/O priority.";
+        if (r.Memory is { } mem && !Enum.IsDefined(mem)) return "Unknown memory priority.";
         if ((Spec(r.Affinity, none: false) ?? Spec(r.CpuSets, allowNone)) is { } e) return e;
         return null;
 

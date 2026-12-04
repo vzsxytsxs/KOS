@@ -29,7 +29,7 @@ public sealed class BragiDriver : PeripheralDriver
     };
 
     const ushort Polling = 0x01, Brightness = 0x02, SleepEnabled = 0x0D, SleepMs = 0x0E, BatteryLevel = 0x0F, BatteryStatus = 0x10, Pid = 0x12,
-        FirmwareVersion = 0x13, WinLock = 0x45, WinLockKeys = 0x4A, MaxPolling = 0x96;
+        FirmwareVersion = 0x13, WinLockProperty = 0x45, WinLockKeys = 0x4A, MaxPolling = 0x96;
     const uint WindowsKeyBit = 0x01;
     static readonly int[] PollingHz = { 125, 250, 500, 1000, 2000, 4000, 8000 }; // codes 1..7
     public const int SleepMinSeconds = 60, SleepMaxSeconds = 90 * 60;
@@ -40,6 +40,7 @@ public sealed class BragiDriver : PeripheralDriver
     bool _enteredSoftware;
     HashSet<PeripheralSetting> _writable = new();
     bool? _winLock;
+    uint? _winLockKeys;
 
     BragiDriver(HidDevice device, BragiModel model, HidCollection collection) : base(device, "Corsair", model.Name, tested: false)
     {
@@ -63,6 +64,7 @@ public sealed class BragiDriver : PeripheralDriver
 
     /// <summary>Win Lock as last read (keyboard only); null when unread or the keyboard has none.</summary>
     public bool? WinLockOn => _winLock;
+    public override bool? WinLock => _winLock;
 
     // ---------- reads ----------
 
@@ -96,7 +98,9 @@ public sealed class BragiDriver : PeripheralDriver
                 polling = new PeripheralPolling(PollingHz[p - 1], PollingHz.Take(Math.Max(max, (int)p)).ToList());
                 _writable.Add(PeripheralSetting.PollingRate);
             }
-            _winLock = Value(l, target, WinLock) is { } w and <= 1 && Value(l, target, WinLockKeys) is not null ? w == 1 : null;
+            var lockValue = Value(l, target, WinLockProperty);
+            _winLockKeys = lockValue is <= 1 ? Value(l, target, WinLockKeys) : null;
+            _winLock = _winLockKeys is null ? null : lockValue == 1;
         }
         else if (Value(l, target, SleepMs) is { } ms and >= 1000 and <= SleepMaxSeconds * 1000u)
         {
@@ -144,12 +148,21 @@ public sealed class BragiDriver : PeripheralDriver
     }
 
     /// <summary>The keyboard's Win Lock. Turning it on while no key is selected also selects the Windows key (as OpenLinkHub's K65 does).</summary>
-    public PeripheralState SetWinLock(bool on)
+    public override PeripheralState SetWinLock(bool on)
     {
         Require(!Headset && _winLock is not null, "This device has no Win Lock.");
-        if (!on) return Put((WinLock, 0));
+        if (!on) return Put((WinLockProperty, 0));
         var mask = With(_collection, true, t => Value(new BragiLink(t), BragiLink.SelfTarget, WinLockKeys));
-        return mask is 0 ? Put((WinLockKeys, WindowsKeyBit), (WinLock, 1)) : Put((WinLock, 1));
+        return mask is 0 ? Put((WinLockKeys, WindowsKeyBit), (WinLockProperty, 1)) : Put((WinLockProperty, 1));
+    }
+
+    /// <summary>The keys Win Lock locks, as last read (keyboard only): gamemode puts back a selection that turning the lock on made.</summary>
+    public override uint? WinLockKeySelection => _winLockKeys;
+
+    public override PeripheralState SetWinLockKeySelection(uint keys)
+    {
+        Require(!Headset && _winLockKeys is not null, "This device has no Win Lock.");
+        return Put((WinLockKeys, keys));
     }
 
     /// <summary>Writes the properties in order, then reads each back. A refusal or a different read-back is a <see cref="ReadBackException"/>.</summary>

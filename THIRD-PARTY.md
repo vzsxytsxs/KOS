@@ -20,7 +20,6 @@ KOS uses programs, drivers and data made by other people. Each one stays under i
 | `bin/edit` | edit | 1.2.1 | © Microsoft Corporation. All rights reserved. | unverified | unverified | unverified |
 | `bin/ep_setup` | ExplorerPatcher | 26100.8457.70.3 | ExplorerPatcher Developers | unverified | unverified | unverified |
 | `bin/FeatureDictionary` | FeatureDictionary | - | - | unverified | unverified | unverified |
-| `bin/lightshot` | lightshot | 5.5.0.7 | Skillbrains | unverified | unverified | unverified |
 | `bin/Newtonsoft.Json` | Json.NET | 13.0.3.27908 | Newtonsoft | unverified | unverified | unverified |
 | `bin/npp.8.9.8.1.Installer.x64` | Notepad++ | 8.9.8.1 | Don HO don.h@free.fr | unverified | unverified | unverified |
 | `bin/NVCP` | NVIDIA Control Panel | 8.1.940.0 | NVIDIA Corporation | unverified | unverified | unverified |

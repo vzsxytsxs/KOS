@@ -167,6 +167,7 @@ public sealed class GovernorConfig
     public AutoGamemodeSettings AutoGamemode { get; set; } = new();
     public TimerSettings Timer { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
+    public ScreenshotSettings Screenshots { get; set; } = new();
 
     [JsonIgnore] public Profile Active => Profiles[Math.Clamp(ActiveProfile, 0, Profiles.Count - 1)];
 }

@@ -24,6 +24,9 @@ public sealed record TweakOption(string Key, string Label);
 /// <summary>How much a change can hurt. High entries confirm before applying their risky option.</summary>
 public enum TweakRisk { Normal, High }
 
+/// <summary>How well a tweak's effect is backed by measurements (measure → apply → measure, <see cref="Latency.AbTest"/>).</summary>
+public enum Evidence { NotMeasured, Placebo, Marginal, Proven }
+
 public sealed class SettingSpec
 {
     public required ISetting Setting { get; init; }
@@ -88,6 +91,9 @@ public sealed class Tweak
     public bool Restorable { get; set; } = true;
     /// <summary>KOS project files this tweak was derived from.</summary>
     public string Source { get; set; } = "";
+    /// <summary>What A/B measurements showed (the catalog's "evidence"); <see cref="EvidenceNote"/> says what was measured, on what.</summary>
+    public Evidence Evidence { get; set; }
+    public string EvidenceNote { get; set; } = "";
     /// <summary>Additional compatibility check; returns the reason it is unavailable, or null.</summary>
     public Func<string?>? Compatibility { get; set; }
     /// <summary>

@@ -467,6 +467,13 @@ public class CorsairTests
         d.SetWinLock(false);
         Assert.Equal(new (byte, ushort, uint)[] { (8, 0x45, 0) }, sim.Sets);
         Assert.False(d.WinLockOn);
+        // What gamemode sees through the base class, and how it puts the key selection back
+        PeripheralDriver p = d;
+        Assert.Equal((false, 1u), (p.WinLock, p.WinLockKeySelection));
+        sim.Sets.Clear();
+        p.SetWinLockKeySelection(0);
+        Assert.Equal(new (byte, ushort, uint)[] { (8, 0x4A, 0) }, sim.Sets);
+        Assert.Equal(0u, p.WinLockKeySelection);
     }
 
     [Fact]

@@ -121,6 +121,27 @@ public class CpuSpecTests
             new[] { GpuPriority.Idle, GpuPriority.BelowNormal, GpuPriority.Normal, GpuPriority.AboveNormal, GpuPriority.High, GpuPriority.Realtime }.Select(g => (int)g));
     }
 
+    // A number outside an enum (hand-edited or imported config) would index past the engine's tables: every such field is refused.
+    [Fact]
+    public void OutOfRangePrioritiesAreRefused()
+    {
+        ProcessRule R() => new() { Exe = "game.exe" };
+        var bad = new List<(string Field, ProcessRule Rule)>
+        {
+            ("Priority", R()), ("Efficiency", R()), ("Io", R()), ("Memory", R()), ("Thread priority", R()),
+        };
+        bad[0].Rule.Priority = (CpuPriority)99;
+        bad[1].Rule.Efficiency = (Efficiency)9;
+        bad[2].Rule.Io = (IoPriority)42;
+        bad[3].Rule.Memory = (MemoryPriority)42;
+        bad[4].Rule.Threads.Add(new ThreadRule { Module = "ntdll.dll", Priority = (ThreadPriority)55 });
+        foreach (var (field, rule) in bad) Assert.True(Validation.RuleProblem(rule, Array.Empty<ProcessRule>(), Masks, Plain) is not null, field);
+        var ok = R();
+        (ok.Priority, ok.Efficiency, ok.Io, ok.Memory) = (CpuPriority.High, Efficiency.On, IoPriority.High, MemoryPriority.Normal);
+        ok.Threads.Add(new ThreadRule { Module = "ntdll.dll", Priority = ThreadPriority.Highest });
+        Assert.Null(Validation.RuleProblem(ok, Array.Empty<ProcessRule>(), Masks, Plain));
+    }
+
     [Fact]
     public void GamemodeCoresAndBackgroundSettings()
     {

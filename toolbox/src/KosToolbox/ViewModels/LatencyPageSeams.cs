@@ -34,12 +34,14 @@ internal interface IPingProbe : IDisposable
 internal interface ILatencyService
 {
     ILatencyTrace StartTrace();
+    /// <summary>A trace of this toolbox is running (the DPC/ISR tab or an A/B run); only one can.</summary>
+    bool TraceRunning { get; }
     IRawMouseSource StartRawMouse();
     (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer();
     SleepRun RunTimer(uint requested, int count, CancellationToken ct);
     /// <summary>PresentMon's path, or null when it isn't in the KOS folder.</summary>
     string? FrameCaptureExe();
-    Task<FrameReport> CaptureFramesAsync(string program, int seconds);
+    Task<FrameReport> CaptureFramesAsync(string program, int seconds, CancellationToken ct = default);
     /// <summary>Names (name.exe) of the programs that have a window in this session.</summary>
     IReadOnlyList<string> WindowedPrograms();
     IReadOnlyList<IPAddress> Gateways();
@@ -79,11 +81,12 @@ internal sealed class RealLatencyService : ILatencyService
     }
 
     public ILatencyTrace StartTrace() => new Trace(LatencyTrace.Start());
+    public bool TraceRunning => LatencyTrace.Running;
     public IRawMouseSource StartRawMouse() => new Mouse(new RawMouse(Application.Current.MainWindow!));
     public (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer() => TimerBench.Query();
     public SleepRun RunTimer(uint requested, int count, CancellationToken ct) => TimerBench.Run(requested, count, ct);
     public string? FrameCaptureExe() => FrameCapture.Exe;
-    public Task<FrameReport> CaptureFramesAsync(string program, int seconds) => FrameCapture.CaptureAsync(program, seconds);
+    public Task<FrameReport> CaptureFramesAsync(string program, int seconds, CancellationToken ct = default) => FrameCapture.CaptureAsync(program, seconds, ct);
 
     public IReadOnlyList<string> WindowedPrograms()
     {

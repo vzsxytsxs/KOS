@@ -79,7 +79,11 @@ public static partial class Txt
             g.AngleSnap switch { true => "angle snap on", false => "angle snap off", _ => null },
             g.Ripple switch { true => "ripple control on", false => "ripple control off", _ => null },
             g.DebounceMs is { } db ? $"key response {db} ms" : null,
+            g.WinLock switch { true => "Windows key locked", false => "Windows key unlocked", _ => null },
         }.OfType<string>()) is { Length: > 0 } s ? s : "—";
+
+    public const string PeripheralGamemodeWinLock = "Windows key", PeripheralGamemodeWinLocked = "Locked", PeripheralGamemodeWinUnlocked = "Unlocked",
+        PeripheralGamemodeExperimental = "Experimental: gamemode on this device is covered by recorded or synthetic tests only, not checked on the device itself.";
 
     public const string PeripheralGamemodeLightBarNote = "When gamemode turns off, the light bar goes back to the color it has on this page (the controller can't report its own, so set it here first).",
         PeripheralGamemodeLightBarUnknown = "set the light bar on this page first: the controller can't report it, and gamemode needs it to put it back.";

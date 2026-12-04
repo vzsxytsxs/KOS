@@ -49,6 +49,32 @@ public class DataGeneratorSecurityTests
     }
 
     [Fact]
+    public void EvidenceBecomesTheTweaksEvidenceAndAWrongLevelIsRefused()
+    {
+        var (dir, data, outDir) = Folder(WithExtra(", \"evidence\": { \"level\": \"marginal\", \"note\": \"A/B 2026-12-04: \\\"x\\\" +3 %\" }"));
+        try
+        {
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.True(code == 0, output);
+            var text = File.ReadAllText(Path.Combine(outDir, "KosCatalog.Sample.g.cs"));
+            Assert.Contains("t.Evidence = Evidence.Marginal; t.EvidenceNote = \"A/B 2026-12-04: \\\"x\\\" +3 %\";", text);
+        }
+        finally { Directory.Delete(dir, true); }
+        foreach (var bad in new[] { "{ \"level\": \"Proven; System.Diagnostics.Process.Start(\\\"x\\\")\", \"note\": \"n\" }", "{ \"level\": \"proven\" }", "{ \"level\": 1, \"note\": \"n\" }" })
+        {
+            (dir, data, outDir) = Folder(WithExtra(", \"evidence\": " + bad));
+            try
+            {
+                var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+                Assert.True(code != 0, bad + " -> " + output);
+                Assert.Contains("evidence", output);
+                Assert.False(Directory.Exists(outDir) && Directory.EnumerateFiles(outDir).Any());
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+    }
+
+    [Fact]
     public void ANoteCannotEndItsCommentWhateverTheLineTerminator()
     {
         // U+2028, U+2029 and U+0085 end a // comment in C# like a newline does; CR and LF too. None may reach the file raw.

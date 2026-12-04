@@ -323,6 +323,39 @@ public class RoyuanTests
     }
 
     [Fact]
+    public void GamemodeOffRestoresTheColumnsKeyByKey()
+    {
+        static RoyuanColumns C(ushort[] act, byte[] mode, byte[] dks) => new(act, [0, 0], [0, 0], [0, 0], [0, 0], mode, [0, 0], [0, 0], [255, 255], dks);
+        var before = C([10, 20], [0, 0], [0, 0, 0, 0]);
+        var after = C([11, 21], [1, 1], [0, 0, 0, 0]);
+        // key 0 still as gamemode left it; key 1's mode changed by the user
+        var r = RoyuanColumns.RestoreUnchanged(before, after, C([11, 21], [1, 3], [0, 0, 0, 0]), out var changed);
+        Assert.Equal(1, changed);
+        Assert.Equal(new ushort[] { 10, 21 }, r.Actuation);
+        Assert.Equal(new byte[] { 0, 3 }, r.Mode);
+        // columns of another shape (another firmware): every key counts as changed, nothing of before is used
+        var now3 = new RoyuanColumns([11, 21, 31], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [1, 1, 1], [0, 0, 0], [0, 0, 0], [255, 255, 255], [0, 0, 0, 0, 0, 0]);
+        var odd = RoyuanColumns.RestoreUnchanged(before, after, now3, out changed);
+        Assert.Equal(3, changed);
+        Assert.True(odd.SameAs(now3));
+        Assert.NotSame(now3.Actuation, odd.Actuation); // a copy: writing it never changes the read
+    }
+
+    [Fact]
+    public void WhatGamemodeLeftSurvivesTheStateFile()
+    {
+        var state = new GamemodePeripheralState
+        {
+            Before = { new GamemodePeripheralEntry { VendorId = 1, ProductId = 2, WinLock = false, WinLockKeys = 0 } },
+            Applied = { new GamemodePeripheralEntry { VendorId = 1, ProductId = 2, WinLock = true } },
+            After = { new GamemodePeripheralEntry { VendorId = 1, ProductId = 2, WinLock = true, WinLockKeys = 1, Dpi = 1600 } },
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(state, KosToolbox.Core.Persistence.KosJson.Default.GamemodePeripheralState);
+        var back = System.Text.Json.JsonSerializer.Deserialize(json, KosToolbox.Core.Persistence.KosJson.Default.GamemodePeripheralState)!;
+        Assert.Equal((0u, true, 1u, 1600), (back.Before[0].WinLockKeys!.Value, back.Applied[0].WinLock!.Value, back.After[0].WinLockKeys!.Value, back.After[0].Dpi!.Value));
+    }
+
+    [Fact]
     public void EachCommitWaitsForTheBoardToComeBack()
     {
         var board = new Board { BusyAfterCommit = 6 }.Customized();

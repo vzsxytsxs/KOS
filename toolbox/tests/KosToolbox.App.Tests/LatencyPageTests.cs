@@ -4,6 +4,7 @@ using System.Net;
 using KosToolbox.Core.Latency;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
+using KosToolbox.Core.Tweaks;
 using KosToolbox.ViewModels;
 using KosToolbox.Views;
 using Xunit;
@@ -83,6 +84,8 @@ public sealed class LatencyPageTests : IDisposable
         public (double, double, double)? Timer { get; set; } = (15.6, 0.5, 15.6);
         public List<(uint Requested, int Count)> TimerRuns { get; } = new();
         public Exception? TimerError { get; set; }
+        /// <summary>The n-th run's Sleep(1) mean (from 1), for the A/B tab; null: always 1.98 ms.</summary>
+        public Func<int, double>? TimerMean { get; set; }
         public string? Exe { get; set; } = @"C:\KOS\PresentMon.exe";
         public List<(string Program, int Seconds)> Captures { get; } = new();
         public Func<string, FrameReport> Report { get; set; } = p => Frames(p);
@@ -97,6 +100,7 @@ public sealed class LatencyPageTests : IDisposable
         public TaskCompletionSource? Hold { get; set; }
         public int ProbesDisposed;
 
+        public bool TraceRunning { get; set; }
         public ILatencyTrace StartTrace()
         {
             Interlocked.Increment(ref TraceStarts);
@@ -116,14 +120,15 @@ public sealed class LatencyPageTests : IDisposable
 
         public SleepRun RunTimer(uint requested, int count, CancellationToken ct)
         {
-            lock (TimerRuns) TimerRuns.Add((requested, count));
+            int n;
+            lock (TimerRuns) { TimerRuns.Add((requested, count)); n = TimerRuns.Count; }
             if (TimerError is not null) throw TimerError;
-            return new SleepRun(requested, requested == 0 ? 15.6 : requested / 10000.0, 1.98, 1.5, 2.6, 0.2, new[] { 1.9, 2.0, 2.1 });
+            return new SleepRun(requested, requested == 0 ? 15.6 : requested / 10000.0, TimerMean?.Invoke(n) ?? 1.98, 1.5, 2.6, 0.2, new[] { 1.9, 2.0, 2.1 });
         }
 
         public string? FrameCaptureExe() => Exe;
 
-        public Task<FrameReport> CaptureFramesAsync(string program, int seconds)
+        public Task<FrameReport> CaptureFramesAsync(string program, int seconds, CancellationToken ct = default)
         {
             lock (Captures) Captures.Add((program, seconds));
             return CaptureError is not null ? Task.FromException<FrameReport>(CaptureError) : Task.FromResult(Report(program));
@@ -974,5 +979,181 @@ public sealed class LatencyPageTests : IDisposable
         Assert.Equal("latency", new LatencyPageViewModel().Key);
         Assert.False(new LatencyPageViewModel().IsRunning);
         Assert.Equal(Txt.MouseIdle, new MouseTestViewModel().Status);
+    }
+    // ---------- A/B (measure → apply → measure) ----------
+
+    sealed class FakeAbTweaks : IAbTweaks
+    {
+        public AbApplied Applies { get; set; } = AbApplied.Applied;
+        public string? Refused { get; set; }
+        public List<string> Calls { get; } = new();
+        public Task<(string? Problem, string Before)> CheckAsync(Tweak tweak, string option) { Calls.Add($"check {tweak.Id} {option}"); return Task.FromResult((Refused, "Off")); }
+        public Task<(AbApplied Result, string Now)> ApplyAsync(Tweak tweak, string option) { Calls.Add($"apply {tweak.Id} {option}"); return Task.FromResult((Applies, "Partly")); }
+        public Task<string> RestoreAsync(Tweak tweak) { Calls.Add($"restore {tweak.Id}"); return Task.FromResult("Off"); }
+        public int Ended;
+        public void EndSession() => Ended++;
+    }
+
+    static (AbViewModel Ab, FakeAbTweaks Tweaks, List<string> Copied) NewAb(FakeLatency svc, bool admin = true)
+    {
+        var tweaks = new FakeAbTweaks();
+        var copied = new List<string>();
+        var ab = new AbViewModel(svc, () => admin, tweaks, KosToolbox.Core.Catalog.KosCatalog.Tweaks, copied.Add);
+        ab.Tweak = ab.Tweaks.First(t => t.Value.Kind == TweakKind.Toggle);
+        return (ab, tweaks, copied);
+    }
+
+    [Fact]
+    public void AbListsOnlyTweaksThatCanBeMeasuredAndRestoredWithoutARestart()
+    {
+        var (ab, _, _) = NewAb(new FakeLatency());
+        Assert.NotEmpty(ab.Tweaks);
+        Assert.Contains(KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => t.RequiresReboot);   // there is something to leave out
+        Assert.All(ab.Tweaks, t => Assert.False(t.Value.RequiresReboot || !t.Value.Restorable));
+        Assert.Equal(ab.Tweak!.Value.Options.Select(o => o.Key), ab.Options.Select(o => o.Value));
+        Assert.Equal(ab.Options[0], ab.Option);
+    }
+
+    [Fact]
+    public async Task AbMeasuresAppliesOnceMeasuresAgainAndThenRestoresOrCopiesTheEvidence()
+    {
+        // Sleep(1) runs 1-8 before at ~2 ms, 9-16 after at ~1.5 ms: lower is better
+        var svc = new FakeLatency { TimerMean = n => (n <= 8 ? 2.0 : 1.5) + (n % 3) * 0.01 };
+        var (ab, tweaks, copied) = NewAb(svc);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.HasResult);
+        Assert.Equal(16, svc.TimerRuns.Count);
+        Assert.All(svc.TimerRuns, r => Assert.Equal((0u, 1000), r));   // as a program that asks for nothing
+        Assert.Equal(new[] { $"check {ab.Tweak!.Value.Id} {ab.Option!.Value}", $"apply {ab.Tweak.Value.Id} {ab.Option.Value}" }, tweaks.Calls);
+        var row = Assert.Single(ab.Rows);
+        Assert.Equal(Txt.AbVerdict(AbVerdict.Better), row.Verdict);
+        Assert.True(row.IsBetter);
+        Assert.Equal(Txt.AbEvidence(Evidence.Proven), ab.Evidence);
+        Assert.Equal(Txt.AbDone(ab.Tweak.Value.Name, ab.Option.Label), ab.Status);
+
+        ab.CopyCommand.Execute(null);
+        var line = Assert.Single(copied);
+        Assert.StartsWith("\"evidence\": {\"level\":\"proven\"", line);
+        Assert.Contains($"option \\\"{ab.Option.Label}\\\" (was \\\"Off\\\")", line);   // what was applied over what, both as labels (quotes escaped in the JSON)
+        Assert.Equal(1, tweaks.Ended);
+        Assert.Contains(Toasted(), t => t.Message == Txt.AbCopied);
+
+        Assert.True(ab.RestoreCommand.CanExecute(null));
+        ab.RestoreCommand.Execute(null);
+        await WaitUntil(() => tweaks.Calls.Count == 3);
+        Assert.Equal($"restore {ab.Tweak.Value.Id}", tweaks.Calls[2]);
+        await WaitUntil(() => !ab.RestoreCommand.CanExecute(null));   // restored once: nothing left to restore
+    }
+
+    [Fact]
+    public async Task AbStopsWhenNothingWasAppliedAndOffersNoRestore()
+    {
+        var svc = new FakeLatency();
+        var (ab, tweaks, _) = NewAb(svc);
+        tweaks.Applies = AbApplied.NotApplied;
+        ab.Runs = ab.RunsChoices.First(r => r.Value == 5);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.Status == Txt.AbNotApplied);
+        await WaitUntil(() => ab.IsIdle);
+        Assert.Equal(5, svc.TimerRuns.Count);   // only the runs before
+        Assert.False(ab.HasResult);
+        Assert.True(ab.IsError);
+        Assert.False(ab.RestoreCommand.CanExecute(null));
+        Assert.False(ab.CopyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AbWithNothingMeasuredHasNoEvidenceToCopy()
+    {
+        var svc = new FakeLatency { TimerMean = _ => double.NaN };   // every run broken
+        var (ab, _, copied) = NewAb(svc);
+        ab.Runs = ab.RunsChoices.First(r => r.Value == 5);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.HasResult);
+        Assert.Equal(Txt.AbEvidence(Evidence.NotMeasured), ab.Evidence);
+        Assert.False(ab.CopyCommand.CanExecute(null));   // no "placebo" line for a run that measured nothing
+        ab.CopyCommand.Execute(null);
+        Assert.Empty(copied);
+    }
+
+    [Fact]
+    public async Task AbThatChangedSomethingElseStopsButOffersRestore()
+    {
+        // written, but it doesn't read back as the option: no "nothing was applied", and the change can be undone
+        var svc = new FakeLatency();
+        var (ab, tweaks, _) = NewAb(svc);
+        tweaks.Applies = AbApplied.Changed;
+        ab.Runs = ab.RunsChoices.First(r => r.Value == 5);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.Status == Txt.AbNotConfirmed("Partly"));
+        Assert.True(ab.IsError);
+        Assert.Equal(5, svc.TimerRuns.Count);
+        Assert.True(ab.RestoreCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AbRefusedByTheTweakCheckRunsNothing()
+    {
+        // e.g. the option is already set: refused before the first run, nothing measured or applied
+        var svc = new FakeLatency();
+        var (ab, tweaks, _) = NewAb(svc);
+        tweaks.Refused = Txt.AbAlreadySet("On");
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.IsError);
+        Assert.Equal(Txt.AbAlreadySet("On"), ab.Status);
+        Assert.Empty(svc.TimerRuns);
+        Assert.Equal(new[] { $"check {ab.Tweak!.Value.Id} {ab.Option!.Value}" }, tweaks.Calls);
+        Assert.False(ab.RestoreCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AbDpcWaitsForTheOtherTraceToStop()
+    {
+        // the trace session is shared with the DPC/ISR tab: a running one is never stopped by an A/B run
+        var svc = new FakeLatency { TraceRunning = true };
+        var (ab, tweaks, _) = NewAb(svc);
+        ab.Source = ab.Sources.First(s => s.Value == "dpc");
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsError);
+        Assert.Equal(Txt.LatencyTraceBusy, ab.Status);
+        Assert.Empty(tweaks.Calls);
+        Assert.Equal(0, svc.TraceStarts);
+    }
+
+    [Theory]
+    [InlineData("dpc", false, null)]       // a DPC trace needs administrator
+    [InlineData("frames", true, null)]     // no game chosen
+    [InlineData("frames", true, "game.exe")]   // PresentMon missing
+    public async Task AbRefusesAMeasurementThatCannotRunBeforeApplyingAnything(string source, bool admin, string? program)
+    {
+        var svc = new FakeLatency { Exe = program is null ? @"C:\KOS\PresentMon.exe" : null };
+        if (program is not null) svc.Windowed.Add(program);
+        var (ab, tweaks, _) = NewAb(svc, admin);
+        ab.Source = ab.Sources.First(s => s.Value == source);
+        ab.RefreshPrograms();
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsError);
+        Assert.Equal(source == "dpc" ? Txt.AbNeedsAdmin : program is null ? Txt.AbNoProgram : Txt.AbNoPresentMon, ab.Status);
+        Assert.Empty(tweaks.Calls);
+        Assert.Equal(0, svc.TraceStarts);
+        Assert.Empty(svc.Captures);
+    }
+
+    [Fact]
+    public async Task AbMeasuresAGameWithFrameCaptures()
+    {
+        var svc = new FakeLatency();
+        svc.Windowed.Add("game.exe");
+        var (ab, tweaks, _) = NewAb(svc);
+        ab.Source = ab.Sources.First(s => s.Value == "frames");
+        ab.RefreshPrograms();
+        ab.Seconds = ab.SecondsChoices.First(s => s.Value == 10);
+        ab.Runs = ab.RunsChoices.First(r => r.Value == 5);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.HasResult);
+        Assert.Equal(Enumerable.Repeat(("game.exe", 10), 10), svc.Captures);
+        Assert.Equal(4, ab.Rows.Count);
+        Assert.All(ab.Rows, r => Assert.Equal(Txt.AbVerdict(AbVerdict.NoDifference), r.Verdict));   // the same capture every time
+        Assert.Equal(Txt.AbEvidence(Evidence.Placebo), ab.Evidence);
     }
 }

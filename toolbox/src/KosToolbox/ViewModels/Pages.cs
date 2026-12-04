@@ -437,6 +437,8 @@ public sealed class SettingsViewModel : PageViewModel
     }
 
     public IReadOnlyList<PreferenceViewModel> Preferences { get; }
+    /// <summary>Export / import a .kosprofile.</summary>
+    public ProfilesViewModel Profiles { get; } = new();
     public LogStatusViewModel Logs { get; }
     public string Version => Txt.VersionText(typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3));
     public string DataText => Txt.DataFolderDetail(AppPaths.DataRoot);

@@ -41,14 +41,6 @@ set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "vlc" "!KOS_RC!" "204" "VLC installer"
 cls
 
-echo [K?] Lightshot 
-call "%programdata%\TheKOS\bin\1\lightshot.exe" /VERYSILENT /NORESTART
-set "KOS_RC=!errorlevel!"
-:: Its installer ends with 1 even after installing (seen on fresh installs): the program in place is what counts.
-if exist "%ProgramFiles(x86)%\Skillbrains\lightshot\Lightshot.exe" set "KOS_RC=0"
-call "%KOS_LIB%" --lib :KOSResult "lightshot" "!KOS_RC!" "205" "Lightshot installer"
-cls
-
 :: Open-Shell
 echo [K?] Open-Shell
 start /wait "" "%programdata%\TheKOS\bin\1\OpenShellSetup_4_4_198.exe" /qn ADDLOCAL=StartMenu

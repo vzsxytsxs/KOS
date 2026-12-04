@@ -78,6 +78,9 @@ public sealed class PeripheralsPageTests : IDisposable
         void Record(string call) { lock (_calls) _calls.Add(call); }
 
         public override IReadOnlySet<PeripheralSetting> Writable => _writable;
+        /// <summary>A Windows key lock as read (null: the device has none).</summary>
+        public bool? Lock { get; set; }
+        public override bool? WinLock => Lock;
 
         public override PeripheralState Read()
         {
@@ -138,6 +141,51 @@ public sealed class PeripheralsPageTests : IDisposable
     }
 
     List<(string Message, ToastKind Kind)> Toasted() { lock (_toasts) return _toasts.ToList(); }
+
+    // ---------- gamemode: the Windows key lock and devices not tested on hardware ----------
+
+    [Fact]
+    public async Task AWindowsKeyLockIsOfferedInGamemodeOnlyWhereTheDriverReadOne_AndAnUntestedDeviceIsExperimental()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();
+        Assert.False(row.CanGmWinLock);                                   // the fake mouse has none
+        driver.Lock = false;
+        Assert.True(row.CanGmWinLock);
+        Assert.True(row.CanGamemode);
+        Assert.Equal(new[] { "", "on", "off" }, row.GmWinLocks.Select(o => o.Key));
+        Assert.Equal("", row.GmWinLocks.Single(o => o.IsSelected).Key);    // keep, until chosen
+        row.GmWinLockCommand.Execute("on");
+        Assert.Equal("on", row.GmWinLocks.Single(o => o.IsSelected).Key);
+        Assert.Empty(driver.Setters);                                      // choosing writes nothing to the device
+        var entry = row.GamemodeEntry();                                   // the Windows key alone is a profile of its own
+        Assert.Equal((true, (int?)null, (int?)null), (entry.WinLock, entry.Dpi, entry.PollingHz));
+        row.GmWinLockCommand.Execute("");
+        Assert.Throws<InvalidOperationException>(() => row.GamemodeEntry()); // nothing chosen
+        Assert.Equal("Windows key locked", Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { WinLock = true }, dock: false));
+    }
+
+    [Fact]
+    public async Task TheGamemodePollingRowHasAtMostFourPerRow()
+    {
+        var (row, driver) = NewRow();
+        Assert.Equal(1, row.GmRateColumns);                                // nothing read yet
+        await row.ReadAsync();
+        Assert.Equal(4, row.GmRateColumns);                                // Keep + 3 rates: one row
+        driver.Current = driver.Current with { Polling = new PeripheralPolling(1000, new[] { 125, 250, 500, 1000, 2000, 4000, 8000 }) };
+        await row.ReadAsync();
+        Assert.Equal(4, row.GmRateColumns);                                // Keep + 7 rates: two rows of four
+        driver.Current = driver.Current with { Polling = new PeripheralPolling(1000, new[] { 1000 }) };
+        await row.ReadAsync();
+        Assert.Equal(2, row.GmRateColumns);
+    }
+
+    [Fact]
+    public void GamemodeIsExperimentalWhereTheDriverIsNotMarkedTestedOnHardware()
+    {
+        Assert.False(NewRow(tested: true).Row.GmExperimental);
+        Assert.True(NewRow(tested: false).Row.GmExperimental);
+    }
 
     // ---------- the row: reading ----------
 

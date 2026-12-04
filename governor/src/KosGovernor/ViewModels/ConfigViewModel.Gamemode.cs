@@ -48,9 +48,9 @@ public sealed partial class ConfigViewModel
     }
 
     const string PressKeys = "Press the new shortcut… (Esc cancels)";
-    public string HotkeyText => _capturing && !_forKillswitch ? PressKeys : KeyText(_config.Hotkey);
+    public string HotkeyText => _capturing && _captureFor == "gamemode" ? PressKeys : KeyText(_config.Hotkey);
     /// <summary>KOS Engine's network killswitch (KOS Firewall says whether it cuts the local network too).</summary>
-    public string KillswitchHotkeyText => _capturing && _forKillswitch ? PressKeys : KeyText(_config.KillswitchHotkey);
+    public string KillswitchHotkeyText => _capturing && _captureFor == "killswitch" ? PressKeys : KeyText(_config.KillswitchHotkey);
     public ICommand ChangeKillswitchHotkeyCommand { get; }
     public ICommand ResetKillswitchHotkeyCommand { get; }
     static string KeyText(Hotkey h) => Labels.Hotkey(h, vk => KeyInterop.KeyFromVirtualKey((int)vk).ToString());
@@ -58,10 +58,14 @@ public sealed partial class ConfigViewModel
     public bool CapturingHotkey
     {
         get => _capturing;
-        set { if (Set(ref _capturing, value)) { Raise(nameof(HotkeyText)); Raise(nameof(KillswitchHotkeyText)); } }
+        set
+        {
+            if (Set(ref _capturing, value))
+                foreach (var n in new[] { nameof(HotkeyText), nameof(KillswitchHotkeyText), nameof(RegionHotkeyText), nameof(FullHotkeyText) }) Raise(n);
+        }
     }
 
-    /// <summary>Key captured by the window during "Change": needs at least one modifier.</summary>
+    /// <summary>Key captured by the window during "Change": needs at least one modifier, except Print Screen for a screenshot key.</summary>
     public void CaptureHotkey(ModifierKeys modifiers, Key key)
     {
         if (key == Key.Escape) { CapturingHotkey = false; return; }
@@ -72,10 +76,16 @@ public sealed partial class ConfigViewModel
         if (modifiers.HasFlag(ModifierKeys.Shift)) mods |= Hotkey.Shift;
         if (modifiers.HasFlag(ModifierKeys.Windows)) mods |= Hotkey.Win;
         CapturingHotkey = false;
-        if (mods == 0) { _main.Report("Use at least one of Ctrl, Alt, Shift or Win with the key.", true); return; }
-        var vk = (uint)KeyInterop.VirtualKeyFromKey(key);
-        if (_forKillswitch) Mutate(c => c.KillswitchHotkey = new Hotkey { Modifiers = mods, Key = vk }, "Killswitch hotkey saved.");
-        else Mutate(c => c.Hotkey = new Hotkey { Modifiers = mods, Key = vk }, "Hotkey saved.");
+        var hk = new Hotkey { Modifiers = mods, Key = (uint)KeyInterop.VirtualKeyFromKey(key) };
+        var bare = _captureFor is "region" or "full" ? ScreenshotSettings.HotkeyProblem(hk) is null : mods != 0; // Print Screen alone, for a screenshot key
+        if (!bare) { _main.Report("Use at least one of Ctrl, Alt, Shift or Win with the key.", true); return; }
+        switch (_captureFor)
+        {
+            case "killswitch": Mutate(c => c.KillswitchHotkey = hk, "Killswitch hotkey saved."); break;
+            case "region": Mutate(c => c.Screenshots.RegionHotkey = hk, "Screenshot key saved."); break;
+            case "full": Mutate(c => c.Screenshots.FullHotkey = hk, "Screenshot key saved."); break;
+            default: Mutate(c => c.Hotkey = hk, "Hotkey saved."); break;
+        }
     }
 
     // ---------- masks ----------
