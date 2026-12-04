@@ -27,12 +27,21 @@ public sealed class GovernorLogTests
 
         Log.Info("governor log test line");
 
-        var file = Directory.GetFiles(dir, "governor-*.log").OrderBy(f => f, StringComparer.Ordinal).First(f => File.ReadAllText(f).Contains("governor log test line"));
-        var line = File.ReadAllLines(file).Last(l => l.Contains("governor log test line"));
+        var file = Directory.GetFiles(dir, "governor-*.log").OrderBy(f => f, StringComparer.Ordinal).First(f => ReadShared(f).Contains("governor log test line"));
+        var line = ReadShared(file).Split('\n').Last(l => l.Contains("governor log test line"));
         Assert.Contains("[INFO]", line);
         Assert.Contains($"[pid {Environment.ProcessId}", line);
         if (Elevation.IsAdmin) Assert.Contains(", admin]", line);
         Assert.Null(Log.Problem);
+    }
+
+    // Tests of other classes run in parallel and append to the same sandbox log: File.ReadAllText shares only with readers and
+    // throws IOException when a write is open at that moment.
+    private static string ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     }
 
     [Fact]

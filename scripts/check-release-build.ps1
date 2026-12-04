@@ -1,0 +1,28 @@
+# Checks a release build (.github/workflows/release.yml) before its files go to code signing: every app's exe is in its publish
+# folder with the release's file version and the product name KOS, and the C++ parts are beside the apps that load them.
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-release-build.ps1 -Version 2026.12.4
+# Exit code = number of problems.
+param([Parameter(Mandatory)][string]$Version)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$expected = @(
+    @{ File = 'engine\publish\win-x64\KosEngine.exe'; Versioned = $true },
+    @{ File = 'engine\publish\win-x64\KosShell.dll'; Versioned = $false },
+    @{ File = 'governor\publish\win-x64\KosGovernor.exe'; Versioned = $true },
+    @{ File = 'toolbox\publish\win-x64\KosToolbox.exe'; Versioned = $true },
+    @{ File = 'firewall\publish\win-x64\KosFirewall.exe'; Versioned = $true },
+    @{ File = 'equalizer\publish\win-x64\KosEqualizer.exe'; Versioned = $true },
+    @{ File = 'equalizer\publish\win-x64\KosEqApo.dll'; Versioned = $false }
+)
+$problems = 0
+foreach ($e in $expected) {
+    $path = Join-Path $root $e.File
+    if (-not (Test-Path -LiteralPath $path)) { Write-Output "[FAIL] $($e.File): missing"; $problems++; continue }
+    if (-not $e.Versioned) { Write-Output "[OK]   $($e.File)"; continue } # shortcut: the C++ DLLs have no version resource yet; add one before SignPath signs them
+    $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+    $ok = $info.FileVersion -eq "$Version.0" -and $info.ProductName -eq 'KOS'
+    Write-Output ("[{0}] {1}: file version {2}, product '{3}'" -f $(if ($ok) { 'OK  ' } else { 'FAIL' }), $e.File, $info.FileVersion, $info.ProductName)
+    if (-not $ok) { $problems++ }
+}
+Write-Output "problems: $problems"
+exit $problems

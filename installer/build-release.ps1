@@ -16,7 +16,8 @@ param([string]$Version = (Get-Date -Format 'yyyy.M.d'),
     [string]$NotesFile, [string]$RuntimeUrl, [string]$RuntimeSha256, [string]$RuntimeSigner = 'Microsoft Corporation')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-if ($Version -notmatch '^[0-9]{1,4}(\.[0-9]{1,4}){1,3}$') { throw "-Version must be two to four numbers separated by dots (the Toolbox and KOS Setup refuse anything else): $Version" }
+# \z, not $: $ also matches before a final newline.
+if ($Version -notmatch '^[0-9]{1,4}(\.[0-9]{1,4}){1,3}\z') { throw "-Version must be two to four numbers separated by dots (the Toolbox and KOS Setup refuse anything else): $Version" }
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'release'
 $theKos = Join-Path $root 'image\src\ProgramData\TheKOS'

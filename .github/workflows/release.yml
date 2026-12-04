@@ -1,0 +1,130 @@
+name: Release build
+
+# Builds the KOS apps from this repository's source and, once code signing is set up, has them signed through SignPath. It never
+# creates a GitHub release, never touches the release key and never runs on a push: the signed manifest (kos-release.ini), the
+# installer and the GitHub release are made locally with installer\build-release.ps1, and only when the maintainer says so.
+# Started by hand (Actions > Release build > Run workflow). A pull request that changes this file or check-release-build.ps1 runs
+# the build job only, so the workflow itself is tested before it is merged.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version: yyyy.M.d, three numbers of 1-4 digits (a form build-release.ps1 -Version also takes)'
+        required: true
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'scripts/check-release-build.ps1']
+
+permissions:
+  contents: read
+
+# One command per step (see ci.yml). Actions are pinned by commit SHA (the tag is in the comment).
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      # The input reaches the shell only through this variable, checked below: never interpolated into a command.
+      KOS_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 8.0.x
+
+      # ASCII digits only and nothing after the last one (\z, not $, which also matches before a final newline); at most 4 digits
+      # per part keeps every part a valid assembly version and a -Version that build-release.ps1 takes.
+      - name: Check the version
+        run: if ($env:KOS_VERSION -cnotmatch '^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\z') { throw "version '$env:KOS_VERSION' is not yyyy.M.d" }
+
+      - name: Repository checks
+        run: ./scripts/check-repo.ps1
+
+      - name: Test toolbox
+        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
+
+      - name: Test toolbox app (view models)
+        run: dotnet test toolbox/tests/KosToolbox.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
+
+      - name: Test governor
+        run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
+
+      # KOS Shell goes beside the engine and KosEqApo.dll beside KOS Equalizer: built first, so the publishes pick them up
+      # (the same order as the /publish skill).
+      - name: Build KOS Shell (C++)
+        shell: cmd
+        run: shell\build.cmd
+
+      - name: Build the Equalizer APO (C++)
+        shell: cmd
+        run: toolbox\apo\build.cmd
+
+      # Product and version are the same on every signed file (a SignPath requirement for open source projects).
+      - name: Publish KOS Engine (Native AOT)
+        run: dotnet publish governor/src/KosGovernor.Engine -p:PublishProfile=win-x64 -p:Version=$env:KOS_VERSION -p:Product=KOS --nologo -v q -p:WarningsAsErrors=NU1903
+
+      - name: Publish KOS Governor
+        run: dotnet publish governor/src/KosGovernor -p:PublishProfile=win-x64 -p:Version=$env:KOS_VERSION -p:Product=KOS --nologo -v q -p:WarningsAsErrors=NU1903
+
+      - name: Publish KOS Toolbox
+        run: dotnet publish toolbox/src/KosToolbox -p:PublishProfile=win-x64 -p:Version=$env:KOS_VERSION -p:Product=KOS --nologo -v q -p:WarningsAsErrors=NU1903
+
+      - name: Publish KOS Firewall
+        run: dotnet publish toolbox/src/KosFirewall -p:PublishProfile=win-x64 -p:Version=$env:KOS_VERSION -p:Product=KOS --nologo -v q -p:WarningsAsErrors=NU1903
+
+      - name: Publish KOS Equalizer
+        run: dotnet publish toolbox/src/KosEqualizer -p:PublishProfile=win-x64 -p:Version=$env:KOS_VERSION -p:Product=KOS --nologo -v q -p:WarningsAsErrors=NU1903
+
+      # Every exe must carry the release version, or the signed files would not be the ones this run built.
+      - name: Check the published files
+        run: ./scripts/check-release-build.ps1 -Version $env:KOS_VERSION
+
+      - name: Upload the unsigned apps
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kos-apps-unsigned
+          path: |
+            engine/publish/win-x64/
+            governor/publish/win-x64/
+            toolbox/publish/win-x64/
+            firewall/publish/win-x64/
+            equalizer/publish/win-x64/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs only when started by hand on main and once SignPath is configured (repository variables SIGNPATH_ORGANIZATION_ID and
+  # SIGNPATH_PROJECT_SLUG; SIGNPATH_API_TOKEN as a secret of the "release" environment, never of the repository). Set the
+  # environment up first (docs/code-signing.md): a required reviewer and deployments from main only. SignPath asks for its own
+  # manual approval of every signing request as well.
+  sign:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      actions: read # SignPath downloads the build job's artifact
+    steps:
+      - name: Submit the signing request
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          connector-url: https://app.signpath.io/Api
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: kos-apps
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Upload the signed apps
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kos-apps-signed
+          path: signed/
+          if-no-files-found: error
+          retention-days: 30
