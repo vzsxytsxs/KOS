@@ -55,6 +55,11 @@ public class ProfileFileTests
         string Tweaks(int n) => """{"format":"kosprofile","version":1,"tweaks":{""" + string.Join(",", Enumerable.Range(0, n).Select(i => $"\"t{i}\":\"on\"")) + "}}";
         Assert.Equal(ProfileFile.MaxTweaks, Read(Tweaks(ProfileFile.MaxTweaks)).Tweaks.Count);
         Assert.Throws<InvalidDataException>(() => Read(Tweaks(ProfileFile.MaxTweaks + 1)));
+        // a section repeated would get a cap of its own each time: the whole file is refused
+        var sixty = string.Join(",", Enumerable.Repeat("{}", ProfileFile.MaxListItems));
+        var twice = """{"format":"kosprofile","version":1,"gpu":[""" + sixty + """],"gpu":[""" + sixty + "]}";
+        Assert.Contains("more than once", Assert.Throws<InvalidDataException>(() => Read(twice)).Message);
+        Assert.Throws<InvalidDataException>(() => Read("""{"format":"kosprofile","version":1,"version":1}"""));
     }
 
     [Fact]

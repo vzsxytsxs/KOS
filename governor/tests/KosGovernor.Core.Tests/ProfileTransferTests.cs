@@ -71,4 +71,38 @@ public sealed class ProfileTransferTests
         Assert.NotNull(Assert.Single(items).Problem);
         Assert.Single(result.Profiles);
     }
+
+    // JSON null where the Governor expects a list or a section: that profile is skipped with its reason, the next one still comes in
+    [Theory]
+    [InlineData("""{"Profile":{"Name":"x","OnEnable":null}}""")]
+    [InlineData("""{"Profile":{"Name":"x","OnEnable":{"Start":[null]}}}""")]
+    [InlineData("""{"Profile":{"Name":"x","OnDisable":{"Start":null}}}""")]
+    [InlineData("""{"Profile":{"Name":"x","Rules":[null]}}""")]
+    [InlineData("""{"Profile":{"Name":"x","Rules":null}}""")]
+    [InlineData("""{"Profile":{"Name":"x","System":null}}""")]
+    [InlineData("""{"Profile":{"Name":"x"},"Masks":null}""")]
+    [InlineData("""{"Profile":{"Name":"x"},"Masks":[null]}""")]
+    [InlineData("""{"Profile":{"Name":"x","Rules":[{"Exe":null,"Action":"Terminate"}]}}""")]
+    public void ANullPartSkipsThatProfileOnly(string json)
+    {
+        var (result, items) = ProfileTransfer.Plan(new GovernorConfig(), new[] { json, """{"Profile":{"Name":"Plain"}}""" });
+        Assert.NotNull(items[0].Problem);
+        Assert.Null(items[1].Problem);
+        Assert.Equal(new[] { "Profile 1", "Plain" }, result.Profiles.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void KeepRtssRunningIsDropped_AndWhatTheProfileChangesInWindowsIsListed()
+    {
+        var src = new GovernorConfig();
+        var p = src.Profiles[0];
+        p.Name = "Heavy";
+        (p.System.RtssKeepRunning, p.System.StopWindowsUpdate, p.System.CStatesOff) = (true, true, true);
+        var (result, items) = ProfileTransfer.Plan(new GovernorConfig(), ProfileTransfer.ExportAll(src));
+        var item = Assert.Single(items);
+        Assert.Contains("RTSS", item.DroppedPrograms);
+        Assert.False(result.Profiles[1].System.RtssKeepRunning);
+        Assert.Contains(KosToolbox.Core.Text.Txt.GovSysStopWindowsUpdate, item.SystemChanges);
+        Assert.Contains(KosToolbox.Core.Text.Txt.GovSysCStatesOff, item.SystemChanges);
+    }
 }

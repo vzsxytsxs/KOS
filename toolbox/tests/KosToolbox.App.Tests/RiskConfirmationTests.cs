@@ -79,6 +79,7 @@ public sealed class RiskConfirmationTests : IDisposable
         var applied = await vm.ApplyAsync(Tweak.Off);
 
         Assert.False(applied);
+        Assert.True(vm.Declined); // KOS state counts it as declined, not as a failure
         Assert.Empty(engine.Applied);
         var asked = Assert.Single(confirmer.Asked);
         Assert.Contains("The protection is removed.", asked.Message);
@@ -94,6 +95,7 @@ public sealed class RiskConfirmationTests : IDisposable
         Assert.True(await vm.ApplyAsync(Tweak.Off));
 
         Assert.Equal([Tweak.Off], engine.Applied);
+        Assert.False(vm.Declined);
         Assert.Single(confirmer.Asked);
         Assert.Equal([true], engine.Confirmed); // the engine is told the user accepted
     }

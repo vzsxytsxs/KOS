@@ -1,4 +1,6 @@
 using System.IO;
+using System.Text.Json;
+using KosToolbox.Core.Gpu;
 using System.Windows.Input;
 using KosGovernor.Core;
 using KosToolbox.Core.Catalog;
@@ -32,6 +34,8 @@ internal interface IProfileHost
     void SaveGovernor(GovernorConfig config);
     GpuProfileStore LoadGpu();
     void SaveGpu(GpuProfileStore store);
+    /// <summary>GPU profile names chosen for gamemode (they may be missing from this user's list).</summary>
+    IEnumerable<string> GpuNamesInUse();
 }
 
 internal sealed class RealProfileHost : IProfileHost
@@ -91,6 +95,7 @@ internal sealed class RealProfileHost : IProfileHost
     public void SaveGovernor(GovernorConfig config) => ConfigStore.Save(config);
     public GpuProfileStore LoadGpu() => GpuProfileStore.Load();
     public void SaveGpu(GpuProfileStore store) => store.Save();
+    public IEnumerable<string> GpuNamesInUse() => GamemodeGpu.Load() is { } g ? new[] { g.On?.Name, g.Off?.Name }.OfType<string>() : [];
 }
 
 /// <summary>
@@ -212,14 +217,15 @@ public sealed class ProfilesViewModel : ObservableObject
                         rows.Add(Txt.ProfileGovernorRow(i.Name, i.Rules, i.Masks));
                         if (i.EndsOrPauses.Count > 0) rows.Add(Txt.ProfileGovernorTerminates(i.Name, string.Join(", ", i.EndsOrPauses)));
                         if (i.DroppedPrograms.Count > 0) rows.Add(Txt.ProfileGovernorStartsDropped(i.Name, string.Join(", ", i.DroppedPrograms)));
+                        if (i.SystemChanges.Count > 0) rows.Add(Txt.ProfileGovernorSystem(i.Name, string.Join(", ", i.SystemChanges)));
                     }
                     if (rows.Count > 0) groups.Add(new(Txt.ProfileGovernorHeader, rows));
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { skipped.Add($"{Txt.ProfileGovernorHeader}: {ex.Message}"); }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException) { skipped.Add($"{Txt.ProfileGovernorHeader}: {ex.Message}"); }
             }
         }
 
-        var (gpuAdd, gpuSkipped) = GpuProfileTransfer.Plan(_host.LoadGpu(), _file.Gpu);
+        var (gpuAdd, gpuSkipped) = GpuProfileTransfer.Plan(_host.LoadGpu(), _file.Gpu, _host.GpuNamesInUse());
         if (gpuAdd.Count > 0) groups.Add(new(Txt.ProfileGpuHeader, gpuAdd.Select(p => Txt.ProfileGpuRow(p.Name)).ToList()));
         skipped.AddRange(gpuSkipped.Select(s => $"{s.What}: {s.Why}"));
         if (_file.Unknown.Count > 0) skipped.Add(Txt.ProfileUnknownSections(string.Join(", ", _file.Unknown)));
@@ -249,7 +255,7 @@ public sealed class ProfilesViewModel : ObservableObject
         {
             var card = _host.Card(c.Tweak);
             await card.RefreshAsync();
-            var before = card.State;
+
             await card.ApplyAsync(c.Option, warn: false);
             // counted from what reads back, not from what the apply said
             if (card.State is { Status: TweakStatus.Matched } s && s.Option == c.Option)
@@ -257,7 +263,7 @@ public sealed class ProfilesViewModel : ObservableObject
                 applied++;
                 if (card.NeedsWarning(c.Option)) warned.Add(c.Tweak.Name);
             }
-            else if (c.HighRisk && card.State?.Status == before?.Status && card.State?.Option == before?.Option) declined++;
+            else if (card.Declined) declined++; // the user answered no to the risk question: not a failure
             else { failed++; failures.Add(Txt.ProfileTweakRow(c.Tweak.Name, card.CurrentLabel, c.OptionLabel, false)); }
         }
         if (_settings.Count > 0) { _host.SetSettings(_settings); applied += _settings.Count; }
@@ -269,11 +275,11 @@ public sealed class ProfilesViewModel : ObservableObject
                 var (result, items) = ProfileTransfer.Plan(_host.LoadGovernor(), file.Governor);
                 if (items.Any(i => i.Problem is null)) { _host.SaveGovernor(result); applied += items.Count(i => i.Problem is null); }
             }
-            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
             { failed++; failures.Add($"{Txt.ProfileGovernorHeader}: {ex.Message}"); }
         }
         var store = _host.LoadGpu();
-        var (gpuAdd, _) = GpuProfileTransfer.Plan(store, file.Gpu);
+        var (gpuAdd, _) = GpuProfileTransfer.Plan(store, file.Gpu, _host.GpuNamesInUse());
         if (gpuAdd.Count > 0) { store.Profiles.AddRange(gpuAdd); _host.SaveGpu(store); applied += gpuAdd.Count; }
 
         Log.Info($"Profile imported: {applied} applied, {failed} not as the profile, {declined} declined");

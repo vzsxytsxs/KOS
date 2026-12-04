@@ -33,6 +33,18 @@ public static partial class Txt
     public static string ProfileGovernorRow(string name, int rules, int masks) => $"{name}: added as a new profile ({rules} rules{(masks > 0 ? $", {masks} masks" : "")})";
     public static string ProfileGovernorTerminates(string name, string exes) => $"{name} ends or pauses these programs while it applies: {exes}";
     public static string ProfileGovernorStartsDropped(string name, string programs) => $"{name}: the programs it would open ({programs}) are left out: a profile from a file never starts programs";
+    public static string ProfileGovernorSystem(string name, string changes) => $"{name}, when you choose it in KOS Governor, changes Windows while gamemode is on: {changes}";
+    public static string ProfileRepeated(string section) => $"That file isn't a valid .kosprofile: \"{section}\" appears more than once.";
+    public const string ProfileGovernorEmpty = "The profile is empty.";
+    public static string ProfileGovernorNull(string part) => $"{part} is empty (null) in the file.";
+    public const string GovSysPowerPlan = "power plan", GovSysStopWindowsUpdate = "stops Windows Update", GovSysStopSearch = "stops Windows Search",
+        GovSysTransparencyOff = "transparency off", GovSysCStatesOff = "C-states off (more power and heat)", GovSysCleanMemory = "cleans memory",
+        GovSysPurgeStandby = "purges the standby list", GovSysKeepAwake = "keeps the PC awake", GovSysWifi = "Wi-Fi low latency",
+        GovSysAudio = "low-latency audio", GovSysDwm = "DWM in MMCSS";
+    public const string GpuProfileItem = "GPU profile", GpuProfileEmpty = "empty", GpuProfileTooManyPoints = "too many points",
+        GpuProfileBadName = "no name, or a name over 60 characters";
+    public static string GpuProfileNotNumber(string value) => $"\"{value}\" isn't a number";
+    public static string GpuProfileBadFanMode(string? mode) => $"unknown fan mode \"{mode}\"";
     public const string ProfileGovernorNeedsAdmin = "Governor profiles need the toolbox as administrator: they are left out now.";
     public static string ProfileGpuRow(string name) => $"{name}: added to the list (not applied: choose it on the GPU page)";
     public const string ProfileNothing = "Nothing in this profile would change anything here.";

@@ -51,7 +51,11 @@ public sealed class ProfileFile
             if (!root.TryGetProperty("version", out var v) || !v.TryGetInt32(out var version) || version < 1) throw new InvalidDataException(Txt.ProfileNotAProfile);
             if (version > CurrentVersion) throw new InvalidDataException(Txt.ProfileNewer(version));
             var file = new ProfileFile();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var p in root.EnumerateObject())
+            {
+                // JSON allows a name twice; a second "gpu" or "governor" would get its own 64-item cap, so a repeated name refuses the file
+                if (!seen.Add(p.Name)) throw new InvalidDataException(Txt.ProfileRepeated(Trim(p.Name, 40)!));
                 switch (p.Name)
                 {
                     case "format" or "version": break;
@@ -63,6 +67,7 @@ public sealed class ProfileFile
                     case "gpu": ReadObjects(p.Value, "gpu", file.Gpu); break;
                     default: if (file.Unknown.Count < MaxListItems) file.Unknown.Add(Trim(p.Name, 40)!); break;
                 }
+            }
             return file;
         }
     }

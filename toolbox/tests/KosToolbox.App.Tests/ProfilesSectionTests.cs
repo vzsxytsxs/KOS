@@ -90,6 +90,8 @@ public sealed class ProfilesSectionTests : IDisposable
         public void SaveGovernor(GovernorConfig config) { Governor = config; GovernorSaves++; }
         public GpuProfileStore LoadGpu() => Gpu;
         public void SaveGpu(GpuProfileStore store) => Gpu = store;
+        public List<string> InUse = new();
+        public IEnumerable<string> GpuNamesInUse() => InUse;
     }
 
     static async Task WaitUntil(Func<bool> done)
@@ -201,10 +203,20 @@ public sealed class ProfilesSectionTests : IDisposable
     [InlineData("""{"Name":"","FanMode":"auto"}""")]
     [InlineData("""{"Name":"x","Core":"100; rm","FanMode":"auto"}""")]
     [InlineData("""{"Name":"x","FanMode":"turbo"}""")]
+    [InlineData("""{"Name":"x","FanMode":"curve","Curve":[null]}""")]
     public void AGpuProfileOutOfShapeIsSkipped(string json)
     {
         var (add, skipped) = GpuProfileTransfer.Plan(new GpuProfileStore(), new[] { json });
         Assert.Empty(add);
         Assert.Single(skipped);
+    }
+
+    [Fact]
+    public void AnImportNeverTakesANameChosenElsewhere()
+    {
+        // "Fast" is the start profile and "Game" gamemode's, both missing from the list: an import named so would be applied unchosen
+        var store = new GpuProfileStore { Selected = "Fast" };
+        var (add, _) = GpuProfileTransfer.Plan(store, new[] { """{"Name":"Fast","FanMode":"auto"}""", """{"Name":"Game","FanMode":"auto"}""" }, new[] { "Game" });
+        Assert.Equal(new[] { "Fast (2)", "Game (2)" }, add.Select(p => p.Name));
     }
 }
