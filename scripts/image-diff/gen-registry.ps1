@@ -53,6 +53,6 @@ Add 'DEFAULTUSER' 'Software\Microsoft\Windows\CurrentVersion\Search' 'Background
 Add 'DEFAULTUSER' 'Software\Classes\Local Settings\Software\Microsoft\Windows\Shell' 'BagMRU Size' 'dword' 1 'Privacy | Shell\BagMRU Size'
 Add 'DEFAULTUSER' 'Control Panel\International\User Profile' 'HttpAcceptLanguageOptOut' 'dword' 1 'Privacy | User Profile\HttpAcceptLanguageOptOut'
 $json = ConvertTo-Json -InputObject ($out | ForEach-Object { [pscustomobject]$_ }) -Depth 4
-[IO.File]::WriteAllText('C:\Users\hos\Documents\GitHub\KOS\data\image\registry.json', $json, (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot '..\..\data\image\registry.json'), $json, (New-Object Text.UTF8Encoding $false))
 "entries: $($out.Count)"
 $out | Group-Object { $_.hive } | ForEach-Object { "$($_.Name): $($_.Count)" }

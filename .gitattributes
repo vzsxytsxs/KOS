@@ -5,6 +5,7 @@
 *.jpg binary
 *.webp binary
 *.bin binary
+*.lnk binary
 # The KOS driver profiles are embedded with a pinned SHA-256: UTF-8 BOM and CRLF must survive any checkout.
 *.nip -text
 
