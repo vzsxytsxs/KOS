@@ -3,6 +3,7 @@
 #  2. manifests/dependencies.json is well formed: unique ids, SHA-256 on every file, no manifest path tracked by Git.
 #  3. image/.gitignore ignores every path of the manifest (so a restore never shows up as changes).
 #  4. THIRD-PARTY.md mentions every manifest id.
+#  Also: no key or token file is tracked (1b), and tracked .lnk shortcuts carry nothing about the PC they were made on (1c).
 $ErrorActionPreference = 'Stop'
 # git prints file names as UTF-8 (a few image files have non-ASCII names); Windows PowerShell would decode them with the OEM code page.
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -23,6 +24,41 @@ Check 'no third-party binary is tracked' ($bins.Count -eq 0) ("-> " + ($bins | S
 # 1b: no key, certificate or token file is tracked
 $secrets = @($tracked | Where-Object { $_ -match '\.(isprivatekey|pfx|p12|pem|key|snk)$' -or $_ -match '(^|/)token\.txt$' })
 Check 'no key, certificate or token file is tracked' ($secrets.Count -eq 0) ("-> " + ($secrets | Select-Object -First 5) -join ', ')
+
+# 1c: shortcuts carry nothing about the PC they were made on (the repository is public): no TrackerDataBlock (machine name),
+# no PropertyStoreDataBlock (cached paths, user SID), no volume serial or label and no network share in LinkInfo. A file that isn't
+# a well-formed shell link (anything read past its end, no terminal block) is reported as malformed, never skipped.
+function LnkProblem([byte[]]$d) {
+    # Reads as Int64 so a huge offset can't overflow; anything past the end throws, and the caller reports the file as malformed.
+    function U([long]$o, [int]$n) { if ($o -lt 0 -or $o + $n -gt $d.Length) { throw 'past the end' }; if ($n -eq 2) { [long][BitConverter]::ToUInt16($d, $o) } else { [long][BitConverter]::ToUInt32($d, $o) } }
+    if ($d.Length -lt 0x4C -or (U 0 4) -ne 0x4C) { return 'not a shell link' }
+    $flags = U 0x14 4; [long]$pos = 0x4C
+    if ($flags -band 1) { $pos += 2 + (U $pos 2) }
+    if ($flags -band 2) {
+        $li = $pos; $pos += U $li 4
+        $liFlags = U ($li + 8) 4
+        if ($liFlags -band 2) { return 'network share' }
+        if ($liFlags -band 1) {
+            $vid = $li + (U ($li + 0x0C) 4); $vsize = U $vid 4
+            $lab = U ($vid + 0x0C) 4; if ($lab -eq 0x14) { $lab = U ($vid + 0x10) 4 }
+            if ($vsize -lt $lab -or $vid + $vsize -gt $d.Length) { throw 'volume id out of range' }
+            if ((U ($vid + 8) 4) -ne 0) { return 'volume serial number' }
+            for ($i = $vid + $lab; $i -lt $vid + $vsize; $i++) { if ($d[$i] -ne 0) { return 'volume label' } }
+        }
+    }
+    foreach ($bit in 4, 8, 16, 32, 64) { if ($flags -band $bit) { $pos += 2 + (U $pos 2) * $(if ($flags -band 0x80) { 2 } else { 1 }) } }
+    while ($true) {
+        $size = U $pos 4; if ($size -lt 4) { return $null }   # the terminal block; a file that ends before it throws above
+        if ($size -lt 8 -or $pos + $size -gt $d.Length) { throw 'extra data block out of range' }
+        # As UInt32 values: PowerShell reads the literal 0xA0000003 as a negative Int32, which never equals what ToUInt32 returns.
+        switch (U ($pos + 4) 4) { 2684354563 { return 'TrackerDataBlock' } 2684354569 { return 'PropertyStoreDataBlock' } }
+        $pos += $size
+    }
+}
+$badLnk = @($tracked | Where-Object { $_ -match '\.lnk$' } | ForEach-Object {
+        $why = try { LnkProblem ([IO.File]::ReadAllBytes((Join-Path $root $_))) } catch { "malformed shell link: $($_.Exception.Message)" }
+        if ($why) { "$_ ($why)" } })
+Check 'shortcuts carry no machine name, cached path or volume id' ($badLnk.Count -eq 0) ("-> " + ($badLnk | Select-Object -First 3) -join ', ')
 
 # 2
 $doc =Get-Content -LiteralPath (Join-Path $root 'manifests\dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json

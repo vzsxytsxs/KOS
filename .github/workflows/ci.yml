@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # A branch with a pull request is checked by the pull_request run (its merge with the base branch); push runs only for main.
   push:
-    branches: [main, 'phase-*']
+    branches: [main]
   pull_request:
 
 permissions:

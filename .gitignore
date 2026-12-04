@@ -42,3 +42,22 @@ coverage/
 *.key
 __pycache__/
 *.pyc
+
+# Private material: notes, prompts and assistant config stay in KOS-private or in each clone's .git/info/exclude (which stays too);
+# this is the second guard now that the repository is public.
+/CLAUDE.md
+/.claude/
+/.mcp.json
+[Pp]rompt.md
+HANDOFF.md
+BACKLOG.md
+/decisions/
+/design/
+/research/
+
+# Images and VMs: never in Git.
+*.iso
+*.wim
+*.esd
+*.vmx
+*.vmdk
