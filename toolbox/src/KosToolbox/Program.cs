@@ -64,6 +64,8 @@ public static class Program
             System.IO.File.WriteAllLines(args[1], lines);
             return 0;
         }
+        // Test build for the VM only: "--partition-harness <folder> [partition|install] [<request json file>]" (Phase 5 L3), see PartitionHarness.
+        if (args.Length >= 2 && args[0] == "--partition-harness") return PartitionHarness.Run(args);
 #endif
 
         // Logon task of the GPU page: applies the saved values (revalidated) and exits.

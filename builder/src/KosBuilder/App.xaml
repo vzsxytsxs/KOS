@@ -9,6 +9,7 @@
                 <ResourceDictionary Source="pack://application:,,,/KosToolbox;component/Themes/Theme.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/KosToolbox;component/Views/Templates.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/KosToolbox;component/Views/PageTemplates.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/KosToolbox;component/Views/PartitionsTemplates.xaml" />
                 <ResourceDictionary Source="BuilderTemplates.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

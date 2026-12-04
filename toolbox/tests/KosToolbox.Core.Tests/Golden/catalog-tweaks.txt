@@ -26387,6 +26387,60 @@ tweak svc-dam
   ]
   Tab = null
   WindowsDefault = "system"
+tweak svc-spaceport
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The Storage Spaces driver. Windows\u0027 storage API (the disk and partition list of the Partitions page, Get-Disk, Disk Management\u0027s newer parts) lists no disk while it is disabled. KOS turns it off; turn it on to manage disks and partitions, then restart."
+  Group = "Storage"
+  Id = "svc-spaceport"
+  Kind = Choice
+  KosDefault = "disabled"
+  LessSecureOption = null
+  Name = "Storage Spaces driver (spaceport)"
+  NeedsAdmin = True
+  Options = [
+    TweakOption { Key = boot, Label = On (boot start) (Windows default) }
+    TweakOption { Key = disabled, Label = Disabled }
+  ]
+  Page = "services"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = True
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Storage Spaces driver (spaceport) The Storage Spaces driver. Windows\u0027 storage API (the disk and partition list of the Partitions page, Get-Disk, Disk Management\u0027s newer parts) lists no disk while it is disabled. KOS turns it off; turn it on to manage disks and partitions, then restart.  Storage"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "Service spaceport (Start)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\spaceport \u2192 Start"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Services\\spaceport\\Start"
+            Kind = DWord
+            MachineWide = True
+            Name = "Start"
+            Path = "SYSTEM\\CurrentControlSet\\Services\\spaceport"
+            RequiredKey = "SYSTEM\\CurrentControlSet\\Services\\spaceport"
+            RequiredKeyMessage = "The spaceport service doesn\u0027t exist on this installation."
+          }
+        Targets = {
+          boot: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          disabled: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = null
+  WindowsDefault = "boot"
 action bluetooth-driver
   ButtonText = "Find and install"
   Description = "For a USB Bluetooth dongle that Windows runs with its generic driver (\u0022Generic Bluetooth Adapter\u0022): looks up the dongle\u0027s own driver in the Microsoft Update Catalog by its hardware id, downloads it (checked against the catalog\u0027s SHA-256 and Microsoft\u0027s signature) and installs it for that dongle only. Chips like the Realtek RTL8761 need it to load their firmware: without it the radio is on and finds no devices. KOS leaves Windows Update\u0027s driver updates off, so this driver never arrives by itself."

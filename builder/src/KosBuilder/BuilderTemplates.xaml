@@ -142,6 +142,18 @@
                     <ItemsControl ItemsSource="{Binding Stages}" />
                 </StackPanel>
             </Border>
+            <!-- The toolbox's Partitions page: prepare a disk, install the image to a partition, or make a USB stick. -->
+            <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PagePartitions}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.BuilderPartitionsNote}" TextWrapping="Wrap" Margin="0,3,12,0" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{x:Static t:Txt.BuilderReadDisks}" Command="{Binding ReadDisksCommand}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <ContentControl Content="{Binding Partitions}" Focusable="False" Margin="0,10,0,0" />
         </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding Failed}" Value="True"><Setter TargetName="summary" Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>

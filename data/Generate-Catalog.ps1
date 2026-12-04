@@ -60,7 +60,7 @@ function Get-Opt-Literal($v) { if ($null -eq $v) { 'null' } else { Get-Literal $
 # ---------------------------------------------------------------- service-choice
 
 # The names of the constants that ServiceChoice (Catalog\KosCatalog.Services.cs) takes.
-$StartConstant = @{ system = 'SystemStart'; auto = 'Automatic'; manual = 'Manual'; disabled = 'Disabled' }
+$StartConstant = @{ boot = 'BootStart'; system = 'SystemStart'; auto = 'Automatic'; manual = 'Manual'; disabled = 'Disabled' }
 
 function Get-ServiceChoiceLine($e, $groups, $file) {
     $where = "$file, service $($e.service)"
