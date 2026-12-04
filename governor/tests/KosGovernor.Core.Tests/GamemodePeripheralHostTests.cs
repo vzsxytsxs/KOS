@@ -172,6 +172,35 @@ public sealed class GamemodePeripheralHostTests
         Assert.Equal(7, dks.KeyboardSwitches.DksActions[2]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]  // recovery never ran (it failed): gamemode on itself must drop the record
+    public void AfterAStopMidWriteAnOldRecordIsNeverTrustedAgain(bool recover)
+    {
+        // Game 1 left DPI 1600 on the device (recorded); game 2 wrote the new profile's 2400 and the engine stopped mid-write; the device is asleep
+        var d = new FakeDriver(_log) { Dpi = 2400, Gone = true };
+        _config.Devices[0] = new() { VendorId = 0x1234, ProductId = 0x5678, Name = "Fake", Dpi = 2400 };
+        _state = new GamemodePeripheralState
+        {
+            Applying = true,
+            Before = [new() { VendorId = 0x1234, ProductId = 0x5678, Name = "Fake", Dpi = 800 }],
+            Applied = [new() { VendorId = 0x1234, ProductId = 0x5678, Name = "Fake", Dpi = 1600 }],
+            After = [new() { VendorId = 0x1234, ProductId = 0x5678, Name = "Fake", Dpi = 1600 }],
+        };
+        var host = Host(d);
+        if (recover)
+        {
+            host.RecoverAtStart();                          // the device is asleep: nothing put back yet
+            Assert.True(_config.Suspended);
+            _config.Suspended = false;                      // the user chooses the settings again
+        }
+        host.Switch(true);                                  // still asleep at the next gamemode on
+        d.Gone = false;
+        host.Switch(false);
+        Assert.Equal(800, d.Dpi);                           // 2400 was gamemode's own write, not the user's
+        Assert.Null(_state);
+    }
+
     [Fact]
     public void ADeviceMissingAtGamemodeOnKeepsWhatAnEarlierGamemodeLeft()
     {

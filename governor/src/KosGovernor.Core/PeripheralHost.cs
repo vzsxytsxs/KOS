@@ -44,6 +44,8 @@ internal sealed class GamemodePeripheralHost(
         // A state left by a gamemode that didn't end still holds what the devices had before that one.
         // A device not in it (restored while another wasn't there, or new) is read now.
         var state = _loadState() ?? new GamemodePeripheralState();
+        // Left mid-write by an engine stop: what an earlier gamemode left can't be trusted any more (gamemode's own writes would pass as the user's)
+        if (state.Applying) { state.Applied.Clear(); state.After.Clear(); }
         foreach (var e in config.Devices)
             if (Match(state.Before, e) is null && Find(drivers, e) is { } d && Read(d) is { } s) state.Before.Add(Before(d, s, e));
         state.Applying = true;
@@ -64,14 +66,13 @@ internal sealed class GamemodePeripheralHost(
                     LightBar = b.LightBar is null ? null : e.LightBar,
                     WinLock = b.WinLock is null ? null : e.WinLock,
                 };
-                // A device not there now (asleep, unplugged) keeps what an earlier gamemode left it with: gamemode off still compares with that
-                var device = Find(drivers, applied) is { } found && Read(found) is not null ? found : null;
-                Write(drivers, applied, $"gamemode values for {e.Name}");
-                if (device is null) continue;
+                Write(drivers, applied, $"gamemode values for {e.Name}", out var reached);
+                // A device the write didn't reach (asleep, unplugged) keeps what an earlier gamemode left it with: gamemode off still compares with that
+                if (!reached) continue;
                 state.Applied.RemoveAll(x => x.VendorId == e.VendorId && x.ProductId == e.ProductId);
                 state.After.RemoveAll(x => x.VendorId == e.VendorId && x.ProductId == e.ProductId);
-                // What the device has now, in the journal's shape: gamemode off compares with it
-                if (Read(device) is { } s) { state.Applied.Add(applied); state.After.Add(Before(device, s, applied)); }
+                // What the device has now, in the journal's shape: gamemode off compares with it (not read back: everything goes back)
+                if (Find(drivers, applied) is { } device && Read(device) is { } s) { state.Applied.Add(applied); state.After.Add(Before(device, s, applied)); }
             }
             else Log.Warn($"Gamemode mouse: {e.Name} wasn't read before gamemode (not connected or asleep): left as it is.");
         state.Applying = false;
@@ -85,6 +86,8 @@ internal sealed class GamemodePeripheralHost(
         // A device not there now (unplugged, asleep) or a write that failed: its entry stays and the next gamemode off tries again.
         var left = state.Before.Where(e => !Restore(drivers, state, e)).ToList();
         if (left.Count == 0) _saveState(null);
+        // A put-back device's record stays: the next gamemode on replaces it when its write reaches the device; one not reached wasn't written,
+        // so the old record is only ever compared with what the user or the put-back left, never with a gamemode write.
         else if (left.Count < state.Before.Count) { state.Before = left; _saveState(state); }
     }
 
@@ -251,13 +254,18 @@ internal sealed class GamemodePeripheralHost(
     }
 
     /// <summary>Reads the device (getters, which also confirm its transaction id), then writes only what differs. True when done or nothing to do.</summary>
-    static bool Write(List<PeripheralDriver> drivers, GamemodePeripheralEntry e, string what)
+    static bool Write(List<PeripheralDriver> drivers, GamemodePeripheralEntry e, string what) => Write(drivers, e, what, out _);
+
+    /// <param name="reached">The device answered, so a write may have been made (even when one then failed).</param>
+    static bool Write(List<PeripheralDriver> drivers, GamemodePeripheralEntry e, string what, out bool reached)
     {
+        reached = false;
         if (Find(drivers, e) is not { } d || Read(d) is not { } now)
         {
             Log.Warn($"Gamemode mouse: {what}: the device isn't connected or didn't answer.");
             return false;
         }
+        reached = true;
         try
         {
             if (e.Dpi is { } dpi && now.Dpi?.X != dpi && d.HasLiveDpi && d.Writable.Contains(PeripheralSetting.Dpi)) d.SetDpiLive(dpi, dpi);
