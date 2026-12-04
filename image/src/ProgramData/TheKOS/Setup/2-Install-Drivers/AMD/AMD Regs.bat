@@ -61,11 +61,8 @@ Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableHdpLightSleep" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableHdpMGClockGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableLPTSupport" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableLTR" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableLTREnforcement" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableLTRNoSnoopRequirement" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableLTRSnoopRequirement" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableLTRStrap" /t REG_DWORD /d "1" /f > nul 2>&1
+:: The LTR overrides (DisableLTR*, PP_EnableDynamicLTRSupport) are no longer written: the AMD dwords author took them out on 2025-12-26.
+:: The revert section still deletes them, for PCs an older KOS wrote them to.
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableMcLightSleep" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableMcMGCG" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisablePowerGating" /t REG_DWORD /d "1" /f > nul 2>&1
@@ -299,7 +296,6 @@ Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DalWirelessDisplayIdleSupport" /t REG_DWORD /d "0" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "KMD_LoopCountForIdle" /t REG_DWORD /d "0" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PipePowerGating" /t REG_DWORD /d "0" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_EnableDynamicLTRSupport" /t REG_DWORD /d "0" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_SkipQueryATPXPowerDown" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DalEnableOledEdpPowerUpOpt" /t REG_DWORD /d "0" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DalEnableIdleRegChecks" /t REG_DWORD /d "0" /f > nul 2>&1

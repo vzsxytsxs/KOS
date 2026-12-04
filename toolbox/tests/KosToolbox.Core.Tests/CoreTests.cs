@@ -496,6 +496,31 @@ public class CatalogTests
     }
 
     [Fact]
+    public void AmdNeverWritesTheLtrOverrides()
+    {
+        _ = KosCatalog.Tweaks.Count;
+        var saved = AmdGpus.ClassKeys;
+        try
+        {
+            AmdGpus.ClassKeys = () => new() { @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0001" };
+            var driver = KosCatalog.AmdTweaks().Single(t => t.Id == "amd-radeon-tweaks");
+            foreach (var name in new[] { "DisableLTR", "DisableLTREnforcement", "DisableLTRNoSnoopRequirement", "DisableLTRSnoopRequirement", "DisableLTRStrap", "PP_EnableDynamicLTRSupport" })
+            {
+                var spec = Assert.Single(driver.Specs, s => s.Setting.Key.EndsWith(@"\" + name));
+                // every mode deletes it (an older KOS wrote it in Full), none writes it
+                foreach (var o in driver.Options) Assert.True(spec.Targets[o.Key] is { Ignore: false, Value: null }, $"{name} in {o.Key}");
+            }
+        }
+        finally { AmdGpus.ClassKeys = saved; }
+        // nor do the scripts in Setup (the revert sections still delete them)
+        var amd = Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS", "Setup", "2-Install-Drivers", "AMD");
+        foreach (var file in new[] { "AMD Regs.bat", "AMD Dwords (imribiy).bat" })
+            foreach (var line in File.ReadAllLines(Path.Combine(amd, file)))
+                Assert.False(line.TrimStart().StartsWith("reg", StringComparison.OrdinalIgnoreCase) && line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
+                    && line.Contains("LTR", StringComparison.Ordinal), $"{file}: {line}");
+    }
+
+    [Fact]
     public void GameBarAndSearchBlockTheirProcesses()
     {
         static IEnumerable<SettingSpec> Ifeo(string id) => KosCatalog.Find(id)!.Specs.Where(s => s.Setting.Key.EndsWith(@"\Debugger"));

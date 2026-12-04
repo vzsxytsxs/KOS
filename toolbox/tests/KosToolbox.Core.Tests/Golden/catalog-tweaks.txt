@@ -16319,106 +16319,6 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTR"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTR"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTR"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTREnforcement"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTREnforcement"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTREnforcement"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTRNoSnoopRequirement"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTRNoSnoopRequirement"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTRNoSnoopRequirement"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTRSnoopRequirement"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTRSnoopRequirement"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTRSnoopRequirement"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTRStrap"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTRStrap"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTRStrap"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_ACDCGpioDisabled"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_ACDCGpioDisabled"
@@ -19039,26 +18939,6 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_EnableDynamicLTRSupport"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_EnableDynamicLTRSupport"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_EnableDynamicLTRSupport"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DalEnableOledEdpPowerUpOpt"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DalEnableOledEdpPowerUpOpt"
@@ -19353,6 +19233,126 @@ tweak amd-radeon-tweaks
           default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
           experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
           full: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTR"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTR"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTR"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTREnforcement"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTREnforcement"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTREnforcement"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTRNoSnoopRequirement"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTRNoSnoopRequirement"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTRNoSnoopRequirement"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTRSnoopRequirement"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTRSnoopRequirement"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTRSnoopRequirement"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableLTRStrap"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableLTRStrap"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTRStrap"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_EnableDynamicLTRSupport"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_EnableDynamicLTRSupport"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_EnableDynamicLTRSupport"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
           safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
         }
       }
@@ -22739,106 +22739,6 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTR"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTR"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTR"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTREnforcement"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTREnforcement"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTREnforcement"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTRNoSnoopRequirement"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTRNoSnoopRequirement"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTRNoSnoopRequirement"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTRSnoopRequirement"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTRSnoopRequirement"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTRSnoopRequirement"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTRStrap"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTRStrap"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableLTRStrap"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_ACDCGpioDisabled"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_ACDCGpioDisabled"
@@ -25459,26 +25359,6 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_EnableDynamicLTRSupport"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_EnableDynamicLTRSupport"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_EnableDynamicLTRSupport"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DalEnableOledEdpPowerUpOpt"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DalEnableOledEdpPowerUpOpt"
@@ -25777,6 +25657,126 @@ tweak amd-radeon-tweaks
         }
       }
     { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTR"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTR"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTR"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTREnforcement"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTREnforcement"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTREnforcement"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTRNoSnoopRequirement"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTRNoSnoopRequirement"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTRNoSnoopRequirement"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTRSnoopRequirement"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTRSnoopRequirement"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTRSnoopRequirement"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableLTRStrap"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableLTRStrap"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableLTRStrap"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_EnableDynamicLTRSupport"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_EnableDynamicLTRSupport"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_EnableDynamicLTRSupport"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
         Optional = True
         Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\AMD Crash Defender Service \u2192 Start"
@@ -25910,7 +25910,7 @@ tweak amd-software-extras
   SearchText = "AMD Software extras Automatic update checks, the tray icon, web content (news and ads), toast notifications and animations of AMD Software: Adrenalin Edition, for this user. Off turns them off.  AMD Radeon"
   SecurityDetail = null
   SecurityNote = null
-  Source = "Setup\\2-Install-Drivers\\AMD\\AMD Dwords (imribiy).bat (HKCU\\Software\\AMD\\CN)"
+  Source = "HKCU\\Software\\AMD\\CN values of the 2023 version of Setup\\2-Install-Drivers\\AMD\\AMD Dwords (imribiy).bat (the current one no longer writes them)"
   Specs = [
     { SettingSpec
         Optional = False
