@@ -83,7 +83,7 @@ hidden by a green one):
 
 | Step | Fails when |
 |---|---|
-| Repository checks (`scripts/check-repo.ps1`) | a third-party binary, key or token file is tracked; the dependency manifest is malformed or not covered by `image/.gitignore`; `THIRD-PARTY.md` misses an entry; a first-party binary changed |
+| Repository checks (`scripts/check-repo.ps1`) | a third-party binary, key or token file is tracked; the dependency manifest is malformed or not covered by `image/.gitignore`; `THIRD-PARTY.md` misses an entry; a first-party binary changed; a tracked `.lnk` carries data about the PC it was made on (machine name, cached paths, volume serial or label, network share) or is malformed |
 | Links (`scripts/check-links.ps1`) | a relative link or `#anchor` in a Markdown file (outside `image/`) points to nothing |
 | Empty catch blocks (`scripts/check-empty-catch.ps1`) | a C# `catch` has no statement and no comment (an empty catch needs its reason beside it). It scans `.cs` files only: the two `catch (...)` blocks of `shell/KosShell.cpp` carry their reason by hand |
 | VM channel server rules | `scripts/vm/test_server.py` fails |

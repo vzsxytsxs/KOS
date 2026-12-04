@@ -26,31 +26,38 @@ $secrets = @($tracked | Where-Object { $_ -match '\.(isprivatekey|pfx|p12|pem|ke
 Check 'no key, certificate or token file is tracked' ($secrets.Count -eq 0) ("-> " + ($secrets | Select-Object -First 5) -join ', ')
 
 # 1c: shortcuts carry nothing about the PC they were made on (the repository is public): no TrackerDataBlock (machine name),
-# no PropertyStoreDataBlock (cached paths, user SID), no volume serial or label in LinkInfo.
+# no PropertyStoreDataBlock (cached paths, user SID), no volume serial or label and no network share in LinkInfo. A file that isn't
+# a well-formed shell link (anything read past its end, no terminal block) is reported as malformed, never skipped.
 function LnkProblem([byte[]]$d) {
-    if ($d.Length -lt 0x4C -or [BitConverter]::ToUInt32($d, 0) -ne 0x4C) { return 'not a shell link' }
-    $flags = [BitConverter]::ToUInt32($d, 0x14); $pos = 0x4C
-    if ($flags -band 1) { $pos += 2 + [BitConverter]::ToUInt16($d, $pos) }
+    # Reads as Int64 so a huge offset can't overflow; anything past the end throws, and the caller reports the file as malformed.
+    function U([long]$o, [int]$n) { if ($o -lt 0 -or $o + $n -gt $d.Length) { throw 'past the end' }; if ($n -eq 2) { [long][BitConverter]::ToUInt16($d, $o) } else { [long][BitConverter]::ToUInt32($d, $o) } }
+    if ($d.Length -lt 0x4C -or (U 0 4) -ne 0x4C) { return 'not a shell link' }
+    $flags = U 0x14 4; [long]$pos = 0x4C
+    if ($flags -band 1) { $pos += 2 + (U $pos 2) }
     if ($flags -band 2) {
-        $li = $pos; $pos += [BitConverter]::ToUInt32($d, $li)
-        if ([BitConverter]::ToUInt32($d, $li + 8) -band 1) {
-            $vid = $li + [BitConverter]::ToUInt32($d, $li + 0x0C); $vsize = [BitConverter]::ToUInt32($d, $vid)
-            $lab = [BitConverter]::ToUInt32($d, $vid + 0x0C); if ($lab -eq 0x14) { $lab = [BitConverter]::ToUInt32($d, $vid + 0x10) }
-            if ([BitConverter]::ToUInt32($d, $vid + 8) -ne 0) { return 'volume serial number' }
+        $li = $pos; $pos += U $li 4
+        $liFlags = U ($li + 8) 4
+        if ($liFlags -band 2) { return 'network share' }
+        if ($liFlags -band 1) {
+            $vid = $li + (U ($li + 0x0C) 4); $vsize = U $vid 4
+            $lab = U ($vid + 0x0C) 4; if ($lab -eq 0x14) { $lab = U ($vid + 0x10) 4 }
+            if ($vsize -lt $lab -or $vid + $vsize -gt $d.Length) { throw 'volume id out of range' }
+            if ((U ($vid + 8) 4) -ne 0) { return 'volume serial number' }
             for ($i = $vid + $lab; $i -lt $vid + $vsize; $i++) { if ($d[$i] -ne 0) { return 'volume label' } }
         }
     }
-    foreach ($bit in 4, 8, 16, 32, 64) { if ($flags -band $bit) { $pos += 2 + [BitConverter]::ToUInt16($d, $pos) * $(if ($flags -band 0x80) { 2 } else { 1 }) } }
-    while ($pos + 8 -le $d.Length) {
-        $size = [BitConverter]::ToUInt32($d, $pos); if ($size -lt 4) { break }
+    foreach ($bit in 4, 8, 16, 32, 64) { if ($flags -band $bit) { $pos += 2 + (U $pos 2) * $(if ($flags -band 0x80) { 2 } else { 1 }) } }
+    while ($true) {
+        $size = U $pos 4; if ($size -lt 4) { return $null }   # the terminal block; a file that ends before it throws above
+        if ($size -lt 8 -or $pos + $size -gt $d.Length) { throw 'extra data block out of range' }
         # As UInt32 values: PowerShell reads the literal 0xA0000003 as a negative Int32, which never equals what ToUInt32 returns.
-        switch ([BitConverter]::ToUInt32($d, $pos + 4)) { 2684354563 { return 'TrackerDataBlock' } 2684354569 { return 'PropertyStoreDataBlock' } }
+        switch (U ($pos + 4) 4) { 2684354563 { return 'TrackerDataBlock' } 2684354569 { return 'PropertyStoreDataBlock' } }
         $pos += $size
     }
-    return $null
 }
 $badLnk = @($tracked | Where-Object { $_ -match '\.lnk$' } | ForEach-Object {
-        $why = LnkProblem ([IO.File]::ReadAllBytes((Join-Path $root $_))); if ($why) { "$_ ($why)" } })
+        $why = try { LnkProblem ([IO.File]::ReadAllBytes((Join-Path $root $_))) } catch { "malformed shell link: $($_.Exception.Message)" }
+        if ($why) { "$_ ($why)" } })
 Check 'shortcuts carry no machine name, cached path or volume id' ($badLnk.Count -eq 0) ("-> " + ($badLnk | Select-Object -First 3) -join ', ')
 
 # 2
