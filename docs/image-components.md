@@ -80,3 +80,10 @@ last NTLite ISO and on new VMs from this build:
   the build's features; the NTLite-only removals are no longer expected, so a new install does not show them as drift.
 - A base from Microsoft's media has Defender's files; `prepareiso.cmd` and RunOnce remove them, as they always did.
 - The ISO no longer carries NTLite's `NTLite.log` and preset file at its root.
+- **Known limitation (user decision, 2026-12-04): a KOS image doesn't take cumulative updates; update by installing a new KOS ISO.** In the
+  VM rounds of December 2026 no KOS image installed one, including images from before the servicing-package change: Windows Update offers
+  the cumulative update and its install fails (`0x80240022`; per update `0x800F0984` or `0x800F081F`). CBS.log names payloads the build
+  deletes outside servicing: the inbox modem drivers of `steps\install\70-drivers.ps1` (DriverStore, `Windows\INF` and their WinSxS
+  copies) and Defender's payloads (always removed, by decision). Keeping servicing intact would mean not deleting those files (a larger
+  ISO) and removing Defender in a way servicing accepts; not done. `sfc` gives no new cannot-repair component compared with the image
+  before this change.
