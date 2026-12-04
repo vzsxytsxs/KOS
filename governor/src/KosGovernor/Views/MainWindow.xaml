@@ -1179,6 +1179,45 @@
                                             <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,14,0,0"
                                                        Text="Closing this window keeps the rules running; exit from the tray icon to stop them. The engine needs no window and uses little memory." />
 
+                                            <!-- KOS Engine's screenshots: freeze, select, draw, copy or save. -->
+                                            <TextBlock Style="{StaticResource SectionLabel}" Text="Screenshots" Margin="0,22,0,10" />
+                                            <CheckBox IsChecked="{Binding ScreenshotsOn}"
+                                                      ToolTip="Off by default on a Windows that isn't KOS, where these keys open the Snipping Tool.">
+                                                <TextBlock TextWrapping="Wrap" MaxWidth="390" Text="Take screenshots with KOS Engine (the screen freezes; select, draw, copy or save)" />
+                                            </CheckBox>
+                                            <StackPanel IsEnabled="{Binding ScreenshotsOn}" Margin="0,10,0,0">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Change" Command="{Binding ChangeRegionHotkeyCommand}" />
+                                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
+                                                        <Run Text="Region" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        <Run Text="{Binding RegionHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                    </TextBlock>
+                                                </DockPanel>
+                                                <DockPanel Margin="0,6,0,0">
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Reset" Margin="6,0,0,0" Command="{Binding ResetScreenshotHotkeysCommand}"
+                                                            ToolTip="Both keys back to Win+Shift+S and Print Screen" />
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Change" Command="{Binding ChangeFullHotkeyCommand}" />
+                                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
+                                                        <Run Text="Whole screen" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        <Run Text="{Binding FullHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                    </TextBlock>
+                                                </DockPanel>
+                                                <DockPanel Margin="0,10,0,0">
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Default" Margin="6,0,0,0" Command="{Binding DefaultScreenshotFolderCommand}" />
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Choose" Command="{Binding ChooseScreenshotFolderCommand}" />
+                                                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding ScreenshotFolderText}">
+                                                        <Run Text="Saved to" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        <Run Text="{Binding ScreenshotFolderText, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </DockPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                    <TextBlock Text="Format" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                    <ComboBox ItemsSource="{Binding ScreenshotFormats}" SelectedItem="{Binding ScreenshotFormat}" MinWidth="80" AutomationProperties.Name="Screenshot format" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                       Text="Esc closes, Ctrl+C or Enter copies, Ctrl+S saves, Ctrl+Z undoes. Nothing leaves this PC." />
+
                                             <TextBlock Style="{StaticResource SectionLabel}" Text="Profile file" Margin="0,22,0,10" />
                                             <StackPanel Orientation="Horizontal">
                                                 <Button Style="{StaticResource Small}" Content="Import" Command="{Binding ImportCommand}" />

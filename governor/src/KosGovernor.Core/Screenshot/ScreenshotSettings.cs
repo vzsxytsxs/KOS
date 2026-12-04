@@ -1,0 +1,95 @@
+using Microsoft.Win32;
+
+namespace KosGovernor.Core;
+
+/// <summary>
+/// KOS Engine's screenshots: one hotkey for a region, one for the whole screen under the mouse; then the frozen screen with a bar to draw,
+/// copy and save. Nothing leaves the PC.
+/// </summary>
+public sealed class ScreenshotSettings
+{
+    public const int MaxFolderLength = 240;
+    public static readonly string[] Formats = ["png", "bmp"];
+
+    /// <summary>Null: on with a KOS image (it frees both keys from Windows' own screenshot tool), off on any other Windows, where those
+    /// keys belong to the Snipping Tool.</summary>
+    public bool? Enabled { get; set; }
+    public Hotkey RegionHotkey { get; set; } = new() { Modifiers = Hotkey.Win | Hotkey.Shift, Key = 0x53 }; // Win+Shift+S
+    public Hotkey FullHotkey { get; set; } = new() { Modifiers = 0, Key = 0x2C };                         // Print Screen
+    /// <summary>Null: the signed-in user's Pictures\Screenshots.</summary>
+    public string? Folder { get; set; }
+    public string Format { get; set; } = "png";
+
+    public bool IsOn => Enabled ?? KosImage;
+
+    /// <summary>The KOS image writes HKLM\SOFTWARE\TheKOS; a regular Windows has no such key.</summary>
+    public static bool KosImage
+    {
+        get
+        {
+            try { using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\TheKOS"); return k is not null; }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { return false; }
+        }
+    }
+
+    /// <summary>What is wrong with the screenshot settings of <paramref name="c"/>, if anything.</summary>
+    public static IEnumerable<string> Problems(GovernorConfig c)
+    {
+        var s = c.Screenshots;
+        if (s is null) { yield return "The screenshot settings are missing."; yield break; }
+        if (HotkeyProblem(s.RegionHotkey) is { } r) yield return $"The region screenshot hotkey {r}";
+        if (HotkeyProblem(s.FullHotkey) is { } f) yield return $"The full-screen screenshot hotkey {f}";
+        if (s.RegionHotkey is { } a && s.FullHotkey is { } b)
+        {
+            if (Same(a, b)) yield return "The two screenshot hotkeys are the same.";
+            foreach (var (other, name) in new[] { (c.Hotkey, "gamemode"), (c.KillswitchHotkey, "killswitch") })
+                if (other is not null && (Same(a, other) || Same(b, other))) yield return $"A screenshot hotkey is the same as the {name} hotkey.";
+        }
+        if (FolderProblem(s.Folder) is { } folder) yield return folder;
+        if (s.Format is null || Array.IndexOf(Formats, s.Format) < 0) yield return "The screenshot format must be png or bmp.";
+    }
+
+    internal static bool Same(Hotkey a, Hotkey b) => a.Modifiers == b.Modifiers && a.Key == b.Key;
+
+    public const uint PrintScreen = 0x2C;
+
+    /// <summary>What is wrong with a screenshot key, if anything: a known modifier set and a key; no modifier only for Print Screen,
+    /// so a plain letter is never taken from every program.</summary>
+    public static string? HotkeyProblem(Hotkey? h) =>
+        h is null ? "is missing."
+        : (h.Modifiers & ~0xFu) != 0 || h.Key is < 0x08 or > 0xFE ? "isn't valid."
+        : h.Modifiers == 0 && h.Key != PrintScreen ? "needs Ctrl, Alt, Shift or Win (only Print Screen works alone)." : null;
+
+    /// <summary>
+    /// A configuration from before the screenshots, or one edited by hand: missing parts get the defaults, and a screenshot key that is
+    /// already the gamemode or killswitch hotkey moves aside (those keep theirs), so saving the configuration never fails on it.
+    /// </summary>
+    internal static void Migrate(GovernorConfig c)
+    {
+        var d = new ScreenshotSettings();
+        c.Screenshots ??= d;
+        var s = c.Screenshots;
+        s.RegionHotkey ??= d.RegionHotkey;
+        s.FullHotkey ??= d.FullHotkey;
+        s.Format ??= d.Format;
+        bool Taken(Hotkey h, Hotkey? other) => new[] { c.Hotkey, c.KillswitchHotkey, other }.Any(o => o is not null && Same(h, o));
+        if (Taken(s.RegionHotkey, null))
+            s.RegionHotkey = new[] { new Hotkey { Modifiers = Hotkey.Win | Hotkey.Shift | Hotkey.Ctrl, Key = 0x53 }, new Hotkey { Modifiers = Hotkey.Win | Hotkey.Alt, Key = 0x53 } }
+                .First(h => !Taken(h, s.FullHotkey));
+        if (Taken(s.FullHotkey, s.RegionHotkey))
+            s.FullHotkey = new[] { new Hotkey { Modifiers = 0, Key = PrintScreen }, new Hotkey { Modifiers = Hotkey.Ctrl, Key = PrintScreen }, new Hotkey { Modifiers = Hotkey.Alt, Key = PrintScreen } }
+                .First(h => !Taken(h, s.RegionHotkey));
+    }
+
+    /// <summary>A folder the engine may save to: a full local path (a drive letter, not a share or a device path), not too long.</summary>
+    public static string? FolderProblem(string? folder)
+    {
+        if (folder is null) return null;
+        const string bad = "The screenshot folder must be a full local path, like D:\\Screenshots.";
+        if (folder.Length is 0 or > MaxFolderLength) return bad;
+        if (folder.Length < 3 || !char.IsAsciiLetter(folder[0]) || folder[1] != ':' || folder[2] != '\\') return bad; // no \\server, \\?\, \\.\ or relative path
+        if (folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || folder.IndexOf(':', 2) >= 0 || folder.IndexOfAny(['*', '?', '"', '<', '>', '|']) >= 0) return bad;
+        if (folder.Split('\\').Any(p => p is "." or "..")) return bad;
+        return null;
+    }
+}

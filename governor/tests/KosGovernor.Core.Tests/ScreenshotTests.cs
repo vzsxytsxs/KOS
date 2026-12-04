@@ -1,0 +1,305 @@
+using System.Buffers.Binary;
+using KosGovernor.Core;
+using Xunit;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>
+/// KOS Engine's screenshots without a screen: the files and the clipboard DIB, the drawing tools, the bar's place, the settings' checks,
+/// the save (a new file every time, never one that exists) and the overlay's crop and undo on given pixels (no window).
+/// </summary>
+public sealed class ScreenshotTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-shots-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (DirectoryNotFoundException) { } }
+
+    const int Gray = unchecked((int)0xFF808080);
+    static int[] Fill(int w, int h, int color) => Enumerable.Repeat(color, w * h).ToArray();
+    static int Rgb(int p) => p & 0xFFFFFF;
+
+    // ---------- files ----------
+
+    [Fact]
+    public void BmpIsTopDown32BitWithThePixelsInOrder()
+    {
+        int[] px = [0x112233, 0x445566, 0x778899, unchecked((int)0xFFAABBCC), 0x010203, 0x0A0B0C];
+        var bmp = ImageFiles.Bmp(3, 2, px);
+        Assert.Equal((byte)'B', bmp[0]);
+        Assert.Equal(bmp.Length, BinaryPrimitives.ReadInt32LittleEndian(bmp.AsSpan(2)));
+        Assert.Equal(54, BinaryPrimitives.ReadInt32LittleEndian(bmp.AsSpan(10)));
+        Assert.Equal(-2, BinaryPrimitives.ReadInt32LittleEndian(bmp.AsSpan(22)));   // negative height: the first row is the top
+        Assert.Equal(32, BinaryPrimitives.ReadInt16LittleEndian(bmp.AsSpan(28)));
+        for (var i = 0; i < px.Length; i++)
+            Assert.Equal(px[i] | unchecked((int)0xFF000000), BinaryPrimitives.ReadInt32LittleEndian(bmp.AsSpan(54 + i * 4)));
+    }
+
+    [Fact]
+    public void ClipboardDibIsBottomUpAndOpaque()
+    {
+        int[] px = [0x000001, 0x000002, 0x000003, 0x000004];
+        var dib = ImageFiles.Dib(2, 2, px);
+        Assert.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(dib.AsSpan(8))); // positive: bottom-up
+        Assert.Equal(unchecked((int)0xFF000003), BinaryPrimitives.ReadInt32LittleEndian(dib.AsSpan(40)));     // the bottom row comes first
+        Assert.Equal(unchecked((int)0xFF000002), BinaryPrimitives.ReadInt32LittleEndian(dib.AsSpan(40 + 12)));
+    }
+
+    [Fact]
+    public void PngHasValidChunksAndTheRawRowsInflateBack()
+    {
+        int[] px = [0x102030, 0x405060, 0x708090, 0xA0B0C0];
+        var png = ImageFiles.Png(2, 2, px);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, png[..8]);
+        var chunks = new List<(string Type, byte[] Data)>();
+        for (var o = 8; o < png.Length;)
+        {
+            var len = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(o));
+            var typed = png.AsSpan(o + 4, 4 + len);
+            Assert.Equal(KnownCrc(typed), BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(o + 8 + len)));
+            chunks.Add((System.Text.Encoding.ASCII.GetString(typed[..4]), typed[4..].ToArray()));
+            o += 12 + len;
+        }
+        Assert.Equal(new[] { "IHDR", "IDAT", "IEND" }, chunks.Select(c => c.Type));
+        using var z = new System.IO.Compression.ZLibStream(new MemoryStream(chunks[1].Data), System.IO.Compression.CompressionMode.Decompress);
+        using var raw = new MemoryStream();
+        z.CopyTo(raw);
+        Assert.Equal(new byte[] { 0, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0, 0x70, 0x80, 0x90, 0xA0, 0xB0, 0xC0 }, raw.ToArray());
+    }
+
+    /// <summary>CRC-32 computed bit by bit (not the encoder's table), so a wrong table fails the test.</summary>
+    static uint KnownCrc(ReadOnlySpan<byte> data)
+    {
+        var c = 0xFFFFFFFFu;
+        foreach (var b in data)
+        {
+            c ^= b;
+            for (var k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (uint)-(int)(c & 1));
+        }
+        return ~c;
+    }
+
+    [Fact]
+    public void ImageSizeMustMatchThePixels() =>
+        Assert.Throws<ArgumentException>(() => ImageFiles.Png(3, 3, new int[8]));
+
+    // ---------- drawing ----------
+
+    [Fact]
+    public void ALineColorsItsPixelsAndNothingOutsideTheClip()
+    {
+        var px = Fill(40, 20, Gray);
+        ShotDrawing.Draw(px, 40, 20, new ShotMark(ShotTool.Line, 0xFF0000, [(0, 10), (39, 10)]), new ShotRect(10, 0, 30, 20));
+        Assert.Equal(0xFF0000, Rgb(px[10 * 40 + 20]));   // on the line, inside the clip
+        Assert.Equal(Gray, px[10 * 40 + 5]);              // on the line, left of the clip: untouched
+        Assert.Equal(Gray, px[10 * 40 + 35]);
+        Assert.Equal(Gray, px[2 * 40 + 20]);              // away from the line
+    }
+
+    [Fact]
+    public void TheMarkerBlendsOncePerPixelWhereItsStrokeCrossesItself()
+    {
+        var once = Fill(60, 60, Gray);
+        ShotDrawing.Draw(once, 60, 60, new ShotMark(ShotTool.Marker, 0xFFFF00, [(10, 30), (50, 30)]));
+        var crossed = Fill(60, 60, Gray);
+        ShotDrawing.Draw(crossed, 60, 60, new ShotMark(ShotTool.Marker, 0xFFFF00, [(10, 30), (50, 30), (30, 10), (30, 50)]));
+        Assert.Equal(once[30 * 60 + 30], crossed[30 * 60 + 30]); // where it crosses: the same color as one pass
+        Assert.NotEqual(Gray, once[30 * 60 + 30]);
+        Assert.NotEqual(0xFFFF00, Rgb(once[30 * 60 + 30]));      // see-through, not solid
+    }
+
+    [Fact]
+    public void ARectangleIsAnOutline()
+    {
+        var px = Fill(50, 50, Gray);
+        ShotDrawing.Draw(px, 50, 50, new ShotMark(ShotTool.Rectangle, 0x00FF00, [(10, 10), (40, 40)]));
+        Assert.Equal(0x00FF00, Rgb(px[10 * 50 + 25]));
+        Assert.Equal(0x00FF00, Rgb(px[25 * 50 + 40]));
+        Assert.Equal(Gray, px[25 * 50 + 25]);              // the inside stays
+    }
+
+    [Fact]
+    public void AnArrowHasTwoHeadSidesBackFromTheTip()
+    {
+        var a = ShotDrawing.Head((0, 0), (100, 0), -1);
+        var b = ShotDrawing.Head((0, 0), (100, 0), 1);
+        Assert.True(a.X < 100 && b.X < 100);
+        Assert.Equal(a.X, b.X);
+        Assert.Equal(-a.Y, b.Y);
+        Assert.NotEqual(0, a.Y);
+    }
+
+    // ---------- the bar ----------
+
+    static readonly ShotRect Monitor = new(0, 0, 1920, 1080);
+
+    [Fact]
+    public void TheBarGoesBelowRightAligned_ElseAbove_ElseInside_AlwaysOnTheMonitor()
+    {
+        Assert.Equal((300 - 200, 208), ShotLayout.BarPosition(new ShotRect(100, 100, 300, 200), Monitor, 200, 40, 8));
+        Assert.Equal((300 - 200, 1000 - 8 - 40), ShotLayout.BarPosition(new ShotRect(100, 1000, 300, 1070), Monitor, 200, 40, 8));
+        Assert.Equal((1920 - 200, 1080 - 8 - 40), ShotLayout.BarPosition(Monitor, Monitor, 200, 40, 8));
+        var (x, _) = ShotLayout.BarPosition(new ShotRect(0, 100, 50, 200), Monitor, 200, 40, 8);
+        Assert.Equal(0, x); // a selection narrower than the bar at the left edge: the bar starts at the edge, not off it
+        var second = new ShotRect(1920, 0, 3840, 1080);
+        Assert.True(ShotLayout.BarPosition(new ShotRect(1930, 10, 1960, 30), second, 200, 40, 8).X >= 1920);
+    }
+
+    [Fact]
+    public void ButtonsDoNotOverlapAndFitTheBar()
+    {
+        var rects = ShotLayout.ButtonRects(0, 0, 34, 4);
+        Assert.Equal(ShotLayout.Buttons.Length, rects.Count);
+        for (var i = 1; i < rects.Count; i++) Assert.True(rects[i].Rect.Left >= rects[i - 1].Rect.Right);
+        Assert.True(rects[^1].Rect.Right + 4 <= ShotLayout.BarWidth(34, 4));
+    }
+
+    // ---------- settings ----------
+
+    static GovernorConfig Config(Action<ScreenshotSettings> change)
+    {
+        var c = new GovernorConfig();
+        change(c.Screenshots);
+        return c;
+    }
+
+    [Fact]
+    public void TheDefaultsHaveNoProblem() => Assert.Empty(ScreenshotSettings.Problems(new GovernorConfig()));
+
+    [Theory]
+    [InlineData(@"\\server\share")]
+    [InlineData(@"\\?\C:\shots")]
+    [InlineData(@"\\.\PhysicalDrive0")]
+    [InlineData(@"shots")]
+    [InlineData(@"C:shots")]
+    [InlineData(@"C:\shots\..\Windows")]
+    [InlineData(@"C:\a:b")]
+    [InlineData(@"C:\sh*ts")]
+    [InlineData("")]
+    public void AFolderThatIsNotAFullLocalPathIsRefused(string folder) =>
+        Assert.Single(ScreenshotSettings.Problems(Config(s => s.Folder = folder)));
+
+    [Fact]
+    public void ATooLongFolderIsRefused_AndALocalOneIsFine()
+    {
+        Assert.Single(ScreenshotSettings.Problems(Config(s => s.Folder = @"D:\" + new string('a', ScreenshotSettings.MaxFolderLength))));
+        Assert.Empty(ScreenshotSettings.Problems(Config(s => s.Folder = @"D:\Screenshots\Games")));
+    }
+
+    [Fact]
+    public void HotkeysMustDifferFromEachOtherAndFromTheEngineKeys()
+    {
+        Assert.Contains(ScreenshotSettings.Problems(Config(s => s.FullHotkey = new Hotkey { Modifiers = s.RegionHotkey.Modifiers, Key = s.RegionHotkey.Key })),
+            p => p.Contains("the same"));
+        var c = new GovernorConfig();
+        c.Screenshots.RegionHotkey = new Hotkey { Modifiers = c.Hotkey.Modifiers, Key = c.Hotkey.Key };
+        Assert.Contains(ScreenshotSettings.Problems(c), p => p.Contains("gamemode"));
+        Assert.Contains(ScreenshotSettings.Problems(Config(s => s.RegionHotkey = new Hotkey { Modifiers = 0x10, Key = 0x41 })), p => p.Contains("isn't valid"));
+        Assert.Contains(ScreenshotSettings.Problems(Config(s => s.FullHotkey = null!)), p => p.Contains("missing"));
+    }
+
+    [Fact]
+    public void OnlyPrintScreenWorksWithoutAModifier()
+    {
+        Assert.Null(ScreenshotSettings.HotkeyProblem(new Hotkey { Modifiers = 0, Key = ScreenshotSettings.PrintScreen }));
+        Assert.NotNull(ScreenshotSettings.HotkeyProblem(new Hotkey { Modifiers = 0, Key = 0x41 }));   // a plain A would be taken from every program
+        Assert.Null(ScreenshotSettings.HotkeyProblem(new Hotkey { Modifiers = Hotkey.Ctrl, Key = 0x41 }));
+        Assert.Contains(ScreenshotSettings.Problems(Config(s => s.FullHotkey = new Hotkey { Modifiers = 0, Key = 0x41 })), p => p.Contains("needs Ctrl"));
+    }
+
+    // ---------- configurations from before the screenshots ----------
+
+    [Fact]
+    public void AConfigFromBeforeTheScreenshotsLoadsAndSaves()
+    {
+        var c = System.Text.Json.JsonSerializer.Deserialize("""{"Version":3,"Profiles":[{"Name":"Default"}]}""", GovernorJson.Default.GovernorConfig)!;
+        ConfigStore.Migrate(c);
+        Assert.Empty(ScreenshotSettings.Problems(c));
+        var nulls = System.Text.Json.JsonSerializer.Deserialize("""{"Version":3,"Profiles":[{"Name":"Default"}],"Screenshots":null}""", GovernorJson.Default.GovernorConfig)!;
+        ConfigStore.Migrate(nulls);
+        Assert.NotNull(nulls.Screenshots);
+        Assert.Empty(ScreenshotSettings.Problems(nulls));
+    }
+
+    [Fact]
+    public void AGamemodeOrKillswitchHotkeyThatIsAScreenshotKeyKeepsIt_TheScreenshotKeyMoves()
+    {
+        var c = new GovernorConfig
+        {
+            Hotkey = new Hotkey { Modifiers = Hotkey.Win | Hotkey.Shift, Key = 0x53 },        // the user's gamemode key was Win+Shift+S
+            KillswitchHotkey = new Hotkey { Modifiers = Hotkey.Win | Hotkey.Shift | Hotkey.Ctrl, Key = 0x53 },
+        };
+        c.Screenshots = new ScreenshotSettings();
+        ConfigStore.Migrate(c);
+        Assert.Equal((Hotkey.Win | Hotkey.Shift, 0x53u), (c.Hotkey.Modifiers, c.Hotkey.Key));
+        Assert.Equal((Hotkey.Win | Hotkey.Alt, 0x53u), (c.Screenshots.RegionHotkey.Modifiers, c.Screenshots.RegionHotkey.Key)); // the next free one
+        Assert.Empty(ScreenshotSettings.Problems(c));
+    }
+
+    [Theory]
+    [InlineData("jpg")]
+    [InlineData("PNG")]
+    [InlineData(null)]
+    public void OnlyPngOrBmp(string? format) =>
+        Assert.Single(ScreenshotSettings.Problems(Config(s => s.Format = format!)));
+
+    [Fact]
+    public void TheConfigCheckIncludesTheScreenshotSettings() =>
+        Assert.Contains(Validation.Problems(Config(s => s.Format = "gif"), CpuTopology.Current), p => p.Contains("png or bmp"));
+
+    [Fact]
+    public void ExplicitOnOrOffWinsOverTheImageDefault()
+    {
+        Assert.True(new ScreenshotSettings { Enabled = true }.IsOn);
+        Assert.False(new ScreenshotSettings { Enabled = false }.IsOn);
+        Assert.Equal(ScreenshotSettings.KosImage, new ScreenshotSettings().IsOn);
+    }
+
+    // ---------- saving ----------
+
+    [Fact]
+    public void SavingNeverOverwrites_ATakenNameGetsANumber()
+    {
+        var at = new DateTime(2026, 12, 4, 10, 20, 30);
+        var first = ScreenshotOverlay.Write(_dir, "png", [1, 2, 3], at);
+        var second = ScreenshotOverlay.Write(_dir, "png", [4, 5], at);
+        Assert.Equal(Path.Combine(_dir, "Screenshot 2026-12-04 10-20-30.png"), first);
+        Assert.Equal(Path.Combine(_dir, "Screenshot 2026-12-04 10-20-30 (2).png"), second);
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(first)); // the first file is as it was
+        Assert.Equal(new byte[] { 4, 5 }, File.ReadAllBytes(second));
+    }
+
+    [Fact]
+    public void SavingRefusesAFolderTheSettingsWouldRefuse() =>
+        Assert.Throws<InvalidOperationException>(() => ScreenshotOverlay.Write(@"\\server\share", "png", [1], DateTime.Now));
+
+    // ---------- the overlay on given pixels ----------
+
+    [Fact]
+    public void TheResultIsTheSelectionWithItsMarks_AndUndoTakesTheLastOneBack()
+    {
+        using var o = new ScreenshotOverlay(() => new ScreenshotSettings(), (_, _, _) => { }, window: false);
+        var px = Fill(100, 80, Gray);
+        px[25 * 100 + 30] = 0x123456;
+        o.Load(px, new ShotRect(0, 0, 100, 80));
+        o.Select(new ShotRect(30, 25, 60, 45));
+        var (w, h, plain) = o.Result();
+        Assert.Equal((30, 20), (w, h));
+        Assert.Equal(0x123456, Rgb(plain[0]));                 // the selection's top-left pixel
+
+        o.Add(new ShotMark(ShotTool.Line, 0xFF0000, [(0, 35), (99, 35)]));
+        var (_, _, marked) = o.Result();
+        Assert.Equal(0xFF0000, Rgb(marked[10 * 30 + 15]));     // row 35 of the screen = row 10 of the result
+        o.Undo();
+        Assert.Equal(plain, o.Result().Pixels);
+    }
+
+    [Fact]
+    public void TheFrameDimsOutsideTheSelectionAndShowsItAsIs()
+    {
+        using var o = new ScreenshotOverlay(() => new ScreenshotSettings(), (_, _, _) => { }, window: false);
+        o.Load(Fill(400, 300, unchecked((int)0xFFC8C8C8)), new ShotRect(0, 0, 400, 300));
+        o.Select(new ShotRect(100, 100, 200, 150));
+        var frame = o.RenderFrame(96);
+        Assert.Equal(0xC8C8C8, Rgb(frame[120 * 400 + 150]));   // inside: the screen as it was
+        Assert.Equal(0x5A5A5A, Rgb(frame[290 * 400 + 10]));    // outside, away from the bar: dimmed (200 × 9/20 = 90)
+    }
+}
