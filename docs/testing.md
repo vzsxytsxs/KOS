@@ -78,7 +78,7 @@ powershell -File scripts\check-empty-catch.ps1                      # every empt
 
 ## What CI checks
 
-Every push to `main` or a `phase-*` branch, and every pull request, runs one step per command on `windows-latest` (a red step is never
+Every pull request (its merge with `main`) and every push to `main` runs one step per command on `windows-latest` (a red step is never
 hidden by a green one):
 
 | Step | Fails when |
