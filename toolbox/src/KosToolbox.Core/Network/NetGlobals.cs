@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.Core.Network;
 
@@ -12,6 +13,8 @@ namespace KosToolbox.Core.Network;
 public sealed record NetGlobal(string Key, string Label, string Protocol, IReadOnlyList<string> Options, int Min, int Max, string? Value)
 {
     public bool IsNumber => Options.Count == 0;
+    /// <summary>A short line shown under the row (when to use it), or null.</summary>
+    public string? Note { get; init; }
 }
 
 /// <summary>A protocol/service bound to the adapter (the connection's "Properties" list in Windows).</summary>
@@ -26,7 +29,7 @@ public static class NetGlobals
     static readonly string[] OnOff = { "enabled", "disabled" };
 
     /// <summary>One row: <see cref="Label"/> is netsh's English label, <see cref="Index"/> its position in the section on the validated build (0 for the PowerShell ones).</summary>
-    internal readonly record struct KnownGlobal(string Key, string Label, string Protocol, string[] Options, int Min, int Max, int Index);
+    internal readonly record struct KnownGlobal(string Key, string Label, string Protocol, string[] Options, int Min, int Max, int Index, string? Note = null);
 
     // Exact label in netsh's English output (and its position in the section) -> "set global" parameter.
     internal static readonly KnownGlobal[] Known =
@@ -35,6 +38,8 @@ public static class NetGlobals
         new("autotuninglevel", "Receive Window Auto-Tuning Level", "tcp", new[] { "disabled", "highlyrestricted", "restricted", "normal", "experimental" }, 0, 0, 1),
         // The supplemental "internet" template (set global's "Add-On Congestion Control Provider", tcp row 2, no longer applies on Windows 10/11).
         new("congestion", "Congestion Control Provider", "supp", new[] { "cubic", "newreno", "ctcp", "dctcp", "bbr2", "default" }, 0, 0, 2),
+        // "netsh int ipv4|ipv6 set global loopbacklargemtu": both at once (localhost uses either); reads "enabled" unless both are disabled.
+        new("loopbacklargemtu", "Loopback Large Mtu", "ip", OnOff, 0, 0, 17, Txt.LoopbackLargeMtuNote),
         new("ecncapability", "ECN Capability", "tcp", new[] { "enabled", "disabled", "default" }, 0, 0, 3),
         new("timestamps", "RFC 1323 Timestamps", "tcp", new[] { "enabled", "disabled", "allowed", "default" }, 0, 0, 4),
         new("initialrto", "Initial RTO", "tcp", Array.Empty<string>(), 300, 3000, 5),
@@ -103,6 +108,8 @@ public static class NetGlobals
             ProcessRunner.RunAsync(Netsh, "int udp show global", timeout: TimeSpan.FromSeconds(15)),
             ProcessRunner.RunAsync(Netsh, "int tcp show supplemental", timeout: TimeSpan.FromSeconds(15)), // default template: "internet"
             ProcessRunner.RunAsync(PowerShell, $"-NoProfile -NonInteractive -Command \"{psScript.Replace("\"", "\\\"")}\"", timeout: TimeSpan.FromSeconds(45)),
+            ProcessRunner.RunAsync(Netsh, "int ipv4 show global", timeout: TimeSpan.FromSeconds(15)),
+            ProcessRunner.RunAsync(Netsh, "int ipv6 show global", timeout: TimeSpan.FromSeconds(15)),
         };
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
 
@@ -117,8 +124,8 @@ public static class NetGlobals
                      && value.Trim().ToLowerInvariant() is "enabled" or "disabled")
                 cim[key] = value.Trim().ToLowerInvariant();
         }
-        var current = NetGlobalsParser.Interpret(results[0].Output, results[1].Output, results[2].Output, cim);
-        var globals = Known.Select(k => new NetGlobal(k.Key, k.Label, k.Protocol, k.Options, k.Min, k.Max, current.GetValueOrDefault(k.Key))).ToList();
+        var current = NetGlobalsParser.Interpret(results[0].Output, results[1].Output, results[2].Output, cim, ipv4: results[4].Output, ipv6: results[5].Output);
+        var globals = Known.Select(k => new NetGlobal(k.Key, k.Label, k.Protocol, k.Options, k.Min, k.Max, current.GetValueOrDefault(k.Key)) { Note = k.Note }).ToList();
         return (globals, bindings);
     }
 
@@ -159,8 +166,19 @@ public static class NetGlobals
             Log.Info($"Set-NetOffloadGlobalSetting -{OffloadNames[key]} {pretty}");
             return;
         }
-        var args = k.Protocol == "supp" ? $"int tcp set supplemental template=internet congestionprovider={value}" : $"int {k.Protocol} set global {key}={value}";
+        var args = k.Protocol switch
+        {
+            "supp" => $"int tcp set supplemental template=internet congestionprovider={value}",
+            "ip" => $"int ipv4 set global {key}={value}",
+            _ => $"int {k.Protocol} set global {key}={value}",
+        };
         var r = ProcessRunner.Run(Netsh, args, TimeSpan.FromSeconds(20));
+        // An "ip" row is IPv4 and IPv6 together: IPv6 only after IPv4 took it; the read-back below checks both.
+        if (k.Protocol == "ip" && r.ExitCode == 0)
+        {
+            args = $"int ipv6 set global {key}={value}";
+            r = ProcessRunner.Run(Netsh, args, TimeSpan.FromSeconds(20));
+        }
         // The exit code says whether netsh accepted it (its confirmation text is in the language of Windows); then the new state is read back.
         var readBack = r.ExitCode == 0 ? ReadBack(k) : null;
         if (NetGlobalsParser.SetProblem(k.Label, value, r.ExitCode, r.Output, readBack) is { } failure) throw new InvalidOperationException(failure);

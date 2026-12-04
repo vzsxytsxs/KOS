@@ -51,10 +51,10 @@ for /f %%a in ('reg query "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\C
         Reg.exe add "%%i" /v "*WakeOnPattern" /t REG_SZ /d "0" /f >nul 2>&1   
     )
     for /f %%i in ('reg query "%%a" /v "*ReceiveBuffers" ^| findstr "HKEY"') do (
-        Reg.exe add "%%i" /v "*ReceiveBuffers" /t REG_SZ /d "2048" /f >nul 2>&1   
+        call :nicBuffers "%%i" "*ReceiveBuffers" 2048
     )
     for /f %%i in ('reg query "%%a" /v "*TransmitBuffers" ^| findstr "HKEY"') do (
-        Reg.exe add "%%i" /v "*TransmitBuffers" /t REG_SZ /d "2048" /f >nul 2>&1   
+        call :nicBuffers "%%i" "*TransmitBuffers" 2048
     )
     for /f %%i in ('reg query "%%a" /v "*TCPChecksumOffloadIPv4" ^| findstr "HKEY"') do (
         Reg.exe add "%%i" /v "*TCPChecksumOffloadIPv4" /t REG_SZ /d "3" /f >nul 2>&1   
@@ -173,5 +173,28 @@ for /f %%a in ('reg query "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\C
 ) >nul 2>&1
 :skipDesktopNicTweaks
 cls
+goto nicEnd
 
+:nicBuffers
+:: %1 = the adapter's class key, %2 = *ReceiveBuffers or *TransmitBuffers, %3 = the count wanted. Written only where the driver lists the
+:: keyword (Ndi\Params; drivers built on NetAdapterCx don't, they size the rings themselves), kept in the driver's range, never below 192.
+reg query "%~1\Ndi\Params\%~2" >nul 2>&1 || exit /b 0
+set /a KOS_NIC_N=%~3
+set "KOS_NIC_MAX="
+set "KOS_NIC_MIN="
+for /f "tokens=3" %%v in ('reg query "%~1\Ndi\Params\%~2" /v max 2^>nul ^| findstr /i "REG_SZ REG_DWORD"') do set "KOS_NIC_MAX=%%v"
+for /f "tokens=3" %%v in ('reg query "%~1\Ndi\Params\%~2" /v min 2^>nul ^| findstr /i "REG_SZ REG_DWORD"') do set "KOS_NIC_MIN=%%v"
+if not defined KOS_NIC_MAX goto nicBuffersMin
+set /a KOS_NIC_MAX=%KOS_NIC_MAX%
+if %KOS_NIC_N% GTR %KOS_NIC_MAX% set /a KOS_NIC_N=%KOS_NIC_MAX%
+:nicBuffersMin
+if not defined KOS_NIC_MIN goto nicBuffersWrite
+set /a KOS_NIC_MIN=%KOS_NIC_MIN%
+if %KOS_NIC_N% LSS %KOS_NIC_MIN% set /a KOS_NIC_N=%KOS_NIC_MIN%
+:nicBuffersWrite
+if %KOS_NIC_N% LSS 192 exit /b 0
+Reg.exe add "%~1" /v "%~2" /t REG_SZ /d "%KOS_NIC_N%" /f >nul 2>&1
+exit /b 0
+
+:nicEnd
 exit /b 0

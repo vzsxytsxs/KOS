@@ -82,7 +82,7 @@
     "id": "nagle",
     "kind": "toggle",
     "name": "Nagle's algorithm",
-    "description": "Groups small TCP packets before sending them. Off sends them at once (TcpAckFrequency and TCPNoDelay on every network interface), which can lower latency in some games at the cost of a little bandwidth; test it.",
+    "description": "Groups small TCP packets before sending them. Off sets TcpAckFrequency to 1 on every network interface (each TCP packet is acknowledged at once instead of the ACK being delayed), which can lower latency in some games at the cost of a little bandwidth; test it.",
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network tuning",

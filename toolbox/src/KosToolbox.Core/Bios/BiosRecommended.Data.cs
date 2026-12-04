@@ -56,11 +56,13 @@ public static partial class BiosRecommended
         A|off?|DRAM ECC Enable; ECC; DRAM UECC Retry|Turns off error correction on boards with ECC memory.
 
         # Hidden settings (off)
-        A|off|Port 60/64 Emulation; S3/Modern Standby Support; XHCI Hand-off; Serial(COM) Port; Serial Port; Parallel Port; TSME; SmartShift Enable; STAPM Boost
+        A|off|Port 60/64 Emulation; S3/Modern Standby Support; Serial(COM) Port; Serial Port; Parallel Port; TSME; SmartShift Enable; STAPM Boost
+        # Turned off, these two left a board with "No keyboard detected" at boot (turning them back on fixed it): never in Recommended.
+        A|off?|XHCI Hand-off; USB Phy Power Down|Can leave the keyboard and mouse undetected at boot ("No keyboard detected"), so the BIOS can't be opened without clearing CMOS: Recommended leaves it out.
         A|off|Debug Port Table; VGA Palette Snoop; ASPM Support; Aggresive SATA Device Sleep Port 0; Aggresive SATA Device Sleep Port 1; AB Clock Gating
         A|off|I2C 0 D3 Support; I2C 1 D3 Support; I2C 2 D3 Support; I2C 3 D3 Support; I2C 4 D3 Support; I2C 5 D3 Support
         A|off|UART 0 D3 Support; UART 1 D3 Support; UART 2 D3 Support; UART 3 D3 Support; SATA D3 Support; EHCI D3 Support; XHCI D3 Support; SD D3 Support
-        A|off|Chipset Power Saving Features; _OSC For PCI0; USB Phy Power Down; SB C1E Support; Remote Display Feature; Turn On LED in S5; ACPI Sleep State
+        A|off|Chipset Power Saving Features; _OSC For PCI0; SB C1E Support; Remote Display Feature; Turn On LED in S5; ACPI Sleep State
         A|off|ACP Power Gating; ACP CLock Gating; Wake on PME; D3 Cold Support; ACPI D3 Support; SMEE; SEV Control
         A|off|Platform First Error Handling; SMU and PSP Debug; SMU and PSP Debug Mode; Core Watchdog Timer Enable; Freeze DF module queues on error
         A|off|CC6 memory region encryption; DRAM scrub time; Poison scrubber control; Redirect scrubber control; GMI encryption control; xGMI encryption control
@@ -89,7 +91,10 @@ public static partial class BiosRecommended
         I|=Round Robin|Interrupt Redirection Mode Selection
         I|=RUN Loop|AP threads Idle Manner
         I|=~248|PCI Latency Timer; PCI-X Latency Timer
-        I|=4096 Bytes;~4096|Maximum Payload; Minimum Payload; Maximum Payload Size; Max Payload Size
+        # PCIe Max Payload Size: the PCI Express Base Specification has software set every device of a path to a size all of them support
+        # (each one's Max_Payload_Size Supported); most devices top out at 256 or 512 bytes, so a fixed 4096 can be more than one supports.
+        # Auto lets the firmware compute the largest common size; there is no fixed value that is right for every board and card.
+        I|auto|Maximum Payload; Minimum Payload; Maximum Payload Size; Max Payload Size
         I|maxgen|PEG0 - Max Link Speed; PEG1 - Max Link Speed; PEG2 - Max Link Speed; PEG3 - Max Link Speed; PEG Max Link Speed
         I|off|PEG0 - ASPM; PEG1 - ASPM; PEG2 - ASPM; PEG3 - ASPM; PEG ASPM; DMI Link ASPM Control; DMI ASPM; DMI Gen3 ASPM
         I|=Ignore|VGA Detection

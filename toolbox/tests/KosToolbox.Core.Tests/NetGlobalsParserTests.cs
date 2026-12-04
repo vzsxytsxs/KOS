@@ -55,7 +55,60 @@ public class NetGlobalsParserTests
         ["initialrto"] = "300", ["rsc"] = "enabled", ["nonsackrttresiliency"] = "enabled", ["maxsynretransmissions"] = "2", ["fastopen"] = "enabled",
         ["fastopenfallback"] = "disabled", ["hystart"] = "disabled", ["prr"] = "enabled", ["pacingprofile"] = "off", ["uro"] = "enabled", ["uso"] = "enabled",
         ["taskoffload"] = null, ["packetcoalescingfilter"] = null, ["networkdirect"] = null, // PowerShell only
+        ["loopbacklargemtu"] = null, // its own netsh sections (int ipv4|ipv6 show global), not given here
     };
+
+    // The "General Global Parameters" of `netsh int ipv4|ipv6 show global` on the audit machine (English Windows 11 26200), in netsh's order;
+    // only "Loopback Large Mtu" (line 18) varies here. A translated copy swaps the on/off words the way PtTcp does.
+    static string IpSection(string loopback, bool portuguese = false)
+    {
+        string On(bool on) => portuguese ? on ? "habilitado" : "desabilitado" : on ? "enabled" : "disabled";
+        var rows = new (string Label, string Value)[]
+        {
+            ("Default Hop Limit", "128 hops"), ("Neighbor Cache Limit", "256 entries per interface"), ("Route Cache Limit", "4096 entries per compartment"),
+            ("Reassembly Limit", "133769504 bytes"), ("ICMP Redirects", On(true)), ("Source Routing Behavior", "dontforward"), ("Task Offload", On(true)),
+            ("Dhcp Media Sense", On(true)), ("Media Sense Logging", On(false)), ("MLD Level", "all"), ("MLD Version", "version3"), ("Multicast Forwarding", On(false)),
+            ("Group Forwarded Fragments", On(false)), ("Randomize Identifiers", On(true)), ("Address Mask Reply", On(false)), ("Minimum Mtu", "576"),
+            ("Flow Label", On(false)), ("Loopback Large Mtu", loopback), ("Loopback Worker Count", "1"), ("Loopback Execution Mode", "inline"),
+            ("Source Based ECMP", On(true)), ("Reassembly Out Of Order Limit", "32 fragments"), ("Multiple ARP Announcements", On(true)), ("SLAAC Privacy Level", "1"),
+            ("SLAAC DAD Attempts", "4294967294"), ("Route Policies", On(false)), ("Recursive Reassembly", On(false)), ("ICMP Jumbograms", On(false)),
+        };
+        var label = (string l) => portuguese ? "Parâmetro " + l.Length : l; // translated labels: none is the English one
+        return "\r\nQuerying active state...\r\n\r\nGeneral Global Parameters\r\n---------------------------------------------\r\n" +
+               string.Concat(rows.Select(r => $"{label(r.Label),-36}: {r.Value}\r\n")) +
+               "\r\nCurrent Global Statistics\r\n---------------------------------------------\r\nNumber of Compartments              : 1\r\n";
+    }
+
+    [Theory]
+    [InlineData("enabled", "enabled", "enabled")]
+    [InlineData("disabled", "disabled", "disabled")]
+    [InlineData("disabled", "enabled", "enabled")]   // localhost over IPv6 still has the large MTU: not "disabled"
+    [InlineData("enabled", "disabled", "enabled")]
+    public void LoopbackLargeMtuIsDisabledOnlyWhenIpv4AndIpv6Are(string v4, string v6, string expected)
+    {
+        foreach (var position in new[] { false, true })
+            Assert.Equal(expected, NetGlobalsParser.Interpret(EnTcp, EnUdp, EnSupp, new Dictionary<string, string>(), position, IpSection(v4), IpSection(v6))["loopbacklargemtu"]);
+        // a translated Windows: by position, with the words the tcp rows taught through CIM
+        string Pt(string v) => v == "enabled" ? "habilitado" : "desabilitado";
+        Assert.Equal(expected, NetGlobalsParser.Interpret(PtTcp, PtUdp, PtSupp, Cim(), ipv4: IpSection(Pt(v4), true), ipv6: IpSection(Pt(v6), true))["loopbacklargemtu"]);
+    }
+
+    [Fact]
+    public void LoopbackLargeMtuIsNotGuessed()
+    {
+        // one section unreadable (another line count, translated) or a word nothing taught: unreadable, never "enabled"
+        var shortPt = WithoutLine(IpSection("desabilitado", true), "Parâmetro 9 "); // "MLD Level" (9 letters): 27 lines now
+        Assert.NotEqual(IpSection("desabilitado", true), shortPt);
+        Assert.Null(NetGlobalsParser.Interpret(PtTcp, PtUdp, PtSupp, Cim(), ipv4: shortPt, ipv6: IpSection("desabilitado", true))["loopbacklargemtu"]);
+        Assert.Null(NetGlobalsParser.Interpret(PtTcp, PtUdp, PtSupp, new Dictionary<string, string>(), ipv4: IpSection("desabilitado", true), ipv6: IpSection("desabilitado", true))["loopbacklargemtu"]);
+        Assert.Null(NetGlobalsParser.Interpret(EnTcp, EnUdp, EnSupp, new Dictionary<string, string>(), ipv4: IpSection("disabled"), ipv6: "")["loopbacklargemtu"]);
+        var row = NetGlobals.Known.Single(k => k.Key == "loopbacklargemtu");
+        Assert.StartsWith("Recommended when BBR2 is enabled", row.Note);
+        Assert.Null(NetGlobals.Problem("loopbacklargemtu", "disabled"));
+        Assert.NotNull(NetGlobals.Problem("loopbacklargemtu", "off"));
+        // right below the congestion provider (the BBR2 row)
+        Assert.Equal(Array.FindIndex(NetGlobals.Known, k => k.Key == "congestion") + 1, Array.FindIndex(NetGlobals.Known, k => k.Key == "loopbacklargemtu"));
+    }
 
     static void Same(IReadOnlyDictionary<string, string?> expected, IReadOnlyDictionary<string, string?> actual)
     {
@@ -200,7 +253,7 @@ public class NetGlobalsParserTests
         // read-only: netsh show + one PowerShell CIM read; the values themselves depend on the machine
         var (globals, _) = await NetGlobals.ReadAllAsync(null);
         Assert.Equal(NetGlobals.Known.Length, globals.Count);
-        foreach (var key in new[] { "rss", "rsc", "initialrto", "taskoffload" }) Assert.NotNull(globals.Single(g => g.Key == key).Value);
+        foreach (var key in new[] { "rss", "rsc", "initialrto", "taskoffload", "loopbacklargemtu" }) Assert.NotNull(globals.Single(g => g.Key == key).Value);
     }
 
     [Theory]

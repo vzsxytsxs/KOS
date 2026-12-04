@@ -98,6 +98,8 @@
                           AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
                 <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="Enter value..." VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
                          ToolTip="{Binding Hint}" Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Text="{Binding UnsupportedText}" ToolTip="{Binding UnsupportedTip}" Style="{StaticResource Secondary}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Visibility="{Binding IsUnsupported, Converter={StaticResource BoolToVis}}" />
                 <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" FontSize="12" Foreground="{StaticResource ErrorBrush}" HorizontalAlignment="Right" Margin="0,0,8,0"
                            ToolTip="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
             </Grid>
@@ -115,6 +117,8 @@
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding Key}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Note}" TextWrapping="Wrap" FontSize="11.5" Margin="0,2,0,0"
+                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
             <Button Grid.Column="1" Style="{StaticResource NicRecommended}" Content="{Binding RecommendedLabel}" Command="{Binding UseRecommendedCommand}"
                     ToolTip="KOS recommended value — click to use it" Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
