@@ -177,6 +177,11 @@ public sealed class BuilderPageViewModel : PageViewModel
     /// <summary>The last report: a build starts only from one that didn't fail, for these paths.</summary>
     public PreflightReport? Report { get; private set; }
     public ICommand RunPreflightCommand { get; }
+
+    /// <summary>The toolbox's partitioner and Windows install (DISM apply, USB stick), for the image just built; it reads the disks only when asked.</summary>
+    public PartitionsPageViewModel Partitions { get; } = new();
+    ICommand? _readDisks;
+    public ICommand ReadDisksCommand => _readDisks ??= new AsyncCommand(() => Partitions.RefreshAsync());
     public ICommand StartTestBuildCommand { get; }
     public ICommand ResumeCommand { get; }
 

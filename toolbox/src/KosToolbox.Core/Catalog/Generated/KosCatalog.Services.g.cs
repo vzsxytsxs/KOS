@@ -21,5 +21,6 @@ public static partial class KosCatalog
         ServiceChoice("acpipagr", "ACPI processor aggregator", "Driver that lets the firmware take processors out of use to cap power or heat (ACPI processor aggregator). Laptops and servers with that firmware feature use it.", "Power (laptops)", Disabled, Manual, Manual, Disabled),
         ServiceChoice("acpipmi", "ACPI power meter", "Driver of the ACPI power meter, which reports the PC's power draw to Windows (and power caps on servers). Rarely present on desktops.", "Power (laptops)", Disabled, Manual, Manual, Disabled),
         ServiceChoice("dam", "Desktop Activity Moderator", "Driver that pauses desktop apps while a laptop with Modern Standby sleeps, to save battery. Disabled, apps keep running in that sleep and the battery drains faster; desktops don't use it.", "Power (laptops)", Disabled, SystemStart, SystemStart, Disabled),
+        ServiceChoice("spaceport", "Storage Spaces driver", "The Storage Spaces driver. Windows' storage API (the disk and partition list of the Partitions page, Get-Disk, Disk Management's newer parts) lists no disk while it is disabled. KOS turns it off; turn it on to manage disks and partitions, then restart.", "Storage", Disabled, BootStart, BootStart, Disabled),
     };
 }

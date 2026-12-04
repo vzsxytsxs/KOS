@@ -12,13 +12,13 @@ namespace KosToolbox.Core.Catalog;
 /// </summary>
 public static partial class KosCatalog
 {
-    const string Automatic = "auto", Manual = "manual", SystemStart = "system", Disabled = "disabled";
+    const string Automatic = "auto", Manual = "manual", SystemStart = "system", BootStart = "boot", Disabled = "disabled";
 
-    /// <summary>A service's start type as a choice among <paramref name="starts"/> (Start values 1 system, 2 automatic, 3 manual, 4 disabled).</summary>
+    /// <summary>A service's start type as a choice among <paramref name="starts"/> (Start values 0 boot, 1 system, 2 automatic, 3 manual, 4 disabled).</summary>
     static Tweak ServiceChoice(string service, string friendly, string description, string group, string kosDefault, string windowsDefault, params string[] starts)
     {
-        static string Label(string k) => k switch { Automatic => Txt.StartAutomatic, Manual => Txt.StartManual, SystemStart => Txt.StartSystem, _ => Txt.Disabled };
-        static string Value(string k) => k switch { SystemStart => "1", Automatic => "2", Manual => "3", _ => "4" };
+        static string Label(string k) => k switch { Automatic => Txt.StartAutomatic, Manual => Txt.StartManual, SystemStart => Txt.StartSystem, BootStart => Txt.StartBoot, _ => Txt.Disabled };
+        static string Value(string k) => k switch { BootStart => "0", SystemStart => "1", Automatic => "2", Manual => "3", _ => "4" };
         var t = Choice("svc-" + service.ToLowerInvariant(), $"{friendly} ({service})", description, Pages.Services, null, group,
             starts.Select(k => (k, Label(k) + (k == windowsDefault ? Txt.StartWindowsDefault : ""))).ToArray());
         var spec = new (string, Target)[starts.Length];

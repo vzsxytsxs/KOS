@@ -5,7 +5,8 @@
     "accounts": "Accounts and sign-in",
     "media": "Media",
     "devices": "@Txt.PageDevices",
-    "power": "Power (laptops)"
+    "power": "Power (laptops)",
+    "storage": "Storage"
   },
   "entries": [
     {
@@ -77,6 +78,16 @@
       "kosDefault": "disabled",
       "windowsDefault": "system",
       "starts": ["system", "disabled"]
+    },
+    {
+      "type": "service-choice",
+      "service": "spaceport",
+      "friendly": "Storage Spaces driver",
+      "description": "The Storage Spaces driver. Windows' storage API (the disk and partition list of the Partitions page, Get-Disk, Disk Management's newer parts) lists no disk while it is disabled. KOS turns it off; turn it on to manage disks and partitions, then restart.",
+      "group": "storage",
+      "kosDefault": "disabled",
+      "windowsDefault": "boot",
+      "starts": ["boot", "disabled"]
     }
   ]
 }

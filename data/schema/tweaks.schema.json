@@ -30,7 +30,7 @@
     "startType": {
       "description": "Start type of a service or driver. Written to the Start value as: system 1, auto 2, manual 3, disabled 4.",
       "type": "string",
-      "enum": ["system", "auto", "manual", "disabled"]
+      "enum": ["boot", "system", "auto", "manual", "disabled"]
     },
     "serviceChoice": {
       "description": "A Windows service or driver whose start type is a choice (Services page). The tweak id is svc-<service in lower case>.",
