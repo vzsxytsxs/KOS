@@ -76,7 +76,7 @@ Download **`KOS-Setup.exe`** from the [latest release](https://github.com/vzsxyt
 - **Updating:** run `KOS-Setup.exe` again. Only the parts that changed are downloaded; the open KOS apps and KOS Engine are closed first and KOS Engine starts again. Unchecking an installed part removes it.
 - **On a regular Windows 11** (not the KOS build) it installs too, after a warning: some parts expect the changes the KOS build makes.
 - **Uninstalling** (Settings › Apps, *KOS*): KOS Firewall is turned off (Windows Firewall back on), KOS Equalizer is removed from every device, the KOS Engine task and the apps go, and so does KOS's data. On a KOS build the KOS scripts, tools and setup files that came with Windows stay.
-- Releases are built by `installer\build-release.ps1` (after the `/publish` skill): one zip per part, `kos-release.ini` and `KOS-Setup.exe` (Inno Setup 6.7, `installer\KOS-Setup.iss`) in `release\`; the KOS scripts come from `image/src/ProgramData/TheKOS` and the third-party tools from the files `manifests/dependencies.json` lists (`scripts/restore-dependencies.ps1`).
+- Releases are built by `installer\build-release.ps1 -SigningKey <key file>` (after the `/publish` skill; the key is always named, there is no default): one zip per part, `kos-release.ini` and `KOS-Setup.exe` (Inno Setup 6.7, `installer\KOS-Setup.iss`) in `release\`; the KOS scripts come from `image/src/ProgramData/TheKOS` and the third-party tools from the files `manifests/dependencies.json` lists (`scripts/restore-dependencies.ps1`).
 
 ## Requirements
 

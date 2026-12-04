@@ -37,7 +37,8 @@ Minimum level by kind of change:
 7. **VMs.** The test VM is `KOS-test`; new ones are named `kos-test-*`. Other VMs are never touched. The job-channel agent exists only in
    test VMs, never in a release image. A new ISO is validated in a new VM.
 8. **Secrets and releases.** Development uses a test signing key; the release key is only used by `installer\build-release.ps1`, only when
-   the maintainer says "release".
+   the maintainer says "release". The script has no default key: `-SigningKey <key file>` is required, and without it the script stops
+   before reading or writing anything (`ReleaseScriptTests` runs only those checks, never the script).
 9. **Honest reports.** Failures, skipped tests and half-done work are listed, not hidden.
 
 An independent review (a second reader that sees the git range and the commands, not the author's conclusion) closes every work item;
