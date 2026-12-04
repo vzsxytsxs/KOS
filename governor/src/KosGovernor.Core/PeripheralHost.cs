@@ -15,8 +15,17 @@ namespace KosGovernor.Core;
 /// gets its polling rate, lighting and rapid trigger written to flash, its whole lighting and switch columns saved first and written back
 /// as they were. Only what differs is written; every write is read back by the driver.
 /// </summary>
-internal sealed class GamemodePeripheralHost
+internal sealed class GamemodePeripheralHost(
+    Func<List<PeripheralDriver>>? drivers = null, Func<GamemodePeripheral?>? load = null, Func<GamemodePeripheralState?>? loadState = null,
+    Action<GamemodePeripheralState?>? saveState = null, Action<GamemodePeripheral>? saveConfig = null)
 {
+    // The devices and the two files; the tests give fakes (no HID device, no admin folder).
+    readonly Func<List<PeripheralDriver>> _drivers = drivers ?? Drivers;
+    readonly Func<GamemodePeripheral?> _load = load ?? GamemodePeripheral.Load;
+    readonly Func<GamemodePeripheralState?> _loadState = loadState ?? GamemodePeripheral.LoadState;
+    readonly Action<GamemodePeripheralState?> _saveState = saveState ?? GamemodePeripheral.SaveState;
+    readonly Action<GamemodePeripheral> _saveConfig = saveConfig ?? (c => c.Save());
+
     public void Switch(bool on)
     {
         try { if (on) TurnOn(); else TurnOff(); }
@@ -25,20 +34,20 @@ internal sealed class GamemodePeripheralHost
 
     void TurnOn()
     {
-        if (GamemodePeripheral.Load() is not { Devices.Count: > 0 } config) return;
+        if (_load() is not { Devices.Count: > 0 } config) return;
         if (config.Suspended)
         {
             Log.Warn("Gamemode mouse settings skipped: writing them didn't finish last time (the PC may have crashed). Choose them again on the toolbox's Peripherals page.");
             return;
         }
-        var drivers = Drivers();
+        var drivers = _drivers();
         // A state left by a gamemode that didn't end still holds what the devices had before that one.
-        var state = GamemodePeripheral.LoadState() is { Before.Count: > 0 } left ? left : new GamemodePeripheralState();
+        var state = _loadState() is { Before.Count: > 0 } left ? left : new GamemodePeripheralState();
         if (state.Before.Count == 0)
             foreach (var e in config.Devices)
                 if (Find(drivers, e) is { } d && Read(d) is { } s) state.Before.Add(Before(d, s, e));
         state.Applying = true;
-        GamemodePeripheral.SaveState(state); // a crash while writing leaves Applying behind: suspended at the next start
+        _saveState(state); // a crash while writing leaves Applying behind: suspended at the next start
         // Only what was read before is written: a value that couldn't be read couldn't be put back
         foreach (var e in config.Devices)
             if (state.Before.FirstOrDefault(b => b.VendorId == e.VendorId && b.ProductId == e.ProductId) is { } b)
@@ -52,19 +61,20 @@ internal sealed class GamemodePeripheralHost
                     DebounceMs = b.MouseLightReport is null ? null : e.DebounceMs,
                     RapidTrigger = b.KeyboardSwitches is null ? null : e.RapidTrigger, RapidTriggerMm = e.RapidTriggerMm,
                     LightBar = b.LightBar is null ? null : e.LightBar,
+                    WinLock = b.WinLock is null ? null : e.WinLock,
                 }, $"gamemode values for {e.Name}");
             else Log.Warn($"Gamemode mouse: {e.Name} wasn't read before gamemode (not connected or asleep): left as it is.");
         state.Applying = false;
-        GamemodePeripheral.SaveState(state);
+        _saveState(state);
     }
 
     void TurnOff()
     {
-        if (GamemodePeripheral.LoadState() is not { } state) return;
-        var drivers = Drivers();
+        if (_loadState() is not { } state) return;
+        var drivers = _drivers();
         var all = state.Before.All(e => Write(drivers, e, $"the settings from before gamemode for {e.Name}"));
         // A device not there now (unplugged, asleep): the state stays and the next gamemode off tries again.
-        if (all) GamemodePeripheral.SaveState(null);
+        if (all) _saveState(null);
     }
 
     /// <summary>Engine start: a gamemode the engine didn't end is ended now.</summary>
@@ -72,11 +82,11 @@ internal sealed class GamemodePeripheralHost
     {
         try
         {
-            if (GamemodePeripheral.LoadState() is not { } state) return;
-            if (state.Applying && GamemodePeripheral.Load() is { } config)
+            if (_loadState() is not { } state) return;
+            if (state.Applying && _load() is { } config)
             {
                 config.Suspended = true;
-                config.Save();
+                _saveConfig(config);
                 Log.Error("Writing the gamemode mouse settings didn't finish (the PC may have crashed): they stay off until chosen again on the toolbox's Peripherals page.");
             }
             Log.Info("The last gamemode didn't end before the engine closed: putting the mouse settings back.");
@@ -100,7 +110,8 @@ internal sealed class GamemodePeripheralHost
     static GamemodePeripheralEntry Before(PeripheralDriver d, PeripheralState s, GamemodePeripheralEntry e)
     {
         var b = new GamemodePeripheralEntry { VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
-            Dpi = e.Dpi is null ? null : s.Dpi?.X, PollingHz = e.PollingHz is null ? null : s.Polling?.Hz };
+            Dpi = e.Dpi is null ? null : s.Dpi?.X, PollingHz = e.PollingHz is null ? null : s.Polling?.Hz,
+            WinLock = e.WinLock is null ? null : d.WinLock }; // known after the read, on a keyboard that has one
         // The light bar can't be read: what goes back is the color the toolbox last set (saved with the profile)
         if (d is PlayStationDriver)
         {
@@ -190,6 +201,7 @@ internal sealed class GamemodePeripheralHost
         {
             if (e.Dpi is { } dpi && now.Dpi?.X != dpi && d.HasLiveDpi && d.Writable.Contains(PeripheralSetting.Dpi)) d.SetDpiLive(dpi, dpi);
             if (e.PollingHz is { } hz && now.Polling?.Hz != hz && d.Writable.Contains(PeripheralSetting.PollingRate)) d.SetPollingRate(hz);
+            if (e.WinLock is { } wl && d.WinLock is { } lockNow && lockNow != wl) d.SetWinLock(wl);
             if (d is RoyuanDriver r) WriteKeyboard(r, now, e);
             else if (d is AttackSharkDriver x) WriteAttackShark(x, now, e);
             else if (d is PlayStationDriver ps)

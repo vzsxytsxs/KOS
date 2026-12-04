@@ -78,6 +78,9 @@ public sealed class PeripheralsPageTests : IDisposable
         void Record(string call) { lock (_calls) _calls.Add(call); }
 
         public override IReadOnlySet<PeripheralSetting> Writable => _writable;
+        /// <summary>A Windows key lock as read (null: the device has none).</summary>
+        public bool? Lock { get; set; }
+        public override bool? WinLock => Lock;
 
         public override PeripheralState Read()
         {
@@ -138,6 +141,26 @@ public sealed class PeripheralsPageTests : IDisposable
     }
 
     List<(string Message, ToastKind Kind)> Toasted() { lock (_toasts) return _toasts.ToList(); }
+
+    // ---------- gamemode: the Windows key lock and devices not tested on hardware ----------
+
+    [Fact]
+    public async Task AWindowsKeyLockIsOfferedInGamemodeOnlyWhereTheDriverReadOne_AndAnUntestedDeviceIsExperimental()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();
+        Assert.False(row.CanGmWinLock);                                   // the fake mouse has none
+        driver.Lock = false;
+        Assert.True(row.CanGmWinLock);
+        Assert.True(row.CanGamemode);
+        Assert.Equal(new[] { "", "on", "off" }, row.GmWinLocks.Select(o => o.Key));
+        Assert.Equal("", row.GmWinLocks.Single(o => o.IsSelected).Key);    // keep, until chosen
+        row.GmWinLockCommand.Execute("on");
+        Assert.Equal("on", row.GmWinLocks.Single(o => o.IsSelected).Key);
+        Assert.Empty(driver.Setters);                                      // choosing writes nothing to the device
+        Assert.True(row.GmExperimental);                                   // VID 1234: not one of the devices tested on hardware
+        Assert.Equal("Windows key locked", Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { WinLock = true }, dock: false));
+    }
 
     // ---------- the row: reading ----------
 

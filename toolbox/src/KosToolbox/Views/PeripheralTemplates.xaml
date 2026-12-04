@@ -566,6 +566,8 @@
                                Visibility="{Binding GmStoredOnly, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralGamemodeLightBarNote}" Margin="0,-6,0,12"
                                Visibility="{Binding IsLightBar, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralGamemodeExperimental}" Foreground="{StaticResource WarningBrush}" Margin="0,-6,0,12"
+                               Visibility="{Binding GmExperimental, Converter={StaticResource BoolToVis}}" />
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmDpi, Converter={StaticResource BoolToVis}}">
                         <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralGamemodeSetDpi}" IsChecked="{Binding GmDpiOn}" HorizontalAlignment="Left" Margin="0,0,0,6" />
                         <Grid IsEnabled="{Binding GmDpiOn}">
@@ -596,6 +598,11 @@
                             <TextBlock Text="{x:Static t:Txt.PeripheralGamemodeRtStep}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBox Text="{Binding GmRtText, UpdateSourceTrigger=PropertyChanged}" Width="76" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeRtStep}" />
                         </StackPanel>
+                    </StackPanel>
+                    <!-- A keyboard with a Windows key lock: locked or unlocked in gamemode, put back afterwards. -->
+                    <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmWinLock, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralGamemodeWinLock}" />
+                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmWinLocks}" Tag="{Binding GmWinLockCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeWinLock}" />
                     </StackPanel>
                     <!-- The Attack Shark X11: angle snap, ripple control and key response in gamemode. -->
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmShark, Converter={StaticResource BoolToVis}}">

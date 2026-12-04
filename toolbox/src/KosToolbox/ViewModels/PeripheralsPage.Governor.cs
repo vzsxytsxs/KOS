@@ -105,7 +105,16 @@ public sealed partial class PeripheralRowViewModel
     /// <summary>The light bar's color as last set from this page (0 = off); null when not set since the toolbox started.</summary>
     public int? LightBarNow => IsLightBar && _state?.Lighting is { } l ? l.Effect == LightingEffect.Off ? 0 : l.Color : null;
     public bool CanGmRt => Writable.Contains(PeripheralSetting.Magnetic) && Driver is KosToolbox.Core.Peripherals.Royuan.RoyuanDriver;
-    public bool CanGamemode => Driver is { BatteryOnly: false } && (CanGmDpi || CanGmPolling || CanGmLight || CanGmRt || CanGmShark);
+    public bool CanGamemode => Driver is { BatteryOnly: false } && (CanGmDpi || CanGmPolling || CanGmLight || CanGmRt || CanGmShark || CanGmWinLock);
+    /// <summary>A keyboard with a Windows key lock (the driver read one): gamemode can lock or unlock it.</summary>
+    public bool CanGmWinLock => Driver is { WinLock: not null };
+    string _gmWinLock = ""; // "" keep, "on" locked, "off" unlocked
+    public IReadOnlyList<OptionItem> GmWinLocks => new[] { ("", Txt.PeripheralGamemodeKeep), ("on", Txt.PeripheralGamemodeWinLocked), ("off", Txt.PeripheralGamemodeWinUnlocked) }
+        .Select(o => new OptionItem(o.Item1, o.Item2) { IsSelected = o.Item1 == _gmWinLock }).ToList();
+    public ICommand GmWinLockCommand => _gmWinLockCommand ??= new RelayCommand(p => { if (p is string k) { _gmWinLock = k; Raise(nameof(GmWinLocks)); } });
+    ICommand? _gmWinLockCommand;
+    /// <summary>Not one of the devices KOS tests gamemode with on real hardware.</summary>
+    public bool GmExperimental => !GamemodeHardware.IsTested(Device.VendorId, Device.ProductId);
     /// <summary>The device stores every write: gamemode writes its flash on each start and stop.</summary>
     public bool GmStoredOnly => Driver is { StoredOnly: true };
     public bool GmDpiOn { get => _gmDpiOn; set => Set(ref _gmDpiOn, value); }
@@ -156,6 +165,7 @@ public sealed partial class PeripheralRowViewModel
         _gmColorText = $"#{(_gamemode?.LightBar is > 0 ? _gamemode.LightBar : null) ?? _gamemode?.Color ?? _state.Lighting?.Color ?? 0xFFFFFF:X6}";
         _gmRing = _gamemode?.Brightness == 0 ? "off" : _gamemode?.DockBattery switch { true => "battery", false => "nobattery", _ => "" };
         _gmRt = _gamemode?.RapidTrigger switch { true => "on", false => "off", _ => "" };
+        _gmWinLock = _gamemode?.WinLock switch { true => "on", false => "off", _ => "" };
         _gmRtText = (_gamemode?.RapidTriggerMm ?? 0.1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         LoadSharkGamemode();
     }
@@ -205,9 +215,10 @@ public sealed partial class PeripheralRowViewModel
                             System.Globalization.CultureInfo.InvariantCulture, out var mm) && mm is >= 0.01 and <= PeripheralMagnetic.RtMaxMm
                             ? mm : throw new InvalidOperationException(Txt.PeripheralGamemodeRtInvalid(PeripheralMagnetic.RtMaxMm));
                 }
+                if (CanGmWinLock && _gmWinLock != "") entry.WinLock = _gmWinLock == "on";
                 SaveSharkGamemode(entry);
                 if (entry is { Dpi: null, PollingHz: null, Brightness: null, Effect: null, DockBattery: null, RapidTrigger: null, LightBar: null,
-                    AngleSnap: null, Ripple: null, DebounceMs: null })
+                    AngleSnap: null, Ripple: null, DebounceMs: null, WinLock: null })
                     throw new InvalidOperationException(Txt.PeripheralGamemodeNothing);
             }
             var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();

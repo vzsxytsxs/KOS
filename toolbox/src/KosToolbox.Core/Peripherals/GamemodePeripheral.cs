@@ -92,6 +92,19 @@ public sealed class GamemodePeripheralEntry
     /// response) from before gamemode, written back as they were.</summary>
     public byte[]? MouseDpiReport { get; set; }
     public byte[]? MouseLightReport { get; set; }
+    /// <summary>A keyboard's Windows key lock in gamemode (a driver with <see cref="PeripheralDriver.WinLock"/>); in the state, what it had.</summary>
+    public bool? WinLock { get; set; }
+}
+
+/// <summary>
+/// The devices KOS tests gamemode with on real hardware (the L4 checklist: Razer Viper Ultimate wired and wireless with its dock, the
+/// Attack Shark R82HE, the DualShock 4 v1 and v2). On every other device the page marks gamemode Experimental: its packets are covered
+/// by recorded or synthetic tests only.
+/// </summary>
+public static class GamemodeHardware
+{
+    static readonly HashSet<(ushort Vid, ushort Pid)> Tested = [(0x1532, 0x007A), (0x1532, 0x007B), (0x1532, 0x007E), (0x3151, 0x502D), (0x054C, 0x05C4), (0x054C, 0x09CC)];
+    public static bool IsTested(ushort vendorId, ushort productId) => Tested.Contains((vendorId, productId));
 }
 
 /// <summary>What the devices had before gamemode (same shape: the values to write back).</summary>

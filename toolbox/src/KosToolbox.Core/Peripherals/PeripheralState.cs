@@ -149,6 +149,9 @@ public abstract class PeripheralDriver
     public virtual PeripheralState SetProfile(int profile) => throw Unsupported();
     /// <summary>The same travel on every key of the active profile (<see cref="PeripheralMagnetic.Uniform"/> and the step are ignored).</summary>
     public virtual PeripheralState SetMagnetic(PeripheralMagnetic travel) => throw Unsupported();
+    /// <summary>A keyboard's Windows key lock as the last read found it; null when the device has none (gamemode offers it only then).</summary>
+    public virtual bool? WinLock => null;
+    public virtual PeripheralState SetWinLock(bool on) => throw Unsupported();
 
     protected static NotSupportedException Unsupported() => new("This device doesn't offer that setting.");
 
