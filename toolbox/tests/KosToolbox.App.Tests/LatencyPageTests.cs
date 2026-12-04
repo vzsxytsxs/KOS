@@ -100,6 +100,7 @@ public sealed class LatencyPageTests : IDisposable
         public TaskCompletionSource? Hold { get; set; }
         public int ProbesDisposed;
 
+        public bool TraceRunning { get; set; }
         public ILatencyTrace StartTrace()
         {
             Interlocked.Increment(ref TraceStarts);
@@ -127,7 +128,7 @@ public sealed class LatencyPageTests : IDisposable
 
         public string? FrameCaptureExe() => Exe;
 
-        public Task<FrameReport> CaptureFramesAsync(string program, int seconds)
+        public Task<FrameReport> CaptureFramesAsync(string program, int seconds, CancellationToken ct = default)
         {
             lock (Captures) Captures.Add((program, seconds));
             return CaptureError is not null ? Task.FromException<FrameReport>(CaptureError) : Task.FromResult(Report(program));
@@ -983,9 +984,11 @@ public sealed class LatencyPageTests : IDisposable
 
     sealed class FakeAbTweaks : IAbTweaks
     {
-        public bool Applies { get; set; } = true;
+        public AbApplied Applies { get; set; } = AbApplied.Applied;
+        public string? Refused { get; set; }
         public List<string> Calls { get; } = new();
-        public Task<bool> ApplyAsync(Tweak tweak, string option) { Calls.Add($"apply {tweak.Id} {option}"); return Task.FromResult(Applies); }
+        public Task<(string? Problem, string Before)> CheckAsync(Tweak tweak, string option) { Calls.Add($"check {tweak.Id} {option}"); return Task.FromResult((Refused, "Off")); }
+        public Task<(AbApplied Result, string Now)> ApplyAsync(Tweak tweak, string option) { Calls.Add($"apply {tweak.Id} {option}"); return Task.FromResult((Applies, "Partly")); }
         public Task<string> RestoreAsync(Tweak tweak) { Calls.Add($"restore {tweak.Id}"); return Task.FromResult("Off"); }
     }
 
@@ -1019,7 +1022,7 @@ public sealed class LatencyPageTests : IDisposable
         await WaitUntil(() => ab.IsIdle && ab.HasResult);
         Assert.Equal(16, svc.TimerRuns.Count);
         Assert.All(svc.TimerRuns, r => Assert.Equal((0u, 1000), r));   // as a program that asks for nothing
-        Assert.Equal(new[] { $"apply {ab.Tweak!.Value.Id} {ab.Option!.Value}" }, tweaks.Calls);
+        Assert.Equal(new[] { $"check {ab.Tweak!.Value.Id} {ab.Option!.Value}", $"apply {ab.Tweak.Value.Id} {ab.Option.Value}" }, tweaks.Calls);
         var row = Assert.Single(ab.Rows);
         Assert.Equal(Txt.AbVerdict(AbVerdict.Better), row.Verdict);
         Assert.True(row.IsBetter);
@@ -1027,13 +1030,15 @@ public sealed class LatencyPageTests : IDisposable
         Assert.Equal(Txt.AbDone(ab.Tweak.Value.Name, ab.Option.Label), ab.Status);
 
         ab.CopyCommand.Execute(null);
-        Assert.StartsWith("\"evidence\": {\"level\":\"proven\"", Assert.Single(copied));
+        var line = Assert.Single(copied);
+        Assert.StartsWith("\"evidence\": {\"level\":\"proven\"", line);
+        Assert.Contains($"option \\\"{ab.Option.Value}\\\" (was \\\"Off\\\")", line);   // what was applied over what (quotes escaped in the JSON)
         Assert.Contains(Toasted(), t => t.Message == Txt.AbCopied);
 
         Assert.True(ab.RestoreCommand.CanExecute(null));
         ab.RestoreCommand.Execute(null);
-        await WaitUntil(() => tweaks.Calls.Count == 2);
-        Assert.Equal($"restore {ab.Tweak.Value.Id}", tweaks.Calls[1]);
+        await WaitUntil(() => tweaks.Calls.Count == 3);
+        Assert.Equal($"restore {ab.Tweak.Value.Id}", tweaks.Calls[2]);
         await WaitUntil(() => !ab.RestoreCommand.CanExecute(null));   // restored once: nothing left to restore
     }
 
@@ -1042,7 +1047,7 @@ public sealed class LatencyPageTests : IDisposable
     {
         var svc = new FakeLatency();
         var (ab, tweaks, _) = NewAb(svc);
-        tweaks.Applies = false;
+        tweaks.Applies = AbApplied.NotApplied;
         ab.Runs = ab.RunsChoices.First(r => r.Value == 5);
         ab.StartCommand.Execute(null);
         await WaitUntil(() => ab.Status == Txt.AbNotApplied);
@@ -1052,6 +1057,64 @@ public sealed class LatencyPageTests : IDisposable
         Assert.True(ab.IsError);
         Assert.False(ab.RestoreCommand.CanExecute(null));
         Assert.False(ab.CopyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AbWithNothingMeasuredHasNoEvidenceToCopy()
+    {
+        var svc = new FakeLatency { TimerMean = _ => double.NaN };   // every run broken
+        var (ab, _, copied) = NewAb(svc);
+        ab.Runs = ab.RunsChoices.First(r => r.Value == 5);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.HasResult);
+        Assert.Equal(Txt.AbEvidence(Evidence.NotMeasured), ab.Evidence);
+        Assert.False(ab.CopyCommand.CanExecute(null));   // no "placebo" line for a run that measured nothing
+        ab.CopyCommand.Execute(null);
+        Assert.Empty(copied);
+    }
+
+    [Fact]
+    public async Task AbThatChangedSomethingElseStopsButOffersRestore()
+    {
+        // written, but it doesn't read back as the option: no "nothing was applied", and the change can be undone
+        var svc = new FakeLatency();
+        var (ab, tweaks, _) = NewAb(svc);
+        tweaks.Applies = AbApplied.Changed;
+        ab.Runs = ab.RunsChoices.First(r => r.Value == 5);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.Status == Txt.AbNotConfirmed("Partly"));
+        Assert.True(ab.IsError);
+        Assert.Equal(5, svc.TimerRuns.Count);
+        Assert.True(ab.RestoreCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AbRefusedByTheTweakCheckRunsNothing()
+    {
+        // e.g. the option is already set: refused before the first run, nothing measured or applied
+        var svc = new FakeLatency();
+        var (ab, tweaks, _) = NewAb(svc);
+        tweaks.Refused = Txt.AbAlreadySet("On");
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.IsError);
+        Assert.Equal(Txt.AbAlreadySet("On"), ab.Status);
+        Assert.Empty(svc.TimerRuns);
+        Assert.Equal(new[] { $"check {ab.Tweak!.Value.Id} {ab.Option!.Value}" }, tweaks.Calls);
+        Assert.False(ab.RestoreCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AbDpcWaitsForTheOtherTraceToStop()
+    {
+        // the trace session is shared with the DPC/ISR tab: a running one is never stopped by an A/B run
+        var svc = new FakeLatency { TraceRunning = true };
+        var (ab, tweaks, _) = NewAb(svc);
+        ab.Source = ab.Sources.First(s => s.Value == "dpc");
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsError);
+        Assert.Equal(Txt.LatencyTraceBusy, ab.Status);
+        Assert.Empty(tweaks.Calls);
+        Assert.Equal(0, svc.TraceStarts);
     }
 
     [Theory]

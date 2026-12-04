@@ -7,19 +7,21 @@ namespace KosToolbox.Core.Latency;
 /// <summary>One run's numbers: each metric the source measured once.</summary>
 public delegate Task<IReadOnlyList<(AbMetric Metric, double Value)>> AbMeasure(CancellationToken ct);
 
-/// <summary>What an A/B session found: the tweak and option applied, how each run was measured, each metric compared, the evidence.</summary>
-public sealed record AbOutcome(string TweakId, string Option, string Source, int Runs, DateTime When, IReadOnlyList<AbResult> Results, Evidence Evidence)
+/// <summary>What an A/B session found: the tweak, the option applied and the state it replaced, how each run was measured, each metric compared, the evidence.</summary>
+public sealed record AbOutcome(string TweakId, string Option, string Source, int Runs, DateTime When, IReadOnlyList<AbResult> Results, Evidence Evidence, string? Before = null)
 {
     /// <summary>The catalog entry's "evidence" for data\tweaks (a JSON property to paste into the entry), from the metrics that moved
-    /// or, when none did, all of them.</summary>
-    public string EvidenceJson()
+    /// or, when none did, all of them. Null when nothing could be measured: that is no evidence at all.</summary>
+    public string? EvidenceJson()
     {
+        if (Evidence == Evidence.NotMeasured) return null;
         var level = Evidence switch { Evidence.Proven => "proven", Evidence.Marginal => "marginal", _ => "placebo" };
         var shown = Results.Where(r => r.Verdict is AbVerdict.Better or AbVerdict.Worse).ToList();
         if (shown.Count == 0) shown = Results.Where(r => r.Verdict != AbVerdict.NotEnoughRuns).ToList();
         var parts = shown.Select(r => string.Format(CultureInfo.InvariantCulture, "{0} {1:+0.0;-0.0} % (95 % interval {2:+0.0;-0.0}..{3:+0.0;-0.0}, p {4:0.####})",
             r.Metric.Label, r.ChangePercent, r.CiLowPercent, r.CiHighPercent, r.PValue));
-        var note = $"A/B {When:yyyy-MM-dd}, {Source}, {Runs}+{Runs} runs: {string.Join("; ", parts)}";
+        var change = Before is null ? $"option \"{Option}\"" : $"option \"{Option}\" (was \"{Before}\")";
+        var note = $"A/B {When:yyyy-MM-dd}, {change}, {Source}, {Runs}+{Runs} runs: {string.Join("; ", parts)}";
         return "\"evidence\": " + JsonSerializer.Serialize(new { level, note }, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
     }
 }
@@ -34,15 +36,15 @@ public static class AbSession
     public const int MinRuns = AbTest.MinRuns, MaxRuns = 30;
 
     public static async Task<AbOutcome?> RunAsync(string tweakId, string option, string source, int runs, AbMeasure measure, Func<Task<bool>> apply,
-        IProgress<string>? progress, CancellationToken ct, Func<DateTime>? now = null)
+        IProgress<string>? progress, CancellationToken ct, Func<DateTime>? now = null, string? before = null)
     {
         if (runs is < MinRuns or > MaxRuns) throw new ArgumentOutOfRangeException(nameof(runs), $"{MinRuns} to {MaxRuns} runs.");
-        var before = await Collect("before", runs, measure, progress, ct);
+        var baseRuns = await Collect("before", runs, measure, progress, ct);
         progress?.Report("applying");
         if (!await apply()) return null;
         var after = await Collect("after", runs, measure, progress, ct);
-        var results = before.Keys.Select(m => AbTest.Compare(m, before[m], after.TryGetValue(m, out var a) ? a : new List<double>())).ToList();
-        return new AbOutcome(tweakId, option, source, runs, (now ?? (() => DateTime.Now))(), results, AbTest.EvidenceOf(results));
+        var results = baseRuns.Keys.Select(m => AbTest.Compare(m, baseRuns[m], after.TryGetValue(m, out var a) ? a : new List<double>())).ToList();
+        return new AbOutcome(tweakId, option, source, runs, (now ?? (() => DateTime.Now))(), results, AbTest.EvidenceOf(results), before);
     }
 
     static async Task<Dictionary<AbMetric, List<double>>> Collect(string phase, int runs, AbMeasure measure, IProgress<string>? progress, CancellationToken ct)
@@ -71,10 +73,11 @@ public static class AbSession
         return new[] { (AbTest.AverageFps, r.AverageFps), (AbTest.Low1Fps, r.Low1Fps), (AbTest.Low01Fps, r.Low01Fps), (AbTest.FrameTime, r.MedianMs) };
     };
 
-    /// <summary>A DPC/ISR trace for the given time: the longest single DPC or ISR of any driver.</summary>
+    /// <summary>A DPC/ISR trace for the given time: the longest single DPC or ISR of any driver. A trace that saw no driver at all
+    /// is a broken run, not a 0 µs one: NaN, which the comparison leaves out.</summary>
     public static AbMeasure Dpc(Func<CancellationToken, Task<LatencyReport>> trace) => async ct =>
     {
         var r = await trace(ct);
-        return new[] { (AbTest.DpcMax, r.Drivers.Count == 0 ? 0 : r.Drivers.Max(d => d.MaxUs)) };
+        return new[] { (AbTest.DpcMax, r.Drivers.Count == 0 ? double.NaN : r.Drivers.Max(d => d.MaxUs)) };
     };
 }

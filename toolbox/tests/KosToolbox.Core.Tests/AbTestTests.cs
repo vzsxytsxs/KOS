@@ -125,7 +125,7 @@ public class AbTestTests
         var log = new List<string>();
         var fps = new Queue<double>(Runs(200, 4).Concat(Runs(220, 4)));
         var o = await AbSession.RunAsync("sample", "on", "game.exe, 30 s", 8, Fake(fps, log), () => { log.Add("apply"); return Task.FromResult(true); },
-            null, default, () => new DateTime(2026, 12, 4));
+            null, default, () => new DateTime(2026, 12, 4), before: "Off");
         Assert.NotNull(o);
         Assert.Equal(Enumerable.Repeat("measure", 8).Append("apply").Concat(Enumerable.Repeat("measure", 8)), log);
         Assert.Equal(AbVerdict.Better, o!.Results.Single().Verdict);
@@ -133,7 +133,32 @@ public class AbTestTests
         using var doc = System.Text.Json.JsonDocument.Parse("{" + o.EvidenceJson() + "}");
         var ev = doc.RootElement.GetProperty("evidence");
         Assert.Equal("proven", ev.GetProperty("level").GetString());
-        Assert.StartsWith("A/B 2026-12-04, game.exe, 30 s, 8+8 runs: Average FPS +10.0 % (95 % interval +", ev.GetProperty("note").GetString());
+        Assert.StartsWith("A/B 2026-12-04, option \"on\" (was \"Off\"), game.exe, 30 s, 8+8 runs: Average FPS +10.0 % (95 % interval +", ev.GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task NothingMeasuredGivesNoEvidenceLine()
+    {
+        // every run broken (NaN): not measured, and no "placebo" line to copy into the catalog
+        var o = await AbSession.RunAsync("sample", "on", "dpc", 5, _ => Task.FromResult<IReadOnlyList<(AbMetric, double)>>(new[] { (AbTest.DpcMax, double.NaN) }),
+            () => Task.FromResult(true), null, default);
+        Assert.Equal(Evidence.NotMeasured, o!.Evidence);
+        Assert.Null(o.EvidenceJson());
+    }
+
+    [Fact]
+    public void OnlyOneLatencyTraceRunsAtATime()
+    {
+        // the session name is shared: a second Start would silently stop the first trace, so it is refused before touching ETW
+        Assert.True(LatencyTrace.TryEnter());
+        try
+        {
+            Assert.True(LatencyTrace.Running);
+            Assert.Equal(KosToolbox.Core.Text.Txt.LatencyTraceBusy, Assert.Throws<InvalidOperationException>(LatencyTrace.Start).Message);
+            Assert.False(LatencyTrace.TryEnter());
+        }
+        finally { LatencyTrace.Leave(); }
+        Assert.False(LatencyTrace.Running);
     }
 
     [Fact]
@@ -161,5 +186,7 @@ public class AbTestTests
         var row = new LatencyRow("a.sys", new RunTimes(1, 50, 1), new RunTimes(1, 120, 1));
         var dpc = await AbSession.Dpc(_ => Task.FromResult(new LatencyReport(TimeSpan.FromSeconds(1), 0, 0, 0, new[] { row }, Array.Empty<LatencyRow>(), 0, Array.Empty<FaultRow>())))(default);
         Assert.Equal((AbTest.DpcMax, 120.0), dpc.Single());
+        var empty = await AbSession.Dpc(_ => Task.FromResult(new LatencyReport(TimeSpan.FromSeconds(1), 0, 0, 0, Array.Empty<LatencyRow>(), Array.Empty<LatencyRow>(), 0, Array.Empty<FaultRow>())))(default);
+        Assert.True(double.IsNaN(empty.Single().Value));   // a trace that saw no driver is a broken run, never 0 µs
     }
 }

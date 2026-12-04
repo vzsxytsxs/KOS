@@ -10,29 +10,82 @@ using KosToolbox.Core.Tweaks;
 
 namespace KosToolbox.ViewModels;
 
-/// <summary>Applies the option and puts the previous state back, through a tweak card's own view model (the High-risk confirmation included).</summary>
+/// <summary>What applying the option did, as read back afterwards.</summary>
+internal enum AbApplied { Applied, NotApplied, Changed }
+
+/// <summary>Checks, applies and puts the previous state back, through a tweak card's own view model (the High-risk confirmation included).</summary>
 internal interface IAbTweaks
 {
-    /// <summary>True only when the option was applied and reads back as applied.</summary>
-    Task<bool> ApplyAsync(Tweak tweak, string option);
+    /// <summary>Reads the tweak before any run: why the option can't be tried now (already set, not changeable, refused, confirmation
+    /// declined), or null; and what it reads now.</summary>
+    Task<(string? Problem, string Before)> CheckAsync(Tweak tweak, string option);
+    /// <summary>Applies the option checked last. Applied only when it reads back as that option; Changed when something else changed.</summary>
+    Task<(AbApplied Result, string Now)> ApplyAsync(Tweak tweak, string option);
     /// <summary>Restores the state saved before the apply; returns what the tweak reads now.</summary>
     Task<string> RestoreAsync(Tweak tweak);
 }
 
 internal sealed class RealAbTweaks : IAbTweaks
 {
+    readonly IRiskConfirmer _confirmer;
+    readonly Func<Tweak, IRiskConfirmer, TweakViewModel> _make;
     TweakViewModel? _vm;
+    string? _accepted; // the risk question the user accepted before the runs: the apply after them doesn't ask it again
 
-    public async Task<bool> ApplyAsync(Tweak tweak, string option)
+    public RealAbTweaks() : this(new DialogRiskConfirmer(), (t, c) => new TweakViewModel(t, c, null, null)) { }
+
+    /// <summary>The confirmation and the view model (with its engine) are given so that tests run without the system.</summary>
+    internal RealAbTweaks(IRiskConfirmer confirmer, Func<Tweak, IRiskConfirmer, TweakViewModel> make) => (_confirmer, _make) = (confirmer, make);
+
+    /// <summary>Answers the view model's confirmation: yes to the one question accepted before the runs (once), the real dialog otherwise.</summary>
+    sealed class Gate(RealAbTweaks owner) : IRiskConfirmer
     {
-        _vm = new TweakViewModel(tweak);
+        public bool Confirm(string title, string consequence, string applyText)
+        {
+            if (owner._accepted is { } a && a == consequence) { owner._accepted = null; return true; }
+            return owner._confirmer.Confirm(title, consequence, applyText);
+        }
+    }
+
+    public async Task<(string? Problem, string Before)> CheckAsync(Tweak tweak, string option)
+    {
+        _accepted = null;
+        _vm = _make(tweak, new Gate(this));
         await _vm.RefreshAsync();
-        return await _vm.ApplyAsync(option) && _vm.State is { Status: TweakStatus.Matched } s && s.Option == option;
+        var before = _vm.CurrentLabel;
+        if (!_vm.CanChange) return (Txt.AbCantChange(_vm.StatusDetail ?? before), before);
+        // Applying the option already set changes nothing: the "after" runs would measure the same system and Restore would go to an older change.
+        if (_vm.State is { Status: TweakStatus.Matched } s && s.Option == option) return (Txt.AbAlreadySet(_vm.Label(option)!), before);
+        if (tweak.Refuse?.Invoke(option) is { } refused) return (Txt.AbCantChange(refused), before);
+        if (tweak.ConfirmationFor(option) is { } consequence)
+        {
+            // asked before the first run, not after minutes of measuring; the same question the card asks
+            var message = Txt.RiskMessage(consequence);
+            if (!_confirmer.Confirm(Txt.RiskTitle(tweak.Name), message, Txt.RiskApply)) return (Txt.AbDeclined, before);
+            _accepted = message;
+        }
+        return (null, before);
+    }
+
+    public async Task<(AbApplied Result, string Now)> ApplyAsync(Tweak tweak, string option)
+    {
+        var vm = _vm?.Tweak == tweak ? _vm! : throw new InvalidOperationException("The tweak wasn't checked first.");
+        try
+        {
+            await vm.RefreshAsync(); // the runs before took minutes: apply from what it reads now
+            var before = vm.State;
+            if (before is { Status: TweakStatus.Matched } b && b.Option == option) return (AbApplied.NotApplied, vm.CurrentLabel);
+            await vm.ApplyAsync(option);
+            var now = vm.State;
+            if (now is { Status: TweakStatus.Matched } n && n.Option == option) return (AbApplied.Applied, vm.CurrentLabel);
+            return (now?.Status == before?.Status && now?.Option == before?.Option ? AbApplied.NotApplied : AbApplied.Changed, vm.CurrentLabel);
+        }
+        finally { _accepted = null; }
     }
 
     public async Task<string> RestoreAsync(Tweak tweak)
     {
-        if (_vm?.Tweak != tweak) { _vm = new TweakViewModel(tweak); await _vm.RefreshAsync(); }
+        if (_vm?.Tweak != tweak) { _vm = _make(tweak, new Gate(this)); await _vm.RefreshAsync(); }
         await _vm.RestoreAsync(RestoreTarget.Previous);
         return _vm.CurrentLabel;
     }
@@ -71,7 +124,7 @@ public sealed class AbViewModel : ObservableObject
         Tweaks = catalog.Where(t => !t.RequiresReboot && t.Restorable && t.Options.Count >= 2)
             .OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).Select(t => new Choice<Tweak>(t.Name, t)).ToList();
         Sources = new[] { new Choice<string>(Txt.AbSourceTimer, "timer"), new Choice<string>(Txt.AbSourceFrames, "frames"), new Choice<string>(Txt.AbSourceDpc, "dpc") };
-        SecondsChoices = new[] { 10, 30, 60 }.Select(s => new Choice<int>($"{s} s", s)).ToList();
+        SecondsChoices = new[] { 10, 30, 60 }.Select(s => new Choice<int>(Txt.AbSecondsChoice(s), s)).ToList();
         RunsChoices = new[] { 5, 8, 10, 15, 20 }.Select(n => new Choice<int>(n.ToString(CultureInfo.CurrentCulture), n)).ToList();
         _source = Sources[0];
         _seconds = SecondsChoices[1];
@@ -79,7 +132,8 @@ public sealed class AbViewModel : ObservableObject
         StartCommand = new AsyncCommand(StartAsync, () => IsIdle && _tweak is not null && _option is not null);
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => !IsIdle);
         RestoreCommand = new AsyncCommand(RestoreAsync, () => IsIdle && _applied is not null);
-        CopyCommand = new RelayCommand(Copy, () => _outcome is not null);
+        // nothing measured is no evidence: there is no line to copy
+        CopyCommand = new RelayCommand(Copy, () => _outcome is { Evidence: not Core.Tweaks.Evidence.NotMeasured });
     }
 
     public IReadOnlyList<Choice<Tweak>> Tweaks { get; }
@@ -126,12 +180,13 @@ public sealed class AbViewModel : ObservableObject
         "frames" when _svc.FrameCaptureExe() is null => Txt.AbNoPresentMon,
         "frames" when string.IsNullOrEmpty(_program) || !FrameCapture.ValidProgram(_program) => Txt.AbNoProgram,
         "dpc" when !_isAdmin() => Txt.AbNeedsAdmin,
+        "dpc" when _svc.TraceRunning => Txt.LatencyTraceBusy,
         _ => null,
     };
 
     AbMeasure Measure(string source, string? program, int seconds) => source switch
     {
-        "frames" => AbSession.Frames(_ => _svc.CaptureFramesAsync(program!, seconds)),
+        "frames" => AbSession.Frames(ct => _svc.CaptureFramesAsync(program!, seconds, ct)),
         "dpc" => AbSession.Dpc(async ct =>
         {
             var trace = await Task.Run(_svc.StartTrace, ct);
@@ -144,26 +199,31 @@ public sealed class AbViewModel : ObservableObject
     async Task StartAsync()
     {
         if (Problem() is { } problem) { Show(problem, true); return; }
-        var (tweak, option, source, program, seconds, runs) = (_tweak!.Value, _option!.Value, _source.Value, _program, _seconds.Value, _runs.Value);
-        var label = source switch { "frames" => $"{program}, {seconds} s each", "dpc" => $"DPC/ISR, {seconds} s each", _ => "Sleep(1) × 1000" };
+        var (tweak, option, optionLabel, source, program, seconds, runs) = (_tweak!.Value, _option!.Value, _option.Label, _source.Value, _program, _seconds.Value, _runs.Value);
+        var label = source switch { "frames" => Txt.AbLabelFrames(program!, seconds), "dpc" => Txt.AbLabelDpc(seconds), _ => Txt.AbLabelTimer };
         _cts = new CancellationTokenSource();
         Rows.Clear(); Evidence = ""; _outcome = null;
         Raise(nameof(IsIdle)); Raise(nameof(HasResult));
         CommandManager.InvalidateRequerySuggested();
+        var result = AbApplied.NotApplied;
+        var now = "";
         try
         {
+            // before any run: an option already set, a tweak that can't change, or a declined confirmation would waste every run
+            var (refused, before) = await _tweaks.CheckAsync(tweak, option);
+            if (refused is not null) { Show(refused, true); return; }
             var outcome = await AbSession.RunAsync(tweak.Id, option, label, runs, Measure(source, program, seconds), async () =>
             {
-                var ok = await _tweaks.ApplyAsync(tweak, option);
-                if (ok) _applied = tweak;
-                return ok;
-            }, new Progress<string>(s => Show(Txt.AbProgress(s), false)), _cts.Token);
-            if (outcome is null) { Show(Txt.AbNotApplied, true); return; }
-            ShowOutcome(outcome, Txt.AbDone(tweak.Name, _option.Label));
-            Log.Info($"A/B {tweak.Id} -> {option} ({label}, {runs}+{runs} runs): " + string.Join("; ", outcome.Results.Select(r =>
+                (result, now) = await _tweaks.ApplyAsync(tweak, option);
+                if (result != AbApplied.NotApplied) _applied = tweak; // anything changed can be restored
+                return result == AbApplied.Applied;
+            }, new Progress<string>(s => Show(Txt.AbProgress(s), false)), _cts.Token, before: before);
+            if (outcome is null) { Show(result == AbApplied.Changed ? Txt.AbNotConfirmed(now) : Txt.AbNotApplied, true); return; }
+            ShowOutcome(outcome, Txt.AbDone(tweak.Name, optionLabel));
+            Log.Info($"A/B {tweak.Id} {before} -> {option} ({label}, {runs}+{runs} runs): " + string.Join("; ", outcome.Results.Select(r =>
                 $"{r.Metric.Key} {r.BaseMedian:0.###} -> {r.AfterMedian:0.###} ({r.ChangePercent:+0.0;-0.0} %, p {r.PValue:0.####}, {r.Verdict})")) + $"; evidence {outcome.Evidence}");
         }
-        catch (OperationCanceledException) { Show(Txt.AbCancelled, false); }
+        catch (OperationCanceledException) { Show(_applied is null ? Txt.AbCancelled : Txt.AbCancelledApplied, _applied is not null); }
         catch (Exception ex)
         {
             Log.Error("A/B failed", ex);
@@ -203,7 +263,7 @@ public sealed class AbViewModel : ObservableObject
         {
             var now = await _tweaks.RestoreAsync(tweak);
             _applied = null;
-            Show($"{tweak.Name}: {now}", false);
+            Show(Txt.AbRestored(tweak.Name, now), false);
         }
         catch (Exception ex) { Show(ex.Message, true); }
         CommandManager.InvalidateRequerySuggested();
@@ -211,7 +271,8 @@ public sealed class AbViewModel : ObservableObject
 
     void Copy()
     {
-        _copy(_outcome!.EvidenceJson());
+        if (_outcome?.EvidenceJson() is not { } line) return;
+        _copy(line);
         Toasts.Show(Txt.AbCopied, ToastKind.Info);
     }
 

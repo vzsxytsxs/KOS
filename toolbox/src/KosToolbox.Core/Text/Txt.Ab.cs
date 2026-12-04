@@ -10,6 +10,19 @@ public static partial class Txt
     public const string AbResults = "Result", AbMetric = "Metric", AbBefore = "Before (median ± spread)", AbAfter = "After", AbChange = "Change (95 % interval)", AbVerdictHeader = "Verdict";
     public const string AbNoProgram = "Start the game first and choose it.", AbNeedsAdmin = "Measuring DPC/ISR needs the toolbox as administrator.", AbNoPresentMon = "PresentMon isn't in the KOS tools folder.";
     public const string AbNotApplied = "Nothing was applied: the A/B stopped after the first runs.", AbCancelled = "A/B cancelled.";
+    public const string AbCancelledApplied = "A/B cancelled after applying: the option stays applied. Restore the previous state if you don't keep it.";
+    public const string LatencyTraceBusy = "A latency trace is already running in the toolbox (Latency › DPC / ISR or an A/B run): stop it first.";
+    public const string AbDeclined ="Not started: the confirmation was declined.";
+    public const string AbMetricAvgFps = "Average FPS", AbMetricLow1 = "1 % low FPS", AbMetricLow01 = "0.1 % low FPS", AbMetricFrameTime = "Median frame time",
+        AbMetricDpc = "Highest DPC/ISR time", AbMetricSleep1 = "Sleep(1) mean";
+    public const string AbLabelTimer = "Sleep(1) × 1000";
+    public static string AbLabelFrames(string program, int seconds) => $"{program}, {seconds} s each";
+    public static string AbLabelDpc(int seconds) => $"DPC/ISR, {seconds} s each";
+    public static string AbSecondsChoice(int seconds) => $"{seconds} s";
+    public static string AbAlreadySet(string option) => $"Not started: the tweak is already \"{option}\". Choose the option it isn't set to.";
+    public static string AbCantChange(string why) => $"Not started: the tweak can't be changed now ({why}).";
+    public static string AbNotConfirmed(string now) => $"The tweak was changed but doesn't read back as the chosen option (it reads \"{now}\" now): the A/B stopped. Restore the previous state.";
+    public static string AbRestored(string tweak, string now) => $"{tweak}: {now}";
     public const string AbCopied = "The evidence line was copied: paste it into the entry in data\\tweaks and run data\\Generate-Catalog.ps1.";
     public static string AbProgress(string step) => step == "applying" ? "Applying…" : $"Measuring: {step}";
     public static string AbVerdict(Latency.AbVerdict v) => v switch

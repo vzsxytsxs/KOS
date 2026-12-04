@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Tweaks;
 
 namespace KosToolbox.Core.Latency;
@@ -24,12 +25,12 @@ public static class AbTest
     public const double Alpha = 0.05, PracticalPercent = 2, ProvenPercent = 5;
     const int Resamples = 10000;
 
-    public static readonly AbMetric AverageFps = new("avg-fps", "Average FPS", "FPS", true);
-    public static readonly AbMetric Low1Fps = new("low1-fps", "1 % low FPS", "FPS", true);
-    public static readonly AbMetric Low01Fps = new("low01-fps", "0.1 % low FPS", "FPS", true);
-    public static readonly AbMetric FrameTime = new("frametime", "Median frame time", "ms", false);
-    public static readonly AbMetric DpcMax = new("dpc-max", "Highest DPC/ISR time", "µs", false);
-    public static readonly AbMetric Sleep1 = new("sleep1", "Sleep(1) mean", "ms", false);
+    public static readonly AbMetric AverageFps = new("avg-fps", Txt.AbMetricAvgFps, "FPS", true);
+    public static readonly AbMetric Low1Fps = new("low1-fps", Txt.AbMetricLow1, "FPS", true);
+    public static readonly AbMetric Low01Fps = new("low01-fps", Txt.AbMetricLow01, "FPS", true);
+    public static readonly AbMetric FrameTime = new("frametime", Txt.AbMetricFrameTime, "ms", false);
+    public static readonly AbMetric DpcMax = new("dpc-max", Txt.AbMetricDpc, "µs", false);
+    public static readonly AbMetric Sleep1 = new("sleep1", Txt.AbMetricSleep1, "ms", false);
 
     /// <summary>The frame metrics of one capture.</summary>
     public static IEnumerable<(AbMetric Metric, double Value)> FromFrames(FrameStats s) =>
