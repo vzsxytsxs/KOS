@@ -31,7 +31,7 @@ public static partial class Txt
         ("Initialize", "Initialize the disk"), ("ConvertStyle", "Convert the empty disk (MBR ↔ GPT)"), ("Clear", "Clear the disk (every partition)"),
     };
 
-    public const string InstallTo = "Install to", InstallToPartition = "A partition (DISM + boot entry)", InstallToUsb = "A USB stick";
+    public const string InstallTo = "Install to", InstallToPartition = "A partition (DISM + boot files)", InstallToUsb = "A USB stick";
     public const string InstallImage = "Image (install.wim or install.esd)", InstallIso = "ISO to copy (optional)", InstallIndex = "Edition (index)",
         InstallBoot = "Boot partition", InstallBrowse = "Browse…", InstallTarget = "Windows goes to the selected partition.";
     public const string InstallRestart = "Restart now";

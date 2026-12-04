@@ -339,6 +339,19 @@ public class PartitionTests
     }
 
     [Fact]
+    public void TheInstallPlanPromisesNoBootEntry()
+    {
+        // L3 on a UEFI disk of its own: bcdboot wrote the files, no firmware entry appeared; the plan says only what was seen.
+        var d = Target();
+        var plan = string.Join(" ", WindowsInstall.Plan(d, Install(d)));
+        Assert.DoesNotContain("boot entry", plan, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Write the boot files to partition 3 (UEFI)", plan);
+        Assert.Contains("choosing that disk in the firmware's boot menu", plan);
+        Assert.Contains("what starts by default doesn't change", plan);
+        Assert.DoesNotContain("entry", Core.Text.Txt.InstallToPartition);
+    }
+
+    [Fact]
     public void TheInstallScriptAppliesThenWritesTheBootFiles()
     {
         var d = Target();

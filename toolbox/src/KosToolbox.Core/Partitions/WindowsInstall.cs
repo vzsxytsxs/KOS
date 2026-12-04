@@ -103,8 +103,9 @@ public static class WindowsInstall
         return new List<string>
         {
             $"Apply edition {job.Index} of {Path.GetFileName(job.ImageFile)} to {target?.DriveLetter}: (disk {disk.Number}, partition {job.Partition}). Files already on it stay, but Windows folders are overwritten: format it first.",
-            $"Write the boot files to partition {job.BootPartition} ({(disk.PartitionStyle == "GPT" ? "UEFI" : "BIOS")}) and add a boot entry for the new Windows{(bootPart?.IsSystem == true ? " to the running Windows' boot menu" : "")}: added last, so what starts by default doesn't change.",
-            "Restart when it is done and choose it in the boot menu (or the firmware's boot menu, for a UEFI disk of its own).",
+            // L3: on a disk of its own no firmware entry appeared (bcdboot /addlast); it started by choosing the disk in the firmware's boot menu
+            $"Write the boot files to partition {job.BootPartition} ({(disk.PartitionStyle == "GPT" ? "UEFI" : "BIOS")}){(bootPart?.IsSystem == true ? ", the running Windows' boot partition" : "")}; what starts by default doesn't change.",
+            "Restart when it is done. On a disk of its own, start it by choosing that disk in the firmware's boot menu; whether a named entry also appears depends on the firmware.",
         };
     }
 
@@ -177,7 +178,7 @@ public static class WindowsInstall
         if (disk is null) throw new InvalidOperationException($"Disk {job.Disk} isn't there any more.");
         if (disk.Fingerprint != job.Fingerprint) throw new InvalidOperationException("The disk changed since the plan was shown: read it again and check the plan.");
         if (Refusal(disk, job, systemDrive) is { } why) throw new InvalidOperationException(why);
-        if (PartitionOps.BitLockerUnread(disk) is { } unread) throw new InvalidOperationException(unread);
+        if (PartitionOps.StateUnread(disk) is { } unread) throw new InvalidOperationException(unread);
         if (!string.Equals(job.Typed.Trim(), disk.ConfirmationText, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The typed confirmation doesn't match \"{disk.ConfirmationText}\".");
     }

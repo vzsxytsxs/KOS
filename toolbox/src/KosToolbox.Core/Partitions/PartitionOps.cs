@@ -231,7 +231,7 @@ public static class PartitionOps
         if (disk is null) throw new InvalidOperationException($"Disk {job.Op.Disk} isn't there any more.");
         if (disk.Fingerprint != job.Fingerprint) throw new InvalidOperationException("The disk changed since the plan was shown: read it again and check the plan.");
         if (Refusal(disk, job.Op, job.Advanced, systemDrive) is { } why) throw new InvalidOperationException(why);
-        if (BitLockerUnread(disk) is { } unread) throw new InvalidOperationException(unread);
+        if (StateUnread(disk) is { } unread) throw new InvalidOperationException(unread);
         if (!string.Equals(job.Typed.Trim(), disk.ConfirmationText, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The typed confirmation doesn't match \"{disk.ConfirmationText}\".");
     }
@@ -240,7 +240,7 @@ public static class PartitionOps
     /// The elevated side fails closed: a disk whose BitLocker state couldn't be read (the class is there but didn't answer) is refused,
     /// since an encrypted volume can't be told from a plain one then. Unelevated the state is always Unknown and only shown.
     /// </summary>
-    internal static string? BitLockerUnread(DiskInfo disk) =>
+    internal static string? StateUnread(DiskInfo disk) =>
         disk.PoolUnread ? "Couldn't read whether this disk belongs to a Storage Spaces pool: nothing is changed."
         : disk.Partitions.Any(p => p.BitLocker == BitLockerState.Unknown) ? "Couldn't read whether this disk's volumes use BitLocker: nothing is changed." : null;
 
