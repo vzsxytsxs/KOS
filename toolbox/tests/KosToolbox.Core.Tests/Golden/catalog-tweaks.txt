@@ -26696,6 +26696,8 @@ tweak svc-spaceport
   ConfirmationNote = null
   ConfirmationOption = null
   Description = "The Storage Spaces driver. Windows\u0027 storage API (the disk and partition list of the Partitions page, Get-Disk, Disk Management\u0027s newer parts) lists no disk while it is disabled. KOS turns it off; turn it on to manage disks and partitions, then restart."
+  Evidence = NotMeasured
+  EvidenceNote = ""
   Group = "Storage"
   Id = "svc-spaceport"
   Kind = Choice
