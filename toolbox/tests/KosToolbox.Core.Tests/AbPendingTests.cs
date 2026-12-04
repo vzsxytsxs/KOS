@@ -82,6 +82,7 @@ public sealed class AbPendingTests : IDisposable
         { "no tweak or option", p => p with { TweakId = "" } },
         { "apply time not valid", p => p with { AppliedUtc = default } },   // a file without it
         { "apply time not valid", p => p with { AppliedUtc = DateTime.UtcNow.AddHours(1) } },   // saved while the clock was ahead
+        { "apply time not valid", p => p with { AppliedUtc = DateTime.SpecifyKind(p.AppliedUtc, DateTimeKind.Local) } },   // written with an offset, not "Z"
     };
 
     [Theory]
@@ -109,6 +110,11 @@ public sealed class AbPendingTests : IDisposable
         var applied = p.AppliedUtc;
         Assert.True(p.WaitsForRestart(bootUtc: applied.AddHours(-1), nowUtc: applied.AddMinutes(1)));    // booted before the apply
         Assert.False(p.WaitsForRestart(bootUtc: applied.AddMinutes(3), nowUtc: applied.AddMinutes(4)));  // booted after it
+        // with Windows' boot counter saved, the counter decides, whatever the clock says
+        var counted = p with { AppliedBootId = 41 };
+        Assert.True(counted.WaitsForRestart(bootUtc: applied.AddMinutes(3), nowUtc: applied.AddMinutes(4), bootId: 41));
+        Assert.False(counted.WaitsForRestart(bootUtc: applied.AddHours(-1), nowUtc: applied.AddMinutes(1), bootId: 42));
+        Assert.True(counted.WaitsForRestart(bootUtc: applied.AddHours(-1), nowUtc: applied.AddMinutes(1), bootId: null));   // not readable now: the times
     }
 
     [Fact]

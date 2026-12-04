@@ -1006,6 +1006,7 @@ public sealed class LatencyPageTests : IDisposable
             set { if (value is null) File.Delete(_file); else File.WriteAllText(_file, value); }
         }
         public DateTime BootUtc { get; set; } = DateTime.UtcNow.AddHours(-1);
+        public long? BootId { get; set; }
         public int Saves;
         public (AbPending? Session, string? Problem) Load() => AbPending.Load(_file);
         public void Save(AbPending session) { Saves++; session.Save(_file); }
@@ -1074,6 +1075,22 @@ public sealed class LatencyPageTests : IDisposable
         await WaitUntil(() => tweaks.Calls.Count == 3 && !ab.HasPending);
         Assert.Null(store.Json);
         Assert.True(ab.StartCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task WindowsBootCounterSaysWhetherItRestarted_NotTheClock()
+    {
+        var store = new MemoryAbStore { BootId = 7 };
+        var first = NewAb(new FakeLatency(), store: store, pick: DynamicTick);
+        first.Ab.Option = first.Ab.Options.First(o => o.Value == "Yes");
+        first.Ab.Runs = first.Ab.RunsChoices.First(r => r.Value == 5);
+        first.Ab.StartCommand.Execute(null);
+        await WaitUntil(() => first.Ab.IsIdle && first.Ab.HasPending);
+        Assert.Equal(7, store.Load().Session!.AppliedBootId);
+        store.BootUtc = DateTime.UtcNow.AddMinutes(5);   // the clock was set forward: by the times alone, a restart
+        Assert.True(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // the same boot
+        (store.BootId, store.BootUtc) = (8, DateTime.UtcNow.AddHours(-1));   // set back: by the times, no restart
+        Assert.False(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // another boot
     }
 
     [Fact]

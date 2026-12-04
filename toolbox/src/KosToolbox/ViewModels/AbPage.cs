@@ -113,6 +113,7 @@ internal interface IAbPendingStore
     void Save(AbPending session);
     void Delete();
     DateTime BootUtc { get; }
+    long? BootId { get; }
 }
 
 internal sealed class RealAbPendingStore : IAbPendingStore
@@ -121,6 +122,7 @@ internal sealed class RealAbPendingStore : IAbPendingStore
     public void Save(AbPending session) => session.Save();
     public void Delete() => AbPending.Delete();
     public DateTime BootUtc => PendingRebootStore.BootTimeUtc;
+    public long? BootId => AbPending.CurrentBootId();
 }
 
 public sealed record AbRow(string Metric, string Before, string After, string Change, string Verdict, bool IsBetter, bool IsWorse);
@@ -208,7 +210,7 @@ public sealed class AbViewModel : ObservableObject
 
     void RaisePending()
     {
-        NeedsRestart = _pending is { } p && p.WaitsForRestart(_store.BootUtc, DateTime.UtcNow);
+        NeedsRestart = _pending is { } p && p.WaitsForRestart(_store.BootUtc, DateTime.UtcNow, _store.BootId);
         Raise(nameof(HasPending)); Raise(nameof(PendingText));
         CommandManager.InvalidateRequerySuggested();
     }
@@ -307,7 +309,7 @@ public sealed class AbViewModel : ObservableObject
             if (tweak.RequiresReboot)
             {
                 // the "after" runs would measure the old state until Windows restarts: the session waits on disk for them
-                var pending = AbPending.Create(tweak.Id, option, optionLabel, before, source, program, seconds, runs, DateTime.UtcNow, baseRuns);
+                var pending = AbPending.Create(tweak.Id, option, optionLabel, before, source, program, seconds, runs, DateTime.UtcNow, baseRuns, _store.BootId);
                 _store.Save(pending);
                 (_pending, _pendingProblem) = (pending, null);
                 RaisePending();
@@ -342,7 +344,7 @@ public sealed class AbViewModel : ObservableObject
     async Task ContinueAsync()
     {
         var p = _pending!;
-        if (p.WaitsForRestart(_store.BootUtc, DateTime.UtcNow)) { RaisePending(); Show(Txt.AbPendingNotRestarted, true); return; }
+        if (p.WaitsForRestart(_store.BootUtc, DateTime.UtcNow, _store.BootId)) { RaisePending(); Show(Txt.AbPendingNotRestarted, true); return; }
         if (_catalog.FirstOrDefault(t => t.Id == p.TweakId) is not { } tweak) { Show(Txt.AbPendingUnknownTweak(p.TweakId), true); return; }
         if (Problem(p.Source, p.Program) is { } problem) { Show(problem, true); return; }
         Rows.Clear(); Evidence = ""; _outcome = null;
