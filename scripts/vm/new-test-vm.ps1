@@ -1,4 +1,4 @@
-# Creates a new, empty KOS test VM (kos-test-*) that boots the given ISO: UEFI, 4 vCPU, 4 GB, a new 64 GB NVMe disk, NAT (VMnet8), VNC on
+# Creates a new, empty KOS test VM (kos-test-*) that boots the given ISO: UEFI, 3 vCPU, 6 GB, a new 64 GB NVMe disk, NAT (VMnet8), VNC on
 # 127.0.0.1 only. Installing Windows, the agent (README: "Install the agent in a new VM") and verify-iso.ps1 -TestVm come after.
 # Never touches an existing VM: the name must be kos-test-<something> and its folder must not exist.
 # Usage: powershell -NoProfile -File scripts\vm\new-test-vm.ps1 -Name kos-test-p4a -Iso D:\kosbuild\p4\isoA\KOS-p4-A.iso -VncPort 5921 [-Start]
@@ -7,6 +7,8 @@ param(
     [Parameter(Mandatory)][string]$Iso,
     [Parameter(Mandatory)][ValidateRange(5900, 5999)][int]$VncPort,
     [string]$VmDir = $(if ($env:KOS_VM_DIR) { $env:KOS_VM_DIR } else { 'D:\kosbuild\vms' }),
+    [ValidateRange(1, 16)][int]$Cpus = 3,
+    [ValidateRange(2048, 32768)][int]$MemoryMB = 6144,
     [switch]$Start
 )
 $ErrorActionPreference = 'Stop'
@@ -31,9 +33,9 @@ config.version = "8"
 virtualHW.version = "22"
 firmware = "efi"
 guestOS = "windows9-64"
-numvcpus = "4"
-cpuid.coresPerSocket = "4"
-memsize = "4096"
+numvcpus = "$Cpus"
+cpuid.coresPerSocket = "$Cpus"
+memsize = "$MemoryMB"
 pciBridge0.present = "TRUE"
 pciBridge4.present = "TRUE"
 pciBridge4.virtualDev = "pcieRootPort"
