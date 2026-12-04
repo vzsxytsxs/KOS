@@ -111,7 +111,10 @@ public static class PartitionOps
             case PartitionOpKind.Create when op.FileSystem == "FAT32" && (op.Size ?? disk.LargestFreeExtent) > 32L << 30:
                 return "Windows formats FAT32 only up to 32 GB: choose a smaller size, NTFS or exFAT.";
             case PartitionOpKind.Resize when disk.NoVolumeSnapshotFilter:
-                return "Windows can't shrink or extend partitions here: the volume snapshot filter (volsnap) was removed from the volume drivers, as the KOS image does. Resize from Windows Setup or another Windows.";
+                // L3: on a KOS image the storage provider and diskpart both fail every resize, even with volsnap put back (VDS 0x8031004A)
+                return "Windows can't shrink or extend partitions on a KOS image (its volume snapshot filter, volsnap, is removed, and resizes fail there). Resize from Windows Setup or another Windows.";
+            case PartitionOpKind.Resize when part!.FileSystem is { } fs && !fs.Equals("NTFS", StringComparison.OrdinalIgnoreCase):
+                return $"Windows shrinks and extends only NTFS partitions (this one is {fs}): move its files, delete it and create it again.";
             case PartitionOpKind.Resize when op.Size == part!.Size:
                 return "That is already its size.";
             case PartitionOpKind.Resize when op.Size > part!.Size && disk.Partitions.Any(p => p.Offset > part.Offset && p.Offset < part.Offset + op.Size):

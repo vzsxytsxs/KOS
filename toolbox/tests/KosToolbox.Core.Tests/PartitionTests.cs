@@ -123,6 +123,9 @@ public class PartitionTests
         Assert.Contains("Another partition follows", PartitionOps.Refusal(d, first, false, 'C'));
         var extend = new PartitionOp { Kind = PartitionOpKind.Resize, Disk = 1, Partition = 2, Size = 450L * 1000 * 1000 * 1000 };
         Assert.Null(PartitionOps.Refusal(d, extend, false, 'C'));
+        // Windows' storage provider fails a resize of exFAT/FAT32 ("Failed", seen in the L3 VM run): refused with the reason.
+        var exfat = Data(); exfat.Partitions[1].FileSystem = "exFAT";
+        Assert.Contains("only NTFS", PartitionOps.Refusal(exfat, extend, false, 'C'));
         // Without volsnap among the volume filters (a KOS image) Windows fails every resize: refused with the reason.
         var kos = DiskLayout.Parse(Sample.Replace("\"InPool\":false,", "\"InPool\":false,\"NoVolumeSnapshotFilter\":true,"))[1];
         Assert.True(kos.NoVolumeSnapshotFilter);
