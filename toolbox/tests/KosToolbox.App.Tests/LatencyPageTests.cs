@@ -1088,9 +1088,13 @@ public sealed class LatencyPageTests : IDisposable
         await WaitUntil(() => first.Ab.IsIdle && first.Ab.HasPending);
         Assert.Equal(7, store.Load().Session!.AppliedBootId);
         store.BootUtc = DateTime.UtcNow.AddMinutes(5);   // the clock was set forward: by the times alone, a restart
-        Assert.True(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // the same boot
-        (store.BootId, store.BootUtc) = (8, DateTime.UtcNow.AddHours(-1));   // set back: by the times, no restart
-        Assert.False(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // another boot
+        var same = NewAb(new FakeLatency(), store: store).Ab;
+        Assert.True(same.NeedsRestart);   // the same boot
+        same.ContinueCommand.Execute(null);   // and nothing is measured
+        await WaitUntil(() => same.IsIdle && same.IsError);
+        Assert.Equal(Txt.AbPendingNotRestarted, same.Status);
+        store.BootId = 8;
+        Assert.False(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // another boot, after the apply
     }
 
     [Fact]

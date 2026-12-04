@@ -110,11 +110,12 @@ public sealed class AbPendingTests : IDisposable
         var applied = p.AppliedUtc;
         Assert.True(p.WaitsForRestart(bootUtc: applied.AddHours(-1), nowUtc: applied.AddMinutes(1)));    // booted before the apply
         Assert.False(p.WaitsForRestart(bootUtc: applied.AddMinutes(3), nowUtc: applied.AddMinutes(4)));  // booted after it
-        // with Windows' boot counter saved, the counter decides, whatever the clock says
+        // with Windows' boot counter saved, a restart needs both: another counter and a boot after the apply
         var counted = p with { AppliedBootId = 41 };
-        Assert.True(counted.WaitsForRestart(bootUtc: applied.AddMinutes(3), nowUtc: applied.AddMinutes(4), bootId: 41));
-        Assert.False(counted.WaitsForRestart(bootUtc: applied.AddHours(-1), nowUtc: applied.AddMinutes(1), bootId: 42));
-        Assert.True(counted.WaitsForRestart(bootUtc: applied.AddHours(-1), nowUtc: applied.AddMinutes(1), bootId: null));   // not readable now: the times
+        Assert.True(counted.WaitsForRestart(bootUtc: applied.AddMinutes(3), nowUtc: applied.AddMinutes(4), bootId: 41));   // the clock was set forward: same boot
+        Assert.False(counted.WaitsForRestart(bootUtc: applied.AddMinutes(3), nowUtc: applied.AddMinutes(4), bootId: 42));
+        Assert.True(counted.WaitsForRestart(bootUtc: applied.AddHours(-1), nowUtc: applied.AddMinutes(1), bootId: 42));   // uptime kept running (Fast Startup): held back
+        Assert.False(counted.WaitsForRestart(bootUtc: applied.AddMinutes(3), nowUtc: applied.AddMinutes(4), bootId: null));   // not readable now: the times
     }
 
     [Fact]

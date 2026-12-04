@@ -21,11 +21,12 @@ public sealed record AbPending(int Version, string TweakId, string Option, strin
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
 
     /// <summary>
-    /// Windows hasn't restarted since the option was applied: the same Windows boot counter, which a clock change can't move. Without it
-    /// (not readable then or now), the rule of the Toolbox's pending restarts, which compares times.
+    /// Windows hasn't restarted since the option was applied. Fails closed: a restart needs both the boot time after the apply (the rule
+    /// of the Toolbox's pending restarts; uptime keeps running through a Fast Startup shutdown, which applies no BCD change) and, when it
+    /// was readable then and now, another Windows boot counter (a clock set forward can't fake a restart).
     /// </summary>
     public bool WaitsForRestart(DateTime bootUtc, DateTime nowUtc, long? bootId = null) =>
-        AppliedBootId is { } applied && bootId is { } now ? applied == now : PendingRebootStore.IsPending(AppliedUtc, bootUtc, nowUtc);
+        PendingRebootStore.IsPending(AppliedUtc, bootUtc, nowUtc) || (AppliedBootId is { } applied && bootId == applied);
 
     /// <summary>Windows' boot counter (incremented at every boot), or null when it can't be read.</summary>
     public static long? CurrentBootId()
