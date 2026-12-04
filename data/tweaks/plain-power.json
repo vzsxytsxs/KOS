@@ -5,6 +5,7 @@
   {
     "type": "tweak",
     "id": "processor-idle",
+    "measurable": true,
     "kind": "toggle",
     "name": "Processor idle states",
     "description": "Lets the CPU enter power-saving states when idle, in the active power plan (plugged in). Disabling keeps the CPU always active (more power use and heat).",
@@ -18,6 +19,7 @@
   {
     "type": "tweak",
     "id": "core-parking",
+    "measurable": true,
     "kind": "toggle",
     "name": "Core parking",
     "description": "Windows parks idle cores (no threads scheduled on them) and unparks them as load rises, in the active power plan (plugged in; minimum unparked cores 0%). Off keeps every core unparked (100%), as the KOS plan does. AMD's V-Cache driver for Ryzen X3D with two CCDs keeps games on the cache CCD by parking the other one, so it needs this on (and Game Bar, which KOS removes; KOS Governor's V-Cache affinity does the same job without it). On Intel hybrid CPUs it only covers the P-cores.",

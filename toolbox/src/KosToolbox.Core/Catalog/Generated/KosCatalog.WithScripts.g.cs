@@ -41,7 +41,7 @@ public static partial class KosCatalog
             .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90") { Args = "on" })
             .Script("no-index", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90") { Args = "noindex" })
             .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90") { Args = "off" })
-            .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.WindowsDefault = "on"; t.Source = "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd; RunOnce.cmd (WSearch, SearchHost.old); bin\\2\\TheKOS_reg.reg"; }),
+            .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.WindowsDefault = "on"; t.Source = "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd; RunOnce.cmd (WSearch, SearchHost.old); bin\\2\\TheKOS_reg.reg"; t.Measurable = true; }),
         Toggle("serial-ports", "Serial and parallel ports", "COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they're rarely used. On first boot KOS keeps them on laptops.", "windows", "Peripherals", "Devices")
             .AddSpec(RegistrySetting.ServiceStart("Serenum"), true, ("on", S("3")), ("off", S("4")))
             .AddSpec(RegistrySetting.ServiceStart("Serial"), true, ("on", S("3")), ("off", S("4")))
@@ -127,6 +127,6 @@ public static partial class KosCatalog
             .Add(new PowerSetting(new Guid("0012ee47-9041-4b5d-9b77-535fba8b1442"), new Guid("d639518a-e56d-4345-8af2-b9f32fb26109"), "Primary NVMe idle timeout"), ("desktop", S("0")), ("laptop", Any))
             .Script("desktop", new ScriptRef("Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1") { Args = "desktop" })
             .Script("laptop", new ScriptRef("Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1") { Args = "laptop" })
-            .With(t => { t.RequiresReboot = true; t.Source = "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"; }),
+            .With(t => { t.RequiresReboot = true; t.Source = "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"; t.Measurable = true; }),
     };
 }

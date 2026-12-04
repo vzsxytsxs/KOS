@@ -171,6 +171,10 @@
           "required": ["level", "note"],
           "properties": { "level": { "type": "string", "enum": ["placebo", "marginal", "proven"] }, "note": { "$ref": "#/$defs/text" } }
         },
+        "measurable": {
+          "description": "true: the entry can change performance or latency (CPU scheduling, timers, interrupts/DPC, GPU presentation, power states), so Latency › A/B offers it. Absent = not offered.",
+          "type": "boolean"
+        },
         "risk": {
           "description": "Present = High risk: applying lessSecureOption (and alsoOptions) asks for confirmation first, stating note.",
           "type": "object",

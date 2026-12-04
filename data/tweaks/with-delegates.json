@@ -23,6 +23,7 @@
   {
     "type": "tweak",
     "id": "intel-ppm",
+    "measurable": true,
     "kind": "toggle",
     "name": "IntelPPM driver",
     "description": "Intel processor power management driver. Disabling it is experimental and can cause stutters.",
@@ -40,6 +41,7 @@
   {
     "type": "tweak",
     "id": "amd-ppm",
+    "measurable": true,
     "kind": "toggle",
     "name": "AmdPPM driver",
     "description": "AMD processor power management driver. Disabling it is experimental and can cause stutters.",

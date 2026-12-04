@@ -31,7 +31,7 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.SecurityNote = "Remote Desktop accepts sign-ins from the network. Use a strong password and keep it off on untrusted networks."; t.LessSecureOption = "on"; t.KosDefault = "off"; t.WindowsDefault = "off"; t.Source = "RunOnce.cmd (TermService, UmRdpService, SessionEnv)"; }),
         Toggle("network-throttling", "Network throttling (MMCSS)", "Limits how many network packets per millisecond other traffic gets while multimedia plays (NetworkThrottlingIndex 10). Off removes the limit; on some network drivers that raises DPC latency, so test it.", "windows", "Connectivity", "Network tuning")
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "NetworkThrottlingIndex", RegistryValueKind.DWord), ("on", Target.SetOrAbsent("10")), ("off", S("4294967295")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "NetworkThrottlingIndex"; }),
+            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "NetworkThrottlingIndex"; t.Measurable = true; }),
         Toggle("nagle", "Nagle's algorithm", "Groups small TCP packets before sending them. Off sets TcpAckFrequency to 1 on every network interface (each TCP packet is acknowledged at once instead of the ACK being delayed), which can lower latency in some games at the cost of a little bandwidth; test it.", "windows", "Connectivity", "Network tuning")
             .Add(new NagleSetting(), ("on", S("1")), ("off", S("0")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\Nagle Algorithm.bat"; }),
@@ -39,7 +39,7 @@ public static partial class KosCatalog
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\WcmSvc\\Local", "fDisablePowerManagement", RegistryValueKind.DWord), ("on", Del), ("off", S("1")))
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\WcmSvc\\GroupPolicy", "fDisablePowerManagement", RegistryValueKind.DWord), ("on", Del), ("off", S("1")))
             .Add(new RegistrySetting(Hive.LocalMachine, "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters", "DisableCoalescing", RegistryValueKind.DWord), ("on", Del), ("off", S("1")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "fDisablePowerManagement; DisableCoalescing"; }),
+            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "fDisablePowerManagement; DisableCoalescing"; t.Measurable = true; }),
         Toggle("wpad", "Proxy auto-discovery (WPAD)", "Windows looks for a proxy configuration on the local network (WinHTTP auto-proxy). Off stops those lookups and closes the known spoofed-proxy attack; only company networks that hand out their proxy this way need it.", "windows", "Connectivity", "Network services")
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\\WinHttp", "DisableWpad", RegistryValueKind.DWord), ("on", Del), ("off", S("1")))
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.WindowsDefault = "on"; t.Source = "RunOnce.cmd (DisableWpad)"; }),

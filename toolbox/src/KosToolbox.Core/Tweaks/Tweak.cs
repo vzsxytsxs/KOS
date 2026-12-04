@@ -94,6 +94,9 @@ public sealed class Tweak
     /// <summary>What A/B measurements showed (the catalog's "evidence"); <see cref="EvidenceNote"/> says what was measured, on what.</summary>
     public Evidence Evidence { get; set; }
     public string EvidenceNote { get; set; } = "";
+    /// <summary>Can change performance or latency (CPU scheduling, timers, interrupts/DPC, GPU presentation, power states): offered by
+    /// Latency › A/B (the catalog's "measurable"). Set in data\tweaks or, for the GPU entries, in C#.</summary>
+    public bool Measurable { get; set; }
     /// <summary>Additional compatibility check; returns the reason it is unavailable, or null.</summary>
     public Func<string?>? Compatibility { get; set; }
     /// <summary>

@@ -40,6 +40,8 @@ public partial class App : Application
         };
         window.Show();
         Phase("window");
+        // An A/B session of a tweak that needed a restart waits for its runs after: open Latency › A/B, which offers them (or discarding it).
+        if (vm.Pages.OfType<LatencyPageViewModel>().FirstOrDefault() is { Ab.HasPending: true } latency) { vm.SelectedPage = latency; latency.ShowAbTab(); }
         GpuSettingsViewModel.ApplySaved(); // brightness/contrast/gamma/vibrance/hue adjusted in the Settings tab
         // Here and not in MainViewModel: the /ui-shot probe creates the MainViewModel and must not touch the graphics card.
         MainViewModel.Fire(vm.Pages.OfType<GpuPageViewModel>().First().ApplyProfileOnStartAsync());

@@ -240,6 +240,7 @@
   {
     "type": "tweak",
     "id": "background-apps",
+    "measurable": true,
     "kind": "toggle",
     "name": "Background apps",
     "description": "Lets Store apps keep running in the background for notifications and live updates; messaging apps from the Store need it. Desktop programs aren't affected. Disabling denies it to every app (LetAppsRunInBackground policy), turns off the per-user switch; on desktops KOS also turns off the Background Activity Moderator driver (bam), which On turns back on and Off leaves as the device profile set it.",

@@ -10,6 +10,7 @@ tweak windows-update
   Kind = Choice
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Windows Update"
   NeedsAdmin = True
   Options = [
@@ -254,6 +255,7 @@ tweak wu-drivers
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Driver updates through Windows Update"
   NeedsAdmin = True
   Options = [
@@ -346,6 +348,7 @@ tweak release-pin
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "Stay on this Windows version"
   NeedsAdmin = True
   Options = [
@@ -396,6 +399,7 @@ tweak ipv6
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "IPv6"
   NeedsAdmin = True
   Options = [
@@ -470,6 +474,7 @@ tweak teredo
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Teredo and IP Helper"
   NeedsAdmin = True
   Options = [
@@ -544,6 +549,7 @@ tweak store-services
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "Microsoft Store"
   NeedsAdmin = True
   Options = [
@@ -618,6 +624,7 @@ tweak appx-services
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "App installs and licenses"
   NeedsAdmin = True
   Options = [
@@ -710,6 +717,7 @@ tweak windows-hello
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "Windows Hello and PIN"
   NeedsAdmin = True
   Options = [
@@ -784,6 +792,7 @@ tweak notifications
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Notifications"
   NeedsAdmin = True
   Options = [
@@ -876,6 +885,7 @@ tweak clipboard
   Kind = Choice
   KosDefault = "history-off"
   LessSecureOption = null
+  Measurable = False
   Name = "Clipboard history"
   NeedsAdmin = True
   Options = [
@@ -1029,6 +1039,7 @@ tweak printing
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Printing"
   NeedsAdmin = True
   Options = [
@@ -1196,6 +1207,7 @@ tweak ctfmon
   Kind = Choice
   KosDefault = "suspended"
   LessSecureOption = null
+  Measurable = False
   Name = "CTF Loader (ctfmon.exe)"
   NeedsAdmin = True
   Options = [
@@ -1292,6 +1304,7 @@ tweak screen-capture
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Windows screen capture shortcut (Win\u002BShift\u002BS)"
   NeedsAdmin = False
   Options = [
@@ -1366,6 +1379,7 @@ tweak alt-tab
   Kind = Choice
   KosDefault = "immersive"
   LessSecureOption = null
+  Measurable = False
   Name = "Alt\u002BTab style"
   NeedsAdmin = False
   Options = [
@@ -1440,6 +1454,7 @@ tweak reliability
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Reliability Monitor"
   NeedsAdmin = True
   Options = [
@@ -1496,6 +1511,7 @@ tweak transparency
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = True
   Name = "Transparency effects"
   NeedsAdmin = False
   Options = [
@@ -1552,6 +1568,7 @@ tweak transparent-taskbar
   Kind = Choice
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Taskbar style (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -1632,6 +1649,7 @@ tweak taskbar-tint
   Kind = Choice
   KosDefault = "none"
   LessSecureOption = null
+  Measurable = False
   Name = "Taskbar tint (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -1694,6 +1712,7 @@ tweak taskbar-buttons
   Kind = Choice
   KosDefault = "windows"
   LessSecureOption = null
+  Measurable = False
   Name = "Taskbar buttons and indicators (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -1752,6 +1771,7 @@ tweak dark-regedit
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Dark Registry Editor (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -1808,6 +1828,7 @@ tweak dark-consoles
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Dark management consoles (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -1864,6 +1885,7 @@ tweak dark-notepad
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Dark classic Notepad (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -1920,6 +1942,7 @@ tweak dark-dialogs
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Dark Control Panel and Properties dialogs (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -1976,6 +1999,7 @@ tweak dark-tools
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Dark classic tools (KOS Shell, system colors)"
   NeedsAdmin = False
   Options = [
@@ -2032,6 +2056,7 @@ tweak no-blank-folders
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "No blank between folders in File Explorer (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -2088,6 +2113,7 @@ tweak menu-icons
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Context menu icons (KOS Shell)"
   NeedsAdmin = False
   Options = [
@@ -2144,6 +2170,7 @@ tweak context-menu
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Context menu style"
   NeedsAdmin = False
   Options = [
@@ -2195,6 +2222,7 @@ tweak start-menu
   Kind = Choice
   KosDefault = "openshell"
   LessSecureOption = null
+  Measurable = False
   Name = "Start menu"
   NeedsAdmin = True
   Options = [
@@ -2260,6 +2288,7 @@ tweak start-menu-search
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Start menu search"
   NeedsAdmin = True
   Options = [
@@ -2334,6 +2363,7 @@ tweak startup-sound
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Windows startup sound"
   NeedsAdmin = True
   Options = [
@@ -2390,6 +2420,7 @@ tweak autoplay
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "AutoPlay and AutoRun"
   NeedsAdmin = True
   Options = [
@@ -2464,6 +2495,7 @@ tweak comms-ducking
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Communications activity"
   NeedsAdmin = False
   Options = [
@@ -2524,6 +2556,7 @@ tweak mono-audio
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Mono audio"
   NeedsAdmin = False
   Options = [
@@ -2580,6 +2613,7 @@ tweak short-date
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Short date format"
   NeedsAdmin = False
   Options = [
@@ -2640,6 +2674,7 @@ tweak time-format
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Time format"
   NeedsAdmin = False
   Options = [
@@ -2714,6 +2749,7 @@ tweak first-day-of-week
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "First day of the week"
   NeedsAdmin = False
   Options = [
@@ -2772,6 +2808,7 @@ tweak ntp-server
   Kind = Choice
   KosDefault = "kos"
   LessSecureOption = null
+  Measurable = False
   Name = "Time server (NTP)"
   NeedsAdmin = True
   Options = [
@@ -2832,6 +2869,7 @@ tweak background-apps
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = True
   Name = "Background apps"
   NeedsAdmin = True
   Options = [
@@ -2978,6 +3016,7 @@ tweak cross-device-resume
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Cross Device Resume"
   NeedsAdmin = True
   Options = [
@@ -3070,6 +3109,7 @@ tweak diagnostics-services
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "System usage and diagnostics"
   NeedsAdmin = True
   Options = [
@@ -3378,6 +3418,7 @@ tweak windows-search
   Kind = Choice
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = True
   Name = "Windows Search"
   NeedsAdmin = True
   Options = [
@@ -3531,6 +3572,7 @@ tweak themes-service
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Visual styles (Themes service)"
   NeedsAdmin = True
   Options = [
@@ -3587,6 +3629,7 @@ tweak quick-access
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Quick Access in File Explorer"
   NeedsAdmin = True
   Options = [
@@ -3643,6 +3686,7 @@ tweak visual-effects
   Kind = Choice
   KosDefault = "reduced"
   LessSecureOption = null
+  Measurable = True
   Name = "Visual effects"
   NeedsAdmin = True
   Options = [
@@ -3825,6 +3869,7 @@ tweak taskbar-end-task
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "End task in the taskbar"
   NeedsAdmin = False
   Options = [
@@ -3881,6 +3926,7 @@ tweak explorer-home
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Home in File Explorer"
   NeedsAdmin = False
   Options = [
@@ -3937,6 +3983,7 @@ tweak background-mouse-rate
   Kind = Choice
   KosDefault = "50"
   LessSecureOption = null
+  Measurable = False
   Name = "Mouse input rate for background apps"
   NeedsAdmin = False
   Options = [
@@ -4011,6 +4058,7 @@ tweak mouse-acceleration
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Enhance pointer precision (mouse acceleration)"
   NeedsAdmin = False
   Options = [
@@ -4103,6 +4151,7 @@ tweak device-coinstallers
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "Device software auto-install"
   NeedsAdmin = True
   Options = [
@@ -4159,6 +4208,7 @@ tweak miracast
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Miracast (wireless display)"
   NeedsAdmin = True
   Options = [
@@ -4215,6 +4265,7 @@ tweak serial-ports
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Serial and parallel ports"
   NeedsAdmin = True
   Options = [
@@ -4346,6 +4397,7 @@ tweak usb-power-saving
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "USB power saving"
   NeedsAdmin = True
   Options = [
@@ -4471,6 +4523,7 @@ tweak write-cache-flush
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = "off"
+  Measurable = False
   Name = "Write-cache buffer flushing"
   NeedsAdmin = True
   Options = [
@@ -4521,6 +4574,7 @@ tweak game-bar
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = True
   Name = "Game Bar and game recording"
   NeedsAdmin = True
   Options = [
@@ -4829,6 +4883,7 @@ tweak fullscreen-mode
   Kind = Choice
   KosDefault = "fso"
   LessSecureOption = null
+  Measurable = True
   Name = "Fullscreen mode"
   NeedsAdmin = False
   Options = [
@@ -4975,6 +5030,7 @@ tweak windowed-optimizations
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = True
   Name = "Optimizations for windowed games"
   NeedsAdmin = False
   Options = [
@@ -5026,6 +5082,7 @@ tweak variable-refresh-rate
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = True
   Name = "Variable refresh rate (windowed games)"
   NeedsAdmin = False
   Options = [
@@ -5077,6 +5134,7 @@ tweak auto-hdr
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Auto HDR"
   NeedsAdmin = False
   Options = [
@@ -5128,6 +5186,7 @@ tweak fivem-services
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Services for FiveM and Minecraft servers"
   NeedsAdmin = True
   Options = [
@@ -5346,6 +5405,7 @@ tweak xbox-services
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Xbox services"
   NeedsAdmin = True
   Options = [
@@ -5474,6 +5534,7 @@ tweak gpu-tdr
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "GPU hang recovery (TDR)"
   NeedsAdmin = True
   Options = [
@@ -5548,6 +5609,7 @@ tweak hags
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Hardware-accelerated GPU scheduling"
   NeedsAdmin = True
   Options = [
@@ -5604,6 +5666,7 @@ tweak hags-experimental
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "HAGS experimental features"
   NeedsAdmin = True
   Options = [
@@ -5660,6 +5723,7 @@ tweak mpo
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Multi-Plane Overlay (MPO)"
   NeedsAdmin = True
   Options = [
@@ -5716,6 +5780,7 @@ tweak system-responsiveness
   Kind = Choice
   KosDefault = "10"
   LessSecureOption = null
+  Measurable = True
   Name = "SystemResponsiveness (MMCSS)"
   NeedsAdmin = True
   Options = [
@@ -5774,6 +5839,7 @@ tweak no-lazy-mode
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "NoLazyMode (MMCSS)"
   NeedsAdmin = True
   Options = [
@@ -5830,6 +5896,7 @@ tweak lazy-mode-timeout
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "LazyModeTimeout (MMCSS)"
   NeedsAdmin = True
   Options = [
@@ -5890,6 +5957,7 @@ tweak mmcss
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "MMCSS service"
   NeedsAdmin = True
   Options = [
@@ -5946,6 +6014,7 @@ tweak mmcss-preset
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "MMCSS preset"
   NeedsAdmin = True
   Options = [
@@ -6137,6 +6206,7 @@ tweak power-throttling
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = True
   Name = "Power Throttling"
   NeedsAdmin = True
   Options = [
@@ -6193,6 +6263,7 @@ tweak thread-dpc
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Threaded DPC"
   NeedsAdmin = True
   Options = [
@@ -6249,6 +6320,7 @@ tweak interrupt-steering
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Interrupt Steering"
   NeedsAdmin = True
   Options = [
@@ -6305,6 +6377,7 @@ tweak xhci-imod
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = "on"
+  Measurable = True
   Name = "USB interrupt moderation off (XHCI IMOD)"
   NeedsAdmin = True
   Options = [
@@ -6370,6 +6443,7 @@ tweak global-timer-resolution
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Global timer resolution requests"
   NeedsAdmin = True
   Options = [
@@ -6426,6 +6500,7 @@ tweak serialize-timer-expiration
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Serialize timer expiration"
   NeedsAdmin = True
   Options = [
@@ -6482,6 +6557,7 @@ tweak per-cpu-clock-tick
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Per-CPU clock tick scheduling"
   NeedsAdmin = True
   Options = [
@@ -6538,6 +6614,7 @@ tweak cache-aware-scheduling
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Cache-aware scheduling"
   NeedsAdmin = True
   Options = [
@@ -6594,6 +6671,7 @@ tweak skip-tick-override
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Skip tick override"
   NeedsAdmin = True
   Options = [
@@ -6650,6 +6728,7 @@ tweak tick-accumulation
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Tick accumulation from accounting periods"
   NeedsAdmin = True
   Options = [
@@ -6706,6 +6785,7 @@ tweak small-processor-mask
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Small processor mask"
   NeedsAdmin = True
   Options = [
@@ -6762,6 +6842,7 @@ tweak worker-threads
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Additional kernel worker threads"
   NeedsAdmin = True
   Options = [
@@ -6839,6 +6920,7 @@ tweak large-system-cache
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "LargeSystemCache"
   NeedsAdmin = True
   Options = [
@@ -6895,6 +6977,7 @@ tweak io-latency-cap
   Kind = Choice
   KosDefault = "80"
   LessSecureOption = null
+  Measurable = False
   Name = "IoLatencyCap (StorPort)"
   NeedsAdmin = True
   Options = [
@@ -6959,6 +7042,7 @@ tweak io-page-lock-limit
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "IOPageLockLimit"
   NeedsAdmin = True
   Options = [
@@ -7023,6 +7107,7 @@ tweak intel-ppm
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "IntelPPM driver"
   NeedsAdmin = True
   Options = [
@@ -7079,6 +7164,7 @@ tweak amd-ppm
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "AmdPPM driver"
   NeedsAdmin = True
   Options = [
@@ -7135,6 +7221,7 @@ tweak native-nvme
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "on"
+  Measurable = False
   Name = "Native NVMe driver (experimental)"
   NeedsAdmin = True
   Options = [
@@ -7227,6 +7314,7 @@ tweak win32-priority-separation
   Kind = Choice
   KosDefault = "38"
   LessSecureOption = null
+  Measurable = True
   Name = "Processor scheduling (Win32PrioritySeparation)"
   NeedsAdmin = True
   Options = [
@@ -7289,6 +7377,7 @@ tweak disable-dynamic-tick
   Kind = Choice
   KosDefault = "Yes"
   LessSecureOption = null
+  Measurable = True
   Name = "disabledynamictick (BCD)"
   NeedsAdmin = True
   Options = [
@@ -7342,6 +7431,7 @@ tweak use-platform-clock
   Kind = Choice
   KosDefault = "unset"
   LessSecureOption = null
+  Measurable = True
   Name = "useplatformclock (BCD)"
   NeedsAdmin = True
   Options = [
@@ -7395,6 +7485,7 @@ tweak use-platform-tick
   Kind = Choice
   KosDefault = "unset"
   LessSecureOption = null
+  Measurable = True
   Name = "useplatformtick (BCD)"
   NeedsAdmin = True
   Options = [
@@ -7448,6 +7539,7 @@ tweak tsc-sync-policy
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "tscsyncpolicy (BCD)"
   NeedsAdmin = True
   Options = [
@@ -7501,6 +7593,7 @@ tweak increase-user-va
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "IncreaseUserVA 3072 (BCD)"
   NeedsAdmin = True
   Options = [
@@ -7552,6 +7645,7 @@ tweak uac
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "User Account Control (UAC)"
   NeedsAdmin = True
   Options = [
@@ -7680,6 +7774,7 @@ tweak dep
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "Data Execution Prevention (DEP)"
   NeedsAdmin = True
   Options = [
@@ -7733,6 +7828,7 @@ tweak cfg
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = True
   Name = "Control Flow Guard (CFG)"
   NeedsAdmin = True
   Options = [
@@ -7788,6 +7884,7 @@ tweak process-mitigations
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = True
   Name = "Process mitigations"
   NeedsAdmin = True
   Options = [
@@ -7843,6 +7940,7 @@ tweak spectre-meltdown
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = True
   Name = "Spectre/Meltdown mitigations"
   NeedsAdmin = True
   Options = [
@@ -7937,6 +8035,7 @@ tweak lsa-protection
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "LSA protection"
   NeedsAdmin = True
   Options = [
@@ -7993,6 +8092,7 @@ tweak sehop
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "Exception chain validation (SEHOP)"
   NeedsAdmin = True
   Options = [
@@ -8049,6 +8149,7 @@ tweak xfg
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "eXtended Flow Guard (XFG)"
   NeedsAdmin = True
   Options = [
@@ -8105,6 +8206,7 @@ tweak cfg-export-suppression
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "CFG export suppression"
   NeedsAdmin = True
   Options = [
@@ -8161,6 +8263,7 @@ tweak drive-remapping-mitigation
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "Drive remapping mitigation"
   NeedsAdmin = True
   Options = [
@@ -8217,6 +8320,7 @@ tweak defender
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = "off"
+  Measurable = False
   Name = "Microsoft Defender and SmartScreen"
   NeedsAdmin = True
   Options = [
@@ -8332,6 +8436,7 @@ tweak driver-blocklist
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = "off"
+  Measurable = False
   Name = "Vulnerable driver blocklist"
   NeedsAdmin = True
   Options = [
@@ -8390,6 +8495,7 @@ tweak anticheat-compat
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Anti-cheat compatibility"
   NeedsAdmin = True
   Options = [
@@ -8454,6 +8560,7 @@ tweak firewall
   Kind = Choice
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "Firewall"
   NeedsAdmin = True
   Options = [
@@ -8549,6 +8656,7 @@ tweak firewall-rules
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "Windows Firewall rules"
   NeedsAdmin = True
   Options = [
@@ -8602,6 +8710,7 @@ tweak vbs
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = True
   Name = "Virtualization-based security (VBS)"
   NeedsAdmin = True
   Options = [
@@ -8848,6 +8957,7 @@ tweak hvci
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = True
   Name = "Memory integrity (HVCI)"
   NeedsAdmin = True
   Options = [
@@ -8942,6 +9052,7 @@ tweak hyper-v
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Hyper-V"
   NeedsAdmin = True
   Options = [
@@ -9222,6 +9333,7 @@ tweak ps-execution-policy
   Kind = Choice
   KosDefault = "Unrestricted"
   LessSecureOption = "Unrestricted"
+  Measurable = False
   Name = "PowerShell script execution policy"
   NeedsAdmin = True
   Options = [
@@ -9299,6 +9411,7 @@ tweak hypervisor
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Hypervisor (hypervisorlaunchtype)"
   NeedsAdmin = True
   Options = [
@@ -9350,6 +9463,7 @@ tweak dma-remapping
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = False
   Name = "Driver DMA remapping"
   NeedsAdmin = True
   Options = [
@@ -9403,6 +9517,7 @@ tweak kernel-shadow-stacks
   Kind = Toggle
   KosDefault = null
   LessSecureOption = "off"
+  Measurable = True
   Name = "Kernel-mode hardware-enforced stack protection"
   NeedsAdmin = True
   Options = [
@@ -9459,6 +9574,7 @@ tweak login-screen-command-prompt
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = "on"
+  Measurable = False
   Name = "Command prompt on sign-in screen (Utilman)"
   NeedsAdmin = True
   Options = [
@@ -9514,6 +9630,7 @@ tweak wifi
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Wi-Fi"
   NeedsAdmin = True
   Options = [
@@ -9627,6 +9744,7 @@ tweak bluetooth
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Bluetooth"
   NeedsAdmin = True
   Options = [
@@ -9974,6 +10092,7 @@ tweak gdid
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "GDID tracking"
   NeedsAdmin = True
   Options = [
@@ -10099,6 +10218,7 @@ tweak remote-desktop
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = "on"
+  Measurable = False
   Name = "Remote Desktop"
   NeedsAdmin = True
   Options = [
@@ -10226,6 +10346,7 @@ tweak network-throttling
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Network throttling (MMCSS)"
   NeedsAdmin = True
   Options = [
@@ -10282,6 +10403,7 @@ tweak nagle
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Nagle\u0027s algorithm"
   NeedsAdmin = True
   Options = [
@@ -10332,6 +10454,7 @@ tweak network-power-management
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Network power management"
   NeedsAdmin = True
   Options = [
@@ -10424,6 +10547,7 @@ tweak wpad
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "Proxy auto-discovery (WPAD)"
   NeedsAdmin = True
   Options = [
@@ -10480,6 +10604,7 @@ tweak dns-negative-cache
   Kind = Toggle
   KosDefault = "on"
   LessSecureOption = null
+  Measurable = False
   Name = "Short cache for failed DNS lookups"
   NeedsAdmin = True
   Options = [
@@ -10536,6 +10661,7 @@ tweak vpn-services
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = False
   Name = "VPN services"
   NeedsAdmin = True
   Options = [
@@ -10790,6 +10916,7 @@ tweak power-savings
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Power saving profile"
   NeedsAdmin = True
   Options = [
@@ -10915,6 +11042,7 @@ tweak processor-idle
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Processor idle states"
   NeedsAdmin = True
   Options = [
@@ -10968,6 +11096,7 @@ tweak core-parking
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
+  Measurable = True
   Name = "Core parking"
   NeedsAdmin = True
   Options = [
@@ -11021,6 +11150,7 @@ tweak hibernation
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Hibernation"
   NeedsAdmin = True
   Options = [
@@ -11107,6 +11237,7 @@ tweak nv-pstate
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Dynamic P-states"
   NeedsAdmin = True
   Options = [
@@ -11163,6 +11294,7 @@ tweak nv-hdcp
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "HDCP (copy protection)"
   NeedsAdmin = True
   Options = [
@@ -11219,6 +11351,7 @@ tweak nv-msi
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "MSI mode (GPU)"
   NeedsAdmin = True
   Options = [
@@ -11329,6 +11462,7 @@ tweak nv-write-combining
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Write combining"
   NeedsAdmin = True
   Options = [
@@ -11385,6 +11519,7 @@ tweak nv-telemetry
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Driver telemetry"
   NeedsAdmin = True
   Options = [
@@ -11441,6 +11576,7 @@ tweak nv-logging
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Driver event logging"
   NeedsAdmin = True
   Options = [
@@ -11551,6 +11687,7 @@ tweak nv-display-power-saving
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Display power saving"
   NeedsAdmin = True
   Options = [
@@ -11625,6 +11762,7 @@ tweak nv-ecc
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "Error correcting code (ECC)"
   NeedsAdmin = True
   Options = [
@@ -11689,6 +11827,7 @@ tweak nv-registry-tweaks
   Kind = Choice
   KosDefault = null
   LessSecureOption = null
+  Measurable = True
   Name = "Driver registry tweaks"
   NeedsAdmin = True
   Options = [
@@ -12879,6 +13018,7 @@ tweak nv-container
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "NVIDIA Control Panel (Display Container service)"
   NeedsAdmin = True
   Options = [
@@ -12935,6 +13075,7 @@ tweak nv-tray
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "NVIDIA tray icon"
   NeedsAdmin = True
   Options = [
@@ -13027,6 +13168,7 @@ tweak nv-dlss-indicator
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "DLSS indicator"
   NeedsAdmin = True
   Options = [
@@ -13083,6 +13225,7 @@ tweak nv-tasks
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "NVIDIA scheduled tasks"
   NeedsAdmin = True
   Options = [
@@ -13199,6 +13342,7 @@ tweak amd-radeon-tweaks
   Kind = Choice
   KosDefault = null
   LessSecureOption = "full"
+  Measurable = True
   Name = "Radeon driver tweaks"
   NeedsAdmin = True
   Options = [
@@ -26179,6 +26323,7 @@ tweak amd-software-extras
   Kind = Toggle
   KosDefault = null
   LessSecureOption = null
+  Measurable = False
   Name = "AMD Software extras"
   NeedsAdmin = False
   Options = [
@@ -26307,6 +26452,7 @@ tweak svc-vaultsvc
   Kind = Choice
   KosDefault = "manual"
   LessSecureOption = null
+  Measurable = False
   Name = "Credential Manager (VaultSvc)"
   NeedsAdmin = True
   Options = [
@@ -26363,6 +26509,7 @@ tweak svc-peauth
   Kind = Choice
   KosDefault = "auto"
   LessSecureOption = null
+  Measurable = False
   Name = "Protected Environment Authentication (PEAUTH)"
   NeedsAdmin = True
   Options = [
@@ -26421,6 +26568,7 @@ tweak svc-dsmsvc
   Kind = Choice
   KosDefault = "manual"
   LessSecureOption = null
+  Measurable = False
   Name = "Device Setup Manager (DsmSvc)"
   NeedsAdmin = True
   Options = [
@@ -26479,6 +26627,7 @@ tweak svc-acpitime
   Kind = Choice
   KosDefault = "disabled"
   LessSecureOption = null
+  Measurable = False
   Name = "ACPI wake alarm (acpitime)"
   NeedsAdmin = True
   Options = [
@@ -26535,6 +26684,7 @@ tweak svc-acpipagr
   Kind = Choice
   KosDefault = "disabled"
   LessSecureOption = null
+  Measurable = False
   Name = "ACPI processor aggregator (acpipagr)"
   NeedsAdmin = True
   Options = [
@@ -26591,6 +26741,7 @@ tweak svc-acpipmi
   Kind = Choice
   KosDefault = "disabled"
   LessSecureOption = null
+  Measurable = False
   Name = "ACPI power meter (acpipmi)"
   NeedsAdmin = True
   Options = [
@@ -26647,6 +26798,7 @@ tweak svc-dam
   Kind = Choice
   KosDefault = "disabled"
   LessSecureOption = null
+  Measurable = False
   Name = "Desktop Activity Moderator (dam)"
   NeedsAdmin = True
   Options = [
@@ -26703,6 +26855,7 @@ tweak svc-spaceport
   Kind = Choice
   KosDefault = "disabled"
   LessSecureOption = null
+  Measurable = False
   Name = "Storage Spaces driver (spaceport)"
   NeedsAdmin = True
   Options = [

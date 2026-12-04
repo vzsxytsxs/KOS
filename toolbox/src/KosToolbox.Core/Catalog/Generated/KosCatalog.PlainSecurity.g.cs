@@ -47,9 +47,9 @@ public static partial class KosCatalog
             .With(t => { t.SecurityNote = "With Unrestricted, any PowerShell script can run, including one a malicious download leaves behind."; t.LessSecureOption = "Unrestricted"; t.KosDefault = "Unrestricted"; t.WindowsDefault = "Restricted"; t.Source = "RunOnce.cmd (Set-ExecutionPolicy); bin\\2\\TheKOS_reg.reg (ExecutionPolicy)"; }),
         Toggle("hypervisor", "Hypervisor (hypervisorlaunchtype)", "Loading of the hypervisor at boot (bcdedit). VBS and Hyper-V need it; turning Hyper-V on sets it too.", "windows", "Security", "Virtualization")
             .Add(new BcdSetting("hypervisorlaunchtype"), ("on", S("Auto")), ("off", S("Off")))
-            .With(t => { t.RequiresReboot = true; t.ProfileDefaults = (Basic: "on", Advanced: "off"); t.Source = "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd"; }),
+            .With(t => { t.RequiresReboot = true; t.ProfileDefaults = (Basic: "on", Advanced: "off"); t.Source = "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd"; t.Measurable = true; }),
         Toggle("kernel-shadow-stacks", "Kernel-mode hardware-enforced stack protection", "Uses CPU shadow stacks to protect kernel return addresses. Works only with memory integrity (Core isolation) on and an Intel 11th gen / AMD Zen 3 or newer CPU. Some anti-cheats and older drivers are incompatible.", "windows", "Security", "Exploit mitigations")
             .Add(new RegistrySetting(Hive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\KernelShadowStacks", "Enabled", RegistryValueKind.DWord), ("on", S("1")), ("off", S("0")))
-            .With(t => { t.RequiresReboot = true; t.SecurityNote = "Without stack protection, kernel exploits that overwrite return addresses aren't stopped by the CPU."; t.LessSecureOption = "off"; t.Source = "Kernel Shadow Stacks"; }),
+            .With(t => { t.RequiresReboot = true; t.SecurityNote = "Without stack protection, kernel exploits that overwrite return addresses aren't stopped by the CPU."; t.LessSecureOption = "off"; t.Source = "Kernel Shadow Stacks"; t.Measurable = true; }),
     };
 }

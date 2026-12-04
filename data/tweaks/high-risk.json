@@ -5,6 +5,7 @@
   {
     "type": "tweak",
     "id": "xhci-imod",
+    "measurable": true,
     "kind": "toggle",
     "name": "USB interrupt moderation off (XHCI IMOD)",
     "description": "Off by default. Turned on, it installs RW-Everything (not part of KOS: the toolbox puts the pinned Rw.exe in place first) and a sign-in task that sets the interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input reaches Windows without being batched. RW's driver is on Microsoft's vulnerable driver blocklist: Windows refuses it, and so does this, while the blocklist, Smart App Control, VBS or memory integrity is on.",
@@ -55,6 +56,7 @@
   {
     "type": "tweak",
     "id": "cfg",
+    "measurable": true,
     "kind": "toggle",
     "name": "Control Flow Guard (CFG)",
     "description": "System-wide control-flow protection. The Basic profile uses the Windows default; Advanced disables it.",
@@ -78,6 +80,7 @@
   {
     "type": "tweak",
     "id": "process-mitigations",
+    "measurable": true,
     "kind": "toggle",
     "name": "Process mitigations",
     "description": "Mitigation masks for dwm.exe, lsass.exe, csrss.exe and seven other Windows processes. The Basic profile removes KOS overrides; Advanced disables them.",
@@ -101,6 +104,7 @@
   {
     "type": "tweak",
     "id": "spectre-meltdown",
+    "measurable": true,
     "kind": "toggle",
     "name": "Spectre/Meltdown mitigations",
     "description": "CPU mitigations controlled by FeatureSettingsOverride. Enabling writes the documented values that turn them on (override 0, mask 3). The KOS Advanced profile disables them only on Intel processors.",
@@ -146,6 +150,7 @@
   {
     "type": "tweak",
     "id": "vbs",
+    "measurable": true,
     "kind": "toggle",
     "name": "Virtualization-based security (VBS)",
     "description": "Runs parts of Windows in a hypervisor-protected area. Memory integrity and Credential Guard need it, and so do some anti-cheats (for example Vanguard, FACEIT). Enabling also turns on the hypervisor, System Guard and Credential Guard (without the UEFI lock, so it can be turned off again from here). The state shown is the configured one; it takes effect after a restart.",
@@ -180,6 +185,7 @@
   {
     "type": "tweak",
     "id": "hvci",
+    "measurable": true,
     "kind": "toggle",
     "name": "Memory integrity (HVCI)",
     "description": "Core isolation › Memory integrity: VBS checks every kernel driver before it runs, which blocks vulnerable and unsigned drivers. Works only with VBS on. While it runs, Windows blocks the RW driver, so the KOS USB interrupt moderation tweak at sign-in is skipped.",

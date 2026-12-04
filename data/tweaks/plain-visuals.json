@@ -26,6 +26,7 @@
   {
     "type": "tweak",
     "id": "transparency",
+    "measurable": true,
     "kind": "toggle",
     "name": "Transparency effects",
     "description": "Translucent taskbar, Start menu and windows (Settings › Personalization › Colors).",
@@ -279,6 +280,7 @@
   {
     "type": "tweak",
     "id": "visual-effects",
+    "measurable": true,
     "kind": "choice",
     "name": "Visual effects",
     "description": "Window, taskbar and menu animations, shadows under the pointer and desktop icons, the translucent selection rectangle and Peek. Reduced is what KOS sets (Performance Options shows \"Custom\"). It rewrites the whole UserPreferencesMask value, as KOS does. Applies after signing out.",

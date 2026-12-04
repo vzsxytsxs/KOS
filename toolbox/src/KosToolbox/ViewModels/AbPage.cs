@@ -23,6 +23,8 @@ internal interface IAbTweaks
     Task<(AbApplied Result, string Now)> ApplyAsync(Tweak tweak, string option);
     /// <summary>Restores the state saved before the apply; returns what the tweak reads now.</summary>
     Task<string> RestoreAsync(Tweak tweak);
+    /// <summary>Reads the tweak now (after a restart): whether it reads as the option, and its label.</summary>
+    Task<(bool IsOption, string Now)> ReadAsync(Tweak tweak, string option);
     /// <summary>The session ended (finished, refused, cancelled or failed): nothing accepted for it carries over.</summary>
     void EndSession();
 }
@@ -87,6 +89,14 @@ internal sealed class RealAbTweaks : IAbTweaks
 
     public void EndSession() => _accepted = null;
 
+    public async Task<(bool IsOption, string Now)> ReadAsync(Tweak tweak, string option)
+    {
+        _accepted = null;
+        _vm = _make(tweak, new Gate(this));
+        await _vm.RefreshAsync();
+        return (_vm.State is { Status: TweakStatus.Matched } s && s.Option == option, _vm.CurrentLabel);
+    }
+
     public async Task<string> RestoreAsync(Tweak tweak)
     {
         _accepted = null; // what was accepted was the apply: a restore always asks its own question
@@ -96,15 +106,39 @@ internal sealed class RealAbTweaks : IAbTweaks
     }
 }
 
+/// <summary>Where an A/B session that waits for a restart is kept (<see cref="AbPending"/>), and when Windows started.</summary>
+internal interface IAbPendingStore
+{
+    (AbPending? Session, string? Problem) Load();
+    void Save(AbPending session);
+    void Delete();
+    DateTime BootUtc { get; }
+}
+
+internal sealed class RealAbPendingStore : IAbPendingStore
+{
+    public (AbPending? Session, string? Problem) Load() => AbPending.Load();
+    public void Save(AbPending session) => session.Save();
+    public void Delete() => AbPending.Delete();
+    public DateTime BootUtc => PendingRebootStore.BootTimeUtc;
+}
+
 public sealed record AbRow(string Metric, string Before, string After, string Change, string Verdict, bool IsBetter, bool IsWorse);
 
-/// <summary>Latency › A/B: measure → apply → measure for one catalog tweak (<see cref="AbSession"/>), then keep or restore.</summary>
+/// <summary>
+/// Latency › A/B: measure → apply → measure for one catalog tweak (<see cref="AbSession"/>), then keep or restore. A tweak that needs a
+/// restart is measured across it: the runs before and the apply, then the session is saved (<see cref="AbPending"/>) and the page asks
+/// for a restart; reopened afterwards, the Toolbox offers to read the tweak again and run the "after" half.
+/// </summary>
 public sealed class AbViewModel : ObservableObject
 {
     readonly ILatencyService _svc;
     readonly Func<bool> _isAdmin;
     readonly IAbTweaks _tweaks;
     readonly Action<string> _copy;
+    readonly IAbPendingStore _store;
+    readonly Action _restart;
+    readonly IReadOnlyList<Tweak> _catalog;
     Choice<Tweak>? _tweak;
     Choice<string>? _option;
     Choice<string> _source;
@@ -113,32 +147,70 @@ public sealed class AbViewModel : ObservableObject
     CancellationTokenSource? _cts;
     AbOutcome? _outcome;
     Tweak? _applied;
+    AbPending? _pending;
+    string? _pendingProblem;
     string _status = "", _evidence = "";
-    bool _isError;
+    bool _isError, _needsRestart;
 
-    public AbViewModel() : this(new RealLatencyService(), () => Elevation.IsAdmin, new RealAbTweaks(), KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t)) { }
+    public AbViewModel() : this(new RealLatencyService(), () => Elevation.IsAdmin, new RealAbTweaks(), KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t),
+        new RealAbPendingStore(), RestartWindows) { }
 
-    /// <summary>The measurements, the tweak engine and the clipboard, given so that tests run without the system.</summary>
-    internal AbViewModel(ILatencyService service, Func<bool> isAdmin, IAbTweaks tweaks, IEnumerable<Tweak> catalog, Action<string> copy)
+    /// <summary>The measurements, the tweak engine, the clipboard, the saved session and the restart, given so that tests run without the system.</summary>
+    internal AbViewModel(ILatencyService service, Func<bool> isAdmin, IAbTweaks tweaks, IEnumerable<Tweak> catalog, Action<string> copy, IAbPendingStore store, Action restart)
     {
         _svc = service;
         _isAdmin = isAdmin;
         _tweaks = tweaks;
         _copy = copy;
-        // a tweak that needs a restart can't be measured before and after in one session; one that can't be restored isn't tried
-        Tweaks = catalog.Where(t => !t.RequiresReboot && t.Restorable && t.Options.Count >= 2)
-            .OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).Select(t => new Choice<Tweak>(t.Name, t)).ToList();
+        _store = store;
+        _restart = restart;
+        _catalog = catalog.ToList();
+        // only what can change performance or latency (the catalog's "measurable"), with an option to switch to and a way back
+        Tweaks = _catalog.Where(Offered).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).Select(t => new Choice<Tweak>(t.Name, t)).ToList();
         Sources = new[] { new Choice<string>(Txt.AbSourceTimer, "timer"), new Choice<string>(Txt.AbSourceFrames, "frames"), new Choice<string>(Txt.AbSourceDpc, "dpc") };
         SecondsChoices = new[] { 10, 30, 60 }.Select(s => new Choice<int>(Txt.AbSecondsChoice(s), s)).ToList();
         RunsChoices = new[] { 5, 8, 10, 15, 20 }.Select(n => new Choice<int>(n.ToString(CultureInfo.CurrentCulture), n)).ToList();
         _source = Sources[0];
         _seconds = SecondsChoices[1];
         _runs = RunsChoices[1];
-        StartCommand = new AsyncCommand(StartAsync, () => IsIdle && _tweak is not null && _option is not null);
+        // a saved session is finished or discarded before another starts: a new one would overwrite its "before" runs
+        StartCommand = new AsyncCommand(StartAsync, () => IsIdle && !HasPending && _tweak is not null && _option is not null);
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => !IsIdle);
         RestoreCommand = new AsyncCommand(RestoreAsync, () => IsIdle && _applied is not null);
         // nothing measured is no evidence: there is no line to copy
         CopyCommand = new RelayCommand(Copy, () => _outcome is { Evidence: not Core.Tweaks.Evidence.NotMeasured });
+        ContinueCommand = new AsyncCommand(ContinueAsync, () => IsIdle && _pending is not null);
+        DiscardCommand = new RelayCommand(Discard, () => IsIdle && HasPending);
+        RestartCommand = new RelayCommand(() => _restart(), () => IsIdle && NeedsRestart);
+        (_pending, _pendingProblem) = _store.Load();
+        RaisePending();
+    }
+
+    /// <summary>Offered by the A/B tab: measurable, restorable, with at least two options. A restart is no longer a reason to leave one out.</summary>
+    internal static bool Offered(Tweak t) => t.Measurable && t.Restorable && t.Options.Count >= 2;
+
+    internal static void RestartWindows()
+    {
+        Log.Info("Restart requested by the user (A/B session waiting for its runs after).");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 0")
+            { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+    }
+
+    public ICommand ContinueCommand { get; }
+    public ICommand DiscardCommand { get; }
+    public ICommand RestartCommand { get; }
+    /// <summary>A saved session exists (usable or not): the panel that offers to continue or discard it shows.</summary>
+    public bool HasPending => _pending is not null || _pendingProblem is not null;
+    /// <summary>The saved session waits for Windows to restart (the option was applied in this Windows session).</summary>
+    public bool NeedsRestart { get => _needsRestart; private set => Set(ref _needsRestart, value); }
+    public string PendingText => _pendingProblem
+        ?? (_pending is { } p ? Txt.AbPendingWaiting(_catalog.FirstOrDefault(t => t.Id == p.TweakId)?.Name ?? p.TweakId, p.OptionLabel, p.Before, p.AppliedUtc.ToLocalTime()) : "");
+
+    void RaisePending()
+    {
+        NeedsRestart = _pending is { } p && p.WaitsForRestart(_store.BootUtc, DateTime.UtcNow);
+        Raise(nameof(HasPending)); Raise(nameof(PendingText));
+        CommandManager.InvalidateRequerySuggested();
     }
 
     public IReadOnlyList<Choice<Tweak>> Tweaks { get; }
@@ -179,15 +251,26 @@ public sealed class AbViewModel : ObservableObject
         if (_program is null || !Programs.Contains(_program)) Program = Programs.FirstOrDefault();
     }
 
-    /// <summary>Why the chosen measurement can't run now, or null.</summary>
-    string? Problem() => _source.Value switch
+    /// <summary>Why a measurement can't run now, or null.</summary>
+    string? Problem(string source, string? program) => source switch
     {
         "frames" when _svc.FrameCaptureExe() is null => Txt.AbNoPresentMon,
-        "frames" when string.IsNullOrEmpty(_program) || !FrameCapture.ValidProgram(_program) => Txt.AbNoProgram,
+        "frames" when string.IsNullOrEmpty(program) || !FrameCapture.ValidProgram(program) => Txt.AbNoProgram,
         "dpc" when !_isAdmin() => Txt.AbNeedsAdmin,
         "dpc" when _svc.TraceRunning => Txt.LatencyTraceBusy,
         _ => null,
     };
+
+    static string Label(string source, string? program, int seconds) =>
+        source switch { "frames" => Txt.AbLabelFrames(program!, seconds), "dpc" => Txt.AbLabelDpc(seconds), _ => Txt.AbLabelTimer };
+
+    void Busy(bool busy)
+    {
+        if (busy) _cts = new CancellationTokenSource();
+        else { _cts?.Dispose(); _cts = null; }
+        Raise(nameof(IsIdle)); Raise(nameof(HasResult));
+        CommandManager.InvalidateRequerySuggested();
+    }
 
     AbMeasure Measure(string source, string? program, int seconds) => source switch
     {
@@ -203,31 +286,37 @@ public sealed class AbViewModel : ObservableObject
 
     async Task StartAsync()
     {
-        if (Problem() is { } problem) { Show(problem, true); return; }
+        if (Problem(_source.Value, _program) is { } problem) { Show(problem, true); return; }
         var (tweak, option, optionLabel, source, program, seconds, runs) = (_tweak!.Value, _option!.Value, _option.Label, _source.Value, _program, _seconds.Value, _runs.Value);
-        var label = source switch { "frames" => Txt.AbLabelFrames(program!, seconds), "dpc" => Txt.AbLabelDpc(seconds), _ => Txt.AbLabelTimer };
-        _cts = new CancellationTokenSource();
+        var label = Label(source, program, seconds);
         Rows.Clear(); Evidence = ""; _outcome = null;
-        Raise(nameof(IsIdle)); Raise(nameof(HasResult));
-        CommandManager.InvalidateRequerySuggested();
-        var result = AbApplied.NotApplied;
-        var now = "";
+        Busy(true);
         var changedNow = false; // this session changed the system (an earlier one may have, too: _applied)
         try
         {
             // before any run: an option already set, a tweak that can't change, or a declined confirmation would waste every run
             var (refused, before) = await _tweaks.CheckAsync(tweak, option);
             if (refused is not null) { Show(refused, true); return; }
-            var outcome = await AbSession.RunAsync(tweak.Id, option, label, runs, Measure(source, program, seconds), async () =>
+            var measure = Measure(source, program, seconds);
+            var progress = new Progress<string>(s => Show(Txt.AbProgress(s), false));
+            var baseRuns = await AbSession.Collect("before", runs, measure, progress, _cts!.Token);
+            Show(Txt.AbProgress("applying"), false);
+            var (result, now) = await _tweaks.ApplyAsync(tweak, option);
+            if (result != AbApplied.NotApplied) { _applied = tweak; changedNow = true; } // anything changed can be restored
+            if (result != AbApplied.Applied) { Show(result == AbApplied.Changed ? Txt.AbNotConfirmed(now) : Txt.AbNotApplied, true); return; }
+            if (tweak.RequiresReboot)
             {
-                (result, now) = await _tweaks.ApplyAsync(tweak, option);
-                if (result != AbApplied.NotApplied) { _applied = tweak; changedNow = true; } // anything changed can be restored
-                return result == AbApplied.Applied;
-            }, new Progress<string>(s => Show(Txt.AbProgress(s), false)), _cts.Token, before: before, optionLabel: optionLabel);
-            if (outcome is null) { Show(result == AbApplied.Changed ? Txt.AbNotConfirmed(now) : Txt.AbNotApplied, true); return; }
-            ShowOutcome(outcome, Txt.AbDone(tweak.Name, optionLabel));
-            Log.Info($"A/B {tweak.Id} {before} -> {option} ({label}, {runs}+{runs} runs): " + string.Join("; ", outcome.Results.Select(r =>
-                $"{r.Metric.Key} {r.BaseMedian:0.###} -> {r.AfterMedian:0.###} ({r.ChangePercent:+0.0;-0.0} %, p {r.PValue:0.####}, {r.Verdict})")) + $"; evidence {outcome.Evidence}");
+                // the "after" runs would measure the old state until Windows restarts: the session waits on disk for them
+                var pending = AbPending.Create(tweak.Id, option, optionLabel, before, source, program, seconds, runs, DateTime.UtcNow, baseRuns);
+                _store.Save(pending);
+                (_pending, _pendingProblem) = (pending, null);
+                RaisePending();
+                Show(Txt.AbRestartToContinue(tweak.Name, optionLabel), false);
+                Log.Info($"A/B {tweak.Id} {before} -> {option} ({label}, {runs} runs before): saved, waiting for a restart.");
+                return;
+            }
+            var after = await AbSession.Collect("after", runs, measure, progress, _cts.Token);
+            Finish(AbSession.Compare(tweak.Id, option, label, runs, baseRuns, after, DateTime.Now, before, optionLabel), tweak.Name);
         }
         catch (OperationCanceledException) { Show(changedNow ? Txt.AbCancelledApplied : Txt.AbCancelled, changedNow); }
         catch (Exception ex)
@@ -238,10 +327,54 @@ public sealed class AbViewModel : ObservableObject
         finally
         {
             _tweaks.EndSession(); // a confirmation accepted for a session that ended without its apply is forgotten
-            _cts.Dispose(); _cts = null;
-            Raise(nameof(IsIdle)); Raise(nameof(HasResult));
-            CommandManager.InvalidateRequerySuggested();
+            Busy(false);
         }
+    }
+
+    void Finish(AbOutcome outcome, string tweakName)
+    {
+        ShowOutcome(outcome, Txt.AbDone(tweakName, outcome.OptionLabel ?? outcome.Option));
+        Log.Info($"A/B {outcome.TweakId} {outcome.Before} -> {outcome.Option} ({outcome.Source}, {outcome.Runs}+{outcome.Runs} runs): " + string.Join("; ", outcome.Results.Select(r =>
+            $"{r.Metric.Key} {r.BaseMedian:0.###} -> {r.AfterMedian:0.###} ({r.ChangePercent:+0.0;-0.0} %, p {r.PValue:0.####}, {r.Verdict})")) + $"; evidence {outcome.Evidence}");
+    }
+
+    /// <summary>The "after" half of a saved session: only after a restart, and only when the tweak still reads as the option applied.</summary>
+    async Task ContinueAsync()
+    {
+        var p = _pending!;
+        if (p.WaitsForRestart(_store.BootUtc, DateTime.UtcNow)) { RaisePending(); Show(Txt.AbPendingNotRestarted, true); return; }
+        if (_catalog.FirstOrDefault(t => t.Id == p.TweakId) is not { } tweak) { Show(Txt.AbPendingUnknownTweak(p.TweakId), true); return; }
+        if (Problem(p.Source, p.Program) is { } problem) { Show(problem, true); return; }
+        Rows.Clear(); Evidence = ""; _outcome = null;
+        Busy(true);
+        try
+        {
+            var (isOption, now) = await _tweaks.ReadAsync(tweak, p.Option);
+            _applied = tweak; // the session applied it before the restart: its previous state can be restored from here
+            if (!isOption) { Show(Txt.AbPendingNotApplied(now), true); return; }
+            var after = await AbSession.Collect("after", p.Runs, Measure(p.Source, p.Program, p.Seconds), new Progress<string>(s => Show(Txt.AbProgress(s), false)), _cts!.Token);
+            var outcome = AbSession.Compare(p.TweakId, p.Option, Label(p.Source, p.Program, p.Seconds), p.Runs, p.BaseRunsByMetric(), after, DateTime.Now, p.Before, p.OptionLabel);
+            _store.Delete();
+            (_pending, _pendingProblem) = (null, null);
+            RaisePending();
+            Finish(outcome, tweak.Name);
+        }
+        catch (OperationCanceledException) { Show(Txt.AbPendingCancelled, false); } // the saved session stays: it can be continued again
+        catch (Exception ex)
+        {
+            Log.Error("A/B (after the restart) failed", ex);
+            Show(ex.Message, true);
+        }
+        finally { Busy(false); }
+    }
+
+    void Discard()
+    {
+        if (_pending is { } p && _catalog.FirstOrDefault(t => t.Id == p.TweakId) is { } tweak) _applied = tweak; // still restorable from here
+        _store.Delete();
+        (_pending, _pendingProblem) = (null, null);
+        RaisePending();
+        Show(Txt.AbDiscarded, false);
     }
 
     /// <summary>The result table, the evidence line and the status of a finished session (the ui-shot probe calls it with sample runs).</summary>
@@ -270,7 +403,7 @@ public sealed class AbViewModel : ObservableObject
         {
             var now = await _tweaks.RestoreAsync(tweak);
             _applied = null;
-            Show(Txt.AbRestored(tweak.Name, now), false);
+            Show(tweak.RequiresReboot ? Txt.AbRestoredRestart(tweak.Name, now) : Txt.AbRestored(tweak.Name, now), false);
         }
         catch (Exception ex) { Show(ex.Message, true); }
         CommandManager.InvalidateRequerySuggested();

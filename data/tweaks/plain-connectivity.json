@@ -64,6 +64,7 @@
   {
     "type": "tweak",
     "id": "network-throttling",
+    "measurable": true,
     "kind": "toggle",
     "name": "Network throttling (MMCSS)",
     "description": "Limits how many network packets per millisecond other traffic gets while multimedia plays (NetworkThrottlingIndex 10). Off removes the limit; on some network drivers that raises DPC latency, so test it.",
@@ -96,6 +97,7 @@
   {
     "type": "tweak",
     "id": "network-power-management",
+    "measurable": true,
     "kind": "toggle",
     "name": "Network power management",
     "description": "Power management of the Windows connection manager (fDisablePowerManagement policy) and the DNS client's DisableCoalescing value. Off keeps Windows from saving power on network connections. Each adapter's own power options are on the Network page.",

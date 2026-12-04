@@ -3,7 +3,19 @@ namespace KosToolbox.Core.Text;
 public static partial class Txt
 {
     // ---------- Latency › A/B (measure → apply → measure) ----------
-    public const string AbNote = "Measures a tweak's effect: the chosen measurement runs several times, the option is applied once, the measurement runs the same number of times again, and the medians are compared. \"Better\" or \"worse\" only when the difference is beyond the run-to-run noise (95 %) and at least 2 %; otherwise \"no measurable difference\". Keep the PC as it is during the runs (same game, scene and settings). Tweaks that need a restart aren't listed.";
+    public const string AbNote = "Measures a tweak's effect: the chosen measurement runs several times, the option is applied once, the measurement runs the same number of times again, and the medians are compared. \"Better\" or \"worse\" only when the difference is beyond the run-to-run noise (95 %) and at least 2 %; otherwise \"no measurable difference\". Keep the PC as it is during the runs (same game, scene and settings). Only the tweaks that can change performance or latency are listed. One that needs a restart is measured across it: the runs before, the apply, a restart, then the Toolbox offers the runs after.";
+    public const string AbContinue = "Measure after the restart", AbDiscard = "Discard the saved session", AbRestartNow = "Restart now";
+    public const string AbPendingNotRestarted = "Windows hasn't restarted since the option was applied: restart first, then measure after.";
+    public const string AbPendingOtherVersion = "A saved A/B session is from another Toolbox version and can't be used: discard it.";
+    public const string AbPendingCancelled = "Cancelled: the saved session stays, measure after the restart again when ready.";
+    public const string AbDiscarded = "The saved A/B session was discarded. The tweak keeps its current state: restore the previous one from here or from its card.";
+    public static string AbPendingUnreadable(string why) => $"A saved A/B session can't be used ({why}): discard it.";
+    public static string AbPendingUnknownTweak(string id) => $"The saved A/B session names a tweak this Toolbox doesn't have ({id}): discard it.";
+    public static string AbPendingNotApplied(string now) => $"After the restart the tweak reads \"{now}\", not the option the A/B applied: the runs after would measure something else. Discard the session and check the tweak.";
+    public static string AbPendingWaiting(string tweak, string option, string before, DateTime applied) =>
+        $"A/B of {tweak}: \"{before}\" → \"{option}\", applied {applied:g}. The runs before are saved; after a restart, measure after with the same settings.";
+    public static string AbRestartToContinue(string tweak, string option) => $"{tweak} is now \"{option}\" and takes effect after a restart. Restart Windows and open the Toolbox: Latency › A/B offers the runs after.";
+    public static string AbRestoredRestart(string tweak, string now) => $"{tweak}: {now}. Restart Windows for it to take effect.";
     public const string AbTweak = "Tweak", AbOption = "Apply", AbSource = "Measure", AbProgram = "Program", AbSeconds = "Each run", AbRuns = "Runs (before and after)";
     public const string AbStart = "Measure, apply, measure", AbCancel = "Cancel", AbRestore = "Restore the previous state", AbCopy = "Copy evidence for the catalog";
     public const string AbSourceTimer = "Timer: Sleep(1) precision", AbSourceFrames = "Frames: a game's FPS (PresentMon)", AbSourceDpc = "DPC / ISR: the longest routine (administrator)";
