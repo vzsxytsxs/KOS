@@ -253,6 +253,39 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal(ScreenshotSettings.KosImage, new ScreenshotSettings().IsOn);
     }
 
+    [Fact]
+    public void OnlyTheKosSetupMarkerMeansAKosImage_TheBareKeyDoesNot()
+    {
+        Assert.False(ScreenshotSettings.IsKosImage(null, false));   // HKLM\SOFTWARE\TheKOS made by the Toolbox on a regular Windows: no Profile
+        Assert.False(ScreenshotSettings.IsKosImage("", false));
+        Assert.False(ScreenshotSettings.IsKosImage(1, false));      // not the string RunOnce writes
+        Assert.True(ScreenshotSettings.IsKosImage("basic", false));
+        Assert.True(ScreenshotSettings.IsKosImage(null, true));     // ProgramData\TheKOS\bin
+    }
+
+    [Fact]
+    public void WhenEveryEarlierCandidateIsTaken_MigrateStillFindsAFreeKey()
+    {
+        var c = new GovernorConfig
+        {
+            Hotkey = new Hotkey { Modifiers = Hotkey.Win | Hotkey.Shift, Key = 0x53 },
+            KillswitchHotkey = new Hotkey { Modifiers = Hotkey.Win | Hotkey.Shift | Hotkey.Ctrl, Key = 0x53 },
+            Screenshots = new ScreenshotSettings { FullHotkey = new Hotkey { Modifiers = Hotkey.Win | Hotkey.Alt, Key = 0x53 } },
+        };
+        ConfigStore.Migrate(c);
+        Assert.Empty(ScreenshotSettings.Problems(c));
+
+        var p = new GovernorConfig
+        {
+            Hotkey = new Hotkey { Modifiers = 0, Key = ScreenshotSettings.PrintScreen },
+            KillswitchHotkey = new Hotkey { Modifiers = Hotkey.Ctrl, Key = ScreenshotSettings.PrintScreen },
+            Screenshots = new ScreenshotSettings { RegionHotkey = new Hotkey { Modifiers = Hotkey.Alt, Key = ScreenshotSettings.PrintScreen } },
+        };
+        ConfigStore.Migrate(p);
+        Assert.Equal((Hotkey.Shift, ScreenshotSettings.PrintScreen), (p.Screenshots.FullHotkey.Modifiers, p.Screenshots.FullHotkey.Key));
+        Assert.Empty(ScreenshotSettings.Problems(p));
+    }
+
     // ---------- saving ----------
 
     [Fact]

@@ -22,15 +22,21 @@ public sealed class ScreenshotSettings
 
     public bool IsOn => Enabled ?? KosImage;
 
-    /// <summary>The KOS image writes HKLM\SOFTWARE\TheKOS; a regular Windows has no such key.</summary>
+    /// <summary>A KOS image, by the marker KOS Setup uses: the security profile its RunOnce writes (HKLM\SOFTWARE\TheKOS\Profile), or
+    /// ProgramData\TheKOS\bin (older images; the online installer's scripts part has no bin). The key alone isn't one: the Toolbox
+    /// creates HKLM\SOFTWARE\TheKOS on any Windows.</summary>
     public static bool KosImage
     {
         get
         {
-            try { using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\TheKOS"); return k is not null; }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { return false; }
+            object? profile;
+            try { using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\TheKOS"); profile = k?.GetValue("Profile"); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { profile = null; }
+            return IsKosImage(profile, Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TheKOS", "bin")));
         }
     }
+
+    internal static bool IsKosImage(object? profile, bool binFolder) => profile is string { Length: > 0 } || binFolder;
 
     /// <summary>What is wrong with the screenshot settings of <paramref name="c"/>, if anything.</summary>
     public static IEnumerable<string> Problems(GovernorConfig c)
@@ -72,12 +78,15 @@ public sealed class ScreenshotSettings
         s.RegionHotkey ??= d.RegionHotkey;
         s.FullHotkey ??= d.FullHotkey;
         s.Format ??= d.Format;
+        // Four candidates against at most three taken keys (gamemode, killswitch, the other screenshot key): one is always free.
         bool Taken(Hotkey h, Hotkey? other) => new[] { c.Hotkey, c.KillswitchHotkey, other }.Any(o => o is not null && Same(h, o));
         if (Taken(s.RegionHotkey, null))
-            s.RegionHotkey = new[] { new Hotkey { Modifiers = Hotkey.Win | Hotkey.Shift | Hotkey.Ctrl, Key = 0x53 }, new Hotkey { Modifiers = Hotkey.Win | Hotkey.Alt, Key = 0x53 } }
+            s.RegionHotkey = new[] { new Hotkey { Modifiers = Hotkey.Win | Hotkey.Shift | Hotkey.Ctrl, Key = 0x53 }, new Hotkey { Modifiers = Hotkey.Win | Hotkey.Alt, Key = 0x53 },
+                                     new Hotkey { Modifiers = Hotkey.Win | Hotkey.Ctrl | Hotkey.Alt, Key = 0x53 }, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x53 } }
                 .First(h => !Taken(h, s.FullHotkey));
         if (Taken(s.FullHotkey, s.RegionHotkey))
-            s.FullHotkey = new[] { new Hotkey { Modifiers = 0, Key = PrintScreen }, new Hotkey { Modifiers = Hotkey.Ctrl, Key = PrintScreen }, new Hotkey { Modifiers = Hotkey.Alt, Key = PrintScreen } }
+            s.FullHotkey = new[] { new Hotkey { Modifiers = 0, Key = PrintScreen }, new Hotkey { Modifiers = Hotkey.Ctrl, Key = PrintScreen }, new Hotkey { Modifiers = Hotkey.Alt, Key = PrintScreen },
+                                   new Hotkey { Modifiers = Hotkey.Shift, Key = PrintScreen } }
                 .First(h => !Taken(h, s.RegionHotkey));
     }
 

@@ -229,10 +229,12 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         {
             EmptyClipboard();
             var mem = GlobalAlloc(0x0002, (UIntPtr)dib.Length); // GMEM_MOVEABLE
+            if (mem == IntPtr.Zero) { _notify("Not copied", "Not enough memory for the image.", true); return false; }
             var p = GlobalLock(mem);
+            if (p == IntPtr.Zero) { GlobalFree(mem); _notify("Not copied", "Not enough memory for the image.", true); return false; }
             Marshal.Copy(dib, 0, p, dib.Length);
             GlobalUnlock(mem);
-            if (SetClipboardData(8, mem) == IntPtr.Zero) { GlobalFree(mem); return false; } // CF_DIB; the clipboard owns it when this succeeds
+            if (SetClipboardData(8, mem) == IntPtr.Zero) { GlobalFree(mem); _notify("Not copied", "Windows didn't take the image.", true); return false; } // CF_DIB; the clipboard owns it when this succeeds
             return true;
         }
         finally { CloseClipboard(); }
