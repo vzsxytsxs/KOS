@@ -198,7 +198,8 @@ public static class HarnessGuard
         return null;
     }
 
-    public static string? ProblemHere() => Problem(
+    /// <param name="requireAdmin">false for a read-only check that runs as a standard user (the KOS state check of a second user)</param>
+    public static string? ProblemHere(bool requireAdmin = true) => Problem(
         (Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS", "SystemManufacturer", null) as string),
-        Directory.Exists(@"C:\kosagent"), Execution.Elevation.IsAdmin);
+        Directory.Exists(@"C:\kosagent"), Execution.Elevation.IsAdmin || !requireAdmin);
 }

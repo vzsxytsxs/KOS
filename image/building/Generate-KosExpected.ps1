@@ -244,7 +244,9 @@ function Split-Args([string]$s) {
     $tokens = New-Object System.Collections.Generic.List[string]
     $cur = New-Object Text.StringBuilder; $q = $false
     foreach ($c in $s.ToCharArray()) {
-        if ($c -eq '"') { $q = -not $q; [void]$cur.Append($c) }
+        # \" inside quotes is a literal quote for reg.exe (its arguments are parsed as CommandLineToArgvW does)
+        if ($c -eq '"' -and $q -and $cur.Length -and $cur[$cur.Length - 1] -eq '\') { [void]$cur.Append($c) }
+        elseif ($c -eq '"') { $q = -not $q; [void]$cur.Append($c) }
         elseif (-not $q -and ($c -eq ' ' -or $c -eq "`t")) { if ($cur.Length) { $tokens.Add($cur.ToString()); [void]$cur.Clear() } }
         else { [void]$cur.Append($c) }
     }
@@ -280,7 +282,9 @@ $EnvNames = 'windir', 'systemroot', 'systemdrive', 'programdata', 'programfiles'
 # %name% of the script's own constant variables replaced. Null when a run-time variable is left (!x!, %~1, %%x, %other%).
 function Resolve-Vars([string]$s, $vars, [switch]$AllowEnv) {
     $r = [regex]::Replace($s, '%(\w+)%', { param($m) if ($vars.Contains($m.Groups[1].Value.ToLowerInvariant())) { $vars[$m.Groups[1].Value.ToLowerInvariant()] } else { $m.Value } }.GetNewClosure())
-    if ($r -match '![\w]+!|%~|%%|%\d') { return $null }
+    # a batch file's %%1 is the text %1 (the argument an "open" command passes on), not a loop or script variable
+    if ($r -match '![\w]+!|%~|%%(?!\d)|(?<!%)%\d') { return $null }
+    $r = [regex]::Replace($r, '%%(?=\d)', '%')
     foreach ($m in [regex]::Matches($r, '%([\w()]+)%')) {
         if (-not $AllowEnv -or $EnvNames -notcontains $m.Groups[1].Value.ToLowerInvariant()) { return $null }
     }
@@ -288,7 +292,7 @@ function Resolve-Vars([string]$s, $vars, [switch]$AllowEnv) {
 }
 
 function Get-Switch($tokens, [string]$name) {
-    for ($k = 0; $k -lt $tokens.Count - 1; $k++) { if ($tokens[$k] -ieq $name) { return Unquote $tokens[$k + 1] } }
+    for ($k = 0; $k -lt $tokens.Count - 1; $k++) { if ($tokens[$k] -ieq $name) { return (Unquote $tokens[$k + 1]).Replace('\"', '"') } }
     $null
 }
 
