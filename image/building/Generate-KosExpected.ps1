@@ -32,7 +32,6 @@ if (-not $Out) { $Out = Join-Path $bin2 'kos-expected.json' }
 # Matched against "ROOT\key|name" (case-insensitive).
 $Exclude = @(
     'hkcu\software\sysinternals\*'                                 # Process Explorer's own preferences (7zip-pexp.bat)
-    'hkcu\software\skillbrains\*'                                  # Lightshot's preferences (hotkeys the user changes there)
     'hklm\software\classes\7-zip.*'                                # 7-Zip's file associations, rewritten by its installer
     'hkcu\software\microsoft\windows\currentversion\explorer\taskband|*' # taskbar pins
     'hkcu\control panel\desktop|wallpaper'                         # the user's wallpaper

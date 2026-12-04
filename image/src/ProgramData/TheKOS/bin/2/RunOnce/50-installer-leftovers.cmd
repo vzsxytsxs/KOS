@@ -9,9 +9,6 @@ net accounts /maxpwage:unlimited
 
 :: cleaner
 rd /s /q "%programdata%\Microsoft\Windows\Start Menu\Programs\7-Zip"
-rd /s /q "%programdata%\Microsoft\Windows\Start Menu\Programs\Lightshot"
-reg delete "HKLM\SOFTWARE\WOW6432Node\Skillbrains\Updater" /f
-rd /s /q "%programfiles% (x86)\Skillbrains\Updater"
 rd /s /q "%programdata%\Microsoft\Windows\Start Menu\Programs\Open-Shell"
 del "%programfiles%\Open-Shell\Start Screen.lnk"
 Reg.exe delete "HKLM\Software\Microsoft\Windows\CurrentVersion\Run" /v "Open-Shell Start Menu" /f >nul 2>&1

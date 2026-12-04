@@ -1284,7 +1284,7 @@ tweak screen-capture
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "The Win\u002BShift\u002BS shortcut and the Print Screen key opening the Snipping Tool. In KOS, Lightshot uses Win\u002BShift\u002BS."
+  Description = "The Win\u002BShift\u002BS shortcut and the Print Screen key opening the Snipping Tool. Off, KOS Engine\u0027s screenshots can take both keys (KOS Governor \u203A Settings \u203A General)."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Clipboard and capture"
@@ -1310,7 +1310,7 @@ tweak screen-capture
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Windows screen capture shortcut (Win\u002BShift\u002BS) The Win\u002BShift\u002BS shortcut and the Print Screen key opening the Snipping Tool. In KOS, Lightshot uses Win\u002BShift\u002BS. Peripherals Clipboard and capture"
+  SearchText = "Windows screen capture shortcut (Win\u002BShift\u002BS) The Win\u002BShift\u002BS shortcut and the Print Screen key opening the Snipping Tool. Off, KOS Engine\u0027s screenshots can take both keys (KOS Governor \u203A Settings \u203A General). Peripherals Clipboard and capture"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\3-Support\\Windows Features\\Win\u002BShift\u002BS-Enable-Disable.bat; RunOnce.cmd"
