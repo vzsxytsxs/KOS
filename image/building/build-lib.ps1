@@ -131,22 +131,120 @@ function Set-ImageValues([string]$Root, $Entries) {
     } finally { [KosRegWriter]::Privileges($false) }
 }
 
-# The 'USERLOGON' entries as a .reg file for HKEY_CURRENT_USER, imported once per user at first sign-in (Active Setup, registry.json):
-# HKCU\Software\Classes lives in each user's UsrClass.dat, which the default user's NTUSER.DAT can't seed.
-# shortcut: dword and string only (all these values are); other kinds throw until one is needed.
+# The CBS package keys (names under ...\Component Based Servicing\Packages) of the given families: every version, architecture and
+# language of "<family>~31bf3856ad364e35~...". A family is matched whole: "X-Package" never takes "X-Package-Wrapper" or "X-WOW64-Package".
+function Select-PackageKeys([string[]]$Names, [string[]]$Families) {
+    $out = foreach ($f in $Families) {
+        if ($f -notmatch '^[A-Za-z0-9.-]+$') { throw "Bad package family '$f'." }
+        $Names | Where-Object { $_ -match ('^' + [regex]::Escape($f) + '~31bf3856ad364e35~(amd64|wow64|x86)~[A-Za-z-]*~[0-9.]+$') }
+    }
+    @($out | Sort-Object -Unique)
+}
+
+# Makes those packages removable in a loaded SOFTWARE hive ($Root, e.g. HKLM:\KOS_SOFTWARE): Microsoft's image hides them (Visibility 2)
+# and lists the package that installed them under Owners, which makes DISM refuse /Remove-Package. Visibility becomes 1 and Owners is
+# deleted (backup-mode writes: the keys belong to TrustedInstaller). Returns the package names.
+# Only a loaded image hive (HKLM:\KOS_...) or a key under HKCU: never the running system's own servicing key.
+function Unlock-ImagePackages([string]$Root, [string[]]$Families) {
+    if ($Root -notmatch '^(HKLM):\\(KOS_[A-Z]+)$' -and $Root -notmatch '^(HKCU):\\(.+)$') { throw "Root must be a loaded image hive (HKLM:\KOS_...): $Root" }
+    $drive = $Matches[1]; $machine = $drive -eq 'HKLM'
+    $under = "$($Matches[2])\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages"
+    Initialize-KosRegWriter
+    # a hand-made base could make any key on the way a link elsewhere (the host's servicing key): each one, from the hive's root down to
+    # every package key, is checked before anything is read or written through it
+    $path = $Matches[2]
+    foreach ($part in 'Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'.Split('\')) {
+        $path += "\$part"
+        if ([KosRegWriter]::IsLink($machine, $path)) { throw "$path is a registry link: refused." }
+    }
+    $names = Select-PackageKeys @(Get-ChildItem -LiteralPath "${drive}:\$under" | ForEach-Object PSChildName) $Families
+    foreach ($n in $names) { if ([KosRegWriter]::IsLink($machine, "$under\$n")) { throw "$under\$n is a registry link: refused." } }
+    [KosRegWriter]::Privileges($true)
+    try {
+        foreach ($n in $names) {
+            # what installed it (the build log keeps it: the evidence of which parent each removed package belonged to)
+            $owners = (Get-Item -LiteralPath "${drive}:\$under\$n\Owners" -ErrorAction SilentlyContinue).Property
+            Write-Host "unlocked: $n (owners: $(@($owners) -join '; '))"
+            [KosRegWriter]::Set($machine, "$under\$n", 'Visibility', 4, [BitConverter]::GetBytes([uint32]1))
+            [void][KosRegWriter]::DeleteLeaf($machine, "$under\$n\Owners")
+        }
+    } finally { [KosRegWriter]::Privileges($false) }
+    $names
+}
+
+# What every user gets at first sign-in (Active Setup imports it once per user): the image's 'USERLOGON' values and the per-user state
+# KOS's own first-sign-in scripts leave (kos-expected.json's HKCU values and absent keys, which they apply to the first user only).
+# A file association's UserChoice is left out: Windows hashes it with the user's SID, so a copied one is reset (associations for every
+# user come from the image's default associations instead). Where both name a value, kos-expected (what KOS's scripts set last) wins.
+function Get-UserDefaults($Logon, $Expected) {
+    $out = [ordered]@{}
+    foreach ($e in @($Expected.registry | ForEach-Object { $_ } | Where-Object { $_.root -eq 'HKCU' -and $_.key -notmatch '\\UserChoice$' -and -not $_.PSObject.Properties['ifKeyExists'] })) {
+        $out["$($e.key)|$($e.name)".ToLowerInvariant()] = [pscustomobject]@{ key = $e.key; name = $e.name; type = $e.type; value = $e.data }
+    }
+    foreach ($e in @($Logon | ForEach-Object { $_ })) {
+        $id = "$($e.key)|$($e.name)".ToLowerInvariant()
+        if (-not $out.Contains($id)) { $out[$id] = [pscustomobject]@{ key = $e.key; name = $e.name; type = $e.type; value = $e.value } }
+    }
+    $keys = @($Expected.keysAbsent | ForEach-Object { $_ } | Where-Object { $_.root -eq 'HKCU' } | ForEach-Object { [pscustomobject]@{ key = $_.key; name = ''; type = 'keyabsent'; value = $null } })
+    @($keys) + @($out.Values)
+}
+
+# Writes per-user entries (Get-UserDefaults) into the default profile's hive loaded at $Root (HKLM:\KOS_DEFAULTUSER): every new profile
+# starts as a copy of it, so a user gets them at profile creation, before anything runs with their token. HKCU\Software\Policies is not
+# writable by a standard user's token, so only Software\Classes (UsrClass.dat, not part of the default profile) is left to Active Setup.
+function Set-DefaultProfileValues([string]$Root, $Entries) {
+    if ($Root -notmatch '^HKLM:\\KOS_DEFAULTUSER$' -and $Root -notmatch '^HKCU:\\.+') { throw "Root must be the loaded default profile hive: $Root" }
+    $kinds = @{ sz = 'string'; string = 'string'; dword = 'dword'; binary = 'binary' }
+    $null = $Root -match '^(HKLM|HKCU):\\(.+)$'; $machine = $Matches[1] -eq 'HKLM'; $under = $Matches[2]
+    Initialize-KosRegWriter
+    # a hand-made base could put a registry link on the way (the deletes and backup-mode writes would follow it out of the hive): every
+    # key from the hive's root down to each entry's key is checked first
+    foreach ($e in @($Entries)) {
+        if ([string]::IsNullOrEmpty($e.key) -or $e.key.StartsWith('\') -or $e.key.Contains('..')) { throw "Bad key '$($e.key)'." }
+        $path = $under
+        foreach ($part in $e.key.Split('\')) {
+            $path += "\$part"
+            $state = [KosRegWriter]::LinkState($machine, $path)
+            if ($state -eq 1) { throw "$path is a registry link: refused." }
+            if ($state -eq -1) { break }
+        }
+    }
+    [KosRegWriter]::Privileges($true)
+    try { foreach ($e in @($Entries) | Where-Object type -eq 'keyabsent') { [void][KosRegWriter]::DeleteTree($machine, "$under\$($e.key)") } }
+    finally { [KosRegWriter]::Privileges($false) }
+    foreach ($e in @($Entries) | Where-Object type -eq 'absent') {
+        $k = Get-Item -LiteralPath "$Root\$($e.key)" -ErrorAction SilentlyContinue   # missing key: nothing to delete
+        if ($k -and $k.GetValueNames() -contains $e.name) { Remove-ItemProperty -LiteralPath "$Root\$($e.key)" -Name $e.name -Force -ErrorAction Stop }
+    }
+    $set = foreach ($e in @($Entries) | Where-Object { $_.type -notin 'absent', 'keyabsent' }) {
+        if (-not $kinds[[string]$e.type]) { throw "Unknown first-sign-in value type '$($e.type)' for $($e.key)\$($e.name)." }
+        [pscustomobject]@{ key = $e.key; name = $e.name; type = $kinds[[string]$e.type]; value = $e.value }
+    }
+    Set-ImageValues $Root @($set)
+}
+
+# Per-user entries as a .reg file for HKEY_CURRENT_USER only (every section is written as [HKEY_CURRENT_USER\...]: the file is imported
+# by each user at first sign-in through Active Setup; only Software\Classes goes there). Kinds: dword, string/sz, binary (hex), absent (the value deleted) and keyabsent (the
+# key deleted, written before the values).
 function ConvertTo-UserRegFile($Entries) {
     $sb = New-Object Text.StringBuilder
     [void]$sb.AppendLine('Windows Registry Editor Version 5.00')
     # a line break or NUL would start a line of its own in the file (a [HKEY_LOCAL_MACHINE\...] section, imported by an administrator)
     foreach ($e in @($Entries)) { if ("$($e.key)|$($e.name)|$($e.value)" -match "[`r`n`0]") { throw "A first-sign-in value has a line break or NUL: $($e.key)\$($e.name)." } }
-    foreach ($g in @($Entries) | Group-Object { $_.key }) {
-        if ([string]::IsNullOrEmpty($g.Name) -or $g.Name.StartsWith('\') -or $g.Name.Contains('..') -or $g.Name.Contains(']')) { throw "Bad key '$($g.Name)'." }
+    foreach ($e in @($Entries)) { if ([string]::IsNullOrEmpty($e.key) -or $e.key.StartsWith('\') -or $e.key.Contains('..') -or $e.key.Contains(']')) { throw "Bad key '$($e.key)'." } }
+    foreach ($e in @($Entries) | Where-Object type -eq 'keyabsent') { [void]$sb.AppendLine().AppendLine("[-HKEY_CURRENT_USER\$($e.key)]") }
+    foreach ($g in @($Entries) | Where-Object type -ne 'keyabsent' | Group-Object { $_.key }) {
         [void]$sb.AppendLine().AppendLine("[HKEY_CURRENT_USER\$($g.Name)]")
         foreach ($e in $g.Group) {
             $name = if ([string]::IsNullOrEmpty($e.name)) { '@' } else { '"' + ($e.name -replace '\\', '\\' -replace '"', '\"') + '"' }
             $data = switch ($e.type) {
                 'dword' { 'dword:{0:x8}' -f [uint32][int64]$e.value }
-                'string' { '"' + ([string]$e.value -replace '\\', '\\' -replace '"', '\"') + '"' }
+                { $_ -in 'string', 'sz' } { '"' + ([string]$e.value -replace '\\', '\\' -replace '"', '\"') + '"' }
+                'binary' {
+                    if ([string]$e.value -notmatch '^([0-9a-fA-F]{2})*$') { throw "Not hex: $($e.key)\$($e.name)." }
+                    'hex:' + ((([string]$e.value) -split '(..)' | Where-Object { $_ }) -join ',').ToLowerInvariant()
+                }
+                'absent' { '-' }
                 default { throw "A first-sign-in value of type '$($e.type)' is not supported ($($e.key)\$($e.name))." }
             }
             [void]$sb.AppendLine("$name=$data")
@@ -199,6 +297,84 @@ public static class KosRegWriter
         {
             rc = RegSetValueEx(h, name, 0, type, data, data.Length);
             if (rc != 0) throw new InvalidOperationException("Could not write " + key + "\\" + name + " (" + rc + ").");
+        }
+        finally { RegCloseKey(h); }
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegOpenKeyEx(UIntPtr hKey, string subKey, int options, int sam, out UIntPtr result);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegQueryValueEx(UIntPtr hKey, string name, IntPtr reserved, out int type, IntPtr data, IntPtr size);
+
+    /// <summary>True when the key itself (not what it points to) is a registry link (a REG_LINK SymbolicLinkValue).</summary>
+    public static bool IsLink(bool machine, string key)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h;
+        int rc = RegOpenKeyEx(root, key, 8, 0x1, out h);   // REG_OPTION_OPEN_LINK, KEY_QUERY_VALUE
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try { int type; return RegQueryValueEx(h, "SymbolicLinkValue", IntPtr.Zero, out type, IntPtr.Zero, IntPtr.Zero) == 0 && type == 6; }
+        finally { RegCloseKey(h); }
+    }
+
+    /// <summary>-1 when the key isn't there, 1 when it is a registry link itself, 0 otherwise; any other failure to open it throws.</summary>
+    public static int LinkState(bool machine, string key)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h;
+        int rc = RegOpenKeyEx(root, key, 8, 0x1, out h);   // REG_OPTION_OPEN_LINK, KEY_QUERY_VALUE
+        if (rc == 2) return -1;
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try { int type; return RegQueryValueEx(h, "SymbolicLinkValue", IntPtr.Zero, out type, IntPtr.Zero, IntPtr.Zero) == 0 && type == 6 ? 1 : 0; }
+        finally { RegCloseKey(h); }
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegEnumKeyEx(UIntPtr hKey, int index, System.Text.StringBuilder name, ref int nameLength, IntPtr reserved, IntPtr cls, IntPtr clsLength, IntPtr lastWrite);
+
+    /// <summary>Deletes a key and everything under it without following a registry link anywhere in it (a link is deleted itself).
+    /// False when the key wasn't there. Needs the privileges above for keys whose ACL refuses the caller.</summary>
+    public static bool DeleteTree(bool machine, string key)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h;
+        // backup/restore semantics (4) and REG_OPTION_OPEN_LINK (8); DELETE | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE
+        int rc = RegOpenKeyEx(root, key, 4 | 8, 0x10000 | 0x8 | 0x1, out h);
+        if (rc == 2) return false;
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try
+        {
+            int type;
+            bool link = RegQueryValueEx(h, "SymbolicLinkValue", IntPtr.Zero, out type, IntPtr.Zero, IntPtr.Zero) == 0 && type == 6;
+            if (!link)
+            {
+                var names = new System.Collections.Generic.List<string>();
+                for (int i = 0; ; i++)
+                {
+                    var sb = new System.Text.StringBuilder(512); int len = sb.Capacity;
+                    rc = RegEnumKeyEx(h, i, sb, ref len, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    if (rc == 259) break;   // ERROR_NO_MORE_ITEMS
+                    if (rc != 0) throw new InvalidOperationException("Could not list " + key + " (" + rc + ").");
+                    names.Add(sb.ToString());
+                }
+                foreach (var n in names) DeleteTree(machine, key + "\\" + n);
+            }
+            int st = NtDeleteKey(h);
+            if (st != 0) throw new InvalidOperationException("Could not delete " + key + " (0x" + st.ToString("X8") + ").");
+            return true;
+        }
+        finally { RegCloseKey(h); }
+    }
+
+    [DllImport("ntdll.dll")] static extern int NtDeleteKey(UIntPtr hKey);
+
+    /// <summary>Deletes one key past its ACL (privileges above); a key with subkeys is refused by the kernel. False when it wasn't there.</summary>
+    public static bool DeleteLeaf(bool machine, string key)
+    {
+        UIntPtr root = machine ? new UIntPtr(0x80000002u) : new UIntPtr(0x80000001u), h; int disposition;
+        // DELETE, backup/restore semantics (4) and REG_OPTION_OPEN_LINK (8): a registry link is opened (and deleted) itself, never
+        // its target; a key that didn't exist is created here and deleted again below
+        int rc = RegCreateKeyEx(root, key, 0, null, 4 | 8, 0x10000, IntPtr.Zero, out h, out disposition);
+        if (rc != 0) throw new InvalidOperationException("Could not open " + key + " (" + rc + ").");
+        try
+        {
+            int st = NtDeleteKey(h);
+            if (st != 0) throw new InvalidOperationException("Could not delete " + key + " (0x" + st.ToString("X8") + ").");
+            return disposition == 2;   // REG_OPENED_EXISTING_KEY
         }
         finally { RegCloseKey(h); }
     }

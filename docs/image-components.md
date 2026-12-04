@@ -34,19 +34,19 @@ These come from the NTLite preset and were already in every KOS image. Reviewed 
 - **Provisioned apps** (26, `components.json` `appx`): the NTLite base had them removed; the build removes them with `Remove-AppxProvisionedPackage`.
 - **Capabilities** (16 patterns): `Remove-WindowsCapability`; the language ones match any language (`Language.OCR~~~*`).
 - **Optional features** (14): on or off as the preset had them; SmbDirect and TIFFIFilter with their payload removed (as in the NTLite base); Work Folders and the Remote Desktop client turned off in place of NTLite's component removals.
+- **Servicing packages** (14 components, `components.json` `packages`): App-V, UE-V, BranchCache, the File Classification Infrastructure client, Windows Help, Windows Hello setup, the Edge DevTools client, Take a Test, MultiPoint, the 32-bit Remote Desktop client, Remote Assistance, RemoteFX, Remote Desktop USB redirection and the theme wallpapers are whole CBS packages. Microsoft's image hides them and lists the package that installed them under `Owners`, so DISM refuses to remove them; the build sets their `Visibility` to 1, deletes `Owners` (`Unlock-ImagePackages`, backup-mode registry writes) and removes them with `DISM /Remove-Package`, every version and language of each family. The servicing stack records them as removed, unlike NTLite's file deletions. Not verified: that a KOS image installs a later cumulative update (in the VM rounds of 2026-12 no KOS image did, including one from before this change). The build log names each package's former owner. As in the NTLite base, Windows Hello can't be set up on a KOS image (its setup app is one of these packages).
 - **Registry values** (`registry.json`): every preset tweak with its real key, in SOFTWARE, SYSTEM, the default user's NTUSER.DAT and Setup's SYSTEM. `ImageComponentsParityTests` checks that each value equals the tweak's value in the preset.
-- **Each user's first sign-in** (hive `USERLOGON`): the 7 values NTLite's `NTLRunUser.cmd` set for every user at first sign-in go into `Windows\KOS-user-defaults.reg`, which an Active Setup component (in `registry.json`) imports once per user. Four of them are under `HKCU\Software\Classes` (the classic context menu, the navigation pane), which lives in each user's UsrClass.dat: writing them into the default user's NTUSER.DAT had no effect (found in the first VM round).
+- **Each user's first sign-in**: every later user gets what the first one gets. The image's `USERLOGON` values (the 7 NTLite's `NTLRunUser.cmd` set) plus the per-user state KOS's first-sign-in scripts leave (`kos-expected.json`'s HKCU values and absent keys, without `UserChoice`) are written into the default profile's NTUSER.DAT offline (`Set-DefaultProfileValues`; every key on the way is checked for registry links first), so a new profile starts with them. Only `HKCU\Software\Classes` (each user's UsrClass.dat, not part of the default profile) goes into `Windows\KOS-user-defaults.reg`, which an Active Setup component imports once per user. A second Active Setup entry applies Open-Shell's settings (`Windows\KOS-openshell.xml`), Notepad++'s config is copied into the default profile, and the Photo Viewer, Notepad++ and 7-Zip associations come from `DISM /Import-DefaultAppAssociations` (`data\image\default-app-associations.xml`). Windows still rewrites some values (theme, visual effects, search box, language bar) at a new user's first sign-in.
 - **The answer file** (`autounattend.xml`): KOS's own, with the preset's settings (OEM information, the hidden OOBE pages, no automatic activation, no Dynamic Update). It has no account, password or automatic sign-in (`check-release-iso.ps1`).
 
 ## What is not reproduced, and why
 
 NTLite deleted the files and registrations of Windows components that have no supported removal (no package, capability or feature
-behind them): App-V, BranchCache, Ease of Access themes, Enhanced Storage, File Server Resource Manager client, Windows Help, IAS, 32-bit
-Internet Explorer, kernel debugging, MultiPoint, other themes, the 32-bit Remote Desktop client, Routing and Remote Access, Remote
-Assistance, RemoteFX, the RDS port redirector, the support folder, System Restore, UE-V, Wallet, the default and theme wallpapers, Windows
-To Go; and 12 system apps (SystemApps: Windows Hello setup, Eye Control, Edge DevTools client, Add Folder Suggestions, Assigned Access lock
-app, Content Delivery Manager, Narrator quick start, People Experience Host, GPU eject dialog, Family Safety, barcode preview, SxS) and three
-Feature Experience Packs. The build keeps them: deleting servicing-owned files breaks Windows Update and `sfc`, which KOS relies on. Their
+behind them; their files belong to larger packages that also carry parts Windows needs): Ease of Access themes, Enhanced Storage, IAS, kernel debugging (its packages also carry kd.dll and kdcom.dll, which every boot loads),
+32-bit Internet Explorer, other themes, Routing and Remote Access, the support folder, System Restore, Wallet, the default wallpaper,
+Windows To Go; and the system apps that are not packages of their own (SystemApps: Eye Control, Add Folder Suggestions, Assigned Access
+lock app, Content Delivery Manager, Narrator quick start, People Experience Host, GPU eject dialog, Family Safety, barcode preview, SxS)
+and the Feature Experience Packs. The build keeps them: deleting servicing-owned files breaks Windows Update and `sfc`, which KOS relies on. Their
 effect is mostly covered by values the build does write (Content Delivery Manager's suggestions off, consumer features off). Each is listed
 with its reason in `components.json` `notReproduced`. Also kept: boot.wim's Windows PE index (Setup boots its own index).
 
@@ -80,3 +80,10 @@ last NTLite ISO and on new VMs from this build:
   the build's features; the NTLite-only removals are no longer expected, so a new install does not show them as drift.
 - A base from Microsoft's media has Defender's files; `prepareiso.cmd` and RunOnce remove them, as they always did.
 - The ISO no longer carries NTLite's `NTLite.log` and preset file at its root.
+- **Known limitation (user decision, 2026-12-04): a KOS image doesn't take cumulative updates; update by installing a new KOS ISO.** In the
+  VM rounds of December 2026 no KOS image installed one, including images from before the servicing-package change: Windows Update offers
+  the cumulative update and its install fails (`0x80240022`; per update `0x800F0984` or `0x800F081F`). CBS.log names payloads the build
+  deletes outside servicing: the inbox modem drivers of `steps\install\70-drivers.ps1` (DriverStore, `Windows\INF` and their WinSxS
+  copies) and Defender's payloads (always removed, by decision). Keeping servicing intact would mean not deleting those files (a larger
+  ISO) and removing Defender in a way servicing accepts; not done. `sfc` gives no new cannot-repair component compared with the image
+  before this change.
