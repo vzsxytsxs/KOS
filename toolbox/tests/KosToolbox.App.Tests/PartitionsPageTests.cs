@@ -17,6 +17,11 @@ public sealed class PartitionsPageTests
         public Task<List<DiskInfo>> ReadAsync() { Reads++; return Task.FromResult(Disks()); }
         public Task<PartitionResult> ApplyAsync(PartitionJob job) { Applied.Add(job); return Task.FromResult(new PartitionResult { RunId = job.RunId, Ok = true }); }
         public Task<PartitionResult> InstallAsync(InstallJob job) { Installs.Add(job); return Task.FromResult(new PartitionResult { RunId = job.RunId, Ok = true }); }
+        public bool StorageOff { get; set; }
+        public bool Enables { get; set; } = true;
+        public int EnableCalls;
+        public bool StorageApiOff() => StorageOff;
+        public Task<bool> EnableStorageApiAsync() { EnableCalls++; return Task.FromResult(Enables); }
     }
 
     static char Sys => DiskLayout.SystemDrive ?? 'C';
@@ -165,5 +170,31 @@ public sealed class PartitionsPageTests
         page.ImageFile = "";
         page.ShowInstallPlanCommand.Execute(null);
         Assert.Contains("USB disk", page.Refusal); // a SATA disk is never made into a stick
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithSpaceportOffThePageSaysWhyItSeesNoDiskAndOffersToTurnItOnOnce(bool enables)
+    {
+        var host = new FakeHost { StorageOff = true, Enables = enables };
+        var page = new PartitionsPageViewModel(host);
+        await page.RefreshAsync();
+        Assert.True(page.StorageOff);
+        Assert.True(page.EnableStorageCommand.CanExecute(null));
+        page.EnableStorageCommand.Execute(null);
+        await Task.Delay(50);
+        Assert.Equal(1, host.EnableCalls);
+        Assert.Equal(enables ? KosToolbox.Core.Text.Txt.PartsStorageOn : KosToolbox.Core.Text.Txt.PartsStorageNotOn, page.Status);
+        Assert.Equal(enables, page.StorageRestart);
+        Assert.Equal(!enables, page.EnableStorageCommand.CanExecute(null));   // turned on: nothing more to do before the restart
+    }
+
+    [Fact]
+    public async Task WithSpaceportOnThereIsNoStorageNotice()
+    {
+        var (page, host) = await Page();
+        Assert.False(page.StorageOff);
+        Assert.False(page.EnableStorageCommand.CanExecute(null));
+        Assert.Equal(0, host.EnableCalls);
     }
 }

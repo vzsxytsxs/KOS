@@ -35,6 +35,10 @@ public static partial class Txt
     public const string InstallImage = "Image (install.wim or install.esd)", InstallIso = "ISO to copy (optional)", InstallIndex = "Edition (index)",
         InstallBoot = "Boot partition", InstallBrowse = "Browse…", InstallTarget = "Windows goes to the selected partition.";
     public const string InstallRestart = "Restart now";
+    public const string PartsStorageOff = "Windows' storage API lists no disk while the Storage Spaces driver (spaceport) is turned off, and KOS turns it off. Turn it on and restart to manage disks here (Services › Storage can turn it off again).";
+    public const string PartsStorageTurnOn = "Turn on the Storage Spaces driver";
+    public const string PartsStorageOn = "The Storage Spaces driver starts at the next restart: restart, then come back to this page.";
+    public const string PartsStorageNotOn = "The Storage Spaces driver wasn't turned on: see Services › Storage.";
     public const string BuilderReadDisks = "Read disks";
     public const string BuilderPartitionsNote = "Prepare a disk, apply the built image's install.wim/esd to a partition, or copy the ISO to a USB stick. The disks are read only when you ask.";
     public const string InstallDone = "Windows was applied and its boot entry added last (the default doesn't change). Restart and choose it in the boot menu, or in the firmware's boot menu for a UEFI disk of its own.";

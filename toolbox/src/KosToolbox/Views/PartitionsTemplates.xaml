@@ -25,6 +25,15 @@
 
     <DataTemplate DataType="{x:Type vm:PartitionsPageViewModel}">
         <StackPanel>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding StorageOff, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="{x:Static t:Txt.PartsStorageOff}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" />
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.PartsStorageTurnOn}" Command="{Binding EnableStorageCommand}" Margin="0,0,8,0" />
+                        <Button Content="{x:Static t:Txt.InstallRestart}" Command="{Binding RestartCommand}" Visibility="{Binding StorageRestart, Converter={StaticResource BoolToVis}}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
             <TextBlock Style="{StaticResource Secondary}" Text="{Binding Status}" Margin="0,0,0,8" TextWrapping="Wrap"
                        Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
             <Grid>

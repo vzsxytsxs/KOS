@@ -205,5 +205,13 @@ public static class DiskLayout
     static bool Bool(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     /// <summary>The system drive's letter (C).</summary>
+    /// <summary>The Storage Spaces driver (spaceport) is disabled: Windows' storage API (Get-Disk, MSFT_Disk) then lists no disk at all.
+    /// KOS turns it off (42-services-disable.cmd); found in the Phase 5 VM round.</summary>
+    public static bool StorageApiOff()
+    {
+        using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\spaceport");
+        return k?.GetValue("Start") is int start && start == 4;
+    }
+
     public static char? SystemDrive => Environment.GetEnvironmentVariable("SystemDrive") is { Length: >= 1 } s && char.IsAsciiLetter(s[0]) ? char.ToUpperInvariant(s[0]) : null;
 }

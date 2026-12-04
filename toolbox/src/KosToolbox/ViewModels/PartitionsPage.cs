@@ -35,11 +35,24 @@ public interface IPartitionHost
     Task<List<DiskInfo>> ReadAsync();
     Task<PartitionResult> ApplyAsync(PartitionJob job);
     Task<PartitionResult> InstallAsync(InstallJob job);
+    /// <summary>The storage API can't list disks (<see cref="DiskLayout.StorageApiOff"/>).</summary>
+    bool StorageApiOff();
+    /// <summary>Turns the Storage Spaces driver on (Services › Storage, boot start) through its catalog entry; true when it reads back on.</summary>
+    Task<bool> EnableStorageApiAsync();
 }
 
 sealed class RealPartitionHost : IPartitionHost
 {
     public Task<List<DiskInfo>> ReadAsync() => DiskLayout.ReadAsync();
+    public bool StorageApiOff() => DiskLayout.StorageApiOff();
+
+    public async Task<bool> EnableStorageApiAsync()
+    {
+        if (KosToolbox.Core.Catalog.KosCatalog.Find("svc-spaceport") is not { } tweak) return false;
+        var vm = new TweakViewModel(tweak);
+        await vm.RefreshAsync();
+        return await vm.ApplyAsync("boot") && vm.State is { Status: KosToolbox.Core.Tweaks.TweakStatus.Matched, Option: "boot" };
+    }
 
     public async Task<PartitionResult> ApplyAsync(PartitionJob job)
     {
@@ -68,7 +81,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
     OpChoice _op;
     string _size = "", _label = "", _typed = "", _image = "", _index = "1";
     string? _fileSystem = "NTFS", _letter = Txt.PartsAutoLetter, _style = "GPT", _status, _refusal;
-    bool _advanced, _busy, _toUsb, _installed;
+    bool _advanced, _busy, _toUsb, _installed, _storageOff, _storageRestart;
     PartitionRow? _boot;
     List<string> _plan = new();
     object? _planned; // the job the plan was shown for; any change of the form clears it
@@ -84,6 +97,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
         ShowInstallPlanCommand = new RelayCommand(ShowInstallPlan, () => !_busy && _disk is not null);
         InstallCommand = new AsyncCommand(InstallAsync, () => CanApply);
         BrowseCommand = new RelayCommand(Browse);
+        EnableStorageCommand = new AsyncCommand(EnableStorageAsync, () => !_busy && _storageOff && !_storageRestart);
         RestartCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 5") { UseShellExecute = false, CreateNoWindow = true }));
     }
 
@@ -100,6 +114,10 @@ public sealed class PartitionsPageViewModel : PageViewModel
     public ICommand InstallCommand { get; }
     public ICommand BrowseCommand { get; }
     public ICommand RestartCommand { get; }
+    public ICommand EnableStorageCommand { get; }
+    /// <summary>The Storage Spaces driver is off, so the disk list is empty whatever the PC has.</summary>
+    public bool StorageOff { get => _storageOff; private set => Set(ref _storageOff, value); }
+    public bool StorageRestart { get => _storageRestart; private set => Set(ref _storageRestart, value); }
 
     public DiskRow? SelectedDisk
     {
@@ -167,6 +185,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
         try
         {
             var keep = _disk?.Disk.Number;
+            StorageOff = _host.StorageApiOff();
             var disks = await _host.ReadAsync();
             Disks.Clear();
             foreach (var d in disks) Disks.Add(new DiskRow(d));
@@ -175,6 +194,14 @@ public sealed class PartitionsPageViewModel : PageViewModel
         }
         catch (Exception ex) { Log.Error("Partitions: read failed", ex); Status = ex.Message; }
         finally { SetBusy(false, Status); }
+    }
+
+    async Task EnableStorageAsync()
+    {
+        var ok = await _host.EnableStorageApiAsync();
+        StorageRestart = ok;
+        Status = ok ? Txt.PartsStorageOn : Txt.PartsStorageNotOn;
+        CommandManager.InvalidateRequerySuggested();
     }
 
     /// <summary>The form as a request; null with <see cref="Refusal"/> set when it is incomplete.</summary>
