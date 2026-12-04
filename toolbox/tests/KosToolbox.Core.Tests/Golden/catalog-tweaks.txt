@@ -10032,7 +10032,7 @@ tweak nagle
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Groups small TCP packets before sending them. Off sends them at once (TcpAckFrequency and TCPNoDelay on every network interface), which can lower latency in some games at the cost of a little bandwidth; test it."
+  Description = "Groups small TCP packets before sending them. Off sets TcpAckFrequency to 1 on every network interface (each TCP packet is acknowledged at once instead of the ACK being delayed), which can lower latency in some games at the cost of a little bandwidth; test it."
   Group = "Network tuning"
   Id = "nagle"
   Kind = Toggle
@@ -10056,7 +10056,7 @@ tweak nagle
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Nagle\u0027s algorithm Groups small TCP packets before sending them. Off sends them at once (TcpAckFrequency and TCPNoDelay on every network interface), which can lower latency in some games at the cost of a little bandwidth; test it. Connectivity Network tuning"
+  SearchText = "Nagle\u0027s algorithm Groups small TCP packets before sending them. Off sets TcpAckFrequency to 1 on every network interface (each TCP packet is acknowledged at once instead of the ACK being delayed), which can lower latency in some games at the cost of a little bandwidth; test it. Connectivity Network tuning"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\4-Tweaking\\Bats\\Nagle Algorithm.bat"
@@ -10064,7 +10064,7 @@ tweak nagle
     { SettingSpec
         Optional = False
         Setting = { NagleSetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\* \u2192 TcpAckFrequency, TCPNoDelay"
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\* \u2192 TcpAckFrequency"
             Key = "tcpip:nagle"
             MachineWide = True
           }

@@ -180,11 +180,9 @@ for /f %%a in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e972
     )
 ) >nul 2>&1
 
-:: Disable Nagle's Algorithm
+:: Disable Nagle's Algorithm: only TcpAckFrequency=1 (KB 328890); TCPNoDelay and TcpDelAckTicks are no longer written
 for /f %%i in ('wmic path win32_networkadapter get GUID^| findstr "{"') do (
             reg add "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\%%i" /v "TcpAckFrequency" /t REG_DWORD /d "1" /f
-            reg add "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\%%i" /v "TcpDelAckTicks" /t REG_DWORD /d "0" /f
-            reg add "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\%%i" /v "TCPNoDelay" /t REG_DWORD /d "1" /f
         ) >nul 2>&1
 
 :: netsh tweaks

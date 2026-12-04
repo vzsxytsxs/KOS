@@ -105,14 +105,15 @@ public sealed class FirewallRuleSetting(params string[] ids) : ISetting
 
 /// <summary>
 /// Nagle's algorithm on every TCP/IP interface (Tcpip\Parameters\Interfaces\{id}), like Nagle Algorithm.bat: off writes
-/// TcpAckFrequency 1, TCPNoDelay 1 and TcpDelAckTicks 0; on deletes them. "0" = off everywhere, "1" = on everywhere.
+/// TcpAckFrequency 1 (an ACK for every segment, the value KB 328890 documents); on deletes it, and also the TCPNoDelay and TcpDelAckTicks
+/// an older KOS wrote. "0" = off everywhere, "1" = on everywhere.
 /// </summary>
 public sealed class NagleSetting : ISetting
 {
     const string Interfaces = @"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces";
 
     public string Key => "tcpip:nagle";
-    public string Display => @"HKLM\" + Interfaces + @"\* → TcpAckFrequency, TCPNoDelay";
+    public string Display => @"HKLM\" + Interfaces + @"\* → TcpAckFrequency";
     public bool MachineWide => true;
     public string? Unavailable() => null;
 
@@ -123,15 +124,15 @@ public sealed class NagleSetting : ISetting
         foreach (var name in root?.GetSubKeyNames() ?? Array.Empty<string>())
         {
             using var k = root!.OpenSubKey(name);
-            states.Add(State(k?.GetValue("TcpAckFrequency"), k?.GetValue("TCPNoDelay")));
+            states.Add(State(k?.GetValue("TcpAckFrequency")));
         }
         return states.Count switch { 0 => null, 1 => states.First(), _ => "mixed" };
     }
 
-    internal static string State(object? ack, object? noDelay) => (ack, noDelay) switch
+    internal static string State(object? ack) => ack switch
     {
-        (1, 1) => "0",
-        (null, null) => "1",
+        1 => "0",
+        null => "1",
         _ => "mixed",
     };
 
@@ -139,14 +140,18 @@ public sealed class NagleSetting : ISetting
     {
         if (value is not ("0" or "1")) throw new ArgumentException($"Invalid Nagle state: {value}");
         using var root = Registry.LocalMachine.OpenSubKey(Interfaces);
+        WriteTo(root, value);
+    }
+
+    /// <summary>The write on the interfaces under <paramref name="root"/> (the tests use a key of their own).</summary>
+    internal static void WriteTo(RegistryKey? root, string value)
+    {
         foreach (var name in root?.GetSubKeyNames() ?? Array.Empty<string>())
         {
-            using var k = Registry.LocalMachine.OpenSubKey($@"{Interfaces}\{name}", writable: true);
+            using var k = root!.OpenSubKey(name, writable: true);
             if (k is null) continue;
             if (value == "1") { foreach (var v in new[] { "TcpAckFrequency", "TCPNoDelay", "TcpDelAckTicks" }) k.DeleteValue(v, throwOnMissingValue: false); continue; }
             k.SetValue("TcpAckFrequency", 1, RegistryValueKind.DWord);
-            k.SetValue("TCPNoDelay", 1, RegistryValueKind.DWord);
-            k.SetValue("TcpDelAckTicks", 0, RegistryValueKind.DWord);
         }
     }
 }

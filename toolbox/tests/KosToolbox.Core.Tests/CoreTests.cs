@@ -420,11 +420,53 @@ public class CatalogTests
     public void FirewallRuleActiveParsed(string rule, bool active) => Assert.Equal(active, FirewallRuleSetting.Active(rule));
 
     [Theory]
-    [InlineData(1, 1, "0")]          // Nagle off on this interface
-    [InlineData(null, null, "1")]    // Windows default
-    [InlineData(1, null, "mixed")]
-    [InlineData(2, 1, "mixed")]
-    public void NagleStateParsed(int? ack, int? noDelay, string expected) => Assert.Equal(expected, NagleSetting.State(ack, noDelay));
+    [InlineData(1, "0")]       // off on this interface (TCPNoDelay/TcpDelAckTicks aren't read: KOS no longer writes them)
+    [InlineData(null, "1")]    // Windows default
+    [InlineData(2, "mixed")]
+    [InlineData(0, "mixed")]
+    public void NagleStateParsed(int? ack, string expected) => Assert.Equal(expected, NagleSetting.State(ack));
+
+    [Fact]
+    public void NagleOffWritesOnlyTcpAckFrequency_AndOnRemovesWhatOlderKosWrote()
+    {
+        var path = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var root = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path);
+            using (var fresh = root.CreateSubKey("{fresh}")) { }
+            using (var old = root.CreateSubKey("{old}")) // what an older KOS left
+            {
+                old.SetValue("TcpAckFrequency", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                old.SetValue("TCPNoDelay", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                old.SetValue("TcpDelAckTicks", 0, Microsoft.Win32.RegistryValueKind.DWord);
+            }
+
+            NagleSetting.WriteTo(root, "0");
+            using (var fresh = root.OpenSubKey("{fresh}")!)
+            {
+                Assert.Equal(new[] { "TcpAckFrequency" }, fresh.GetValueNames());
+                Assert.Equal(1, fresh.GetValue("TcpAckFrequency"));
+            }
+
+            NagleSetting.WriteTo(root, "1");
+            foreach (var name in new[] { "{fresh}", "{old}" })
+            {
+                using var k = root.OpenSubKey(name)!;
+                Assert.Empty(k.GetValueNames());
+            }
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public void KosScriptsNoLongerWriteTcpNoDelayOrTcpDelAckTicks()
+    {
+        var setup = Path.Combine(ImageImportTests.ImageRoot(), @"src\ProgramData\TheKOS\Setup\4-Tweaking");
+        foreach (var file in new[] { @"Bats\Nagle Algorithm.bat", @"Network\Basic\Network-tweaks-blitzos.bat" })
+            foreach (var line in File.ReadAllLines(Path.Combine(setup, file)))
+                Assert.False(line.TrimStart().StartsWith("reg", StringComparison.OrdinalIgnoreCase) && line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
+                    && (line.Contains("TCPNoDelay", StringComparison.OrdinalIgnoreCase) || line.Contains("TcpDelAckTicks", StringComparison.OrdinalIgnoreCase)), $"{file}: {line.Trim()}");
+    }
 
     [Theory]
     [InlineData(1, "Windows 11", "26H2", "26H2", "1")]
