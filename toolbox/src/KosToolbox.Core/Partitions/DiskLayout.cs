@@ -113,13 +113,15 @@ public static class DiskLayout
             timeout: timeout, onLine: onLine, environment: environment);
 
     /// <summary>One volume of Win32_EncryptableVolume → 0 Unknown, 1 Off, 2 Encrypted (the <see cref="BitLockerState"/> numbers). Fails closed:
-    /// a missing status is Unknown (refused elevated), and any protection status but 0 (on, or 2 when the volume is locked) counts as encrypted.</summary>
+    /// any encryption or protection status but 0 (on, or 2 when the volume is locked) counts as encrypted, and otherwise a missing status
+    /// is Unknown (refused elevated). <c>BlWorst</c> keeps the most restrictive of two states (Encrypted, then Unknown, then Off).</summary>
     internal const string BitLockerStateFunction = """
         function BlState($conversion, $protection) {
-          if ($null -eq $conversion) { return 0 }
-          if ([int]$conversion -ne 0 -or ($null -ne $protection -and [int]$protection -ne 0)) { return 2 }
+          if (($null -ne $conversion -and [int]$conversion -ne 0) -or ($null -ne $protection -and [int]$protection -ne 0)) { return 2 }
+          if ($null -eq $conversion -or $null -eq $protection) { return 0 }
           return 1
         }
+        function BlWorst($a, $b) { if ($a -eq 2 -or $b -eq 2) { 2 } elseif ($a -eq 0 -or $b -eq 0) { 0 } else { 1 } }
         """;
 
     // BitLocker's WMI class needs administrator: unelevated it fails and every volume stays Unknown.
@@ -142,7 +144,7 @@ public static class DiskLayout
           $d = $_
           $parts = @(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | ForEach-Object {
             $p = $_; $v = $null; $state = if ($blOk) { 1 } else { 0 }
-            foreach ($a in @($p.AccessPaths)) { $k = ([string]$a).ToLowerInvariant(); if ($vols.ContainsKey($k)) { $v = $vols[$k] }; if ($blOk -and $bl.ContainsKey($k)) { $state = $bl[$k] } }
+            foreach ($a in @($p.AccessPaths)) { $k = ([string]$a).ToLowerInvariant(); if ($vols.ContainsKey($k)) { $v = $vols[$k] }; if ($blOk -and $bl.ContainsKey($k)) { $state = BlWorst $state $bl[$k] } }
             [ordered]@{ DiskNumber = [int]$p.DiskNumber; PartitionNumber = [int]$p.PartitionNumber; Offset = [int64]$p.Offset; Size = [int64]$p.Size; Type = [string]$p.Type
               GptType = [string]$p.GptType; MbrType = $p.MbrType; IsSystem = [bool]$p.IsSystem; IsBoot = [bool]$p.IsBoot; IsActive = [bool]$p.IsActive
               DriveLetter = if ($p.DriveLetter -and [int][char]$p.DriveLetter -ne 0) { [string]$p.DriveLetter } else { $null }; AccessPaths = @($p.AccessPaths | ForEach-Object { [string]$_ })

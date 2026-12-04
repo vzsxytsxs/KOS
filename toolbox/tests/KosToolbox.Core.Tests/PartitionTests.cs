@@ -372,7 +372,8 @@ public class PartitionTests
     [Theory]
     [InlineData("$null", "0", 0)]   // no conversion status read: Unknown, refused elevated
     [InlineData("0", "0", 1)]       // fully decrypted, protection off: Off
-    [InlineData("0", "$null", 1)]
+    [InlineData("0", "$null", 0)]   // no protection status read: Unknown
+    [InlineData("1", "$null", 2)]
     [InlineData("1", "0", 2)]       // fully encrypted
     [InlineData("2", "1", 2)]       // encrypting
     [InlineData("0", "2", 2)]       // protection unknown (a locked volume): counted as encrypted
@@ -385,6 +386,46 @@ public class PartitionTests
             var r = ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
                 $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", TimeSpan.FromSeconds(60));
             Assert.Equal(expected.ToString(), r.Output.Trim());
+        }
+        finally { File.Delete(script); }
+    }
+
+    // The whole read script with the storage cmdlets replaced by functions (they take precedence): each partition gets its volume's
+    // BitLocker state, and a partition with two volume paths gets the most restrictive one.
+    const string StorageStubs = """
+        function Get-CimInstance { @(
+          [pscustomobject]@{ DeviceID = '\\?\Volume{1}\'; ConversionStatus = $null; ProtectionStatus = 0 }
+          [pscustomobject]@{ DeviceID = '\\?\Volume{2}\'; ConversionStatus = 0; ProtectionStatus = 2 }
+          [pscustomobject]@{ DeviceID = '\\?\Volume{3}\'; ConversionStatus = 0; ProtectionStatus = 0 }
+          [pscustomobject]@{ DeviceID = '\\?\Volume{4}\'; ConversionStatus = 1; ProtectionStatus = 0 }
+          [pscustomobject]@{ DeviceID = '\\?\Volume{6}\'; ConversionStatus = 0; ProtectionStatus = $null }) }
+        function Get-StoragePool { }
+        function Get-PhysicalDisk { }
+        function Get-Volume { 1..6 | ForEach-Object { [pscustomobject]@{ Path = "\\?\Volume{$_}\"; FileSystem = 'NTFS'; FileSystemLabel = ''; SizeRemaining = 1 } } }
+        function Get-Disk { [pscustomobject]@{ Number = 0; FriendlyName = 'Stub'; Size = 100; PartitionStyle = 'GPT' } }
+        function Get-Partition { 1..7 | ForEach-Object {
+          $paths = if ($_ -eq 7) { @('\\?\Volume{2}\', '\\?\Volume{3}\') } else { @("\\?\Volume{$_}\") }
+          [pscustomobject]@{ DiskNumber = 0; PartitionNumber = $_; Offset = $_; Size = 1; Type = 'Basic'; GptType = ''; AccessPaths = $paths } } }
+
+        """;
+
+    [Fact]
+    public void TheReadScriptGivesEachPartitionItsVolumesBitLockerState()
+    {
+        var script = Path.Combine(Path.GetTempPath(), $"kos-read-{Guid.NewGuid():N}.ps1");
+        File.WriteAllText(script, StorageStubs + DiskLayout.ReadScript);
+        try
+        {
+            var r = ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", TimeSpan.FromSeconds(60));
+            var parts = DiskLayout.Parse(r.Output).Single().Partitions.ToDictionary(p => p.PartitionNumber, p => p.BitLocker);
+            Assert.Equal(BitLockerState.Unknown, parts[1]);   // no conversion status
+            Assert.Equal(BitLockerState.Encrypted, parts[2]); // protection 2 (locked)
+            Assert.Equal(BitLockerState.Off, parts[3]);
+            Assert.Equal(BitLockerState.Encrypted, parts[4]);
+            Assert.Equal(BitLockerState.Off, parts[5]);       // not an encryptable volume
+            Assert.Equal(BitLockerState.Unknown, parts[6]);   // no protection status
+            Assert.Equal(BitLockerState.Encrypted, parts[7]); // an encrypted path, then an Off one: the encrypted one counts
         }
         finally { File.Delete(script); }
     }
