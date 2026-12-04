@@ -326,6 +326,10 @@ public class PartitionTests
         Assert.Contains("/ApplyDir:D:\\", s);
         Assert.Contains("/f UEFI /d /addlast", s); // the default boot entry and the firmware's first entry stay as they are
         Assert.Contains("Remove-PartitionAccessPath", s); // the ESP's temporary letter goes away again
+        // An MBR disk boots BIOS-style from its active partition: the default entry stays too (no firmware entry to order).
+        var mbr = Target(); mbr.PartitionStyle = "MBR"; mbr.Partitions.First(p => p.PartitionNumber == 3).IsActive = true;
+        var bios = WindowsInstall.Script(Install(mbr), mbr);
+        Assert.EndsWith("/f BIOS /d", bios.Split('\n').Select(l => l.Trim()).First(l => l.Contains("bcdboot.exe")));
     }
 
     /// <summary>Read only: this PC's disks are read and the one Windows runs from is refused without advanced mode.</summary>

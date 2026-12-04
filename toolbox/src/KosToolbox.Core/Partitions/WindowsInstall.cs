@@ -108,10 +108,10 @@ public static class WindowsInstall
         };
     }
 
-    /// <summary>The script the elevated side runs. Letters come from the fresh read; the image path was checked in <see cref="Validate"/>.</summary>
     /// <summary>The image path's environment variable (the script reads it there: a path is never part of the script's text).</summary>
     internal const string ImageVariable = "KOS_IMAGE";
 
+    /// <summary>The script the elevated side runs. Letters come from the fresh read; the image path was checked in <see cref="Validate"/>.</summary>
     internal static string Script(InstallJob job, DiskInfo disk)
     {
         var dism = Path.Combine(Environment.SystemDirectory, "dism.exe");
