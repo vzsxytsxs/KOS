@@ -32,6 +32,19 @@ public class BuildLibTests : IDisposable
         return $"exit={r.ExitCode}\n{r.Output}";
     }
 
+    /// <summary>Removes a test key from this PC's HKCU without following any registry link in it (a link left by a failed run is
+    /// deleted itself) and fails when anything is left: these tests must leave the host's registry as they found it.</summary>
+    async Task DeleteHostKey(string key)
+    {
+        var o = await Run($$"""
+            Initialize-KosRegWriter
+            $p = $true; try { [KosRegWriter]::Privileges($true) } catch { $p = $false }
+            try { [void][KosRegWriter]::DeleteTree($false, '{{key}}') } finally { if ($p) { [KosRegWriter]::Privileges($false) } }
+            "left=$([KosRegWriter]::LinkState($false, '{{key}}'))"
+            """);
+        if (!o.Contains("left=-1")) throw new InvalidOperationException($"HKCU\\{key} was left on this PC: {o}");
+    }
+
     void FakeBase()
     {
         Directory.CreateDirectory(Path.Combine(IsoDir, "sources"));
@@ -186,7 +199,7 @@ public class BuildLibTests : IDisposable
             var got = string.Join("|", k.GetValueNames().Order(StringComparer.Ordinal).Select(n => $"{n}={k.GetValueKind(n)}:{k.GetValue(n)}"));
             Assert.Equal(expected, got);
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -229,7 +242,189 @@ public class BuildLibTests : IDisposable
             Assert.Equal(Microsoft.Win32.RegistryValueKind.String, d.GetValueKind(""));   // the default value, set and empty
             Assert.Equal("", d.GetValue(""));
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public async Task UserDefaultsTakeKosExpectedsPerUserStateWithoutUserChoice()
+    {
+        // what every user gets at first sign-in: HKCU of kos-expected (it wins over the image's USERLOGON value of the same name), its
+        // absent HKCU keys, the USERLOGON values it doesn't name; never a UserChoice (hashed per user), an HKLM value or an ifKeyExists one
+        var o = await Run("""
+            $expected = '{"registry":[
+              {"root":"HKCU","key":"A","name":"X","type":"dword","data":"1"},
+              {"root":"HKCU","key":"A","name":"Same","type":"sz","data":"fromScripts"},
+              {"root":"HKCU","key":"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.zip\\UserChoice","name":"ProgId","type":"sz","data":"7-Zip.zip"},
+              {"root":"HKLM","key":"M","name":"Y","type":"dword","data":"1"},
+              {"root":"HKCU","key":"Cond","name":"Z","type":"dword","data":"1","ifKeyExists":"Cond"}],
+              "keysAbsent":[{"root":"HKCU","key":"Gone"},{"root":"HKLM","key":"GoneM"}]}' | ConvertFrom-Json
+            $logon = @([pscustomobject]@{ hive='USERLOGON'; key='A'; name='Same'; type='string'; value='fromImage' },
+                       [pscustomobject]@{ hive='USERLOGON'; key='B'; name='W'; type='dword'; value=1 })
+            Get-UserDefaults $logon $expected | ForEach-Object { "got $($_.type) $($_.key)|$($_.name)=$($_.value)" }
+            """);
+        Assert.Contains("exit=0", o);
+        Assert.Contains("got keyabsent Gone|=", o);
+        Assert.Contains("got dword A|X=1", o);
+        Assert.Contains("got sz A|Same=fromScripts", o);
+        Assert.Contains("got dword B|W=1", o);
+        Assert.DoesNotContain("fromImage", o);
+        Assert.DoesNotContain("UserChoice", o);
+        Assert.DoesNotContain("GoneM", o);
+        Assert.DoesNotContain("|Y=", o);
+        Assert.DoesNotContain("Cond", o);
+    }
+
+    [Fact]
+    public async Task TheUserRegFileHandlesBinaryDeletionsAndKeyDeletionsInHkcuOnly()
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        var reg = Path.Combine(_root, "user2.reg");
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key + @"\A")) k.SetValue("Old", "x");
+        Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key + @"\Gone\Child").Dispose();
+        try
+        {
+            var o = await Run($$"""
+                $e = @([pscustomobject]@{ key = '{{key}}\Gone'; name = ''; type = 'keyabsent'; value = $null },
+                       [pscustomobject]@{ key = '{{key}}\A'; name = 'Bin'; type = 'binary'; value = '9012038010000000' },
+                       [pscustomobject]@{ key = '{{key}}\A'; name = 'Old'; type = 'absent'; value = $null },
+                       [pscustomobject]@{ key = '{{key}}\A'; name = 'S'; type = 'sz'; value = 'v' })
+                $text = ConvertTo-UserRegFile $e
+                "sections=$(([regex]::Matches($text, '(?m)^\[')).Count) hkcu=$(([regex]::Matches($text, '(?m)^\[-?HKEY_CURRENT_USER\\')).Count)"
+                [IO.File]::WriteAllText('{{reg}}', $text, [Text.Encoding]::Unicode)
+                "import=$(Invoke-Native reg.exe @('import', '{{reg}}') -Quiet)"
+                try { ConvertTo-UserRegFile @([pscustomobject]@{ key = 'K'; name = 'B'; type = 'binary'; value = 'zz' }) | Out-Null; 'nothex=accepted' } catch { 'nothex=refused' }
+                """);
+            Assert.Contains("sections=2 hkcu=2", o);   // every section is HKEY_CURRENT_USER
+            Assert.Contains("import=0", o);
+            Assert.Contains("nothex=refused", o);
+            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Gone"));
+            using var a = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\A")!;
+            Assert.Equal(new byte[] { 0x90, 0x12, 0x03, 0x80, 0x10, 0, 0, 0 }, (byte[])a.GetValue("Bin")!);
+            Assert.Null(a.GetValue("Old"));
+            Assert.Equal("v", a.GetValue("S"));
+        }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public async Task TheRealUserDefaultsAreAnHkcuOnlyFileWithoutUserChoice()
+    {
+        // the file the build writes, from the real kos-expected.json and registry.json
+        var o = await Run($$"""
+            $values = Get-Content -Raw (Join-Path $ImageData 'registry.json') | ConvertFrom-Json
+            $expected = Get-Content -Raw '{{Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2\kos-expected.json"))}}' | ConvertFrom-Json
+            $text = ConvertTo-UserRegFile (Get-UserDefaults (Select-ImageValues $values 'USERLOGON') $expected)
+            $sections = ([regex]::Matches($text, '(?m)^\[')).Count
+            "sections=$sections hkcu=$(([regex]::Matches($text, '(?m)^\[-?HKEY_CURRENT_USER\\')).Count) userchoice=$(([regex]::Matches($text, 'UserChoice')).Count)"
+            "classic=$($text.Contains('{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32]'))"
+            """);
+        var m = System.Text.RegularExpressions.Regex.Match(o, @"sections=(\d+) hkcu=(\d+) userchoice=(\d+)");
+        Assert.True(m.Success, o);
+        Assert.True(int.Parse(m.Groups[1].Value) > 100, o);
+        Assert.Equal(m.Groups[1].Value, m.Groups[2].Value);
+        Assert.Equal("0", m.Groups[3].Value);
+        Assert.Contains("classic=True", o);   // the image's USERLOGON values are in it too
+    }
+
+    [Fact]
+    public async Task EveryOpenCommandLaterUsersGetIsAWholeCommandLine()
+    {
+        // kos-expected once cut 7zip-pexp.bat's /d "\"C:\Program Files\...\7zFM.exe\" \"%%1\"" at the first escaped quote: every later
+        // user's archives then opened with "\"C:\Program". Every shell command they get names an .exe and passes the file on.
+        var o = await Run($$"""
+            $values = Get-Content -Raw (Join-Path $ImageData 'registry.json') | ConvertFrom-Json
+            $expected = Get-Content -Raw '{{Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2\kos-expected.json"))}}' | ConvertFrom-Json
+            $all = Get-UserDefaults (Select-ImageValues $values 'USERLOGON') $expected
+            $cmds = @($all | Where-Object { $_.key -match '\\shell\\[^\\]+\\command$' -and $_.type -in 'sz', 'string' })
+            "commands=$($cmds.Count)"
+            $cmds | Where-Object { $_.value -notmatch '^"[A-Z]:\\[^"]+\.exe" "%1"$' } | ForEach-Object { "BAD $($_.key) = $($_.value)" }
+            """);
+        Assert.Matches(@"commands=(3[8-9]|[4-9]\d)", o);   // the 38 7-Zip archive types at least
+        Assert.DoesNotContain("BAD ", o);
+    }
+
+    [Fact]
+    public async Task ProfileValuesGoIntoTheDefaultProfileWithTheirKindsAndDeletions()
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key + @"\Policies\A")) k.SetValue("Old", 1);
+        Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key + @"\Gone\Child").Dispose();
+        try
+        {
+            var o = await Run($$"""
+                Set-DefaultProfileValues 'HKCU:\{{key}}' @(
+                    [pscustomobject]@{ key = 'Gone'; name = ''; type = 'keyabsent'; value = $null },
+                    [pscustomobject]@{ key = 'Policies\A'; name = 'Old'; type = 'absent'; value = $null },
+                    [pscustomobject]@{ key = 'Policies\A'; name = 'D'; type = 'dword'; value = '1' },
+                    [pscustomobject]@{ key = 'Policies\A'; name = 'S'; type = 'sz'; value = 'x y' },
+                    [pscustomobject]@{ key = 'Policies\B'; name = 'Bin'; type = 'binary'; value = '0a0b' })
+                try { Set-DefaultProfileValues 'HKLM:\SOFTWARE' @() ; 'host=accepted' } catch { 'host=refused' }
+                """);
+            Assert.Contains("host=refused", o);
+            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Gone"));
+            using var a = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Policies\A")!;
+            Assert.Null(a.GetValue("Old"));
+            Assert.Equal(1, a.GetValue("D"));
+            Assert.Equal("x y", a.GetValue("S"));
+            using var b = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Policies\B")!;
+            Assert.Equal(new byte[] { 0x0a, 0x0b }, (byte[])b.GetValue("Bin")!);
+        }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public void LaterUsersRegFileHoldsOnlyClassesAndTheRestGoesToTheDefaultProfile()
+    {
+        var step = File.ReadAllText(Path.Combine(Engine.Folder, @"steps\install\02-image-components.ps1"));
+        Assert.Contains("ConvertTo-UserRegFile $classes", step);
+        Assert.Contains("Set-DefaultProfileValues $root $profileValues", step);
+        Assert.Contains(@"$classes = @($logon | Where-Object { $_.key -match '^Software\\Classes\\' })", step);
+    }
+
+    [Theory]
+    [InlineData("path")]      // a link on the way to a value: refused before anything is written
+    [InlineData("inside")]    // a link inside a key that is deleted: the link goes, never what it points to
+    public async Task ProfileValuesNeverFollowARegistryLink(string where)
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                Add-Type -TypeDefinition @'
+                using System; using System.Runtime.InteropServices;
+                public static class KosLinkTest3 {
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyEx(UIntPtr h, string sub, int r, string c, int o, int sam, IntPtr s, out UIntPtr res, out int d);
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueEx(UIntPtr h, string n, int r, int t, byte[] d, int s);
+                    [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr h);
+                    public static int Make(string link, string target) {
+                        UIntPtr h; int d;
+                        int rc = RegCreateKeyEx(new UIntPtr(0x80000001u), link, 0, null, 2, 0xF003F | 0x20, IntPtr.Zero, out h, out d);
+                        if (rc != 0) return rc;
+                        var b = System.Text.Encoding.Unicode.GetBytes(target);
+                        rc = RegSetValueEx(h, "SymbolicLinkValue", 0, 6, b, b.Length); RegCloseKey(h); return rc;
+                    }
+                }
+                '@
+                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                New-Item 'HKCU:\{{key}}\Target\Sub' -Force | Out-Null
+                New-ItemProperty 'HKCU:\{{key}}\Target' -Name Keep -Value 1 -PropertyType DWord | Out-Null
+                New-Item 'HKCU:\{{key}}\Profile\Gone' -Force | Out-Null
+                $link = if ('{{where}}' -eq 'path') { '{{key}}\Profile\Policies' } else { '{{key}}\Profile\Gone\Inner' }
+                "link=$([KosLinkTest3]::Make($link, "\REGISTRY\USER\$sid\{{key}}\Target"))"
+                $entries = if ('{{where}}' -eq 'path') {
+                    @([pscustomobject]@{ key = 'Policies\Sub'; name = 'Keep'; type = 'absent'; value = $null },
+                      [pscustomobject]@{ key = 'Policies'; name = 'New'; type = 'dword'; value = '7' })
+                } else { @([pscustomobject]@{ key = 'Gone'; name = ''; type = 'keyabsent'; value = $null }) }
+                try { Set-DefaultProfileValues 'HKCU:\{{key}}\Profile' $entries; 'set=done' } catch { "set=refused $_" }
+                $t = Get-Item 'HKCU:\{{key}}\Target'
+                "keep=$($t.GetValue('Keep')) new=$($t.GetValue('New')) sub=$(Test-Path 'HKCU:\{{key}}\Target\Sub') gone=$(Test-Path 'HKCU:\{{key}}\Profile\Gone')"
+                """);
+            Assert.Contains("link=0", o);
+            Assert.Contains("keep=1 new= sub=True", o);   // the target is untouched either way
+            if (where == "path") Assert.Contains("is a registry link: refused", o);
+            else { Assert.Contains("set=done", o); Assert.Contains("gone=False", o); }
+        }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -260,7 +455,7 @@ public class BuildLibTests : IDisposable
             Assert.Equal(1, a.GetValue("BagMRU Size"));
             Assert.Equal("C:\\x \"y\"", a.GetValue("S"));
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
     }
 
     [Fact]
@@ -302,7 +497,197 @@ public class BuildLibTests : IDisposable
             using var s = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Locked\Sub")!;
             Assert.Equal("x", s.GetValue("W"));
         }
-        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public async Task AnOwnersKeyIsDeletedPastAnAclThatRefusesAdministrators()
+    {
+        // a package's Owners key belongs to TrustedInstaller: a key only SYSTEM may read is deleted by the backup-mode delete; a key with
+        // subkeys is refused (only a leaf is deleted), a missing one is reported as missing and not left behind
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                $k = 'HKCU:\{{key}}\Pkg\Owners'
+                New-Item $k -Force | Out-Null
+                New-ItemProperty $k -Name 'Parent~31bf3856ad364e35~amd64~~10.0.1' -Value 1 -PropertyType DWord | Out-Null
+                New-Item 'HKCU:\{{key}}\Tree\Child' -Force | Out-Null
+                $acl = Get-Acl $k
+                $acl.SetAccessRuleProtection($true, $false)
+                foreach ($r in @($acl.Access)) { [void]$acl.RemoveAccessRule($r) }
+                $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule((New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'), 'ReadKey', 'Allow')))
+                Set-Acl $k $acl
+                try { Remove-Item $k -ErrorAction Stop; 'plain=deleted' } catch { 'plain=refused' }
+                Initialize-KosRegWriter
+                [KosRegWriter]::Privileges($true)
+                try {
+                    "owners=$([KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Owners'))"
+                    "missing=$([KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Nothing'))"
+                    try { [void][KosRegWriter]::DeleteLeaf($false, '{{key}}\Tree'); 'tree=deleted' } catch { 'tree=refused' }
+                } finally { [KosRegWriter]::Privileges($false) }
+                """);
+            Assert.Contains("plain=refused", o);   // control: the ACL really refuses
+            Assert.Contains("owners=True", o);
+            Assert.Contains("missing=False", o);
+            Assert.Contains("tree=refused", o);
+            using var pkg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Pkg")!;
+            Assert.Empty(pkg.GetSubKeyNames());   // Owners gone, Nothing not left behind
+            Assert.NotNull(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Tree\Child"));
+        }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public async Task AnOwnersKeyThatIsARegistryLinkIsDeletedItselfNotItsTarget()
+    {
+        // a crafted hive could make Owners a link to another key: the delete must take the link, never what it points to
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                Add-Type -TypeDefinition @'
+                using System; using System.Runtime.InteropServices;
+                public static class KosLinkTest {
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyEx(UIntPtr h, string sub, int r, string c, int o, int sam, IntPtr s, out UIntPtr res, out int d);
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueEx(UIntPtr h, string n, int r, int t, byte[] d, int s);
+                    [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr h);
+                    public static int Make(string link, string target) {
+                        UIntPtr h; int d;
+                        int rc = RegCreateKeyEx(new UIntPtr(0x80000001u), link, 0, null, 2, 0xF003F | 0x20, IntPtr.Zero, out h, out d);
+                        if (rc != 0) return rc;
+                        var b = System.Text.Encoding.Unicode.GetBytes(target);
+                        rc = RegSetValueEx(h, "SymbolicLinkValue", 0, 6, b, b.Length); RegCloseKey(h); return rc;
+                    }
+                }
+                '@
+                New-Item 'HKCU:\{{key}}\Target' -Force | Out-Null
+                New-ItemProperty 'HKCU:\{{key}}\Target' -Name Keep -Value 1 -PropertyType DWord | Out-Null
+                New-Item 'HKCU:\{{key}}\Pkg' -Force | Out-Null
+                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                "link=$([KosLinkTest]::Make('{{key}}\Pkg\Owners', "\REGISTRY\USER\$sid\{{key}}\Target"))"
+                "through=$((Get-ItemProperty 'HKCU:\{{key}}\Pkg\Owners' -ErrorAction SilentlyContinue).Keep)"
+                Initialize-KosRegWriter
+                [KosRegWriter]::Privileges($true)
+                try { "deleted=$([KosRegWriter]::DeleteLeaf($false, '{{key}}\Pkg\Owners'))" } finally { [KosRegWriter]::Privileges($false) }
+                """);
+            Assert.Contains("link=0", o);
+            Assert.Contains("through=1", o);   // control: the link really leads to Target
+            Assert.Contains("deleted=True", o);
+            using var target = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Target");
+            Assert.NotNull(target);
+            Assert.Equal(1, target!.GetValue("Keep"));
+            using var pkg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key + @"\Pkg")!;
+            Assert.Empty(pkg.GetSubKeyNames());
+        }
+        finally { await DeleteHostKey(key); }   // a link left behind by a failed run is removed as a link
+    }
+
+    [Theory]
+    [InlineData(@"Microsoft")]                    // a key on the way to Packages
+    [InlineData(@"Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\A-Package~31bf3856ad364e35~amd64~~10.0.1")]   // a package key
+    public async Task UnlockingRefusesALinkAnywhereOnThePathAndLeavesItsTargetAlone(string linked)
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                Add-Type -TypeDefinition @'
+                using System; using System.Runtime.InteropServices;
+                public static class KosLinkTest2 {
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyEx(UIntPtr h, string sub, int r, string c, int o, int sam, IntPtr s, out UIntPtr res, out int d);
+                    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueEx(UIntPtr h, string n, int r, int t, byte[] d, int s);
+                    [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr h);
+                    public static int Make(string link, string target) {
+                        UIntPtr h; int d;
+                        int rc = RegCreateKeyEx(new UIntPtr(0x80000001u), link, 0, null, 2, 0xF003F | 0x20, IntPtr.Zero, out h, out d);
+                        if (rc != 0) return rc;
+                        var b = System.Text.Encoding.Unicode.GetBytes(target);
+                        rc = RegSetValueEx(h, "SymbolicLinkValue", 0, 6, b, b.Length); RegCloseKey(h); return rc;
+                    }
+                }
+                '@
+                $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                # the target looks like a servicing tree with the family's package in it (as the host's would)
+                $tp = if ('{{linked}}' -eq 'Microsoft') { 'HKCU:\{{key}}\Target\Windows\CurrentVersion\Component Based Servicing\Packages\A-Package~31bf3856ad364e35~amd64~~10.0.1' } else { 'HKCU:\{{key}}\Target' }
+                New-Item "$tp\Owners" -Force | Out-Null
+                New-ItemProperty $tp -Name Visibility -Value 2 -PropertyType DWord | Out-Null
+                $parent = Split-Path '{{key}}\Image\{{linked}}'
+                New-Item "HKCU:\$parent" -Force | Out-Null
+                "link=$([KosLinkTest2]::Make('{{key}}\Image\{{linked}}', "\REGISTRY\USER\$sid\{{key}}\Target"))"
+                try { Unlock-ImagePackages 'HKCU:\{{key}}\Image' @('A-Package') | Out-Null; 'unlock=done' } catch { "unlock=refused $_" }
+                "visibility=$((Get-ItemProperty $tp).Visibility) owners=$(Test-Path "$tp\Owners")"
+                Initialize-KosRegWriter; [KosRegWriter]::Privileges($true)
+                try { [void][KosRegWriter]::DeleteLeaf($false, '{{key}}\Image\{{linked}}') } finally { [KosRegWriter]::Privileges($false) }
+                """);
+            Assert.Contains("link=0", o);
+            Assert.Contains("unlock=refused", o);
+            Assert.Contains("is a registry link", o);
+            Assert.Contains("visibility=2 owners=True", o);   // what the link points to is untouched
+        }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public async Task UnlockingMakesOnlyTheFamiliesPackagesRemovableAndNeverTouchesTheHostsServicing()
+    {
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        var pk = key + @"\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
+        try
+        {
+            var o = await Run($$"""
+                foreach ($n in 'A-Package~31bf3856ad364e35~amd64~~10.0.1', 'A-Package~31bf3856ad364e35~amd64~en-US~10.0.1', 'B-Package~31bf3856ad364e35~amd64~~10.0.1') {
+                    New-Item "HKCU:\{{pk}}\$n\Owners" -Force | Out-Null
+                    New-ItemProperty "HKCU:\{{pk}}\$n" -Name Visibility -Value 2 -PropertyType DWord | Out-Null
+                    New-ItemProperty "HKCU:\{{pk}}\$n\Owners" -Name 'Parent~31bf3856ad364e35~amd64~~10.0.1' -Value 0x20070 -PropertyType DWord | Out-Null
+                }
+                "names=$((Unlock-ImagePackages 'HKCU:\{{key}}' @('A-Package')) -join ',')"
+                try { Unlock-ImagePackages 'HKLM:\SOFTWARE' @('A-Package') | Out-Null; 'host=accepted' } catch { 'host=refused' }
+                try { Unlock-ImagePackages 'HKLM:\KOS_SOFTWARE\x' @('A-Package') | Out-Null; 'sub=accepted' } catch { 'sub=refused' }
+                """);
+            Assert.Contains("names=A-Package~31bf3856ad364e35~amd64~~10.0.1,A-Package~31bf3856ad364e35~amd64~en-US~10.0.1", o);
+            Assert.Contains("unlocked: A-Package~31bf3856ad364e35~amd64~~10.0.1 (owners: Parent~31bf3856ad364e35~amd64~~10.0.1)", o);   // the log names the parent
+            Assert.Contains("host=refused", o);
+            Assert.Contains("sub=refused", o);
+            foreach (var n in new[] { "A-Package~31bf3856ad364e35~amd64~~10.0.1", "A-Package~31bf3856ad364e35~amd64~en-US~10.0.1" })
+            {
+                using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(pk + "\\" + n)!;
+                Assert.Equal(1, k.GetValue("Visibility"));
+                Assert.Empty(k.GetSubKeyNames());
+            }
+            using var b = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(pk + @"\B-Package~31bf3856ad364e35~amd64~~10.0.1")!;
+            Assert.Equal(2, b.GetValue("Visibility"));   // another family is left as it was
+            Assert.Equal(new[] { "Owners" }, b.GetSubKeyNames());
+        }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public void PackagesAreUnlockedOnlyAfterTheImagesHivesAreCheckedForLinks()
+    {
+        var step = File.ReadAllText(Path.Combine(Engine.Folder, @"steps\install\02-image-components.ps1"));
+        var check = step.IndexOf("Assert-NoLinkInPath (Join-Path $Mount $p)", StringComparison.Ordinal);
+        var unlock = step.IndexOf("Unlock-ImagePackages $root", StringComparison.Ordinal);
+        Assert.True(check > 0 && unlock > 0, "markers not found");
+        Assert.True(check < unlock, "Unlock-ImagePackages runs before the link check of the image's SOFTWARE hive");
+    }
+
+    [Fact]
+    public async Task PackageFamiliesMatchWholeNamesInEveryVersionArchAndLanguage()
+    {
+        var o = await Run("""
+            $names = 'A-Package~31bf3856ad364e35~amd64~~10.0.26100.1591', 'A-Package~31bf3856ad364e35~amd64~~10.0.26100.9818',
+                     'A-Package~31bf3856ad364e35~amd64~en-US~10.0.26100.1', 'A-Package~31bf3856ad364e35~wow64~~10.0.26100.1',
+                     'A-Package-Wrapper~31bf3856ad364e35~amd64~~10.0.1', 'A-WOW64-Package~31bf3856ad364e35~amd64~~10.0.1',
+                     'X-A-Package~31bf3856ad364e35~amd64~~10.0.1', 'A-Package~0000000000000000~amd64~~10.0.1', 'B.C-Package~31bf3856ad364e35~amd64~~1.0'
+            "got=$((Select-PackageKeys $names @('A-Package', 'B.C-Package')) -join ',')"
+            "dot=$(@(Select-PackageKeys @('BxC-Package~31bf3856ad364e35~amd64~~1.0') @('B.C-Package')).Count)"
+            try { Select-PackageKeys $names @('A.*') | Out-Null; 'pattern=accepted' } catch { 'pattern=refused' }
+            """);
+        Assert.Contains("got=A-Package~31bf3856ad364e35~amd64~~10.0.26100.1591,A-Package~31bf3856ad364e35~amd64~~10.0.26100.9818,"
+            + "A-Package~31bf3856ad364e35~amd64~en-US~10.0.26100.1,A-Package~31bf3856ad364e35~wow64~~10.0.26100.1,B.C-Package~31bf3856ad364e35~amd64~~1.0", o);
+        Assert.Contains("dot=0", o);   // '.' is literal
+        Assert.Contains("pattern=refused", o);
     }
 
     [Theory]
