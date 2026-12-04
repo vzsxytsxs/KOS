@@ -144,6 +144,21 @@ public class BiosRecommendedTests
     }
 
     [Fact]
+    public void UsbKeyboardSettingsAreNeverInRecommended()
+    {
+        // Turned off, XHCI Hand-off and USB Phy Power Down left a board with "No keyboard detected" at boot: only optional, with the reason.
+        var s = Script(
+            List("XHCI Hand-off", "*[01]Enabled", "[00]Disabled"),
+            List("USB Phy Power Down", "*[01]Enabled", "[00]Disabled"),
+            List("Legacy USB Support", "*[01]Enabled", "[00]Disabled", "[02]Auto"));
+
+        foreach (var cpu in new[] { Zen2, Zen3, Zen4, Zen5, Intel })
+            foreach (var name in new[] { "XHCI Hand-off", "USB Phy Power Down", "Legacy USB Support" })
+                if (Rec(s, cpu, name) is { } r) Assert.True(r.Optional && r.Note is not null, $"{name} on {cpu.Vendor}");
+        Assert.NotEqual("00", Rec(s, Zen3, "Legacy USB Support")?.Value); // never turned off
+    }
+
+    [Fact]
     public void NewerRyzenKeepsCStatesOnAuto()
     {
         var s = Script(List("Global C-state Control", "[00]Disabled", "[01]Enabled", "*[0F]Auto"));
