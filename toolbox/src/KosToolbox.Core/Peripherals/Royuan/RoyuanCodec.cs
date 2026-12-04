@@ -37,6 +37,11 @@ public sealed record RoyuanColumns(ushort[] Actuation, ushort[] Release, ushort[
     public RoyuanColumns Copy() => new((ushort[])Actuation.Clone(), (ushort[])Release.Clone(), (ushort[])RtPress.Clone(),
         (ushort[])RtRelease.Clone(), (ushort[])DeadZone.Clone(), (byte[])Mode.Clone(), (ushort[])DksPoint.Clone(), (byte[])HoldTime.Clone(),
         (byte[])Partner.Clone(), (byte[])DksActions.Clone());
+
+    /// <summary>Every column holds the same values (the record's own equality compares the arrays by reference).</summary>
+    public bool SameAs(RoyuanColumns o) =>
+        Travel.Zip(o.Travel).All(p => p.First.Values.AsSpan().SequenceEqual(p.Second.Values))
+        && Bytes.Zip(o.Bytes).All(p => p.First.Values.AsSpan().SequenceEqual(p.Second.Values)) && DksActions.AsSpan().SequenceEqual(o.DksActions);
 }
 
 /// <summary>The stored lighting as the board keeps it: mode, wire speed (0 = fastest), brightness 0..4, option/flags byte, color.</summary>

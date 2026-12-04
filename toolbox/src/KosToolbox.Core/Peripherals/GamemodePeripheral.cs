@@ -94,23 +94,18 @@ public sealed class GamemodePeripheralEntry
     public byte[]? MouseLightReport { get; set; }
     /// <summary>A keyboard's Windows key lock in gamemode (a driver with <see cref="PeripheralDriver.WinLock"/>); in the state, what it had.</summary>
     public bool? WinLock { get; set; }
+    /// <summary>State only: which keys the Windows key lock locks (turning the lock on can select the Windows key; this puts it back).</summary>
+    public uint? WinLockKeys { get; set; }
 }
 
-/// <summary>
-/// The devices KOS tests gamemode with on real hardware (the L4 checklist: Razer Viper Ultimate wired and wireless with its dock, the
-/// Attack Shark R82HE, the DualShock 4 v1 and v2). On every other device the page marks gamemode Experimental: its packets are covered
-/// by recorded or synthetic tests only.
-/// </summary>
-public static class GamemodeHardware
-{
-    static readonly HashSet<(ushort Vid, ushort Pid)> Tested = [(0x1532, 0x007A), (0x1532, 0x007B), (0x1532, 0x007E), (0x3151, 0x502D), (0x054C, 0x05C4), (0x054C, 0x09CC)];
-    public static bool IsTested(ushort vendorId, ushort productId) => Tested.Contains((vendorId, productId));
-}
-
-/// <summary>What the devices had before gamemode (same shape: the values to write back).</summary>
+/// <summary>What the devices had before gamemode (same shape: the values to write back), and what gamemode left them with.</summary>
 public sealed class GamemodePeripheralState
 {
     public List<GamemodePeripheralEntry> Before { get; set; } = new();
+    /// <summary>The values gamemode wrote to each device (what it was asked to change), and what the device had right after, read back
+    /// in the same shape as <see cref="Before"/>: gamemode off puts a value back only where the device still has what gamemode left.</summary>
+    public List<GamemodePeripheralEntry> Applied { get; set; } = new();
+    public List<GamemodePeripheralEntry> After { get; set; } = new();
     /// <summary>Applying the "on" values started; cleared when it returns.</summary>
     public bool Applying { get; set; }
 }

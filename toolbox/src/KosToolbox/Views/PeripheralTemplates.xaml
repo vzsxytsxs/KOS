@@ -579,7 +579,11 @@
                     </StackPanel>
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmPolling, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralPolling}" />
-                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmRates}" Tag="{Binding GmPollingCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralPolling}" />
+                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmRates}" Tag="{Binding GmPollingCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralPolling}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="{Binding GmRateColumns}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
                     </StackPanel>
                     <!-- The light (not the dock's ring): kept, off, or an effect and color. -->
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmLightChoice, Converter={StaticResource BoolToVis}}">

@@ -152,6 +152,9 @@ public abstract class PeripheralDriver
     /// <summary>A keyboard's Windows key lock as the last read found it; null when the device has none (gamemode offers it only then).</summary>
     public virtual bool? WinLock => null;
     public virtual PeripheralState SetWinLock(bool on) => throw Unsupported();
+    /// <summary>Which keys the lock locks (a bit mask, as the device reports it); null when the device has no such selection.</summary>
+    public virtual uint? WinLockKeySelection => null;
+    public virtual PeripheralState SetWinLockKeySelection(uint keys) => throw Unsupported();
 
     protected static NotSupportedException Unsupported() => new("This device doesn't offer that setting.");
 

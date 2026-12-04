@@ -47,11 +47,14 @@ internal sealed class GamemodePeripheralHost(
             foreach (var e in config.Devices)
                 if (Find(drivers, e) is { } d && Read(d) is { } s) state.Before.Add(Before(d, s, e));
         state.Applying = true;
+        state.Applied.Clear();
+        state.After.Clear();
         _saveState(state); // a crash while writing leaves Applying behind: suspended at the next start
         // Only what was read before is written: a value that couldn't be read couldn't be put back
         foreach (var e in config.Devices)
             if (state.Before.FirstOrDefault(b => b.VendorId == e.VendorId && b.ProductId == e.ProductId) is { } b)
-                Write(drivers, new GamemodePeripheralEntry
+            {
+                var applied = new GamemodePeripheralEntry
                 {
                     VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
                     Dpi = b.Dpi is null && b.MouseDpiReport is null ? null : e.Dpi, PollingHz = b.PollingHz is null ? null : e.PollingHz,
@@ -62,7 +65,11 @@ internal sealed class GamemodePeripheralHost(
                     RapidTrigger = b.KeyboardSwitches is null ? null : e.RapidTrigger, RapidTriggerMm = e.RapidTriggerMm,
                     LightBar = b.LightBar is null ? null : e.LightBar,
                     WinLock = b.WinLock is null ? null : e.WinLock,
-                }, $"gamemode values for {e.Name}");
+                };
+                Write(drivers, applied, $"gamemode values for {e.Name}");
+                // What the device has now, in the journal's shape: gamemode off compares with it
+                if (Find(drivers, applied) is { } d && Read(d) is { } s) { state.Applied.Add(applied); state.After.Add(Before(d, s, applied)); }
+            }
             else Log.Warn($"Gamemode mouse: {e.Name} wasn't read before gamemode (not connected or asleep): left as it is.");
         state.Applying = false;
         _saveState(state);
@@ -72,10 +79,53 @@ internal sealed class GamemodePeripheralHost(
     {
         if (_loadState() is not { } state) return;
         var drivers = _drivers();
-        var all = state.Before.All(e => Write(drivers, e, $"the settings from before gamemode for {e.Name}"));
-        // A device not there now (unplugged, asleep): the state stays and the next gamemode off tries again.
-        if (all) _saveState(null);
+        // A device not there now (unplugged, asleep) or a write that failed: its entry stays and the next gamemode off tries again.
+        var left = state.Before.Where(e => !Restore(drivers, state, e)).ToList();
+        if (left.Count == 0) _saveState(null);
+        else if (left.Count < state.Before.Count) { state.Before = left; _saveState(state); }
     }
+
+    static GamemodePeripheralEntry? Match(List<GamemodePeripheralEntry> list, GamemodePeripheralEntry e) =>
+        list.FirstOrDefault(x => x.VendorId == e.VendorId && x.ProductId == e.ProductId);
+
+    /// <summary>
+    /// Puts back what the device had before gamemode, only where it still has what gamemode left: a value the user changed during
+    /// gamemode stays. Without a record of what gamemode left (a crash while writing, a state from an older version) everything goes back.
+    /// </summary>
+    static bool Restore(List<PeripheralDriver> drivers, GamemodePeripheralState state, GamemodePeripheralEntry before)
+    {
+        var entry = before;
+        if (Match(state.Applied, before) is { } applied && Match(state.After, before) is { } after && Find(drivers, before) is { } d && Read(d) is { } s)
+        {
+            var changed = new List<string>();
+            entry = StillAsLeft(before, after, Before(d, s, applied), changed);
+            if (changed.Count > 0) Log.Info($"Gamemode mouse: {before.Name}: {string.Join(", ", changed)} changed since gamemode set it: left as it is.");
+        }
+        return Write(drivers, entry, $"the settings from before gamemode for {before.Name}");
+    }
+
+    /// <summary>The entry to write back: each value of <paramref name="before"/> whose current value is still what gamemode left.</summary>
+    internal static GamemodePeripheralEntry StillAsLeft(GamemodePeripheralEntry before, GamemodePeripheralEntry after, GamemodePeripheralEntry now, List<string> changed)
+    {
+        var r = new GamemodePeripheralEntry { VendorId = before.VendorId, ProductId = before.ProductId, Name = before.Name,
+            LightBar = before.LightBar }; // a light bar can't be read: nothing to compare, so it always goes back
+        T? Keep<T>(T? value, bool same, string name) { if (!same && value is not null) changed.Add(name); return same ? value : default; }
+        r.Dpi = Keep(before.Dpi, after.Dpi == now.Dpi, "DPI");
+        r.PollingHz = Keep(before.PollingHz, after.PollingHz == now.PollingHz, "polling rate");
+        r.WinLock = Keep(before.WinLock, after.WinLock == now.WinLock, "Windows key lock");
+        r.WinLockKeys = Keep(before.WinLockKeys, after.WinLockKeys == now.WinLockKeys, "Windows key lock keys");
+        r.Brightness = Keep(before.Brightness, after.Brightness == now.Brightness, "brightness");
+        var light = after.Effect == now.Effect && after.Color == now.Color;
+        r.Effect = Keep(before.Effect, light, "lighting");
+        r.Color = light ? before.Color : null;
+        r.KeyboardLight = Keep(before.KeyboardLight, Equals(after.KeyboardLight, now.KeyboardLight), "lighting");
+        r.KeyboardSwitches = Keep(before.KeyboardSwitches, after.KeyboardSwitches is null ? now.KeyboardSwitches is null : now.KeyboardSwitches is { } c && after.KeyboardSwitches.SameAs(c), "switches");
+        r.MouseDpiReport = Keep(before.MouseDpiReport, Same(after.MouseDpiReport, now.MouseDpiReport), "DPI settings");
+        r.MouseLightReport = Keep(before.MouseLightReport, Same(after.MouseLightReport, now.MouseLightReport), "light settings");
+        return r;
+    }
+
+    static bool Same(byte[]? a, byte[]? b) => a is null ? b is null : b is not null && a.AsSpan().SequenceEqual(b);
 
     /// <summary>Engine start: a gamemode the engine didn't end is ended now.</summary>
     public void RecoverAtStart()
@@ -111,7 +161,7 @@ internal sealed class GamemodePeripheralHost(
     {
         var b = new GamemodePeripheralEntry { VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
             Dpi = e.Dpi is null ? null : s.Dpi?.X, PollingHz = e.PollingHz is null ? null : s.Polling?.Hz,
-            WinLock = e.WinLock is null ? null : d.WinLock }; // known after the read, on a keyboard that has one
+            WinLock = e.WinLock is null ? null : d.WinLock, WinLockKeys = e.WinLock is null ? null : d.WinLockKeySelection }; // known after the read, on a keyboard that has one
         // The light bar can't be read: what goes back is the color the toolbox last set (saved with the profile)
         if (d is PlayStationDriver)
         {
@@ -202,6 +252,7 @@ internal sealed class GamemodePeripheralHost(
             if (e.Dpi is { } dpi && now.Dpi?.X != dpi && d.HasLiveDpi && d.Writable.Contains(PeripheralSetting.Dpi)) d.SetDpiLive(dpi, dpi);
             if (e.PollingHz is { } hz && now.Polling?.Hz != hz && d.Writable.Contains(PeripheralSetting.PollingRate)) d.SetPollingRate(hz);
             if (e.WinLock is { } wl && d.WinLock is { } lockNow && lockNow != wl) d.SetWinLock(wl);
+            if (e.WinLockKeys is { } keys && d.WinLockKeySelection is { } keysNow && keysNow != keys) d.SetWinLockKeySelection(keys); // after the lock: turning it on can select a key
             if (d is RoyuanDriver r) WriteKeyboard(r, now, e);
             else if (d is AttackSharkDriver x) WriteAttackShark(x, now, e);
             else if (d is PlayStationDriver ps)

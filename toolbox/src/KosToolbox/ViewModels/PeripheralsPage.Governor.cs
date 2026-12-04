@@ -113,8 +113,8 @@ public sealed partial class PeripheralRowViewModel
         .Select(o => new OptionItem(o.Item1, o.Item2) { IsSelected = o.Item1 == _gmWinLock }).ToList();
     public ICommand GmWinLockCommand => _gmWinLockCommand ??= new RelayCommand(p => { if (p is string k) { _gmWinLock = k; Raise(nameof(GmWinLocks)); } });
     ICommand? _gmWinLockCommand;
-    /// <summary>Not one of the devices KOS tests gamemode with on real hardware.</summary>
-    public bool GmExperimental => !GamemodeHardware.IsTested(Device.VendorId, Device.ProductId);
+    /// <summary>The driver isn't marked tested on hardware for this device (its catalog's own flag): gamemode is Experimental there.</summary>
+    public bool GmExperimental => Driver is not { Tested: true };
     /// <summary>The device stores every write: gamemode writes its flash on each start and stop.</summary>
     public bool GmStoredOnly => Driver is { StoredOnly: true };
     public bool GmDpiOn { get => _gmDpiOn; set => Set(ref _gmDpiOn, value); }
@@ -143,6 +143,8 @@ public sealed partial class PeripheralRowViewModel
         ? new[] { new OptionItem("", Txt.PeripheralGamemodeKeep) { IsSelected = _gmHz is null } }
             .Concat(p.Supported.Select(hz => new OptionItem(hz.ToString(), $"{hz} Hz") { IsSelected = hz == _gmHz })).ToList()
         : Array.Empty<OptionItem>();
+    /// <summary>At most four per row: Keep and seven rates (a keyboard up to 8000 Hz) wrap instead of cutting their labels at 1280 px.</summary>
+    public int GmRateColumns => Math.Clamp((_state?.Polling?.Supported.Count ?? 0) + 1, 1, 4);
     public string GamemodeText => _gamemode is { } g ? Txt.PeripheralGamemodeValues(g, IsDock) : Txt.PeripheralGamemodeNone;
     public bool HasGamemode => _gamemode is not null;
 
@@ -185,42 +187,7 @@ public sealed partial class PeripheralRowViewModel
         try
         {
             if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
-            var entry = new GamemodePeripheralEntry { VendorId = Device.VendorId, ProductId = Device.ProductId, Name = Name };
-            if (keep)
-            {
-                if (_gmDpiOn && CanGmDpi)
-                    entry.Dpi = Int(_gmDpiText) is { } v && v >= Dpi!.Min && v <= Dpi.Max ? v : throw new InvalidOperationException(Txt.PeripheralGamemodeDpiInvalid(Dpi!.Min, Dpi.Max));
-                if (_gmHz is { } h && CanGmPolling && _state!.Polling!.Supported.Contains(h)) entry.PollingHz = h;
-                if (IsLightBar && _gmLight != "")
-                {
-                    entry.LightBar = _gmLight == "off" ? 0 : Hex(_gmColorText) ?? throw new InvalidOperationException(Txt.PeripheralColorInvalid);
-                    entry.LightBarAfter = LightBarNow ?? throw new InvalidOperationException(Txt.PeripheralGamemodeLightBarUnknown);
-                }
-                else if (CanGmLightChoice && _gmLight == "off") entry.Brightness = 0;
-                else if (CanGmLightChoice && CanGmEffect && Enum.TryParse<LightingEffect>(_gmLight, out var fx))
-                {
-                    entry.Effect = fx;
-                    if (GmHasColor) entry.Color = Hex(_gmColorText) ?? throw new InvalidOperationException(Txt.PeripheralColorInvalid);
-                }
-                if (CanGmRing && _gmRing != "")
-                {
-                    if (_gmRing == "off") entry.Brightness = 0;
-                    else entry.DockBattery = _gmRing == "battery";
-                }
-                if (CanGmRt && _gmRt != "")
-                {
-                    entry.RapidTrigger = _gmRt == "on";
-                    if (GmRtOn)
-                        entry.RapidTriggerMm = double.TryParse(_gmRtText?.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float,
-                            System.Globalization.CultureInfo.InvariantCulture, out var mm) && mm is >= 0.01 and <= PeripheralMagnetic.RtMaxMm
-                            ? mm : throw new InvalidOperationException(Txt.PeripheralGamemodeRtInvalid(PeripheralMagnetic.RtMaxMm));
-                }
-                if (CanGmWinLock && _gmWinLock != "") entry.WinLock = _gmWinLock == "on";
-                SaveSharkGamemode(entry);
-                if (entry is { Dpi: null, PollingHz: null, Brightness: null, Effect: null, DockBattery: null, RapidTrigger: null, LightBar: null,
-                    AngleSnap: null, Ripple: null, DebounceMs: null, WinLock: null })
-                    throw new InvalidOperationException(Txt.PeripheralGamemodeNothing);
-            }
+            var entry = keep ? GamemodeEntry() : new GamemodePeripheralEntry { VendorId = Device.VendorId, ProductId = Device.ProductId, Name = Name };
             var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
             config.Devices.RemoveAll(e => e.VendorId == Device.VendorId && e.ProductId == Device.ProductId);
             if (keep) config.Devices.Add(entry);
@@ -237,6 +204,45 @@ public sealed partial class PeripheralRowViewModel
         {
             Toasts.Show(Txt.PeripheralWriteFailed(ex.Message), ToastKind.Error);
         }
+    }
+
+    /// <summary>The profile chosen on the card, each value checked against what the device reported; throws when nothing is chosen.</summary>
+    internal GamemodePeripheralEntry GamemodeEntry()
+    {
+        var entry = new GamemodePeripheralEntry { VendorId = Device.VendorId, ProductId = Device.ProductId, Name = Name };
+        if (_gmDpiOn && CanGmDpi)
+            entry.Dpi = Int(_gmDpiText) is { } v && v >= Dpi!.Min && v <= Dpi.Max ? v : throw new InvalidOperationException(Txt.PeripheralGamemodeDpiInvalid(Dpi!.Min, Dpi.Max));
+        if (_gmHz is { } h && CanGmPolling && _state!.Polling!.Supported.Contains(h)) entry.PollingHz = h;
+        if (IsLightBar && _gmLight != "")
+        {
+            entry.LightBar = _gmLight == "off" ? 0 : Hex(_gmColorText) ?? throw new InvalidOperationException(Txt.PeripheralColorInvalid);
+            entry.LightBarAfter = LightBarNow ?? throw new InvalidOperationException(Txt.PeripheralGamemodeLightBarUnknown);
+        }
+        else if (CanGmLightChoice && _gmLight == "off") entry.Brightness = 0;
+        else if (CanGmLightChoice && CanGmEffect && Enum.TryParse<LightingEffect>(_gmLight, out var fx))
+        {
+            entry.Effect = fx;
+            if (GmHasColor) entry.Color = Hex(_gmColorText) ?? throw new InvalidOperationException(Txt.PeripheralColorInvalid);
+        }
+        if (CanGmRing && _gmRing != "")
+        {
+            if (_gmRing == "off") entry.Brightness = 0;
+            else entry.DockBattery = _gmRing == "battery";
+        }
+        if (CanGmRt && _gmRt != "")
+        {
+            entry.RapidTrigger = _gmRt == "on";
+            if (GmRtOn)
+                entry.RapidTriggerMm = double.TryParse(_gmRtText?.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var mm) && mm is >= 0.01 and <= PeripheralMagnetic.RtMaxMm
+                    ? mm : throw new InvalidOperationException(Txt.PeripheralGamemodeRtInvalid(PeripheralMagnetic.RtMaxMm));
+        }
+        if (CanGmWinLock && _gmWinLock != "") entry.WinLock = _gmWinLock == "on";
+        SaveSharkGamemode(entry);
+        if (entry is { Dpi: null, PollingHz: null, Brightness: null, Effect: null, DockBattery: null, RapidTrigger: null, LightBar: null,
+            AngleSnap: null, Ripple: null, DebounceMs: null, WinLock: null })
+            throw new InvalidOperationException(Txt.PeripheralGamemodeNothing);
+        return entry;
     }
 
     // ---------- lighting sync (the page's card): one effect and color on several devices ----------

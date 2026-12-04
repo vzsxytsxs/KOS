@@ -158,8 +158,18 @@ public sealed class PeripheralsPageTests : IDisposable
         row.GmWinLockCommand.Execute("on");
         Assert.Equal("on", row.GmWinLocks.Single(o => o.IsSelected).Key);
         Assert.Empty(driver.Setters);                                      // choosing writes nothing to the device
-        Assert.True(row.GmExperimental);                                   // VID 1234: not one of the devices tested on hardware
+        var entry = row.GamemodeEntry();                                   // the Windows key alone is a profile of its own
+        Assert.Equal((true, (int?)null, (int?)null), (entry.WinLock, entry.Dpi, entry.PollingHz));
+        row.GmWinLockCommand.Execute("");
+        Assert.Throws<InvalidOperationException>(() => row.GamemodeEntry()); // nothing chosen
         Assert.Equal("Windows key locked", Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { WinLock = true }, dock: false));
+    }
+
+    [Fact]
+    public void GamemodeIsExperimentalWhereTheDriverIsNotMarkedTestedOnHardware()
+    {
+        Assert.False(NewRow(tested: true).Row.GmExperimental);
+        Assert.True(NewRow(tested: false).Row.GmExperimental);
     }
 
     // ---------- the row: reading ----------
