@@ -246,22 +246,132 @@
       "preset": "rdpclient"
     }
   ],
-  "notReproduced": [
-    {
-      "preset": "Edge.Webview2.Platform~~~~",
-      "reason": "not a capability of current images; Edge and WebView2 are handled by KOS's own scripts (edge-webview2 extra)"
-    },
+  "packages": [
     {
       "preset": "appv",
-      "reason": "no supported DISM removal (NTLite deleted the component's files); the feature stays off by default"
+      "families": [
+        "Microsoft-Windows-AppManagement-AppV-Package",
+        "Microsoft-Windows-AppManagement-AppV-WOW64-Package"
+      ],
+      "what": "App-V client"
+    },
+    {
+      "preset": "uev",
+      "families": [
+        "Microsoft-Windows-AppManagement-UEV-Package",
+        "Microsoft-Windows-AppManagement-UEV-WOW64-Package"
+      ],
+      "what": "UE-V agent"
     },
     {
       "preset": "branchcacheclient",
-      "reason": "no supported DISM removal; the service stays at its default (manual)"
+      "families": [
+        "Microsoft-Windows-PeerDist-Client-Package",
+        "Microsoft-Windows-PeerDist-Client-WOW64-Package",
+        "Microsoft-Windows-PeerDist-Client-Group-Package",
+        "Microsoft-Windows-PeerDist-Client-Group-WOW64-Package",
+        "Microsoft-Windows-Dedup-ChunkLibrary-Package"
+      ],
+      "what": "BranchCache client (and the dedup chunk library only it owns)"
+    },
+    {
+      "preset": "fciclient",
+      "families": [
+        "Microsoft-Windows-FCI-Client-Package",
+        "Microsoft-Windows-FCI-Client-WOW64-Package"
+      ],
+      "what": "File Classification Infrastructure client"
+    },
+    {
+      "preset": "help",
+      "families": [
+        "Microsoft-Windows-Help-ClientUA-Client-Package",
+        "Microsoft-Windows-Help-ClientUA-Client-merged-Package",
+        "Microsoft-Windows-Help-ClientOOBE-Feature-Package",
+        "Server-Help-Package.ClientEnterprise"
+      ],
+      "what": "Windows Help content"
+    },
+    {
+      "preset": "microsoft.bioenrollment",
+      "families": [
+        "Microsoft-Windows-BioEnrollment-UX-Package"
+      ],
+      "what": "Windows Hello setup (system app)"
+    },
+    {
+      "preset": "microsoft.microsoftedgedevtoolsclient",
+      "families": [
+        "Microsoft-Windows-MicrosoftEdgeDevToolsClient-Package"
+      ],
+      "what": "Edge DevTools client (system app)"
+    },
+    {
+      "preset": "microsoft.windows.secureassessmentbrowser",
+      "families": [
+        "Microsoft-Windows-Management-SecureAssessment-Package"
+      ],
+      "what": "Take a Test (secure assessment)"
+    },
+    {
+      "preset": "multipointconnector",
+      "families": [
+        "Microsoft-Windows-MultiPoint-Connector-Package",
+        "MultiPoint-Connector-Opt-Package",
+        "MultiPoint-Help-Package",
+        "MultiPoint-Tools-Opt-Package"
+      ],
+      "what": "MultiPoint connector"
+    },
+    {
+      "preset": "rdpclient32",
+      "families": [
+        "Microsoft-Windows-TS-OptionalComponents-WOW64-Package",
+        "Microsoft-Windows-TS-Optional-Client-WOW64-Package"
+      ],
+      "what": "32-bit Remote Desktop client files (the 64-bit client is turned off as a feature)"
+    },
+    {
+      "preset": "remoteassistance",
+      "families": [
+        "Microsoft-Windows-RemoteAssistance-Package-Client"
+      ],
+      "what": "Remote Assistance (msra.exe)"
+    },
+    {
+      "preset": "remotefx",
+      "families": [
+        "Microsoft-Windows-RemoteFX-VM-Setup-Package"
+      ],
+      "what": "RemoteFX VM setup"
+    },
+    {
+      "preset": "remoteportredirector",
+      "families": [
+        "Microsoft-Windows-TerminalServices-UsbRedirector-Package"
+      ],
+      "what": "Remote Desktop USB redirection (tsusbhub)"
+    },
+    {
+      "preset": "wallpapers",
+      "families": [
+        "Microsoft-Windows-Shell-Wallpaper-Common-Package"
+      ],
+      "what": "theme wallpapers (the extended wallpapers also go as a capability)"
+    }
+  ],
+  "notReproduced": [
+    {
+      "preset": "boot.wim index 1 (Windows PE)",
+      "reason": "kept: Setup boots its own index; removing it only saves space"
     },
     {
       "preset": "easeofaccessthemes",
       "reason": "no supported DISM removal (theme files only)"
+    },
+    {
+      "preset": "Edge.Webview2.Platform~~~~",
+      "reason": "not a capability of current images; Edge and WebView2 are handled by KOS's own scripts (edge-webview2 extra)"
     },
     {
       "preset": "enhancedstorage",
@@ -276,40 +386,24 @@
       "reason": "system app (SystemApps folder): no supported DISM removal"
     },
     {
-      "preset": "fciclient",
-      "reason": "no supported DISM removal"
-    },
-    {
-      "preset": "help",
-      "reason": "no supported DISM removal (help content files)"
-    },
-    {
       "preset": "ias",
       "reason": "no supported DISM removal"
     },
     {
       "preset": "internetexplorer32",
-      "reason": "no supported DISM removal"
+      "reason": "no package of its own: the only IE packages (Microsoft-Windows-InternetExplorer-Optional-*) are the Internet Explorer mode feature Edge uses, 64-bit included"
     },
     {
       "preset": "kerneldebug",
-      "reason": "no supported DISM removal"
-    },
-    {
-      "preset": "microsoft.bioenrollment",
-      "reason": "system app: no supported DISM removal"
+      "reason": "not removed: the debugger transport packages carry kd.dll, kdcom.dll and kdstub.dll, which every boot loads (an image without them restarts in a loop at its first boot, seen in a test VM)"
     },
     {
       "preset": "microsoft.ecapp",
       "reason": "system app: no supported DISM removal"
     },
     {
-      "preset": "microsoft.microsoftedgedevtoolsclient",
-      "reason": "system app: no supported DISM removal"
-    },
-    {
       "preset": "microsoft.windows.assignedaccesslockapp",
-      "reason": "system app: no supported DISM removal"
+      "reason": "system app: no package of its own (Microsoft-Windows-Client-AssignedAccess-Package is the whole kiosk mode, not just this app)"
     },
     {
       "preset": "microsoft.windows.augloop.cbs",
@@ -332,10 +426,6 @@
       "reason": "system app: no supported DISM removal"
     },
     {
-      "preset": "microsoft.windows.secureassessmentbrowser",
-      "reason": "system app, not in current images"
-    },
-    {
       "preset": "microsoft.windows.xgpuejectdialog",
       "reason": "system app: no supported DISM removal"
     },
@@ -352,10 +442,6 @@
       "reason": "Feature Experience Pack (SystemApps\\SxS): no supported DISM removal"
     },
     {
-      "preset": "multipointconnector",
-      "reason": "its features are already off in Microsoft's image"
-    },
-    {
       "preset": "otherthemes",
       "reason": "no supported DISM removal (theme files only)"
     },
@@ -364,24 +450,8 @@
       "reason": "reproduced as the Microsoft-RemoteDesktopConnection feature turned off (features)"
     },
     {
-      "preset": "rdpclient32",
-      "reason": "no supported DISM removal (32-bit files of the client turned off above)"
-    },
-    {
       "preset": "remoteaccessservice",
       "reason": "no supported DISM removal; the service stays at its default (disabled)"
-    },
-    {
-      "preset": "remoteassistance",
-      "reason": "no supported DISM removal"
-    },
-    {
-      "preset": "remotefx",
-      "reason": "no supported DISM removal"
-    },
-    {
-      "preset": "remoteportredirector",
-      "reason": "no supported DISM removal"
     },
     {
       "preset": "supportdir",
@@ -389,11 +459,7 @@
     },
     {
       "preset": "systemrestore",
-      "reason": "no supported DISM removal; System Restore stays available (KOS's scripts decide whether it is on)"
-    },
-    {
-      "preset": "uev",
-      "reason": "no supported DISM removal; the feature stays off by default"
+      "reason": "no package of its own (its files belong to larger packages); System Restore stays available (KOS's scripts decide whether it is on)"
     },
     {
       "preset": "wallet",
@@ -404,20 +470,12 @@
       "reason": "no supported DISM removal (wallpaper files only)"
     },
     {
-      "preset": "wallpapers",
-      "reason": "the extended wallpapers are removed as a capability (capabilities); the theme wallpapers stay"
-    },
-    {
       "preset": "windows.cbspreview",
       "reason": "system app: no supported DISM removal"
     },
     {
       "preset": "windowstogo",
       "reason": "no supported DISM removal"
-    },
-    {
-      "preset": "boot.wim index 1 (Windows PE)",
-      "reason": "kept: Setup boots its own index; removing it only saves space"
     }
   ],
   "tweaksElsewhere": [

@@ -15,7 +15,7 @@ copied into the guest next to `verify-iso.ps1`).
 | `vm.sh` | queue a job and wait for its output. |
 | `vmallow/` | opens the KOS Firewall permit for the server (dynamic WFP session, gone when the process exits, 3 hours at most). Needs an elevated shell. |
 | `vnc.py` | screenshots, keys, typing and clicks through the VM's VNC (`shot`, `key`, `type`, `click`, `wait`). |
-| `new-test-vm.ps1` | creates a new, empty `kos-test-*` VM that boots an ISO (UEFI, 4 vCPU, 4 GB, new 64 GB NVMe disk, NAT, VNC on 127.0.0.1 only); refuses a folder that exists or a VNC port another VM uses. Windows and the agent are installed after (below). |
+| `new-test-vm.ps1` | creates a new, empty `kos-test-*` VM that boots an ISO (UEFI, 3 vCPU and 6 GB by default (`-Cpus`, `-MemoryMB`), new 64 GB NVMe disk, NAT, VNC on 127.0.0.1 only); refuses a folder that exists or a VNC port another VM uses. Windows and the agent are installed after (below). |
 | `cleanup.ps1` | a job: removes the agent task, turns autologon off, shuts the guest down. |
 | `test_server.py` | tests of the server's rules (`python -I scripts/vm/test_server.py -v`). |
 

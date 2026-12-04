@@ -28,10 +28,31 @@ public class ImageComponentsParityTests
     public void EveryRemovedComponentIsRemovedOrHasAReason()
     {
         var c = Components;
-        var known = Strings(c, "appx", "preset").Concat(Strings(c, "notReproduced", "preset")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var known = Strings(c, "appx", "preset").Concat(Strings(c, "packages", "preset")).Concat(Strings(c, "notReproduced", "preset")).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var ids = Preset.Root!.Elements(N + "RemoveComponents").SelectMany(r => r.Elements(N + "c")).Select(x => x.Value.Split(' ')[0]).Distinct().ToArray();
         Assert.True(ids.Length > 60, $"only {ids.Length} components read from the preset");
         Assert.DoesNotContain(ids, id => !known.Contains(id));
+        // a component is either removed or has a reason, never both
+        Assert.Empty(Strings(c, "packages", "preset").Intersect(Strings(c, "notReproduced", "preset"), StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void RemovedPackagesAreWholeFamiliesTheNtlitePresetRemoved()
+    {
+        // every family is a plain package name (Select-PackageKeys refuses patterns) and one the NTLite base was missing; the removed
+        // components are the preset's
+        var ids = Preset.Root!.Elements(N + "RemoveComponents").SelectMany(r => r.Elements(N + "c")).Select(x => x.Value.Split(' ')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var packages = Components.GetProperty("packages").EnumerateArray().ToArray();
+        Assert.True(packages.Length >= 10);
+        foreach (var p in packages)
+        {
+            Assert.Contains(p.GetProperty("preset").GetString()!, ids);
+            foreach (var f in p.GetProperty("families").EnumerateArray().Select(x => x.GetString()!))
+                // the debugger transports carry kd.dll/kdcom.dll, which every boot loads: removing them made the first boot loop (test VM)
+                Assert.DoesNotContain("DebuggerTransport", f);
+            foreach (var f in p.GetProperty("families").EnumerateArray().Select(x => x.GetString()!))
+                Assert.Matches("^[A-Za-z0-9.-]+-Package(\\.ClientEnterprise)?$|^Microsoft-Windows-RemoteAssistance-Package-Client$", f);
+        }
     }
 
     [Fact]
@@ -84,6 +105,26 @@ public class ImageComponentsParityTests
             if (!ok) bad.Add($"{TweakOf(e)}: preset {want}, registry.json {v}");
         }
         Assert.Empty(bad);
+    }
+
+    [Fact]
+    public void LaterUsersGetTheAssociationsTheFirstUsersScriptsSet()
+    {
+        // default associations (every user after setup) = the extensions PhotoViewer-SetDefaults.ps1 and NotepadPP-SetDefaults.ps1 set for the
+        // first user, plus .zip -> 7-Zip (7zip-pexp.bat)
+        var bin2 = Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2"));
+        static IEnumerable<string> Listed(string script) =>
+            System.Text.RegularExpressions.Regex.Match(File.ReadAllText(script), @"\$extensions = ((?:'\.[a-z]+',?\s*)+)").Groups[1].Value
+                .Split(',').Select(s => s.Trim().Trim('\''));
+        var photo = Listed(Path.Combine(bin2, "PhotoViewer-SetDefaults.ps1")).ToArray();
+        var npp = Listed(Path.Combine(bin2, "NotepadPP-SetDefaults.ps1")).ToArray();
+        Assert.True(photo.Length > 5 && npp.Length > 5);
+        var xml = XDocument.Load(Path.Combine(Data, "default-app-associations.xml"));
+        var map = xml.Root!.Elements("Association").ToDictionary(a => (string)a.Attribute("Identifier")!, a => (string)a.Attribute("ProgId")!);
+        var want = photo.ToDictionary(e => e, _ => "PhotoViewer.FileAssoc.Tiff");
+        foreach (var e in npp) want[e] = "Notepad++_file";
+        want[".zip"] = "7-Zip.zip";
+        Assert.Equal(want.OrderBy(p => p.Key), map.OrderBy(p => p.Key));
     }
 
     [Fact]
