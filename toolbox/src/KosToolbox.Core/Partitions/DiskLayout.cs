@@ -222,13 +222,13 @@ public static class DiskLayout
     static long? Long(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : null;
     static bool Bool(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
-    /// <summary>The Storage Spaces driver (spaceport) is disabled: Windows' storage API (Get-Disk, MSFT_Disk) then lists no disk at all.
-    /// KOS turns it off (42-services-disable.cmd); found in the Phase 5 VM round.</summary>
-    public static bool StorageApiOff()
-    {
-        using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\spaceport");
-        return k?.GetValue("Start") is int start && start == 4;
-    }
+    /// <summary>The Storage Spaces driver (spaceport) isn't running: Windows' storage API (Get-Disk, MSFT_Disk) then lists no disk at all.
+    /// KOS disables it (42-services-disable.cmd); found in the Phase 5 VM round. The running driver counts, not its start type: a change of
+    /// the start type only takes effect at the next restart.</summary>
+    public static bool StorageApiOff() => StorageApiOff(Interop.ServiceControl.State("spaceport"));
+
+    /// <summary>A driver state that can't be read (no such driver) counts as off.</summary>
+    internal static bool StorageApiOff(uint? driverState) => driverState != Interop.ServiceControl.StateRunning;
 
     /// <summary>The system drive's letter (C), from where System32 is: an environment variable could be set to anything by whoever started the process.</summary>
     public static char? SystemDrive => Path.GetPathRoot(Environment.SystemDirectory) is { Length: >= 1 } s && char.IsAsciiLetter(s[0]) ? char.ToUpperInvariant(s[0]) : null;

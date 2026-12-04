@@ -392,13 +392,17 @@ public class PartitionTests
 
     // The whole read script with the storage cmdlets replaced by functions (they take precedence): each partition gets its volume's
     // BitLocker state, and a partition with two volume paths gets the most restrictive one.
-    const string StorageStubs = """
+    const string CimStub = """
         function Get-CimInstance { @(
           [pscustomobject]@{ DeviceID = '\\?\Volume{1}\'; ConversionStatus = $null; ProtectionStatus = 0 }
           [pscustomobject]@{ DeviceID = '\\?\Volume{2}\'; ConversionStatus = 0; ProtectionStatus = 2 }
           [pscustomobject]@{ DeviceID = '\\?\Volume{3}\'; ConversionStatus = 0; ProtectionStatus = 0 }
           [pscustomobject]@{ DeviceID = '\\?\Volume{4}\'; ConversionStatus = 1; ProtectionStatus = 0 }
           [pscustomobject]@{ DeviceID = '\\?\Volume{6}\'; ConversionStatus = 0; ProtectionStatus = $null }) }
+
+        """;
+
+    const string StorageStubs = """
         function Get-StoragePool { }
         function Get-PhysicalDisk { }
         function Get-Volume { 1..6 | ForEach-Object { [pscustomobject]@{ Path = "\\?\Volume{$_}\"; FileSystem = 'NTFS'; FileSystemLabel = ''; SizeRemaining = 1 } } }
@@ -409,25 +413,46 @@ public class PartitionTests
 
         """;
 
-    [Fact]
-    public void TheReadScriptGivesEachPartitionItsVolumesBitLockerState()
+    static Dictionary<int, BitLockerState> ReadWithStubs(string cimStub)
     {
         var script = Path.Combine(Path.GetTempPath(), $"kos-read-{Guid.NewGuid():N}.ps1");
-        File.WriteAllText(script, StorageStubs + DiskLayout.ReadScript);
+        File.WriteAllText(script, cimStub + StorageStubs + DiskLayout.ReadScript);
         try
         {
             var r = ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
                 $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", TimeSpan.FromSeconds(60));
-            var parts = DiskLayout.Parse(r.Output).Single().Partitions.ToDictionary(p => p.PartitionNumber, p => p.BitLocker);
-            Assert.Equal(BitLockerState.Unknown, parts[1]);   // no conversion status
-            Assert.Equal(BitLockerState.Encrypted, parts[2]); // protection 2 (locked)
-            Assert.Equal(BitLockerState.Off, parts[3]);
-            Assert.Equal(BitLockerState.Encrypted, parts[4]);
-            Assert.Equal(BitLockerState.Off, parts[5]);       // not an encryptable volume
-            Assert.Equal(BitLockerState.Unknown, parts[6]);   // no protection status
-            Assert.Equal(BitLockerState.Encrypted, parts[7]); // an encrypted path, then an Off one: the encrypted one counts
+            return DiskLayout.Parse(r.Output).Single().Partitions.ToDictionary(p => p.PartitionNumber, p => p.BitLocker);
         }
         finally { File.Delete(script); }
+    }
+
+    [Fact]
+    public void TheReadScriptGivesEachPartitionItsVolumesBitLockerState()
+    {
+        var parts = ReadWithStubs(CimStub);
+        Assert.Equal(BitLockerState.Unknown, parts[1]);   // no conversion status
+        Assert.Equal(BitLockerState.Encrypted, parts[2]); // protection 2 (locked)
+        Assert.Equal(BitLockerState.Off, parts[3]);
+        Assert.Equal(BitLockerState.Encrypted, parts[4]);
+        Assert.Equal(BitLockerState.Off, parts[5]);       // not an encryptable volume
+        Assert.Equal(BitLockerState.Unknown, parts[6]);   // no protection status
+        Assert.Equal(BitLockerState.Encrypted, parts[7]); // an encrypted path, then an Off one: the encrypted one counts
+    }
+
+    // BitLocker's class can't be read (access denied unelevated): every partition is Unknown. No such namespace (a Windows without
+    // BitLocker): nothing can be encrypted, every partition is Off.
+    [Theory]
+    [InlineData("Access denied", BitLockerState.Unknown)]
+    [InlineData("Invalid namespace", BitLockerState.Off)]
+    public void AnUnreadBitLockerClassFailsClosed(string error, BitLockerState expected) =>
+        Assert.All(ReadWithStubs($"function Get-CimInstance {{ throw '{error}' }}\n").Values, s => Assert.Equal(expected, s));
+
+    [Fact]
+    public void TheStorageApiFollowsTheRunningDriver()
+    {
+        Assert.False(DiskLayout.StorageApiOff(KosToolbox.Core.Interop.ServiceControl.StateRunning));
+        Assert.True(DiskLayout.StorageApiOff(KosToolbox.Core.Interop.ServiceControl.StateStopped));
+        Assert.True(DiskLayout.StorageApiOff(null));
     }
 
     /// <summary>Read only: this PC's disks are read and the one Windows runs from is refused without advanced mode.</summary>
@@ -435,9 +460,8 @@ public class PartitionTests
     public async Task ThisPcsDisksAreReadAndItsWindowsDiskIsGuarded()
     {
         var disks = await DiskLayout.ReadAsync();
-        // A KOS PC with the Storage Spaces driver at its KOS default (disabled) lists no disk at all: the only case where an empty read is right.
-        // Not the other way round: between a change of the driver's start type and the restart, the read still follows the running driver.
-        if (disks.Count == 0) { Assert.True(DiskLayout.StorageApiOff(), "no disk read with the Storage Spaces driver on"); return; }
+        // a KOS PC with the Storage Spaces driver at its KOS default (disabled, so not running) lists no disk at all: that is the expected read there
+        if (DiskLayout.StorageApiOff()) { Assert.Empty(disks); return; }
         var windows = disks.Where(d => d.IsWindowsDisk(DiskLayout.SystemDrive)).ToList();
         Assert.NotEmpty(windows);
         foreach (var d in windows)
