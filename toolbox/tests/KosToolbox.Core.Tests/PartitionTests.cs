@@ -435,8 +435,9 @@ public class PartitionTests
     public async Task ThisPcsDisksAreReadAndItsWindowsDiskIsGuarded()
     {
         var disks = await DiskLayout.ReadAsync();
-        // a KOS PC with the Storage Spaces driver at its KOS default (disabled) lists no disk at all: that is the expected read there
-        if (DiskLayout.StorageApiOff()) { Assert.Empty(disks); return; }
+        // A KOS PC with the Storage Spaces driver at its KOS default (disabled) lists no disk at all: the only case where an empty read is right.
+        // Not the other way round: between a change of the driver's start type and the restart, the read still follows the running driver.
+        if (disks.Count == 0) { Assert.True(DiskLayout.StorageApiOff(), "no disk read with the Storage Spaces driver on"); return; }
         var windows = disks.Where(d => d.IsWindowsDisk(DiskLayout.SystemDrive)).ToList();
         Assert.NotEmpty(windows);
         foreach (var d in windows)
