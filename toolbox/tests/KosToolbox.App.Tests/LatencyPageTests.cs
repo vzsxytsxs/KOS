@@ -1068,6 +1068,12 @@ public sealed class LatencyPageTests : IDisposable
         var saved = store.Load().Session!;
         Assert.Equal(("disable-dynamic-tick", "Yes", "Off", "timer", 5), (saved.TweakId, saved.Option, saved.Before, saved.Source, saved.Runs));
         Assert.Equal(5, saved.BaseRuns["sleep1"].Count);
+
+        // restoring before the restart leaves nothing to measure after: the saved session goes with it
+        ab.RestoreCommand.Execute(null);
+        await WaitUntil(() => tweaks.Calls.Count == 3 && !ab.HasPending);
+        Assert.Null(store.Json);
+        Assert.True(ab.StartCommand.CanExecute(null));
     }
 
     [Fact]

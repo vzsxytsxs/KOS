@@ -403,6 +403,7 @@ public sealed class AbViewModel : ObservableObject
         {
             var now = await _tweaks.RestoreAsync(tweak);
             _applied = null;
+            if (_pending?.TweakId == tweak.Id) { _store.Delete(); (_pending, _pendingProblem) = (null, null); RaisePending(); }   // nothing left to measure after
             Show(tweak.RequiresReboot ? Txt.AbRestoredRestart(tweak.Name, now) : Txt.AbRestored(tweak.Name, now), false);
         }
         catch (Exception ex) { Show(ex.Message, true); }

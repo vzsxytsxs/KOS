@@ -25,7 +25,7 @@ public sealed class AbPendingTests : IDisposable
     }
 
     static AbPending Sample(string source = "dpc", string? program = null, int runs = 5) => AbPending.Create("disable-dynamic-tick", "yes", "Yes", "Windows default",
-        source, program, 30, runs, new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc),
+        source, program, 30, runs, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc),
         new Dictionary<AbMetric, List<double>> { [AbTest.DpcMax] = Enumerable.Range(0, runs).Select(i => i == 2 ? double.NaN : 100.0 + i).ToList() });
 
     [Fact]
@@ -80,6 +80,8 @@ public sealed class AbPendingTests : IDisposable
         { "unknown measurement", p => p with { Source = "cmd /c calc" } },
         { "no valid program", p => p with { Source = "frames", Program = @"..\evil.exe" } },
         { "no tweak or option", p => p with { TweakId = "" } },
+        { "apply time not valid", p => p with { AppliedUtc = default } },   // a file without it
+        { "apply time not valid", p => p with { AppliedUtc = DateTime.UtcNow.AddHours(1) } },   // saved while the clock was ahead
     };
 
     [Theory]

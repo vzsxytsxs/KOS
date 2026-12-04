@@ -67,6 +67,8 @@ public sealed record AbPending(int Version, string TweakId, string Option, strin
     string? Problem()
     {
         if (string.IsNullOrEmpty(TweakId) || string.IsNullOrEmpty(Option) || OptionLabel is null || Before is null) return "no tweak or option";
+        // no apply time, or one from the future (the clock was ahead and set back since, or an edited file), would read as "restarted" at once
+        if (AppliedUtc == default || AppliedUtc > DateTime.UtcNow.AddMinutes(2)) return "apply time not valid";
         if (Source is not ("timer" or "frames" or "dpc")) return "unknown measurement";
         if (Source == "frames" && (string.IsNullOrEmpty(Program) || !FrameCapture.ValidProgram(Program))) return "no valid program";
         if (Seconds is < 1 or > 600) return "run length out of range";
