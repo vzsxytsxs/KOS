@@ -60,5 +60,5 @@ folder and checks every SHA-256 against `manifests/dependencies.json`. How we te
 
 ## Contributing, security, license
 
-[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [MIT License](LICENSE) (third-party software keeps its own
+[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [Code signing policy](docs/code-signing.md) · [MIT License](LICENSE) (third-party software keeps its own
 terms: [THIRD-PARTY.md](THIRD-PARTY.md)). KOS is not affiliated with or endorsed by Microsoft.
