@@ -23,6 +23,8 @@ internal interface IAbTweaks
     Task<(AbApplied Result, string Now)> ApplyAsync(Tweak tweak, string option);
     /// <summary>Restores the state saved before the apply; returns what the tweak reads now.</summary>
     Task<string> RestoreAsync(Tweak tweak);
+    /// <summary>The session ended (finished, refused, cancelled or failed): nothing accepted for it carries over.</summary>
+    void EndSession();
 }
 
 internal sealed class RealAbTweaks : IAbTweaks
@@ -83,8 +85,11 @@ internal sealed class RealAbTweaks : IAbTweaks
         finally { _accepted = null; }
     }
 
+    public void EndSession() => _accepted = null;
+
     public async Task<string> RestoreAsync(Tweak tweak)
     {
+        _accepted = null; // what was accepted was the apply: a restore always asks its own question
         if (_vm?.Tweak != tweak) { _vm = _make(tweak, new Gate(this)); await _vm.RefreshAsync(); }
         await _vm.RestoreAsync(RestoreTarget.Previous);
         return _vm.CurrentLabel;
@@ -207,6 +212,7 @@ public sealed class AbViewModel : ObservableObject
         CommandManager.InvalidateRequerySuggested();
         var result = AbApplied.NotApplied;
         var now = "";
+        var changedNow = false; // this session changed the system (an earlier one may have, too: _applied)
         try
         {
             // before any run: an option already set, a tweak that can't change, or a declined confirmation would waste every run
@@ -215,22 +221,23 @@ public sealed class AbViewModel : ObservableObject
             var outcome = await AbSession.RunAsync(tweak.Id, option, label, runs, Measure(source, program, seconds), async () =>
             {
                 (result, now) = await _tweaks.ApplyAsync(tweak, option);
-                if (result != AbApplied.NotApplied) _applied = tweak; // anything changed can be restored
+                if (result != AbApplied.NotApplied) { _applied = tweak; changedNow = true; } // anything changed can be restored
                 return result == AbApplied.Applied;
-            }, new Progress<string>(s => Show(Txt.AbProgress(s), false)), _cts.Token, before: before);
+            }, new Progress<string>(s => Show(Txt.AbProgress(s), false)), _cts.Token, before: before, optionLabel: optionLabel);
             if (outcome is null) { Show(result == AbApplied.Changed ? Txt.AbNotConfirmed(now) : Txt.AbNotApplied, true); return; }
             ShowOutcome(outcome, Txt.AbDone(tweak.Name, optionLabel));
             Log.Info($"A/B {tweak.Id} {before} -> {option} ({label}, {runs}+{runs} runs): " + string.Join("; ", outcome.Results.Select(r =>
                 $"{r.Metric.Key} {r.BaseMedian:0.###} -> {r.AfterMedian:0.###} ({r.ChangePercent:+0.0;-0.0} %, p {r.PValue:0.####}, {r.Verdict})")) + $"; evidence {outcome.Evidence}");
         }
-        catch (OperationCanceledException) { Show(_applied is null ? Txt.AbCancelled : Txt.AbCancelledApplied, _applied is not null); }
+        catch (OperationCanceledException) { Show(changedNow ? Txt.AbCancelledApplied : Txt.AbCancelled, changedNow); }
         catch (Exception ex)
         {
             Log.Error("A/B failed", ex);
-            Show(ex.Message, true);
+            Show(changedNow ? Txt.AbFailedApplied(ex.Message) : ex.Message, true);
         }
         finally
         {
+            _tweaks.EndSession(); // a confirmation accepted for a session that ended without its apply is forgotten
             _cts.Dispose(); _cts = null;
             Raise(nameof(IsIdle)); Raise(nameof(HasResult));
             CommandManager.InvalidateRequerySuggested();

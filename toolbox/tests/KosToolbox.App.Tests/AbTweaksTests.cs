@@ -134,4 +134,35 @@ public sealed class AbTweaksTests : IDisposable
         Assert.Null((await ab.CheckAsync(t, Tweak.Off)).Problem);
         Assert.Equal(AbApplied.Changed, (await ab.ApplyAsync(t, Tweak.Off)).Result);
     }
+
+    [Fact]
+    public async Task RestoringToTheRiskyStateAsks()
+    {
+        // the A/B moved the tweak from its risky option to its safe one: going back is the risky change, and it asks
+        var (t, s) = Entry("0", highRisk: true);
+        var confirmer = new FakeConfirmer(true);
+        var (ab, engine) = Make(t, s, confirmer);
+        Assert.Null((await ab.CheckAsync(t, Tweak.On)).Problem);
+        Assert.Equal(AbApplied.Applied, (await ab.ApplyAsync(t, Tweak.On)).Result);
+        Assert.Equal(0, confirmer.Asked);   // the safe option asks nothing
+        Assert.Equal("Disabled", await ab.RestoreAsync(t));
+        Assert.Equal(1, confirmer.Asked);
+        Assert.Equal([RestoreTarget.Previous], engine.Restored);
+    }
+
+    [Fact]
+    public async Task AQuestionAcceptedForASessionThatEndedIsNotReusedByRestore()
+    {
+        // a risky Previous from an earlier change; this session accepts the same consequence, then ends before applying (cancelled)
+        var (t, s) = Entry("1", highRisk: true);
+        TweakEngine.Instance.Backups.Record(t.Id, new Snapshot { TakenAt = DateTime.Now, Option = Tweak.Off });
+        var confirmer = new FakeConfirmer(true);
+        var (ab, engine) = Make(t, s, confirmer);
+        Assert.Null((await ab.CheckAsync(t, Tweak.Off)).Problem);
+        Assert.Equal(1, confirmer.Asked);
+        ab.EndSession();
+        await ab.RestoreAsync(t);
+        Assert.Equal(2, confirmer.Asked);   // the restore asked its own question
+        Assert.Empty(engine.Applied);
+    }
 }

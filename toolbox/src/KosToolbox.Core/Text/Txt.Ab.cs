@@ -22,6 +22,7 @@ public static partial class Txt
     public static string AbAlreadySet(string option) => $"Not started: the tweak is already \"{option}\". Choose the option it isn't set to.";
     public static string AbCantChange(string why) => $"Not started: the tweak can't be changed now ({why}).";
     public static string AbNotConfirmed(string now) => $"The tweak was changed but doesn't read back as the chosen option (it reads \"{now}\" now): the A/B stopped. Restore the previous state.";
+    public static string AbFailedApplied(string error) => $"{error} The option stays applied: restore the previous state if you don't keep it.";
     public static string AbRestored(string tweak, string now) => $"{tweak}: {now}";
     public const string AbCopied = "The evidence line was copied: paste it into the entry in data\\tweaks and run data\\Generate-Catalog.ps1.";
     public static string AbProgress(string step) => step == "applying" ? "Applying…" : $"Measuring: {step}";

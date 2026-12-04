@@ -8,7 +8,8 @@ namespace KosToolbox.Core.Latency;
 public delegate Task<IReadOnlyList<(AbMetric Metric, double Value)>> AbMeasure(CancellationToken ct);
 
 /// <summary>What an A/B session found: the tweak, the option applied and the state it replaced, how each run was measured, each metric compared, the evidence.</summary>
-public sealed record AbOutcome(string TweakId, string Option, string Source, int Runs, DateTime When, IReadOnlyList<AbResult> Results, Evidence Evidence, string? Before = null)
+public sealed record AbOutcome(string TweakId, string Option, string Source, int Runs, DateTime When, IReadOnlyList<AbResult> Results, Evidence Evidence, string? Before = null,
+    string? OptionLabel = null)
 {
     /// <summary>The catalog entry's "evidence" for data\tweaks (a JSON property to paste into the entry), from the metrics that moved
     /// or, when none did, all of them. Null when nothing could be measured: that is no evidence at all.</summary>
@@ -20,7 +21,8 @@ public sealed record AbOutcome(string TweakId, string Option, string Source, int
         if (shown.Count == 0) shown = Results.Where(r => r.Verdict != AbVerdict.NotEnoughRuns).ToList();
         var parts = shown.Select(r => string.Format(CultureInfo.InvariantCulture, "{0} {1:+0.0;-0.0} % (95 % interval {2:+0.0;-0.0}..{3:+0.0;-0.0}, p {4:0.####})",
             r.Metric.Label, r.ChangePercent, r.CiLowPercent, r.CiHighPercent, r.PValue));
-        var change = Before is null ? $"option \"{Option}\"" : $"option \"{Option}\" (was \"{Before}\")";
+        // labels on both sides (the state before is a label: it may match no option)
+        var change = Before is null ? $"option \"{OptionLabel ?? Option}\"" : $"option \"{OptionLabel ?? Option}\" (was \"{Before}\")";
         var note = $"A/B {When:yyyy-MM-dd}, {change}, {Source}, {Runs}+{Runs} runs: {string.Join("; ", parts)}";
         return "\"evidence\": " + JsonSerializer.Serialize(new { level, note }, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
     }
@@ -36,7 +38,7 @@ public static class AbSession
     public const int MinRuns = AbTest.MinRuns, MaxRuns = 30;
 
     public static async Task<AbOutcome?> RunAsync(string tweakId, string option, string source, int runs, AbMeasure measure, Func<Task<bool>> apply,
-        IProgress<string>? progress, CancellationToken ct, Func<DateTime>? now = null, string? before = null)
+        IProgress<string>? progress, CancellationToken ct, Func<DateTime>? now = null, string? before = null, string? optionLabel = null)
     {
         if (runs is < MinRuns or > MaxRuns) throw new ArgumentOutOfRangeException(nameof(runs), $"{MinRuns} to {MaxRuns} runs.");
         var baseRuns = await Collect("before", runs, measure, progress, ct);
@@ -44,7 +46,7 @@ public static class AbSession
         if (!await apply()) return null;
         var after = await Collect("after", runs, measure, progress, ct);
         var results = baseRuns.Keys.Select(m => AbTest.Compare(m, baseRuns[m], after.TryGetValue(m, out var a) ? a : new List<double>())).ToList();
-        return new AbOutcome(tweakId, option, source, runs, (now ?? (() => DateTime.Now))(), results, AbTest.EvidenceOf(results), before);
+        return new AbOutcome(tweakId, option, source, runs, (now ?? (() => DateTime.Now))(), results, AbTest.EvidenceOf(results), before, optionLabel);
     }
 
     static async Task<Dictionary<AbMetric, List<double>>> Collect(string phase, int runs, AbMeasure measure, IProgress<string>? progress, CancellationToken ct)

@@ -990,6 +990,8 @@ public sealed class LatencyPageTests : IDisposable
         public Task<(string? Problem, string Before)> CheckAsync(Tweak tweak, string option) { Calls.Add($"check {tweak.Id} {option}"); return Task.FromResult((Refused, "Off")); }
         public Task<(AbApplied Result, string Now)> ApplyAsync(Tweak tweak, string option) { Calls.Add($"apply {tweak.Id} {option}"); return Task.FromResult((Applies, "Partly")); }
         public Task<string> RestoreAsync(Tweak tweak) { Calls.Add($"restore {tweak.Id}"); return Task.FromResult("Off"); }
+        public int Ended;
+        public void EndSession() => Ended++;
     }
 
     static (AbViewModel Ab, FakeAbTweaks Tweaks, List<string> Copied) NewAb(FakeLatency svc, bool admin = true)
@@ -1032,7 +1034,8 @@ public sealed class LatencyPageTests : IDisposable
         ab.CopyCommand.Execute(null);
         var line = Assert.Single(copied);
         Assert.StartsWith("\"evidence\": {\"level\":\"proven\"", line);
-        Assert.Contains($"option \\\"{ab.Option.Value}\\\" (was \\\"Off\\\")", line);   // what was applied over what (quotes escaped in the JSON)
+        Assert.Contains($"option \\\"{ab.Option.Label}\\\" (was \\\"Off\\\")", line);   // what was applied over what, both as labels (quotes escaped in the JSON)
+        Assert.Equal(1, tweaks.Ended);
         Assert.Contains(Toasted(), t => t.Message == Txt.AbCopied);
 
         Assert.True(ab.RestoreCommand.CanExecute(null));

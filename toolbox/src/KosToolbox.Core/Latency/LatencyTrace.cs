@@ -170,14 +170,17 @@ public sealed class LatencyTrace : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        AppDomain.CurrentDomain.ProcessExit -= OnExit;
-        _stopping = true;
-        StopSession(); // ProcessTrace returns once the session ends
-        if (_consumer.IsAlive) _consumer.Join(5000);
-        if (_trace != InvalidTrace) CloseTrace(_trace);
-        if (_timer.IsAlive) _timer.Join(2000);
-        Log.Info($"Latency: measurement stopped after {_clock.Elapsed:hh\\:mm\\:ss}.");
-        Leave();
+        try
+        {
+            AppDomain.CurrentDomain.ProcessExit -= OnExit;
+            _stopping = true;
+            StopSession(); // ProcessTrace returns once the session ends
+            if (_consumer.IsAlive) _consumer.Join(5000);
+            if (_trace != InvalidTrace) CloseTrace(_trace);
+            if (_timer.IsAlive) _timer.Join(2000);
+            Log.Info($"Latency: measurement stopped after {_clock.Elapsed:hh\\:mm\\:ss}.");
+        }
+        finally { Leave(); } // a failed stop never blocks every later trace until the toolbox restarts
     }
 
     internal static bool TryEnter() => Interlocked.CompareExchange(ref s_live, 1, 0) == 0;
