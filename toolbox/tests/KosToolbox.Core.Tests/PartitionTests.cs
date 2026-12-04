@@ -96,6 +96,10 @@ public class PartitionTests
             Assert.Contains("Windows runs from this partition",
                 PartitionOps.Refusal(sys, new PartitionOp { Kind = kind, Disk = 0, Partition = part, FileSystem = kind == PartitionOpKind.Format ? "NTFS" : null }, true, 'C'));
         Assert.Contains("can't be cleared", PartitionOps.Refusal(sys, new PartitionOp { Kind = PartitionOpKind.Clear, Disk = 0 }, true, 'C'));
+        // C: (and the ESP) keep their letter even in advanced mode: removing C:'s letter breaks the running Windows
+        Assert.Contains("letter isn't changed", PartitionOps.Refusal(sys, new PartitionOp { Kind = PartitionOpKind.SetLetter, Disk = 0, Partition = 3 }, true, 'C'));
+        Assert.Contains("letter isn't changed", PartitionOps.Refusal(sys, new PartitionOp { Kind = PartitionOpKind.SetLetter, Disk = 0, Partition = 3, Letter = 'K' }, true, 'C'));
+        Assert.Contains("letter isn't changed", PartitionOps.Refusal(sys, new PartitionOp { Kind = PartitionOpKind.SetLetter, Disk = 0, Partition = 1, Letter = 'S' }, true, 'C'));
         // The system drive's letter alone marks it, even when the storage API doesn't flag it as boot.
         var d = Data();
         Assert.Contains("advanced mode", PartitionOps.Refusal(d, new PartitionOp { Kind = PartitionOpKind.Clear, Disk = 1 }, false, 'D'));
@@ -281,6 +285,22 @@ public class PartitionTests
     }
 
     [Fact]
+    public void UnreadStorageSpacesAreRefusedByTheElevatedSide()
+    {
+        // Get-StoragePool failed: whether the disk is in a pool is unknown, so the elevated side refuses (fails closed, like BitLocker)
+        var json = Sample.Replace("\"InPool\":false,", "\"InPool\":false,\"PoolUnread\":true,");
+        var d = DiskLayout.Parse(json)[1];
+        foreach (var p in d.Partitions) p.BitLocker = BitLockerState.Off;
+        Assert.True(d.PoolUnread);
+        var op = new PartitionOp { Kind = PartitionOpKind.Create, Disk = 1, Size = GB };
+        Assert.Null(PartitionOps.Refusal(d, op, false, 'C')); // the page only shows it
+        Assert.Contains("Storage Spaces", Assert.Throws<InvalidOperationException>(() => PartitionOps.CheckAgainst(d, Job(d, op), 'C')).Message);
+        var t = Target(); t.PoolUnread = true;
+        Assert.Contains("Storage Spaces", Assert.Throws<InvalidOperationException>(() => WindowsInstall.CheckAgainst(t, Install(t), 'C')).Message);
+        Assert.False(Data().PoolUnread);
+    }
+
+    [Fact]
     public void InstallChecksTheTargetAndTheBootPartition()
     {
         var d = Target();
@@ -449,7 +469,7 @@ public class PartitionVhdxTests
         finally
         {
             Diskpart($"select vdisk file=\"{path}\"\ndetach vdisk\n");
-            try { Directory.Delete(dir, true); } catch (IOException) { }
+            try { Directory.Delete(dir, true); } catch (IOException) { /* temp folder cleanup: a VHDX still being released is left to the OS */ }
         }
     }
 }

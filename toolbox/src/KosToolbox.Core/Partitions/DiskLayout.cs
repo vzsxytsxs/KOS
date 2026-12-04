@@ -59,6 +59,8 @@ public sealed class DiskInfo
     public string? Location { get; set; }
     /// <summary>The disk is a member of a Storage Spaces pool.</summary>
     public bool InPool { get; set; }
+    /// <summary>Storage Spaces couldn't be read: whether the disk is in a pool is unknown (the elevated side refuses it).</summary>
+    public bool PoolUnread { get; set; }
     /// <summary>
     /// The volume snapshot filter (volsnap) isn't among the Volume class's upper filters, as the KOS image leaves them: Windows then
     /// fails every shrink and extend ("Failed"), so resizing is refused with the reason. The same for every disk of this PC.
@@ -117,8 +119,10 @@ public static class DiskLayout
         # No such namespace: this Windows has no BitLocker, so nothing can be encrypted (Off). Any other failure (access denied unelevated) stays Unknown.
         try { Get-CimInstance -Namespace root\cimv2\Security\MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -ErrorAction Stop | ForEach-Object { $bl[$_.DeviceID.ToLowerInvariant()] = [int]$_.ConversionStatus } ; $blOk = $true }
         catch { $blOk = [bool]($_.Exception.Message -match 'Invalid namespace' -or $_.FullyQualifiedErrorId -match '0x8004100e|HRESULT 0x8004100e') }
-        $pool = @()
-        try { $pool = @(Get-StoragePool -IsPrimordial $false -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop | ForEach-Object { [string]$_.DeviceId }) } catch { }
+        $pool = @(); $poolOk = $true
+        # A pool that couldn't be read is reported (PoolUnread): the elevated side then refuses, as for an unread BitLocker state.
+        # Filtered in the pipeline: "-IsPrimordial $false" throws ObjectNotFound on every PC without a pool (seen in the VM), which isn't a failure.
+        try { $pool = @(Get-StoragePool -ErrorAction Stop | Where-Object { -not $_.IsPrimordial } | Get-PhysicalDisk -ErrorAction Stop | ForEach-Object { [string]$_.DeviceId }) } catch { $poolOk = $false }
         $vf = @((Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{71a27cdd-812a-11d0-bec7-08002be2092f}' -Name UpperFilters -ErrorAction SilentlyContinue).UpperFilters)
         $noSnap = -not ($vf -contains 'volsnap')
         $vols = @{}
@@ -135,7 +139,7 @@ public static class DiskLayout
           })
           [ordered]@{ Number = [int]$d.Number; FriendlyName = [string]$d.FriendlyName; SerialNumber = [string]$d.SerialNumber; UniqueId = [string]$d.UniqueId; Size = [int64]$d.Size
             LargestFreeExtent = [int64]$d.LargestFreeExtent; PartitionStyle = [string]$d.PartitionStyle; BusType = [string]$d.BusType; IsSystem = [bool]$d.IsSystem; IsBoot = [bool]$d.IsBoot
-            IsOffline = [bool]$d.IsOffline; IsReadOnly = [bool]$d.IsReadOnly; Location = [string]$d.Location; InPool = $pool -contains [string]$d.Number; NoVolumeSnapshotFilter = $noSnap; Partitions = $parts }
+            IsOffline = [bool]$d.IsOffline; IsReadOnly = [bool]$d.IsReadOnly; Location = [string]$d.Location; InPool = $pool -contains [string]$d.Number; PoolUnread = -not $poolOk; NoVolumeSnapshotFilter = $noSnap; Partitions = $parts }
         })
         ConvertTo-Json -InputObject $disks -Depth 6 -Compress
         """;
@@ -173,6 +177,7 @@ public static class DiskLayout
                 IsSystem = Bool(d, "IsSystem"), IsBoot = Bool(d, "IsBoot"), IsOffline = Bool(d, "IsOffline"), IsReadOnly = Bool(d, "IsReadOnly"),
                 Location = Str(d, "Location"),
                 InPool = Bool(d, "InPool"),
+                PoolUnread = Bool(d, "PoolUnread"),
                 NoVolumeSnapshotFilter = Bool(d, "NoVolumeSnapshotFilter"),
             };
             if (d.TryGetProperty("Partitions", out var parts) && parts.ValueKind == JsonValueKind.Array)
@@ -204,7 +209,6 @@ public static class DiskLayout
     static long? Long(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : null;
     static bool Bool(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
-    /// <summary>The system drive's letter (C).</summary>
     /// <summary>The Storage Spaces driver (spaceport) is disabled: Windows' storage API (Get-Disk, MSFT_Disk) then lists no disk at all.
     /// KOS turns it off (42-services-disable.cmd); found in the Phase 5 VM round.</summary>
     public static bool StorageApiOff()
@@ -213,5 +217,6 @@ public static class DiskLayout
         return k?.GetValue("Start") is int start && start == 4;
     }
 
-    public static char? SystemDrive => Environment.GetEnvironmentVariable("SystemDrive") is { Length: >= 1 } s && char.IsAsciiLetter(s[0]) ? char.ToUpperInvariant(s[0]) : null;
+    /// <summary>The system drive's letter (C), from where System32 is: an environment variable could be set to anything by whoever started the process.</summary>
+    public static char? SystemDrive => Path.GetPathRoot(Environment.SystemDirectory) is { Length: >= 1 } s && char.IsAsciiLetter(s[0]) ? char.ToUpperInvariant(s[0]) : null;
 }

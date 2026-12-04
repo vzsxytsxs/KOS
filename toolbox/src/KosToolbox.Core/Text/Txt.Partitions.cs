@@ -41,7 +41,7 @@ public static partial class Txt
     public const string PartsStorageNotOn = "The Storage Spaces driver wasn't turned on: see Services › Storage.";
     public const string BuilderReadDisks = "Read disks";
     public const string BuilderPartitionsNote = "Prepare a disk, apply the built image's install.wim/esd to a partition, or copy the ISO to a USB stick. The disks are read only when you ask.";
-    public const string InstallDone = "Windows was applied and its boot entry added last (the default doesn't change). Restart and choose it in the boot menu, or in the firmware's boot menu for a UEFI disk of its own.";
+    public const string InstallDone = "Windows was applied and bcdboot wrote its boot files to the chosen boot partition (the default doesn't change). On a disk of its own, start it from the firmware's boot menu by choosing that disk; whether the firmware also lists a named entry depends on the firmware.";
     public const string UsbDone = "The USB stick is ready.";
     public const string InstallLimits = "Limits: BitLocker volumes are refused (decrypt first); Secure Boot needs the image's own signed boot files (bcdboot copies them); the EFI system partition needs about 100 MB free per Windows; a USB stick is FAT32 (up to 32 GB used, install.wim over 4 GB is split).";
 }

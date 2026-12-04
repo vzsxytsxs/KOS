@@ -5,6 +5,7 @@ using Xunit;
 namespace KosToolbox.App.Tests;
 
 /// <summary>The Partitions page with a fake host: nothing reads or changes a real disk.</summary>
+[Collection("AppPaths.DataRoot")] // it shows toasts: run alone, so they never reach another class's toast observer (AudioPageTests counts its own)
 public sealed class PartitionsPageTests
 {
     const long GB = 1L << 30;

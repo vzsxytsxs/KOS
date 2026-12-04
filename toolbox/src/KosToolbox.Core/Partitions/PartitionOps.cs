@@ -92,6 +92,8 @@ public static class PartitionOps
         {
             case PartitionOpKind.Delete or PartitionOpKind.Format when part!.RunsWindows(systemDrive):
                 return "Windows runs from this partition: it can't be deleted or formatted.";
+            case PartitionOpKind.SetLetter when part!.RunsWindows(systemDrive):
+                return "Windows runs from this partition: its letter isn't changed.";
             case PartitionOpKind.Initialize when disk.PartitionStyle != "RAW":
                 return "The disk is already initialized.";
             case PartitionOpKind.Create or PartitionOpKind.CreateEsp or PartitionOpKind.ConvertStyle or PartitionOpKind.Clear when disk.PartitionStyle == "RAW":
@@ -238,8 +240,9 @@ public static class PartitionOps
     /// The elevated side fails closed: a disk whose BitLocker state couldn't be read (the class is there but didn't answer) is refused,
     /// since an encrypted volume can't be told from a plain one then. Unelevated the state is always Unknown and only shown.
     /// </summary>
-    internal static string? BitLockerUnread(DiskInfo disk) => disk.Partitions.Any(p => p.BitLocker == BitLockerState.Unknown)
-        ? "Couldn't read whether this disk's volumes use BitLocker: nothing is changed." : null;
+    internal static string? BitLockerUnread(DiskInfo disk) =>
+        disk.PoolUnread ? "Couldn't read whether this disk belongs to a Storage Spaces pool: nothing is changed."
+        : disk.Partitions.Any(p => p.BitLocker == BitLockerState.Unknown) ? "Couldn't read whether this disk's volumes use BitLocker: nothing is changed." : null;
 
     /// <summary>Elevated: reads the disks again, checks the request against them, runs the change and writes the result.</summary>
     public static async Task<PartitionResult> ExecuteAsync(PartitionJob job, Func<Task<List<DiskInfo>>>? read = null)
