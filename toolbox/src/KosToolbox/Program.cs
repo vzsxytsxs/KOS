@@ -53,6 +53,9 @@ public static class Program
         // Test build for the VM only: "--tweak-harness <folder> [only=a,b] [skip=a,b] [from=N] [count=N]" reads, applies every option, reads back and restores each catalog
         // tweak (Phase 2 item 5) and writes results.jsonl, progress.txt and summary.txt into <folder>. It refuses to run outside a VMware test VM.
         if (args.Length >= 2 && args[0] == "--tweak-harness") return TweakHarnessEntry.Run(args);
+
+        // Test build for the VM only: "--partition-harness <folder> [partition|install] [<request json file>]" (Phase 5 L3), see PartitionHarness.
+        if (args.Length >= 2 && args[0] == "--partition-harness") return PartitionHarness.Run(args);
 #endif
 
         // Logon task of the GPU page: applies the saved values (revalidated) and exits.

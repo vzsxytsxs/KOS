@@ -107,11 +107,16 @@ public sealed class ElevatedJob
     public KosState.RepairJob? Repair { get; set; }
     /// <summary>Installs the KOS update the user was shown (its version only): the signed manifest is checked again here.</summary>
     public Update.UpdateJob? Update { get; set; }
+    /// <summary>One partitioning change; the disk is read again and the layout, the refusals and the typed confirmation checked here.</summary>
+    public Partitions.PartitionJob? Partition { get; set; }
+    /// <summary>Windows applied to a partition (DISM + bcdboot) or a USB stick prepared; checked like <see cref="Partition"/>.</summary>
+    public Partitions.InstallJob? Install { get; set; }
 
     string Describe() => TweakId ?? ActionId ?? (Writes.Count > 0 ? "startup entries" : null) ?? (TaskChange is not null ? $"task {TaskChange.Path}" : null)
         ?? (Service is not null ? $"service {Service.Name}" : null) ?? (Power.Count > 0 ? "power plan" : null) ?? (PowerPlan is not null ? $"power plan {PowerPlan.Op}" : null)
         ?? (Interrupts is not null ? $"interrupts {Interrupts.InstanceId}" : null) ?? (InterruptBatch is not null ? $"interrupts of {InterruptBatch.Configs.Count} devices, {InterruptBatch.Restart.Count} restarts" : null) ?? (RemoveDevices.Count > 0 ? $"remove {RemoveDevices.Count} devices" : null) ?? (Gpu is not null ? "GPU tuning" : null) ?? (CleanJunk.Count > 0 ? $"cleanup {string.Join(",", CleanJunk)}" : null) ?? (NetAdapter is not null ? $"network adapter {NetAdapter.InstanceId}" : null) ?? (Drivers is not null ? "driver store" : null) ?? (Display is not null ? "display" : null)
-        ?? (Bios is not null ? $"BIOS {Bios.Mode}" : null) ?? (Debloat is not null ? $"debloat {Debloat.App}/{Debloat.Option}" : null) ?? (Ddu is not null ? $"DDU {Ddu.Vendor}" : null) ?? (NvidiaInstall is not null ? "NVIDIA driver install" : null) ?? (BluetoothDriver is not null ? "Bluetooth driver install" : null) ?? (KosFix is not null ? $"KOS state ({KosFix.Ids.Count} items)" : null) ?? (Repair is not null ? $"Windows repair ({Repair.Tool})" : null) ?? (Update is not null ? $"KOS update {Update.Version}" : null) ?? $"service snapshots ({Snapshot?.Mode})";
+        ?? (Bios is not null ? $"BIOS {Bios.Mode}" : null) ?? (Debloat is not null ? $"debloat {Debloat.App}/{Debloat.Option}" : null) ?? (Ddu is not null ? $"DDU {Ddu.Vendor}" : null) ?? (NvidiaInstall is not null ? "NVIDIA driver install" : null) ?? (BluetoothDriver is not null ? "Bluetooth driver install" : null) ?? (KosFix is not null ? $"KOS state ({KosFix.Ids.Count} items)" : null) ?? (Repair is not null ? $"Windows repair ({Repair.Tool})" : null) ?? (Update is not null ? $"KOS update {Update.Version}" : null)
+        ?? (Partition is not null ? $"partitions ({Partition.Op.Kind}, disk {Partition.Op.Disk})" : null) ?? (Install is not null ? $"install ({Install.Mode}, disk {Install.Disk})" : null) ?? $"service snapshots ({Snapshot?.Mode})";
 
     /// <summary>Unelevated side: opens UAC with the request and waits. Returns the elevated process's exit code.</summary>
     public async Task<int> RunElevatedAsync(CancellationToken ct = default)
@@ -119,7 +124,7 @@ public sealed class ElevatedJob
         var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(this));
         Log.Info($"Requesting elevation for {Describe()}.");
         // sfc and DISM stop themselves after 4 hours (WindowsRepair); everything else fits in the default limit.
-        var limit = Repair is not null ? TimeSpan.FromHours(4.5) : (TimeSpan?)null;
+        var limit = Repair is not null ? TimeSpan.FromHours(4.5) : Install is not null ? TimeSpan.FromHours(2.5) : Partition is not null ? TimeSpan.FromMinutes(40) : (TimeSpan?)null;
         var code = await Elevation.RunSelfElevatedAsync(new[] { "--elevated-job", payload }, ct, limit).ConfigureAwait(false);
         Log.Info($"Elevated process for {Describe()} exited with code {code}.");
         if (ExitProblem(code) is { } problem) throw new InvalidOperationException(problem);
@@ -166,7 +171,7 @@ public sealed class ElevatedJob
 
     int Kinds() => new[] { TweakId is not null, ActionId is not null, Writes.Count > 0, TaskChange is not null, Service is not null, Power.Count > 0, PowerPlan is not null, Snapshot is not null,
         Interrupts is not null, InterruptBatch is not null, RemoveDevices.Count > 0, Gpu is not null, CleanJunk.Count > 0, NetAdapter is not null, Drivers is not null, Display is not null,
-        Bios is not null, Debloat is not null, Ddu is not null, NvidiaInstall is not null, BluetoothDriver is not null, KosFix is not null, Repair is not null, Update is not null }.Count(b => b);
+        Bios is not null, Debloat is not null, Ddu is not null, NvidiaInstall is not null, BluetoothDriver is not null, KosFix is not null, Repair is not null, Update is not null, Partition is not null, Install is not null }.Count(b => b);
 
     /// <summary>Refuses mixed requests and anything that is not exactly an allowed value.</summary>
     internal void Validate()
@@ -204,6 +209,8 @@ public sealed class ElevatedJob
         if (KosFix is not null) { KosState.KosStateFix.Validate(KosFix); return; }
         if (Repair is not null) { KosState.WindowsRepair.Validate(Repair); return; }
         if (Update is not null) { KosToolbox.Core.Update.UpdateInstaller.Validate(Update); return; }
+        if (Partition is not null) { Partitions.PartitionOps.Validate(Partition); return; }
+        if (Install is not null) { Partitions.WindowsInstall.Validate(Install); return; }
 
         var tweak = FindTweak(TweakId!) ?? throw new InvalidOperationException($"Unknown setting: {TweakId}");
         if (Option is null || tweak.Options.All(o => o.Key != Option))
@@ -305,6 +312,9 @@ public sealed class ElevatedJob
         // The tool's verdict goes to its result file; the exit code only says the request ran.
         if (Repair is not null) { await KosState.WindowsRepair.RunAsync(Repair).ConfigureAwait(false); return ExitOk; }
         if (Update is not null) { await KosToolbox.Core.Update.UpdateInstaller.ExecuteAsync(Update).ConfigureAwait(false); return ExitOk; }
+        // The result (refusal included) goes to the result file; the toolbox confirms by reading the disks back.
+        if (Partition is not null) return (await Partitions.PartitionOps.ExecuteAsync(Partition).ConfigureAwait(false)).Ok ? ExitOk : ExitScriptCode;
+        if (Install is not null) return (await Partitions.WindowsInstall.ExecuteAsync(Install).ConfigureAwait(false)).Ok ? ExitOk : ExitScriptCode;
         if (RemoveDevices.Count > 0) return PnpDevices.RemoveNotPresent(RemoveDevices, out _).All(r => r.Error is null) ? ExitOk : ExitPartial;
         if (Snapshot is not null)
         {

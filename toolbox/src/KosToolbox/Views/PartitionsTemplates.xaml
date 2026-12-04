@@ -1,0 +1,168 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:KosToolbox.ViewModels"
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+
+    <!-- ===================== Partitions (partitioner v1, Windows install) ===================== -->
+    <DataTemplate x:Key="PartsTwoLine">
+        <StackPanel Margin="0,3">
+            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Details}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- The dry run, the refusal and the typed confirmation: shared by Change and Install. -->
+    <DataTemplate x:Key="PartsPlan">
+        <StackPanel Margin="0,12,0,0" Visibility="{Binding HasPlan, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.PartsPlanTitle}" />
+            <ItemsControl ItemsSource="{Binding Plan}" Focusable="False" Margin="0,4,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PartitionsPageViewModel}">
+        <StackPanel>
+            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Status}" Margin="0,0,0,8" TextWrapping="Wrap"
+                       Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PartsDisks}" />
+                        <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding Disks}" SelectedItem="{Binding SelectedDisk}" ItemTemplate="{StaticResource PartsTwoLine}" MaxHeight="260" Margin="0,8,0,0"
+                                 AutomationProperties.Name="{x:Static t:Txt.PartsDisks}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PartsPartitions}" />
+                        <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding Partitions}" SelectedItem="{Binding SelectedPartition}" ItemTemplate="{StaticResource PartsTwoLine}" MaxHeight="260" Margin="0,8,0,0"
+                                 AutomationProperties.Name="{x:Static t:Txt.PartsPartitions}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsNoPartitions}" Margin="0,8,0,0"
+                                   Visibility="{Binding HasNoPartitions, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <CheckBox Content="{x:Static t:Txt.PartsAdvanced}" IsChecked="{Binding Advanced}" ToolTip="{x:Static t:Txt.PartsAdvancedTooltip}" Margin="2,12,0,0" />
+
+            <!-- Change: one operation at a time -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PartsChange}" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <StackPanel Width="300" Margin="0,0,12,8">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsOperation}" />
+                            <ComboBox ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" DisplayMemberPath="Label" AutomationProperties.Name="{x:Static t:Txt.PartsOperation}" />
+                        </StackPanel>
+                        <StackPanel Width="210" Margin="0,0,12,8" Visibility="{Binding ShowSize, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding SizeCaption}" ToolTip="{x:Static t:Txt.PartsResizeHint}" />
+                            <TextBox Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding SizeCaption}" />
+                        </StackPanel>
+                        <StackPanel Width="150" Margin="0,0,12,8" Visibility="{Binding ShowFileSystem, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsFileSystem}" />
+                            <ComboBox ItemsSource="{Binding FileSystems}" SelectedItem="{Binding FileSystem}" AutomationProperties.Name="{x:Static t:Txt.PartsFileSystem}" />
+                        </StackPanel>
+                        <StackPanel Width="180" Margin="0,0,12,8" Visibility="{Binding ShowLabel, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsLabel}" />
+                            <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="32" AutomationProperties.Name="{x:Static t:Txt.PartsLabel}" />
+                        </StackPanel>
+                        <StackPanel Width="150" Margin="0,0,12,8" Visibility="{Binding ShowLetter, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsLetter}" />
+                            <ComboBox ItemsSource="{Binding Letters}" SelectedItem="{Binding Letter}" AutomationProperties.Name="{x:Static t:Txt.PartsLetter}" />
+                        </StackPanel>
+                        <StackPanel Width="150" Margin="0,0,12,8" Visibility="{Binding ShowStyle, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsStyle}" />
+                            <ComboBox ItemsSource="{Binding Styles}" SelectedItem="{Binding Style}" AutomationProperties.Name="{x:Static t:Txt.PartsStyle}" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <Button Content="{x:Static t:Txt.PartsShowPlan}" Command="{Binding ShowPlanCommand}" HorizontalAlignment="Left" Padding="14,5" />
+                </StackPanel>
+            </Border>
+
+            <!-- Install Windows: to a partition (DISM apply + bcdboot) or a USB stick -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PartsInstall}" />
+                    <StackPanel Width="300" HorizontalAlignment="Left" Margin="0,8,0,0">
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.InstallTo}" />
+                        <ComboBox ItemsSource="{Binding InstallModes}" SelectedIndex="{Binding InstallMode}" AutomationProperties.Name="{x:Static t:Txt.InstallTo}" />
+                    </StackPanel>
+                    <WrapPanel Margin="0,8,0,0">
+                        <StackPanel Width="420" Margin="0,0,12,8">
+                            <TextBlock>
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                        <Setter Property="Text" Value="{x:Static t:Txt.InstallImage}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ToUsb}" Value="True"><Setter Property="Text" Value="{x:Static t:Txt.InstallIso}" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.InstallBrowse}" Command="{Binding BrowseCommand}" Margin="6,0,0,0" Padding="10,3" />
+                                <TextBox Text="{Binding ImageFile, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.InstallImage}" />
+                            </DockPanel>
+                        </StackPanel>
+                        <StackPanel Width="110" Margin="0,0,12,8" Visibility="{Binding ToPartition, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.InstallIndex}" />
+                            <TextBox Text="{Binding Index, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.InstallIndex}" />
+                        </StackPanel>
+                        <StackPanel Width="260" Margin="0,0,12,8" Visibility="{Binding ToPartition, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.InstallBoot}" />
+                            <ComboBox ItemsSource="{Binding Partitions}" SelectedItem="{Binding BootPartition}" DisplayMemberPath="Title" AutomationProperties.Name="{x:Static t:Txt.InstallBoot}" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.InstallTarget}" Visibility="{Binding ToPartition, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8" />
+                    <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{x:Static t:Txt.InstallLimits}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="{x:Static t:Txt.PartsShowPlan}" Command="{Binding ShowInstallPlanCommand}" Padding="14,5" />
+                        <Button Content="{x:Static t:Txt.InstallRestart}" Command="{Binding RestartCommand}" Margin="8,0,0,0" Padding="14,5"
+                                Visibility="{Binding Installed, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- The plan of the last Show plan (Change or Install), its refusal, and the typed confirmation -->
+            <Border Margin="0,12,0,0">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding HasPlan}" Value="False" />
+                                    <Condition Binding="{Binding Refusal}" Value="{x:Null}" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PartsPlan}" Focusable="False" />
+                    <TextBlock Text="{Binding Refusal}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Visibility="{Binding Refusal, Converter={StaticResource NotEmptyToVis}}" />
+                    <StackPanel Margin="0,10,0,0" Visibility="{Binding HasPlan, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding ConfirmPrompt}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBox Width="260" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ConfirmPrompt}" />
+                            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.PartsApply}" Command="{Binding ApplyCommand}" Margin="8,0,0,0"
+                                    Visibility="{Binding ChangePlanned, Converter={StaticResource BoolToVis}}" />
+                            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.PartsApply}" Command="{Binding InstallCommand}" Margin="8,0,0,0"
+                                    Visibility="{Binding InstallPlanned, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </DataTemplate>
+</ResourceDictionary>
