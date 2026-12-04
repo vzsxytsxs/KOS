@@ -55,6 +55,8 @@ public static class Program
         if (args.Length >= 2 && args[0] == "--tweak-harness") return TweakHarnessEntry.Run(args);
         // Test build for the VM only: "--profile-harness <folder> ids=a,b" (Phase 6 item 2 L3): a .kosprofile written, read, planned, applied, read back and restored.
         if (args.Length >= 2 && args[0] == "--profile-harness") return ProfileHarnessEntry.Run(args);
+        // Test build for the VM only: "--doctor-harness <folder> [mine=id:option]" (Phase 6 item 3 L3): KOS Doctor's check, plan, repair and check again.
+        if (args.Length >= 2 && args[0] == "--doctor-harness") return DoctorHarnessEntry.Run(args);
 #endif
 
         // Logon task of the GPU page: applies the saved values (revalidated) and exits.

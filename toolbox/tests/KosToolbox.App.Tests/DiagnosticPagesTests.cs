@@ -58,6 +58,34 @@ public sealed class DiagnosticPagesTests
     }
 
     [Fact]
+    public void DoctorRepairsExactlyWhatItsPreviewShows_NotTheCheckedRows()
+    {
+        var page = new KosStatePageViewModel([]);
+        KosItem I(string id, KosSection s, string? notFixable = null) => new(id, s, KosArea.Settings, "T" + id, "p", "kos", "now", "") { NotFixable = notFixable };
+        var report = new KosReport([I("a", KosSection.Outside), I("b", KosSection.Outside), I("c", KosSection.Other), I("d", KosSection.Toolbox), I("e", KosSection.Outside, "in use")],
+            50, 0, null, null, new KosSnapshot(), new KosSnapshot());
+        IReadOnlyList<KosItem>? applied = null;
+        page.Applier = items => { applied = items; return Task.CompletedTask; };
+        page.Show(report);
+        Assert.Equal("3 items checked", page.CheckedText);           // a, b and the "other" c are checked in the list by default
+
+        page.ShowDoctorPlan(report);
+        Assert.True(page.ShowDoctor);
+        Assert.Equal(new[] { "Ta: now → kos", "Tb: now → kos" }, page.DoctorGroups[0].Rows);
+        Assert.Equal("Te: in use", Assert.Single(page.DoctorGroups[1].Rows));
+        Assert.Contains("1 changed in the toolbox", page.DoctorNote);
+        page.DoctorRepairCommand.Execute(null);
+        Assert.Equal(new[] { "a", "b" }, applied!.Select(i => i.Id)); // not c (only checked in the list), never d, not e
+        Assert.False(page.ShowDoctor);
+
+        page.ShowDoctorPlan(report);
+        page.Show(report);                                            // a new check clears a preview made from the old one
+        Assert.False(page.ShowDoctor);
+        page.ApplyCommand.Execute(null);                              // the list's own Apply still applies the checked rows
+        Assert.Equal(new[] { "a", "b", "c" }, applied!.Select(i => i.Id).Order());
+    }
+
+    [Fact]
     public void AGroupsBoxLeavesTheUsersOwnToolboxChoicesUnlessThatFilterIsOn()
     {
         var page = new KosStatePageViewModel([]);

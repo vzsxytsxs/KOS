@@ -2,6 +2,7 @@ using System.Windows.Input;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.KosState;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Text;
 using KosToolbox.Core.Tweaks;
 using KosToolbox.Views;
@@ -156,7 +157,11 @@ public sealed class KosStatePageViewModel : PageViewModel
     {
         _tweaks = tweaks.ToList();
         CheckCommand = new AsyncCommand(() => CheckAsync(saveIfClean: true), () => !_busy);
-        ApplyCommand = new AsyncCommand(ApplyAsync, () => !_busy && _checked > 0);
+        Applier = ApplyAsync;
+        ApplyCommand = new AsyncCommand(() => Applier(_sections.SelectMany(s => s.Rows).Where(r => r.IsChecked).Select(r => r.Item).ToList()), () => !_busy && _checked > 0);
+        DoctorCommand = new AsyncCommand(DoctorAsync, () => !_busy);
+        DoctorRepairCommand = new AsyncCommand(() => { var items = DoctorItems(); Doctor = null; return Applier(items); }, () => !_busy && _doctor is { Empty: false });
+        DoctorCancelCommand = new RelayCommand(() => Doctor = null);
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
         Tabs = new[] { new OptionItem("check", Txt.TabKosCheck) { IsSelected = true }, new OptionItem("repair", Txt.TabWindowsRepair) };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
@@ -174,6 +179,60 @@ public sealed class KosStatePageViewModel : PageViewModel
         ExpandAllCommand = new RelayCommand(() => { foreach (var g in _groups) g.IsExpanded = true; });
         CollapseAllCommand = new RelayCommand(() => { foreach (var g in _groups) g.IsExpanded = false; });
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
+    }
+
+    // ----- KOS Doctor: "Repair what Windows Update undid" checks again, previews only what changed outside the toolbox, and Repair applies exactly that -----
+    DoctorPlan? _doctor;
+    IReadOnlyList<ProfilePreviewGroup> _doctorGroups = Array.Empty<ProfilePreviewGroup>();
+    public ICommand DoctorCommand { get; }
+    public ICommand DoctorRepairCommand { get; }
+    public ICommand DoctorCancelCommand { get; }
+    /// <summary>Applies a list of items (the page's own apply; a test replaces it to see what would be applied).</summary>
+    internal Func<IReadOnlyList<KosItem>, Task> Applier { get; set; }
+    public DoctorPlan? Doctor
+    {
+        get => _doctor;
+        private set
+        {
+            Set(ref _doctor, value);
+            DoctorGroups = value is null ? Array.Empty<ProfilePreviewGroup>() : DoctorGroupsOf(value);
+            Raise(nameof(ShowDoctor));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public bool ShowDoctor => _doctor is not null;
+    public IReadOnlyList<ProfilePreviewGroup> DoctorGroups { get => _doctorGroups; private set => Set(ref _doctorGroups, value); }
+    public string? DoctorNote => _doctor is { } d ? Txt.DoctorLeft(d.LeftAsChosen, d.Other) : null;
+
+    async Task DoctorAsync()
+    {
+        Doctor = null;
+        if (await CheckAsync(saveIfClean: true) is not { } report) return;
+        ShowDoctorPlan(report);
+    }
+
+    internal void ShowDoctorPlan(KosReport report)
+    {
+        var plan = KosDoctor.Plan(report, id => _tweaks.FirstOrDefault(t => t.Tweak.Id == id)?.Tweak, t => t.DefaultFor(KosProfiles.Current));
+        if (plan.Empty && plan.NotFixable.Count == 0) { Toasts.Show(Txt.DoctorNothing, ToastKind.Success); return; }
+        Doctor = plan;
+        Raise(nameof(DoctorNote));
+    }
+
+    /// <summary>The plan's items that the latest check still lists (the preview is cleared by every new check).</summary>
+    internal IReadOnlyList<KosItem> DoctorItems()
+    {
+        if (_doctor is not { } d || _report is not { } r) return Array.Empty<KosItem>();
+        var now = r.Items.Select(i => i.Id).ToHashSet();
+        return d.Repair.Select(x => x.Item).Where(i => now.Contains(i.Id)).ToList();
+    }
+
+    static IReadOnlyList<ProfilePreviewGroup> DoctorGroupsOf(DoctorPlan d)
+    {
+        var groups = new List<ProfilePreviewGroup>();
+        if (d.Repair.Count > 0) groups.Add(new(Txt.DoctorRepairHeader(d.Repair.Count), d.Repair.Select(x => Txt.DoctorRow(x.Item.Title, x.Item.Current, x.Item.Expected, x.AsksFirst)).ToList()));
+        if (d.NotFixable.Count > 0) groups.Add(new(Txt.DoctorNotFixableHeader, d.NotFixable.Select(i => $"{i.Title}: {i.NotFixable}").ToList()));
+        return groups;
     }
 
     // ----- layout system: tiles on top, the differences grouped by kind, filtered by a tile or by text (display only: Apply works on every checked item) -----
@@ -347,8 +406,9 @@ public sealed class KosStatePageViewModel : PageViewModel
         finally { IsBusy = false; }
     }
 
-    void Show(KosReport report)
+    internal void Show(KosReport report)
     {
+        Doctor = null; // a preview always belongs to the report it was made from
         _sections = report.Items.GroupBy(i => i.Section).OrderBy(g => g.Key)
             .Select(g => new KosSectionRow(this, g.Key, g.Select(i => new KosItemRow(this, i)).ToList())).ToList();
         Rows = _sections.SelectMany(s => s.Rows.Cast<object>().Prepend(s)).ToList();
@@ -362,15 +422,15 @@ public sealed class KosStatePageViewModel : PageViewModel
         int Count(KosSection s) => report.Items.Count(i => i.Section == s);
     }
 
-    async Task ApplyAsync()
+    async Task ApplyAsync(IReadOnlyList<KosItem> chosen)
     {
-        var chosen = _sections.SelectMany(s => s.Rows).Where(r => r.IsChecked).Select(r => r.Item).ToList();
         if (chosen.Count == 0) return;
         // Defender and SmartScreen items here are the raw keys and tasks of the KOS list (the values of the "defender" catalog entry are shown, not offered): ask once before changing them.
         if (chosen.Any(i => i.Area == KosArea.Defender)
             && !new DialogRiskConfirmer().Confirm(Txt.RiskTitle(Txt.KosDefenderRiskName), Txt.RiskMessage(Txt.KosDefenderRisk), Txt.RiskApply)) return;
         IsBusy = Applying = true;
         var warned = new List<string>(); // one warning at the end, as "KOS defaults" does
+        var declined = new HashSet<string>(); // High-risk entries whose question was answered no: not a failure
         string? error = null;
         try
         {
@@ -379,7 +439,8 @@ public sealed class KosStatePageViewModel : PageViewModel
                 if (_tweaks.FirstOrDefault(t => t.Tweak.Id == item.TweakId) is not { } t) continue;
                 await t.EnsureLoadedAsync();
                 if (t.KosDefault is not { } option) continue;
-                if (await t.ApplyAsync(option, warn: false) && t.NeedsWarning(option)) warned.Add(t.Name);
+                if (await t.ApplyAsync(option, warn: false)) { if (t.NeedsWarning(option)) warned.Add(t.Name); }
+                else if (t.Declined) declined.Add(item.Id);
             }
             var raw = chosen.Where(i => i.TweakId is null).Select(i => i.Id).ToList();
             var engine = TweakEngine.Instance;
@@ -396,8 +457,10 @@ public sealed class KosStatePageViewModel : PageViewModel
         var after = await CheckAsync(saveIfClean: false);
         var still = after?.Items.Select(i => i.Id).ToHashSet() ?? chosen.Select(i => i.Id).ToHashSet();
         var ok = chosen.Count(i => !still.Contains(i.Id));
+        var total = chosen.Count(i => !declined.Contains(i.Id) || !still.Contains(i.Id));
         if (error is not null) Toasts.Show(Txt.KosApplyError(error), ToastKind.Error);
-        Toasts.Show(Txt.KosApplied(ok, chosen.Count), ok == chosen.Count ? ToastKind.Success : ToastKind.Error);
+        Toasts.Show(Txt.KosApplied(ok, total), ok == total ? ToastKind.Success : ToastKind.Error);
+        if (declined.Count > 0) Toasts.Show(Txt.KosDeclined(declined.Count), ToastKind.Info);
         if (warned.Count > 0) Toasts.Show(Txt.KosDefaultsWarned(warned), ToastKind.Warning);
         if (chosen.Any(i => i.Area == KosArea.Defender && !still.Contains(i.Id))) Toasts.Show(Txt.KosDefenderNote, ToastKind.Warning);
         if (chosen.Any(i => i.Id.StartsWith("f:", StringComparison.Ordinal) && !still.Contains(i.Id))) Toasts.Show(Txt.KosRestartToFinish, ToastKind.Info);

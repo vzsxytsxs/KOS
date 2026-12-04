@@ -100,6 +100,19 @@ public static partial class Txt
     public static string KosApplied(int ok, int total) => ok == total
         ? $"{total} {(total == 1 ? "item is" : "items are")} back to the KOS state (read back)."
         : $"{ok} of {total} items are back to the KOS state; the others are still different (details in the log).";
+    public static string KosDeclined(int count) => count == 1 ? "1 item was left as it is: its risk question was answered no." : $"{count} items were left as they are: their risk questions were answered no.";
+
+    // ---------- KOS Doctor ----------
+    public const string DoctorButton = "Repair what Windows Update undid", DoctorRepair = "Repair", DoctorCancel = "Cancel",
+        DoctorTitle = "Repair what Windows Update undid: preview (nothing is changed yet)",
+        DoctorTooltip = "Checks again, then lists only what changed outside the toolbox (Windows Update, sfc, DISM or by hand). Repair puts exactly those back; High-risk entries and Defender items still ask first. Your own toolbox choices are never included.",
+        DoctorNothing = "Nothing to repair: everything outside the toolbox matches the KOS.",
+        DoctorNotFixableHeader = "Not repaired here";
+    public static string DoctorRepairHeader(int count) => count == 1 ? "Puts back 1 item" : $"Puts back {count} items";
+    public static string DoctorRow(string title, string now, string kos, bool asksFirst) => $"{title}: {now} → {kos}{(asksFirst ? " (asks first)" : "")}";
+    public static string DoctorLeft(int toolbox, int other) =>
+        $"Left as they are: {toolbox} changed in the toolbox (your choices) and {other} other {(other == 1 ? "change" : "changes")} in the KOS keys (check them in the list to put them back).";
+
     public const string KosHomeTitle = "KOS state", KosHomeReview = "Review",
         KosHomeNote = "Read-only check, run when Windows isn't at the build of the last KOS state check. Review and put them back on that page.";
     public static string KosHomeNotice(string? before, string now, int count)
