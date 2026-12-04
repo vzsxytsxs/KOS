@@ -91,7 +91,10 @@ public static partial class BiosRecommended
         I|=Round Robin|Interrupt Redirection Mode Selection
         I|=RUN Loop|AP threads Idle Manner
         I|=~248|PCI Latency Timer; PCI-X Latency Timer
-        I|=4096 Bytes;~4096|Maximum Payload; Minimum Payload; Maximum Payload Size; Max Payload Size
+        # PCIe Max Payload Size: the PCI Express Base Specification has software set every device of a path to a size all of them support
+        # (each one's Max_Payload_Size Supported); most devices top out at 256 or 512 bytes, so a fixed 4096 can be more than one supports.
+        # Auto lets the firmware compute the largest common size; there is no fixed value that is right for every board and card.
+        I|auto|Maximum Payload; Minimum Payload; Maximum Payload Size; Max Payload Size
         I|maxgen|PEG0 - Max Link Speed; PEG1 - Max Link Speed; PEG2 - Max Link Speed; PEG3 - Max Link Speed; PEG Max Link Speed
         I|off|PEG0 - ASPM; PEG1 - ASPM; PEG2 - ASPM; PEG3 - ASPM; PEG ASPM; DMI Link ASPM Control; DMI ASPM; DMI Gen3 ASPM
         I|=Ignore|VGA Detection

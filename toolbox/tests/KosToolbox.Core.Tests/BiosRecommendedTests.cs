@@ -159,6 +159,18 @@ public class BiosRecommendedTests
     }
 
     [Fact]
+    public void MaxPayloadSizeIsLeftToTheFirmware()
+    {
+        // The firmware picks the largest size every device of the path supports; a fixed 4096 can be more than a card supports.
+        var s = Script(
+            List("Max Payload Size", "[00]128 Bytes", "[01]256 Bytes", "[05]4096 Bytes", "*[07]Auto"),
+            List("Maximum Payload", "*[00]128 Bytes", "[01]256 Bytes", "[05]4096 Bytes"));
+
+        Assert.Equal("07", Rec(s, Intel, "Max Payload Size")?.Value);
+        Assert.Null(Rec(s, Intel, "Maximum Payload")); // no Auto: nothing recommended, never a fixed size
+    }
+
+    [Fact]
     public void NewerRyzenKeepsCStatesOnAuto()
     {
         var s = Script(List("Global C-state Control", "[00]Disabled", "[01]Enabled", "*[0F]Auto"));
