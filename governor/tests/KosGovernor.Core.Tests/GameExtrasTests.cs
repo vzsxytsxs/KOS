@@ -79,4 +79,21 @@ public class GameExtrasTests
         Assert.Equal(60, c.Profiles[0].System.CleanMemoryDelaySeconds);
         Assert.False(c.Profiles[0].Rules[0].HasExtras);
     }
+
+    [Theory]
+    [InlineData(TimerMode.Gamemode)]
+    [InlineData(TimerMode.Always)]
+    public void TimerResolutionIsLeftToWindowsUntilTheUserChoosesIt(TimerMode saved)
+    {
+        // A new configuration (and its default profile) leaves the timer to Windows ...
+        var fresh = new GovernorConfig();
+        Assert.Equal(TimerMode.Off, fresh.Timer.Mode);
+        Assert.Equal(TimerMode.Off, ConfigStore.Migrate(System.Text.Json.JsonSerializer.Deserialize("""{"Version":1}""", GovernorJson.Default.GovernorConfig)!).Timer.Mode);
+
+        // ... and a choice the user saved stays as it is, through loading and migration.
+        fresh.Timer.Mode = saved;
+        var json = System.Text.Json.JsonSerializer.Serialize(fresh, GovernorJson.Default.GovernorConfig);
+        var loaded = ConfigStore.Migrate(System.Text.Json.JsonSerializer.Deserialize(json, GovernorJson.Default.GovernorConfig)!);
+        Assert.Equal(saved, loaded.Timer.Mode);
+    }
 }

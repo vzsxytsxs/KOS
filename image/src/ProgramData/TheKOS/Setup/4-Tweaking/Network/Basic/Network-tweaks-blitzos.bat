@@ -23,10 +23,10 @@ for /f %%a in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e972
         Reg.exe add "%%i" /v "*NumRssQueues" /t REG_SZ /d "2" /f >nul 2>&1
     )
     for /f %%i in ('reg query "%%a" /v "*ReceiveBuffers" ^| findstr "HKEY"') do (
-        Reg.exe add "%%i" /v "*ReceiveBuffers" /t REG_SZ /d "1024" /f >nul 2>&1
+        call :nicBuffers "%%i" "*ReceiveBuffers" 1024
     )
     for /f %%i in ('reg query "%%a" /v "*TransmitBuffers" ^| findstr "HKEY"') do (
-        Reg.exe add "%%i" /v "*TransmitBuffers" /t REG_SZ /d "1024" /f >nul 2>&1
+        call :nicBuffers "%%i" "*TransmitBuffers" 1024
     )
     for /f %%i in ('reg query "%%a" /v "*AlternateSemaphoreDelay" ^| findstr "HKEY"') do (
         Reg.exe add "%%i" /v "*AlternateSemaphoreDelay" /t REG_SZ /d "0" /f >nul 2>&1
@@ -180,11 +180,9 @@ for /f %%a in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e972
     )
 ) >nul 2>&1
 
-:: Disable Nagle's Algorithm
+:: Disable Nagle's Algorithm: only TcpAckFrequency=1 (KB 328890); TCPNoDelay and TcpDelAckTicks are no longer written
 for /f %%i in ('wmic path win32_networkadapter get GUID^| findstr "{"') do (
             reg add "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\%%i" /v "TcpAckFrequency" /t REG_DWORD /d "1" /f
-            reg add "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\%%i" /v "TcpDelAckTicks" /t REG_DWORD /d "0" /f
-            reg add "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\%%i" /v "TCPNoDelay" /t REG_DWORD /d "1" /f
         ) >nul 2>&1
 
 :: netsh tweaks
@@ -203,4 +201,25 @@ if "%NUMBER_OF_CORES%" GTR 4 (
 echo Your Network driver has been tweaked. Please restart your computer.
 pause
 
+exit /b 0
+
+:nicBuffers
+:: %1 = the adapter's class key, %2 = *ReceiveBuffers or *TransmitBuffers, %3 = the count wanted. Written only where the driver lists the
+:: keyword (Ndi\Params; drivers built on NetAdapterCx don't, they size the rings themselves), kept in the driver's range, never below 192.
+reg query "%~1\Ndi\Params\%~2" >nul 2>&1 || exit /b 0
+set /a KOS_NIC_N=%~3
+set "KOS_NIC_MAX="
+set "KOS_NIC_MIN="
+for /f "tokens=3" %%v in ('reg query "%~1\Ndi\Params\%~2" /v max 2^>nul ^| findstr /i "REG_SZ REG_DWORD"') do set "KOS_NIC_MAX=%%v"
+for /f "tokens=3" %%v in ('reg query "%~1\Ndi\Params\%~2" /v min 2^>nul ^| findstr /i "REG_SZ REG_DWORD"') do set "KOS_NIC_MIN=%%v"
+if not defined KOS_NIC_MAX goto nicBuffersMin
+set /a KOS_NIC_MAX=%KOS_NIC_MAX%
+if %KOS_NIC_N% GTR %KOS_NIC_MAX% set /a KOS_NIC_N=%KOS_NIC_MAX%
+:nicBuffersMin
+if not defined KOS_NIC_MIN goto nicBuffersWrite
+set /a KOS_NIC_MIN=%KOS_NIC_MIN%
+if %KOS_NIC_N% LSS %KOS_NIC_MIN% set /a KOS_NIC_N=%KOS_NIC_MIN%
+:nicBuffersWrite
+if %KOS_NIC_N% LSS 192 exit /b 0
+Reg.exe add "%~1" /v "%~2" /t REG_SZ /d "%KOS_NIC_N%" /f >nul 2>&1
 exit /b 0

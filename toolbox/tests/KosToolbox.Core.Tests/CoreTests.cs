@@ -420,11 +420,93 @@ public class CatalogTests
     public void FirewallRuleActiveParsed(string rule, bool active) => Assert.Equal(active, FirewallRuleSetting.Active(rule));
 
     [Theory]
-    [InlineData(1, 1, "0")]          // Nagle off on this interface
-    [InlineData(null, null, "1")]    // Windows default
-    [InlineData(1, null, "mixed")]
-    [InlineData(2, 1, "mixed")]
-    public void NagleStateParsed(int? ack, int? noDelay, string expected) => Assert.Equal(expected, NagleSetting.State(ack, noDelay));
+    [InlineData(1, "0")]       // off on this interface (TCPNoDelay/TcpDelAckTicks aren't read: KOS no longer writes them)
+    [InlineData(null, "1")]    // Windows default
+    [InlineData(2, "mixed")]
+    [InlineData(0, "mixed")]
+    public void NagleStateParsed(int? ack, string expected) => Assert.Equal(expected, NagleSetting.State(ack));
+
+    [Fact]
+    public void NagleOffWritesOnlyTcpAckFrequency_AndOnRemovesWhatOlderKosWrote()
+    {
+        var path = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var root = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path);
+            using (var fresh = root.CreateSubKey("{fresh}")) { }
+            using (var old = root.CreateSubKey("{old}")) // what an older KOS left
+            {
+                old.SetValue("TcpAckFrequency", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                old.SetValue("TCPNoDelay", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                old.SetValue("TcpDelAckTicks", 0, Microsoft.Win32.RegistryValueKind.DWord);
+            }
+
+            NagleSetting.WriteTo(root, "0");
+            using (var fresh = root.OpenSubKey("{fresh}")!)
+            {
+                Assert.Equal(new[] { "TcpAckFrequency" }, fresh.GetValueNames());
+                Assert.Equal(1, fresh.GetValue("TcpAckFrequency"));
+            }
+            using (var old = root.OpenSubKey("{old}")!)   // off also cleans what an older KOS wrote (it reads as off either way)
+            {
+                Assert.Equal(new[] { "TcpAckFrequency" }, old.GetValueNames());
+                Assert.Equal(1, old.GetValue("TcpAckFrequency"));
+            }
+
+            NagleSetting.WriteTo(root, "1");
+            foreach (var name in new[] { "{fresh}", "{old}" })
+            {
+                using var k = root.OpenSubKey(name)!;
+                Assert.Empty(k.GetValueNames());
+            }
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public void KosScriptsNoLongerWriteTcpNoDelayOrTcpDelAckTicks()
+    {
+        var setup = Path.Combine(ImageImportTests.ImageRoot(), @"src\ProgramData\TheKOS\Setup\4-Tweaking");
+        foreach (var file in new[] { @"Bats\Nagle Algorithm.bat", @"Network\Basic\Network-tweaks-blitzos.bat" })
+            foreach (var line in File.ReadAllLines(Path.Combine(setup, file)))
+                Assert.False(line.TrimStart().StartsWith("reg", StringComparison.OrdinalIgnoreCase) && line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
+                    && (line.Contains("TCPNoDelay", StringComparison.OrdinalIgnoreCase) || line.Contains("TcpDelAckTicks", StringComparison.OrdinalIgnoreCase)), $"{file}: {line.Trim()}");
+        // Both options of the Nagle script delete what older KOS versions wrote.
+        var nagle = File.ReadAllLines(Path.Combine(setup, @"Bats\Nagle Algorithm.bat"));
+        foreach (var label in new[] { ":e", ":d" })
+        {
+            var from = Array.IndexOf(nagle, label);
+            Assert.True(from >= 0, label);
+            var body = nagle[from..Array.FindIndex(nagle, from, l => l.Trim() == "exit")];
+            foreach (var value in new[] { "TCPNoDelay", "TcpDelAckTicks" })
+                Assert.Contains(body, l => l.TrimStart().StartsWith("reg delete", StringComparison.OrdinalIgnoreCase) && l.Contains($"/v \"{value}\"", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void NicBufferWritesAllGoThroughTheGuardedRoutine()
+    {
+        var src = Path.Combine(ImageImportTests.ImageRoot(), @"src\ProgramData\TheKOS");
+        static string[] Body(string file)
+        {
+            var lines = File.ReadAllLines(file);
+            var from = Array.IndexOf(lines, ":nicBuffers");
+            Assert.True(from >= 0, file);
+            var write = Array.FindIndex(lines, from, l => l == ":nicBuffersWrite");
+            return lines[from..(Array.FindIndex(lines, write, l => l.Trim() == "exit /b 0") + 1)];
+        }
+        var runOnce = Path.Combine(src, @"bin\2\RunOnce\60-nic.cmd");
+        var blitz = Path.Combine(src, @"Setup\4-Tweaking\Network\Basic\Network-tweaks-blitzos.bat");
+        foreach (var file in new[] { runOnce, blitz })
+            foreach (var line in File.ReadAllLines(file))   // the routine writes "%~2": a literal keyword in a write goes around it
+                Assert.False(line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
+                    && (line.Contains("*ReceiveBuffers", StringComparison.OrdinalIgnoreCase) || line.Contains("*TransmitBuffers", StringComparison.OrdinalIgnoreCase)), $"{file}: {line.Trim()}");
+        Assert.Equal(Body(runOnce), Body(blitz));   // the two copies of the routine stay the same
+        var tweaker = Path.Combine(src, @"Setup\4-Tweaking\Network\Advanced\5-Network_Tweaker.ps1");
+        var writes = File.ReadAllLines(tweaker).Where(l => l.Contains("Set-ItemProperty", StringComparison.OrdinalIgnoreCase) && (l.Contains("*ReceiveBuffers") || l.Contains("*TransmitBuffers"))).ToList();
+        Assert.Equal(2, writes.Count);
+        Assert.All(writes, l => Assert.Contains("if (Test-KosBuffers $KeyPath", l));
+    }
 
     [Theory]
     [InlineData(1, "Windows 11", "26H2", "26H2", "1")]
@@ -493,6 +575,31 @@ public class CatalogTests
             Assert.Single(KosCatalog.AmdActions());
         }
         finally { AmdGpus.ClassKeys = saved; }
+    }
+
+    [Fact]
+    public void AmdNeverWritesTheLtrOverrides()
+    {
+        _ = KosCatalog.Tweaks.Count;
+        var saved = AmdGpus.ClassKeys;
+        try
+        {
+            AmdGpus.ClassKeys = () => new() { @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0001" };
+            var driver = KosCatalog.AmdTweaks().Single(t => t.Id == "amd-radeon-tweaks");
+            foreach (var name in new[] { "DisableLTR", "DisableLTREnforcement", "DisableLTRNoSnoopRequirement", "DisableLTRSnoopRequirement", "DisableLTRStrap", "PP_EnableDynamicLTRSupport" })
+            {
+                var spec = Assert.Single(driver.Specs, s => s.Setting.Key.EndsWith(@"\" + name));
+                // every mode deletes it (an older KOS wrote it in Full), none writes it
+                foreach (var o in driver.Options) Assert.True(spec.Targets[o.Key] is { Ignore: false, Value: null }, $"{name} in {o.Key}");
+            }
+        }
+        finally { AmdGpus.ClassKeys = saved; }
+        // nor do the scripts in Setup (the revert sections still delete them)
+        var amd = Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS", "Setup", "2-Install-Drivers", "AMD");
+        foreach (var file in new[] { "AMD Regs.bat", "AMD Dwords (imribiy).bat" })
+            foreach (var line in File.ReadAllLines(Path.Combine(amd, file)))
+                Assert.False(line.TrimStart().StartsWith("reg", StringComparison.OrdinalIgnoreCase) && line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
+                    && line.Contains("LTR", StringComparison.Ordinal), $"{file}: {line}");
     }
 
     [Fact]

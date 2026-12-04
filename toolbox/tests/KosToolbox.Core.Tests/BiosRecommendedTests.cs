@@ -144,6 +144,36 @@ public class BiosRecommendedTests
     }
 
     [Fact]
+    public void UsbKeyboardSettingsAreNeverInRecommended()
+    {
+        // Turned off, XHCI Hand-off and USB Phy Power Down left a board with "No keyboard detected" at boot: only optional, with the reason.
+        var s = Script(
+            List("XHCI Hand-off", "*[01]Enabled", "[00]Disabled"),
+            List("USB Phy Power Down", "*[01]Enabled", "[00]Disabled"),
+            List("Legacy USB Support", "*[01]Enabled", "[00]Disabled", "[02]Auto"));
+
+        foreach (var cpu in new[] { Zen2, Zen3, Zen4, Zen5, Intel })
+            foreach (var name in new[] { "XHCI Hand-off", "USB Phy Power Down", "Legacy USB Support" })
+                if (Rec(s, cpu, name) is { } r) Assert.True(r.Optional && r.Note is not null, $"{name} on {cpu.Vendor}");
+        foreach (var cpu in new[] { Zen2, Zen3, Zen4, Zen5 })   // on Ryzen they stay listed as optional (with the reason), not dropped
+            foreach (var name in new[] { "XHCI Hand-off", "USB Phy Power Down" })
+                Assert.NotNull(Rec(s, cpu, name));
+        Assert.NotEqual("00", Rec(s, Zen3, "Legacy USB Support")?.Value); // never turned off
+    }
+
+    [Fact]
+    public void MaxPayloadSizeIsLeftToTheFirmware()
+    {
+        // The firmware picks the largest size every device of the path supports; a fixed 4096 can be more than a card supports.
+        var s = Script(
+            List("Max Payload Size", "[00]128 Bytes", "[01]256 Bytes", "[05]4096 Bytes", "*[07]Auto"),
+            List("Maximum Payload", "*[00]128 Bytes", "[01]256 Bytes", "[05]4096 Bytes"));
+
+        Assert.Equal("07", Rec(s, Intel, "Max Payload Size")?.Value);
+        Assert.Null(Rec(s, Intel, "Maximum Payload")); // no Auto: nothing recommended, never a fixed size
+    }
+
+    [Fact]
     public void NewerRyzenKeepsCStatesOnAuto()
     {
         var s = Script(List("Global C-state Control", "[00]Disabled", "[01]Enabled", "*[0F]Auto"));

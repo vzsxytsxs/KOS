@@ -2068,6 +2068,15 @@ $btn_InterruptApply.Flatstyle = 'Flat'
 $btn_afd.Flatstyle = 'Flat'
 
 
+# KOS: receive/transmit buffers are written only where the driver lists them (Ndi\Params; drivers built on NetAdapterCx size the rings
+# themselves) and never below 192 (fewer buffers drop packets on some adapters).
+function Test-KosBuffers ($KeyPath, $Name, $Value) {
+    if (-not (Test-Path -LiteralPath "$KeyPath\Ndi\Params\$Name")) { Write-Host "$Name is not supported by this driver, skipping." -ForegroundColor Yellow; return $false }
+    $n = 0
+    if (-not [int]::TryParse("$Value", [ref]$n) -or $n -lt 192) { Write-Host "$Name must be at least 192, skipping." -ForegroundColor Yellow; return $false }
+    return $true
+}
+
 function Set-ConsoleColor ($bc, $fc) {
     $Host.UI.RawUI.BackgroundColor = $bc
     $Host.UI.RawUI.ForegroundColor = $fc
@@ -3243,7 +3252,7 @@ function RSSEnable{
             else
             { 
             Write-Host "Set ReceiveBuffers to $($cb_ReceiveBuffers.Text)"  -ForegroundColor Green
-            Set-ItemProperty -Path "$KeyPath" -Name "*ReceiveBuffers" -Value "$($cb_ReceiveBuffers.Text)" -Force
+            if (Test-KosBuffers $KeyPath '*ReceiveBuffers' $cb_ReceiveBuffers.Text) { Set-ItemProperty -Path "$KeyPath" -Name "*ReceiveBuffers" -Value "$($cb_ReceiveBuffers.Text)" -Force }
             }
             
         #TransmitBuffers   
@@ -3254,7 +3263,7 @@ function RSSEnable{
             else
             { 
             Write-Host "Set TransmitBuffers to $($cb_TransmitBuffers.Text)"  -ForegroundColor Green
-            Set-ItemProperty -Path "$KeyPath" -Name "*TransmitBuffers" -Value "$($cb_TransmitBuffers.Text)" -Force
+            if (Test-KosBuffers $KeyPath '*TransmitBuffers' $cb_TransmitBuffers.Text) { Set-ItemProperty -Path "$KeyPath" -Name "*TransmitBuffers" -Value "$($cb_TransmitBuffers.Text)" -Force }
             }   
             
         #InterruptModeration

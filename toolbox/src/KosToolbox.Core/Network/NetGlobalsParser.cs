@@ -13,7 +13,7 @@ namespace KosToolbox.Core.Network;
 static class NetGlobalsParser
 {
     // Number of "label : value" lines of each netsh section on the validated build; another count means another layout: that section is not read by position.
-    public const int TcpGlobalLines = 14, UdpGlobalLines = 2, SupplementalLines = 8;
+    public const int TcpGlobalLines = 14, UdpGlobalLines = 2, SupplementalLines = 8, IpGlobalLines = 28;
 
     // The names of the numbers MSFT_NetTCPSetting reports, from the Enum blocks of $PSHOME\Modules\NetTCPIP\MSFT_NetTCPSetting.cdxml
     // (what Get-NetTCPSetting prints); a test compares them with Get-NetTCPSetting for every row.
@@ -97,7 +97,8 @@ static class NetGlobalsParser
     /// (words as in the Options); it wins, and it also teaches which translated word means what, so the netsh-only rows can be understood.
     /// <paramref name="forcePosition"/> reads the netsh text by position even when its English labels are there (used by the tests).
     /// </summary>
-    public static Dictionary<string, string?> Interpret(string tcp, string udp, string supplemental, IReadOnlyDictionary<string, string> cim, bool forcePosition = false)
+    public static Dictionary<string, string?> Interpret(string tcp, string udp, string supplemental, IReadOnlyDictionary<string, string> cim, bool forcePosition = false,
+        string ipv4 = "", string ipv6 = "")
     {
         var raw = new Dictionary<string, (string? Word, bool ByLabel)>();
         foreach (var (protocol, output) in new[] { ("tcp", tcp), ("udp", udp), ("supp", supplemental) })
@@ -123,9 +124,26 @@ static class NetGlobalsParser
                 words[key] = words.TryGetValue(key, out var seen) && seen != english ? null : english;
             }
 
+        // An on/off word of "netsh int ipv4|ipv6 show global": the English word, or one the tcp rows taught; null if neither.
+        string? IpWord(string output, NetGlobals.KnownGlobal k)
+        {
+            var labels = ByLabel(output);
+            var w = !forcePosition && labels.TryGetValue(k.Label, out var byLabel) ? byLabel : ByPosition(output, IpGlobalLines)?[k.Index];
+            if (w is not { Length: > 0 }) return null;
+            var lower = w.ToLowerInvariant();
+            return k.Options.Contains(lower) ? lower : words.TryGetValue(lower, out var learned) && learned is not null && k.Options.Contains(learned) ? learned : null;
+        }
+
         var result = new Dictionary<string, string?>();
         foreach (var k in NetGlobals.Known)
         {
+            if (k.Protocol == "ip")
+            {
+                // IPv4 and IPv6 as one row: "disabled" only when both are, unreadable when either is
+                var (v4, v6) = (IpWord(ipv4, k), IpWord(ipv6, k));
+                result[k.Key] = v4 is null || v6 is null ? null : v4 == "disabled" && v6 == "disabled" ? "disabled" : "enabled";
+                continue;
+            }
             if (cim.TryGetValue(k.Key, out var fromCim)) { result[k.Key] = fromCim; continue; }
             if (!raw.TryGetValue(k.Key, out var r) || r.Word is not { Length: > 0 } w) { result[k.Key] = null; continue; }
             var lower = w.ToLowerInvariant();

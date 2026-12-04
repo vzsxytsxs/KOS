@@ -39,6 +39,15 @@ public class NipProfilesTests
     }
 
     [Fact]
+    public void TheBasicProfileLeavesThreadedOptimizationOnAuto()
+    {
+        // Threaded optimization (OGL_THREAD_CONTROL, 0x20C1221E): 0 = Auto (the driver's default), 1 = On, 2 = Off.
+        const uint ThreadedOptimization = 0x20C1221E;
+        var settings = DriverSettings.ImportNip(new MemoryStream(NipProfiles.Read("basic"))).SelectMany(p => p.Settings).Where(s => s.Id == ThreadedOptimization).ToList();
+        Assert.Equal(0u, Assert.Single(settings).Dword);
+    }
+
+    [Fact]
     public void ATamperedProfileIsRejected()
     {
         var bytes = NipProfiles.Read("basic");

@@ -65,8 +65,7 @@ public static partial class KosCatalog
         "DisableKernelPowerInterface", "PP_MGCGCGTSSMDisable", "PP_MGCGDisable", "SMU_DisableACG", "DisableDfMGCG", "DalDisallowpstateChange", "DalDisableHubpPG",
         "DalDisableDscPG", "DalDisableDppPG", "DalDisableMpcOtgPG", "PO_DisableClockGating", "PP_ForceMCLKHigh", "DalDPSkipPowerOff", "DisableEarlySamuInit",
         "KMD_DisableDPD", "DalStutterIgnoreFbcForNBp", "PP_BACOSkipHardware", "PP_BACOSkipSMCInterrupt", "KMD_DisableATIDBGPOST", "KMD_ForceTmzDisable", "DalDisableFEC",
-        "PP_ACPDPM", "DisableFBCForXDMA", "DisableForceUvdToSclk", "DisableLPTSupport", "DisableLTR", "DisableLTREnforcement", "DisableLTRNoSnoopRequirement",
-        "DisableLTRSnoopRequirement", "DisableLTRStrap", "PP_ACDCGpioDisabled", "DisableAcpSupport", "PP_DisableAVFS", "PP_DisableCAC", "PP_DisableODStateInDC",
+        "PP_ACPDPM", "DisableFBCForXDMA", "DisableForceUvdToSclk", "DisableLPTSupport", "PP_ACDCGpioDisabled", "DisableAcpSupport", "PP_DisableAVFS", "PP_DisableCAC", "PP_DisableODStateInDC",
         "PP_DisableSMUUVDHandshake", "PP_DisableSPLLShutdownSupport", "PP_DisableUVDClientMCTuning", "PP_DisableXDMANaturalDPM", "KMD_DisableFBCRegion",
         "KMD_DisableFBCMixedMode", "DalDisableDSC",
     };
@@ -91,11 +90,16 @@ public static partial class KosCatalog
         "KMD_EnableAllocStackTrace", "DalEnableDPMSTFeature", "DalForcePSR", "DalLimitModesOnSclk", "DalSendDPMSNotification", "KMD_DbgIntSupport", "KMD_EnableUvdRTPM",
         "KMD_RTPMEnabled", "PP_BACOUseIOAccess", "KMD_EnableKiqDbg", "PP_ForceHwAvfsEn", "DalLowVCEPerformance", "PP_GeminiLCSSupportFeature", "PP_ODNFeatureEnable",
         "DalSceOledEnable", "DalSceEnable", "EnableVCNMemoryShutdown", "EnableUmschSelfTest", "PipeTilingDowngrade", "GroupSizeDowngrade", "RowTilingDowngrade",
-        "SampleSplitDowngrade", "KMD_LoopCountForIdle", "PP_EnableDynamicLTRSupport", "DalEnableOledEdpPowerUpOpt", "KMD_LogLevel_DCS", "KMD_LogLevel_DOPP",
+        "SampleSplitDowngrade", "KMD_LoopCountForIdle", "DalEnableOledEdpPowerUpOpt", "KMD_LogLevel_DCS", "KMD_LogLevel_DOPP",
         "KMD_LogLevel_FM_Monitor", "KMD_LogLevel_PIP", "KMD_LogLevel_SDI", "KMD_LogLevel_Stereo", "KMD_GameManagerSupport", "KMD_ActiveLogGroup", "KMD_FramePacingMode",
         "KMD_ActiveCrashRecoverySupport", "KMD_EnableGfxMidCmdPreemption", "KMD_EnableCPFrameSTBLog", "KMD_EnableVirtualGpuRender", "DalForceDSC", "StutterMode",
     };
-    static readonly string[] AmdServices = { "AMD Crash Defender Service", "amdfendr", "amdfendrmgr", "amdlog" };
+    // Never written (the AMD dwords author took the LTR overrides out on 2025-12-26, after a report of problems): every mode deletes what an older KOS wrote.
+    internal static readonly string[] AmdRetired =
+    {
+        "DisableLTR", "DisableLTREnforcement", "DisableLTRNoSnoopRequirement", "DisableLTRSnoopRequirement", "DisableLTRStrap", "PP_EnableDynamicLTRSupport",
+    };
+    static readonly string[] AmdServices ={ "AMD Crash Defender Service", "amdfendr", "amdfendrmgr", "amdlog" };
 
     internal static IEnumerable<Tweak> AmdTweaks()
     {
@@ -122,6 +126,7 @@ public static partial class KosCatalog
             foreach (var n in AmdExperimentalZero) driver.Add(R(LocalMachine, k, n), ("default", Del), ("safe", Del), ("experimental", S("0")), ("full", Full(n, S("0"))));
             foreach (var (n, v) in full)
                 if (!listed.Contains(n)) driver.Add(R(LocalMachine, k, n), ("default", Del), ("safe", Del), ("experimental", Del), ("full", S(v)));
+            foreach (var n in AmdRetired) driver.Add(R(LocalMachine, k, n), ("default", Del), ("safe", Del), ("experimental", Del), ("full", Del));
         }
         foreach (var s in AmdServices)
             driver.AddSpec(RegistrySetting.ServiceStart(s), true, ("default", S("2")), ("safe", S("4")), ("experimental", S("4")), ("full", S("4")));
@@ -143,7 +148,7 @@ public static partial class KosCatalog
             .Add(Sz(CurrentUser, @"Software\AMD\CN", "AllowWebContent"), (On, Del), (Off, S("false")))
             .Add(Sz(CurrentUser, @"Software\AMD\CN", "CN_Hide_Toast_Notification"), (On, Del), (Off, S("true")))
             .Add(Sz(CurrentUser, @"Software\AMD\CN", "AnimationEffect"), (On, Del), (Off, S("false")))
-            .With(t => { t.WindowsDefault = On; t.Source = AmdSetup + "AMD Dwords (imribiy).bat (HKCU\\Software\\AMD\\CN)"; });
+            .With(t => { t.WindowsDefault = On; t.Source = "HKCU\\Software\\AMD\\CN values of the 2023 version of " + AmdSetup + "AMD Dwords (imribiy).bat (the current one no longer writes them)"; });
     }
 
     internal static IEnumerable<ActionItem> AmdActions()
