@@ -255,7 +255,6 @@ public sealed class ProfilesViewModel : ObservableObject
         {
             var card = _host.Card(c.Tweak);
             await card.RefreshAsync();
-
             await card.ApplyAsync(c.Option, warn: false);
             // counted from what reads back, not from what the apply said
             if (card.State is { Status: TweakStatus.Matched } s && s.Option == c.Option)

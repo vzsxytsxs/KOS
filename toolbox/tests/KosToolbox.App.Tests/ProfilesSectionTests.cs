@@ -52,6 +52,7 @@ public sealed class ProfilesSectionTests : IDisposable
         public readonly Dictionary<string, bool> Settings = new() { ["EnableAnimations"] = true, ["ReadMemoryOnStart"] = true, ["NavCollapsed"] = false, ["SaveFramesAutomatically"] = false };
         public readonly List<string> Applied = new();
         public FakeConfirmer Confirmer = new(true);
+        public bool ApplyFails;
         public bool Admin = true;
         public GovernorConfig Governor = new();
         public int GovernorSaves;
@@ -80,6 +81,7 @@ public sealed class ProfilesSectionTests : IDisposable
         public TweakViewModel Card(Tweak tweak) => new(tweak, Confirmer, (t, option, ct, started, confirmed) =>
         {
             Applied.Add($"{t.Id}={option} confirmed={confirmed}");
+            if (ApplyFails) return Task.FromResult(new OperationResult(false, "failed (fake)", default!));
             Values[t.Id].Value = option == Tweak.On ? "1" : "0";
             return Task.FromResult(new OperationResult(true, "applied (fake)", default!));
         });
@@ -169,6 +171,22 @@ public sealed class ProfilesSectionTests : IDisposable
         Assert.Equal("1", host.Values["b"].Value);
         Assert.Equal(0, host.GovernorSaves);
         Assert.Equal(Txt.ProfileApplied(0, 0, 1), vm.Status);
+    }
+
+    [Fact]
+    public async Task AHighRiskOptionConfirmedButFailedIsAFailureNotADecline()
+    {
+        var host = new Host { ApplyFails = true };
+        host.Add("b", "1", highRisk: true);
+        host.File = Profile("""{"b":"off"}""");
+        var vm = new ProfilesViewModel(host);
+        vm.ImportCommand.Execute(null);
+        await WaitUntil(() => vm.HasPreview && !vm.IsBusy);
+        vm.ApplyCommand.Execute(null);
+        await WaitUntil(() => !vm.IsBusy && !vm.HasChanges);
+        Assert.Equal(1, host.Confirmer.Asked);
+        Assert.Equal("1", host.Values["b"].Value);
+        Assert.Equal(Txt.ProfileApplied(0, 1, 0), vm.Status);
     }
 
     [Fact]

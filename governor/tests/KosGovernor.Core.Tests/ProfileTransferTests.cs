@@ -83,8 +83,15 @@ public sealed class ProfileTransferTests
     [InlineData("""{"Profile":{"Name":"x"},"Masks":null}""")]
     [InlineData("""{"Profile":{"Name":"x"},"Masks":[null]}""")]
     [InlineData("""{"Profile":{"Name":"x","Rules":[{"Exe":null,"Action":"Terminate"}]}}""")]
+    [InlineData("""{"Profile":{"Name":"x","Rules":[{"Exe":"a.exe","Services":null}]}}""")]
+    [InlineData("""{"Profile":{"Name":"x","Rules":[{"Exe":"a.exe","Threads":null}]}}""")]
+    [InlineData("""{"Profile":{"Name":"x","OnEnable":{"Rules":[{"Exe":"a.exe","Services":[{"Service":null}]}]}}}""")]
+    [InlineData("""{"Profile":{"Name":"x","OnDisable":{"Rules":[{"Exe":"a.exe","Threads":[null]}]}}}""")]
+    [InlineData("""{"Profile":{"Name":"x","System":{"RtssGameLimits":[{"Exe":null,"Fps":60}]}}}""")]
+    [InlineData("""{"Profile":{"Name":"x"},"Masks":[{"Name":null,"Cpus":"0"}]}""")]
     public void ANullPartSkipsThatProfileOnly(string json)
     {
+        Assert.NotNull(ProfileTransfer.NullPart(System.Text.Json.JsonSerializer.Deserialize(json, GovernorJson.Default.ProfileFile)!)); // caught by the check, not by luck
         var (result, items) = ProfileTransfer.Plan(new GovernorConfig(), new[] { json, """{"Profile":{"Name":"Plain"}}""" });
         Assert.NotNull(items[0].Problem);
         Assert.Null(items[1].Problem);
@@ -104,5 +111,28 @@ public sealed class ProfileTransferTests
         Assert.False(result.Profiles[1].System.RtssKeepRunning);
         Assert.Contains(KosToolbox.Core.Text.Txt.GovSysStopWindowsUpdate, item.SystemChanges);
         Assert.Contains(KosToolbox.Core.Text.Txt.GovSysCStatesOff, item.SystemChanges);
+    }
+
+    // Every setting that makes gamemode change Windows (GamemodeSystemSettings.Any) shows in the preview: one added later must be named too.
+    [Fact]
+    public void EverySystemSettingThatCountsIsListed()
+    {
+        var bools = typeof(GamemodeSystemSettings).GetProperties().Where(x => x.PropertyType == typeof(bool) && x.CanWrite).ToList();
+        foreach (var prop in bools)
+        {
+            var p = new Profile();
+            foreach (var b in bools) b.SetValue(p.System, false);
+            Assert.Empty(ProfileTransfer.SystemChanges(p));
+            prop.SetValue(p.System, true);
+            if (p.System.Any) Assert.True(ProfileTransfer.SystemChanges(p).Count > 0, prop.Name);
+        }
+        var q = new Profile();
+        foreach (var b in bools) b.SetValue(q.System, false);
+        q.System.RtssFrameLimit = 60;
+        Assert.Single(ProfileTransfer.SystemChanges(q));
+        q = new Profile();
+        foreach (var b in bools) b.SetValue(q.System, false);
+        q.Rules.Add(new ProcessRule { Exe = "a.exe", DisplayMode = new DisplayModeSetting { Width = 1280, Height = 720 } });
+        Assert.Equal(new[] { KosToolbox.Core.Text.Txt.GovSysRuleDisplayMode }, ProfileTransfer.SystemChanges(q));
     }
 }

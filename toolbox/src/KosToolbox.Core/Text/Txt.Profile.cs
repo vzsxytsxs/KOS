@@ -40,7 +40,10 @@ public static partial class Txt
     public const string GovSysPowerPlan = "power plan", GovSysStopWindowsUpdate = "stops Windows Update", GovSysStopSearch = "stops Windows Search",
         GovSysTransparencyOff = "transparency off", GovSysCStatesOff = "C-states off (more power and heat)", GovSysCleanMemory = "cleans memory",
         GovSysPurgeStandby = "purges the standby list", GovSysKeepAwake = "keeps the PC awake", GovSysWifi = "Wi-Fi low latency",
-        GovSysAudio = "low-latency audio", GovSysDwm = "DWM in MMCSS";
+        GovSysAudio = "low-latency audio", GovSysDwm = "DWM in MMCSS", GovSysBackgroundEfficiency = "background programs in efficiency mode",
+        GovSysRestrainBackground = "busy background programs lowered", GovSysThreadDirector = "thread director (moves other programs' threads)",
+        GovSysGameCores = "cores reserved for the game", GovSysRtssOsd = "RTSS overlay", GovSysRtssLimits = "RTSS frame limits",
+        GovSysRulePowerPlan = "a program's own power plan", GovSysRuleCpuLimit = "CPU limits on programs", GovSysRuleDisplayMode = "a display mode";
     public const string GpuProfileItem = "GPU profile", GpuProfileEmpty = "empty", GpuProfileTooManyPoints = "too many points",
         GpuProfileBadName = "no name, or a name over 60 characters";
     public static string GpuProfileNotNumber(string value) => $"\"{value}\" isn't a number";
