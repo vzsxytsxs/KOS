@@ -3,6 +3,7 @@
 #  2. manifests/dependencies.json is well formed: unique ids, SHA-256 on every file, no manifest path tracked by Git.
 #  3. image/.gitignore ignores every path of the manifest (so a restore never shows up as changes).
 #  4. THIRD-PARTY.md mentions every manifest id.
+#  Also: no key or token file is tracked (1b), and tracked .lnk shortcuts carry nothing about the PC they were made on (1c).
 $ErrorActionPreference = 'Stop'
 # git prints file names as UTF-8 (a few image files have non-ASCII names); Windows PowerShell would decode them with the OEM code page.
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -23,6 +24,34 @@ Check 'no third-party binary is tracked' ($bins.Count -eq 0) ("-> " + ($bins | S
 # 1b: no key, certificate or token file is tracked
 $secrets = @($tracked | Where-Object { $_ -match '\.(isprivatekey|pfx|p12|pem|key|snk)$' -or $_ -match '(^|/)token\.txt$' })
 Check 'no key, certificate or token file is tracked' ($secrets.Count -eq 0) ("-> " + ($secrets | Select-Object -First 5) -join ', ')
+
+# 1c: shortcuts carry nothing about the PC they were made on (the repository is public): no TrackerDataBlock (machine name),
+# no PropertyStoreDataBlock (cached paths, user SID), no volume serial or label in LinkInfo.
+function LnkProblem([byte[]]$d) {
+    if ($d.Length -lt 0x4C -or [BitConverter]::ToUInt32($d, 0) -ne 0x4C) { return 'not a shell link' }
+    $flags = [BitConverter]::ToUInt32($d, 0x14); $pos = 0x4C
+    if ($flags -band 1) { $pos += 2 + [BitConverter]::ToUInt16($d, $pos) }
+    if ($flags -band 2) {
+        $li = $pos; $pos += [BitConverter]::ToUInt32($d, $li)
+        if ([BitConverter]::ToUInt32($d, $li + 8) -band 1) {
+            $vid = $li + [BitConverter]::ToUInt32($d, $li + 0x0C); $vsize = [BitConverter]::ToUInt32($d, $vid)
+            $lab = [BitConverter]::ToUInt32($d, $vid + 0x0C); if ($lab -eq 0x14) { $lab = [BitConverter]::ToUInt32($d, $vid + 0x10) }
+            if ([BitConverter]::ToUInt32($d, $vid + 8) -ne 0) { return 'volume serial number' }
+            for ($i = $vid + $lab; $i -lt $vid + $vsize; $i++) { if ($d[$i] -ne 0) { return 'volume label' } }
+        }
+    }
+    foreach ($bit in 4, 8, 16, 32, 64) { if ($flags -band $bit) { $pos += 2 + [BitConverter]::ToUInt16($d, $pos) * $(if ($flags -band 0x80) { 2 } else { 1 }) } }
+    while ($pos + 8 -le $d.Length) {
+        $size = [BitConverter]::ToUInt32($d, $pos); if ($size -lt 4) { break }
+        # As UInt32 values: PowerShell reads the literal 0xA0000003 as a negative Int32, which never equals what ToUInt32 returns.
+        switch ([BitConverter]::ToUInt32($d, $pos + 4)) { 2684354563 { return 'TrackerDataBlock' } 2684354569 { return 'PropertyStoreDataBlock' } }
+        $pos += $size
+    }
+    return $null
+}
+$badLnk = @($tracked | Where-Object { $_ -match '\.lnk$' } | ForEach-Object {
+        $why = LnkProblem ([IO.File]::ReadAllBytes((Join-Path $root $_))); if ($why) { "$_ ($why)" } })
+Check 'shortcuts carry no machine name, cached path or volume id' ($badLnk.Count -eq 0) ("-> " + ($badLnk | Select-Object -First 3) -join ', ')
 
 # 2
 $doc =Get-Content -LiteralPath (Join-Path $root 'manifests\dependencies.json') -Raw -Encoding UTF8 | ConvertFrom-Json
