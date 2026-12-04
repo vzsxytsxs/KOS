@@ -156,6 +156,38 @@ public sealed class GamemodePeripheralHostTests
         var moved = GamemodePeripheralHost.StillAsLeft(before, after, new() { KeyboardSwitches = Cols(5), MouseDpiReport = [9, 8], MouseLightReport = [5] }, changed);
         Assert.Equal((null, null, null), ((object?)moved.KeyboardSwitches, (object?)moved.MouseDpiReport, (object?)moved.MouseLightReport));
         Assert.Equal(new[] { "switches", "DPI settings", "light settings" }, changed);
+
+        // Key by key: of two keys, the one the user changed keeps its travel, the other goes back
+        static KosToolbox.Core.Peripherals.Royuan.RoyuanColumns Two(ushort a, ushort b, byte dks = 0) =>
+            new([a, b], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0, dks, 0]); // two layers: key 0's second action at [2]
+        changed.Clear();
+        var partial = GamemodePeripheralHost.StillAsLeft(new() { KeyboardSwitches = Two(10, 20) }, new() { KeyboardSwitches = Two(11, 21) },
+            new() { KeyboardSwitches = Two(11, 99) }, changed);
+        Assert.Equal(new ushort[] { 10, 99 }, partial.KeyboardSwitches!.Actuation);
+        Assert.Equal(new[] { "switches" }, changed);
+        // a key whose only change is a DKS action counts as changed too
+        var dks = GamemodePeripheralHost.StillAsLeft(new() { KeyboardSwitches = Two(10, 20) }, new() { KeyboardSwitches = Two(11, 21) },
+            new() { KeyboardSwitches = Two(11, 21, dks: 7) }, changed);
+        Assert.Equal(new ushort[] { 11, 20 }, dks.KeyboardSwitches!.Actuation);
+        Assert.Equal(7, dks.KeyboardSwitches.DksActions[2]);
+    }
+
+    [Fact]
+    public void ADeviceMissingAtGamemodeOnKeepsWhatAnEarlierGamemodeLeft()
+    {
+        var a = new FakeDriver(_log);
+        var b = new FakeDriver(_log, "B ", 0x5679);
+        _config.Devices.Add(new() { VendorId = 0x1234, ProductId = 0x5679, Name = "Fake B", Dpi = 1600 });
+        var host = Host(a, b);
+        host.Switch(true);                                                // game 1: both get the profile
+        b.Gone = true;                                                    // B asleep at gamemode off: its entry stays
+        host.Switch(false);
+        host.Switch(true);                                                // game 2 starts while B is still asleep
+        b.Gone = false;
+        b.Dpi = 3200;                                                     // B wakes up; the user sets its DPI during game 2
+        host.Switch(false);
+        Assert.Equal((800, 3200), (a.Dpi, b.Dpi));                        // B's change stays: the record from game 1 still says 1600
+        Assert.Null(_state);
     }
 
     [Fact]
@@ -204,9 +236,15 @@ public sealed class GamemodePeripheralHostTests
     [Fact]
     public void ACrashWhileWritingSuspendsTheProfile_AndTheNextStartPutsEverythingBack()
     {
-        var d = new FakeDriver(_log) { Dpi = 1600, Hz = 1000, Lock = true, Keys = 1 };   // left with the gamemode values
-        // What gamemode left was never recorded (it crashed while writing): every value goes back
-        _state = new GamemodePeripheralState { Applying = true, Before = [new() { VendorId = 0x1234, ProductId = 0x5678, Name = "Fake", Dpi = 800, PollingHz = 500, WinLock = false, WinLockKeys = 0 }] };
+        var d = new FakeDriver(_log) { Dpi = 1200, Hz = 1000, Lock = true, Keys = 1 };   // left mid-write
+        // It crashed while writing: a record of what an earlier gamemode left (DPI 1600) is stale, so it isn't compared; every value goes back
+        _state = new GamemodePeripheralState
+        {
+            Applying = true,
+            Before = [new() { VendorId = 0x1234, ProductId = 0x5678, Name = "Fake", Dpi = 800, PollingHz = 500, WinLock = false, WinLockKeys = 0 }],
+            Applied = [new() { VendorId = 0x1234, ProductId = 0x5678, Name = "Fake", Dpi = 1600, PollingHz = 1000, WinLock = true }],
+            After = [new() { VendorId = 0x1234, ProductId = 0x5678, Name = "Fake", Dpi = 1600, PollingHz = 1000, WinLock = true, WinLockKeys = 1 }],
+        };
         var host = Host(d);
         host.RecoverAtStart();
         Assert.True(_config.Suspended);

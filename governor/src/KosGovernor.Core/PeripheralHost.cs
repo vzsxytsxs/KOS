@@ -47,8 +47,6 @@ internal sealed class GamemodePeripheralHost(
         foreach (var e in config.Devices)
             if (Match(state.Before, e) is null && Find(drivers, e) is { } d && Read(d) is { } s) state.Before.Add(Before(d, s, e));
         state.Applying = true;
-        state.Applied.Clear();
-        state.After.Clear();
         _saveState(state); // a crash while writing leaves Applying behind: suspended at the next start
         // Only what was read before is written: a value that couldn't be read couldn't be put back
         foreach (var e in config.Devices)
@@ -66,9 +64,14 @@ internal sealed class GamemodePeripheralHost(
                     LightBar = b.LightBar is null ? null : e.LightBar,
                     WinLock = b.WinLock is null ? null : e.WinLock,
                 };
+                // A device not there now (asleep, unplugged) keeps what an earlier gamemode left it with: gamemode off still compares with that
+                var device = Find(drivers, applied) is { } found && Read(found) is not null ? found : null;
                 Write(drivers, applied, $"gamemode values for {e.Name}");
+                if (device is null) continue;
+                state.Applied.RemoveAll(x => x.VendorId == e.VendorId && x.ProductId == e.ProductId);
+                state.After.RemoveAll(x => x.VendorId == e.VendorId && x.ProductId == e.ProductId);
                 // What the device has now, in the journal's shape: gamemode off compares with it
-                if (Find(drivers, applied) is { } d && Read(d) is { } s) { state.Applied.Add(applied); state.After.Add(Before(d, s, applied)); }
+                if (Read(device) is { } s) { state.Applied.Add(applied); state.After.Add(Before(device, s, applied)); }
             }
             else Log.Warn($"Gamemode mouse: {e.Name} wasn't read before gamemode (not connected or asleep): left as it is.");
         state.Applying = false;
@@ -95,7 +98,8 @@ internal sealed class GamemodePeripheralHost(
     static bool Restore(List<PeripheralDriver> drivers, GamemodePeripheralState state, GamemodePeripheralEntry before)
     {
         var entry = before;
-        if (Match(state.Applied, before) is { } applied && Match(state.After, before) is { } after && Find(drivers, before) is { } d && Read(d) is { } s)
+        // Applying still set: the engine stopped while writing (RecoverAtStart), so what gamemode left isn't known: everything goes back
+        if (!state.Applying && Match(state.Applied, before) is { } applied && Match(state.After, before) is { } after && Find(drivers, before) is { } d && Read(d) is { } s)
         {
             var changed = new List<string>();
             entry = StillAsLeft(before, after, Before(d, s, applied), changed);
@@ -119,7 +123,14 @@ internal sealed class GamemodePeripheralHost(
         r.Effect = Keep(before.Effect, light, "lighting");
         r.Color = light ? before.Color : null;
         r.KeyboardLight = Keep(before.KeyboardLight, Equals(after.KeyboardLight, now.KeyboardLight), "lighting");
-        r.KeyboardSwitches = Keep(before.KeyboardSwitches, after.KeyboardSwitches is null ? now.KeyboardSwitches is null : now.KeyboardSwitches is { } c && after.KeyboardSwitches.SameAs(c), "switches");
+        // The R82HE's switch columns, key by key: a key the user changed during gamemode keeps what it has, the others go back
+        if (before.KeyboardSwitches is { } bc && after.KeyboardSwitches is { } ac && now.KeyboardSwitches is { } nc)
+        {
+            var merged = KosToolbox.Core.Peripherals.Royuan.RoyuanColumns.RestoreUnchanged(bc, ac, nc, out var keys);
+            if (keys > 0) changed.Add("switches");
+            r.KeyboardSwitches = merged.SameAs(nc) ? null : merged; // nothing to write when every key was changed
+        }
+        else r.KeyboardSwitches = Keep(before.KeyboardSwitches, after.KeyboardSwitches is null && now.KeyboardSwitches is null, "switches");
         r.MouseDpiReport = Keep(before.MouseDpiReport, Same(after.MouseDpiReport, now.MouseDpiReport), "DPI settings");
         r.MouseLightReport = Keep(before.MouseLightReport, Same(after.MouseLightReport, now.MouseLightReport), "light settings");
         return r;

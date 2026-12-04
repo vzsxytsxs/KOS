@@ -11,7 +11,7 @@ namespace KosGovernor.Core.Tests;
 public sealed class ScreenshotTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-shots-" + Guid.NewGuid().ToString("N"));
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch (DirectoryNotFoundException) { } }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (DirectoryNotFoundException) { /* a test that saved nothing made no folder */ } }
 
     const int Gray = unchecked((int)0xFF808080);
     static int[] Fill(int w, int h, int color) => Enumerable.Repeat(color, w * h).ToArray();
@@ -270,11 +270,12 @@ public sealed class ScreenshotTests : IDisposable
         Directory.CreateDirectory(dir);
         try
         {
-            // HKCU as the root: no SOFTWARE\TheKOS there (read only), so no Profile value
-            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\TheKOS"));
-            Assert.False(ScreenshotSettings.KosImageFrom(Microsoft.Win32.Registry.CurrentUser, dir));
+            // HKCU\Control Panel as the root (read only): it never has a SOFTWARE\TheKOS, so no Profile value on any PC
+            using var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Control Panel")!;
+            Assert.Null(root.OpenSubKey(@"SOFTWARE\TheKOS"));
+            Assert.False(ScreenshotSettings.KosImageFrom(root, dir));
             Directory.CreateDirectory(Path.Combine(dir, "bin"));
-            Assert.True(ScreenshotSettings.KosImageFrom(Microsoft.Win32.Registry.CurrentUser, dir));
+            Assert.True(ScreenshotSettings.KosImageFrom(root, dir));
         }
         finally { Directory.Delete(dir, true); }
         Assert.False(new ScreenshotSettings().IsOnWith(kosImage: false));  // Enabled unset: off on a regular Windows

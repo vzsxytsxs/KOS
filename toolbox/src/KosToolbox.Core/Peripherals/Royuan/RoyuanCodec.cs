@@ -38,6 +38,37 @@ public sealed record RoyuanColumns(ushort[] Actuation, ushort[] Release, ushort[
         (ushort[])RtRelease.Clone(), (ushort[])DeadZone.Clone(), (byte[])Mode.Clone(), (ushort[])DksPoint.Clone(), (byte[])HoldTime.Clone(),
         (byte[])Partner.Clone(), (byte[])DksActions.Clone());
 
+    /// <summary>
+    /// Gamemode off: each key (slot) gets <paramref name="before"/>'s values where every one of its columns still holds what gamemode left
+    /// (<paramref name="after"/>); a key the user changed keeps <paramref name="now"/>'s. Columns of another shape count every key as changed.
+    /// A snap partner pairing a restored key with a changed one is left as each side has it.
+    /// </summary>
+    public static RoyuanColumns RestoreUnchanged(RoyuanColumns before, RoyuanColumns after, RoyuanColumns now, out int changedKeys)
+    {
+        Func<RoyuanColumns, ushort[]>[] wide = [c => c.Actuation, c => c.Release, c => c.RtPress, c => c.RtRelease, c => c.DeadZone, c => c.DksPoint];
+        Func<RoyuanColumns, byte[]>[] narrow = [c => c.Mode, c => c.HoldTime, c => c.Partner, c => c.DksActions];
+        var r = now.Copy();
+        var n = now.Actuation.Length;
+        changedKeys = n;
+        if (n == 0 || now.DksActions.Length % n != 0
+            || new[] { before, after }.Any(c => wide.Any(f => f(c).Length != f(now).Length) || narrow.Any(f => f(c).Length != f(now).Length))
+            || wide.Any(f => f(now).Length != n) || narrow.Take(3).Any(f => f(now).Length != n))
+            return r;
+        var layers = now.DksActions.Length / n;
+        changedKeys = 0;
+        for (var i = 0; i < n; i++)
+        {
+            var slot = i;
+            var same = wide.All(f => f(after)[slot] == f(now)[slot]) && narrow.Take(3).All(f => f(after)[slot] == f(now)[slot])
+                && Enumerable.Range(0, layers).All(l => after.DksActions[l * n + slot] == now.DksActions[l * n + slot]);
+            if (!same) { changedKeys++; continue; }
+            foreach (var f in wide) f(r)[i] = f(before)[i];
+            foreach (var f in narrow.Take(3)) f(r)[i] = f(before)[i];
+            for (var l = 0; l < layers; l++) r.DksActions[l * n + i] = before.DksActions[l * n + i];
+        }
+        return r;
+    }
+
     /// <summary>Every column holds the same values (the record's own equality compares the arrays by reference).</summary>
     public bool SameAs(RoyuanColumns o) =>
         Travel.Zip(o.Travel).All(p => p.First.Values.AsSpan().SequenceEqual(p.Second.Values))
