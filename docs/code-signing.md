@@ -1,31 +1,16 @@
-# Code signing policy
+# Code signing
 
-**Status: the KOS programs are not code signed yet.** Windows shows the programs and the installer as coming from an unknown publisher. This page says how signing is meant to work and who decides; it will name the certificate once there is one.
+**The KOS programs are not code signed.** KOS is a hobby project, and its maintainer decided not to buy or apply for a code signing certificate. Windows shows the programs and the installer as coming from an unknown publisher, and SmartScreen may warn when the installer is first downloaded.
 
-## What gets signed, and how
+## Where integrity comes from instead
 
-- Only programs built from this repository's source: KOS Toolbox, KOS Firewall, KOS Equalizer, KOS Governor and KOS Engine (and, once they carry version information, KOS Shell and the Equalizer's audio effect). Third-party programs that KOS installs or uses are never signed with the KOS certificate.
-- The release build runs on GitHub Actions from a commit of this repository ([`.github/workflows/release.yml`](../.github/workflows/release.yml)), started by hand. It runs the tests, publishes the apps with the release's version and product name, checks them (`scripts\check-release-build.ps1`) and hands them to signing. Nothing built on a developer's PC is signed.
-- Every signing request is approved by hand by an approver (below). The workflow never creates a GitHub release.
-- What the online installer downloads is pinned separately: `kos-release.ini` lists the SHA-256 of every part and is signed with the KOS release key, which the installer and the Toolbox check before anything is installed ([installer](../installer/)).
-
-## Setting up the signing service (before the first signed release)
-
-The sign job of `release.yml` stays off until all of this is done, in this order:
-
-1. GitHub > Settings > Environments: create `release`, add the maintainer as a required reviewer and limit deployment branches to `main`.
-2. Store the signing service's API token as the secret `SIGNPATH_API_TOKEN` **of that environment** (never a repository secret: a workflow changed on another branch could read a repository secret).
-3. On the signing service, limit the signing policy `release-signing` to `refs/heads/main` and to this workflow, with manual approval; its artifact configuration `kos-apps` signs only the KOS exes (not the `.pdb` files or third-party files).
-4. Set the repository variables `SIGNPATH_ORGANIZATION_ID` and `SIGNPATH_PROJECT_SLUG` last: they switch the job on.
+- **The signed release manifest.** Every release has a `kos-release.ini` that lists the SHA-256 of each part the online installer downloads. The manifest is signed with the KOS release key; the installer and the Toolbox's update check verify it against the public key they carry (`installer/kos-release.ispublickey`) and refuse a part whose hash differs, before anything is installed ([installer](../installer/)).
+- **A build from this repository's source.** `installer\build-release.ps1` refuses to package third-party files that don't match `manifests/dependencies.json`. The release build on GitHub Actions ([`.github/workflows/release.yml`](../.github/workflows/release.yml), started by hand) runs the tests, publishes the apps with the release's version and product name and checks them (`scripts\check-release-build.ps1`); it never creates a GitHub release.
+- Third-party programs that KOS installs or uses keep their own publishers' signatures, if any.
 
 ## Team roles
 
-The project has one maintainer, [vzsxytsxs](https://github.com/vzsxytsxs), who holds every role:
-
-- Committers and reviewers: [vzsxytsxs](https://github.com/vzsxytsxs). Pull requests from anyone else are reviewed by the maintainer before they are merged.
-- Approvers: [vzsxytsxs](https://github.com/vzsxytsxs).
-
-Everyone with a role uses multi-factor authentication on GitHub and on the signing service.
+The project has one maintainer, [vzsxytsxs](https://github.com/vzsxytsxs), who holds every role: committer, reviewer and the only person who uses the release key. Pull requests from anyone else are reviewed by the maintainer before they are merged.
 
 ## Privacy policy
 

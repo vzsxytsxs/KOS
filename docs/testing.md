@@ -94,7 +94,7 @@ hidden by a green one):
 | Coverage | no coverage **target**: it publishes the measured line and branch coverage in the job summary and as an artifact. (It runs even after a failure, and turns red only when no coverage report exists because the tests did not run.) |
 
 The release build (`.github/workflows/release.yml`) is separate: started by hand, it runs the tests, publishes the apps with the release's
-version and checks them (`scripts/check-release-build.ps1`), then hands them to code signing ([code-signing.md](code-signing.md)). A pull request that
+version, checks them (`scripts/check-release-build.ps1`) and uploads them unsigned (KOS is not code signed: [code-signing.md](code-signing.md)). A pull request that
 changes it or `scripts/check-release-build.ps1` runs its build job, so it is tested before it is merged.
 
 `ImageImportTests` (in the toolbox tests) read the checkout itself: pinned script hashes, CRLF in every `.cmd`/`.bat` of the image,
