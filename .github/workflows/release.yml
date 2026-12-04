@@ -3,8 +3,8 @@ name: Release build
 # Builds the KOS apps from this repository's source and, once code signing is set up, has them signed through SignPath. It never
 # creates a GitHub release, never touches the release key and never runs on a push: the signed manifest (kos-release.ini), the
 # installer and the GitHub release are made locally with installer\build-release.ps1, and only when the maintainer says so.
-# Started by hand (Actions > Release build > Run workflow). A pull request that changes this file runs the build job only, so the
-# workflow itself is tested before it is merged.
+# Started by hand (Actions > Release build > Run workflow). A pull request that changes this file or check-release-build.ps1 runs
+# the build job only, so the workflow itself is tested before it is merged.
 on:
   workflow_dispatch:
     inputs:

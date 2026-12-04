@@ -95,7 +95,7 @@ hidden by a green one):
 
 The release build (`.github/workflows/release.yml`) is separate: started by hand, it runs the tests, publishes the apps with the release's
 version and checks them (`scripts/check-release-build.ps1`), then hands them to code signing ([code-signing.md](code-signing.md)). A pull request that
-changes it runs its build job, so it is tested before it is merged.
+changes it or `scripts/check-release-build.ps1` runs its build job, so it is tested before it is merged.
 
 `ImageImportTests` (in the toolbox tests) read the checkout itself: pinned script hashes, CRLF in every `.cmd`/`.bat` of the image,
 UTF-8 and UTF-16 BOMs, and the `kos-expected.json` copy. Third-party files are not in a clone, so these checks only use files Git delivers.
