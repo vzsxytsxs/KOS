@@ -130,6 +130,12 @@ public sealed class ProfileTransferTests
         foreach (var b in bools) b.SetValue(q.System, false);
         q.System.RtssFrameLimit = 60;
         Assert.Single(ProfileTransfer.SystemChanges(q));
+        q.System.RtssFrameLimit = 0;
+        q.System.RtssLimiterMode = RtssLimiterMode.Reflex;
+        Assert.Single(ProfileTransfer.SystemChanges(q));
+        q.System.RtssLimiterMode = RtssLimiterMode.Own;
+        q.System.RtssGameLimits.Add(new RtssGameLimit { Exe = "a.exe", Fps = 60 });
+        Assert.Single(ProfileTransfer.SystemChanges(q));
         q = new Profile();
         foreach (var b in bools) b.SetValue(q.System, false);
         q.Rules.Add(new ProcessRule { Exe = "a.exe", DisplayMode = new DisplayModeSetting { Width = 1280, Height = 720 } });

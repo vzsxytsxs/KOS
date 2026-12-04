@@ -57,7 +57,8 @@ public static class ProfileTransfer
 
     /// <summary>
     /// The first part of a profile from a file that is null where the Governor's types expect a value (JSON allows null anywhere; the
-    /// types say non-null), or null. Every non-nullable reference in a profile file is checked here, so validation never meets a null.
+    /// types say non-null), or null. Every non-nullable reference that import and validation read is checked here (the profile's name
+    /// and the Start entries' paths are read null-safe, and Start is cleared anyway).
     /// </summary>
     internal static string? NullPart(ConfigStore.ProfileFile file)
     {
@@ -65,11 +66,11 @@ public static class ProfileTransfer
         if (file.Masks is null || file.Masks.Any(m => m is null || m.Name is null || m.Cpus is null)) return "Masks";
         if (p.System is null) return "System";
         if (p.System.RtssGameLimits is null || p.System.RtssGameLimits.Any(l => l is null || l.Exe is null)) return "System.RtssGameLimits";
-        if (RulesNull(p.Rules)) return "Rules";
+        if (RulesNull(p.Rules)) return "A rule in Rules (its program, services or threads)";
         foreach (var (phase, label) in new[] { (p.OnEnable, "OnEnable"), (p.OnDisable, "OnDisable") })
         {
             if (phase is null) return label;
-            if (RulesNull(phase.Rules)) return label + ".Rules";
+            if (RulesNull(phase.Rules)) return $"A rule in {label}.Rules (its program, services or threads)";
             if (phase.Start is null || phase.Start.Any(s => s is null)) return label + ".Start";
         }
         return null;
