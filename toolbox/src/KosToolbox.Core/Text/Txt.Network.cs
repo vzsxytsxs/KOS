@@ -13,7 +13,8 @@ public static partial class Txt
     public static string NicUp(long bitsPerSecond) => bitsPerSecond >= 1_000_000_000 ? $"Connected · {bitsPerSecond / 1_000_000_000.0:0.#} Gbps" : $"Connected · {bitsPerSecond / 1_000_000} Mbps";
     public static string NicNotANumber(int numberBase) => numberBase == 16 ? "Enter a hexadecimal number." : "Enter a whole number.";
     public static string NicOutOfRange(long? min, long? max) => $"Enter a value from {min?.ToString() ?? "…"} to {max?.ToString() ?? "…"}.";
-    public const string NicNotSupported = "Not supported by this driver";
+    public const string LoopbackLargeMtuNote = "Recommended when BBR2 is enabled: with BBR2, connections to this PC itself (localhost) can stall, as in Steam's web helper. Disabled fixes them (IPv4 and IPv6).";
+    public const string NicNotSupported ="Not supported by this driver";
     public const string NicNotSupportedTip = "This driver doesn't list the setting (drivers built on NetAdapterCx size these rings themselves), so KOS doesn't write it.";
     public static string NicBuffersMin(int min) => $"At least {min}: with fewer buffers some adapters drop packets.";
     public static string NicStep(long step) => $"The value must go in steps of {step}.";

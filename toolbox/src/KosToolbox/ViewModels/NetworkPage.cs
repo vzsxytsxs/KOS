@@ -156,6 +156,8 @@ public sealed class NetGlobalViewModel : ObservableObject
     public NetGlobal Global { get; }
     public string Name => Global.Label;
     public string Key => Global.Key;
+    public string? Note => Global.Note;
+    public bool HasNote => Global.Note is not null;
     public bool IsEnum => !Global.IsNumber;
     public bool IsText => Global.IsNumber;
     public IReadOnlyList<OptionItem> Options { get; }

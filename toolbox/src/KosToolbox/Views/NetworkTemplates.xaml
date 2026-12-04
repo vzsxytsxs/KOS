@@ -117,6 +117,8 @@
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding Key}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Note}" TextWrapping="Wrap" FontSize="11.5" Margin="0,2,0,0"
+                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
             <Button Grid.Column="1" Style="{StaticResource NicRecommended}" Content="{Binding RecommendedLabel}" Command="{Binding UseRecommendedCommand}"
                     ToolTip="KOS recommended value — click to use it" Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
