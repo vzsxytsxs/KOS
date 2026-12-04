@@ -471,6 +471,16 @@ public class CatalogTests
             foreach (var line in File.ReadAllLines(Path.Combine(setup, file)))
                 Assert.False(line.TrimStart().StartsWith("reg", StringComparison.OrdinalIgnoreCase) && line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
                     && (line.Contains("TCPNoDelay", StringComparison.OrdinalIgnoreCase) || line.Contains("TcpDelAckTicks", StringComparison.OrdinalIgnoreCase)), $"{file}: {line.Trim()}");
+        // Both options of the Nagle script delete what older KOS versions wrote.
+        var nagle = File.ReadAllLines(Path.Combine(setup, @"Bats\Nagle Algorithm.bat"));
+        foreach (var label in new[] { ":e", ":d" })
+        {
+            var from = Array.IndexOf(nagle, label);
+            Assert.True(from >= 0, label);
+            var body = nagle[from..Array.FindIndex(nagle, from, l => l.Trim() == "exit")];
+            foreach (var value in new[] { "TCPNoDelay", "TcpDelAckTicks" })
+                Assert.Contains(body, l => l.TrimStart().StartsWith("reg delete", StringComparison.OrdinalIgnoreCase) && l.Contains($"/v \"{value}\"", StringComparison.Ordinal));
+        }
     }
 
     [Fact]

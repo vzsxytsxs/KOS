@@ -458,7 +458,7 @@ Re-enabling the firewall rules runs `netsh advfirewall reset` and deletes custom
 | GDID tracking | Disabled / Enabled | script | yes | Enabled (wlidsvc: Microsoft account sign-in) | Setup\3-Support\Windows Features\GDID-Tracking.cmd; RunOnce.cmd |
 | Remote Desktop | Disabled / Enabled | C# | yes | Disabled | Registry (`fDenyTSConnections`; TermService, SessionEnv and UmRdpService Manual or Disabled; the Remote Desktop firewall rules by id with `Set-NetFirewallRule`, skipped when the Advanced profile deleted them); RunOnce.cmd |
 | Network throttling (MMCSS) | Disabled / Enabled | C# | yes | — | Registry (`NetworkThrottlingIndex` 10 / 0xFFFFFFFF) |
-| Nagle's algorithm | Disabled / Enabled | C# | yes | — | Setup\4-Tweaking\Bats\Nagle Algorithm.bat (`TcpAckFrequency` = 1 on every TCP/IP interface; Enabled also deletes the `TCPNoDelay` and `TcpDelAckTicks` older versions wrote) |
+| Nagle's algorithm | Disabled / Enabled | C# | yes | — | Setup\4-Tweaking\Bats\Nagle Algorithm.bat (`TcpAckFrequency` = 1 on every TCP/IP interface; both options delete the `TCPNoDelay` and `TcpDelAckTicks` older versions wrote) |
 | Network power management | Disabled / Enabled | C# | yes | — | Registry (`fDisablePowerManagement` policies of WcmSvc, Dnscache `DisableCoalescing`) |
 | Proxy auto-discovery (WPAD) | Disabled / Enabled | C# | yes | Disabled | RunOnce.cmd (WinHttp `DisableWpad` 1) |
 | Short cache for failed DNS lookups | Disabled / Enabled | C# | no | Enabled | RunOnce.cmd (Dnscache `MaxNegativeCacheTtl` 5) |
