@@ -224,16 +224,17 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     {
         var (w, h, px) = Result();
         var dib = ImageFiles.Dib(w, h, px);
-        if (!OpenClipboard(_hwnd)) { _notify("Not copied", "Another program has the clipboard open. Try again.", true); return false; }
+        // The memory first: a failure here leaves the user's clipboard as it was
+        var mem = GlobalAlloc(0x0002, (UIntPtr)dib.Length); // GMEM_MOVEABLE
+        if (mem == IntPtr.Zero) { _notify("Not copied", "Not enough memory for the image.", true); return false; }
+        var p = GlobalLock(mem);
+        if (p == IntPtr.Zero) { GlobalFree(mem); _notify("Not copied", "Not enough memory for the image.", true); return false; }
+        Marshal.Copy(dib, 0, p, dib.Length);
+        GlobalUnlock(mem);
+        if (!OpenClipboard(_hwnd)) { GlobalFree(mem); _notify("Not copied", "Another program has the clipboard open. Try again.", true); return false; }
         try
         {
             EmptyClipboard();
-            var mem = GlobalAlloc(0x0002, (UIntPtr)dib.Length); // GMEM_MOVEABLE
-            if (mem == IntPtr.Zero) { _notify("Not copied", "Not enough memory for the image.", true); return false; }
-            var p = GlobalLock(mem);
-            if (p == IntPtr.Zero) { GlobalFree(mem); _notify("Not copied", "Not enough memory for the image.", true); return false; }
-            Marshal.Copy(dib, 0, p, dib.Length);
-            GlobalUnlock(mem);
             if (SetClipboardData(8, mem) == IntPtr.Zero) { GlobalFree(mem); _notify("Not copied", "Windows didn't take the image.", true); return false; } // CF_DIB; the clipboard owns it when this succeeds
             return true;
         }

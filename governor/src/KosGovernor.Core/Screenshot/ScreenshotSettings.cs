@@ -20,20 +20,22 @@ public sealed class ScreenshotSettings
     public string? Folder { get; set; }
     public string Format { get; set; } = "png";
 
-    public bool IsOn => Enabled ?? KosImage;
+    public bool IsOn => IsOnWith(KosImage);
+    internal bool IsOnWith(bool kosImage) => Enabled ?? kosImage;
 
     /// <summary>A KOS image, by the marker KOS Setup uses: the security profile its RunOnce writes (HKLM\SOFTWARE\TheKOS\Profile), or
     /// ProgramData\TheKOS\bin (older images; the online installer's scripts part has no bin). The key alone isn't one: the Toolbox
     /// creates HKLM\SOFTWARE\TheKOS on any Windows.</summary>
-    public static bool KosImage
+    public static bool KosImage => KosImageFrom(Registry.LocalMachine, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TheKOS"));
+
+    /// <summary>The marker read from <paramref name="hklm"/>\SOFTWARE\TheKOS and <paramref name="theKos"/>\bin (tests pass a scratch key
+    /// and folder).</summary>
+    internal static bool KosImageFrom(RegistryKey hklm, string theKos)
     {
-        get
-        {
-            object? profile;
-            try { using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\TheKOS"); profile = k?.GetValue("Profile"); }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { profile = null; }
-            return IsKosImage(profile, Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TheKOS", "bin")));
-        }
+        object? profile;
+        try { using var k = hklm.OpenSubKey(@"SOFTWARE\TheKOS"); profile = k?.GetValue("Profile"); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { profile = null; }
+        return IsKosImage(profile, Directory.Exists(Path.Combine(theKos, "bin")));
     }
 
     internal static bool IsKosImage(object? profile, bool binFolder) => profile is string { Length: > 0 } || binFolder;

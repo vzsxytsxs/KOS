@@ -264,6 +264,25 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
+    public void TheDefaultFollowsTheMarker_IndependentOfThisPc()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kos-shot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // HKCU as the root: no SOFTWARE\TheKOS there (read only), so no Profile value
+            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\TheKOS"));
+            Assert.False(ScreenshotSettings.KosImageFrom(Microsoft.Win32.Registry.CurrentUser, dir));
+            Directory.CreateDirectory(Path.Combine(dir, "bin"));
+            Assert.True(ScreenshotSettings.KosImageFrom(Microsoft.Win32.Registry.CurrentUser, dir));
+        }
+        finally { Directory.Delete(dir, true); }
+        Assert.False(new ScreenshotSettings().IsOnWith(kosImage: false));  // Enabled unset: off on a regular Windows
+        Assert.True(new ScreenshotSettings().IsOnWith(kosImage: true));
+        Assert.False(new ScreenshotSettings { Enabled = false }.IsOnWith(kosImage: true));
+    }
+
+    [Fact]
     public void WhenEveryEarlierCandidateIsTaken_MigrateStillFindsAFreeKey()
     {
         var c = new GovernorConfig
