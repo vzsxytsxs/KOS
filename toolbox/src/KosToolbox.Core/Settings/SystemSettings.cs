@@ -105,7 +105,7 @@ public sealed class FirewallRuleSetting(params string[] ids) : ISetting
 
 /// <summary>
 /// Nagle's algorithm on every TCP/IP interface (Tcpip\Parameters\Interfaces\{id}), like Nagle Algorithm.bat: off writes
-/// TcpAckFrequency 1 (an ACK for every segment, the value KB 328890 documents); on deletes it, and also the TCPNoDelay and TcpDelAckTicks
+/// TcpAckFrequency 1 (an ACK for every segment, the value KB 328890 documents); on deletes it. Both delete the TCPNoDelay and TcpDelAckTicks
 /// an older KOS wrote. "0" = off everywhere, "1" = on everywhere.
 /// </summary>
 public sealed class NagleSetting : ISetting
@@ -150,8 +150,9 @@ public sealed class NagleSetting : ISetting
         {
             using var k = root!.OpenSubKey(name, writable: true);
             if (k is null) continue;
-            if (value == "1") { foreach (var v in new[] { "TcpAckFrequency", "TCPNoDelay", "TcpDelAckTicks" }) k.DeleteValue(v, throwOnMissingValue: false); continue; }
-            k.SetValue("TcpAckFrequency", 1, RegistryValueKind.DWord);
+            foreach (var v in new[] { "TCPNoDelay", "TcpDelAckTicks" }) k.DeleteValue(v, throwOnMissingValue: false);   // what an older KOS wrote, either way
+            if (value == "1") k.DeleteValue("TcpAckFrequency", throwOnMissingValue: false);
+            else k.SetValue("TcpAckFrequency", 1, RegistryValueKind.DWord);
         }
     }
 }

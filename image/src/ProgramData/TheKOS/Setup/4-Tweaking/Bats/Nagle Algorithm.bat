@@ -33,8 +33,8 @@ if %menu% EQU 2 goto d
 goto home
 
 :: Every TCP/IP interface, read from the registry (wmic, used before, is gone from current Windows). The toolbox's
-:: "Nagle's algorithm" writes the same value. Disabling writes only TcpAckFrequency=1 (KB 328890); enabling also
-:: deletes TCPNoDelay and TcpDelAckTicks, which older KOS versions wrote.
+:: "Nagle's algorithm" writes the same value. Disabling writes only TcpAckFrequency=1 (KB 328890); both options
+:: delete TCPNoDelay and TcpDelAckTicks, which older KOS versions wrote.
 :e
 for /f "delims=" %%i in ('reg query "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces" 2^>nul') do if /i not "%%i"=="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces" (
     reg delete "%%i" /v "TcpAckFrequency" /f >nul 2>&1
@@ -47,6 +47,8 @@ exit
 :d
 for /f "delims=" %%i in ('reg query "HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces" 2^>nul') do if /i not "%%i"=="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces" (
     reg add "%%i" /v "TcpAckFrequency" /t REG_DWORD /d "1" /f >nul
+    reg delete "%%i" /v "TcpDelAckTicks" /f >nul 2>&1
+    reg delete "%%i" /v "TCPNoDelay" /f >nul 2>&1
 )
 timeout /t 2 /nobreak >NUL 2>&1
 exit

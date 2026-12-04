@@ -447,6 +447,11 @@ public class CatalogTests
                 Assert.Equal(new[] { "TcpAckFrequency" }, fresh.GetValueNames());
                 Assert.Equal(1, fresh.GetValue("TcpAckFrequency"));
             }
+            using (var old = root.OpenSubKey("{old}")!)   // off also cleans what an older KOS wrote (it reads as off either way)
+            {
+                Assert.Equal(new[] { "TcpAckFrequency" }, old.GetValueNames());
+                Assert.Equal(1, old.GetValue("TcpAckFrequency"));
+            }
 
             NagleSetting.WriteTo(root, "1");
             foreach (var name in new[] { "{fresh}", "{old}" })
@@ -466,6 +471,31 @@ public class CatalogTests
             foreach (var line in File.ReadAllLines(Path.Combine(setup, file)))
                 Assert.False(line.TrimStart().StartsWith("reg", StringComparison.OrdinalIgnoreCase) && line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
                     && (line.Contains("TCPNoDelay", StringComparison.OrdinalIgnoreCase) || line.Contains("TcpDelAckTicks", StringComparison.OrdinalIgnoreCase)), $"{file}: {line.Trim()}");
+    }
+
+    [Fact]
+    public void NicBufferWritesAllGoThroughTheGuardedRoutine()
+    {
+        var src = Path.Combine(ImageImportTests.ImageRoot(), @"src\ProgramData\TheKOS");
+        static string[] Body(string file)
+        {
+            var lines = File.ReadAllLines(file);
+            var from = Array.IndexOf(lines, ":nicBuffers");
+            Assert.True(from >= 0, file);
+            var write = Array.FindIndex(lines, from, l => l == ":nicBuffersWrite");
+            return lines[from..(Array.FindIndex(lines, write, l => l.Trim() == "exit /b 0") + 1)];
+        }
+        var runOnce = Path.Combine(src, @"bin\2\RunOnce\60-nic.cmd");
+        var blitz = Path.Combine(src, @"Setup\4-Tweaking\Network\Basic\Network-tweaks-blitzos.bat");
+        foreach (var file in new[] { runOnce, blitz })
+            foreach (var line in File.ReadAllLines(file))   // the routine writes "%~2": a literal keyword in a write goes around it
+                Assert.False(line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
+                    && (line.Contains("*ReceiveBuffers", StringComparison.OrdinalIgnoreCase) || line.Contains("*TransmitBuffers", StringComparison.OrdinalIgnoreCase)), $"{file}: {line.Trim()}");
+        Assert.Equal(Body(runOnce), Body(blitz));   // the two copies of the routine stay the same
+        var tweaker = Path.Combine(src, @"Setup\4-Tweaking\Network\Advanced\5-Network_Tweaker.ps1");
+        var writes = File.ReadAllLines(tweaker).Where(l => l.Contains("Set-ItemProperty", StringComparison.OrdinalIgnoreCase) && (l.Contains("*ReceiveBuffers") || l.Contains("*TransmitBuffers"))).ToList();
+        Assert.Equal(2, writes.Count);
+        Assert.All(writes, l => Assert.Contains("if (Test-KosBuffers $KeyPath", l));
     }
 
     [Theory]

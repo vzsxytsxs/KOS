@@ -155,6 +155,9 @@ public class BiosRecommendedTests
         foreach (var cpu in new[] { Zen2, Zen3, Zen4, Zen5, Intel })
             foreach (var name in new[] { "XHCI Hand-off", "USB Phy Power Down", "Legacy USB Support" })
                 if (Rec(s, cpu, name) is { } r) Assert.True(r.Optional && r.Note is not null, $"{name} on {cpu.Vendor}");
+        foreach (var cpu in new[] { Zen2, Zen3, Zen4, Zen5 })   // on Ryzen they stay listed as optional (with the reason), not dropped
+            foreach (var name in new[] { "XHCI Hand-off", "USB Phy Power Down" })
+                Assert.NotNull(Rec(s, cpu, name));
         Assert.NotEqual("00", Rec(s, Zen3, "Legacy USB Support")?.Value); // never turned off
     }
 
