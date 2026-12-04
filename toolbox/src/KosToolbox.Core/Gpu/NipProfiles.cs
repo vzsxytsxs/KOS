@@ -13,7 +13,7 @@ public static class NipProfiles
     /// <summary>Profile id (the part of the file name before ".nip") and the SHA-256 of its bytes.</summary>
     internal static readonly IReadOnlyDictionary<string, string> Pins = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["basic"] = "6A5F7064DDF4FEEB8864A81871AB18451B41E13C9A8F00113F769FEDA5FC33F2",
+        ["basic"] = "CA8993BEA7B19C01324CAD4F12CB613B0E11F7D20D57EE3DDFA72223B5DDB926",
         ["latency"] = "BF7B9FDDB88C04E78629215FD78639DEEDAB4C4089C83829A1185312FEA81F0D",
         ["fps"] = "979FCC5C0B6CB8C2A6FE772A1371685A1AD35C8F61B0D7E47C425D8AAE490F3F",
     };

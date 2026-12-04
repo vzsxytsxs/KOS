@@ -38,6 +38,16 @@ public static partial class NetTweaks
 
     public static IReadOnlyCollection<NetKnownKeyword> Keywords => ByKeyword.Values;
 
+    /// <summary>Fewest receive/transmit buffers KOS ever writes: below 192 some adapters (Realtek) drop packets.</summary>
+    public const int MinBuffers = 192;
+
+    /// <summary>
+    /// The ring sizes. Written only where the driver lists them (Ndi\Params): drivers that don't (NetAdapterCx ones size the rings themselves)
+    /// show them as not supported instead of taking a value they ignore.
+    /// </summary>
+    public static bool IsBuffers(string keyword) =>
+        keyword.Equals("*ReceiveBuffers", StringComparison.OrdinalIgnoreCase) || keyword.Equals("*TransmitBuffers", StringComparison.OrdinalIgnoreCase);
+
     public static string SectionOf(string keyword) => ByKeyword.TryGetValue(keyword, out var k) ? k.Section : SectionAdvanced;
 
     /// <summary>Recommended value for the keyword on that vendor; null if the script doesn't touch it.</summary>
