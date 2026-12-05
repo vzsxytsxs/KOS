@@ -677,7 +677,17 @@ namespace
     com_ptr<ID2D1Factory> g_d2d;
     com_ptr<IDWriteFactory> g_dw;
     com_ptr<IWICImagingFactory> g_wic;
-    com_ptr<ID2D1HwndRenderTarget> g_rt;
+    // The menu is a layered window with per-pixel alpha: drawn into a 32-bit DIB through a DC render target and shown with
+    // UpdateLayeredWindow, so its rounded corners and shadow are real (no rectangle behind them, with or without DWM's own rounding).
+    com_ptr<ID2D1DCRenderTarget> g_rt;
+    com_ptr<ID2D1Layer> g_clip;
+    HDC g_memDc;
+    HBITMAP g_dib;
+    SIZE g_dibSize{};
+    POINT g_winPos{}; // the window, shadow margin included (pixels)
+    SIZE g_winSize{};
+    float g_menuHeight = 400;
+    const float Margin = 16, Radius = 12; // the shadow around the menu, the menu's corners (DIPs)
     com_ptr<ID2D1SolidColorBrush> g_brush;
     com_ptr<IDWriteTextFormat> g_text[3][2], g_glyph16, g_glyph20;
     std::map<std::wstring, com_ptr<ID2D1Bitmap>> g_icons; // by app id (or path); a null entry is "no icon"
@@ -1236,46 +1246,116 @@ namespace
     bool EnsureTarget()
     {
         if (g_rt) return true;
-        RECT rc; GetClientRect(g_menu, &rc);
-        const float dpi = static_cast<float>(GetDpiForWindow(g_menu));
-        const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), dpi, dpi);
-        if (FAILED(g_d2d->CreateHwndRenderTarget(props, D2D1::HwndRenderTargetProperties(g_menu, { static_cast<UINT32>(std::max<LONG>(rc.right, 1)), static_cast<UINT32>(std::max<LONG>(rc.bottom, 1)) }), g_rt.put()))) return false;
+        const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        if (FAILED(g_d2d->CreateDCRenderTarget(&props, g_rt.put()))) return false;
         g_rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         g_rt->CreateSolidColorBrush(Color(Light), g_brush.put());
+        g_rt->CreateLayer(nullptr, g_clip.put());
         g_icons.clear(); g_avatar = nullptr; g_avatarTried = false; // bitmaps belong to the old target
+        if (!g_memDc) g_memDc = CreateCompatibleDC(nullptr);
+        return g_memDc != nullptr;
+    }
+
+    /// The 32-bit top-down DIB the menu is drawn into, as large as the window.
+    bool Surface(SIZE size)
+    {
+        if (g_dib && size.cx == g_dibSize.cx && size.cy == g_dibSize.cy) return true;
+        BITMAPINFO bi{ { sizeof(BITMAPINFOHEADER), size.cx, -size.cy, 1, 32, BI_RGB } };
+        void* bits = nullptr;
+        const auto dib = CreateDIBSection(g_memDc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (!dib) return false;
+        SelectObject(g_memDc, dib);
+        if (g_dib) DeleteObject(g_dib);
+        g_dib = dib; g_dibSize = size;
         return true;
+    }
+
+    /// A soft shadow under the menu: rounded rectangles growing outwards, each nearly clear.
+    void Shadow(const D2D1_RECT_F& body)
+    {
+        for (int i = 8; i >= 1; i--)
+        {
+            const float e = i * 1.5f;
+            g_brush->SetColor(D2D1::ColorF(0, 0, 0, 0.045f));
+            g_rt->FillRoundedRectangle(D2D1::RoundedRect({ body.left - e, body.top - e + 2, body.right + e, body.bottom + e + 2 }, Radius + e, Radius + e), g_brush.get());
+        }
+    }
+
+    BYTE g_alpha = 255; // the whole window's opacity (the open and close fades)
+    int g_slide = 0;    // pixels the window sits below its place (the open slide)
+
+    /// The drawn DIB on screen, at g_alpha and g_slide.
+    void Present()
+    {
+        POINT src{}, pos{ g_winPos.x, g_winPos.y + g_slide };
+        BLENDFUNCTION blend{ AC_SRC_OVER, 0, g_alpha, AC_SRC_ALPHA };
+        UpdateLayeredWindow(g_menu, nullptr, &pos, &g_winSize, g_memDc, &src, 0, &blend, ULW_ALPHA);
     }
 
     void Paint()
     {
-        if (!EnsureTarget()) return;
-        g_scale = GetDpiForWindow(g_menu) / 96.0f;
+        if (!EnsureTarget() || g_winSize.cx <= 0 || !Surface(g_winSize)) return;
+        const float dpi = static_cast<float>(GetDpiForWindow(g_menu));
+        g_scale = dpi / 96.0f;
+        RECT rc{ 0, 0, g_winSize.cx, g_winSize.cy };
+        if (FAILED(g_rt->BindDC(g_memDc, &rc))) return;
+        g_rt->SetDpi(dpi, dpi);
         g_rt->BeginDraw();
-        g_rt->Clear(Color(Dark));
+        g_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
+        const D2D1_RECT_F body{ Margin, Margin, Margin + MenuWidth(), Margin + g_menuHeight };
+        Shadow(body);
+        com_ptr<ID2D1RoundedRectangleGeometry> shape;
+        g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
+        g_brush->SetColor(Color(Dark));
+        if (shape) g_rt->FillGeometry(shape.get(), g_brush.get());
+        // Everything inside is clipped to the rounded shape (the foot's band, a hover at an edge).
+        if (shape) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.get()), g_clip.get());
+        g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin));
         Layout(MenuWidth());
-        if (g_rt->EndDraw() == D2DERR_RECREATE_TARGET) { g_rt = nullptr; g_brush = nullptr; }
+        g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
+        if (shape) g_rt->PopLayer();
+        if (g_rt->EndDraw() == D2DERR_RECREATE_TARGET) { g_rt = nullptr; g_brush = nullptr; g_clip = nullptr; return; }
+        Present();
     }
 
-    /// Sizes the window to the layout and puts it above the taskbar: centered when the taskbar is centered (TaskbarAl), else at its left.
+    bool g_paintPosted;
+    const UINT WmPaintNow = WM_APP + 5;
+    /// A paint soon (several changes in one message turn draw once).
+    void Invalidate()
+    {
+        if (g_paintPosted) return;
+        g_paintPosted = PostMessageW(g_menu, WmPaintNow, 0, 0) != FALSE;
+    }
+
+    /// Sizes the window to the layout and puts it next to the taskbar's Start button: on the taskbar's edge (bottom, top, left or
+    /// right), centered along it when the Windows 11 taskbar centers its buttons (TaskbarAl), else at its start. The window is the menu
+    /// plus its shadow margin.
     void PlaceMenu()
     {
         if (!EnsureTarget()) return;
         g_scale = GetDpiForWindow(g_menu) / 96.0f;
         g_dry = true;
-        const float h = Layout(MenuWidth());
+        g_menuHeight = Layout(MenuWidth());
         g_dry = false;
         POINT cursor; GetCursorPos(&cursor);
         HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
         MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(monitor, &mi);
-        const int w = static_cast<int>(MenuWidth() * g_scale), height = static_cast<int>(h * g_scale), gap = static_cast<int>(12 * g_scale);
-        const bool centered = RegDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", 1) != 0;
-        const int x = centered ? (mi.rcWork.left + mi.rcWork.right - w) / 2 : mi.rcWork.left + gap;
-        const int y = std::max(static_cast<int>(mi.rcWork.top) + gap, static_cast<int>(mi.rcWork.bottom) - height - gap);
-        SetWindowPos(g_menu, HWND_TOPMOST, x, y, w, height, SWP_NOACTIVATE);
-        g_rt->Resize({ static_cast<UINT32>(w), static_cast<UINT32>(height) });
+        const int w = static_cast<int>(MenuWidth() * g_scale), height = static_cast<int>(g_menuHeight * g_scale), gap = static_cast<int>(12 * g_scale);
+        const int margin = static_cast<int>(Margin * g_scale);
+        APPBARDATA bar{ sizeof bar };
+        const UINT edge = SHAppBarMessage(ABM_GETTASKBARPOS, &bar) ? bar.uEdge : ABE_BOTTOM;
+        const auto tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+        const bool xaml = tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr);
+        const bool centered = xaml && RegDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", 1) != 0;
+        const auto& wa = mi.rcWork;
+        const int x = edge == ABE_RIGHT ? wa.right - w - gap : edge == ABE_LEFT ? wa.left + gap : centered ? (wa.left + wa.right - w) / 2 : wa.left + gap;
+        const int y = edge == ABE_TOP ? wa.top + gap : edge == ABE_BOTTOM ? std::max(static_cast<int>(wa.top) + gap, static_cast<int>(wa.bottom) - height - gap) : wa.top + gap;
+        g_winPos = { x - margin, y - margin };
+        g_winSize = { w + 2 * margin, height + 2 * margin };
+        SetWindowPos(g_menu, HWND_TOPMOST, g_winPos.x, g_winPos.y, g_winSize.cx, g_winSize.cy, SWP_NOACTIVATE);
     }
 
-    void Redraw() { PlaceMenu(); InvalidateRect(g_menu, nullptr, FALSE); }
+    void Redraw() { PlaceMenu(); Invalidate(); }
 
     void Hide()
     {
@@ -1315,10 +1395,9 @@ namespace
         g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1;
         Refresh();
         PlaceMenu();
+        Paint(); // the layered window shows what was presented last: drawn before it is shown
         ShowWindow(g_menu, SW_SHOW);
         SetForegroundWindow(g_menu);
-        Paint();
-        ValidateRect(g_menu, nullptr);
         if (g_perf)
         {
             LARGE_INTEGER now; QueryPerformanceCounter(&now);
@@ -1427,7 +1506,7 @@ namespace
 
     int HitAt(POINT p)
     {
-        const float x = p.x / g_scale, y = p.y / g_scale;
+        const float x = p.x / g_scale - Margin, y = p.y / g_scale - Margin;
         for (int i = static_cast<int>(g_hits.size()) - 1; i >= 0; i--)
             if (x >= g_hits[i].R.left && x < g_hits[i].R.right && y >= g_hits[i].R.top && y < g_hits[i].R.bottom) return i;
         return -1;
@@ -1442,7 +1521,7 @@ namespace
         if (index < 0 || g_hits[index].Tip.empty()) { SendMessageW(g_tip, TTM_TRACKACTIVATE, FALSE, reinterpret_cast<LPARAM>(&ti)); return; }
         ti.lpszText = const_cast<wchar_t*>(g_hits[index].Tip.c_str());
         SendMessageW(g_tip, TTM_UPDATETIPTEXTW, 0, reinterpret_cast<LPARAM>(&ti));
-        POINT pt{ static_cast<LONG>(g_hits[index].R.left * g_scale), static_cast<LONG>(g_hits[index].R.top * g_scale) - 28 };
+        POINT pt{ static_cast<LONG>((g_hits[index].R.left + Margin) * g_scale), static_cast<LONG>((g_hits[index].R.top + Margin) * g_scale) - 28 };
         ClientToScreen(g_menu, &pt);
         SendMessageW(g_tip, TTM_TRACKPOSITION, 0, MAKELPARAM(pt.x, pt.y));
         SendMessageW(g_tip, TTM_TRACKACTIVATE, TRUE, reinterpret_cast<LPARAM>(&ti));
@@ -1517,6 +1596,7 @@ namespace
         case WM_ACTIVATE:
             if (LOWORD(w) == WA_INACTIVE) Hide();
             return 0;
+        case WmPaintNow: g_paintPosted = false; if (IsWindowVisible(hwnd)) Paint(); return 0;
         case WM_PAINT:
         {
             PAINTSTRUCT ps;
@@ -1528,12 +1608,12 @@ namespace
         case WM_MOUSEMOVE:
         {
             const int hit = HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
-            if (hit != g_hover) { g_hover = hit; InvalidateRect(hwnd, nullptr, FALSE); Tip(hit); }
+            if (hit != g_hover) { g_hover = hit; Invalidate(); Tip(hit); }
             TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, hwnd };
             TrackMouseEvent(&t);
             return 0;
         }
-        case WM_MOUSELEAVE: g_hover = -1; Tip(-1); InvalidateRect(hwnd, nullptr, FALSE); return 0;
+        case WM_MOUSELEAVE: g_hover = -1; Tip(-1); Invalidate(); return 0;
         case WM_LBUTTONUP: Activate(HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }), false); return 0;
         case WM_RBUTTONUP: Activate(HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }), true); return 0;
         case WM_MOUSEWHEEL:
@@ -1541,9 +1621,9 @@ namespace
             POINT p{ GET_X_LPARAM(l), GET_Y_LPARAM(l) };
             ScreenToClient(hwnd, &p);
             const int hit = HitAt(p);
-            if (g_allApps) { g_scroll -= GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 80; InvalidateRect(hwnd, nullptr, FALSE); }
+            if (g_allApps) { g_scroll -= GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 80; Invalidate(); }
             else if (hit >= 0 && g_hits[hit].What == Act::Quick && g_quick[g_hits[hit].Arg].Id == L"volume")
-                if (auto v = Speakers()) { float level = 0; v->GetMasterVolumeLevelScalar(&level); v->SetMasterVolumeLevelScalar(std::clamp(level + GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 0.02f, 0.0f, 1.0f), nullptr); g_quick[g_hits[hit].Arg] = Quick(L"volume"); InvalidateRect(hwnd, nullptr, FALSE); }
+                if (auto v = Speakers()) { float level = 0; v->GetMasterVolumeLevelScalar(&level); v->SetMasterVolumeLevelScalar(std::clamp(level + GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 0.02f, 0.0f, 1.0f), nullptr); g_quick[g_hits[hit].Arg] = Quick(L"volume"); Invalidate(); }
             return 0;
         }
         case WM_CHAR:
@@ -1567,14 +1647,14 @@ namespace
                 else g_query.pop_back();
                 Typed();
                 return 0;
-            case VK_DOWN: if (!g_results.empty()) { g_selected = std::min(g_selected + 1, static_cast<int>(g_results.size()) - 1); InvalidateRect(hwnd, nullptr, FALSE); } return 0;
-            case VK_UP: if (!g_results.empty()) { g_selected = std::max(g_selected - 1, 0); InvalidateRect(hwnd, nullptr, FALSE); } return 0;
+            case VK_DOWN: if (!g_results.empty()) { g_selected = std::min(g_selected + 1, static_cast<int>(g_results.size()) - 1); Invalidate(); } return 0;
+            case VK_UP: if (!g_results.empty()) { g_selected = std::max(g_selected - 1, 0); Invalidate(); } return 0;
             case VK_RETURN:
                 for (int i = 0; i < static_cast<int>(g_hits.size()); i++) if (g_hits[i].What == Act::Result && g_hits[i].Arg == g_selected) { Activate(i, false); break; }
                 return 0;
             }
             break;
-        case WM_DPICHANGED: g_rt = nullptr; g_brush = nullptr; return 0;
+        case WM_DPICHANGED: if (IsWindowVisible(hwnd)) Redraw(); return 0;
         case WM_DESTROY: PostQuitMessage(0); return 0; // KOS Engine closes it (WM_CLOSE) when another Start menu is chosen
         case WM_SETTINGCHANGE: if (IsWindowVisible(hwnd)) Redraw(); return 0;
         }
@@ -1700,12 +1780,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
     QueryPerformanceFrequency(&g_freq);
     CreateFactories();
-    WNDCLASSW wc{ CS_DROPSHADOW, MenuProc, 0, 0, instance, nullptr, LoadCursorW(nullptr, IDC_ARROW), nullptr, nullptr, L"KosStart.Menu" };
+    WNDCLASSW wc{ 0, MenuProc, 0, 0, instance, nullptr, LoadCursorW(nullptr, IDC_ARROW), nullptr, nullptr, L"KosStart.Menu" };
     RegisterClassW(&wc);
-    g_menu = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, wc.lpszClassName, L"KOS Start", WS_POPUP, 0, 0, 460, 400, nullptr, nullptr, instance, nullptr);
+    g_menu = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, wc.lpszClassName, L"KOS Start", WS_POPUP, 0, 0, 460, 400, nullptr, nullptr, instance, nullptr);
     if (!g_menu) return 1;
-    const DWM_WINDOW_CORNER_PREFERENCE round = DWMWCP_ROUND;
-    DwmSetWindowAttribute(g_menu, DWMWA_WINDOW_CORNER_PREFERENCE, &round, sizeof round);
+    const DWM_WINDOW_CORNER_PREFERENCE square = DWMWCP_DONOTROUND; // the shape is the window's own alpha (DWM would cut the shadow)
+    DwmSetWindowAttribute(g_menu, DWMWA_WINDOW_CORNER_PREFERENCE, &square, sizeof square);
     const BOOL dark = TRUE;
     DwmSetWindowAttribute(g_menu, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
     g_tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0, 0, 0, g_menu, nullptr, instance, nullptr);
