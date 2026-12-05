@@ -52,6 +52,7 @@ Name: "governor"; Description: "KOS Governor (process rules, gamemode; needs KOS
 Name: "engine"; Description: "KOS Engine (tray, gamemode, dark mode for classic apps)"; Types: default
 Name: "firewall"; Description: "KOS Firewall (needs KOS Engine)"; Types: default
 Name: "equalizer"; Description: "KOS Equalizer"; Types: default
+Name: "builder"; Description: "KOS Builder (builds the KOS ISO; needs a KOS checkout)"
 
 [Tasks]
 Name: "signin"; Description: "Start KOS Engine when signing in to Windows"; Components: engine
@@ -65,7 +66,7 @@ Filename: "{commonpf64}\KOS\toolbox\KosToolbox.exe"; Description: "Open KOS Tool
 
 [Code]
 const
-  PartCount = 7;
+  PartCount = 8;
   InstallerKey = 'SOFTWARE\KOS\Installer';
   DefaultSource = 'https://github.com/{#Repo}/releases/latest/download/';
 
@@ -94,6 +95,7 @@ begin
     'engine': Result := 'KosEngine.exe';
     'firewall': Result := 'KosFirewall.exe';
     'equalizer': Result := 'KosEqualizer.exe';
+    'builder': Result := 'KosBuilder.exe';
   else Result := '';
   end;
 end;
@@ -109,6 +111,7 @@ begin
     'engine': Result := 'KosEngine.zip';
     'firewall': Result := 'KosFirewall.zip';
     'equalizer': Result := 'KosEqualizer.zip';
+    'builder': Result := 'KosBuilder.zip';
   end;
 end;
 
@@ -221,7 +224,7 @@ var
   Retry: Boolean;
 begin
   Parts[0] := 'toolbox'; Parts[1] := 'scripts'; Parts[2] := 'tools'; Parts[3] := 'governor';
-  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'equalizer';
+  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'equalizer'; Parts[7] := 'builder';
   Source := ExpandConstant('{param:SOURCE|' + DefaultSource + '}');
   if IsUrl(Source) and (Copy(Source, Length(Source), 1) <> '/') then Source := Source + '/';
   Manifest := ExpandConstant('{tmp}\kos-release.ini');
@@ -928,9 +931,9 @@ begin
   if InstalledReg('engine') and FileExists(Engine) then Exec(Engine, '--setup sign-in off', '', SW_HIDE, ewWaitUntilTerminated, Code);
   KeepEqualizer := FileExists(Equalizer) and not (Exec(Equalizer, '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0));
   if KeepEqualizer then Log('KOS Equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
-  DelIf(Kos + '\toolbox'); DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall');
+  DelIf(Kos + '\toolbox'); DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder');
   if not KeepEqualizer then DelIf(Kos + '\equalizer');
   RemoveDir(Kos);
   // KOS's data goes too. On a KOS Windows install, what its setup put in TheKOS (scripts, tools, bin, the baseline) stays.

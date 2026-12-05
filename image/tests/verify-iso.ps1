@@ -129,7 +129,7 @@ Invoke-Check 'Installers' {
 # ---------- the KOS apps and the first boot ----------
 Invoke-Check 'KOS apps' {
     # Copied by the build (steps\install\14-kos-apps.ps1) into KOS Setup's folders, without debug symbols.
-    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; equalizer = 'KosEqualizer.exe' }.GetEnumerator()) {
+    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; equalizer = 'KosEqualizer.exe'; builder = 'KosBuilder.exe' }.GetEnumerator()) {
         Test-Item 'KOS apps' (Test-Path "$env:ProgramFiles\KOS\$($app.Key)\$($app.Value)") "Program Files\KOS\$($app.Key)\$($app.Value)"
     }
     Test-Item 'KOS apps' (-not (Get-ChildItem "$env:ProgramFiles\KOS" -Recurse -Filter *.pdb -ErrorAction SilentlyContinue)) 'no debug symbols under Program Files\KOS'

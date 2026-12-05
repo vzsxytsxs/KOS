@@ -145,6 +145,20 @@ public class UpdateTests : IDisposable
         Assert.Equal(["scripts", "toolbox"], m.Parts.Keys.Order().ToArray());
     }
 
+    [Fact]
+    public void TheManifestReadsEveryPartKosSetupKnows_TheBuilderIncluded()
+    {
+        var iss = File.ReadAllText(Path.Combine(Fixtures(), "..", "..", "..", "..", "..", "installer", "KOS-Setup.iss"));
+        var zips = System.Text.RegularExpressions.Regex.Matches(
+                System.Text.RegularExpressions.Regex.Match(iss, @"function PartFile\(Part: String\): String;.*?end;\s*end;", System.Text.RegularExpressions.RegexOptions.Singleline).Value,
+                @"'(\w+)': Result := '([\w-]+\.zip)'")
+            .ToDictionary(x => x.Groups[1].Value, x => x.Groups[2].Value);
+        Assert.Contains("builder", zips.Keys);
+        var ini = System.Text.Encoding.UTF8.GetString(Ini()) + string.Concat(zips.Where(z => z.Key is not ("scripts" or "toolbox"))
+            .Select(z => $"\n[{z.Key}]\nfile={z.Value}\nsha256={new string('c', 64)}\nsize=10\n"));
+        Assert.Equal(zips.Keys.Order(), ReleaseManifest.Parse(System.Text.Encoding.UTF8.GetBytes(ini)).Parts.Keys.Order());
+    }
+
     [Theory]
     [InlineData("version=2026.12.1", "version=latest")]
     [InlineData("file=KOS-Setup.exe", "file=evil.exe")]

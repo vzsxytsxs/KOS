@@ -77,11 +77,7 @@ public sealed class MainViewModel : ObservableObject
                 new SlowPageViewModel(diagnostics), // what's frozen, slow or full now, recent hangs and when the sign-in programs started
                 stability), // crashes, driver resets and hardware errors from the System log
             // The other KOS apps: each entry opens the app (or brings it to the front); the page that's open stays.
-            new NavListViewModel(select, Txt.NavKosApps,
-                new AppLinkViewModel("app-governor", Txt.AppGovernorLink, "", Txt.AppGovernorSubtitle, "governor", "KosGovernor.exe",
-                    "M2,9 V14 M5,5 V14 M8,7 V14 M11,2 V14 M14,6 V14"), // its logo's bars
-                new AppLinkViewModel("app-firewall", Txt.AppFirewallLink, "", Txt.AppFirewallSubtitle, "firewall", "KosFirewall.exe"),
-                new AppLinkViewModel("app-equalizer", Txt.AppEqualizerLink, "", Txt.AppEqualizerSubtitle, "equalizer", "KosEqualizer.exe")),
+            new NavListViewModel(select, Txt.NavKosApps, KosAppLinks()),
             new NavListViewModel(select, "", new SettingsViewModel()),
         };
         Pages = NavGroups.SelectMany(g => g.Pages).Where(p => p is not AppLinkViewModel).ToList();
@@ -98,6 +94,16 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Every page, in sidebar order; the sidebar itself shows them through the lists below.</summary>
     public IReadOnlyList<PageViewModel> Pages { get; }
+    /// <summary>The KOS Apps group: each entry opens another KOS app (or brings it to the front); the page that's open stays. KOS Builder is here, not in KOS Engine's tray.</summary>
+    public static AppLinkViewModel[] KosAppLinks() =>
+    [
+        new("app-governor", Txt.AppGovernorLink, "", Txt.AppGovernorSubtitle, "governor", "KosGovernor.exe",
+            "M2,9 V14 M5,5 V14 M8,7 V14 M11,2 V14 M14,6 V14"), // its logo's bars
+        new("app-firewall", Txt.AppFirewallLink, "", Txt.AppFirewallSubtitle, "firewall", "KosFirewall.exe"),
+        new("app-equalizer", Txt.AppEqualizerLink, "", Txt.AppEqualizerSubtitle, "equalizer", "KosEqualizer.exe"),
+        new("app-builder", Txt.AppBuilderLink, "", Txt.AppBuilderSubtitle, "builder", "KosBuilder.exe"),
+    ];
+
     public IReadOnlyList<NavListViewModel> NavGroups { get; }
     public string Title => Elevation.IsAdmin ? Txt.WindowTitleAdmin : Txt.WindowTitle;
     public ICommand RefreshCommand { get; }

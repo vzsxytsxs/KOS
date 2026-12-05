@@ -268,7 +268,7 @@ public class PreflightTests
     }
 
     [Fact]
-    public void FindsTheEngineInACheckoutFromAnyFolderBelowIt()
+    public void FindsTheEngineInACheckoutFromAnyFolderBelowItsBuilderFolder()
     {
         var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
         try
@@ -280,11 +280,47 @@ public class PreflightTests
             Assert.Null(Engine.Find(deep)); // both scripts are needed
             File.WriteAllText(Path.Combine(building, "preflight.ps1"), "");
             Assert.Equal(building, Engine.Find(deep)?.Folder);
-            // An engine folder next to the app wins over the checkout above it.
-            var near = Directory.CreateDirectory(Path.Combine(deep, "engine")).FullName;
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void AnEngineNextToTheApp_IsUsedOnlyWhenTheAdministratorsOwnIt_WithNoFallback()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
+        try
+        {
+            var building = Directory.CreateDirectory(Path.Combine(root, "image", "building")).FullName;
+            File.WriteAllText(Path.Combine(building, "build.ps1"), "");
+            File.WriteAllText(Path.Combine(building, "preflight.ps1"), "");
+            var app = Directory.CreateDirectory(Path.Combine(root, "builder", "publish", "win-x64")).FullName;
+            var near = Directory.CreateDirectory(Path.Combine(app, "engine")).FullName;
             File.WriteAllText(Path.Combine(near, "build.ps1"), "");
             File.WriteAllText(Path.Combine(near, "preflight.ps1"), "");
-            Assert.Equal(near, Engine.Find(deep)?.Folder);
+            Assert.Equal(near, Engine.Find(app, _ => null)?.Folder); // owned by the Administrators: it wins over the checkout above it
+            foreach (var userOwned in new[] { near, Path.Combine(near, "build.ps1"), Path.Combine(near, "preflight.ps1") })
+                Assert.Null(Engine.Find(app, p => p == userOwned ? "owned by a user" : null)); // refused, and the checkout isn't used instead
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void AnEnginePlantedAboveAnAppOutsideACheckout_IsNeverUsed()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
+        try
+        {
+            // What a standard user can create at a drive root: engine\ and image\building with both scripts.
+            foreach (var planted in new[] { Path.Combine(root, "engine"), Path.Combine(root, "image", "building") })
+            {
+                Directory.CreateDirectory(planted);
+                File.WriteAllText(Path.Combine(planted, "build.ps1"), "");
+                File.WriteAllText(Path.Combine(planted, "preflight.ps1"), "");
+            }
+            // An installed Builder: Program Files\KOS\builder (its own folder is named builder, but its parent has no image\building).
+            var installed = Directory.CreateDirectory(Path.Combine(root, "Program Files", "KOS", "builder")).FullName;
+            Assert.Null(Engine.Find(installed, _ => null));
+            Assert.Null(Engine.Find(Directory.CreateDirectory(Path.Combine(root, "apps", "KosBuilder")).FullName, _ => null));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

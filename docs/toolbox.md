@@ -4,7 +4,7 @@ Overview, installation and build instructions (moved from the old root README). 
 
 ## KOS Toolbox
 
-A single window with a sidebar of pages in groups (Overview, Tune, System, Software, Diagnose) that collapses to icons. A **KOS Apps** group before Settings has KOS Governor, KOS Firewall and KOS Equalizer as buttons with an open glyph: a click opens the app in front (or brings the running one forward) and the current page stays selected. The toolbox, KOS Firewall and KOS Equalizer are single-instance: a second start brings the first window forward. Every change shows the **real** current value read from Windows (registry, services, BCD, power plans, drivers), saves a backup before applying, and re-reads the system afterwards to confirm it actually took. Buttons apply right away, without "are you sure?" prompts; the result (and any risk, such as a reduced protection) appears in a notification.
+A single window with a sidebar of pages in groups (Overview, Tune, System, Software, Diagnose) that collapses to icons. A **KOS Apps** group before Settings has KOS Governor, KOS Firewall, KOS Equalizer and KOS Builder as buttons with an open glyph: a click opens the app in front (or brings the running one forward) and the current page stays selected. The toolbox, KOS Firewall and KOS Equalizer are single-instance: a second start brings the first window forward. Every change shows the **real** current value read from Windows (registry, services, BCD, power plans, drivers), saves a backup before applying, and re-reads the system afterwards to confirm it actually took. Buttons apply right away, without "are you sure?" prompts; the result (and any risk, such as a reduced protection) appears in a notification.
 
 ### Pages
 

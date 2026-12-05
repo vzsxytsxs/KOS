@@ -1,4 +1,5 @@
 using KosToolbox.Core.Execution;
+using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
 
 namespace KosBuilder.Core;
@@ -33,16 +34,24 @@ public sealed record Engine(string Folder)
         return list;
     }
 
-    /// <summary>From <paramref name="start"/> upwards: an "engine" folder next to the app, or image\building of a checkout. Null when neither is found.</summary>
-    public static Engine? Find(string start)
+    /// <summary>
+    /// The engine for an app in <paramref name="appDir"/>: <c>&lt;appDir&gt;\engine</c>, used only when SYSTEM/Administrators own that folder and both
+    /// scripts (KOS Builder runs as administrator: a script a user can change would run as administrator), or else <c>image\building</c> of the checkout
+    /// whose <c>builder</c> folder holds the app (whoever can write that checkout can already replace the app itself). Nothing else above the app is looked
+    /// at, so a folder planted at a drive root is never used. Null when neither is there. <paramref name="ownerProblem"/> is the owner check (tests).
+    /// </summary>
+    public static Engine? Find(string appDir, Func<string, string?>? ownerProblem = null)
     {
-        for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
-        {
-            foreach (var candidate in new[] { Path.Combine(dir.FullName, "engine"), Path.Combine(dir.FullName, "image", "building") })
-                if (File.Exists(Path.Combine(candidate, "build.ps1")) && File.Exists(Path.Combine(candidate, "preflight.ps1"))) return new Engine(candidate);
-        }
+        ownerProblem ??= AdminFolder.OwnerProblem;
+        var near = new Engine(Path.Combine(appDir, "engine"));
+        if (near.HasScripts) return new[] { near.Folder, near.BuildScript, near.PreflightScript }.All(p => ownerProblem(p) is null) ? near : null;
+        for (var dir = new DirectoryInfo(appDir); dir?.Parent is not null; dir = dir.Parent)
+            if (string.Equals(dir.Name, "builder", StringComparison.OrdinalIgnoreCase) && new Engine(Path.Combine(dir.Parent.FullName, "image", "building")) is { HasScripts: true } checkout)
+                return checkout;
         return null;
     }
+
+    bool HasScripts => File.Exists(BuildScript) && File.Exists(PreflightScript);
 }
 
 /// <summary>A build extra: its key (build.ps1 -Extras) and what it does.</summary>
