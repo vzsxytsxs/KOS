@@ -23,8 +23,10 @@ public static class RazerCatalog
     {
         // Viper Ultimate: OpenRazer sends 0xFF; a hardware report upstream had 0x3F answering and 0x1F silent. 0x3F first, then the
         // getter-only fallback (RazerDriver) tries 0xFF. DPI is read with the no-store byte on this generation (OpenRazer get_dpi_xy).
+        // Tested through its wireless receiver (007B, on the Mouse Dock): a DPI/polling gamemode profile applied, put back, and put back
+        // after a forced engine stop, on the maintainer's hardware (L4, 2026-12-04). The cable (007A) was not part of that test.
         new(0x007A, "Razer Viper Ultimate", 0x3F, false, 20000, Rates1K, false, RazerCodec.NoStore, Led: 0x04),
-        new(0x007B, "Razer Viper Ultimate", 0x3F, true, 20000, Rates1K, false, RazerCodec.NoStore, Led: 0x04),
+        new(0x007B, "Razer Viper Ultimate", 0x3F, true, 20000, Rates1K, true, RazerCodec.NoStore, Led: 0x04),
         // Mouse Dock (Viper Ultimate's charging dock), checked on hardware: answers on any id (1F first), firmware 00/81 and serial
         // 00/82; the ring light is led 0x05 (0F/84 and 0F/04, stored and live both read back); battery, DPI and sleep are unsupported.
         new(0x007E, "Razer Mouse Dock", 0x1F, false, 0, Array.Empty<int>(), true, Led: 0x05, LightOnly: true),

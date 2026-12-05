@@ -130,6 +130,17 @@ public class PeripheralDriversTests
     }
 
     [Fact]
+    public void TheDevicesCheckedOnTheMaintainersHardwareAreMarkedTested()
+    {
+        // L4 2026-12-04: what was checked on real hardware shows no "Untested model"/Experimental note; nothing else is promoted
+        Assert.True(RazerCatalog.Find(0x1532, 0x007B)!.Tested);    // Viper Ultimate on its wireless receiver
+        Assert.True(RazerCatalog.Find(0x1532, 0x007E)!.Tested);    // its Mouse Dock
+        Assert.True(Driver(Mouse(ViperValues()), out _).Tested);   // and the driver says so
+        Assert.False(RazerCatalog.Find(0x1532, 0x007A)!.Tested);   // the Viper on its cable was not part of the test
+        Assert.True(KosToolbox.Core.Peripherals.Royuan.RoyuanCatalog.Find(0x3151, 0x502D, 2844)!.Tested);   // Attack Shark R82HE
+    }
+
+    [Fact]
     public void RazerReadsTheViperOnItsCatalogId()
     {
         var d = Driver(Mouse(ViperValues()), out var sent);
