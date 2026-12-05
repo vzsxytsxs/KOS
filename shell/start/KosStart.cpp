@@ -743,14 +743,12 @@ namespace
 
     D2D1_COLOR_F Color(UINT32 rgb) { return D2D1::ColorF(rgb); }
     bool g_dry; // laying out only (the height before the window is sized): nothing is drawn or loaded
-    void Fill(const D2D1_RECT_F& r, UINT32 color, float radius, float opacity = 1)
+    void Fill(const D2D1_RECT_F& r, UINT32 color, float radius)
     {
         if (g_dry) return;
         g_brush->SetColor(Color(color));
-        g_brush->SetOpacity(opacity);
         if (radius > 0) g_rt->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), g_brush.get());
         else g_rt->FillRectangle(r, g_brush.get());
-        g_brush->SetOpacity(1);
     }
     void Write(const std::wstring& text, const D2D1_RECT_F& r, Size size, bool bold, UINT32 color, DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING)
     {
@@ -983,7 +981,7 @@ namespace
             last = r.What;
             const float h = r.Best ? 56.0f : 40.0f;
             const D2D1_RECT_F row{ x, y, x + w, y + h };
-            if (i == g_selected || Hovered(Act::Result, i)) Fill(row, S2, 8);
+            if (i == g_selected) Fill(row, S2, 8); // the mouse moves the selection too: one highlight
             const float icon = r.Best ? 32.0f : 24.0f;
             const D2D1_RECT_F ir{ x + 10, y + (h - icon) / 2, x + 10 + icon, y + (h + icon) / 2 };
             if (r.What == Kind::App) DrawIcon(r.Target, ir, g_scale);
@@ -1051,8 +1049,8 @@ namespace
             const float cx = x + (i % 2) * (cw + 8), cy = y + (i / 2) * 56;
             const D2D1_RECT_F b{ cx, cy, cx + cw, cy + 48 };
             const bool on = q.On && !q.Locked && q.Available;
-            Fill(b, q.Locked ? Dark : on ? Light : Hovered(Act::Quick, static_cast<int>(i)) ? S2 : S1, 10);
-            if ((on || q.Locked) && Hovered(Act::Quick, static_cast<int>(i))) Fill(b, on ? Dark : S2, 10, on ? 0.18f : 1); // on: Light, a little darker
+            const bool hovered = Hovered(Act::Quick, static_cast<int>(i));
+            Fill(b, q.Locked ? (hovered ? S2 : Dark) : on ? (hovered ? S3 : Light) : hovered ? S2 : S1, 10);
             const UINT32 fg = q.Locked ? S3 : on ? Dark : Light;
             Glyph(q.Glyph, { cx + 10, cy, cx + 34, cy + 48 }, fg);
             Write(q.Label, { cx + 42, cy, cx + cw * 0.55f, cy + 48 }, Size::Normal, true, fg);
@@ -1074,9 +1072,8 @@ namespace
             const bool on = q.On && !q.Locked && q.Available;
             const D2D1_RECT_F c{ cx + (step - 44) / 2, y, cx + (step + 44) / 2, y + 44 };
             const bool hovered = Hovered(Act::Quick, static_cast<int>(i));
-            if (!g_dry) g_brush->SetColor(Color(q.Locked ? (hovered ? S2 : Dark) : on ? Light : hovered ? S2 : S1));
+            if (!g_dry) g_brush->SetColor(Color(q.Locked ? (hovered ? S2 : Dark) : on ? (hovered ? S3 : Light) : hovered ? S2 : S1));
             if (!g_dry) g_rt->FillEllipse(D2D1::Ellipse({ (c.left + c.right) / 2, y + 22 }, 22, 22), g_brush.get());
-            if (!g_dry && on && hovered) { g_brush->SetColor(Color(Dark)); g_brush->SetOpacity(0.18f); g_rt->FillEllipse(D2D1::Ellipse({ (c.left + c.right) / 2, y + 22 }, 22, 22), g_brush.get()); g_brush->SetOpacity(1); }
             Glyph(q.Locked ? 0xE72E : q.Glyph, c, q.Locked ? S3 : on ? Dark : Light);
             Write(q.Label, { cx, y + 48, cx + step, y + 68 }, Size::Small, false, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
             AddHit({ cx, y, cx + step, y + 68 }, Act::Quick, static_cast<int>(i), q.Tip);
@@ -1545,7 +1542,8 @@ namespace
         SendMessageW(g_tip, TTM_TRACKACTIVATE, TRUE, reinterpret_cast<LPARAM>(&ti));
     }
 
-    /// The arrow keys without a search: focus to the nearest part that way (StartCore's NextFocus); the first time, the first pin. In
+    /// The arrow keys without a search: focus to the nearest part that way (StartCore's NextFocus); the first time, the first pin (in
+    /// All apps, the first row shown). In
     /// All apps, up and down walk the whole list and scroll it.
     void MoveFocus(int dir)
     {
@@ -1562,15 +1560,15 @@ namespace
             }
         }
         std::vector<Box> parts;
-        int from = -1, firstPin = -1;
+        int from = -1, first = -1;
         for (int i = 0; i < static_cast<int>(g_hits.size()); i++)
         {
             const auto& r = g_hits[i].R;
             parts.push_back({ r.left, r.top, r.right, r.bottom });
             if (Target{ g_hits[i].What, g_hits[i].Arg } == g_focusAt) from = i;
-            if (firstPin < 0 && g_hits[i].What == Act::Pin) firstPin = i;
+            if (first < 0 && (g_hits[i].What == Act::Pin || g_hits[i].What == Act::AllApp)) first = i;
         }
-        const int next = from < 0 && firstPin >= 0 ? firstPin : NextFocus(parts, from, dir);
+        const int next = from < 0 && first >= 0 ? first : NextFocus(parts, from, dir);
         if (next < 0) return;
         g_focusAt = { g_hits[next].What, g_hits[next].Arg };
         g_hoverAt = {};
@@ -1646,7 +1644,18 @@ namespace
         case WM_ACTIVATE:
             if (LOWORD(w) == WA_INACTIVE) Hide();
             return 0;
-        case WmPaintNow: g_paintPosted = false; if (IsWindowVisible(hwnd)) Paint(); return 0;
+        case WmPaintNow:
+            g_paintPosted = false;
+            if (!IsWindowVisible(hwnd)) return 0;
+            Paint();
+            if (g_focusAt.What == Act::None) // a scroll or another view moved the parts: hover what is under the mouse now
+            {
+                POINT p;
+                const int hit = GetCursorPos(&p) && WindowFromPoint(p) == hwnd && ScreenToClient(hwnd, &p) ? HitAt(p) : -1;
+                const Target t = hit >= 0 ? Target{ g_hits[hit].What, g_hits[hit].Arg } : Target{};
+                if (!(t == g_hoverAt)) { g_hover = hit; g_hoverAt = t; Tip(hit); Invalidate(); }
+            }
+            return 0;
         case WmLog:
         {
             std::vector<std::wstring> lines;
@@ -1670,6 +1679,7 @@ namespace
                 g_hover = hit;
                 g_hoverAt = hit >= 0 ? Target{ g_hits[hit].What, g_hits[hit].Arg } : Target{};
                 if (hit >= 0) g_focusAt = {}; // the mouse took over: one highlight at a time
+                if (hit >= 0 && g_hits[hit].What == Act::Result) g_selected = g_hits[hit].Arg;
                 Invalidate(); Tip(hit);
             }
             TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, hwnd };

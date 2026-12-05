@@ -176,15 +176,21 @@ namespace KosStart
         if (from < 0 || from >= static_cast<int>(parts.size())) return 0;
         const auto cx = [&](int i) { return (parts[i].Left + parts[i].Right) / 2; };
         const auto cy = [&](int i) { return (parts[i].Top + parts[i].Bottom) / 2; };
+        const Box& f = parts[from];
         int best = from;
         float bestScore = 0;
         for (int i = 0; i < static_cast<int>(parts.size()); i++)
         {
-            const float dx = cx(i) - cx(from), dy = cy(i) - cy(from);
-            const float along = dir == 0 ? -dx : dir == 2 ? dx : dir == 1 ? -dy : dy;
-            const float across = dir == 0 || dir == 2 ? std::abs(dy) : std::abs(dx);
-            if (i == from || along < 1) continue;
-            if (const float score = along + 2 * across; best == from || score < bestScore) { best = i; bestScore = score; }
+            const Box& c = parts[i];
+            // Only parts past this one's edge that way (1 px of overlap allowed): a wide part doesn't reach "right" of a narrow one above it.
+            const bool past = dir == 0 ? c.Right <= f.Left + 1 : dir == 2 ? c.Left >= f.Right - 1 : dir == 1 ? c.Bottom <= f.Top + 1 : c.Top >= f.Bottom - 1;
+            if (i == from || !past) continue;
+            const bool horizontal = dir == 0 || dir == 2;
+            const float along = horizontal ? std::abs(cx(i) - cx(from)) : std::abs(cy(i) - cy(from));
+            // Across: the gap between the two parts' ranges (0 when they overlap), then a little of the centers' distance to break ties.
+            const float gap = horizontal ? (std::max)({ 0.0f, c.Top - f.Bottom, f.Top - c.Bottom }) : (std::max)({ 0.0f, c.Left - f.Right, f.Left - c.Right });
+            const float centers = horizontal ? std::abs(cy(i) - cy(from)) : std::abs(cx(i) - cx(from));
+            if (const float score = along + 2 * gap + 0.1f * centers; best == from || score < bestScore) { best = i; bestScore = score; }
         }
         return best;
     }

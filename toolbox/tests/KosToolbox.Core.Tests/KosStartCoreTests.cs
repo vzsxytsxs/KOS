@@ -204,6 +204,28 @@ public class KosStartCoreTests
         Assert.Equal(-1, KosStartNextFocus([], 0, -1, Down2));
     }
 
+    [Fact]
+    public void Focus_FromTheAllAppsHeader_GoesDownToTheFirstRowShown()
+    {
+        // B1's All apps: the search box (0), the header's Back link at the right (1), then full-width rows of 40 (2, 3, 4).
+        float[] boxes = [24, 20, 396, 60, 330, 72, 396, 96, 24, 100, 396, 140, 24, 140, 396, 180, 24, 180, 396, 220];
+        Assert.Equal(2, KosStartNextFocus(boxes, 5, 1, Down2));
+        Assert.Equal(3, KosStartNextFocus(boxes, 5, 2, Down2));
+        Assert.Equal(1, KosStartNextFocus(boxes, 5, 2, Up)); // the Back link is above the row's right end
+        Assert.Equal(0, KosStartNextFocus(boxes, 5, 1, Up));
+    }
+
+    [Fact]
+    public void Focus_AWidePartBelow_IsReachedFirst_AndIsNotRightOfWhatIsAboveIt()
+    {
+        // B1 as drawn: pins File Explorer (0) and Settings (1); Quick blocks Wi-Fi (2) and Bluetooth (3); the Documents folder (4).
+        float[] boxes = [28, 260, 120, 330, 122, 260, 216, 330, 28, 380, 308, 428, 316, 380, 596, 428, 30, 535, 130, 565];
+        Assert.Equal(2, KosStartNextFocus(boxes, 5, 0, Down2)); // not past the Quick row to the folder in line with the pin
+        Assert.Equal(3, KosStartNextFocus(boxes, 5, 2, Right)); // not up to Settings, whose center is a pixel right of Wi-Fi's
+        Assert.Equal(1, KosStartNextFocus(boxes, 5, 2, Up)); // both pins are above it: the one nearest its center        // A part straight below wins over a nearer one off to the side.
+        Assert.Equal(2, KosStartNextFocus([0, 0, 100, 50, 150, 60, 250, 110, 0, 80, 100, 130], 3, 0, Down2));
+    }
+
     // ---------- the KOS state line ----------
     const int NotChecked = 0, AsSet = 1, WindowsChanged = 2, Changed = 3;
 

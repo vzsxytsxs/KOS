@@ -65,8 +65,9 @@ namespace KosStart
     enum class KosLine { NotChecked = 0, AsSet = 1, WindowsChanged = 2, Changed = 3 };
     KosLine KosStateLine(const std::wstring& json, const std::wstring& build, int& changed);
 
-    /// Keyboard focus between the menu's clickable parts: from part `from`, the nearest part whose center lies in direction dir (0
-    /// left, 1 up, 2 right, 3 down), by the distance along that direction plus twice the distance across it. From nowhere (-1): part 0.
+    /// Keyboard focus between the menu's clickable parts: from part `from`, the nearest part lying past its edge in direction dir (0
+    /// left, 1 up, 2 right, 3 down), by the centers' distance along that way plus twice the gap across (0 when the ranges overlap) plus
+    /// a tenth of the centers' distance across. From nowhere (-1): part 0.
     /// Nothing in that direction: from itself. No parts: -1.
     struct Box { float Left, Top, Right, Bottom; };
     int NextFocus(const std::vector<Box>& parts, int from, int dir);
