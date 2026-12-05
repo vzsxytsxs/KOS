@@ -31,6 +31,9 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     readonly List<ShotMark> _marks = new();
     List<(int X, int Y)>? _stroke;
     LiveStroke? _live; // a pen or marker stroke being drawn: each move draws and repaints only its new segment
+    ShotLayout.Handle _drag; // an edge, corner or the whole selection being dragged after the selection was made
+    ShotRect _dragFrom;      // the selection when that drag began
+    (int X, int Y) _dragAt, _mouse;
     (int X, int Y)? _textAt;
     string _text = "";
     Stopwatch? _freeze;
@@ -102,6 +105,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         }
         _marks.Clear();
         (_selection, _selecting, _editing, _drawing, _stroke, _live, _textAt, _text, _tool, _hover) = (default, false, false, false, null, null, null, "", ShotTool.None, -1);
+        _drag = ShotLayout.Handle.None;
         _monitor = screen with { Left = 0, Top = 0, Right = screen.Width, Bottom = screen.Height };
         Redraw();
     }
@@ -126,7 +130,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     public void Close()
     {
         _open = false;
-        (_stroke, _live, _textAt, _selecting, _drawing) = (null, null, null, false, false);
+        (_stroke, _live, _textAt, _selecting, _drawing, _drag) = (null, null, null, false, false, ShotLayout.Handle.None);
         if (_hwnd == IntPtr.Zero) return;
         (_editing, _selection) = (false, default); // the windowless probe keeps its images for the frame renders
         ShowWindow(_hwnd, 0);
@@ -305,7 +309,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
                 case WmKeyDown: Key((int)w); return IntPtr.Zero;
                 case WmChar: Char((char)w); return IntPtr.Zero;
                 case WmSetCursor:
-                    SetCursor(LoadCursor(IntPtr.Zero, (IntPtr)(_hover >= 0 ? 32512 : _tool == ShotTool.Text && _editing ? 32513 : 32515))); // arrow, I-beam, cross
+                    SetCursor(LoadCursor(IntPtr.Zero, (IntPtr)CursorId()));
                     return (IntPtr)1;
             }
         }
@@ -321,6 +325,13 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     {
         if (_editing && Bar().FirstOrDefault(b => b.Rect.Contains(x, y)) is { Rect.IsEmpty: false } hit) { Press(hit.Button); return; }
         SetCapture(_hwnd);
+        // the selection, once made, behaves like a window: its border resizes it, and with no drawing tool on a drag inside moves it
+        if (_editing && ShotLayout.HandleAt(_selection, x, y, ShotLayout.Grip(Dpi), moveInside: _tool == ShotTool.None) is var handle and not ShotLayout.Handle.None)
+        {
+            Commit();
+            (_drag, _dragFrom, _dragAt) = (handle, _selection, (x, y));
+            return;
+        }
         if (_editing && _tool != ShotTool.None && _selection.Contains(x, y))
         {
             if (_tool == ShotTool.Text) { Commit(); (_textAt, _text) = ((x, y), ""); Redraw(); Invalidate(); return; }
@@ -343,9 +354,12 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
 
     internal void Move(int x, int y)
     {
+        _mouse = (x, y);
         var hover = _editing ? Bar().FindIndex(b => b.Rect.Contains(x, y)) : -1;
         if (hover != _hover) { _hover = hover; Invalidate(); }
-        if (_selecting) { _selection = ShotRect.FromPoints(_startX, _startY, x, y).Intersect(new ShotRect(0, 0, _screen.Width, _screen.Height)); Redraw(); Invalidate(); }
+        if (_hwnd != IntPtr.Zero) SetCursor(LoadCursor(IntPtr.Zero, (IntPtr)CursorId()));
+        if (_drag != ShotLayout.Handle.None) DragTo(x, y);
+        else if (_selecting) { _selection = ShotRect.FromPoints(_startX, _startY, x, y).Intersect(new ShotRect(0, 0, _screen.Width, _screen.Height)); Redraw(); Invalidate(); }
         else if (_drawing && _stroke is { } s)
         {
             (int, int) p = (Math.Clamp(x, _selection.Left, _selection.Right - 1), Math.Clamp(y, _selection.Top, _selection.Bottom - 1));
@@ -353,6 +367,37 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             if (s.Count == 1) s.Add(p); else s[^1] = p;
             Redraw(); Invalidate();
         }
+    }
+
+    /// <summary>Resizes or moves the selection with the drag; a move takes the drawings along, so they keep their place inside the area
+    /// (a resize leaves them where they are on the screen: it only changes what is cut out). The bar follows to the selection's monitor.</summary>
+    void DragTo(int x, int y)
+    {
+        var to = ShotLayout.Drag(_dragFrom, _drag, x - _dragAt.X, y - _dragAt.Y, new ShotRect(0, 0, _screen.Width, _screen.Height), ShotLayout.MinSize(Dpi));
+        if (to == _selection) return;
+        if (_drag == ShotLayout.Handle.Move)
+        {
+            var (dx, dy) = (to.Left - _selection.Left, to.Top - _selection.Top);
+            for (var i = 0; i < _marks.Count; i++) _marks[i] = ShotLayout.Offset(_marks[i], dx, dy);
+        }
+        _selection = to;
+        FollowMonitor();
+        Redraw(); Invalidate();
+    }
+
+    /// <summary>The monitor under the selection's center: the bar and its sizes go there.</summary>
+    void FollowMonitor()
+    {
+        if (_hwnd != IntPtr.Zero && !_selection.IsEmpty) _monitor = MonitorAt(_selection.Left + _selection.Width / 2 + _screen.Left, _selection.Top + _selection.Height / 2 + _screen.Top);
+    }
+
+    /// <summary>The bar's arrow, a handle's resize or move arrows, the text I-beam or the drawing cross.</summary>
+    int CursorId()
+    {
+        if (_hover >= 0) return 32512; // IDC_ARROW
+        var h = _drag != ShotLayout.Handle.None ? _drag
+            : _editing && !_drawing && !_selecting ? ShotLayout.HandleAt(_selection, _mouse.X, _mouse.Y, ShotLayout.Grip(Dpi), _tool == ShotTool.None) : ShotLayout.Handle.None;
+        return ShotLayout.CursorFor(h) is var c and not 0 ? c : _tool == ShotTool.Text && _editing ? 32513 : 32515; // I-beam, cross
     }
 
     /// <summary>Repaints just <paramref name="r"/> (a stroke's new segment: the selection's border, label and bar don't move).</summary>
@@ -366,7 +411,13 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     internal void Up(int x, int y)
     {
         ReleaseCapture();
-        if (_selecting)
+        if (_drag != ShotLayout.Handle.None)
+        {
+            _drag = ShotLayout.Handle.None;
+            Select(_selection);
+            Invalidate();
+        }
+        else if (_selecting)
         {
             _selecting = false;
             Select(_selection.Width < 4 || _selection.Height < 4 ? _monitor : _selection); // a click selects the whole monitor
@@ -471,6 +522,8 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             var s = _selection;
             if (s.Intersect(a) is { IsEmpty: false } shown) BitBlt(f, shown.Left, shown.Top, shown.Width, shown.Height, _work.Dc, shown.Left, shown.Top, SrcCopy);
             Box(f, s, 0xFFFFFF, Math.Max(1, Scale(1)));
+            if (_editing) // the squares that say the border can be dragged
+                foreach (var q in ShotLayout.HandleSquares(s, Scale(7))) { Fill(f, q, 0xFFFFFF); Box(f, q, 0x202020, 1); }
             Label(f, $"{s.Width} × {s.Height}", s.Left, Math.Max(0, s.Top - Scale(24)), Scale(13), 0xFFFFFF, 0x202020);
         }
         else Label(f, "Drag to select · click for the whole screen · Esc to close", _monitor.Left + Scale(16), _monitor.Top + Scale(16), Scale(14), 0xFFFFFF, 0x202020);

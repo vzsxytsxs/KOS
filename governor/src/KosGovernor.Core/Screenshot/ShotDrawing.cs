@@ -196,6 +196,79 @@ public static class ShotLayout
         Button.Marker => ShotTool.Marker, Button.Text => ShotTool.Text, _ => ShotTool.None,
     };
 
+    // ---------- the selection after it is made: handles to resize it, a drag inside to move it ----------
+
+    /// <summary>What a press on the selection grabs: an edge, a corner, or the whole area.</summary>
+    public enum Handle { None, Move, N, S, W, E, NW, NE, SW, SE }
+
+    /// <summary>How far from an edge a press still grabs it, in physical pixels: 6 at 96 DPI, scaled with the monitor's DPI.</summary>
+    public static int Grip(int dpi) => Math.Max(1, 6 * dpi / 96);
+
+    /// <summary>The smallest selection a resize leaves, in physical pixels (scaled like <see cref="Grip"/>).</summary>
+    public static int MinSize(int dpi) => Math.Max(1, 16 * dpi / 96);
+
+    /// <summary>What a press at (x, y) grabs: a corner or an edge within <paramref name="grip"/> of the selection's border, else the
+    /// inside (only when <paramref name="moveInside"/>: with a drawing tool on, the inside is for drawing), else nothing.</summary>
+    public static Handle HandleAt(ShotRect s, int x, int y, int grip, bool moveInside)
+    {
+        if (s.IsEmpty || x < s.Left - grip || x > s.Right - 1 + grip || y < s.Top - grip || y > s.Bottom - 1 + grip) return Handle.None;
+        bool w = Math.Abs(x - s.Left) <= grip, e = Math.Abs(x - (s.Right - 1)) <= grip, n = Math.Abs(y - s.Top) <= grip, so = Math.Abs(y - (s.Bottom - 1)) <= grip;
+        if (w && e) (w, e) = (x - s.Left <= s.Right - 1 - x, x - s.Left > s.Right - 1 - x);   // a narrow selection: the nearer edge
+        if (n && so) (n, so) = (y - s.Top <= s.Bottom - 1 - y, y - s.Top > s.Bottom - 1 - y);
+        return (n, so, w, e) switch
+        {
+            (true, _, true, _) => Handle.NW, (true, _, _, true) => Handle.NE, (_, true, true, _) => Handle.SW, (_, true, _, true) => Handle.SE,
+            (true, _, _, _) => Handle.N, (_, true, _, _) => Handle.S, (_, _, true, _) => Handle.W, (_, _, _, true) => Handle.E,
+            _ => moveInside && s.Contains(x, y) ? Handle.Move : Handle.None,
+        };
+    }
+
+    /// <summary>
+    /// The selection after dragging <paramref name="h"/> by (dx, dy) from where it was when the press began: a move keeps the size, an
+    /// edge stops <paramref name="min"/> pixels from the opposite one, and nothing leaves <paramref name="bounds"/> (the captured screen).
+    /// </summary>
+    public static ShotRect Drag(ShotRect from, Handle h, int dx, int dy, ShotRect bounds, int min)
+    {
+        if (h == Handle.Move)
+        {
+            var left = Clamp(from.Left + dx, bounds.Left, bounds.Right - from.Width);
+            var top = Clamp(from.Top + dy, bounds.Top, bounds.Bottom - from.Height);
+            return new ShotRect(left, top, left + from.Width, top + from.Height);
+        }
+        var (l, t, r, b) = (from.Left, from.Top, from.Right, from.Bottom);
+        if (h is Handle.W or Handle.NW or Handle.SW) l = Clamp(l + dx, bounds.Left, r - min);
+        if (h is Handle.E or Handle.NE or Handle.SE) r = Clamp(r + dx, l + min, bounds.Right);
+        if (h is Handle.N or Handle.NW or Handle.NE) t = Clamp(t + dy, bounds.Top, b - min);
+        if (h is Handle.S or Handle.SW or Handle.SE) b = Clamp(b + dy, t + min, bounds.Bottom);
+        return new ShotRect(l, t, r, b);
+    }
+
+    static int Clamp(int v, int lo, int hi) => hi < lo ? lo : Math.Clamp(v, lo, hi);
+
+    /// <summary>The cursor a handle shows (IDC_* ids): the resize arrows along its axis, the four-way arrow for a move.</summary>
+    public static int CursorFor(Handle h) => h switch
+    {
+        Handle.N or Handle.S => 32645,     // IDC_SIZENS
+        Handle.W or Handle.E => 32644,     // IDC_SIZEWE
+        Handle.NW or Handle.SE => 32642,   // IDC_SIZENWSE
+        Handle.NE or Handle.SW => 32643,   // IDC_SIZENESW
+        Handle.Move => 32646,              // IDC_SIZEALL
+        _ => 0,
+    };
+
+    /// <summary>The small squares drawn on the border (corners and edge middles), <paramref name="size"/> pixels wide.</summary>
+    public static IEnumerable<ShotRect> HandleSquares(ShotRect s, int size)
+    {
+        var h = size / 2;
+        int[] xs = [s.Left, s.Left + s.Width / 2, s.Right - 1], ys = [s.Top, s.Top + s.Height / 2, s.Bottom - 1];
+        foreach (var y in ys)
+            foreach (var x in xs)
+                if (x != xs[1] || y != ys[1]) yield return new ShotRect(x - h, y - h, x - h + size, y - h + size);
+    }
+
+    /// <summary>A mark moved with the selection: the drawings keep their place inside the area when the area moves.</summary>
+    public static ShotMark Offset(ShotMark m, int dx, int dy) => m with { Points = m.Points.Select(p => (p.X + dx, p.Y + dy)).ToList() };
+
     /// <summary>The file name a screenshot gets: the time, and a number when that name is taken.</summary>
     public static string FileName(DateTime at, string format, int attempt) =>
         $"Screenshot {at:yyyy-MM-dd HH-mm-ss}{(attempt > 1 ? $" ({attempt})" : "")}.{format}";
