@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Default file associations for every user who signs in after setup (DISM /Import-DefaultAppAssociations, build step 02).
-     The first user gets the same through RunOnce's scripts (PhotoViewer-SetDefaults.ps1, NotepadPP-SetDefaults.ps1, 7zip-pexp.bat),
+     The first user gets the same through RunOnce's scripts (PhotoViewer-SetDefaults.ps1, Notepad-SetDefaults.ps1, 7zip-pexp.bat),
      which write the per-user UserChoice; a copied UserChoice is invalid for another user (it is hashed with the user's SID). -->
 <DefaultAssociations>
   <Association Identifier=".bmp" ProgId="PhotoViewer.FileAssoc.Tiff" ApplicationName="Windows Photo Viewer" />
@@ -14,18 +14,18 @@
   <Association Identifier=".png" ProgId="PhotoViewer.FileAssoc.Tiff" ApplicationName="Windows Photo Viewer" />
   <Association Identifier=".tif" ProgId="PhotoViewer.FileAssoc.Tiff" ApplicationName="Windows Photo Viewer" />
   <Association Identifier=".tiff" ProgId="PhotoViewer.FileAssoc.Tiff" ApplicationName="Windows Photo Viewer" />
-  <Association Identifier=".txt" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".log" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".ini" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".inf" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".scp" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".wtx" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".cfg" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".conf" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".md" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".json" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".xml" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".yml" ProgId="Notepad++_file" ApplicationName="Notepad++" />
-  <Association Identifier=".yaml" ProgId="Notepad++_file" ApplicationName="Notepad++" />
+  <Association Identifier=".txt" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".log" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".ini" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".inf" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".scp" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".wtx" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".cfg" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".conf" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".md" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".json" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".xml" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".yml" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".yaml" ProgId="txtfilelegacy" ApplicationName="Notepad" />
   <Association Identifier=".zip" ProgId="7-Zip.zip" ApplicationName="7-Zip" />
 </DefaultAssociations>

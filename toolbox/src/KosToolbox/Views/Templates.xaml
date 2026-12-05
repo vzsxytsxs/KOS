@@ -792,6 +792,21 @@
                 </Grid>
             </Border>
 
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.FirstBootSettingsTitle}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0" Text="{x:Static t:Txt.FirstBootSettingsDetail}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{x:Static t:Txt.FirstBootSettingsOpen}" VerticalAlignment="Center" Command="{Binding OpenFirstBootCommand}"
+                            AutomationProperties.Name="{x:Static t:Txt.FirstBootSettingsTitle}" />
+                </Grid>
+            </Border>
+
             <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.ProfileHeader}" Margin="2,12,0,8" />
             <Border Style="{StaticResource Card}" Padding="20,14">
                 <StackPanel DataContext="{Binding Profiles}">

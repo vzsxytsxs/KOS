@@ -94,7 +94,7 @@ function Set-BuildMarks([string]$Key, [string]$Extras, $Options) {
 }
 
 # --- What the build removes from and writes into a Microsoft image (data\image: components.json, registry.json, autounattend.xml) ---
-# shortcut: found next to a checkout (repo\data\image); a packaged engine needs the folder copied beside it (BACKLOG, Builder packaging).
+# Read from the checkout (repo\data\image): KOS Builder runs the engine only from a checkout its own user can change (Engine.Find), never a packaged copy.
 $script:ImageData = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\data\image'))
 
 # The registry.json entries of one hive ('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' = Users\Default\NTUSER.DAT, 'USERLOGON' = each user at first

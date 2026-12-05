@@ -83,7 +83,7 @@ public static partial class KosCatalog
             Page = Pages.Tools, Group = "System", ButtonText = Txt.Restart, Run = SystemFixes.RestartToFirmwareAsync, RunElevated = true, Source = "shutdown /r /fw /t 0" },
         new() { Id = "cleanup", Name = "KOS cleanup", Description = "Removes devices missing for 7 days, Windows and user logs and temporary files, and the Windows Update download cache.",
             Page = Pages.Tools, Group = "Maintenance", ButtonText = "Clean up",
-            Script = new ScriptRef(@"Setup\5-Cleanup\TheKOS Cleanup Script.cmd", "13D41BA7260FCD089CC63FD122D03D87B6F76C392C3436CCA838970D0E613B8C") { Timeout = TimeSpan.FromMinutes(10) },
+            Script = new ScriptRef(@"Setup\5-Cleanup\TheKOS Cleanup Script.cmd", "50EFFEDA6F6927603A9F7580D5D8B58A9D36AFA2C773E6B3446A693D605E2717") { Timeout = TimeSpan.FromMinutes(10) },
             Source = @"Setup\5-Cleanup\TheKOS Cleanup Script.cmd" },
         new() { Id = "clear-eventlogs", Name = "Clear event logs", Description = "Clears every classic Event Viewer log; what they recorded can't be used for troubleshooting afterwards.",
             Page = Pages.Tools, Group = "Maintenance", ButtonText = "Clear",

@@ -47,11 +47,12 @@ Name: "default"; Description: "Selected parts"; Flags: iscustom
 [Components]
 Name: "toolbox"; Description: "KOS Toolbox"; Types: default
 Name: "scripts"; Description: "KOS scripts (KOS Toolbox runs them)"; Types: default
-Name: "tools"; Description: "KOS tools (CPU-Z, HWiNFO, y-cruncher and others)"
+Name: "tools"; Description: "KOS tools (NVIDIA Profile Inspector, Radeon Software Slimmer)"
 Name: "governor"; Description: "KOS Governor (process rules, gamemode; needs KOS Engine)"; Types: default
 Name: "engine"; Description: "KOS Engine (tray, gamemode, dark mode for classic apps)"; Types: default
 Name: "firewall"; Description: "KOS Firewall (needs KOS Engine)"; Types: default
 Name: "equalizer"; Description: "KOS Equalizer"; Types: default
+Name: "builder"; Description: "KOS Builder (builds the KOS ISO; needs a KOS checkout)"
 
 [Tasks]
 Name: "signin"; Description: "Start KOS Engine when signing in to Windows"; Components: engine
@@ -65,7 +66,7 @@ Filename: "{commonpf64}\KOS\toolbox\KosToolbox.exe"; Description: "Open KOS Tool
 
 [Code]
 const
-  PartCount = 7;
+  PartCount = 8;
   InstallerKey = 'SOFTWARE\KOS\Installer';
   DefaultSource = 'https://github.com/{#Repo}/releases/latest/download/';
 
@@ -94,6 +95,7 @@ begin
     'engine': Result := 'KosEngine.exe';
     'firewall': Result := 'KosFirewall.exe';
     'equalizer': Result := 'KosEqualizer.exe';
+    'builder': Result := 'KosBuilder.exe';
   else Result := '';
   end;
 end;
@@ -109,6 +111,7 @@ begin
     'engine': Result := 'KosEngine.zip';
     'firewall': Result := 'KosFirewall.zip';
     'equalizer': Result := 'KosEqualizer.zip';
+    'builder': Result := 'KosBuilder.zip';
   end;
 end;
 
@@ -221,7 +224,7 @@ var
   Retry: Boolean;
 begin
   Parts[0] := 'toolbox'; Parts[1] := 'scripts'; Parts[2] := 'tools'; Parts[3] := 'governor';
-  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'equalizer';
+  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'equalizer'; Parts[7] := 'builder';
   Source := ExpandConstant('{param:SOURCE|' + DefaultSource + '}');
   if IsUrl(Source) and (Copy(Source, Length(Source), 1) <> '/') then Source := Source + '/';
   Manifest := ExpandConstant('{tmp}\kos-release.ini');
@@ -519,9 +522,26 @@ begin
       'if ($o -eq ''S-1-5-32-544'' -or $o -eq ''S-1-5-18'') { exit 0 } else { exit 1 }') = 0);
 end;
 
+{ PowerShell that defines [KosLinks]::Count(path): the number of names (hard links) of a file, read through a handle opened with FILE_READ_ATTRIBUTES only and
+  every sharing mode, which no other process's open of the file can refuse (an open for attributes doesn't take part in sharing checks), and without following a reparse
+  point; -1 when it can't be opened or read. The callers refuse anything but 1 (fail closed) and pass the path with \\?\ in front, so Windows doesn't drop a trailing dot
+  or space and open another file (the walks also refuse such names: Get-Acl and icacls would act on the other file too). [char]34 is the double quote, which the
+  -Command "..." of Powershell(...) can't carry. Add-Type compiles this C#: where PowerShell runs in Constrained Language Mode (WDAC) it can't, so every walk fails
+  and the setup stops (closed). }
+function LinkCounter: String;
+begin
+  Result := '$q = [char]34; Add-Type -TypeDefinition (''using System; using System.Runtime.InteropServices; public static class KosLinks { ' +
+    '[StructLayout(LayoutKind.Sequential)] struct Info { public uint Attributes, Created1, Created2, Accessed1, Accessed2, Written1, Written2, Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow; } ' +
+    '[DllImport('' + $q + ''kernel32.dll'' + $q + '', CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template); ' +
+    '[DllImport('' + $q + ''kernel32.dll'' + $q + '', SetLastError = true)] static extern bool GetFileInformationByHandle(IntPtr handle, out Info info); ' +
+    '[DllImport('' + $q + ''kernel32.dll'' + $q + '')] static extern bool CloseHandle(IntPtr handle); ' +
+    'public static long Count(string path) { IntPtr h = CreateFileW(path, 0x80, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero); if (h == new IntPtr(-1)) return -1; ' +
+    'try { Info i; return GetFileInformationByHandle(h, out i) ? (long)i.Links : -1; } finally { CloseHandle(h); } } }''); ';
+end;
+
 { A hard link (a file with more than one name: not a reparse point, and it reports its target's owner) counts as a link: before the lock a user could add one in the folder, pointing at
-  a file of the Administrators that the user can write. Best effort: PowerShell 5.1's LinkType reads nothing when it can't open the file (a user who holds the target open with no sharing
-  can hide the link from it); counting the links with FILE_READ_ATTRIBUTES would fail closed (BACKLOG). Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
+  a file of the Administrators that the user can write. Every file's names are counted (LinkCounter): more than one, or a count that can't be read,
+  stops the install, and so does a name that ends in a dot or a space (Windows would open another file under it). Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
   can create a file, a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)). A link that survived the lock would send
   icacls, the extraction and the deletes somewhere else, and a file of a user that /setowner then gave to the Administrators would pass the Toolbox's owner checks
   (ToolDiscovery.OwnerProblem) and run as administrator. So ownership is never changed by force: what isn't already theirs stops the install. }
@@ -536,11 +556,13 @@ begin
   Found := PsQuote(Tmp);
   if Owners then Own := '$true' else Own := '$false';
   // The entry that stopped the walk goes to a file, so the refusal can name it (nothing is deleted or changed for it).
-  if Powershell('$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; $own = ' + Own + '; ' +
+  if Powershell(LinkCounter + '$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; $own = ' + Own + '; ' +
       '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
       '$st = New-Object System.Collections.Stack; $st.Push(''' + Dir + '''); ' +
       'try { while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
-      'if (($e.Attributes -band 0x400) -or $e.LinkType -eq ''HardLink'') { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if ($e.Name.EndsWith(''.'') -or $e.Name.EndsWith('' '')) { Set-Content -LiteralPath $f -Value (''a name that ends in a dot or a space: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if ($e.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if (-not $e.PSIsContainer) { $n = [KosLinks]::Count(''\\?\'' + $e.FullName); if ($n -ne 1) { Set-Content -LiteralPath $f -Value $(if ($n -lt 1) { ''a file whose names could not be counted: '' + $e.FullName } else { ''a hard link ('' + $n + '' names): '' + $e.FullName }) -Encoding Default; exit 2 } }; ' +
       'if ($own -and ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value)) { Set-Content -LiteralPath $f -Value (''not owned by SYSTEM or the Administrators group: '' + $e.FullName) -Encoding Default; exit 1 }; ' +
       'if ($e.PSIsContainer) { $st.Push($e.FullName) } } } } catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
   begin
@@ -780,7 +802,7 @@ begin
   Tmp := ExpandConstant('{tmp}\kos-offender.txt');
   DeleteFile(Tmp);
   Found := PsQuote(Tmp);
-  if Powershell('$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; ' +
+  if Powershell(LinkCounter + '$ErrorActionPreference = ''Stop''; $f = ''' + Found + '''; ' +
       '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
       '$w = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000; ' +
       'function Bad($d) { $o = (Get-Acl -LiteralPath $d).GetOwner([Security.Principal.SecurityIdentifier]).Value; ' +
@@ -793,7 +815,9 @@ begin
       'if ($i.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $i.FullName) -Encoding Default; exit 2 }; ' +
       '$why = Bad ''' + Dir + '''; if ($why) { Set-Content -LiteralPath $f -Value $why -Encoding Default; exit 2 }; $st.Push(''' + Dir + '''); ' +
       'while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
-      'if (($e.Attributes -band 0x400) -or $e.LinkType -eq ''HardLink'') { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if ($e.Name.EndsWith(''.'') -or $e.Name.EndsWith('' '')) { Set-Content -LiteralPath $f -Value (''a name that ends in a dot or a space: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if ($e.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
+      'if (-not $e.PSIsContainer) { $n = [KosLinks]::Count(''\\?\'' + $e.FullName); if ($n -ne 1) { Set-Content -LiteralPath $f -Value $(if ($n -lt 1) { ''a file whose names could not be counted: '' + $e.FullName } else { ''a hard link ('' + $n + '' names): '' + $e.FullName }) -Encoding Default; exit 2 } }; ' +
       'if ($e.PSIsContainer) { $why = Bad $e.FullName; if ($why) { Set-Content -LiteralPath $f -Value $why -Encoding Default; exit 2 }; $st.Push($e.FullName) } } } } ' +
       'catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
   begin
@@ -907,9 +931,9 @@ begin
   if InstalledReg('engine') and FileExists(Engine) then Exec(Engine, '--setup sign-in off', '', SW_HIDE, ewWaitUntilTerminated, Code);
   KeepEqualizer := FileExists(Equalizer) and not (Exec(Equalizer, '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0));
   if KeepEqualizer then Log('KOS Equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
-  DelIf(Kos + '\toolbox'); DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall');
+  DelIf(Kos + '\toolbox'); DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder');
   if not KeepEqualizer then DelIf(Kos + '\equalizer');
   RemoveDir(Kos);
   // KOS's data goes too. On a KOS Windows install, what its setup put in TheKOS (scripts, tools, bin, the baseline) stays.

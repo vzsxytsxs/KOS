@@ -17,10 +17,10 @@ public static partial class Txt
         BuilderPreflightRunning = "Checking…", BuilderCheckAgain = "These checks were for before the build: check again before another one.", BuilderPreflightOk = "Everything a build needs is here.",
         BuilderPreflightFailed = "A build can't start until the failed checks are fixed.",
         BuilderPreflightTimedOut = "The checks did not finish in 10 minutes.",
-        BuilderNoEngine = "The image engine (image\\building with build.ps1 and preflight.ps1) was not found next to KOS Builder.",
+        BuilderNoEngine = "The image engine (image\\building with build.ps1 and preflight.ps1) was not found. KOS Builder builds from a KOS checkout: run the KosBuilder.exe published in its builder folder.",
         BuilderCheckAdmin = "Administrator", BuilderCheckDism = "DISM", BuilderCheckOscdimg = "oscdimg (Windows ADK)",
         BuilderCheckBase = "Base ISO folder", BuilderCheckMount = "Mount folder free", BuilderCheckBoot2023 = "2023 boot files in boot.wim", BuilderCheckImage = "Windows image",
-        BuilderCheckWindows = "Verified Windows build", BuilderCheckPreflight = "Checks", BuilderCheckPaths = "Folders";
+        BuilderCheckWindows = "Verified Windows build", BuilderCheckPreflight = "Checks", BuilderCheckPaths = "Folders", BuilderCheckApps = "KOS apps published";
 
     public static string BuilderPathEmpty(string label) => $"{label} is empty.";
     public static string BuilderPathInvalid(string label, string value) => $"{label} must be a full path without \" * ? or control characters: {value}";

@@ -32,6 +32,7 @@ public class DownloadTripwireTests
     ];
 
     const string FirefoxInstaller = "Setup/1-Install-Browser/Firefox Installer.ps1";
+    internal const string DotnetRuntime = "bin/3/dotnet-runtime.ps1";
 
     static IEnumerable<string> ImageScripts() =>
         Directory.EnumerateFiles(Path.Combine(Repo(), "image"), "*", SearchOption.AllDirectories)
@@ -61,7 +62,7 @@ public class DownloadTripwireTests
     }
 
     [Fact]
-    public void OnlyTheFirefoxInstallerDownloadsInTheImage()
+    public void OnlyTheFirefoxInstallerAndTheDotnetRuntimeDownloadInTheImage()
     {
         var offenders = new List<string>();
         foreach (var f in ImageScripts())
@@ -69,7 +70,7 @@ public class DownloadTripwireTests
             var text = File.ReadAllText(f);
             if (DownloadPrimitives.Any(p => Regex.IsMatch(text, p, RegexOptions.IgnoreCase))) offenders.Add(Rel(f));
         }
-        Assert.Equal([FirefoxInstaller], offenders);
+        Assert.Equal([FirefoxInstaller, DotnetRuntime], offenders.Order(StringComparer.Ordinal)); // the runtime's pin: FirstBootImageTests
     }
 
     [Fact]

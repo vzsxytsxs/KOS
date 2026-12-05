@@ -100,6 +100,36 @@ public static class Installer
     internal static bool IsInsideDownloads(string path) =>
         Path.GetFullPath(path).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Downloader.Folder)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// A self-extracting package (<see cref="SetupApp.ThenRun"/>): unpacks it quietly into a new folder beside it, checks that the program to run is
+    /// signed by the publisher the catalog or the manifest requires, and runs that program with the app's arguments. Returns its exit code.
+    /// </summary>
+    public static async Task<int?> RunExtractedAsync(SetupApp app, string package, CancellationToken ct)
+    {
+        var dir = Path.Combine(Path.GetDirectoryName(package)!, Path.GetFileNameWithoutExtension(package) + "-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var code = await RunAsync(package, new[] { "/Q", "/T:" + UnpackPath(dir) }, portable: false, ct);
+            var inner = Path.Combine(dir, Path.GetFileName(app.ThenRun!)); // a name only: nothing outside the folder
+            if (!File.Exists(inner)) throw new InvalidDataException($"{Path.GetFileName(package)} didn't unpack {app.ThenRun} (exit code {code}).");
+            if (Signer(app, inner) is null) throw new InvalidDataException($"{app.ThenRun} isn't signed by {RequiredPublisher(app, out _) ?? "the expected publisher"}; not run.");
+            return await RunAsync(inner, app.Arguments, portable: false, ct);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Persistence.Log.Warn($"Setup: couldn't delete {dir}: {ex.Message}"); }
+        }
+    }
+
+    /// <summary>
+    /// The folder for the package's /T: switch, which must have no space: the self-extractor takes the rest of the argument as the path and a quoted
+    /// one is not documented, and KOS turns 8.3 short names off. The Install page sends such a package through the elevated job when it isn't
+    /// elevated, so the folder is under ProgramData; anything else with a space is refused before the package runs.
+    /// </summary>
+    internal static string UnpackPath(string dir) => !dir.Contains(' ') ? dir
+        : throw new InvalidDataException($"The package can't be unpacked into {dir} (a folder with a space). Install it from KOS Toolbox opened as administrator, or from the first-boot assistant.");
+
     /// <summary>Opens the installer and waits for it to close (portable programs only open). Returns the exit code.</summary>
     public static async Task<int?> RunAsync(string path, string[] arguments, bool portable, CancellationToken ct)
     {

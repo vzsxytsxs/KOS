@@ -33,7 +33,7 @@ foreach ($f in $c.features) {
 }
 # a base with a link where these writes go would send them outside the image (a hand-made base, not Microsoft's media)
 foreach ($p in 'Windows\System32\config\SOFTWARE', 'Windows\System32\config\SYSTEM', 'Users\Default\NTUSER.DAT', 'Windows\KOS-user-defaults.reg',
-    'Windows\KOS-openshell.xml', 'Users\Default\AppData\Roaming\Notepad++\config.xml') {
+    'Windows\KOS-openshell.xml') {
     Assert-NoLinkInPath (Join-Path $Mount $p)
 }
 # Windows components that are whole servicing packages (the NTLite base was missing them): made removable (Unlock-ImagePackages) and
@@ -53,7 +53,7 @@ Edit-ImageRegistry $Mount 'DEFAULTUSER' { param($root) Set-ImageValues $root (Se
 Write-Host "registry values written: $(@('SOFTWARE', 'SYSTEM', 'DEFAULTUSER' | ForEach-Object { Select-ImageValues $values $_ }).Count)"
 # Every user's own settings at first sign-in (registry.json's Active Setup entries import them once per user; RunOnce's scripts only
 # reach the first user, and bin\2 is gone after RunOnce): the image's USERLOGON values plus the per-user state KOS's scripts leave
-# (kos-expected.json), Open-Shell's settings, Notepad++'s settings (the Default profile) and the default file associations.
+# (kos-expected.json), Open-Shell's settings and the default file associations.
 $src = [IO.Path]::GetFullPath((Join-Path $ImageData '..\..\image\src\ProgramData\TheKOS\bin\2'))
 $expected = Get-Content -Raw -LiteralPath (Join-Path $src 'kos-expected.json') | ConvertFrom-Json
 $logon = Get-UserDefaults (Select-ImageValues $values 'USERLOGON') $expected
@@ -65,9 +65,6 @@ Edit-ImageRegistry $Mount 'DEFAULTUSER' { param($root) Set-DefaultProfileValues 
 [IO.File]::WriteAllText((Join-Path $Mount 'Windows\KOS-user-defaults.reg'), (ConvertTo-UserRegFile $classes), [Text.Encoding]::Unicode)
 Write-Host "first-sign-in values: $($profileValues.Count) in the default profile, $($classes.Count) in Windows\KOS-user-defaults.reg"
 Copy-Item -LiteralPath (Join-Path $src 'config.xml') -Destination (Join-Path $Mount 'Windows\KOS-openshell.xml') -Force
-$npp = Join-Path $Mount 'Users\Default\AppData\Roaming\Notepad++'
-New-Item -ItemType Directory -Path $npp -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $src 'notepadpp-config.xml') -Destination (Join-Path $npp 'config.xml') -Force
 Dism /Image:$Mount /Import-DefaultAppAssociations:"$(Join-Path $ImageData 'default-app-associations.xml')"   # throws on failure
 
 Copy-Item -LiteralPath (Join-Path $ImageData 'autounattend.xml') -Destination (Join-Path $Iso 'autounattend.xml') -Force

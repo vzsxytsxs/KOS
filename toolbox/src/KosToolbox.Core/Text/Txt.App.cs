@@ -33,6 +33,8 @@ public static partial class Txt
         AppFirewallSubtitle = "Opens KOS Firewall: the allow-list firewall, Windows Firewall and the hosts file.";
     public const string AppEqualizer = "KOS Equalizer", AppEqualizerLink = "Equalizer",
         AppEqualizerSubtitle = "Opens KOS Equalizer: a parametric or graphic equalizer for each playback device, with a gamemode profile.";
+    public const string AppBuilderLink = "Builder",
+        AppBuilderSubtitle = "Opens KOS Builder: builds the KOS ISO from a Windows ISO folder.";
     public static string AppNotInstalled(string name, string path) => $"{name} isn't installed ({path}).";
     public const string PageHome = "Home", PageHomeSubtitle = "Hardware, system status and pending changes.";
 

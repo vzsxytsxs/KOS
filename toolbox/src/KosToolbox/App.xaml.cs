@@ -27,6 +27,48 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandled;
         Log.Info($"KOS Toolbox {typeof(App).Assembly.GetName().Version} started (administrator: {Elevation.IsAdmin}).");
         Motion.Install();
+        // The one-time sign-in entry after KOS's setup: the assistant alone (the main window isn't built unless asked for), and only until it was
+        // finished or closed once. The same window opens again from Settings.
+        if (e.Args is ["--first-boot"])
+        {
+            var first = new FirstBootServices();
+            if (FirstBootViewModel.ShouldOpen(e.Args, first)) _ = ShowFirstBootAsync(first);
+            else Shutdown(); // already done: nothing to show
+            return;
+        }
+        ShowMain();
+    }
+
+    async Task ShowFirstBootAsync(FirstBootServices services)
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        // This task is not awaited: whatever fails here is logged, and the process ends unless a window of it is showing; it must never stay without a
+        // window holding the single-instance lock (an exception thrown here is lost in the faulted task, hence the finally below).
+        try
+        {
+            // Its pages couldn't be built (logged): the Toolbox opens instead.
+            if (await FirstBootViewModel.TryCreateAsync(services) is not { } vm) { ShutdownMode = ShutdownMode.OnMainWindowClose; ShowMain(); return; }
+            var window = new FirstBootWindow { DataContext = vm };
+            window.Closed += (_, _) =>
+            {
+                if (!window.OpenToolbox) { Shutdown(); return; }
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
+                ShowMain();
+            };
+            MainWindow = window;
+            window.Show();
+        }
+        catch (Exception ex)
+        {
+            // As OnUnhandled: say it, and end the process only when no window of it is showing (a Toolbox the user already sees stays).
+            Log.Error("First-boot assistant: the start failed", ex);
+            try { Dialog.Show(Txt.UnexpectedError, Txt.UnexpectedErrorDetail(ex.Message, Log.Problem is null ? Log.CurrentFile : null)); }
+            finally { if (MainWindow is not { IsVisible: true }) Shutdown(1); } // even when the dialog itself can't be built
+        }
+    }
+
+    void ShowMain()
+    {
         var vm = new MainViewModel();
         Phase("view models");
         var window = new MainWindow { DataContext = vm };

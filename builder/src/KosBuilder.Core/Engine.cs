@@ -1,4 +1,5 @@
 using KosToolbox.Core.Execution;
+using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
 
 namespace KosBuilder.Core;
@@ -33,16 +34,27 @@ public sealed record Engine(string Folder)
         return list;
     }
 
-    /// <summary>From <paramref name="start"/> upwards: an "engine" folder next to the app, or image\building of a checkout. Null when neither is found.</summary>
-    public static Engine? Find(string start)
+    /// <summary>
+    /// The engine for an app in <paramref name="appDir"/>: <c>image\building</c> of the checkout whose nearest <c>builder</c> folder holds the
+    /// app, and only when the app's own folder is not trusted (<paramref name="trustProblem"/>, default <see cref="AdminFolder.TrustProblem"/>):
+    /// a developer's checkout, where whoever can write the engine can already replace the app. An app only administrators can change (an
+    /// installed copy) never uses an engine: a build reads far more than its scripts (image\src, data\image, installer, the publish folders and
+    /// every folder above them), and any of it a user could change would run or land in the image as administrator. Nothing else is looked
+    /// at, so a folder planted at a drive root or next to the app is never used. Null when there is none or it is refused.
+    /// </summary>
+    public static Engine? Find(string appDir, Func<string, string?>? trustProblem = null)
     {
-        for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
-        {
-            foreach (var candidate in new[] { Path.Combine(dir.FullName, "engine"), Path.Combine(dir.FullName, "image", "building") })
-                if (File.Exists(Path.Combine(candidate, "build.ps1")) && File.Exists(Path.Combine(candidate, "preflight.ps1"))) return new Engine(candidate);
-        }
+        trustProblem ??= AdminFolder.TrustProblem;
+        for (var dir = new DirectoryInfo(appDir); dir?.Parent is not null; dir = dir.Parent)
+            if (string.Equals(dir.Name, "builder", StringComparison.OrdinalIgnoreCase))
+            {
+                var checkout = new Engine(Path.Combine(dir.Parent.FullName, "image", "building"));
+                return checkout.HasScripts && trustProblem(appDir) is not null ? checkout : null;
+            }
         return null;
     }
+
+    bool HasScripts => File.Exists(BuildScript) && File.Exists(PreflightScript);
 }
 
 /// <summary>A build extra: its key (build.ps1 -Extras) and what it does.</summary>

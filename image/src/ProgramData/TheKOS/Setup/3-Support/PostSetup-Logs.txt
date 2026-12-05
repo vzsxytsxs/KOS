@@ -28,15 +28,15 @@ REG/JSON files are separate backups and are never cleaned by this logger.
 
 Every runonce.log result records the native command exit code and a KOS code:
   0        No KOS error for the event
-  201-207  Installer result (Visual C++, DirectX, 7-Zip, VLC, Open-Shell,
-           Notepad++; 205 is no longer used)
+  203, 206 Installer result (7-Zip, Open-Shell). 201, 202, 204, 205 and 207
+           (Visual C++, DirectX, VLC, Notepad++) are no longer used
   211-213  Laptop/desktop profile, security profile (Basic/Advanced),
            startup logon task (\TheKOS\Startup)
   215      Utilman replaced by cmd (build option)
   301-303  Default service capture, TheKOS capture, service comparison
   401-405  Photo Viewer, security-app script (older builds), Edge/WebView
            invocation, OneDrive removal (onedrive.log beside runonce.log),
-           Notepad++ as the default text editor
+           Windows Notepad as the default text editor
   408      7-Zip executable missing after installer
   501-503  One-time directories remain or restart request failed
   601      A RunOnce module is missing or ended with an error

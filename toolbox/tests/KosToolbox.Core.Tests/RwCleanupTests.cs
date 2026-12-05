@@ -88,12 +88,18 @@ public class RwCleanupTests : IDisposable
     [Fact]
     public void AFolderOnlyTheSystemAndAdministratorsCanWriteInIsTrusted_AnyoneElseIsNot()
     {
-        Assert.Null(RwPackage.WritableByOthers(Acl(WellKnownSidType.BuiltinAdministratorsSid, FileSystemRights.FullControl)));
-        Assert.Null(RwPackage.WritableByOthers(Acl(WellKnownSidType.LocalSystemSid, FileSystemRights.Modify)));
-        Assert.Null(RwPackage.WritableByOthers(Acl(WellKnownSidType.BuiltinUsersSid, FileSystemRights.ReadAndExecute)));
-        Assert.NotNull(RwPackage.WritableByOthers(Acl(WellKnownSidType.BuiltinUsersSid, FileSystemRights.Modify)));
-        Assert.NotNull(RwPackage.WritableByOthers(Acl(WellKnownSidType.AuthenticatedUserSid, FileSystemRights.WriteData)));
-        Assert.NotNull(RwPackage.WritableByOthers(Acl(WellKnownSidType.WorldSid, FileSystemRights.FullControl)));
+        Assert.Null(AdminFolder.WritableByOthers(Acl(WellKnownSidType.BuiltinAdministratorsSid, FileSystemRights.FullControl)));
+        Assert.Null(AdminFolder.WritableByOthers(Acl(WellKnownSidType.LocalSystemSid, FileSystemRights.Modify)));
+        Assert.Null(AdminFolder.WritableByOthers(Acl(WellKnownSidType.BuiltinUsersSid, FileSystemRights.ReadAndExecute)));
+        Assert.NotNull(AdminFolder.WritableByOthers(Acl(WellKnownSidType.BuiltinUsersSid, FileSystemRights.Modify)));
+        Assert.NotNull(AdminFolder.WritableByOthers(Acl(WellKnownSidType.AuthenticatedUserSid, FileSystemRights.WriteData)));
+        Assert.NotNull(AdminFolder.WritableByOthers(Acl(WellKnownSidType.WorldSid, FileSystemRights.FullControl)));
+        foreach (var generic in new[] { "GW", "GA" }) // GENERIC_WRITE and GENERIC_ALL left unmapped in an ACE (only SDDL can write them)
+        {
+            var acl = new DirectorySecurity();
+            acl.SetSecurityDescriptorSddlForm($"D:(A;;{generic};;;BU)");
+            Assert.NotNull(AdminFolder.WritableByOthers(acl));
+        }
     }
 
     [Theory]

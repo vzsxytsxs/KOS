@@ -15,8 +15,13 @@ Moved from the KOS-W11 README. Paths are relative to `image/`.
 > [!IMPORTANT]
 > `building/build.cmd` does everything from a Microsoft base; no NTLite step is needed any more. Review each step before running it.
 
+Publish the KOS apps first (the `/publish` skill: `<app>\publish\win-x64` for KOS Toolbox, Governor, Engine, Firewall, Equalizer and Builder): the image carries them, and the build's preflight stops before mounting anything when one is missing, or when KOS Toolbox was published as a test build (the same check `installer\build-release.ps1` makes; `image\building\kos-apps.ps1` lists the apps).
+
+No ready-made KOS ISO is published: Microsoft's license terms for Windows don't let a third party distribute Windows or a modified copy of its installation media. Each user builds the image from Microsoft's official media on their own PC and activates Windows with their own license.
+
 Current development flow:
 
+0. Put the third-party files back: `scripts\restore-dependencies.ps1 -Download` (from the repository root) downloads each one from its vendor's versioned link in `manifests\dependencies.json`, checks the download's size and SHA-256, takes only the zip entries the manifest names and checks every placed file (it fails closed: nothing that doesn't match is placed, and the exit code is the number of problems). DeviceCleanupCmd is the exception: its author doesn't allow download tools, so the script prints its page; put `DeviceCleanupCmd.exe` and its text file where it says, or leave it out (the cleanup then skips it). `-VerifyOnly` only checks, `-Source <folder>` copies from a folder laid out like `image\`. THIRD-PARTY.md lists every file, its license and why it may be shipped.
 1. Get an original Windows 11 26H2 ISO from an official channel and extract it to `C:\base`. Its `boot.wim` must carry the boot signed with the new Secure Boot certificate (`Windows\Boot\EFI_EX`, `FONTS_EX` and `DVD_EX`, present since the April 2024 updates); the official 26H2 ISO has it.
 2. Create a test virtual machine and a clean snapshot.
 3. Nothing to do by hand: the first install step (`02-image-components.ps1`) removes the apps and capabilities, sets the optional features and writes the values the NTLite preset used to (`data/image`; parity in `docs/image-components.md`), and puts KOS's answer file at the root of the ISO. `building/ntlite.xml` stays only as the reference of that parity.

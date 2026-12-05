@@ -75,6 +75,7 @@ call "%ProgramData%\TheKOS\bin\2\RunOnce\76-edge.cmd" || call :KOSModuleError "7
 call "%ProgramData%\TheKOS\bin\2\RunOnce\78-vivetool.cmd" || call :KOSModuleError "78-vivetool"
 call "%ProgramData%\TheKOS\bin\2\RunOnce\80-misc.cmd" || call :KOSModuleError "80-misc"
 call "%ProgramData%\TheKOS\bin\2\RunOnce\82-baseline.cmd" || call :KOSModuleError "82-baseline"
+call "%ProgramData%\TheKOS\bin\2\RunOnce\84-first-boot.cmd" || call :KOSModuleError "84-first-boot"
 
 :: Cleanup
 cls

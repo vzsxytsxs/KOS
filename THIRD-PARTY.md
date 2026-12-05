@@ -2,96 +2,57 @@
 
 KOS uses programs, drivers and data made by other people. Each one stays under its author's license and terms; the MIT license of this repository does not cover them.
 
-**None of the files in the first table is in Git.** `manifests/dependencies.json` lists them with path, size, SHA-256, version and Authenticode result read from the original files; `scripts/restore-dependencies.ps1` puts them back from a source folder and checks every hash. The official URL and the license of each one are **not verified yet** (marked `unverified`): they are filled in from the vendor's own page, never from memory, and a download is only accepted when its SHA-256 matches.
+Rule (Phase 9, 2026-12-04): a third-party file goes into the KOS image only when its license text explicitly allows redistribution. Where the license is uncertain, the file stays out and the user gets it from the vendor (the first-boot assistant, the Install page or Tools › Get tools download the pinned official file, or open the official page). GPL code is never copied into KOS; GPL programs are shipped unmodified, with the license text and a link to their source.
 
-"Redistribution" says whether KOS may ship the file in a public image or release: `unverified` means nobody has checked the vendor's terms yet, `uncertain` means there is a concrete doubt (the maintainer decided to keep these out of Git until it is settled). Neither is a permission. Where there is doubt, the file is not included.
+## In the image (not in Git)
 
-## Not in Git (listed in the dependency manifest)
+None of these files is in Git. [`manifests/dependencies.json`](manifests/dependencies.json) lists each file with its size and SHA-256 and the official download it comes from; `scripts\restore-dependencies.ps1 -Download` fetches them from the vendor and checks every hash (or `-Source <folder>` from a copy). The license texts the licenses ask for ship in `ProgramData\TheKOS\licenses` (and `tools\LICENSES` for the tools folder), tracked in Git.
 
-| Id | Name | Version | Vendor / copyright (from the file) | License | Official URL | Redistribution |
+| Id | Name | Version | License | Official page / license | Clause that allows shipping it | Checked |
 |---|---|---|---|---|---|---|
-| `bin/4-TCPOptimizer` | SG TCP Optimizer Application | 4.1.1.0 | Speed Guide Inc. | unverified | unverified | unverified |
-| `bin/7z2602-x64` | 7z2602-x64 | - | - | unverified | unverified | unverified |
-| `bin/Albacore.ViVe` | Albacore.ViVe | 2025.3.10.0 | Copyright © @thebookisclosed 2025 | unverified | unverified | unverified |
-| `bin/BraveBrowserSetup` | BraveSoftware Update | 1.3.361.151 | BraveSoftware Inc. | unverified | unverified | unverified |
-| `bin/ChromeSetup` | Google Installer | 136.0.7079.0 | Google LLC | unverified | unverified | unverified |
-| `bin/DeviceCleanupCmd` | DeviceCleanupCmd | 1,5,1,0 | Uwe Sieber - www.uwe-sieber.de | unverified | unverified | unverified |
-| `bin/devmanview` | DevManView | 1.81 | NirSoft | unverified | unverified | unverified |
-| `bin/edit` | edit | 1.2.1 | © Microsoft Corporation. All rights reserved. | unverified | unverified | unverified |
-| `bin/ep_setup` | ExplorerPatcher | 26100.8457.70.3 | ExplorerPatcher Developers | unverified | unverified | unverified |
-| `bin/FeatureDictionary` | FeatureDictionary | - | - | unverified | unverified | unverified |
-| `bin/Newtonsoft.Json` | Json.NET | 13.0.3.27908 | Newtonsoft | unverified | unverified | unverified |
-| `bin/npp.8.9.8.1.Installer.x64` | Notepad++ | 8.9.8.1 | Don HO don.h@free.fr | unverified | unverified | unverified |
-| `bin/NVCP` | NVIDIA Control Panel | 8.1.940.0 | NVIDIA Corporation | unverified | unverified | unverified |
-| `bin/NVPMManager` | Nvidia PowerMizer Manager | 0.9.9.0 | somemorebytes | unverified | unverified | unverified |
-| `bin/OpenShellSetup_4_4_198` | Open-Shell | 4.4.198 | Open-Shell | unverified | unverified | unverified |
-| `bin/PCIutil by Bored` | PCIutil by Bored | - | - | unverified | unverified | unverified |
-| `bin/PowerRun` | PowerRun | 1.6.0.0 | www.sordum.org | unverified | unverified | unverified |
-| `bin/PowerSettingsExplorer` | PowerSettings | 1.0.0.0 | Copyright © 2017 | unverified | unverified | unverified |
-| `bin/processlassosetup64` | Process Lasso | 18.3.0.34 | Bitsum LLC | unverified | unverified | unverified |
-| `bin/qres` | qres | - | - | unverified | unverified | unverified |
-| `bin/SpecialK` | Special K | 26.9.17 | The Special K Group | unverified | unverified | unverified |
-| `bin/ViVeTool` | ViVeTool | 0.3.4.0 | Copyright © @thebookisclosed 2025 | unverified | unverified | unverified |
-| `bin/vlc-3.0.23-win64` | vlc-3.0.23-win64 | - | - | unverified | unverified | unverified |
-| `community-power-plans` | community-power-plans | - | - | unverified | unverified | uncertain |
-| `directx-jun2010` | Microsoft® DirectX for Windows® | 4.9.0.0904 | Microsoft Corporation | unverified | unverified | unverified |
-| `hidusbf` | USB Mouse Rate Adjuster | 1.3.0.0 | SweetLow | unverified | unverified | uncertain |
-| `hosts-lists` | hosts-lists | - | - | unverified | unverified | uncertain |
-| `open-shell-skin` | open-shell-skin | - | - | unverified | unverified | uncertain |
-| `presentmon` | presentmon | - | - | unverified | unverified | unverified |
-| `tools/Affinity_Checker` | Melody's Interrupts Assignment Checker | 1.0.0.0 | Melody | unverified | unverified | unverified |
-| `tools/Autoruns` | Sysinternals autoruns | 14.3 | Sysinternals - www.sysinternals.com | unverified | unverified | unverified |
-| `tools/Cleanmgr+` | Cleanmgr+ | 1.50.1300 | Builtbybel | unverified | unverified | unverified |
-| `tools/CPUZ_3` | CPU-Z Application | 3, 0, 1, 0 | CPUID | unverified | unverified | unverified |
-| `tools/CRU` | CRU | - | - | unverified | unverified | unverified |
-| `tools/DeviceCleanup` | Device Cleanup Tool | 1,5,1,0 | Uwe Sieber - www.uwe-sieber.de | unverified | unverified | unverified |
-| `tools/DevManView` | DevManView | 1.81 | NirSoft | unverified | unverified | unverified |
-| `tools/Dism++` | Dism++ | 10.1.1002.1 | Chuyu Team | unverified | unverified | unverified |
-| `tools/Display Driver Uninstaller` | Display Driver Uninstaller | 18.1.5.7 | Wagnardsoft | unverified | unverified | unverified |
-| `tools/Everything` | Everything | 1.4.1.1032 | voidtools | unverified | unverified | unverified |
-| `tools/Explorer++` | Explorer++ | 1.4.0.2293 | (C) 2005-2011 David Erceg | unverified | unverified | unverified |
-| `tools/geek` | Geek-Uninstaller | 1.5.4.180 | Geek Uninstaller | unverified | unverified | unverified |
-| `tools/GoInterruptPolicy` | GoInterruptPolicy | 1.9.0.0 | spddl | unverified | unverified | unverified |
-| `tools/GPU-Z` | GPU-Z - Video card Information Utility | 2.70.0.0 | TechPowerUp (www.techpowerup.com) | unverified | unverified | unverified |
-| `tools/HiBitUninstall` | HiBit Uninstaller | 4.0.10.0 | HiBitSoftware | unverified | unverified | unverified |
-| `tools/HWiNFO` | Hardware Info Program for x64 (HWiNFO® 64) | 8.50-6020 | REALiX s.r.o. | unverified | unverified | unverified |
-| `tools/LatencyMon` | LatencyMon | 7.31.0.0 | Resplendence Software Projects | unverified | unverified | unverified |
-| `tools/memreduct` | Mem Reduct | 3.5.2 | Henry++ | unverified | unverified | unverified |
-| `tools/MSI_util_v3` | MSI_util_v3 | 3.0.0.0 | Copyright © 2020 | unverified | unverified | unverified |
-| `tools/mVolt+` | mVolt+ | 0.37 | mVolt+ | unverified | unverified | unverified |
-| `tools/Network Latency View` | NetworkLatencyView | 1.77 | NirSoft | unverified | unverified | unverified |
-| `tools/NVCleanstall` | NVCleanstall | 1.19.0.0 | TechPowerUp | unverified | unverified | unverified |
-| `tools/nvidiaProfileInspector` | nvidiaProfileInspector | 3.0.2.1 | Copyright 2026 | unverified | unverified | unverified |
-| `tools/nvidiaProfileInspector_UNLOCKED` | NVIDIA Profile Inspector | 2.4.0.1 | ©2025 by Orbmu2k | unverified | unverified | unverified |
-| `tools/Process Explorer` | Process Explorer | 17.13 | Sysinternals - www.sysinternals.com | unverified | unverified | unverified |
-| `tools/ProcessAffinityChanger` | Process Affinity Changer | 1.0.0.0 | Melody | unverified | unverified | unverified |
-| `tools/Procmon64` | Sysinternals Procmon | 4.05 | Sysinternals - www.sysinternals.com | unverified | unverified | unverified |
-| `tools/RadeonSoftwareSlimmer` | MahApps.Metro | 2.4.10.1 | MahApps | unverified | unverified | unverified |
-| `tools/reset-all` | reset-all | - | - | unverified | unverified | unverified |
-| `tools/restart64` | restart64 | - | - | unverified | unverified | unverified |
-| `tools/SCEWIN` | Windows (R) Win 7 DDK driver | 10.0.10011.16384 | Windows (R) Win 7 DDK provider | unverified | unverified | unverified |
-| `tools/Serviwin` | ServiWin | 1.71 | NirSoft | unverified | unverified | unverified |
-| `tools/simplewall-3.8` | simplewall | 3.8.7 | Henry++ | unverified | unverified | unverified |
-| `tools/Snappy Driver Installer Origin` | Snappy Driver Installer Origin | 1.12.2.742 | Glenn Delahoy | unverified | unverified | unverified |
-| `tools/SystemInformer` | System Informer | 3.2.25011.2103 | Winsider Seminars & Solutions, Inc. | unverified | unverified | unverified |
-| `tools/TCPView` | TcpView | 4.17 | Sysinternals - www.sysinternals.com | unverified | unverified | unverified |
-| `tools/TestMem5` | TestMem5 | - | - | unverified | unverified | unverified |
-| `tools/UsbTreeView` | UsbTreeView | 4,7,3,0 | Uwe Sieber - www.uwe-sieber.de | unverified | unverified | unverified |
-| `tools/winntsetup` | WinNTSetup | 5.4.2.0 | JFX | unverified | unverified | unverified |
-| `tools/WizTree64` | WizTree | 4.32.0.0 | Antibody Software Limited | unverified | unverified | unverified |
-| `tools/y-cruncher` | oneAPI Threading Building Blocks (oneTBB) | 2021.13.0 | Intel Corporation | unverified | unverified | unverified |
-| `vc-runtimes-aio` | Microsoft Visual C++ v14 Redistributable (x64) - 14.51.36247 | 14.51.36247.0 | Microsoft Corporation | unverified | unverified | unverified |
-
-Why some groups are marked `uncertain`:
-
-- `community-power-plans`: community power plans, license uncertain (owner decision: out of Git).
-- `hidusbf`: third-party driver package, redistribution uncertain.
-- `hosts-lists`: hosts block lists, source/license uncertain (owner decision: out of Git).
-- `open-shell-skin`: third-party skin, license uncertain (owner decision: out of Git).
+| `7zip` | 7-Zip (x64 MSI) | 26.06 | GNU LGPL 2.1 or later, with the unRAR restriction and BSD parts | https://www.7-zip.org/download.html · [license](https://www.7-zip.org/license.txt) | "This library is free software; you can redistribute it and/or modify it under the terms of the GNU Lesser General Public License" and "Redistributions in binary form must reproduce related license information from this file." (license text shipped in ProgramData\TheKOS\licenses) | 2026-12-04 |
+| `vivetool` | ViVeTool (with Albacore.ViVe, FeatureDictionary.pfs and Newtonsoft.Json) | 0.3.4 | GPL-3.0 (Newtonsoft.Json: MIT) | https://github.com/thebookisclosed/ViVe/releases · [license](https://github.com/thebookisclosed/ViVe/blob/master/LICENSE) | GPL-3.0: "You may convey verbatim copies of the Program's source code ... " and section 6 lets object code be conveyed with directions to the Corresponding Source; shipped unmodified with the GPL-3.0 text and the source link. Newtonsoft.Json MIT: "to use, copy, modify, merge, publish, distribute ... subject to the following conditions: The above copyright notice and this permission notice shall be included". | 2026-12-04 |
+| `powerrun` | PowerRun (32-bit build, as before) | 1.7 | Sordum freeware license (EULA) | https://www.sordum.org/9416/powerrun-v1-7-run-with-highest-privileges/ · [license](https://www.sordum.org/eula/) | "You may make copies of the SOFTWARE as you wish; give exact copies of the original SOFTWARE to anyone; and distribute the SOFTWARE in its unmodified form via electronic means." | 2026-12-04 |
+| `devmanview` | DevManView (x64) | 1.81 | NirSoft freeware license | https://www.nirsoft.net/utils/device_manager_view.html · [license](https://www.nirsoft.net/utils/device_manager_view.html) | "You are allowed to freely distribute this utility via floppy disk, CD-ROM, Internet, or in any other way, as long as you don't charge anything for this. If you distribute this utility, you must include all files in the distribution package, without any modification !" (the .chm and readme.txt ship in bin\3\DevManView) | 2026-12-04 |
+| `devicecleanupcmd` | DeviceCleanupCmd (optional: placed by hand, its author forbids download tools) | 1.5.1 | Uwe Sieber freeware terms | https://www.uwe-sieber.de/misc_tools_e.html · [license](https://www.uwe-sieber.de/misc_tools_e.html) | "Allowed: - usage in any environment, including commercial - include in software products, including commercial ... Not allowed: - modify any of the files - offer for download by means of a \"downloader\" software" | 2026-12-04 |
+| `edit` | Microsoft Edit | 2.0.0 | MIT | https://github.com/microsoft/edit/releases · [license](https://github.com/microsoft/edit/blob/main/LICENSE) | MIT: "to use, copy, modify, merge, publish, distribute ... subject to the following conditions: The above copyright notice and this permission notice shall be included" | 2026-12-04 |
+| `presentmon` | PresentMon (console, x64) | 2.6.1 | MIT | https://github.com/GameTechDev/PresentMon/releases · [license](https://github.com/GameTechDev/PresentMon/blob/main/LICENSE.txt) | MIT: "to use, copy, modify, merge, publish, distribute ... subject to the following conditions: The above copyright notice and this permission notice shall be included" | 2026-12-04 |
+| `hosts-lists` | hosts lists (`hosts`, `hosts_gdid`: Dan Pollock's list with its header, then a block of KOS's own lines; out of Git by owner decision, placed with -Source) | KOS copy | Dan Pollock's hosts file terms | https://someonewhocares.org/hosts/ · [license](https://someonewhocares.org/hosts/) | "You are free to copy and distribute this file for non-commercial uses, as long the original URL and attribution is included." | 2026-12-04 |
+| `openshell` | Open-Shell setup | 4.4.198 | MIT | https://github.com/Open-Shell/Open-Shell-Menu/releases · [license](https://github.com/Open-Shell/Open-Shell-Menu/blob/master/LICENSE) | MIT: "to use, copy, modify, merge, publish, distribute ... subject to the following conditions: The above copyright notice and this permission notice shall be included" | 2026-12-04 |
+| `nvidia-profile-inspector` | NVIDIA Profile Inspector | 3.0.2.1 | MIT | https://github.com/Orbmu2k/nvidiaProfileInspector/releases · [license](https://github.com/Orbmu2k/nvidiaProfileInspector/blob/master/LICENSE) | MIT: "to use, copy, modify, merge, publish, distribute ... subject to the following conditions: The above copyright notice and this permission notice shall be included" | 2026-12-04 |
+| `radeon-software-slimmer` | Radeon Software Slimmer (.NET Framework 4.8 build) | 1.13.0 | GPL-3.0 (bundles 7-Zip: GNU LGPL) | https://github.com/GSDragoon/RadeonSoftwareSlimmer/releases · [license](https://github.com/GSDragoon/RadeonSoftwareSlimmer/blob/main/LICENSE) | GPL-3.0 section 6: object code may be conveyed with directions to the Corresponding Source; shipped unmodified with the GPL-3.0 text and the source link. | 2026-12-04 |
 
 ## Not in the image, fetched on demand
 
 - `rw-everything` (RW-Everything 1.7.0.0, `Rw.exe`): not shipped. The KOS Toolbox option *USB interrupt moderation off* installs it only after the user asks, and only when the file matches the SHA-256 pinned in `RwPackage` and in the `onDemand` section of `manifests/dependencies.json`. The download URL is empty until it is verified against the vendor page; until then the file is placed by hand. Its driver (RwDrv.sys) is on Microsoft's vulnerable driver blocklist, so the option checks the blocklist, Smart App Control, VBS and memory integrity first.
+
+## Downloaded from the vendor by the Toolbox (not shipped by KOS)
+
+Listed in [`manifests/downloads.json`](manifests/downloads.json) with a versioned link, SHA-256 and the publisher that must have signed what runs (see [docs/network.md](docs/network.md)). KOS does not redistribute them: the user's PC downloads Microsoft's or the vendor's own file when the user asks.
+
+| Id | Name | Version | Publisher | Used by |
+|---|---|---|---|---|
+| `firefox` | Mozilla Firefox installer | 161.0.1 | Mozilla Corporation | Install page and first-boot assistant |
+| `brave` | Brave installer (standalone, silent) | 1.100.62 | Brave Software, Inc. | Install page and first-boot assistant |
+| `librewolf` | LibreWolf installer | 161.0.1-1 | OSSign (Scheibling Consulting AB) | Install page and first-boot assistant |
+| `vc2005-x64` | Visual C++ 2005 SP1 runtime (x64) installer | 8.0.61000 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2005-x86` | Visual C++ 2005 SP1 runtime (x86) installer | 8.0.61001 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2008-x64` | Visual C++ 2008 SP1 runtime (x64) installer | 9.0.30729.6161 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2008-x86` | Visual C++ 2008 SP1 runtime (x86) installer | 9.0.30729.6161 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2010-x64` | Visual C++ 2010 SP1 runtime (x64) installer | 10.0.40219 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2010-x86` | Visual C++ 2010 SP1 runtime (x86) installer | 10.0.40219 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2012-x64` | Visual C++ 2012 Update 4 runtime (x64) installer | 11.0.61030 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2012-x86` | Visual C++ 2012 Update 4 runtime (x86) installer | 11.0.61030 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2013-x64` | Visual C++ 2013 runtime (x64) installer | 12.0.40664 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc2013-x86` | Visual C++ 2013 runtime (x86) installer | 12.0.40664 | Microsoft Corporation | Install page and first-boot assistant |
+| `vc14-x64` | Visual C++ 2015-2022 runtime (x64) installer | 14 (resolved from aka.ms/vs/17/release on 2026-12-04) | Microsoft Corporation | Install page and first-boot assistant |
+| `vc14-x86` | Visual C++ 2015-2022 runtime (x86) installer | 14 (resolved from aka.ms/vs/17/release on 2026-12-04) | Microsoft Corporation | Install page and first-boot assistant |
+| `directx-jun2010` | DirectX End-User Runtime (June 2010) | 9.29.1974 | Microsoft Corporation | Install page and first-boot assistant |
+| `dotnet-8` | .NET 8 Desktop Runtime installer (x64) | 8.0.34 | .NET (Microsoft Corporation) | Install page, and the image's first boot (`bin\3\dotnet-runtime.ps1`) |
+| `tool-everything` | Everything (portable, x64) | 1.4.1.1032 | voidtools PTY LTD | Tools › Get tools (into the tools folder) |
+| `tool-systeminformer` | System Informer (portable) | 4.0.26241.138 | Winsider Seminars & Solutions Inc. | Tools › Get tools (into the tools folder) |
+
+Link only (Tools › Get tools opens the official page; the Toolbox downloads nothing): CPU-Z (https://www.cpuid.com/softwares/cpu-z.html), Display Driver Uninstaller (https://www.wagnardsoft.com/), LatencyMon (https://www.resplendence.com/latencymon), HWiNFO (https://www.hwinfo.com/download/), GPU-Z (https://www.techpowerup.com/gpuz/), NVCleanstall (https://www.techpowerup.com/nvcleanstall/), Sysinternals (Process Explorer, Autoruns, Process Monitor, TCPView) (https://learn.microsoft.com/sysinternals/), WizTree (https://diskanalyzer.com/), TestMem5 (https://testmem.tz.ru/), y-cruncher (https://www.numberworld.org/y-cruncher/), Custom Resolution Utility (https://www.monitortests.com/forum/Thread-Custom-Resolution-Utility-CRU), DeviceCleanup and UsbTreeView (https://www.uwe-sieber.de/misc_tools_e.html), GoInterruptPolicy (https://github.com/spddl/GoInterruptPolicy/releases), Explorer++ (https://explorerplusplus.com/), NirSoft NetworkLatencyView and ServiWin (https://www.nirsoft.net/), Mem Reduct (https://github.com/henrypp/memreduct/releases), simplewall (https://github.com/henrypp/simplewall/releases), HiBit Uninstaller (https://www.hibitsoft.ir/Uninstaller.html), Geek Uninstaller (https://geekuninstaller.com/), Dism++ (https://github.com/Chuyu-Team/Dism-Multi-language/releases), Snappy Driver Installer Origin (https://www.glenn.delahoy.com/snappy-driver-installer-origin/), WinNTSetup (https://msfn.org/board/topic/149612-winntsetup/), TCP Optimizer (https://www.speedguide.net/downloads.php), Process Lasso (https://bitsum.com/).
 
 ## In Git, with their license
 
@@ -99,9 +60,50 @@ Why some groups are marked `uncertain`:
 |---|---|---|
 | `toolbox/src/KosToolbox.Core/SystemInfo/PawnIO/` (`IntelMSR.bin`, `AMDFamily17.bin`) | PawnIO.Modules 0.2.11, signed modules embedded in the toolbox as PawnIO's documentation asks; source at github.com/namazso/PawnIO.Modules | LGPL-2.1 (`COPYING` in the same folder) |
 | `image/src/ProgramData/TheKOS/bin/2/PhotoViewer-FTA.ps1` | File type association helper derived from Danysys's work | MIT (`PhotoViewer-FTA-LICENSE.txt` beside it) |
+| `image/src/ProgramData/TheKOS/licenses/`, `image/src/ProgramData/TheKOS/tools/LICENSES/` | The license texts of the programs above | Each under its own terms |
 | `image/src/Windows/co.pow` | KOS's own desktop power plan (a binary `powercfg` export). First-party work, listed in `manifests/dependencies.json` under `firstParty`, not under `dependencies` | MIT (this repository) |
 | `image/src/ProgramData/TheKOS/Setup/**/credits to ...` | Empty marker files that credit the people whose tweaks inspired some scripts | - |
 
-## Not yet classified
+## What changed in Phase 9: stays, becomes a download, leaves
 
-The toolbox also downloads some programs at run time from their vendors or from public release pages (see `toolbox/src/KosToolbox.Core/Setup/SetupCatalog.cs` and the Debloat and Drivers code). Those downloads are not part of this repository and are not listed above; documenting and pinning each of them belongs to the dependency-manifest work of Phase 2.
+| Before (in the image) | Now | Why |
+|---|---|---|
+| 7-Zip 26.02 | Stays (26.06) | Maintainer decision; LGPL, license text shipped. |
+| ViVeTool, Albacore.ViVe, FeatureDictionary, Newtonsoft.Json | Stays | RunOnce uses it; GPL-3.0 / MIT, shipped unmodified with the license and the source link. |
+| PowerRun 1.6 | Stays (1.7) | KOS scripts use it; Sordum's EULA allows unmodified distribution. |
+| DevManView 1.81 (it was the 32-bit build) | Stays (x64 build) | KOS scripts use it; NirSoft allows free distribution with all its files. |
+| DeviceCleanupCmd | Stays, optional, placed by hand | Its author allows including it but forbids downloaders, so the build doesn't fetch it; without it the cleanup skips that step. |
+| Microsoft Edit 1.2.1 | Stays (2.0.0) | MIT. |
+| PresentMon | Stays (2.6.1) | The Toolbox and KOS Governor use it; MIT. |
+| Open-Shell 4.4.198 | Stays for now | MIT; the KOS Start menu replaces it in Phase 10. |
+| NVIDIA Profile Inspector 3.0.2.1 | Stays (tools folder) | The Toolbox GPU page uses it; MIT. |
+| Radeon Software Slimmer | Stays (1.13.0, tools folder) | The Toolbox AMD action opens it; GPL-3.0, unmodified, with the license and the source link. |
+| hosts lists | Stays in the image, out of Git | The list's header allows non-commercial copies with attribution (the header the old copy had lost is back). A public MIT repository can't promise non-commercial use, so by owner decision the files stay out of Git: the builder places them with -Source. |
+| Visual C++ runtimes (all-in-one repack) | Becomes a download | Microsoft limits redistribution of the runtime package to licensed Visual Studio users: uncertain for an image. The first-boot assistant and Install › Game runtimes run Microsoft's own installers. |
+| DirectX June 2010 runtime | Becomes a download | Its terms allow it only together with "your application": uncertain. Same path as the runtimes. |
+| Brave and Chrome installers | Leave; browsers become a download | Browsers are chosen in the first-boot assistant and on the Install page: Firefox, Brave and LibreWolf are pinned. Chrome stays unavailable (only its Chocolatey package was offered, which KOS can't verify). |
+| Tools folder (CPU-Z, DDU, HWiNFO, GPU-Z, LatencyMon, Sysinternals, Everything, System Informer, WizTree, TestMem5, y-cruncher, CRU, Explorer++, NirSoft tools, Mem Reduct, simplewall, HiBit, Geek, Dism++, SDIO, WinNTSetup, TCP Optimizer, Process Lasso, Cleanmgr+, Special K and others) and their Start menu shortcuts | Becomes a download or a link | No license text found for them allows shipping them in an image, or (DDU) the license would but the official download can't be fetched and checked automatically; the table below lists the ones the Toolbox calls. Tools › Get tools downloads the pinned ones (Everything, System Informer) and opens the official page of the others. |
+| NVCleanstall, Snappy Driver Installer Origin, Dism++, Cleanmgr+ shortcuts in Setup | Leaves | Their programs left the image; the Tools page links them. |
+| ExplorerPatcher setup | Leaves | GPL-2.0 binary; the optional Setup script opens its official releases page when it isn't installed. |
+| VLC | Leaves | Maintainer decision. |
+| Notepad++ (installer, Default profile config, associations, Install page entry) | Leaves | Maintainer decision; Windows Notepad (classic) is the default for .txt and the other text types. |
+| Community power plans | Leaves | No author or license. |
+| Open-Shell skin Fluent-Metro | Leaves | Its repository has no license; Open-Shell's own Metro skin is used. |
+| hidusbf | Leaves | Its repository has no license. |
+| nvidiaProfileInspector_UNLOCKED, Affinity_Checker, ProcessAffinityChanger, mVolt+, MSI_util_v3, PCIutil, qres, NVPMManager, PowerSettingsExplorer, NVCP | Leaves | Unknown author, no official page or no license; KOS doesn't need them. |
+| SCEWIN | Leaves | No public official download; the BIOS page asks the user to place it. |
+
+Unversioned vendor links: PowerRun, DevManView and DeviceCleanupCmd are published only under a fixed name that the vendor replaces with each release. The SHA-256 pin keeps the restore fail-closed: after a new release the download stops matching and `restore-dependencies.ps1` places nothing until the manifest is updated (check the new file and its license, then pin it).
+
+## Toolbox features that used a program from the tools folder
+
+| Program | Toolbox feature | Why it left the image | Now |
+|---|---|---|---|
+| CPU-Z (CPUID) | Home › Memory: SPD and timings read in CPU-Z's report mode | CPUID publishes it as freeware; no text on its pages allows redistribution | Tools › Get tools opens cpuid.com; once CPU-Z is in the tools folder the feature works as before |
+| Display Driver Uninstaller (Wagnardsoft) | GPU › Driver: DDU | MIT (its License.txt), so shipping it would be allowed, but its official download sits behind an anti-bot check that neither the build nor the Toolbox may get around, so KOS can't fetch and check it | Tools › Get tools opens wagnardsoft.com; the DDU button says it is missing until DDU is in the tools folder |
+| nvidiaProfileInspector_UNLOCKED | GPU: *hidden settings* button | Unknown author, no official page or license | Gone; the button stays disabled (NVIDIA Profile Inspector itself stays in the image) |
+| aria2c, headsetcontrol | Install page downloads; headset battery | They were never in the image: the Toolbox uses them only when the user puts them in the tools folder | Unchanged |
+
+## Windows itself
+
+KOS is a set of scripts and apps that change a Windows image the user downloads from Microsoft. The Windows 11 license terms (the copy Windows ships, `C:\Windows\System32\en-US\Licenses\...\license.rtf`, section *Restrictions*; read 2026-12-05) say you may not "publish, copy (other than the permitted backup copy), rent, lease, or lend the software". So KOS does not publish a ready-made ISO, and never did: each user builds theirs from Microsoft's official media with KOS Builder or `image\building\build.cmd`, and activates Windows with their own license.

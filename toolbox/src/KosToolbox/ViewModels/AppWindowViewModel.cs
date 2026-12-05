@@ -30,6 +30,9 @@ public sealed class AppLinkViewModel(string key, string title, string glyph, str
     RelayCommand? _open;
 
     public override string? IconPath => iconPath;
+    /// <summary>The app's folder under Program Files\KOS and its exe.</summary>
+    public string Folder => folder;
+    public string Exe => exe;
     public ICommand OpenCommand => _open ??= new RelayCommand(Open);
 
     public void Open()

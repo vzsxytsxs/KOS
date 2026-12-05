@@ -26956,7 +26956,7 @@ action cleanup
   RequiresReboot = False
   Run = null
   RunElevated = False
-  Script = script { Setup\5-Cleanup\TheKOS Cleanup Script.cmd | sha256 13D41BA7260FCD089CC63FD122D03D87B6F76C392C3436CCA838970D0E613B8C | args "" | stdin null | admin True | timeout 00:10:00 }
+  Script = script { Setup\5-Cleanup\TheKOS Cleanup Script.cmd | sha256 50EFFEDA6F6927603A9F7580D5D8B58A9D36AFA2C773E6B3446A693D605E2717 | args "" | stdin null | admin True | timeout 00:10:00 }
   SearchText = "KOS cleanup Removes devices missing for 7 days, Windows and user logs and temporary files, and the Windows Update download cache.  Maintenance"
   Source = "Setup\\5-Cleanup\\TheKOS Cleanup Script.cmd"
   Tab = null

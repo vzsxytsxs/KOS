@@ -54,6 +54,13 @@ internal static class IssPowershell
         return sb.ToString();
     }
 
+    /// <summary>A function of the .iss that only returns a string of literals (<c>function Name: String; begin Result := '...' + '...'; end;</c>); null for anything else.</summary>
+    public static string? StringFunction(string name)
+    {
+        var m = Regex.Match(Iss(), @"^function " + Regex.Escape(name) + @": String;\s*begin\s*Result := (.*?);\s*end;", RegexOptions.Multiline | RegexOptions.Singleline);
+        return m.Success ? PascalString(m.Groups[1].Value) : null;
+    }
+
     /// <summary>The PsQuote function of the .iss, applied: the replacements its StringChangeEx lines make, in order.</summary>
     public static string PsQuote(string raw)
     {
@@ -115,6 +122,7 @@ internal static class IssPowershell
                 var j = i;
                 while (j < expr.Length && char.IsLetterOrDigit(expr[j])) j++;
                 var name = expr[i..j];
+                if (!values.ContainsKey(name) && StringFunction(name) is { } text) { sb.Append(text); i = j; continue; } // a constant piece, such as LinkCounter
                 Assert.True(values.TryGetValue(name, out var raw), "the script uses " + name + " and the test gave no value");
                 sb.Append(name == "Own" ? raw : PsQuote(raw!));
                 i = j;

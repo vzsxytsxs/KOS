@@ -9,6 +9,9 @@ namespace KosToolbox.Core.Setup;
 /// </summary>
 public sealed record DownloadEntry(string Id, string Name, string? Url, string? Version, string? Sha256, long? Size, string? Publisher, string? License, string? Note)
 {
+    /// <summary>A program the Tools page offers (its folder under the KOS tools folder, the official page, and the program in the zip that must carry <see cref="Publisher"/>'s signature); null for the others.</summary>
+    public ToolSpec? Tool { get; init; }
+
     static readonly string[] Moving = ["/main/", "/master/", "refs/heads/", "/latest", "/nightly", "latest?", "/current/"];
 
     /// <summary>Null when the entry can be downloaded; otherwise why the download is not offered.</summary>
@@ -19,6 +22,12 @@ public sealed record DownloadEntry(string Id, string Name, string? Url, string? 
         : Sha256.Length != 64 || !Sha256.All(Uri.IsHexDigit) ? Txt.DownloadBadHash(Name)
         : null;
 }
+
+/// <summary>
+/// The Tools page part of an entry: the folder under the KOS tools folder it is unpacked into, its official page, and the program inside the zip
+/// (a path relative to that folder) that must be signed by the entry's publisher; Exe is null for an entry that only links to its page.
+/// </summary>
+public sealed record ToolSpec(string Folder, string Page, string? Exe);
 
 /// <summary>Raised when something that must be pinned is not (or its file does not match its pin): nothing is downloaded or run.</summary>
 public sealed class DownloadUnavailableException(string message) : InvalidOperationException(message);
@@ -53,8 +62,12 @@ public static class DownloadManifest
         {
             var id = Text(e, "id") ?? throw new InvalidDataException("A download manifest entry has no id.");
             if (list.Any(x => x.Id == id)) throw new InvalidDataException($"The download manifest lists {id} twice.");
+            ToolSpec? tool = null;
+            if (e.TryGetProperty("tool", out var t) && t.ValueKind == JsonValueKind.Object)
+                tool = new ToolSpec(Text(t, "folder") ?? throw new InvalidDataException($"{id}: a tool entry needs its folder."),
+                    Text(t, "page") ?? throw new InvalidDataException($"{id}: a tool entry needs its official page."), Text(t, "exe"));
             list.Add(new DownloadEntry(id, Text(e, "name") ?? id, Text(e, "url"), Text(e, "version"), Text(e, "sha256"),
-                e.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : null, Text(e, "publisher"), Text(e, "license"), Text(e, "note")));
+                e.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : null, Text(e, "publisher"), Text(e, "license"), Text(e, "note")) { Tool = tool });
         }
         return list;
     }

@@ -20,6 +20,8 @@ public sealed class AppSettings
     public bool? UpdateChecks { get; set; }
     /// <summary>When the last update check ran (UTC); the automatic one at start waits twelve hours after it.</summary>
     public DateTime? LastUpdateCheck { get; set; }
+    /// <summary>The first-boot assistant was finished or closed: "--first-boot" (the one-time sign-in entry) doesn't open it again; Settings still does.</summary>
+    public bool FirstBootDone { get; set; }
 
     public static AppSettings Current { get; } = JsonFile.Load<AppSettings>(AppPaths.Settings);
 

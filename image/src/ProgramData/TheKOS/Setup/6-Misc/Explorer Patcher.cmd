@@ -27,7 +27,14 @@ if "%input%"=="1" (
 
 :installEP
 cls
-start /b /wait "" "%programdata%\TheKOS\bin\explorerPatcher\ep_setup.exe"
+:: ExplorerPatcher is not in the KOS image (a GPL-2.0 program): it comes from its official page, downloaded by you.
+if not exist "%programfiles%\ExplorerPatcher\" (
+    echo ExplorerPatcher is not installed. Its official page opens now:
+    echo download ep_setup.exe there and run it, then choose 1 again to apply the KOS settings.
+    start "" "https://github.com/valinet/ExplorerPatcher/releases"
+    pause
+    goto :menu
+)
 regedit /s "%programdata%\TheKOS\bin\explorerPatcher\explorerPatcherConfig.reg"
 start explorer.exe
 goto :menu
@@ -50,7 +57,12 @@ if exist "%programfiles%\ExplorerPatcher\ep_dwm_svc.exe" (
 
 :uninstallEP
 cls 
-start /b /wait "" "%programdata%\TheKOS\bin\explorerPatcher\ep_setup.exe" /uninstall
+if exist "%programfiles%\ExplorerPatcher\ep_setup.exe" (
+    start /b /wait "" "%programfiles%\ExplorerPatcher\ep_setup.exe" /uninstall
+) else (
+    echo ExplorerPatchers uninstaller was not found: remove it from Settings ^> Apps.
+    pause
+)
 timeout /t 3 >nul 
 start explorer.exe 
 goto :menu 

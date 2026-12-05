@@ -1,0 +1,208 @@
+using KosToolbox.Core.Setup;
+using KosToolbox.ViewModels;
+using Xunit;
+
+namespace KosToolbox.App.Tests;
+
+/// <summary>
+/// The first-boot assistant with fake services (no installer, network or registry): it opens by itself once, nothing is preselected but the
+/// missing runtimes, Apply sends every program in one elevated job and trusts only the read-back, stopping skips what comes after the running
+/// step and says so, closing before Apply changes nothing, and another phase can add a page before the summary.
+/// </summary>
+[Collection("FirstBoot.ExtraPages")] // a static list one test changes
+public sealed class FirstBootViewModelTests
+{
+    sealed class Fake : IFirstBootServices
+    {
+        public string? Profile { get; init; } = "Basic";
+        public bool AntiCheatOn { get; init; } = true;
+        public GpuFound? Gpu { get; init; }
+        public HashSet<string> Present { get; } = [];
+        public List<List<string>> Jobs { get; } = [];
+        public List<string> Opened { get; } = [];
+        public int NvidiaInstalls;
+        public TaskCompletionSource? Gate;      // holds the programs' job open
+        public Action? OnInstall;               // what "installing" makes present
+        public bool FailReading;                // Programs and Features can't be read
+        public string NameOf(string id) => SetupCatalog.Find(id)?.Name ?? id;
+        public Task<IReadOnlySet<string>> InstalledAsync(IReadOnlyList<string> ids) =>
+            FailReading ? throw new System.IO.IOException("unreadable") : Task.FromResult<IReadOnlySet<string>>(ids.Where(Present.Contains).ToHashSet());
+        public async Task<int> InstallAsync(IReadOnlyList<string> ids, CancellationToken ct)
+        {
+            Jobs.Add([.. ids]);
+            if (Gate is not null) await Gate.Task;
+            OnInstall?.Invoke();
+            return 0;
+        }
+        public Task<string> InstallNvidiaDriverAsync(CancellationToken ct) { NvidiaInstalls++; return Task.FromResult("621.47"); }
+        public void OpenPage(string url) => Opened.Add(url);
+        public bool? UpdateChecks { get; set; }
+        public bool Done { get; set; }
+    }
+
+    static async Task<FirstBootViewModel> Make(Fake f) => await FirstBootViewModel.CreateAsync(f);
+
+    static T Page<T>(FirstBootViewModel vm) where T : FirstBootPage => vm.Pages.OfType<T>().Single();
+
+    [Fact]
+    public void ItOpensByItselfOnlyFromTheSignInEntry_AndOnlyUntilItWasDoneOnce()
+    {
+        var f = new Fake();
+        Assert.True(FirstBootViewModel.ShouldOpen(["--first-boot"], f));
+        Assert.False(FirstBootViewModel.ShouldOpen([], f));
+        Assert.False(FirstBootViewModel.ShouldOpen(["--first-boot", "x"], f));
+        f.Done = true;
+        Assert.False(FirstBootViewModel.ShouldOpen(["--first-boot"], f));
+    }
+
+    [Fact]
+    public async Task WhenItsPagesCantBeBuilt_TheStartGetsNoAssistant_AndNothingIsMarkedDone()
+    {
+        var f = new Fake { FailReading = true };
+        Assert.Null(await FirstBootViewModel.TryCreateAsync(f)); // App.xaml.cs then opens the Toolbox instead of staying without a window
+        Assert.False(f.Done);
+        f.FailReading = false;
+        Assert.NotNull(await FirstBootViewModel.TryCreateAsync(f));
+    }
+
+    [Fact]
+    public async Task ThePagesComeInOrder_AndOnlyTheMissingRuntimesArePreselected()
+    {
+        var f = new Fake();
+        f.Present.Add("vc14-x64");
+        f.Present.Add("firefox");
+        var vm = await Make(f);
+        Assert.Equal(new[] { "WelcomePage", "RuntimesPage", "BrowserPage", "GpuPage", "UpdatesPage", "SummaryPage", "ProgressPage", "DonePage" },
+            vm.Pages.Select(p => p.GetType().Name));
+        var runtimes = Page<RuntimesPage>(vm);
+        Assert.Equal(FirstBoot.Runtimes, runtimes.Items.Select(i => i.Id));
+        Assert.All(runtimes.Items, i => Assert.Equal(!i.IsInstalled, i.IsChecked));
+        Assert.False(runtimes.Items.Single(i => i.Id == "vc14-x64").IsChecked);
+        var browser = Page<BrowserPage>(vm);
+        Assert.Null(browser.Selected);                                    // no browser preselected
+        Assert.Contains("(installed)", browser.Items.Single(i => i.Id == "firefox").Label);
+        Assert.False(Page<UpdatesPage>(vm).IsChecked);                    // opt-in
+        Assert.False(Page<GpuPage>(vm).HasOption);                        // no card in the fake
+        Assert.Contains("Basic", Page<WelcomePage>(vm).ProfileText);
+        Assert.Contains("on", Page<WelcomePage>(vm).AntiCheatText);
+    }
+
+    [Fact]
+    public async Task BackAndNextMoveOnePageAtATime_AndTheSummaryShowsEveryChoice()
+    {
+        var f = new Fake { Gpu = new GpuFound("NVIDIA", "NVIDIA GeForce RTX 4070") };
+        var vm = await Make(f);
+        Assert.False(vm.CanGoBack);
+        vm.NextCommand.Execute(null);
+        Assert.IsType<RuntimesPage>(vm.Current);
+        vm.BackCommand.Execute(null);
+        Assert.IsType<WelcomePage>(vm.Current);
+        Page<BrowserPage>(vm).Items.Single(i => i.Id == "brave").IsChecked = true;
+        Page<BrowserPage>(vm).Items.Single(i => i.Id == "").IsChecked = false;
+        Page<GpuPage>(vm).IsChecked = true;
+        for (var i = 0; i < 5; i++) vm.NextCommand.Execute(null);
+        Assert.Same(vm.Summary, vm.Current);
+        Assert.Equal("Apply", vm.NextText);
+        Assert.Contains("Install Brave", vm.Summary.Lines);
+        Assert.Contains(vm.Summary.Lines, l => l.Contains("NVIDIA's newest Game Ready driver"));
+        Assert.Contains("KOS update checks: off", vm.Summary.Lines);
+        Assert.Empty(f.Jobs); // nothing ran yet
+    }
+
+    [Fact]
+    public async Task ApplySendsEveryProgramInOneJob_AndCountsOnlyWhatIsReadBack()
+    {
+        var f = new Fake { Gpu = new GpuFound("NVIDIA", "RTX") };
+        f.OnInstall = () => { f.Present.Add("firefox"); f.Present.Add("vc14-x64"); }; // the rest "failed"
+        var vm = await Make(f);
+        Page<BrowserPage>(vm).Items.Single(i => i.Id == "firefox").IsChecked = true;
+        Page<GpuPage>(vm).IsChecked = true;
+        Page<UpdatesPage>(vm).IsChecked = true;
+        await vm.ApplyAsync();
+
+        var job = Assert.Single(f.Jobs); // one elevated job: one UAC prompt
+        Assert.Equal(FirstBoot.Runtimes.Append("firefox").Order(), job.Order());
+        var rows = Page<DonePage>(vm).Rows;
+        Assert.Equal(StepState.Done, rows.Single(r => r.Name == "Mozilla Firefox").State);
+        Assert.Equal(StepState.Done, rows.Single(r => r.Name == f.NameOf("vc14-x64")).State);
+        Assert.Equal(StepState.Failed, rows.Single(r => r.Name == f.NameOf("vc2010-x64")).State); // the job said 0, the read-back didn't find it
+        Assert.Contains("Not installed", rows.Single(r => r.Name == f.NameOf("vc2010-x64")).Detail);
+        Assert.Equal(1, f.NvidiaInstalls);
+        Assert.Equal(StepState.Done, rows.Single(r => r.Name == "NVIDIA driver").State);
+        Assert.True(f.UpdateChecks);
+        Assert.True(f.Done);
+        Assert.IsType<DonePage>(vm.Current);
+        Assert.Contains("didn't finish", Page<DonePage>(vm).Text);
+        await vm.ApplyAsync(); // a second Apply does nothing
+        Assert.Single(f.Jobs);
+    }
+
+    [Fact]
+    public async Task AnAmdOrIntelCardGetsItsOfficialPageOpened_NotADownload()
+    {
+        var f = new Fake { Gpu = new GpuFound("AMD", "Radeon") };
+        var vm = await Make(f);
+        foreach (var i in Page<RuntimesPage>(vm).Items) i.IsChecked = false;
+        Page<GpuPage>(vm).IsChecked = true;
+        await vm.ApplyAsync();
+        Assert.Empty(f.Jobs);
+        Assert.Equal(0, f.NvidiaInstalls);
+        Assert.Contains("amd.com", Assert.Single(f.Opened));
+    }
+
+    [Fact]
+    public async Task StoppingLetsTheRunningStepEnd_AndTheRestSaysItWasNotDone()
+    {
+        var f = new Fake { Gpu = new GpuFound("NVIDIA", "RTX"), Gate = new TaskCompletionSource() };
+        var vm = await Make(f);
+        Page<GpuPage>(vm).IsChecked = true;
+        Page<UpdatesPage>(vm).IsChecked = true;
+        var apply = vm.ApplyAsync();
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.TryClose());   // closing while it runs: stops after this step instead
+        Assert.False(f.Done);
+        f.Gate.SetResult();
+        await apply;
+        var rows = Page<DonePage>(vm).Rows;
+        Assert.Equal(StepState.Skipped, rows.Single(r => r.Name == "NVIDIA driver").State);
+        Assert.Equal(StepState.Skipped, rows.Single(r => r.Name == "KOS updates").State);
+        Assert.Contains("stopped", rows.Single(r => r.Name == "KOS updates").Detail);
+        Assert.All(rows.Where(r => FirstBoot.Runtimes.Any(id => f.NameOf(id) == r.Name)), r => Assert.Equal(StepState.Failed, r.State)); // ran, nothing read back
+        Assert.Equal(0, f.NvidiaInstalls);
+        Assert.Null(f.UpdateChecks);   // the skipped step didn't write the setting
+        Assert.True(f.Done);
+        Assert.True(vm.TryClose());
+    }
+
+    [Fact]
+    public async Task ClosingBeforeApplyChangesNothing_AndItDoesntOpenByItselfAgain()
+    {
+        var f = new Fake();
+        var vm = await Make(f);
+        Assert.True(vm.TryClose());
+        Assert.Empty(f.Jobs);
+        Assert.Null(f.UpdateChecks);
+        Assert.True(f.Done);
+        Assert.False(FirstBootViewModel.ShouldOpen(["--first-boot"], f));
+    }
+
+    sealed class StartMenuPage : FirstBootPage
+    {
+        public override string Heading => "Start menu";
+        public override IEnumerable<string> Summary => ["Start menu: test"];
+    }
+
+    [Fact]
+    public async Task AnotherPhaseCanAddAPageBeforeTheSummary()
+    {
+        FirstBootViewModel.ExtraPages.Add(_ => new StartMenuPage());
+        try
+        {
+            var vm = await Make(new Fake());
+            var names = vm.Pages.Select(p => p.GetType().Name).ToList();
+            Assert.Equal(names.IndexOf("SummaryPage") - 1, names.IndexOf("StartMenuPage"));
+            Assert.Contains("Start menu: test", vm.Summary.Lines);
+        }
+        finally { FirstBootViewModel.ExtraPages.Clear(); }
+    }
+}
