@@ -1,8 +1,9 @@
 // KOS Start's part inside Explorer, in KosShell.dll (loaded the same way, through XAML diagnostics). It takes only the Start button's
 // click: once the Tap has found the taskbar's Start button (Taskbar.ExperienceToggleButton LaunchListButton with the AutomationId
 // StartButton), a handler on the button's own template root sees the press before the button does, and marks it handled only when
-// KosStart.exe's window took it (its window is there, belongs to the KosStart.exe next to this DLL and isn't hung). In every other case
-// the press goes on and Windows' own Start menu opens: it fails open by construction. (On Windows 11 the taskbar's pointer input
+// KosStart.exe's hook thread took it (its message-only window KosStart.Claim is there, belongs to the KosStart.exe next to this DLL and
+// isn't hung; that thread then hands the press to the menu, or to Windows' Start menu when the menu doesn't claim it within 250 ms). In
+// every other case the press goes on and Windows' own Start menu opens: it fails open by construction. (On Windows 11 the taskbar's pointer input
 // doesn't pass through Explorer's message queues, so a message hook can't see it.) The Windows key is KosStart.exe's own (a low-level
 // keyboard hook there). Nothing here draws, reads files or parses anything; messages only go out to KosStart.exe.
 #include <windows.h>

@@ -1644,7 +1644,9 @@ namespace
         UINT_PTR claimTimer = 0;
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
         {
-            if (m.message == HookMask)
+            // The thread's own messages are thread messages (no window): one posted to the KosStart.Claim window is just a window message.
+            if (m.hwnd) DispatchMessageW(&m);
+            else if (m.message == HookMask)
             {
                 INPUT in[2]{};
                 in[0].type = in[1].type = INPUT_KEYBOARD;
@@ -1660,7 +1662,7 @@ namespace
                 if (!PostMessageW(g_menu, WmShow, m.wParam == 2 ? 2 : 1, 0)) { g_claim = Idle; WindowsStart(); }
                 else claimTimer = SetTimer(nullptr, claimTimer, ClaimMs, nullptr);
             }
-            else if (m.message == WM_TIMER && m.hwnd == nullptr && claimTimer && m.wParam == claimTimer)
+            else if (m.message == WM_TIMER && claimTimer && m.wParam == claimTimer)
             {
                 KillTimer(nullptr, claimTimer);
                 claimTimer = 0;

@@ -46,7 +46,7 @@
     "id": "recent-files",
     "kind": "toggle",
     "name": "Recent files",
-    "description": "Windows keeps a list of the files you open: Start's recent files, File Explorer's Recent and the apps' jump lists. KOS turns it off; KOS Start's B3 layout shows it while it is on. KOS also clears the list at each sign-out (ClearRecentDocsOnExit), so B3 starts empty after signing in again.",
+    "description": "Windows keeps a list of the files you open: Start's recent files, File Explorer's Recent and the apps' jump lists. KOS turns it off; KOS Start's B3 layout shows it while it is on. The KOS image also clears the list at each sign-out (ClearRecentDocsOnExit), so there B3 starts empty after signing in again.",
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",
