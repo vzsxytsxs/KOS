@@ -6,6 +6,7 @@ param([string]$Mount, [string]$Iso)
 . (Join-Path $PSScriptRoot '..\..\kos-apps.ps1')
 $missing = Get-MissingKosApps
 if ($missing) { throw "Publish these first (the /publish skill): $($missing -join ', ') (<part>\publish\win-x64 in $KosAppsRoot)." }
+if ($testBuild = Get-KosTestBuildProblem) { throw $testBuild }
 foreach ($part in $KosApps.Keys) {
     $dest = Join-Path $Mount "Program Files\KOS\$part"
     robocopy (Get-KosAppSource $part) $dest /E /B /R:0 /W:0 /NFL /NDL /NP /NJH /NJS /XF *.pdb

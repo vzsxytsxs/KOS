@@ -10,12 +10,13 @@ param([switch]$Register)
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $kosKey = 'HKLM:\SOFTWARE\TheKOS'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe' # never one found through PATH
 
 if ($Register) {
     New-Item -Path $kosKey -Force | Out-Null
     Set-ItemProperty -Path $kosKey -Name 'FirstBootReady' -Value ([DateTime]::UtcNow.Ticks.ToString())
     $script = Join-Path $here 'first-boot.ps1'
-    Set-ItemProperty -Path $runKey -Name 'KOSFirstBoot' -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`""
+    Set-ItemProperty -Path $runKey -Name 'KOSFirstBoot' -Value "`"$ps`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`""
     Write-Output 'First-boot assistant registered for the next sign-in'
     exit 0
 }
@@ -28,7 +29,7 @@ $toolbox = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'KOS\toolbox
 if (-not (Test-Path -LiteralPath $toolbox -PathType Leaf)) { Remove-ItemProperty -Path $runKey -Name 'KOSFirstBoot' -ErrorAction SilentlyContinue; exit 0 }
 
 $runtime = Join-Path $here 'dotnet-runtime.ps1'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtime | Out-Null
+& $ps -NoProfile -ExecutionPolicy Bypass -File $runtime | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Add-Type -AssemblyName System.Windows.Forms
     $title = 'KOS'
@@ -36,7 +37,7 @@ if ($LASTEXITCODE -ne 0) {
         "KOS Toolbox needs Microsoft's .NET 8 Desktop Runtime, which couldn't be installed during setup (probably no internet connection then).`n`nDownload and install it now from Microsoft? Windows will ask for administrator rights.",
         $title, 'YesNo', 'Information')
     if ($answer -ne 'Yes') { exit 0 } # asked again at the next sign-in
-    try { $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$runtime`"", '-Install' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; $code = $p.ExitCode }
+    try { $p = Start-Process $ps -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$runtime`"", '-Install' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; $code = $p.ExitCode }
     catch { $code = -1 } # the administrator prompt was refused
     if ($code -ne 0) {
         [Windows.Forms.MessageBox]::Show("The .NET 8 Desktop Runtime wasn't installed. Check the internet connection; KOS will ask again at the next sign-in.", $title, 'OK', 'Warning') | Out-Null

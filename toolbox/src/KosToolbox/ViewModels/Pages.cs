@@ -396,7 +396,7 @@ public sealed class SettingsViewModel : PageViewModel
         RestartAsAdminCommand = new RelayCommand(RestartAsAdmin);
         OpenGitHubCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo(GitHubUrl) { UseShellExecute = true })?.Dispose());
         OpenFirstBootCommand = new AsyncCommand(async () =>
-            new Views.FirstBootWindow { DataContext = await FirstBootViewModel.CreateAsync(new FirstBootServices()), Owner = System.Windows.Application.Current.MainWindow }.Show());
+            new Views.FirstBootWindow { DataContext = await FirstBootViewModel.CreateAsync(new FirstBootServices()), Owner = System.Windows.Application.Current.MainWindow }.ShowDialog()); // modal: one at a time
     }
 
     /// <summary>Opens the first-boot assistant again (it opens by itself only once).</summary>

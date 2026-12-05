@@ -51,5 +51,7 @@ public static partial class Txt
     public static string FirstBootNvidiaStep(string version) => $"NVIDIA driver {version}";
     public const string FirstBootNvidiaName = "NVIDIA driver";
     public const string FirstBootSettingsTitle = "First-boot assistant", FirstBootSettingsDetail = "Runtimes, a browser, the graphics driver and KOS updates, one choice per page. It opened once by itself after KOS was installed.", FirstBootSettingsOpen = "Open";
-    public const string FirstBootCloseWhileBusy = "A step is still running. It finishes on its own; the steps after it won't run. This window closes when it ends.";
+    public const string FirstBootCloseWhileBusy = "A step is still running. It finishes on its own and the steps after it won't run; this window then shows what was done.";
+    public const string FirstBootSettingNotKept = "the setting didn't keep the value";
+    public const string FirstBootNoNvidiaDriver = "NVIDIA lists no driver for this card.";
 }

@@ -109,6 +109,7 @@ else {
 . (Join-Path $PSScriptRoot 'kos-apps.ps1')
 $missingApps = Get-MissingKosApps
 if ($missingApps) { Add-Check 'apps' 'fail' "Not published (the /publish skill): $($missingApps -join ', ')." }
+elseif ($testBuild = Get-KosTestBuildProblem) { Add-Check 'apps' 'fail' $testBuild }
 else { Add-Check 'apps' 'ok' "Published in $KosAppsRoot." }
 
 $result = [ordered]@{ checks = $checks; build = $build; edition = $edition; languages = @($languages) }

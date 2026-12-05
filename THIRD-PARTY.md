@@ -47,6 +47,7 @@ Listed in [`manifests/downloads.json`](manifests/downloads.json) with a versione
 | `vc14-x64` | Visual C++ 2015-2022 runtime (x64) installer | 14 (resolved from aka.ms/vs/17/release on 2026-12-04) | Microsoft Corporation | Install page and first-boot assistant |
 | `vc14-x86` | Visual C++ 2015-2022 runtime (x86) installer | 14 (resolved from aka.ms/vs/17/release on 2026-12-04) | Microsoft Corporation | Install page and first-boot assistant |
 | `directx-jun2010` | DirectX End-User Runtime (June 2010) | 9.29.1974 | Microsoft Corporation | Install page and first-boot assistant |
+| `dotnet-8` | .NET 8 Desktop Runtime installer (x64) | 8.0.34 | .NET (Microsoft Corporation) | Install page, and the image's first boot (`bin\3\dotnet-runtime.ps1`) |
 | `tool-everything` | Everything (portable, x64) | 1.4.1.1032 | voidtools PTY LTD | Tools › Get tools (into the tools folder) |
 | `tool-systeminformer` | System Informer (portable) | 4.0.26241.138 | Winsider Seminars & Solutions Inc. | Tools › Get tools (into the tools folder) |
 

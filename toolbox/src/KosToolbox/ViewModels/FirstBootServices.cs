@@ -8,6 +8,7 @@ using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Setup;
 using KosToolbox.Core.SystemInfo;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.ViewModels;
 
@@ -54,7 +55,7 @@ public sealed class FirstBootServices : IFirstBootServices
     public async Task<string> InstallNvidiaDriverAsync(CancellationToken ct)
     {
         var lookup = await NvidiaDriver.ListAsync(studio: false, all: false, ct);
-        var release = lookup.Releases.FirstOrDefault() ?? throw new InvalidOperationException("NVIDIA lists no driver for this card.");
+        var release = lookup.Releases.FirstOrDefault() ?? throw new InvalidOperationException(Txt.FirstBootNoNvidiaDriver);
         var package = await NvidiaDriver.DownloadAsync(release, new Progress<DownloadProgress>(), ct);
         // Only the driver and what NVIDIA marks as required; no clean install, no tweaks. The elevated side checks NVIDIA's signature.
         var code = await NvidiaDriver.InstallAsync(new NvidiaInstallJob { Package = package });
@@ -68,7 +69,10 @@ public sealed class FirstBootServices : IFirstBootServices
         return expected.Length > 0 ? expected : installed[0]!;
     }
 
-    public void OpenPage(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+    public void OpenPage(string url) =>
+        // Elevated (Settings of an elevated Toolbox), Explorer hands the link to the user's own shell, so the browser doesn't run as administrator.
+        Process.Start(Elevation.IsAdmin ? new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + url + "\"")
+            : new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
     public bool? UpdateChecks
     {

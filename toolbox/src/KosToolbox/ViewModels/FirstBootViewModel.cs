@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Setup;
 using KosToolbox.Core.Text;
 
@@ -122,7 +123,7 @@ public sealed class UpdatesPage(IFirstBootServices s) : FirstBootPage
             s.UpdateChecks = IsChecked;
             // read back what the setting holds now
             return s.UpdateChecks == IsChecked ? Task.FromResult(IsChecked ? Txt.FirstBootSummaryUpdatesOn : Txt.FirstBootSummaryUpdatesOff)
-                : throw new InvalidOperationException("the setting didn't keep the value");
+                : throw new InvalidOperationException(Txt.FirstBootSettingNotKept);
         }),
     ];
 }
@@ -193,6 +194,13 @@ public sealed class FirstBootViewModel : ObservableObject
 
     public static async Task<FirstBootViewModel> CreateAsync(IFirstBootServices s) =>
         new(s, await s.InstalledAsync([.. FirstBoot.Runtimes, .. FirstBoot.Browsers]));
+
+    /// <summary><see cref="CreateAsync"/>, or null when it fails (logged).</summary>
+    public static async Task<FirstBootViewModel?> TryCreateAsync(IFirstBootServices s)
+    {
+        try { return await CreateAsync(s); }
+        catch (Exception ex) { Log.Error("First-boot assistant: its pages couldn't be built", ex); return null; }
+    }
 
     public IReadOnlyList<FirstBootPage> Pages { get; }
     public SummaryPage Summary { get; }

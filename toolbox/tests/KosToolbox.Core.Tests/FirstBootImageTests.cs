@@ -42,6 +42,7 @@ public class FirstBootImageTests
         Assert.Equal(entry.Sha256, Regex.Match(text, @"(?m)^\$Sha256 = '([0-9A-F]{64})'$").Groups[1].Value);
         Assert.Equal(entry.Size?.ToString(), Regex.Match(text, @"(?m)^\$Size = (\d+)$").Groups[1].Value);
         Assert.Equal(".NET", entry.Publisher);
+        Assert.Equal(entry.Publisher, Regex.Match(text, @"(?m)^\$Signer = '([^']+)'").Groups[1].Value);
         Assert.Equal([entry.Url!], Regex.Matches(text, "https?://[^\"'\\s)`]+").Select(m => m.Value).Distinct());
         // KOS Setup compares the runtime's signer name exactly: the release script's default must be the same one.
         var release = File.ReadAllText(Path.Combine(Repo(), "installer", "build-release.ps1"));
@@ -49,13 +50,14 @@ public class FirstBootImageTests
     }
 
     [Fact]
-    public void TheRuntimeScriptChecksSizeAndHashBeforeItRunsTheInstaller_AndReadsTheRuntimeBack()
+    public void TheRuntimeScriptChecksSizeHashAndSignerBeforeItRunsTheInstaller_AndReadsTheRuntimeBack()
     {
         var text = Bin3("dotnet-runtime.ps1");
         var size = text.IndexOf("if ($length -ne $Size) { throw", StringComparison.Ordinal);
         var hash = text.IndexOf("if ($hash -ne $Sha256) { throw", StringComparison.Ordinal);
+        var signer = text.IndexOf("if ($signature.Status -ne 'Valid' -or $signerName -cne $Signer) { throw", StringComparison.Ordinal);
         var run = text.IndexOf("Start-Process -FilePath $file", StringComparison.Ordinal);
-        Assert.True(size > 0 && hash > size && run > hash, $"size {size}, hash {hash}, run {run}");
+        Assert.True(size > 0 && hash > size && signer > hash && run > signer, $"size {size}, hash {hash}, signer {signer}, run {run}");
         Assert.True(text.LastIndexOf("if (Test-Runtime) {", StringComparison.Ordinal) > run, "the runtime is read back after the installer");
         Assert.Contains("GetFolderPath('CommonApplicationData')", text); // not $env:ProgramData, which a user can set: this runs elevated
     }
@@ -80,5 +82,43 @@ public class FirstBootImageTests
         Assert.Contains(@"KosEngine.exe"" --setup sign-in on", module);
         Assert.Contains(@"dotnet-runtime.ps1"" -Install", module);
         Assert.Contains(@"first-boot.ps1"" -Register", module);
+    }
+
+    [Fact]
+    public void AToolboxPublishedAsATestBuild_StopsTheImageBuild()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-apps-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "installer"));
+            var key = File.ReadAllText(Path.Combine(Repo(), "installer", "kos-release.ispublickey"));
+            File.WriteAllText(Path.Combine(root, "installer", "kos-release.ispublickey"), key);
+            var keyId = Regex.Match(key, @"(?m)^key-id (\S+)").Groups[1].Value;
+            var exe = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "toolbox", "publish", "win-x64")).FullName, "KosToolbox.exe");
+            string? Problem()
+            {
+                var script = ". '" + Path.Combine(Image(), "building", "kos-apps.ps1").Replace("'", "''") + "'; $KosAppsRoot = '" + root.Replace("'", "''") + "'; Get-KosTestBuildProblem";
+                var (exit, stdout, stderr) = IssPowershell.Run(script, root);
+                Assert.True(exit == 0, stderr);
+                return stdout.Trim() is { Length: > 0 } s ? s : null;
+            }
+            byte[] Build(string? testSwitch, bool releaseKey) =>
+                [.. new byte[64], .. System.Text.Encoding.Unicode.GetBytes(testSwitch ?? "--first-boot"), .. new byte[2], // UTF-16 at an even offset, as in the exe
+                 .. System.Text.Encoding.Latin1.GetBytes(releaseKey ? keyId : "another-key"), .. new byte[64]];
+            Assert.Null(Problem()); // not published: the missing-app check says so
+            File.WriteAllBytes(exe, Build(null, releaseKey: true));
+            Assert.Null(Problem());
+            foreach (var testSwitch in new[] { "KOS_UPDATE_SOURCE", "--update-test", "--tweak-harness", "--kos-check" })
+            {
+                File.WriteAllBytes(exe, Build(testSwitch, releaseKey: true));
+                Assert.Contains("is a test build (it contains " + testSwitch, Problem());
+            }
+            File.WriteAllBytes(exe, Build(null, releaseKey: false));
+            Assert.Contains("does not embed the KOS release key", Problem());
+            var step = File.ReadAllText(Path.Combine(Image(), "building", "steps", "install", "14-kos-apps.ps1"));
+            Assert.True(step.IndexOf("if ($testBuild = Get-KosTestBuildProblem) { throw $testBuild }", StringComparison.Ordinal) < step.IndexOf("robocopy", StringComparison.Ordinal));
+            Assert.Contains("elseif ($testBuild = Get-KosTestBuildProblem) { Add-Check 'apps' 'fail' $testBuild }", File.ReadAllText(Path.Combine(Image(), "building", "preflight.ps1")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 }

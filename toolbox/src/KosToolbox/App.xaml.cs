@@ -29,16 +29,22 @@ public partial class App : Application
         Motion.Install();
         // The one-time sign-in entry after KOS's setup: the assistant alone (the main window isn't built unless asked for), and only until it was
         // finished or closed once. The same window opens again from Settings.
-        var first = new FirstBootServices();
-        if (FirstBootViewModel.ShouldOpen(e.Args, first)) { _ = ShowFirstBootAsync(first); return; }
-        if (e.Args is ["--first-boot"]) { Shutdown(); return; } // already done: nothing to show
+        if (e.Args is ["--first-boot"])
+        {
+            var first = new FirstBootServices();
+            if (FirstBootViewModel.ShouldOpen(e.Args, first)) _ = ShowFirstBootAsync(first);
+            else Shutdown(); // already done: nothing to show
+            return;
+        }
         ShowMain();
     }
 
     async Task ShowFirstBootAsync(FirstBootServices services)
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        var window = new FirstBootWindow { DataContext = await FirstBootViewModel.CreateAsync(services) };
+        // Its pages couldn't be built (logged): the Toolbox opens instead, so this process neither stays without a window nor keeps the single-instance lock.
+        if (await FirstBootViewModel.TryCreateAsync(services) is not { } vm) { ShutdownMode = ShutdownMode.OnMainWindowClose; ShowMain(); return; }
+        var window = new FirstBootWindow { DataContext = vm };
         window.Closed += (_, _) =>
         {
             if (!window.OpenToolbox) { Shutdown(); return; }

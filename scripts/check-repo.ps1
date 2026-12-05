@@ -2,7 +2,7 @@
 #  1. No third-party binary is tracked by Git (extensions below), except the allow-list.
 #  2. manifests/dependencies.json is well formed: unique ids, SHA-256 on every file, license data and an official source on every entry, no manifest path tracked by Git.
 #  3. image/.gitignore ignores every path of the manifest (so a restore never shows up as changes).
-#  4. THIRD-PARTY.md mentions every manifest id.
+#  4. THIRD-PARTY.md mentions every manifest id, and every pinned download of manifests\downloads.json.
 #  Also: no key or token file is tracked (1b), and tracked .lnk shortcuts carry nothing about the PC they were made on (1c).
 $ErrorActionPreference = 'Stop'
 # git prints file names as UTF-8 (a few image files have non-ASCII names); Windows PowerShell would decode them with the OEM code page.
@@ -120,6 +120,10 @@ Check 'image/.gitignore ignores every manifest path' ($notIgnored.Count -eq 0) (
 $tp = Get-Content -LiteralPath (Join-Path $root 'THIRD-PARTY.md') -Raw -Encoding UTF8
 $missing = @($ids | Where-Object { $tp.IndexOf('`' + $_ + '`') -lt 0 })
 Check 'THIRD-PARTY.md lists every manifest id' ($missing.Count -eq 0) ("-> " + ($missing | Select-Object -First 5) -join ', ')
+# The pinned downloads (manifests\downloads.json entries with a SHA-256; the others are only links) too: what the user's PC downloads and runs is listed with what KOS ships.
+$downloadIds = @((Get-Content -LiteralPath (Join-Path $root 'manifests\downloads.json') -Raw -Encoding UTF8 | ConvertFrom-Json).entries | Where-Object { $_.sha256 } | ForEach-Object { $_.id })
+$missingDownloads = @($downloadIds | Where-Object { $tp.IndexOf('`' + $_ + '`') -lt 0 })
+Check 'THIRD-PARTY.md lists every pinned download' ($downloadIds.Count -gt 0 -and $missingDownloads.Count -eq 0) ("-> " + ($missingDownloads | Select-Object -First 5) -join ', ')
 
 Write-Output "failed checks: $fail"
 exit $fail

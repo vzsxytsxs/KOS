@@ -23,8 +23,10 @@ public sealed class FirstBootViewModelTests
         public int NvidiaInstalls;
         public TaskCompletionSource? Gate;      // holds the programs' job open
         public Action? OnInstall;               // what "installing" makes present
+        public bool FailReading;                // Programs and Features can't be read
         public string NameOf(string id) => SetupCatalog.Find(id)?.Name ?? id;
-        public Task<IReadOnlySet<string>> InstalledAsync(IReadOnlyList<string> ids) => Task.FromResult<IReadOnlySet<string>>(ids.Where(Present.Contains).ToHashSet());
+        public Task<IReadOnlySet<string>> InstalledAsync(IReadOnlyList<string> ids) =>
+            FailReading ? throw new System.IO.IOException("unreadable") : Task.FromResult<IReadOnlySet<string>>(ids.Where(Present.Contains).ToHashSet());
         public async Task<int> InstallAsync(IReadOnlyList<string> ids, CancellationToken ct)
         {
             Jobs.Add([.. ids]);
@@ -51,6 +53,16 @@ public sealed class FirstBootViewModelTests
         Assert.False(FirstBootViewModel.ShouldOpen(["--first-boot", "x"], f));
         f.Done = true;
         Assert.False(FirstBootViewModel.ShouldOpen(["--first-boot"], f));
+    }
+
+    [Fact]
+    public async Task WhenItsPagesCantBeBuilt_TheStartGetsNoAssistant_AndNothingIsMarkedDone()
+    {
+        var f = new Fake { FailReading = true };
+        Assert.Null(await FirstBootViewModel.TryCreateAsync(f)); // App.xaml.cs then opens the Toolbox instead of staying without a window
+        Assert.False(f.Done);
+        f.FailReading = false;
+        Assert.NotNull(await FirstBootViewModel.TryCreateAsync(f));
     }
 
     [Fact]
