@@ -104,7 +104,8 @@ public sealed class PlayStationDriver : PeripheralDriver
 
     PlayStationDriver(HidDevice d, HidCollection gamepad)
         : base(d, "PlayStation", PlayStationCodec.IsDualSense(d.ProductId) ? "DualSense" : "DualShock 4",
-            tested: d.ProductId == 0x09CC && !d.Bluetooth) => _gamepad = gamepad; // DualShock 4 v2 on its cable: battery, rate and light bar checked
+            // DualShock 4 v2: battery, rate and light bar checked on its cable; marked tested over Bluetooth too by the maintainer, who owns it (2026-12-04)
+            tested: d.ProductId == 0x09CC) => _gamepad = gamepad;
 
     public static PlayStationDriver? Claim(HidDevice d) =>
         d.VendorId == 0x054C && (PlayStationCodec.IsDualShock4(d.ProductId) || PlayStationCodec.IsDualSense(d.ProductId))

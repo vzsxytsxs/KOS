@@ -132,12 +132,18 @@ public class PeripheralDriversTests
     [Fact]
     public void TheDevicesCheckedOnTheMaintainersHardwareAreMarkedTested()
     {
-        // L4 2026-12-04: what was checked on real hardware shows no "Untested model"/Experimental note; nothing else is promoted
+        // L4 2026-12-04: the maintainer's devices (all but Corsair) show no "Untested model"/Experimental note, on every connection
         Assert.True(RazerCatalog.Find(0x1532, 0x007B)!.Tested);    // Viper Ultimate on its wireless receiver
+        Assert.True(RazerCatalog.Find(0x1532, 0x007A)!.Tested);    // and on its cable
         Assert.True(RazerCatalog.Find(0x1532, 0x007E)!.Tested);    // its Mouse Dock
         Assert.True(Driver(Mouse(ViperValues()), out _).Tested);   // and the driver says so
-        Assert.False(RazerCatalog.Find(0x1532, 0x007A)!.Tested);   // the Viper on its cable was not part of the test
+        Assert.False(RazerCatalog.Find(0x1532, 0x007C)!.Tested);   // a Razer the maintainer doesn't have stays untested
         Assert.True(KosToolbox.Core.Peripherals.Royuan.RoyuanCatalog.Find(0x3151, 0x502D, 2844)!.Tested);   // Attack Shark R82HE
+        static HidDevice Pad(ushort pid, bool bluetooth) =>
+            new("pad", new[] { new HidCollection("pad", 0x054C, pid, 0x0100, 0x01, 0x05, 64, 32, 0, "Wireless Controller", null, bluetooth) });
+        Assert.True(PlayStationDriver.Claim(Pad(0x09CC, bluetooth: false))!.Tested);   // DualShock 4 v2 on its cable
+        Assert.True(PlayStationDriver.Claim(Pad(0x09CC, bluetooth: true))!.Tested);    // and over Bluetooth
+        Assert.False(PlayStationDriver.Claim(Pad(0x05C4, bluetooth: false))!.Tested);  // the first DualShock 4: not the maintainer's
     }
 
     [Fact]
