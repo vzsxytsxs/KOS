@@ -60,6 +60,6 @@ public static partial class KosCatalog
             .Add(new RegistrySetting(Hive.LocalMachine, "SYSTEM\\CurrentControlSet\\Services\\USBHUB3\\Parameters", "DisableSelectiveSuspendUI", RegistryValueKind.DWord), ("on", Del), ("off", S("1")))
             .Add(new RegistrySetting(Hive.LocalMachine, "SYSTEM\\CurrentControlSet\\Services\\usbccgp\\Parameters", "D3ColdSupported", RegistryValueKind.DWord), ("on", Del), ("off", S("0")))
             .Add(new PowerSetting(new Guid("2a737441-1930-4402-8d77-b2bebba308a3"), new Guid("48e6b7a6-50f5-4782-a5d4-53bb8f07e226"), "USB selective suspend"), ("on", S("1")), ("off", S("0")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat"; }),
+            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat"; t.Measurable = true; }),
     };
 }

@@ -17,6 +17,9 @@ public static class JsonFile
 
     public static void Save<T>(string path, T value, JsonTypeInfo<T> info) => Write(path, JsonSerializer.Serialize(value, info));
 
+    /// <summary>Same as <see cref="Save{T}(string, T)"/> with the caller's options (for example NaN written as "NaN").</summary>
+    public static void Save<T>(string path, T value, JsonSerializerOptions options) => Write(path, JsonSerializer.Serialize(value, options));
+
     static T Read<T>(string path, Func<string, T?> parse) where T : new()
     {
         try { return File.Exists(path) ? parse(File.ReadAllText(path)) ?? new T() : new T(); }

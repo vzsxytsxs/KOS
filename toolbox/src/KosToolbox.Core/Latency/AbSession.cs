@@ -45,11 +45,19 @@ public static class AbSession
         progress?.Report("applying");
         if (!await apply()) return null;
         var after = await Collect("after", runs, measure, progress, ct);
-        var results = baseRuns.Keys.Select(m => AbTest.Compare(m, baseRuns[m], after.TryGetValue(m, out var a) ? a : new List<double>())).ToList();
-        return new AbOutcome(tweakId, option, source, runs, (now ?? (() => DateTime.Now))(), results, AbTest.EvidenceOf(results), before, optionLabel);
+        return Compare(tweakId, option, source, runs, baseRuns, after, (now ?? (() => DateTime.Now))(), before, optionLabel);
     }
 
-    static async Task<Dictionary<AbMetric, List<double>>> Collect(string phase, int runs, AbMeasure measure, IProgress<string>? progress, CancellationToken ct)
+    /// <summary>Every metric of the "before" runs compared with the "after" runs: the outcome of a session (also one resumed after a restart).</summary>
+    public static AbOutcome Compare(string tweakId, string option, string source, int runs, IReadOnlyDictionary<AbMetric, List<double>> baseRuns,
+        IReadOnlyDictionary<AbMetric, List<double>> after, DateTime when, string? before, string? optionLabel)
+    {
+        var results = baseRuns.Keys.Select(m => AbTest.Compare(m, baseRuns[m], after.TryGetValue(m, out var a) ? a : new List<double>())).ToList();
+        return new AbOutcome(tweakId, option, source, runs, when, results, AbTest.EvidenceOf(results), before, optionLabel);
+    }
+
+    /// <summary>The runs of one phase ("before" or "after"), each metric's values in run order.</summary>
+    public static async Task<Dictionary<AbMetric, List<double>>> Collect(string phase, int runs, AbMeasure measure, IProgress<string>? progress, CancellationToken ct)
     {
         var values = new Dictionary<AbMetric, List<double>>();
         for (var i = 1; i <= runs; i++)

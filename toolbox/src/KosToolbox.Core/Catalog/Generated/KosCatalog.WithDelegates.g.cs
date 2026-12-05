@@ -20,9 +20,9 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Policy CSP Search/DisableSearch"; t.Compatibility = StartMenus.SearchUnavailable; }),
         Toggle("intel-ppm", "IntelPPM driver", "Intel processor power management driver. Disabling it is experimental and can cause stutters.", "windows", "Performance", "CPU and scheduling")
             .Add(RegistrySetting.ServiceStart("intelppm"), ("on", S("3")), ("off", S("4")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\DriverPPM.bat"; t.Compatibility = IntelOnly; }),
+            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\DriverPPM.bat"; t.Measurable = true; t.Compatibility = IntelOnly; }),
         Toggle("amd-ppm", "AmdPPM driver", "AMD processor power management driver. Disabling it is experimental and can cause stutters.", "windows", "Performance", "CPU and scheduling")
             .Add(RegistrySetting.ServiceStart("amdppm"), ("on", S("3")), ("off", S("4")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\DriverPPM.bat"; t.Compatibility = AmdOnly; }),
+            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\DriverPPM.bat"; t.Measurable = true; t.Compatibility = AmdOnly; }),
     };
 }

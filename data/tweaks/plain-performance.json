@@ -24,6 +24,7 @@
   {
     "type": "tweak",
     "id": "system-responsiveness",
+    "measurable": true,
     "kind": "choice",
     "name": "SystemResponsiveness (MMCSS)",
     "description": "Percentage of CPU the multimedia scheduler reserves for low-priority tasks. 100 turns MMCSS off altogether (Microsoft's documentation): audio, NDIS and KOS Governor's \"Desktop compositor in MMCSS\" gamemode step then get no MMCSS priority.",
@@ -45,6 +46,7 @@
   {
     "type": "tweak",
     "id": "no-lazy-mode",
+    "measurable": true,
     "kind": "toggle",
     "name": "NoLazyMode (MMCSS)",
     "description": "Makes MMCSS run in a more \"real-time\" mode, using more CPU cycles. Experimental: test before keeping it.",
@@ -61,6 +63,7 @@
   {
     "type": "tweak",
     "id": "lazy-mode-timeout",
+    "measurable": true,
     "kind": "choice",
     "name": "LazyModeTimeout (MMCSS)",
     "description": "How long MMCSS waits between idle periods before suspending cycles. Experimental.",
@@ -83,6 +86,7 @@
   {
     "type": "tweak",
     "id": "mmcss",
+    "measurable": true,
     "kind": "toggle",
     "name": "MMCSS service",
     "description": "Multimedia Class Scheduler. Disabling it can change latency in games and audio; test before keeping it. With it off, KOS Governor's \"Desktop compositor in MMCSS\" gamemode step has no effect.",
@@ -98,6 +102,7 @@
   {
     "type": "tweak",
     "id": "mmcss-preset",
+    "measurable": true,
     "kind": "choice",
     "name": "MMCSS preset",
     "description": "How the multimedia scheduler prioritizes audio and multimedia threads. Windows default puts back the Windows values. Low latency tunes for the lowest audio latency (scheduler period, idle detection, timer resolution, Audio task priority and the network receive thread). Background audio lowers the audio threads' priority (may crackle under load).",
@@ -126,6 +131,7 @@
   {
     "type": "tweak",
     "id": "power-throttling",
+    "measurable": true,
     "kind": "toggle",
     "name": "Power Throttling",
     "description": "Power limiting for background processes. Disabling it can improve performance at the cost of more power use and heat.",
@@ -143,6 +149,7 @@
   {
     "type": "tweak",
     "id": "thread-dpc",
+    "measurable": true,
     "kind": "toggle",
     "name": "Threaded DPC",
     "description": "Threaded DPCs, which can be preempted. Disabling them can improve responsiveness or cause hangs on unstable hardware.",
@@ -158,6 +165,7 @@
   {
     "type": "tweak",
     "id": "interrupt-steering",
+    "measurable": true,
     "kind": "toggle",
     "name": "Interrupt Steering",
     "description": "Distribution of interrupts across CPU cores.",
@@ -173,6 +181,7 @@
   {
     "type": "tweak",
     "id": "global-timer-resolution",
+    "measurable": true,
     "kind": "toggle",
     "name": "Global timer resolution requests",
     "description": "Since Windows 10 2004, a program's timer resolution request applies only to that program. Enabling brings back the old behavior, where one request raises the resolution for every process (Windows 11 and Server 2022 or later).",
@@ -189,6 +198,7 @@
   {
     "type": "tweak",
     "id": "serialize-timer-expiration",
+    "measurable": true,
     "kind": "toggle",
     "name": "Serialize timer expiration",
     "description": "Whether timer DPCs run serialized. On = serialized (1); off = the Windows default (absent).",
@@ -205,6 +215,7 @@
   {
     "type": "tweak",
     "id": "per-cpu-clock-tick",
+    "measurable": true,
     "kind": "toggle",
     "name": "Per-CPU clock tick scheduling",
     "description": "Schedules the clock tick per processor. On = enabled (1); off = the Windows default (absent).",
@@ -221,6 +232,7 @@
   {
     "type": "tweak",
     "id": "cache-aware-scheduling",
+    "measurable": true,
     "kind": "choice",
     "name": "Cache-aware scheduling",
     "description": "How the scheduler places threads by the processors' caches. Windows default = absent.",
@@ -241,6 +253,7 @@
   {
     "type": "tweak",
     "id": "skip-tick-override",
+    "measurable": true,
     "kind": "toggle",
     "name": "Skip tick override",
     "description": "The power manager's skip-tick override. Off = disabled (0); on = the Windows default (absent).",
@@ -257,6 +270,7 @@
   {
     "type": "tweak",
     "id": "tick-accumulation",
+    "measurable": true,
     "kind": "toggle",
     "name": "Tick accumulation from accounting periods",
     "description": "Accumulates ticks from the accounting periods. On = enabled (1); off = the Windows default (absent).",
@@ -273,6 +287,7 @@
   {
     "type": "tweak",
     "id": "small-processor-mask",
+    "measurable": true,
     "kind": "toggle",
     "name": "Small processor mask",
     "description": "Which logical processors Windows treats as little (efficient) cores, read at boot. On = Windows decides from the CPU (absent); off = 0, no processor is treated as small. Only matters on hybrid CPUs where Windows gets the core types wrong.",
@@ -395,6 +410,7 @@
   {
     "type": "tweak",
     "id": "win32-priority-separation",
+    "measurable": true,
     "kind": "choice",
     "name": "Processor scheduling (Win32PrioritySeparation)",
     "description": "How long a thread runs before Windows switches to another (the quantum), whether that length varies, and how much longer the program in front runs. On Windows 11, 2 picks the same short, variable quanta with a 3:1 boost as 38. Takes effect right away.",
@@ -418,6 +434,7 @@
   {
     "type": "tweak",
     "id": "disable-dynamic-tick",
+    "measurable": true,
     "kind": "choice",
     "name": "disabledynamictick (BCD)",
     "description": "Turns off the tickless timer: the clock interrupt keeps firing while the processor idles, for steadier timer behavior at a small cost in idle power.",
@@ -440,6 +457,7 @@
   {
     "type": "tweak",
     "id": "use-platform-clock",
+    "measurable": true,
     "kind": "choice",
     "name": "useplatformclock (BCD)",
     "description": "Forces HPET as the performance counter. It is slower to read than the processor's own counter (TSC), which games and Windows read constantly; KOS removes it.",
@@ -462,6 +480,7 @@
   {
     "type": "tweak",
     "id": "use-platform-tick",
+    "measurable": true,
     "kind": "choice",
     "name": "useplatformtick (BCD)",
     "description": "Use the RTC as the clock tick source. Don't change it if HPET is disabled in the BIOS.",
@@ -483,6 +502,7 @@
   {
     "type": "tweak",
     "id": "tsc-sync-policy",
+    "measurable": true,
     "kind": "choice",
     "name": "tscsyncpolicy (BCD)",
     "description": "TSC synchronization policy across cores.",

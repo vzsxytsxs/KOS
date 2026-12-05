@@ -990,28 +990,207 @@ public sealed class LatencyPageTests : IDisposable
         public Task<(string? Problem, string Before)> CheckAsync(Tweak tweak, string option) { Calls.Add($"check {tweak.Id} {option}"); return Task.FromResult((Refused, "Off")); }
         public Task<(AbApplied Result, string Now)> ApplyAsync(Tweak tweak, string option) { Calls.Add($"apply {tweak.Id} {option}"); return Task.FromResult((Applies, "Partly")); }
         public Task<string> RestoreAsync(Tweak tweak) { Calls.Add($"restore {tweak.Id}"); return Task.FromResult("Off"); }
+        public bool ReadsAsOption { get; set; } = true;
+        public Task<(bool IsOption, string Now)> ReadAsync(Tweak tweak, string option) { Calls.Add($"read {tweak.Id} {option}"); return Task.FromResult((ReadsAsOption, ReadsAsOption ? "Applied" : "Off")); }
         public int Ended;
         public void EndSession() => Ended++;
     }
 
-    static (AbViewModel Ab, FakeAbTweaks Tweaks, List<string> Copied) NewAb(FakeLatency svc, bool admin = true)
+    /// <summary>The saved A/B session in a file of its own (the real JSON round trip: what is saved is what a restart reads), and when Windows started.</summary>
+    sealed class MemoryAbStore : IAbPendingStore
+    {
+        readonly string _file = Path.Combine(Path.GetTempPath(), "kos-abstore-" + Guid.NewGuid().ToString("N") + ".json");
+        public string? Json
+        {
+            get => File.Exists(_file) ? File.ReadAllText(_file) : null;
+            set { if (value is null) File.Delete(_file); else File.WriteAllText(_file, value); }
+        }
+        public DateTime BootUtc { get; set; } = DateTime.UtcNow.AddHours(-1);
+        public long? BootId { get; set; }
+        public int Saves;
+        public (AbPending? Session, string? Problem) Load() => AbPending.Load(_file);
+        public void Save(AbPending session) { Saves++; session.Save(_file); }
+        public void Delete() => AbPending.Delete(_file);
+    }
+
+    static (AbViewModel Ab, FakeAbTweaks Tweaks, List<string> Copied) NewAb(FakeLatency svc, bool admin = true, MemoryAbStore? store = null, Action? restart = null,
+        Func<Tweak, bool>? pick = null)
     {
         var tweaks = new FakeAbTweaks();
         var copied = new List<string>();
-        var ab = new AbViewModel(svc, () => admin, tweaks, KosToolbox.Core.Catalog.KosCatalog.Tweaks, copied.Add);
-        ab.Tweak = ab.Tweaks.First(t => t.Value.Kind == TweakKind.Toggle);
+        var ab = new AbViewModel(svc, () => admin, tweaks, KosToolbox.Core.Catalog.KosCatalog.Tweaks, copied.Add, store ?? new MemoryAbStore(), restart ?? (() => { }));
+        ab.Tweak = ab.Tweaks.First(t => (pick ?? (x => x.Kind == TweakKind.Toggle && !x.RequiresReboot))(t.Value));
         return (ab, tweaks, copied);
     }
 
     [Fact]
-    public void AbListsOnlyTweaksThatCanBeMeasuredAndRestoredWithoutARestart()
+    public void AbListsTheMeasurableTweaks_RestartOnesIncluded_NotTheOthers()
     {
         var (ab, _, _) = NewAb(new FakeLatency());
         Assert.NotEmpty(ab.Tweaks);
-        Assert.Contains(KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => t.RequiresReboot);   // there is something to leave out
-        Assert.All(ab.Tweaks, t => Assert.False(t.Value.RequiresReboot || !t.Value.Restorable));
+        Assert.All(ab.Tweaks, t => Assert.True(t.Value.Measurable && t.Value.Restorable && t.Value.Options.Count >= 2, t.Value.Id));
+        var ids = ab.Tweaks.Select(t => t.Value.Id).ToList();
+        Assert.Contains("disable-dynamic-tick", ids);   // a BCD entry: needs a restart, measured across it
+        Assert.DoesNotContain("first-day-of-week", ids);   // can't change latency or FPS
+        Assert.DoesNotContain("xhci-imod", ids);   // measurable, but no way back
         Assert.Equal(ab.Tweak!.Value.Options.Select(o => o.Key), ab.Options.Select(o => o.Value));
         Assert.Equal(ab.Options[0], ab.Option);
+    }
+
+    static Func<Tweak, bool> DynamicTick => t => t.Id == "disable-dynamic-tick";
+
+    [Fact]
+    public async Task AbOfATweakThatNeedsARestartSavesTheRunsBeforeAndAsksForTheRestart()
+    {
+        var svc = new FakeLatency { TimerMean = n => 2.0 + (n % 3) * 0.01 };
+        var store = new MemoryAbStore();
+        var restarts = 0;
+        var (ab, tweaks, _) = NewAb(svc, store: store, restart: () => restarts++, pick: DynamicTick);
+        ab.Option = ab.Options.First(o => o.Value == "Yes");
+        ab.Runs = ab.RunsChoices.First(r => r.Value == 5);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.HasPending);
+        Assert.Equal(5, svc.TimerRuns.Count);   // only the runs before: the after half needs the restart
+        Assert.Equal(new[] { "check disable-dynamic-tick Yes", "apply disable-dynamic-tick Yes" }, tweaks.Calls);
+        Assert.Equal(1, store.Saves);
+        Assert.False(ab.HasResult);
+        Assert.Equal(Txt.AbRestartToContinue(ab.Tweak!.Value.Name, ab.Option!.Label), ab.Status);
+        Assert.True(ab.NeedsRestart);
+        Assert.False(ab.StartCommand.CanExecute(null));   // another session would overwrite these runs
+        Assert.True(ab.RestoreCommand.CanExecute(null));   // the change can still be undone
+        ab.RestartCommand.Execute(null);
+        Assert.Equal(1, restarts);
+
+        // continuing before the restart measures nothing
+        ab.ContinueCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.IsError);
+        Assert.Equal(Txt.AbPendingNotRestarted, ab.Status);
+        Assert.Equal(5, svc.TimerRuns.Count);
+        var saved = store.Load().Session!;
+        Assert.Equal(("disable-dynamic-tick", "Yes", "Off", "timer", 5), (saved.TweakId, saved.Option, saved.Before, saved.Source, saved.Runs));
+        Assert.Equal(5, saved.BaseRuns["sleep1"].Count);
+
+        // restoring before the restart leaves nothing to measure after: the saved session goes with it
+        ab.RestoreCommand.Execute(null);
+        await WaitUntil(() => tweaks.Calls.Count == 3 && !ab.HasPending);
+        Assert.Null(store.Json);
+        Assert.True(ab.StartCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task WindowsBootCounterSaysWhetherItRestarted_NotTheClock()
+    {
+        var store = new MemoryAbStore { BootId = 7 };
+        var first = NewAb(new FakeLatency(), store: store, pick: DynamicTick);
+        first.Ab.Option = first.Ab.Options.First(o => o.Value == "Yes");
+        first.Ab.Runs = first.Ab.RunsChoices.First(r => r.Value == 5);
+        first.Ab.StartCommand.Execute(null);
+        await WaitUntil(() => first.Ab.IsIdle && first.Ab.HasPending);
+        Assert.Equal(7, store.Load().Session!.AppliedBootId);
+        store.BootUtc = DateTime.UtcNow.AddMinutes(5);   // the clock was set forward: by the times alone, a restart
+        var same = NewAb(new FakeLatency(), store: store).Ab;
+        Assert.True(same.NeedsRestart);   // the same boot
+        same.ContinueCommand.Execute(null);   // and nothing is measured
+        await WaitUntil(() => same.IsIdle && same.IsError);
+        Assert.Equal(Txt.AbPendingNotRestarted, same.Status);
+        store.BootId = 8;
+        Assert.False(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // another boot, after the apply
+        store.BootUtc = DateTime.UtcNow.AddHours(-1);   // another counter but uptime from before the apply (a Fast Startup boot)
+        Assert.True(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // held back: no BCD change applied then
+    }
+
+    [Fact]
+    public async Task AfterTheRestartTheToolboxReadsTheTweakAgainAndMeasuresAfter()
+    {
+        // the session the first Toolbox saved; this one starts after a restart (Windows booted after the apply)
+        var store = new MemoryAbStore();
+        var first = NewAb(new FakeLatency { TimerMean = n => 2.0 + (n % 3) * 0.01 }, store: store, pick: DynamicTick);
+        first.Ab.Option = first.Ab.Options.First(o => o.Value == "Yes");
+        first.Ab.Runs = first.Ab.RunsChoices.First(r => r.Value == 8);
+        first.Ab.StartCommand.Execute(null);
+        await WaitUntil(() => first.Ab.IsIdle && first.Ab.HasPending);
+        store.BootUtc = DateTime.UtcNow.AddMinutes(5);
+
+        var svc = new FakeLatency { TimerMean = n => 1.5 + (n % 3) * 0.01 };   // lower after: better
+        var (ab, tweaks, copied) = NewAb(svc, store: store);
+        Assert.True(ab.HasPending);
+        Assert.False(ab.NeedsRestart);
+        Assert.Contains("\"Off\" → \"Yes (KOS)\"", ab.PendingText);
+        Assert.True(ab.ContinueCommand.CanExecute(null));
+        ab.ContinueCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.HasResult);
+        Assert.Equal(new[] { "read disable-dynamic-tick Yes" }, tweaks.Calls);   // read back, never applied again
+        Assert.Equal(8, svc.TimerRuns.Count);   // the runs after, with the saved settings
+        var row = Assert.Single(ab.Rows);
+        Assert.Equal(Txt.AbVerdict(AbVerdict.Better), row.Verdict);
+        Assert.Equal(Txt.AbEvidence(Evidence.Proven), ab.Evidence);
+        Assert.False(ab.HasPending);
+        Assert.Null(store.Json);   // finished: the saved session is gone
+        ab.CopyCommand.Execute(null);
+        Assert.Contains("(was \\\"Off\\\")", Assert.Single(copied));
+        Assert.True(ab.RestoreCommand.CanExecute(null));
+        ab.RestoreCommand.Execute(null);
+        await WaitUntil(() => tweaks.Calls.Count == 2);
+        await WaitUntil(() => ab.Status == Txt.AbRestoredRestart(ab.Tweaks.First(t => t.Value.Id == "disable-dynamic-tick").Value.Name, "Off"));   // a restore that needs a restart says so
+    }
+
+    [Fact]
+    public async Task AfterTheRestartATweakThatNoLongerReadsAsTheOptionMeasuresNothing()
+    {
+        var store = new MemoryAbStore();
+        var first = NewAb(new FakeLatency(), store: store, pick: DynamicTick);
+        first.Ab.Option = first.Ab.Options.First(o => o.Value == "Yes");
+        first.Ab.Runs = first.Ab.RunsChoices.First(r => r.Value == 5);
+        first.Ab.StartCommand.Execute(null);
+        await WaitUntil(() => first.Ab.IsIdle && first.Ab.HasPending);
+        store.BootUtc = DateTime.UtcNow.AddMinutes(5);
+
+        var svc = new FakeLatency();
+        var (ab, tweaks, _) = NewAb(svc, store: store);
+        tweaks.ReadsAsOption = false;
+        ab.ContinueCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.IsError);
+        Assert.Equal(Txt.AbPendingNotApplied("Off"), ab.Status);
+        Assert.Empty(svc.TimerRuns);
+        Assert.True(ab.HasPending);   // kept until discarded
+        Assert.True(ab.RestoreCommand.CanExecute(null));
+        ab.DiscardCommand.Execute(null);
+        Assert.False(ab.HasPending);
+        Assert.Null(store.Json);
+        Assert.Equal(Txt.AbDiscarded, ab.Status);
+        Assert.True(ab.StartCommand.CanExecute(null));
+    }
+
+    [Theory]
+    [InlineData("{ broken")]
+    [InlineData("{ \"Version\": 99 }")]
+    public void AnUnusableSavedSessionCanOnlyBeDiscarded(string json)
+    {
+        var store = new MemoryAbStore { Json = json };
+        var (ab, tweaks, _) = NewAb(new FakeLatency(), store: store);
+        Assert.True(ab.HasPending);
+        Assert.False(ab.ContinueCommand.CanExecute(null));
+        Assert.False(ab.StartCommand.CanExecute(null));
+        Assert.Equal(store.Load().Problem, ab.PendingText);
+        ab.DiscardCommand.Execute(null);
+        Assert.False(ab.HasPending);
+        Assert.Null(store.Json);
+        Assert.Empty(tweaks.Calls);
+    }
+
+    [Fact]
+    public async Task ASavedSessionOfATweakThisToolboxDoesNotHaveIsNotMeasured()
+    {
+        var store = new MemoryAbStore { BootUtc = DateTime.UtcNow.AddMinutes(5) };
+        store.Save(AbPending.Create("no-such-tweak", "on", "On", "Off", "timer", null, 30, 5, DateTime.UtcNow.AddHours(-1),
+            new Dictionary<AbMetric, List<double>> { [AbTest.Sleep1] = new() { 1, 2, 3, 4, 5 } }));
+        var svc = new FakeLatency();
+        var (ab, tweaks, _) = NewAb(svc, store: store);
+        ab.ContinueCommand.Execute(null);
+        await WaitUntil(() => ab.IsError);
+        Assert.Equal(Txt.AbPendingUnknownTweak("no-such-tweak"), ab.Status);
+        Assert.Empty(tweaks.Calls);
+        Assert.Empty(svc.TimerRuns);
     }
 
     [Fact]

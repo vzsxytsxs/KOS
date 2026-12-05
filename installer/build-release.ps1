@@ -4,16 +4,20 @@
 # (the third-party files there are not in Git: scripts\restore-dependencies.ps1 puts them back and this script checks them).
 # The content id is a SHA-256 over every file's path and SHA-256: the installer downloads a part again only when it changed
 # (a zip's own hash changes with every build).
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-release.ps1 [-Version 2026.11.22]
-# kos-release.ini is signed with the private key (-SigningKey; never in the repository). -TestBuild: an installer that also
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-release.ps1 -SigningKey <key file> [-Version 2026.11.22]
+# kos-release.ini is signed with the private key given in -SigningKey (never in the repository). -SigningKey has no default: without
+# it the script stops before reading or writing anything, so nothing signs with the release key unless it is named. -TestBuild: an installer that also
 # takes an http or local /SOURCE (VM tests); never publish it.
 # What's new: -NotesFile is a text file, one note per line (ASCII, at most 300 characters each), shown by the Toolbox's update notice; it is part of the signed
 # manifest. The .NET Desktop Runtime the installer may download: -RuntimeUrl (a versioned https link, not aka.ms), -RuntimeSha256 and -RuntimeSigner (the exact
 # signer's certificate name) are written to the signed manifest; verify them against Microsoft's page yourself: nothing here guesses them. Without them the
 # release lists no runtime and the installer refuses to download one (it tells the user to install it).
 param([string]$Version = (Get-Date -Format 'yyyy.M.d'),
-    [string]$SigningKey = (Join-Path $env:USERPROFILE 'Documents\KOS-private\keys\kos-release.isprivatekey'), [switch]$TestBuild,
+    [string]$SigningKey, [switch]$TestBuild,
     [string]$NotesFile, [string]$RuntimeUrl, [string]$RuntimeSha256, [string]$RuntimeSigner = 'Microsoft Corporation')
+# First, before anything is read, built or written: the key is always named (the release key only for a real release).
+if (-not $SigningKey) { throw '-SigningKey is required: the key file that signs kos-release.ini (the KOS release key only for a real release, a throwaway test key otherwise). Nothing was built.' }
+if (-not (Test-Path -LiteralPath $SigningKey -PathType Leaf)) { throw "-SigningKey: there is no key file at $SigningKey. Nothing was built." }
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 # \z, not $: $ also matches before a final newline.

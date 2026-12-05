@@ -61,7 +61,7 @@ public sealed class LatencyPageViewModel : PageViewModel
         Mouse = new MouseTestViewModel(service);
         Timer = new TimerBenchViewModel(service);
         Ping = new PingTestViewModel(service);
-        Ab = ab ?? new AbViewModel(service, isAdmin, new RealAbTweaks(), KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t));
+        Ab = ab ?? new AbViewModel(service, isAdmin, new RealAbTweaks(), KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t), new RealAbPendingStore(), AbViewModel.RestartWindows);
         Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", ""), new GpuTab("ab", "A/B", "") };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
         ToggleCommand = new AsyncCommand(ToggleAsync, () => _isAdmin());
@@ -86,6 +86,9 @@ public sealed class LatencyPageViewModel : PageViewModel
     public AbViewModel Ab { get; }
     /// <summary>The once-a-second refresh is running (tests read it: the timer is never pumped).</summary>
     internal bool IsRefreshing => _timer.IsEnabled;
+
+    /// <summary>Opens the A/B tab (the Toolbox does at startup when an A/B session waits for its runs after a restart).</summary>
+    internal void ShowAbTab() => SelectTab("ab");
 
     void SelectTab(string key)
     {

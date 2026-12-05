@@ -106,6 +106,53 @@ public sealed class ScreenshotTests : IDisposable
         Assert.NotEqual(0xFFFF00, Rgb(once[30 * 60 + 30]));      // see-through, not solid
     }
 
+    [Theory]
+    [InlineData(ShotTool.Marker)]
+    [InlineData(ShotTool.Pen)]
+    public void AStrokeDrawnMoveByMoveEndsAsTheWholeStrokeDrawnOnce(ShotTool tool)
+    {
+        // the live stroke colors only each move's new segment; the result must be the same pixels as drawing the finished stroke,
+        // the marker still blended once where its stroke crosses itself, over a mark committed before it
+        (int X, int Y)[] points = [(10, 30), (50, 30), (52, 31), (30, 10), (30, 50), (12, 28), (10, 30), (58, 58)];
+        var sel = new ShotRect(5, 5, 60, 60);
+        var committed = new ShotMark(ShotTool.Marker, 0x1E88E5, [(5, 40), (59, 40)]);
+        var whole = Fill(64, 64, Gray);
+        ShotDrawing.Draw(whole, 64, 64, committed, sel);
+        ShotDrawing.Draw(whole, 64, 64, new ShotMark(tool, 0xFFFF00, points), sel);
+
+        var live = Fill(64, 64, Gray);
+        ShotDrawing.Draw(live, 64, 64, committed, sel);
+        var before = (int[])live.Clone();
+        var stroke = new LiveStroke(64, sel, tool, 0xFFFF00);
+        var changed = new List<ShotRect>();
+        foreach (var p in points) changed.Add(stroke.Add(live, p));
+        Assert.Equal(whole, live);
+        // every pixel that changed is inside a rectangle a move returned (what the overlay repaints), and inside the selection
+        for (var i = 0; i < live.Length; i++)
+            if (live[i] != before[i]) Assert.Contains(changed, r => r.Contains(i % 64, i / 64) && sel.Contains(i % 64, i / 64));
+    }
+
+    [Fact]
+    public void AClickWithoutMovingLeavesADot()
+    {
+        var whole = Fill(30, 30, Gray);
+        ShotDrawing.Draw(whole, 30, 30, new ShotMark(ShotTool.Marker, 0xFFFF00, [(15, 15)]));
+        var live = Fill(30, 30, Gray);
+        new LiveStroke(30, new ShotRect(0, 0, 30, 30), ShotTool.Marker, 0xFFFF00).Add(live, (15, 15));
+        Assert.NotEqual(Gray, live[15 * 30 + 15]);
+        Assert.Equal(whole, live);
+    }
+
+    [Fact]
+    public void AnArrowHeadOutsideItsPointsIsNotCutByTheMarksBounds()
+    {
+        // the mask covers the mark's points plus its width and the arrow head: a head that sticks out past the points still shows
+        var px = Fill(80, 80, Gray);
+        ShotDrawing.Draw(px, 80, 80, new ShotMark(ShotTool.Arrow, 0xFF0000, [(10, 40), (60, 40)]));
+        var head = ShotDrawing.Head((10, 40), (60, 40), -1);
+        Assert.Equal(0xFF0000, Rgb(px[head.Y * 80 + head.X]));
+    }
+
     [Fact]
     public void ARectangleIsAnOutline()
     {
@@ -354,5 +401,251 @@ public sealed class ScreenshotTests : IDisposable
         var frame = o.RenderFrame(96);
         Assert.Equal(0xC8C8C8, Rgb(frame[120 * 400 + 150]));   // inside: the screen as it was
         Assert.Equal(0x5A5A5A, Rgb(frame[290 * 400 + 10]));    // outside, away from the bar: dimmed (200 × 9/20 = 90)
+    }
+
+    // ---------- the selection after it is made: handles, move, limits ----------
+
+    static readonly ShotRect Sel = new(100, 100, 300, 200);
+
+    [Theory]
+    [InlineData(100, 100, ShotLayout.Handle.NW)]
+    [InlineData(299, 100, ShotLayout.Handle.NE)]
+    [InlineData(100, 199, ShotLayout.Handle.SW)]
+    [InlineData(299, 199, ShotLayout.Handle.SE)]
+    [InlineData(200, 100, ShotLayout.Handle.N)]
+    [InlineData(200, 199, ShotLayout.Handle.S)]
+    [InlineData(100, 150, ShotLayout.Handle.W)]
+    [InlineData(299, 150, ShotLayout.Handle.E)]
+    [InlineData(200, 94, ShotLayout.Handle.N)]       // 6 px outside: still the edge
+    [InlineData(305, 205, ShotLayout.Handle.SE)]     // diagonally outside the corner (299, 199), within the grip
+    [InlineData(306, 205, ShotLayout.Handle.None)]
+    [InlineData(200, 93, ShotLayout.Handle.None)]    // 7 px outside: nothing
+    [InlineData(93, 150, ShotLayout.Handle.None)]
+    [InlineData(200, 150, ShotLayout.Handle.Move)]   // inside, no drawing tool
+    [InlineData(50, 50, ShotLayout.Handle.None)]
+    public void ThePressFindsTheCornerEdgeOrInside(int x, int y, ShotLayout.Handle expected) =>
+        Assert.Equal(expected, ShotLayout.HandleAt(Sel, x, y, ShotLayout.Grip(96), moveInside: true));
+
+    [Fact]
+    public void WithADrawingToolTheInsideDrawsButTheBorderStillResizes()
+    {
+        Assert.Equal(ShotLayout.Handle.None, ShotLayout.HandleAt(Sel, 200, 150, 6, moveInside: false));
+        Assert.Equal(ShotLayout.Handle.E, ShotLayout.HandleAt(Sel, 299, 150, 6, moveInside: false));
+    }
+
+    [Fact]
+    public void TheGripAndTheMinimumFollowTheMonitorsDpi()
+    {
+        Assert.Equal((6, 9, 12), (ShotLayout.Grip(96), ShotLayout.Grip(144), ShotLayout.Grip(192)));
+        Assert.Equal((16, 24, 32), (ShotLayout.MinSize(96), ShotLayout.MinSize(144), ShotLayout.MinSize(192)));
+        Assert.Equal(ShotLayout.Handle.None, ShotLayout.HandleAt(Sel, 200, 92, ShotLayout.Grip(96), true));    // 8 px out at 100 %
+        Assert.Equal(ShotLayout.Handle.N, ShotLayout.HandleAt(Sel, 200, 92, ShotLayout.Grip(144), true));     // within the 150 % grip
+    }
+
+    [Fact]
+    public void ANarrowSelectionGivesTheNearerEdge()
+    {
+        var narrow = new ShotRect(100, 100, 106, 200);
+        Assert.Equal(ShotLayout.Handle.W, ShotLayout.HandleAt(narrow, 101, 150, 6, true));
+        Assert.Equal(ShotLayout.Handle.E, ShotLayout.HandleAt(narrow, 104, 150, 6, true));
+    }
+
+    static readonly ShotRect Screen = new(0, 0, 1000, 600);
+
+    [Fact]
+    public void AMoveKeepsTheSizeAndStaysOnTheScreen()
+    {
+        Assert.Equal(new ShotRect(150, 120, 350, 220), ShotLayout.Drag(Sel, ShotLayout.Handle.Move, 50, 20, Screen, 16));
+        Assert.Equal(new ShotRect(0, 100, 200, 200), ShotLayout.Drag(Sel, ShotLayout.Handle.Move, -500, 0, Screen, 16));
+        Assert.Equal(new ShotRect(800, 500, 1000, 600), ShotLayout.Drag(Sel, ShotLayout.Handle.Move, 5000, 5000, Screen, 16));
+    }
+
+    [Fact]
+    public void AnEdgeMovesOnlyItsSide_StopsAtTheMinimumAndAtTheScreen()
+    {
+        Assert.Equal(new ShotRect(100, 100, 340, 200), ShotLayout.Drag(Sel, ShotLayout.Handle.E, 40, 99, Screen, 16));   // E ignores dy
+        Assert.Equal(new ShotRect(100, 100, 116, 200), ShotLayout.Drag(Sel, ShotLayout.Handle.E, -500, 0, Screen, 16));  // not past W + min
+        Assert.Equal(new ShotRect(0, 100, 300, 200), ShotLayout.Drag(Sel, ShotLayout.Handle.W, -1000, 0, Screen, 16));
+        Assert.Equal(new ShotRect(100, 60, 300, 200), ShotLayout.Drag(Sel, ShotLayout.Handle.N, 77, -40, Screen, 16));
+        Assert.Equal(new ShotRect(100, 100, 300, 600), ShotLayout.Drag(Sel, ShotLayout.Handle.S, 0, 900, Screen, 16));
+        Assert.Equal(new ShotRect(284, 184, 300, 200), ShotLayout.Drag(Sel, ShotLayout.Handle.NW, 500, 500, Screen, 16)); // both, at the minimum
+        Assert.Equal(new ShotRect(100, 100, 1000, 600), ShotLayout.Drag(Sel, ShotLayout.Handle.SE, 5000, 5000, Screen, 16));
+        Assert.Equal(new ShotRect(268, 100, 300, 200), ShotLayout.Drag(Sel, ShotLayout.Handle.W, 500, 0, Screen, ShotLayout.MinSize(192))); // the 200 % minimum
+    }
+
+    [Theory]
+    [InlineData(ShotLayout.Handle.E)]
+    [InlineData(ShotLayout.Handle.S)]
+    [InlineData(ShotLayout.Handle.SE)]
+    [InlineData(ShotLayout.Handle.NE)]
+    [InlineData(ShotLayout.Handle.SW)]
+    [InlineData(ShotLayout.Handle.W)]
+    [InlineData(ShotLayout.Handle.N)]
+    [InlineData(ShotLayout.Handle.NW)]
+    public void ASelectionSmallerThanTheMinimumAtTheScreensCornerStaysOnTheScreen(ShotLayout.Handle h)
+    {
+        // 5×5 in the bottom-right corner and in the top-left corner (both are allowed: a selection of 4 px and up is kept): a press
+        // alone changes nothing, and no drag puts an edge off the screen
+        foreach (var tiny in new[] { new ShotRect(995, 595, 1000, 600), new ShotRect(0, 0, 5, 5) })
+        {
+            Assert.Equal(tiny, ShotLayout.Drag(tiny, h, 0, 0, Screen, 16));
+            foreach (var (dx, dy) in new[] { (30, 30), (-30, -30), (3, -3), (-3, 3), (5000, 5000), (-5000, -5000) })
+            {
+                var r = ShotLayout.Drag(tiny, h, dx, dy, Screen, 16);
+                Assert.True(r.Left >= 0 && r.Top >= 0 && r.Right <= 1000 && r.Bottom <= 600 && !r.IsEmpty, $"{h} {tiny} by ({dx}, {dy}) -> {r}");
+            }
+        }
+        Assert.Equal(new ShotRect(995, 595, 1000, 600), ShotLayout.Drag(new ShotRect(995, 595, 1000, 600), ShotLayout.Handle.W, 3, 0, Screen, 16)); // can't shrink below its own size
+        Assert.Equal(new ShotRect(0, 0, 35, 35), ShotLayout.Drag(new ShotRect(0, 0, 5, 5), ShotLayout.Handle.SE, 30, 30, Screen, 16));             // but grows
+    }
+
+    [Fact]
+    public void DraggingATinySelectionsCornerOnTheOverlayKeepsItOpen()
+    {
+        // the overlay case behind the rule above: an edge off the screen made the redraw throw and the overlay close
+        using var o = Overlay();
+        o.Select(new ShotRect(394, 294, 400, 300));
+        o.Down(399, 299); o.Move(399, 299); o.Move(420, 330); o.Up(420, 330);
+        Assert.Equal(new ShotRect(394, 294, 400, 300), o.Selection);
+        Assert.Equal((6, 6), (o.Result().Width, o.Result().Height));
+    }
+
+    [Theory]
+    [InlineData(ShotLayout.Handle.N, 32645)]
+    [InlineData(ShotLayout.Handle.S, 32645)]
+    [InlineData(ShotLayout.Handle.W, 32644)]
+    [InlineData(ShotLayout.Handle.E, 32644)]
+    [InlineData(ShotLayout.Handle.NW, 32642)]
+    [InlineData(ShotLayout.Handle.SE, 32642)]
+    [InlineData(ShotLayout.Handle.NE, 32643)]
+    [InlineData(ShotLayout.Handle.SW, 32643)]
+    [InlineData(ShotLayout.Handle.Move, 32646)]
+    [InlineData(ShotLayout.Handle.None, 0)]
+    public void EachHandleShowsItsResizeCursor(ShotLayout.Handle h, int cursor) => Assert.Equal(cursor, ShotLayout.CursorFor(h));
+
+    [Fact]
+    public void TheBarFollowsAMovedSelectionAndStaysInsideItsMonitor()
+    {
+        // a second monitor right of the first; the selection moved to its bottom-right corner and to its top edge
+        var monitor = new ShotRect(1920, 0, 3840, 1080);
+        var screen = new ShotRect(0, 0, 3840, 1080);
+        var (bw, bh) = (ShotLayout.BarWidth(34, 4), ShotLayout.BarHeight(34, 4));
+        foreach (var (dx, dy) in new[] { (9999, 9999), (9999, -9999), (-1500, 0) })
+        {
+            var moved = ShotLayout.Drag(new ShotRect(2400, 400, 2600, 500), ShotLayout.Handle.Move, dx, dy, screen, 16);
+            var (x, y) = ShotLayout.BarPosition(moved, monitor, bw, bh, 8);
+            Assert.True(x >= monitor.Left && x + bw <= monitor.Right && y >= monitor.Top && y + bh <= monitor.Bottom, $"{moved} -> bar ({x}, {y})");
+        }
+    }
+
+    [Fact]
+    public void EightHandleSquaresSitOnTheBorder()
+    {
+        var squares = ShotLayout.HandleSquares(Sel, 7).ToList();
+        Assert.Equal(8, squares.Count);
+        Assert.Contains(new ShotRect(97, 97, 104, 104), squares);     // top-left corner, centered on it
+        Assert.Contains(new ShotRect(296, 196, 303, 203), squares);   // bottom-right
+        Assert.DoesNotContain(squares, q => q.Contains(200, 150));    // none in the middle
+    }
+
+    static ScreenshotOverlay Overlay(int w = 400, int h = 300)
+    {
+        var o = new ScreenshotOverlay(() => new ScreenshotSettings(), (_, _, _) => { }, window: false);
+        o.Load(Enumerable.Range(0, w * h).Select(i => unchecked((int)0xFF000000) | (i % w) << 8 | (i / w)).ToArray(), new ShotRect(0, 0, w, h)); // each pixel says where it is
+        o.Select(Sel);
+        return o;
+    }
+
+    [Fact]
+    public void DraggingAnEdgeResizesTheSelection_TheDrawingsStayOnTheScreen()
+    {
+        using var o = Overlay();
+        var line = new ShotMark(ShotTool.Line, 0xFF0000, [(150, 150), (250, 150)]);
+        o.Add(line);
+        o.Down(299, 150); o.Move(339, 150); o.Up(339, 150);
+        Assert.Equal(new ShotRect(100, 100, 340, 200), o.Selection);
+        o.Down(100, 150); o.Move(130, 150); o.Up(130, 150);   // the left edge in: the crop changes, the line stays where it was
+        Assert.Equal(new ShotRect(130, 100, 340, 200), o.Selection);
+        Assert.Equal(line.Points, o.Marks[0].Points);
+        var (w, _, px) = o.Result();
+        Assert.Equal(210, w);
+        Assert.Equal(0xFF0000, Rgb(px[50 * w + (200 - 130)]));   // screen (200, 150) is now column 70 of the result
+    }
+
+    [Fact]
+    public void DraggingInsideMovesTheAreaAndTheDrawingsWithIt()
+    {
+        using var o = Overlay();
+        o.Add(new ShotMark(ShotTool.Line, 0xFF0000, [(150, 150), (250, 150)]));
+        var before = o.Result().Pixels;
+        o.Down(200, 150); o.Move(230, 170); o.Up(230, 170);
+        Assert.Equal(new ShotRect(130, 120, 330, 220), o.Selection);
+        Assert.Equal(new (int X, int Y)[] { (180, 170), (280, 170) }, o.Marks[0].Points);
+        var (w, h, px) = o.Result();
+        Assert.Equal((200, 100), (w, h));
+        Assert.Equal(0xFF0000, Rgb(px[50 * w + 100]));          // the line, same place inside the area
+        Assert.Equal((130 + 10) << 8 | (120 + 10), Rgb(px[10 * w + 10]));   // what's under it is the screen at its new place
+        Assert.NotEqual(before[10 * w + 10], px[10 * w + 10]);
+    }
+
+    [Fact]
+    public void WithAToolOnADragInsideDrawsAndTheAreaStays()
+    {
+        using var o = Overlay();
+        o.SetTool(ShotTool.Pen);
+        o.Down(200, 150); o.Move(230, 170); o.Up(230, 170);
+        Assert.Equal(Sel, o.Selection);
+        Assert.Equal(ShotTool.Pen, Assert.Single(o.Marks).Tool);
+    }
+
+    [Fact]
+    public void APressWhileAStrokeIsStillOpenDropsItFromTheScreenToo()
+    {
+        // the button-up of the first stroke never came (capture lost): the next press drops it, on screen as in the result
+        using var o = Overlay();
+        o.SetTool(ShotTool.Marker);
+        o.Down(150, 130); o.Move(250, 130);
+        o.Down(150, 180); o.Move(250, 180);
+        var screenAt = (200 << 8) | 130;   // the sample screen: each pixel says where it is
+        Assert.Equal(screenAt, Rgb(o.RenderFrame(96)[130 * 400 + 200]));   // while the second stroke is drawn, the first is gone
+        o.Up(250, 180);
+        Assert.Equal(screenAt, Rgb(o.RenderFrame(96)[130 * 400 + 200]));
+        Assert.Single(o.Marks);
+    }
+
+    [Fact]
+    public void AMarkerStrokeShowsWhileTheMouseMoves_AsTheFinishedStrokeWould()
+    {
+        // the overlay draws each move's segment as it comes (no redraw of the whole stroke per move): the frame shown mid-stroke has
+        // the stroke so far, exactly as drawing it whole would, crossing itself included
+        var screen = Fill(200, 300, Gray);
+        var sel = new ShotRect(10, 30, 190, 100);
+        using var o = new ScreenshotOverlay(() => new ScreenshotSettings(), (_, _, _) => { }, window: false);
+        o.Load(screen, new ShotRect(0, 0, 200, 300));
+        o.Select(sel);
+        o.SetTool(ShotTool.Marker);
+        (int X, int Y)[] path = [(40, 60), (100, 60), (100, 80), (60, 40), (40, 60)];
+        o.Down(path[0].X, path[0].Y);
+        var redraws = o.FullRedraws;
+        for (var i = 1; i < path.Length; i++)
+        {
+            var (p, from) = (path[i], path[i - 1]);
+            o.Move(p.X, p.Y);
+            Assert.Equal(redraws, o.FullRedraws);   // a move never rebuilds the selection (that made the marker lag)...
+            var r = o.LastInvalidated;               // ...and repaints only its own segment and the stroke's width around it
+            Assert.True(r.Contains(p.X, p.Y) && r.Contains(from.X, from.Y), $"move to {p}: repainted {r}");
+            Assert.True(r.Width <= Math.Abs(p.X - from.X) + ShotDrawing.MarkerWidth + 3 && r.Height <= Math.Abs(p.Y - from.Y) + ShotDrawing.MarkerWidth + 3, $"move to {p}: repainted {r}");
+        }
+        var frame = o.RenderFrame(96);   // the button is still down
+
+        var expected = Fill(200, 300, Gray);
+        ShotDrawing.Draw(expected, 200, 300, new ShotMark(ShotTool.Marker, o.Color, path), sel);
+        for (var y = 35; y < 95; y++)   // inside the selection, off its border
+            for (var x = 15; x < 185; x++)
+                Assert.True(Rgb(expected[y * 200 + x]) == Rgb(frame[y * 200 + x]), $"pixel ({x}, {y})");
+        Assert.NotEqual(Rgb(Gray), Rgb(frame[60 * 200 + 70]));   // the stroke is there
+
+        o.Up(40, 60);
+        Assert.Equal(Rgb(expected[60 * 200 + 70]), Rgb(o.RenderFrame(96)[60 * 200 + 70]));   // and stays the same once committed
     }
 }

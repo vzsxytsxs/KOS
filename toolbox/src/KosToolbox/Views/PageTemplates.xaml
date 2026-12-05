@@ -1349,6 +1349,18 @@
             <!-- ===== A/B (measure → apply → measure) ===== -->
             <StackPanel Visibility="{Binding IsAbTab, Converter={StaticResource BoolToVis}}">
                 <StackPanel DataContext="{Binding Ab}">
+                    <!-- a session of a tweak that needs a restart: its runs after wait for one -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding HasPending, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding PendingText}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.AbContinue}" Command="{Binding ContinueCommand}" Margin="0,0,8,6" />
+                                <Button Content="{x:Static t:Txt.AbRestartNow}" Command="{Binding RestartCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding NeedsRestart, Converter={StaticResource BoolToVis}}" />
+                                <Button Content="{x:Static t:Txt.AbDiscard}" Command="{Binding DiscardCommand}" Margin="0,0,0,6" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbNote}" TextWrapping="Wrap" />

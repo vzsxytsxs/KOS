@@ -37,7 +37,8 @@ Minimum level by kind of change:
 7. **VMs.** The test VM is `KOS-test`; new ones are named `kos-test-*`. Other VMs are never touched. The job-channel agent exists only in
    test VMs, never in a release image. A new ISO is validated in a new VM.
 8. **Secrets and releases.** Development uses a test signing key; the release key is only used by `installer\build-release.ps1`, only when
-   the maintainer says "release".
+   the maintainer says "release". The script has no default key: `-SigningKey <key file>` is required, and without it the script stops
+   before reading or writing anything (`ReleaseScriptTests` runs only those checks, never the script).
 9. **Honest reports.** Failures, skipped tests and half-done work are listed, not hidden.
 
 An independent review (a second reader that sees the git range and the commands, not the author's conclusion) closes every work item;
@@ -94,7 +95,7 @@ hidden by a green one):
 | Coverage | no coverage **target**: it publishes the measured line and branch coverage in the job summary and as an artifact. (It runs even after a failure, and turns red only when no coverage report exists because the tests did not run.) |
 
 The release build (`.github/workflows/release.yml`) is separate: started by hand, it runs the tests, publishes the apps with the release's
-version and checks them (`scripts/check-release-build.ps1`), then hands them to code signing ([code-signing.md](code-signing.md)). A pull request that
+version, checks them (`scripts/check-release-build.ps1`) and uploads them unsigned (KOS is not code signed: [code-signing.md](code-signing.md)). A pull request that
 changes it or `scripts/check-release-build.ps1` runs its build job, so it is tested before it is merged.
 
 `ImageImportTests` (in the toolbox tests) read the checkout itself: pinned script hashes, CRLF in every `.cmd`/`.bat` of the image,

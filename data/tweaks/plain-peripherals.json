@@ -189,6 +189,7 @@
   {
     "type": "tweak",
     "id": "usb-power-saving",
+    "measurable": true,
     "kind": "toggle",
     "name": "USB power saving",
     "description": "USB selective suspend and link power management, in the registry and in the active power plan (plugged in). Turning it off can fix USB devices that disconnect or lag after idling. The Desktop power profile turns it off too.",

@@ -5,6 +5,7 @@
   {
     "type": "tweak",
     "id": "game-bar",
+    "measurable": true,
     "kind": "toggle",
     "name": "Game Bar and game recording",
     "description": "Xbox Game Bar (Win+G), background recording and automatic Game Mode. Disabling also stops the Game Bar processes from starting (Image File Execution Options redirect to systray.exe); enabling removes the redirect.",
@@ -35,6 +36,7 @@
   {
     "type": "tweak",
     "id": "fullscreen-mode",
+    "measurable": true,
     "kind": "choice",
     "name": "Fullscreen mode",
     "description": "How fullscreen DirectX games are shown: with fullscreen optimizations (FSO) Windows runs them as borderless flip windows, so Alt+Tab and overlays are quick; exclusive fullscreen (FSE) gives the game the whole display.",
@@ -60,6 +62,7 @@
   {
     "type": "tweak",
     "id": "windowed-optimizations",
+    "measurable": true,
     "kind": "toggle",
     "name": "Optimizations for windowed games",
     "description": "Moves DirectX 10 and 11 games that run windowed or borderless to the flip presentation model: lower latency, and Auto HDR and variable refresh rate work there (Settings › Display › Graphics).",
@@ -75,6 +78,7 @@
   {
     "type": "tweak",
     "id": "variable-refresh-rate",
+    "measurable": true,
     "kind": "toggle",
     "name": "Variable refresh rate (windowed games)",
     "description": "Lets G-SYNC or FreeSync drive windowed DirectX 11 and 12 games that don't support it themselves (Settings › Display › Graphics). Needs a variable refresh rate display.",
@@ -166,6 +170,7 @@
   {
     "type": "tweak",
     "id": "hags",
+    "measurable": true,
     "kind": "toggle",
     "name": "Hardware-accelerated GPU scheduling",
     "description": "The GPU schedules its own work instead of Windows (Settings › Display › Graphics). Needs a supported GPU and driver; NVIDIA DLSS Frame Generation requires it.",
@@ -181,6 +186,7 @@
   {
     "type": "tweak",
     "id": "hags-experimental",
+    "measurable": true,
     "kind": "toggle",
     "name": "HAGS experimental features",
     "description": "Treats the GPU scheduler's experimental features as stable. Needs hardware-accelerated GPU scheduling on. On = enabled (1); off = the Windows default (absent).",
@@ -197,6 +203,7 @@
   {
     "type": "tweak",
     "id": "mpo",
+    "measurable": true,
     "kind": "toggle",
     "name": "Multi-Plane Overlay (MPO)",
     "description": "Hardware plane composition. Disabling it can fix flickering with some drivers, but can affect fullscreen optimizations.",

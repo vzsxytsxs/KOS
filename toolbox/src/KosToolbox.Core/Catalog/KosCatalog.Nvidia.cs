@@ -73,7 +73,7 @@ public static partial class KosCatalog
         var pstate = Toggle("nv-pstate", "Dynamic P-states",
             "Lets the GPU lower clocks and voltage when idle. Off keeps it at full clocks (P0) all the time: more heat and power use.", Pages.Gpu, null, Driver);
         foreach (var k in classKeys) pstate.Add(R(LocalMachine, k, "DisableDynamicPstate"), (On, Target.SetOrAbsent("0")), (Off, S("1")));
-        yield return pstate.With(t => { t.RequiresReboot = true; t.Compatibility = NoNvidia; t.Source = NvTool + " (Dynamic Power State)"; });
+        yield return pstate.With(t => { t.RequiresReboot = true; t.Measurable = true; t.Compatibility = NoNvidia; t.Source = NvTool + " (Dynamic Power State)"; });
 
         var hdcp = Toggle("nv-hdcp", "HDCP (copy protection)",
             "High-bandwidth Digital Content Protection on HDMI/DisplayPort. Off can stop protected video (streaming services, Blu-ray) from playing.", Pages.Gpu, null, Driver);
@@ -88,12 +88,12 @@ public static partial class KosCatalog
             msi.Add(R(LocalMachine, irq + @"\MessageSignaledInterruptProperties", "MSISupported"), (On, S("1")), (Off, S("0")));
             msi.Add(R(LocalMachine, irq + @"\Affinity Policy", "DevicePriority"), (On, S("0")), (Off, Any));
         }
-        yield return msi.With(t => { t.RequiresReboot = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Basics Tweaks › MSI)"; });
+        yield return msi.With(t => { t.RequiresReboot = true; t.Measurable = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Basics Tweaks › MSI)"; });
 
         yield return Toggle("nv-write-combining", "Write combining",
                 "The driver's write-combined memory writes. The NVIDIA tool turns it off (DisableWriteCombining).", Pages.Gpu, null, Driver)
             .Reg(LocalMachine, Nvlddmkm, "DisableWriteCombining", RegistryValueKind.DWord, null, "1")
-            .With(t => { t.RequiresReboot = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Basics Tweaks › Write Combining)"; });
+            .With(t => { t.RequiresReboot = true; t.Measurable = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Basics Tweaks › Write Combining)"; });
 
         yield return Toggle("nv-telemetry", "Driver telemetry",
                 "Telemetry sent by the display driver (SendTelemetryData).", Pages.Gpu, null, Driver)
@@ -129,7 +129,7 @@ public static partial class KosCatalog
         regTweaks.Add(R(LocalMachine, Nvlddmkm, "EnableHDAudioD3Cold"), ("default", Del), ("optimized", S("0")));
         yield return regTweaks.With(t =>
         {
-            t.RequiresReboot = true; t.WindowsDefault = "default"; t.Compatibility = NoNvidia; t.Source = "nvlddmkm registry values (driver class key)";
+            t.RequiresReboot = true; t.Measurable = true; t.WindowsDefault = "default"; t.Compatibility = NoNvidia; t.Source = "nvlddmkm registry values (driver class key)";
             t.ConfirmationOption = "optimized";
             t.ConfirmationNote = "Optimized turns off DSC (high-refresh modes may go black), HDCP 2.2 (streaming DRM stops working) and ECC. The GPU stays at full power all the time. Driver default undoes it after a restart.";
         });

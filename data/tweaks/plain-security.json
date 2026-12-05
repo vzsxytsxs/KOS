@@ -156,6 +156,7 @@
   {
     "type": "tweak",
     "id": "hypervisor",
+    "measurable": true,
     "kind": "toggle",
     "name": "Hypervisor (hypervisorlaunchtype)",
     "description": "Loading of the hypervisor at boot (bcdedit). VBS and Hyper-V need it; turning Hyper-V on sets it too.",
@@ -172,6 +173,7 @@
   {
     "type": "tweak",
     "id": "kernel-shadow-stacks",
+    "measurable": true,
     "kind": "toggle",
     "name": "Kernel-mode hardware-enforced stack protection",
     "description": "Uses CPU shadow stacks to protect kernel return addresses. Works only with memory integrity (Core isolation) on and an Intel 11th gen / AMD Zen 3 or newer CPU. Some anti-cheats and older drivers are incompatible.",

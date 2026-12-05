@@ -246,6 +246,10 @@ function Get-TweakText($e, [string]$file) {
         if (-not (Has $e.evidence 'note')) { throw "$where : evidence needs a note (what was measured, on what)." }
         $with += "t.Evidence = Evidence.$($levels[$e.evidence.level]); t.EvidenceNote = " + (Get-Text $e.evidence.note $where) + ';'
     }
+    if (Has $e 'measurable') {
+        if ($e.measurable -isnot [bool]) { throw "$where : measurable is true or false." }
+        if ($e.measurable) { $with += 't.Measurable = true;' }
+    }
     foreach ($d in @(@('compatibility', 'Compatibility'), @('refuse', 'Refuse'), @('prepare', 'Prepare'), @('securityDetail', 'SecurityDetail'))) {
         if (Has $e $d[0]) { $with += "t.$($d[1]) = $(Get-DelegateName $e.($d[0]) $where);" }
     }

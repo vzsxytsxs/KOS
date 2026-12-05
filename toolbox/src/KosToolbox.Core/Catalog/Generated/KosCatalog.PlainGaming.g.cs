@@ -30,7 +30,7 @@ public static partial class KosCatalog
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\GameBarFTServer.exe", "Debugger", RegistryValueKind.String), ("off", S("%SystemRoot%\\System32\\systray.exe")), ("on", Del))
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\GameBarFT.exe", "Debugger", RegistryValueKind.String), ("off", S("%SystemRoot%\\System32\\systray.exe")), ("on", Del))
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\XboxGameBarWidgets.exe", "Debugger", RegistryValueKind.String), ("off", S("%SystemRoot%\\System32\\systray.exe")), ("on", Del))
-            .With(t => { t.KosDefault = "off"; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\FSE - FSO - GameBar\\*.reg; bin\\2\\TheKOS_reg.reg"; }),
+            .With(t => { t.KosDefault = "off"; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\FSE - FSO - GameBar\\*.reg; bin\\2\\TheKOS_reg.reg"; t.Measurable = true; }),
         Choice("fullscreen-mode", "Fullscreen mode", "How fullscreen DirectX games are shown: with fullscreen optimizations (FSO) Windows runs them as borderless flip windows, so Alt+Tab and overlays are quick; exclusive fullscreen (FSE) gives the game the whole display.", "windows", "Gaming", "Game Bar and Xbox", ("fso", "Fullscreen optimizations (FSO)"), ("fse", "Exclusive fullscreen (FSE)"))
             .Add(new RegistrySetting(Hive.CurrentUser, "System\\GameConfigStore", "GameDVR_DSEBehavior", RegistryValueKind.DWord), ("fso", Del), ("fse", S("2")))
             .Add(new RegistrySetting(Hive.CurrentUser, "System\\GameConfigStore", "GameDVR_DXGIHonorFSEWindowsCompatible", RegistryValueKind.DWord), ("fso", Target.SetOrAbsent("0")), ("fse", S("1")))
@@ -38,13 +38,13 @@ public static partial class KosCatalog
             .Add(new RegistrySetting(Hive.CurrentUser, "System\\GameConfigStore", "GameDVR_FSEBehavior", RegistryValueKind.DWord), ("fso", Del), ("fse", S("2")))
             .Add(new RegistrySetting(Hive.CurrentUser, "System\\GameConfigStore", "GameDVR_FSEBehaviorMode", RegistryValueKind.DWord), ("fso", Target.SetOrAbsent("2")), ("fse", S("2")))
             .Add(new RegistrySetting(Hive.CurrentUser, "System\\GameConfigStore", "GameDVR_HonorUserFSEBehaviorMode", RegistryValueKind.DWord), ("fso", Target.SetOrAbsent("0")), ("fse", S("1")))
-            .With(t => { t.KosDefault = "fso"; t.WindowsDefault = "fso"; t.Source = "Setup\\4-Tweaking\\FSE - FSO - GameBar\\*.reg; bin\\2\\TheKOS_reg.reg"; }),
+            .With(t => { t.KosDefault = "fso"; t.WindowsDefault = "fso"; t.Source = "Setup\\4-Tweaking\\FSE - FSO - GameBar\\*.reg; bin\\2\\TheKOS_reg.reg"; t.Measurable = true; }),
         Toggle("windowed-optimizations", "Optimizations for windowed games", "Moves DirectX 10 and 11 games that run windowed or borderless to the flip presentation model: lower latency, and Auto HDR and variable refresh rate work there (Settings \u203a Display \u203a Graphics).", "windows", "Gaming", "Graphics")
             .Add(new DxSetting("SwapEffectUpgradeEnable"), ("on", S("1")), ("off", S("0")))
-            .With(t => { t.KosDefault = "on"; t.Source = "RunOnce.cmd; NTLite (DirectXUserGlobalSettings)"; }),
+            .With(t => { t.KosDefault = "on"; t.Source = "RunOnce.cmd; NTLite (DirectXUserGlobalSettings)"; t.Measurable = true; }),
         Toggle("variable-refresh-rate", "Variable refresh rate (windowed games)", "Lets G-SYNC or FreeSync drive windowed DirectX 11 and 12 games that don't support it themselves (Settings \u203a Display \u203a Graphics). Needs a variable refresh rate display.", "windows", "Gaming", "Graphics")
             .Add(new DxSetting("VRROptimizeEnable"), ("on", S("1")), ("off", S("0")))
-            .With(t => { t.KosDefault = "off"; t.Source = "RunOnce.cmd; NTLite (DirectXUserGlobalSettings)"; }),
+            .With(t => { t.KosDefault = "off"; t.Source = "RunOnce.cmd; NTLite (DirectXUserGlobalSettings)"; t.Measurable = true; }),
         Toggle("auto-hdr", "Auto HDR", "Turns SDR DirectX 11 and 12 games into HDR. Works only on an HDR display with HDR on.", "windows", "Gaming", "Graphics")
             .Add(new DxSetting("AutoHDREnable"), ("on", S("1")), ("off", S("0")))
             .With(t => { t.Source = "DirectXUserGlobalSettings (AutoHDREnable)"; }),
@@ -73,12 +73,12 @@ public static partial class KosCatalog
             .With(t => { t.RequiresReboot = true; t.KosDefault = "on"; t.WindowsDefault = "on"; t.Source = "RunOnce.cmd (TdrDelay)"; }),
         Toggle("hags", "Hardware-accelerated GPU scheduling", "The GPU schedules its own work instead of Windows (Settings \u203a Display \u203a Graphics). Needs a supported GPU and driver; NVIDIA DLSS Frame Generation requires it.", "windows", "Gaming", "Graphics")
             .Add(new RegistrySetting(Hive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "HwSchMode", RegistryValueKind.DWord), ("on", S("2")), ("off", S("1")))
-            .With(t => { t.RequiresReboot = true; t.Source = "HwSchMode"; }),
+            .With(t => { t.RequiresReboot = true; t.Source = "HwSchMode"; t.Measurable = true; }),
         Toggle("hags-experimental", "HAGS experimental features", "Treats the GPU scheduler's experimental features as stable. Needs hardware-accelerated GPU scheduling on. On = enabled (1); off = the Windows default (absent).", "windows", "Gaming", "Graphics")
             .Add(new RegistrySetting(Hive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "HwSchTreatExperimentalAsStable", RegistryValueKind.DWord), ("on", S("1")), ("off", Del))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "off"; t.Source = "HwSchTreatExperimentalAsStable"; }),
+            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "off"; t.Source = "HwSchTreatExperimentalAsStable"; t.Measurable = true; }),
         Toggle("mpo", "Multi-Plane Overlay (MPO)", "Hardware plane composition. Disabling it can fix flickering with some drivers, but can affect fullscreen optimizations.", "windows", "Gaming", "Graphics")
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Microsoft\\Windows\\Dwm", "OverlayTestMode", RegistryValueKind.DWord), ("on", Del), ("off", S("5")))
-            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\MultiPlane Overlay.bat (reimplemented: the script's Enable option has a missing quote and fails)"; }),
+            .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\MultiPlane Overlay.bat (reimplemented: the script's Enable option has a missing quote and fails)"; t.Measurable = true; }),
     };
 }

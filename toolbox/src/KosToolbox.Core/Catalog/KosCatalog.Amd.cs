@@ -133,7 +133,7 @@ public static partial class KosCatalog
         driver.Add(R(LocalMachine, @"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode"), ("default", Del), ("safe", S("5")), ("experimental", S("5")), ("full", S("5")));
         yield return driver.With(t =>
         {
-            t.RequiresReboot = true; t.ConfirmationOption = "experimental";
+            t.RequiresReboot = true; t.Measurable = true; t.ConfirmationOption = "experimental";
             t.LessSecureOption = "full";
             t.SecurityNote = "Full turns off the driver's thermal management, the hardware thermal protection and the VR-hot and thermal-out signals: nothing slows the card down when it overheats, which can damage it. Watch temperatures, and go back to Safe at the first crash or artifact.";
             t.ConfirmationNote = "Experimental keeps the GPU at full clocks and turns off thermal auto-throttling: watch temperatures, and go back to Safe if you see crashes or artifacts.";
