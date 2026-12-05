@@ -33,7 +33,7 @@ public static partial class Txt
     public const string FirstBootLayoutB5c = "B5c: compact. Pins above a search box that holds the quick buttons (recommended)";
     public const string FirstBootLayoutB1 = "B1: wide. Pins, quick buttons and your folders";
     public const string FirstBootLayoutB3 = "B3: round quick buttons, pins and your recent files";
-    public const string FirstBootLayoutRecentOff = "Windows keeps no recent files now (KOS turns that off), so B3's recent files stay hidden until you turn them on: the menu shows a button for it.";
+    public const string FirstBootLayoutRecentOff = "Windows keeps no recent files now (the KOS image turns that off), so B3's recent files stay hidden until you turn them on: the menu shows a button for it.";
     public static string FirstBootSummaryLayout(string layout) => $"KOS Start layout: {layout}";
 
     public const string FirstBootUpdatesHeading = "KOS updates";

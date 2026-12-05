@@ -17,6 +17,21 @@ public static class StartMenus
     public static string HostOld => Path.Combine(HostFolder, "StartMenuExperienceHost.old");
     public static string OpenShellExe => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Open-Shell\StartMenu.exe");
     internal const string OpenShellSettings = @"Software\OpenShell\StartMenu\Settings";
+    internal const string ExplorerPolicies = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+    internal const string ExplorerAdvanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+
+    /// <summary>
+    /// Windows keeps a list of recent files, read as KOS Start reads it (shell\start\KosStart.cpp, RecentOff): off when the NoRecentDocsHistory
+    /// policy is 1 for the user or the machine, or the user's Start_TrackDocs is 0 (absent = on). B3 hides its recent files then.
+    /// </summary>
+    public static bool RecentFilesOn(int? userPolicy, int? machinePolicy, int? trackDocs) => userPolicy != 1 && machinePolicy != 1 && trackDocs != 0;
+    public static bool RecentFilesOn() => RecentFilesOn(Dword(Registry.CurrentUser, ExplorerPolicies, "NoRecentDocsHistory"),
+        Dword(Registry.LocalMachine, ExplorerPolicies, "NoRecentDocsHistory"), Dword(Registry.CurrentUser, ExplorerAdvanced, "Start_TrackDocs"));
+    static int? Dword(RegistryKey hive, string path, string name)
+    {
+        using var key = hive.OpenSubKey(path);
+        return key?.GetValue(name) as int?;
+    }
 
     /// <summary>"on" = .exe in place; "off" = renamed to .old; null = neither. Both together say nothing.</summary>
     internal static string? HostState(bool exe, bool old) => (exe, old) switch

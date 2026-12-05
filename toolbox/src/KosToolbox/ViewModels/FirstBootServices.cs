@@ -96,15 +96,5 @@ public sealed class FirstBootServices : IFirstBootServices
         set => new KosStartLayoutSetting().Write(value);
     }
 
-    /// <summary>As KOS Start reads it: off by policy (NoRecentDocsHistory, user or machine) or by the user's switch (Start_TrackDocs = 0).</summary>
-    public bool RecentFilesOn =>
-        Dword(Registry.CurrentUser, PolicyKey, "NoRecentDocsHistory") != 1 && Dword(Registry.LocalMachine, PolicyKey, "NoRecentDocsHistory") != 1
-        && Dword(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs") != 0;
-
-    const string PolicyKey = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
-    static int? Dword(RegistryKey hive, string path, string name)
-    {
-        using var key = hive.OpenSubKey(path);
-        return key?.GetValue(name) as int?;
-    }
+    public bool RecentFilesOn => StartMenus.RecentFilesOn();
 }

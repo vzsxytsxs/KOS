@@ -236,6 +236,31 @@ public class KosStartCoreTests
         Assert.Equal(8, KosStartRank("app", items.Select(i => i.Item1).ToArray(), items.Select(i => i.Item2).ToArray(), items.Select(i => i.Item3).ToArray(), 20, output, 8));
     }
 
+    [Theory]
+    [InlineData(null, null, null, true)] // nothing set: Windows keeps them
+    [InlineData(0, 0, 1, true)]
+    [InlineData(1, null, null, false)]   // the user's policy
+    [InlineData(null, 1, null, false)]   // the machine's policy
+    [InlineData(null, null, 0, false)]   // the user's switch
+    public void RecentFiles_AreOffByEitherPolicy_OrTheUsersSwitch(int? user, int? machine, int? trackDocs, bool on) =>
+        Assert.Equal(on, KosToolbox.Core.Settings.StartMenus.RecentFilesOn(user, machine, trackDocs));
+
+    /// <summary>The toolbox reads recent files where KOS Start does: the same keys and values in KosStart.cpp's RecentOff.</summary>
+    [Fact]
+    public void RecentFiles_AreReadFromTheKeysKosStartReads()
+    {
+        var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+        var source = File.ReadAllText(Path.Combine(repo, "shell", "start", "KosStart.cpp"));
+        var recentOff = source[source.IndexOf("bool RecentOff(", StringComparison.Ordinal)..];
+        recentOff = recentOff[..recentOff.IndexOf("\n    }", StringComparison.Ordinal)];
+        static string Cpp(string path) => path.Replace(@"\", @"\\");
+        Assert.Equal(2, CountOf(recentOff, $"L\"{Cpp(KosToolbox.Core.Settings.StartMenus.ExplorerPolicies)}\", L\"NoRecentDocsHistory\""));
+        Assert.Contains("HKEY_CURRENT_USER", recentOff);
+        Assert.Contains("HKEY_LOCAL_MACHINE", recentOff);
+        Assert.Contains($"L\"{Cpp(KosToolbox.Core.Settings.StartMenus.ExplorerAdvanced)}\", L\"Start_TrackDocs\", 1) == 0", recentOff);
+        static int CountOf(string s, string part) => (s.Length - s.Replace(part, "").Length) / part.Length;
+    }
+
     /// <summary>What KOS Start opens in the toolbox ("--item id", "--page key") exists: a renamed entry or page would only open Home.</summary>
     [Fact]
     public void TheToolboxLinksOfKosStart_NameARealEntryOrPage()

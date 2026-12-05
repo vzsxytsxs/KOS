@@ -78,13 +78,15 @@ public class OpenShellOnDemandTests : IDisposable
     [InlineData(6L, 5, true)]     // another size announced: nothing is read
     [InlineData(null, 6, true)]   // more than the pinned size sent
     [InlineData(5L, 6, true)]     // announced right, sent more
+    [InlineData(null, 300_000, true)] // much more than the pinned size sent
     public void TheDownload_NeverReadsPastThePinnedSize(long? announced, int sent, bool refused)
     {
         var stream = new MemoryStream(new byte[sent]);
         if (refused)
         {
             Assert.Throws<InvalidOperationException>(() => OpenShellPackage.ReadCapped(stream, announced, 5));
-            Assert.True(stream.Position <= 5 + 81920, "reading stops at the first chunk past the size");
+            if (announced is not null && announced != 5) Assert.Equal(0, stream.Position); // refused from the header: nothing read
+            Assert.True(stream.Position <= 5 + 81920, $"read {stream.Position} bytes: reading stops at the first chunk past the size");
         }
         else Assert.Equal(sent, OpenShellPackage.ReadCapped(stream, announced, 5).Length);
     }

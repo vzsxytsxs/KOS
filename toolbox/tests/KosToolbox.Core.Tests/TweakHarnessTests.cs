@@ -210,11 +210,13 @@ public class TweakHarnessTests
     }
 
     [Fact]
-    public async Task TheSameChangeOnASettingThatIsntOptional_IsStillAFailure()
+    public async Task AnOptionalSettingThatWasAvailable_AndTheRestoreChanged_IsStillAFailure()
     {
-        var row = await TweakHarness.RunOneAsync(WithAnInstall(new MemSetting("k", "0"), new InstalledOnWrite("app"), optional: false), new FakeOps());
-        Assert.NotEqual(HarnessStatus.Inexact, row.Status);
-        Assert.NotEqual(HarnessStatus.Pass, row.Status);
+        // Reaches the restore check: the state reads the same (the optional setting's "off" is Any), but it was available, so its change is real.
+        var app = new MemSetting("app", "0");
+        var row = await TweakHarness.RunOneAsync(WithAnInstall(new MemSetting("k", "0"), app, optional: true), new FakeOps { RestoreLeavesAnIgnoredSettingChanged = app });
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains("app: 0 -> 9", row.Restore);
     }
 
     [Fact]
