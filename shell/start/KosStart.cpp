@@ -855,7 +855,7 @@ namespace
     }
 
     // ---------- the menu's state ----------
-    enum class Act { None, Pin, Result, Folder, Recent, Quick, PowerMenu, PowerDo, AllApps, Back, AllApp, KosState, RecentOn, IndexOn, Clear };
+    enum class Act { None, Pin, Result, Folder, Recent, Quick, PowerMenu, PowerDo, AllApps, Back, AllApp, KosState, RecentOn, IndexOn, Clear, PopRow };
     struct Hit { D2D1_RECT_F R; Act What; int Arg; std::wstring Tip; };
     struct Result { std::wstring Name, Detail, Target; Kind What; bool Best = false; };
 
@@ -877,11 +877,14 @@ namespace
     std::vector<Result> g_results;
     unsigned g_filesFor;
     std::vector<Place> g_files;
-    ULONGLONG g_hiddenAt;
+    std::atomic<ULONGLONG> g_hiddenAt; // also read by the hook thread
     HWND g_tip;
 
     void Refresh();
     void Rebuild();
+    void Tip(int index);
+    void Invalidate();
+    void RedrawNow();
 
     void AddHit(const D2D1_RECT_F& r, Act what, int arg = 0, const std::wstring& tip = L"") { g_hits.push_back({ r, what, arg, tip }); }
     bool Hovered(Act what, int arg) { const Target t{ what, arg }; return t == g_hoverAt || t == g_focusAt; }
@@ -1301,6 +1304,78 @@ namespace
         }
     }
 
+    // ---------- the right-click menu ----------
+    // Drawn in the menu's own window (no second window that could be left behind), on top of the rest: its rows are the last hits,
+    // so they win under the mouse. Where it doesn't fit inside the menu (B5c is a single row), the window grows past the menu's edge
+    // (g_padTop, g_padBottom: transparent, clicks go through) and it is drawn there. Up and down, Enter and Esc work on it; a click
+    // anywhere else closes it.
+    struct PopRow { std::wstring Label; bool Checked = false, Disabled = false; std::function<void()> Run; };
+    struct Popup { bool Open = false; float X = 0, Y = 0; std::vector<PopRow> Rows; int Focus = -1; };
+    Popup g_pop;
+    const float PopRowH = 36;
+
+    float g_padTop, g_padBottom; // room in the window above and below the menu for an open right-click menu (DIPs)
+    bool g_opensUp = true;       // the menu sits on a bottom, left or right taskbar: what doesn't fit goes above it
+
+    void ClosePopup() { if (g_pop.Open) { g_pop = {}; RedrawNow(); } }
+
+    D2D1_RECT_F PopRect()
+    {
+        float w = 180;
+        for (const auto& r : g_pop.Rows) w = (std::max)(w, Width(r.Label, Size::Normal, false) + 64);
+        const float h = g_pop.Rows.size() * PopRowH + 8;
+        const float x = std::clamp(g_pop.X, 8.0f, (std::max)(8.0f, MenuWidth() - w - 8));
+        const float y = g_pop.Y + h <= g_menuHeight - 8 || !g_opensUp ? g_pop.Y : g_pop.Y - h; // above the point when it doesn't fit below
+        return { x, y, x + w, y + h };
+    }
+
+    void DrawPopup()
+    {
+        if (!g_pop.Open || g_pop.Rows.empty()) return;
+        const auto box = PopRect();
+        if (!g_dry) Shadow(box);
+        Fill(box, S1, 10);
+        float y = box.top + 4;
+        for (int i = 0; i < static_cast<int>(g_pop.Rows.size()); i++, y += PopRowH)
+        {
+            const auto& r = g_pop.Rows[i];
+            const D2D1_RECT_F row{ box.left + 4, y, box.right - 4, y + PopRowH };
+            if (!r.Disabled && (i == g_pop.Focus || Hovered(Act::PopRow, i))) Fill(row, S2, 8);
+            if (r.Checked) Glyph(0xE73E, { row.left + 6, y, row.left + 30, y + PopRowH }, Light);
+            Write(r.Label, { row.left + 36, y, row.right - 8, y + PopRowH }, Size::Normal, false, r.Disabled ? S3 : Light);
+            AddHit(row, Act::PopRow, i);
+        }
+    }
+
+    /// Opens the right-click menu at (x, y) in the menu's own coordinates; from the keyboard its first row is focused.
+    void OpenPopup(float x, float y, std::vector<PopRow> rows, bool keyboard)
+    {
+        g_pop = { true, x, y, std::move(rows), -1 };
+        if (keyboard) for (int i = 0; i < static_cast<int>(g_pop.Rows.size()); i++) if (!g_pop.Rows[i].Disabled) { g_pop.Focus = i; break; }
+        g_hoverAt = {};
+        Tip(-1);
+        RedrawNow();
+    }
+
+    void RunPopRow(int i)
+    {
+        if (i < 0 || i >= static_cast<int>(g_pop.Rows.size()) || g_pop.Rows[i].Disabled) return;
+        const auto run = g_pop.Rows[i].Run;
+        ClosePopup();
+        if (run) run();
+    }
+
+    /// Up or down to the next row that can be chosen (round the ends).
+    void PopFocus(int step)
+    {
+        const int n = static_cast<int>(g_pop.Rows.size());
+        for (int k = 1, i = g_pop.Focus; k <= n; k++)
+        {
+            i = ((i < 0 && step < 0 ? 0 : i) + step + n) % n;
+            if (!g_pop.Rows[i].Disabled) { g_pop.Focus = i; Invalidate(); return; }
+        }
+    }
+
     /// The drawn DIB on screen.
     void Present()
     {
@@ -1319,7 +1394,7 @@ namespace
         g_rt->SetDpi(dpi, dpi);
         g_rt->BeginDraw();
         g_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
-        const D2D1_RECT_F body{ Margin, Margin, Margin + MenuWidth(), Margin + g_menuHeight };
+        const D2D1_RECT_F body{ Margin, Margin + g_padTop, Margin + MenuWidth(), Margin + g_padTop + g_menuHeight };
         Shadow(body);
         com_ptr<ID2D1RoundedRectangleGeometry> shape;
         g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
@@ -1327,10 +1402,11 @@ namespace
         if (shape) g_rt->FillGeometry(shape.get(), g_brush.get());
         // Everything inside is clipped to the rounded shape (the foot's band, a hover at an edge).
         if (shape) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.get()), g_clip.get());
-        g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin));
+        g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin + g_padTop));
         Layout(MenuWidth());
-        g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
         if (shape) g_rt->PopLayer();
+        DrawPopup(); // not clipped to the menu's shape: it may reach past it
+        g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
         if (g_rt->EndDraw() == D2DERR_RECREATE_TARGET) { g_rt = nullptr; g_brush = nullptr; g_clip = nullptr; return; }
         Present();
     }
@@ -1354,28 +1430,40 @@ namespace
         g_dry = true;
         g_menuHeight = Layout(MenuWidth());
         g_dry = false;
+        APPBARDATA bar{ sizeof bar };
+        const UINT edge = SHAppBarMessage(ABM_GETTASKBARPOS, &bar) ? bar.uEdge : ABE_BOTTOM;
+        g_opensUp = edge != ABE_TOP;
+        g_padTop = g_padBottom = 0;
+        if (g_pop.Open)
+        {
+            const auto box = PopRect();
+            g_padTop = (std::max)(0.0f, 8 - box.top);
+            g_padBottom = (std::max)(0.0f, box.bottom + 8 - g_menuHeight);
+        }
         POINT cursor; GetCursorPos(&cursor);
         HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
         MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(monitor, &mi);
         const int w = static_cast<int>(MenuWidth() * g_scale), height = static_cast<int>(g_menuHeight * g_scale), gap = static_cast<int>(12 * g_scale);
         const int margin = static_cast<int>(Margin * g_scale);
-        APPBARDATA bar{ sizeof bar };
-        const UINT edge = SHAppBarMessage(ABM_GETTASKBARPOS, &bar) ? bar.uEdge : ABE_BOTTOM;
         const auto tray = FindWindowW(L"Shell_TrayWnd", nullptr);
         const bool xaml = tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr);
         const bool centered = xaml && RegDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", 1) != 0;
         const auto& wa = mi.rcWork;
         const auto spot = MenuSpot(edge, wa.left, wa.top, wa.right, wa.bottom, w, height, centered, gap);
-        g_winPos = { spot.X - margin, spot.Y - margin };
-        g_winSize = { w + 2 * margin, height + 2 * margin };
+        const int padTop = static_cast<int>(g_padTop * g_scale), padBottom = static_cast<int>(g_padBottom * g_scale);
+        g_winPos = { spot.X - margin, spot.Y - margin - padTop };
+        g_winSize = { w + 2 * margin, height + 2 * margin + padTop + padBottom };
         SetWindowPos(g_menu, HWND_TOPMOST, g_winPos.x, g_winPos.y, g_winSize.cx, g_winSize.cy, SWP_NOACTIVATE);
     }
 
     void Redraw() { PlaceMenu(); Invalidate(); }
+    /// Placed and drawn in one go: the window's size changes with its picture (an open right-click menu), never before it.
+    void RedrawNow() { PlaceMenu(); if (IsWindowVisible(g_menu)) Paint(); }
 
     void Hide()
     {
         if (!IsWindowVisible(g_menu)) return;
+        g_pop = {};
         ShowWindow(g_menu, SW_HIDE);
         g_hiddenAt = GetTickCount64();
         PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
@@ -1435,38 +1523,43 @@ namespace
         if (SendInput(2, in, sizeof(INPUT)) != 2) Log(L"Windows' Start menu: the Win tap was refused (" + std::to_wstring(GetLastError()) + L")");
     }
 
-    void Activate(int index, bool right)
+    void SaveConfig()
+    {
+        if (WriteText(ConfigPath(), WriteConfig(g_config))) { WIN32_FILE_ATTRIBUTE_DATA a{}; if (GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a)) g_configTime = a.ftLastWriteTime; }
+        Refresh();
+        Redraw();
+    }
+
+    /// A right click (or the menu key) on hit index: the right-click menu at at (the menu's coordinates; the part's corner when null).
+    void ContextMenu(int index, const D2D1_POINT_2F* at)
     {
         if (index < 0 || index >= static_cast<int>(g_hits.size())) return;
         const Hit h = g_hits[index];
-        if (right && h.What != Act::Pin && h.What != Act::Result && h.What != Act::AllApp) // anywhere else: the quick buttons
+        const D2D1_POINT_2F p = at ? *at : D2D1::Point2F(h.R.left + 8, h.R.bottom);
+        std::vector<PopRow> rows;
+        if (h.What != Act::Pin && h.What != Act::Result && h.What != Act::AllApp) // anywhere else: the quick buttons
         {
             // Which quick buttons the menu shows (at most 4, in KOS Start's order), written to the config like a pin.
-            HMENU menu = CreatePopupMenu();
-            auto& chosen = g_config.Quick;
-            for (int i = 0; i < static_cast<int>(std::size(QuickIds)); i++)
+            const auto& chosen = g_config.Quick;
+            for (const auto* q : QuickIds)
             {
-                const bool on = std::find(chosen.begin(), chosen.end(), QuickIds[i]) != chosen.end();
-                AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : 0) | (!on && chosen.size() >= 4 ? MF_GRAYED : 0), i + 1, Quick(QuickIds[i], false).Label.c_str());
+                const std::wstring id = q;
+                const bool on = std::find(chosen.begin(), chosen.end(), id) != chosen.end();
+                rows.push_back({ Quick(id, false).Label, on, !on && chosen.size() >= 4, [id]
+                {
+                    auto& chosen = g_config.Quick;
+                    if (auto it = std::find(chosen.begin(), chosen.end(), id); it != chosen.end()) chosen.erase(it);
+                    else
+                    {
+                        std::vector<std::wstring> ordered; // KOS Start's order, not the order of the clicks
+                        for (auto q : QuickIds) if (q == id || std::find(chosen.begin(), chosen.end(), q) != chosen.end()) ordered.push_back(q);
+                        chosen = ordered;
+                    }
+                    SaveConfig();
+                } });
             }
-            POINT pt; GetCursorPos(&pt);
-            const int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, g_menu, nullptr);
-            DestroyMenu(menu);
-            if (picked < 1) return;
-            const std::wstring id = QuickIds[picked - 1];
-            if (auto it = std::find(chosen.begin(), chosen.end(), id); it != chosen.end()) chosen.erase(it);
-            else
-            {
-                std::vector<std::wstring> ordered; // KOS Start's order, not the order of the clicks
-                for (auto q : QuickIds) if (q == id || std::find(chosen.begin(), chosen.end(), q) != chosen.end()) ordered.push_back(q);
-                chosen = ordered;
-            }
-            if (WriteText(ConfigPath(), WriteConfig(g_config))) { WIN32_FILE_ATTRIBUTE_DATA a{}; if (GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a)) g_configTime = a.ftLastWriteTime; }
-            Refresh();
-            Redraw();
-            return;
         }
-        if (right)
+        else
         {
             // Pin or unpin: an app (pinned, in the results or in All apps) by its Apps folder id.
             std::wstring id, name;
@@ -1475,23 +1568,30 @@ namespace
             else if (h.What == Act::Result && g_results[h.Arg].What == Kind::App) { id = g_results[h.Arg].Target; name = g_results[h.Arg].Name; }
             else if (h.What == Act::AllApp && h.Arg < static_cast<int>(apps->size())) { id = (*apps)[h.Arg].Id; name = (*apps)[h.Arg].Name; }
             if (id.empty()) return;
-            auto& pins = g_config.Pins;
-            const auto it = std::find_if(pins.begin(), pins.end(), [&](const std::wstring& p)
+            const auto& pins = g_config.Pins;
+            const bool pinned = std::any_of(pins.begin(), pins.end(), [&](const std::wstring& p)
             {
                 return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL;
             });
-            HMENU menu = CreatePopupMenu();
-            AppendMenuW(menu, MF_STRING, 1, it != pins.end() ? Text::Unpin : Text::Pin);
-            POINT pt; GetCursorPos(&pt);
-            const int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, g_menu, nullptr);
-            DestroyMenu(menu);
-            if (chosen != 1) return;
-            if (it != pins.end()) pins.erase(it); else if (pins.size() < 24) pins.push_back(id);
-            if (WriteText(ConfigPath(), WriteConfig(g_config))) { WIN32_FILE_ATTRIBUTE_DATA a{}; if (GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a)) g_configTime = a.ftLastWriteTime; }
-            Refresh();
-            Redraw();
-            return;
+            rows.push_back({ pinned ? Text::Unpin : Text::Pin, false, !pinned && pins.size() >= 24, [id, name]
+            {
+                auto& pins = g_config.Pins;
+                const auto it = std::find_if(pins.begin(), pins.end(), [&](const std::wstring& p)
+                {
+                    return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL;
+                });
+                if (it != pins.end()) pins.erase(it); else if (pins.size() < 24) pins.push_back(id);
+                SaveConfig();
+            } });
         }
+        OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
+    }
+
+    void Activate(int index, bool right)
+    {
+        if (index < 0 || index >= static_cast<int>(g_hits.size())) return;
+        const Hit h = g_hits[index];
+        if (right) { ContextMenu(index, nullptr); return; }
         switch (h.What)
         {
         case Act::Pin: Hide(); OpenParsing(g_pins[h.Arg].Id, true); break;
@@ -1522,7 +1622,7 @@ namespace
 
     int HitAt(POINT p)
     {
-        const float x = p.x / g_scale - Margin, y = p.y / g_scale - Margin;
+        const float x = p.x / g_scale - Margin, y = p.y / g_scale - Margin - g_padTop;
         for (int i = static_cast<int>(g_hits.size()) - 1; i >= 0; i--)
             if (x >= g_hits[i].R.left && x < g_hits[i].R.right && y >= g_hits[i].R.top && y < g_hits[i].R.bottom) return i;
         return -1;
@@ -1537,7 +1637,7 @@ namespace
         if (index < 0 || g_hits[index].Tip.empty()) { SendMessageW(g_tip, TTM_TRACKACTIVATE, FALSE, reinterpret_cast<LPARAM>(&ti)); return; }
         ti.lpszText = const_cast<wchar_t*>(g_hits[index].Tip.c_str());
         SendMessageW(g_tip, TTM_UPDATETIPTEXTW, 0, reinterpret_cast<LPARAM>(&ti));
-        POINT pt{ static_cast<LONG>((g_hits[index].R.left + Margin) * g_scale), static_cast<LONG>((g_hits[index].R.top + Margin) * g_scale) - 28 };
+        POINT pt{ static_cast<LONG>((g_hits[index].R.left + Margin) * g_scale), static_cast<LONG>((g_hits[index].R.top + Margin + g_padTop) * g_scale) - 28 };
         ClientToScreen(g_menu, &pt);
         SendMessageW(g_tip, TTM_TRACKPOSITION, 0, MAKELPARAM(pt.x, pt.y));
         SendMessageW(g_tip, TTM_TRACKACTIVATE, TRUE, reinterpret_cast<LPARAM>(&ti));
@@ -1578,7 +1678,7 @@ namespace
 
     void Typed()
     {
-        g_selected = 0; g_allApps = false; g_focusAt = {};
+        g_selected = 0; g_allApps = false; g_focusAt = {}; g_pop = {};
         AskFiles();
         Rebuild();
         Redraw();
@@ -1652,7 +1752,8 @@ namespace
             if (g_focusAt.What == Act::None) // a scroll or another view moved the parts: hover what is under the mouse now
             {
                 POINT p;
-                const int hit = GetCursorPos(&p) && WindowFromPoint(p) == hwnd && ScreenToClient(hwnd, &p) ? HitAt(p) : -1;
+                int hit = GetCursorPos(&p) && WindowFromPoint(p) == hwnd && ScreenToClient(hwnd, &p) ? HitAt(p) : -1;
+                if (g_pop.Open && hit >= 0 && g_hits[hit].What != Act::PopRow) hit = -1;
                 const Target t = hit >= 0 ? Target{ g_hits[hit].What, g_hits[hit].Arg } : Target{};
                 if (!(t == g_hoverAt)) { g_hover = hit; g_hoverAt = t; Tip(hit); Invalidate(); }
             }
@@ -1674,7 +1775,8 @@ namespace
         }
         case WM_MOUSEMOVE:
         {
-            const int hit = HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
+            int hit = HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
+            if (g_pop.Open && hit >= 0 && g_hits[hit].What != Act::PopRow) hit = -1; // only the open right-click menu answers the mouse
             if (hit != g_hover)
             {
                 g_hover = hit;
@@ -1689,22 +1791,53 @@ namespace
         }
         case WM_MOUSELEAVE:
             g_hover = -1; g_hoverAt = {}; Tip(-1); Invalidate(); return 0;
-        case WM_LBUTTONUP: Activate(HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }), false); return 0;
-        case WM_RBUTTONUP: Activate(HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }), true); return 0;
+        case WM_LBUTTONUP: case WM_RBUTTONUP:
+        {
+            const int hit = HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
+            if (g_pop.Open) // a row runs; a click anywhere else only closes the right-click menu
+            {
+                if (hit >= 0 && g_hits[hit].What == Act::PopRow) { if (msg == WM_LBUTTONUP) RunPopRow(g_hits[hit].Arg); }
+                else ClosePopup();
+                return 0;
+            }
+            if (msg == WM_RBUTTONUP && hit >= 0)
+            {
+                const D2D1_POINT_2F at{ GET_X_LPARAM(l) / g_scale - Margin, GET_Y_LPARAM(l) / g_scale - Margin - g_padTop };
+                ContextMenu(hit, &at);
+            }
+            else Activate(hit, false);
+            return 0;
+        }
         case WM_MOUSEWHEEL:
         {
             POINT p{ GET_X_LPARAM(l), GET_Y_LPARAM(l) };
             ScreenToClient(hwnd, &p);
             const int hit = HitAt(p);
+            ClosePopup();
             if (g_allApps) { g_scroll -= GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 80; Invalidate(); }
             else if (hit >= 0 && g_hits[hit].What == Act::Quick && g_quick[g_hits[hit].Arg].Id == L"volume")
                 if (auto v = Speakers()) { float level = 0; v->GetMasterVolumeLevelScalar(&level); v->SetMasterVolumeLevelScalar(std::clamp(level + GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 0.02f, 0.0f, 1.0f), nullptr); g_quick[g_hits[hit].Arg] = Quick(L"volume"); Invalidate(); }
             return 0;
         }
         case WM_CHAR:
+            if (g_pop.Open) return 0; // its keys were handled at WM_KEYDOWN
             if (w >= 32 && w != 127 && g_query.size() < 100) { g_query += static_cast<wchar_t>(w); Typed(); }
             return 0;
         case WM_KEYDOWN:
+            if (g_pop.Open)
+            {
+                if (w == VK_ESCAPE) ClosePopup();
+                else if (w == VK_UP || w == VK_DOWN) PopFocus(w == VK_UP ? -1 : 1);
+                else if (w == VK_RETURN || w == VK_SPACE) RunPopRow(g_pop.Focus);
+                else if (w != VK_SHIFT && w != VK_CONTROL && w != VK_MENU) ClosePopup();
+                return 0;
+            }
+            if (w == VK_APPS || (w == VK_F10 && GetKeyState(VK_SHIFT) < 0)) // the menu key: the right-click menu of the focused part
+            {
+                const Target t = !g_query.empty() ? Target{ Act::Result, g_selected } : g_focusAt;
+                for (int i = 0; i < static_cast<int>(g_hits.size()); i++) if (g_hits[i].What == t.What && g_hits[i].Arg == t.Arg) { ContextMenu(i, nullptr); break; }
+                return 0;
+            }
             switch (w)
             {
             case VK_ESCAPE:
@@ -1857,7 +1990,9 @@ namespace
                 if (GetForegroundWindow() == g_menu || now - g_hiddenAt < 500) HookSaw(g_watch, now);
                 else if (g_keyboard && RawMissed(g_watch, now))
                 {
-                    Log(L"the keyboard hook wasn't called for a key (Windows dropped it): installed again");
+                    // Logged a few times only: with an elevated window in front (UAC on) it can happen at every pause in typing.
+                    static int logged;
+                    if (logged++ < 5) Log(L"the keyboard hook wasn't called for a key (Windows dropped it): installed again");
                     InstallKeyHook();
                 }
             }
