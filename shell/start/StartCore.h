@@ -62,6 +62,12 @@ namespace KosStart
     /// The KOS state line from kos-state.json (KOS Toolbox writes it after a KOS state check) for the Windows build now ("26300.9457").
     enum class KosLine { NotChecked = 0, AsSet = 1, WindowsChanged = 2, Changed = 3 };
     KosLine KosStateLine(const std::wstring& json, const std::wstring& build, int& changed);
+
+    /// Keyboard focus between the menu's clickable parts: from part `from`, the nearest part whose center lies in direction dir (0
+    /// left, 1 up, 2 right, 3 down), by the distance along that direction plus twice the distance across it. From nowhere (-1): part 0.
+    /// Nothing in that direction: from itself. No parts: -1.
+    struct Box { float Left, Top, Right, Bottom; };
+    int NextFocus(const std::vector<Box>& parts, int from, int dir);
 }
 
 extern "C"
@@ -79,4 +85,6 @@ extern "C"
     __declspec(dllexport) int KosStartHookWatch(const int* events, int count, int* missed);
     /// Tests: MenuSpot; writes x and y.
     __declspec(dllexport) void KosStartMenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, int* x, int* y);
+    /// Tests: NextFocus over count boxes (left, top, right, bottom each).
+    __declspec(dllexport) int KosStartNextFocus(const float* boxes, int count, int from, int dir);
 }

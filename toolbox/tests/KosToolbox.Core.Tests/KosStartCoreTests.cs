@@ -37,6 +37,9 @@ public class KosStartCoreTests
     [DllImport("KosStartCore.dll")]
     static extern void KosStartMenuSpot(uint edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, out int x, out int y);
 
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartNextFocus(float[] boxes, int count, int from, int dir);
+
     sealed record Config(string Layout, string[] Quick, string[] Pins);
 
     // ---------- the Windows key ----------
@@ -169,6 +172,35 @@ public class KosStartCoreTests
     public void ATallMenu_StartsAtTheTop()
     {
         Assert.Equal((12, 12), Spot(EdgeBottom, false, 1100));
+    }
+
+    // ---------- keyboard focus ----------
+    const int Left = 0, Up = 1, Right = 2, Down2 = 3;
+
+    // Two rows of three (0 1 2 / 3 4 5) and a wide part under them (6), like pins over the search box.
+    static readonly float[] Grid = [0, 0, 100, 50, 100, 0, 200, 50, 200, 0, 300, 50, 0, 50, 100, 100, 100, 50, 200, 100, 200, 50, 300, 100, 0, 120, 300, 160];
+
+    static int Next(int from, int dir) => KosStartNextFocus(Grid, Grid.Length / 4, from, dir);
+
+    [Fact]
+    public void Focus_MovesToTheNearestPartThatWay()
+    {
+        Assert.Equal(1, Next(0, Right));
+        Assert.Equal(3, Next(0, Down2));
+        Assert.Equal(3, Next(4, Left));
+        Assert.Equal(1, Next(4, Up));
+        Assert.Equal(6, Next(4, Down2));
+        Assert.Equal(4, Next(6, Up)); // straight above beats the corners, which are as far up
+    }
+
+    [Fact]
+    public void Focus_StaysAtAnEdge_StartsAtTheFirstPart_AndNeedsParts()
+    {
+        Assert.Equal(2, Next(2, Right));
+        Assert.Equal(0, Next(0, Up));
+        Assert.Equal(6, Next(6, Down2));
+        Assert.Equal(0, Next(-1, Right));
+        Assert.Equal(-1, KosStartNextFocus([], 0, -1, Down2));
     }
 
     // ---------- the KOS state line ----------

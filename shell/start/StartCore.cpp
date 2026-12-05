@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <utility>
+#include <cmath>
 #include "StartCore.h"
 
 using namespace winrt::Windows::Data::Json;
@@ -168,6 +169,25 @@ namespace KosStart
         }
         catch (...) { return KosLine::NotChecked; }
     }
+
+    int NextFocus(const std::vector<Box>& parts, int from, int dir)
+    {
+        if (parts.empty()) return -1;
+        if (from < 0 || from >= static_cast<int>(parts.size())) return 0;
+        const auto cx = [&](int i) { return (parts[i].Left + parts[i].Right) / 2; };
+        const auto cy = [&](int i) { return (parts[i].Top + parts[i].Bottom) / 2; };
+        int best = from;
+        float bestScore = 0;
+        for (int i = 0; i < static_cast<int>(parts.size()); i++)
+        {
+            const float dx = cx(i) - cx(from), dy = cy(i) - cy(from);
+            const float along = dir == 0 ? -dx : dir == 2 ? dx : dir == 1 ? -dy : dy;
+            const float across = dir == 0 || dir == 2 ? std::abs(dy) : std::abs(dx);
+            if (i == from || along < 1) continue;
+            if (const float score = along + 2 * across; best == from || score < bestScore) { best = i; bestScore = score; }
+        }
+        return best;
+    }
 }
 
 extern "C" int KosStartWinKeys(const int* events, int count, int* actions)
@@ -230,4 +250,11 @@ extern "C" void KosStartMenuSpot(unsigned edge, int left, int top, int right, in
 {
     const auto s = KosStart::MenuSpot(edge, left, top, right, bottom, width, height, centered != 0, gap);
     *x = s.X; *y = s.Y;
+}
+
+extern "C" int KosStartNextFocus(const float* boxes, int count, int from, int dir)
+{
+    std::vector<KosStart::Box> parts;
+    for (int i = 0; i < count; i++) parts.push_back({ boxes[4 * i], boxes[4 * i + 1], boxes[4 * i + 2], boxes[4 * i + 3] });
+    return KosStart::NextFocus(parts, from, dir);
 }

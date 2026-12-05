@@ -744,12 +744,14 @@ namespace
 
     D2D1_COLOR_F Color(UINT32 rgb) { return D2D1::ColorF(rgb); }
     bool g_dry; // laying out only (the height before the window is sized): nothing is drawn or loaded
-    void Fill(const D2D1_RECT_F& r, UINT32 color, float radius)
+    void Fill(const D2D1_RECT_F& r, UINT32 color, float radius, float opacity = 1)
     {
         if (g_dry) return;
         g_brush->SetColor(Color(color));
+        g_brush->SetOpacity(opacity);
         if (radius > 0) g_rt->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), g_brush.get());
         else g_rt->FillRectangle(r, g_brush.get());
+        g_brush->SetOpacity(1);
     }
     void Write(const std::wstring& text, const D2D1_RECT_F& r, Size size, bool bold, UINT32 color, DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING)
     {
@@ -861,6 +863,10 @@ namespace
 
     std::vector<Hit> g_hits;
     int g_hover = -1, g_selected = 0;
+    /// A clickable part by what it is (kept across layouts, which rebuild g_hits while they draw): the one under the mouse and the one
+    /// the arrow keys chose. Both get the same hover fill.
+    struct Target { Act What = Act::None; int Arg = -1; bool operator==(const Target&) const = default; };
+    Target g_hoverAt, g_focusAt;
     std::wstring g_query;
     bool g_powerOpen, g_allApps;
     float g_scroll;
@@ -880,10 +886,7 @@ namespace
     void Rebuild();
 
     void AddHit(const D2D1_RECT_F& r, Act what, int arg = 0, const std::wstring& tip = L"") { g_hits.push_back({ r, what, arg, tip }); }
-    bool Hovered(Act what, int arg)
-    {
-        return g_hover >= 0 && g_hover < static_cast<int>(g_hits.size()) && g_hits[g_hover].What == what && g_hits[g_hover].Arg == arg;
-    }
+    bool Hovered(Act what, int arg) { const Target t{ what, arg }; return t == g_hoverAt || t == g_focusAt; }
 
     /// The search results for g_query: apps, settings and folders at once (in memory), the files when the index answers.
     void Rebuild()
@@ -946,6 +949,7 @@ namespace
         {
             right -= 36;
             const D2D1_RECT_F c{ right, y + 4, right + 36, y + 40 };
+            if (Hovered(Act::Clear, 0)) Fill(c, S2, 8);
             Glyph(0xE711, c, S3);
             AddHit(c, Act::Clear);
         }
@@ -980,7 +984,7 @@ namespace
             last = r.What;
             const float h = r.Best ? 56.0f : 40.0f;
             const D2D1_RECT_F row{ x, y, x + w, y + h };
-            if (i == g_selected) Fill(row, S2, 8); else if (Hovered(Act::Result, i)) Fill(row, S1, 8);
+            if (i == g_selected || Hovered(Act::Result, i)) Fill(row, S2, 8);
             const float icon = r.Best ? 32.0f : 24.0f;
             const D2D1_RECT_F ir{ x + 10, y + (h - icon) / 2, x + 10 + icon, y + (h + icon) / 2 };
             if (r.What == Kind::App) DrawIcon(r.Target, ir, g_scale);
@@ -1015,7 +1019,7 @@ namespace
         {
             const float cx = x + (i % cols) * cw, cy = y + (i / cols) * ch;
             const D2D1_RECT_F cell{ cx + 1, cy, cx + cw - 1, cy + ch };
-            if (Hovered(Act::Pin, static_cast<int>(i))) Fill(cell, S1, 10);
+            if (Hovered(Act::Pin, static_cast<int>(i))) Fill(cell, S2, 10);
             const D2D1_RECT_F ir{ cx + (cw - icon) / 2, cy + (labels ? 12 : (ch - icon) / 2), cx + (cw + icon) / 2, cy + (labels ? 12 : (ch - icon) / 2) + icon };
             DrawIcon(g_pins[i].Id, ir, g_scale);
             if (labels) Write(g_pins[i].Name, { cx + 4, cy + 50, cx + cw - 4, cy + 70 }, Size::Small, false, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -1032,6 +1036,7 @@ namespace
         {
             const float lw = Width(link, Size::Small, false) + 8;
             const D2D1_RECT_F l{ x + w - lw - 4, y, x + w - 4, y + 20 };
+            if (Hovered(linkAct, 0)) Fill({ l.left - 4, l.top - 4, l.right + 4, l.bottom + 4 }, S2, 8);
             Write(link, l, Size::Small, false, Hovered(linkAct, 0) ? Light : S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
             AddHit(l, linkAct);
         }
@@ -1048,6 +1053,7 @@ namespace
             const D2D1_RECT_F b{ cx, cy, cx + cw, cy + 48 };
             const bool on = q.On && !q.Locked && q.Available;
             Fill(b, q.Locked ? Dark : on ? Light : Hovered(Act::Quick, static_cast<int>(i)) ? S2 : S1, 10);
+            if ((on || q.Locked) && Hovered(Act::Quick, static_cast<int>(i))) Fill(b, on ? Dark : S2, 10, on ? 0.18f : 1); // on: Light, a little darker
             const UINT32 fg = q.Locked ? S3 : on ? Dark : Light;
             Glyph(q.Glyph, { cx + 10, cy, cx + 34, cy + 48 }, fg);
             Write(q.Label, { cx + 42, cy, cx + cw * 0.55f, cy + 48 }, Size::Normal, true, fg);
@@ -1068,8 +1074,10 @@ namespace
             const auto& q = g_quick[i];
             const bool on = q.On && !q.Locked && q.Available;
             const D2D1_RECT_F c{ cx + (step - 44) / 2, y, cx + (step + 44) / 2, y + 44 };
-            if (!g_dry) g_brush->SetColor(Color(q.Locked ? Dark : on ? Light : Hovered(Act::Quick, static_cast<int>(i)) ? S2 : S1));
+            const bool hovered = Hovered(Act::Quick, static_cast<int>(i));
+            if (!g_dry) g_brush->SetColor(Color(q.Locked ? (hovered ? S2 : Dark) : on ? Light : hovered ? S2 : S1));
             if (!g_dry) g_rt->FillEllipse(D2D1::Ellipse({ (c.left + c.right) / 2, y + 22 }, 22, 22), g_brush.get());
+            if (!g_dry && on && hovered) { g_brush->SetColor(Color(Dark)); g_brush->SetOpacity(0.18f); g_rt->FillEllipse(D2D1::Ellipse({ (c.left + c.right) / 2, y + 22 }, 22, 22), g_brush.get()); g_brush->SetOpacity(1); }
             Glyph(q.Locked ? 0xE72E : q.Glyph, c, q.Locked ? S3 : on ? Dark : Light);
             Write(q.Label, { cx, y + 48, cx + step, y + 68 }, Size::Small, false, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
             AddHit({ cx, y, cx + step, y + 68 }, Act::Quick, static_cast<int>(i), q.Tip);
@@ -1122,6 +1130,7 @@ namespace
         {
             const float kw = std::min(Width(g_kosText, Size::Normal, g_kosWarn) + 8, right - av.right - 180);
             const D2D1_RECT_F k{ right - kw, y, right, y + 56 };
+            if (Hovered(Act::KosState, 0)) Fill({ k.left - 4, y + 10, k.right + 4, y + 46 }, S2, 8);
             Write(g_kosText, k, Size::Normal, g_kosWarn, Hovered(Act::KosState, 0) || g_kosWarn ? Light : S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
             AddHit(k, Act::KosState);
         }
@@ -1140,7 +1149,7 @@ namespace
             const float ry = y + i * rowH - g_scroll;
             if (ry > y + height) break;
             const D2D1_RECT_F row{ x, ry, x + w, ry + rowH };
-            if (Hovered(Act::AllApp, static_cast<int>(i))) Fill(row, S1, 8);
+            if (Hovered(Act::AllApp, static_cast<int>(i))) Fill(row, S2, 8);
             DrawIcon((*apps)[i].Id, { x + 10, ry + 8, x + 34, ry + 32 }, g_scale);
             Write((*apps)[i].Name, { x + 46, ry, x + w - 10, ry + rowH }, Size::Normal, false, Light);
             AddHit({ x, std::max(ry, y), x + w, std::min(ry + rowH, y + height) }, Act::AllApp, static_cast<int>(i));
@@ -1211,6 +1220,7 @@ namespace
                         if (fx + fw > x + iw) { fx = x + 4; y += 32; }
                         const D2D1_RECT_F f{ fx, y, fx + fw, y + 32 };
                         const UINT32 c = Hovered(Act::Folder, static_cast<int>(i)) ? Light : S3;
+                        if (Hovered(Act::Folder, static_cast<int>(i))) Fill({ fx - 8, y, fx + fw + 8, y + 32 }, S2, 8);
                         Glyph(0xE8B7, { fx, y, fx + 20, y + 32 }, c);
                         Write(g_folders[i].Name, { fx + 26, y, fx + fw, y + 32 }, Size::Normal, false, c);
                         AddHit(f, Act::Folder, static_cast<int>(i));
@@ -1238,7 +1248,7 @@ namespace
                     for (size_t i = 0; i < g_recent.size(); i++)
                     {
                         const D2D1_RECT_F row{ x, y, x + iw, y + 40 };
-                        if (Hovered(Act::Recent, static_cast<int>(i))) Fill(row, S1, 8);
+                        if (Hovered(Act::Recent, static_cast<int>(i))) Fill(row, S2, 8);
                         Glyph(0xE8A5, { x + 10, y + 8, x + 34, y + 32 }, S3);
                         Write(g_recent[i].Name, { x + 46, y, x + iw - 10, y + 40 }, Size::Normal, false, Light);
                         AddHit(row, Act::Recent, static_cast<int>(i));
@@ -1401,7 +1411,7 @@ namespace
     bool Open(WPARAM reason)
     {
         if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
-        g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1;
+        g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1; g_hoverAt = g_focusAt = {};
         Refresh();
         PlaceMenu();
         Paint(); // the layered window shows what was presented last: drawn before it is shown
@@ -1536,9 +1546,41 @@ namespace
         SendMessageW(g_tip, TTM_TRACKACTIVATE, TRUE, reinterpret_cast<LPARAM>(&ti));
     }
 
+    /// The arrow keys without a search: focus to the nearest part that way (StartCore's NextFocus); the first time, the first pin. In
+    /// All apps, up and down walk the whole list and scroll it.
+    void MoveFocus(int dir)
+    {
+        if (g_allApps && g_focusAt.What == Act::AllApp && (dir == 1 || dir == 3))
+        {
+            const int i = g_focusAt.Arg + (dir == 3 ? 1 : -1);
+            if (i >= 0 && i < static_cast<int>(Apps()->size()))
+            {
+                const float rowH = 40, height = g_config.Layout == LayoutKind::B5c ? 360.0f : 380.0f; // DrawAllApps' rows and Layout's heights
+                g_focusAt.Arg = i;
+                g_scroll = std::clamp(g_scroll, (i + 1) * rowH - height, i * rowH);
+                Invalidate();
+                return;
+            }
+        }
+        std::vector<Box> parts;
+        int from = -1, firstPin = -1;
+        for (int i = 0; i < static_cast<int>(g_hits.size()); i++)
+        {
+            const auto& r = g_hits[i].R;
+            parts.push_back({ r.left, r.top, r.right, r.bottom });
+            if (Target{ g_hits[i].What, g_hits[i].Arg } == g_focusAt) from = i;
+            if (firstPin < 0 && g_hits[i].What == Act::Pin) firstPin = i;
+        }
+        const int next = from < 0 && firstPin >= 0 ? firstPin : NextFocus(parts, from, dir);
+        if (next < 0) return;
+        g_focusAt = { g_hits[next].What, g_hits[next].Arg };
+        g_hoverAt = {};
+        Invalidate();
+    }
+
     void Typed()
     {
-        g_selected = 0; g_allApps = false;
+        g_selected = 0; g_allApps = false; g_focusAt = {};
         AskFiles();
         Rebuild();
         Redraw();
@@ -1624,12 +1666,19 @@ namespace
         case WM_MOUSEMOVE:
         {
             const int hit = HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
-            if (hit != g_hover) { g_hover = hit; Invalidate(); Tip(hit); }
+            if (hit != g_hover)
+            {
+                g_hover = hit;
+                g_hoverAt = hit >= 0 ? Target{ g_hits[hit].What, g_hits[hit].Arg } : Target{};
+                if (hit >= 0) g_focusAt = {}; // the mouse took over: one highlight at a time
+                Invalidate(); Tip(hit);
+            }
             TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, hwnd };
             TrackMouseEvent(&t);
             return 0;
         }
-        case WM_MOUSELEAVE: g_hover = -1; Tip(-1); Invalidate(); return 0;
+        case WM_MOUSELEAVE:
+            g_hover = -1; g_hoverAt = {}; Tip(-1); Invalidate(); return 0;
         case WM_LBUTTONUP: Activate(HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }), false); return 0;
         case WM_RBUTTONUP: Activate(HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }), true); return 0;
         case WM_MOUSEWHEEL:
@@ -1663,11 +1712,21 @@ namespace
                 else g_query.pop_back();
                 Typed();
                 return 0;
-            case VK_DOWN: if (!g_results.empty()) { g_selected = std::min(g_selected + 1, static_cast<int>(g_results.size()) - 1); Invalidate(); } return 0;
-            case VK_UP: if (!g_results.empty()) { g_selected = std::max(g_selected - 1, 0); Invalidate(); } return 0;
-            case VK_RETURN:
-                for (int i = 0; i < static_cast<int>(g_hits.size()); i++) if (g_hits[i].What == Act::Result && g_hits[i].Arg == g_selected) { Activate(i, false); break; }
+            case VK_LEFT: case VK_UP: case VK_RIGHT: case VK_DOWN:
+                if (!g_query.empty()) // searching: up and down go through the results (the selected one is what Enter opens)
+                {
+                    if (w == VK_DOWN && !g_results.empty()) g_selected = std::min(g_selected + 1, static_cast<int>(g_results.size()) - 1);
+                    if (w == VK_UP && !g_results.empty()) g_selected = std::max(g_selected - 1, 0);
+                    Invalidate();
+                }
+                else MoveFocus(w == VK_LEFT ? 0 : w == VK_UP ? 1 : w == VK_RIGHT ? 2 : 3);
                 return 0;
+            case VK_RETURN:
+            {
+                const Target t = !g_query.empty() ? Target{ Act::Result, g_selected } : g_focusAt;
+                for (int i = 0; i < static_cast<int>(g_hits.size()); i++) if (g_hits[i].What == t.What && g_hits[i].Arg == t.Arg) { Activate(i, false); break; }
+                return 0;
+            }
             }
             break;
         case WM_DPICHANGED: if (IsWindowVisible(hwnd)) Redraw(); return 0;
