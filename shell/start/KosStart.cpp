@@ -1,0 +1,1671 @@
+// KOS Start: the KOS Start menu (C++, no .NET). KOS Engine starts it with Explorer's own token at sign-in while KOS Start is the chosen
+// menu; it runs as the user (never elevated: what it opens runs as the user too).
+// - A hidden window (class KosStart.Menu) exists from the start and is only shown: KosShell.dll's handler on the taskbar's Start button
+//   posts KosStart.Toggle to it, and the low-level keyboard hook below takes the Windows key alone and Ctrl+Esc. If this process is
+//   gone or hung, both go to Windows' own Start menu (decision 0023).
+// - Three layouts (B5c, the default; B1; B3), the user's config in %LocalAppData%\KOS\Start\start.json (written by KOS Toolbox and by the
+//   pin/unpin here). Search: the apps of the Apps folder, Windows settings pages and indexed files (Windows Search's own index, on this
+//   PC only). No network, no telemetry, no timers while idle: everything is read when the menu opens.
+#ifndef UNICODE
+#define UNICODE
+#define _UNICODE
+#endif
+#define NOMINMAX
+#include <windows.h>
+#include <windowsx.h>
+#include <dwmapi.h>
+#include <d2d1.h>
+#include <dwrite.h>
+#include <wincodec.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <shellapi.h>
+#include <propkey.h>
+#include <mmdeviceapi.h>
+#include <endpointvolume.h>
+#include <wlanapi.h>
+#include <powrprof.h>
+#include <searchapi.h>
+#include <oledb.h>
+#include <commctrl.h>
+#include <sddl.h>
+#include <psapi.h>
+#include <wtsapi32.h>
+#define SECURITY_WIN32
+#include <security.h>
+#undef GetCurrentTime
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Devices.Radios.h>
+#include <winrt/Windows.Data.Json.h>
+#include <string>
+#include <vector>
+#include <map>
+#include <mutex>
+#include <thread>
+#include <atomic>
+#include <memory>
+#include <condition_variable>
+#include <algorithm>
+#include <functional>
+#include "StartCore.h"
+#include "Text.h"
+
+using namespace KosStart;
+using winrt::com_ptr;
+
+namespace
+{
+    // ---------- basics ----------
+    const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4;
+    // Messages of the hook thread.
+    const UINT HookSend = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13;
+    DWORD g_hookThread;
+    HWND g_menu;
+    bool g_perf;
+    LARGE_INTEGER g_freq, g_keyAt;
+
+    std::wstring Folder()
+    {
+        wchar_t* local = nullptr;
+        std::wstring dir;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) dir = std::wstring(local) + L"\\KOS\\Start";
+        CoTaskMemFree(local);
+        return dir;
+    }
+    std::wstring ConfigPath() { return Folder() + L"\\start.json"; }
+    std::wstring StatePath() { return Folder() + L"\\kos-state.json"; }
+
+    /// KosStart.log next to the config (only with --perf, or for a failure worth seeing); cut when it passes 256 KB.
+    void Log(const std::wstring& line)
+    {
+        const auto dir = Folder();
+        if (dir.empty()) return;
+        SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
+        const auto path = dir + L"\\KosStart.log";
+        WIN32_FILE_ATTRIBUTE_DATA a{};
+        const bool big = GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) && a.nFileSizeLow > 256 * 1024;
+        auto f = CreateFileW(path.c_str(), big ? GENERIC_WRITE : FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, big ? CREATE_ALWAYS : OPEN_ALWAYS, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return;
+        SYSTEMTIME t; GetLocalTime(&t);
+        wchar_t stamp[32]; swprintf_s(stamp, L"%02d:%02d:%02d.%03d ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+        const auto text = stamp + line + L"\r\n";
+        const int n = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
+        std::string utf8(n, '\0');
+        WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, utf8.data(), n, nullptr, nullptr);
+        DWORD w; WriteFile(f, utf8.data(), n - 1, &w, nullptr);
+        CloseHandle(f);
+    }
+
+    std::wstring ReadText(const std::wstring& path)
+    {
+        auto f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return {};
+        LARGE_INTEGER size{};
+        std::string bytes;
+        if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart < 1024 * 1024)
+        {
+            bytes.resize(static_cast<size_t>(size.QuadPart));
+            DWORD read = 0;
+            if (!ReadFile(f, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr)) read = 0;
+            bytes.resize(read);
+        }
+        CloseHandle(f);
+        if (bytes.size() >= 3 && static_cast<unsigned char>(bytes[0]) == 0xEF && static_cast<unsigned char>(bytes[1]) == 0xBB && static_cast<unsigned char>(bytes[2]) == 0xBF) bytes.erase(0, 3);
+        const int n = MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
+        std::wstring text(n, L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()), text.data(), n);
+        return text;
+    }
+
+    /// Written to a temp file next to it and moved over it: a reader never sees half a file.
+    bool WriteText(const std::wstring& path, const std::wstring& text)
+    {
+        SHCreateDirectoryExW(nullptr, Folder().c_str(), nullptr);
+        const auto temp = path + L".tmp";
+        auto f = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+        const int n = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
+        std::string utf8(n, '\0');
+        WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, utf8.data(), n, nullptr, nullptr);
+        DWORD w;
+        const bool ok = WriteFile(f, utf8.data(), n - 1, &w, nullptr) && w == static_cast<DWORD>(n - 1);
+        CloseHandle(f);
+        return ok && MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    }
+
+    DWORD RegDword(HKEY root, const wchar_t* key, const wchar_t* name, DWORD fallback)
+    {
+        DWORD v = 0, size = sizeof v;
+        return RegGetValueW(root, key, name, RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS ? v : fallback;
+    }
+
+    // ---------- config ----------
+    Config g_config;
+    FILETIME g_configTime{};
+
+    /// Read again when the file changed since (the Toolbox writes it); a missing or broken file is the defaults.
+    void LoadConfig()
+    {
+        WIN32_FILE_ATTRIBUTE_DATA a{};
+        const bool exists = GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a);
+        if (exists && CompareFileTime(&a.ftLastWriteTime, &g_configTime) == 0) return;
+        g_configTime = exists ? a.ftLastWriteTime : FILETIME{};
+        try { g_config = ParseConfig(exists ? ReadText(ConfigPath()) : L""); }
+        catch (...) { g_config = ParseConfig(L""); }
+    }
+
+    // ---------- apps ----------
+    struct App { std::wstring Name, Id; }; // Id: the Apps folder parsing name
+    std::mutex g_appsLock;
+    std::shared_ptr<const std::vector<App>> g_apps = std::make_shared<std::vector<App>>();
+    std::atomic<bool> g_appsLoading;
+    ULONGLONG g_appsAt;
+
+    void LoadAppsAsync()
+    {
+        if (g_appsLoading.exchange(true)) return;
+        std::thread([]
+        {
+            auto list = std::make_shared<std::vector<App>>();
+            if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))
+            {
+                com_ptr<IShellItem> folder;
+                com_ptr<IEnumShellItems> items;
+                if (SUCCEEDED(SHGetKnownFolderItem(FOLDERID_AppsFolder, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(folder.put())))
+                    && SUCCEEDED(folder->BindToHandler(nullptr, BHID_EnumItems, IID_PPV_ARGS(items.put()))))
+                {
+                    com_ptr<IShellItem> item;
+                    while (items->Next(1, item.put(), nullptr) == S_OK)
+                    {
+                        wchar_t* name = nullptr, * id = nullptr;
+                        if (SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &name)) && SUCCEEDED(item->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &id)))
+                            list->push_back({ name, id });
+                        CoTaskMemFree(name); CoTaskMemFree(id);
+                        item = nullptr;
+                    }
+                }
+                CoUninitialize();
+            }
+            std::sort(list->begin(), list->end(), [](const App& a, const App& b) { return CompareStringOrdinal(a.Name.c_str(), -1, b.Name.c_str(), -1, TRUE) == CSTR_LESS_THAN; });
+            { std::lock_guard g(g_appsLock); g_apps = list; }
+            g_appsLoading = false;
+            PostMessageW(g_menu, WmAppsDone, 0, 0);
+        }).detach();
+    }
+
+    std::shared_ptr<const std::vector<App>> Apps() { std::lock_guard g(g_appsLock); return g_apps; }
+
+    /// The KOS apps by name, when the Apps folder has no shortcut for them (an image without Start menu shortcuts).
+    std::wstring KosAppPath(const std::wstring& name)
+    {
+        static const std::pair<const wchar_t*, const wchar_t*> known[] = { { L"KOS Toolbox", L"toolbox\\KosToolbox.exe" }, { L"KOS Governor", L"governor\\KosGovernor.exe" },
+            { L"KOS Firewall", L"firewall\\KosFirewall.exe" }, { L"KOS Equalizer", L"equalizer\\KosEqualizer.exe" }, { L"KOS Builder", L"builder\\KosBuilder.exe" } };
+        wchar_t* pf = nullptr;
+        std::wstring result;
+        for (auto& [n, rel] : known)
+            if (CompareStringOrdinal(n, -1, name.c_str(), -1, TRUE) == CSTR_EQUAL && SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFilesX64, 0, nullptr, &pf)))
+            {
+                const auto path = std::wstring(pf) + L"\\KOS\\" + rel;
+                if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) result = path;
+            }
+        CoTaskMemFree(pf);
+        return result;
+    }
+
+    /// A pin as shown: an app of the Apps folder by its id or its name, or a KOS app's exe. Empty Id: not found (not shown).
+    App ResolvePin(const std::wstring& pin, const std::vector<App>& apps)
+    {
+        for (auto& a : apps) if (CompareStringOrdinal(a.Id.c_str(), -1, pin.c_str(), -1, TRUE) == CSTR_EQUAL) return a;
+        for (auto& a : apps) if (CompareStringOrdinal(a.Name.c_str(), -1, pin.c_str(), -1, TRUE) == CSTR_EQUAL) return a;
+        if (auto path = KosAppPath(pin); !path.empty()) return { pin, path };
+        return {};
+    }
+
+    // ---------- the things the menu opens ----------
+    void OpenParsing(const std::wstring& parsing, bool appsFolder)
+    {
+        com_ptr<IShellItem> item;
+        const auto name = appsFolder && parsing.find(L':') != 1 ? L"shell:AppsFolder\\" + parsing : parsing; // a full path opens as itself
+        if (FAILED(SHCreateItemFromParsingName(name.c_str(), nullptr, IID_PPV_ARGS(item.put())))) { Log(L"can't open " + name); return; }
+        PIDLIST_ABSOLUTE pidl = nullptr;
+        if (FAILED(SHGetIDListFromObject(item.get(), &pidl))) return;
+        SHELLEXECUTEINFOW info{ sizeof info };
+        info.fMask = SEE_MASK_IDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_ASYNCOK;
+        info.lpIDList = pidl;
+        info.nShow = SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&info)) Log(L"open failed: " + name + L" (" + std::to_wstring(GetLastError()) + L")");
+        CoTaskMemFree(pidl);
+    }
+
+    void OpenUri(const std::wstring& uri) { ShellExecuteW(nullptr, L"open", uri.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+
+    /// KOS Toolbox (installed in Program Files\KOS): it asks for administrator itself. arguments: what to open (--page/--item).
+    void OpenToolbox(const std::wstring& arguments)
+    {
+        const auto exe = KosAppPath(L"KOS Toolbox");
+        if (!exe.empty()) ShellExecuteW(nullptr, L"open", exe.c_str(), arguments.c_str(), nullptr, SW_SHOWNORMAL);
+    }
+
+    // ---------- folders, recent files, file search ----------
+    struct Place { std::wstring Name, Path; };
+    std::vector<Place> UserFolders()
+    {
+        std::vector<Place> r;
+        for (auto id : { FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Videos, FOLDERID_Music, FOLDERID_Desktop })
+        {
+            com_ptr<IShellItem> item;
+            wchar_t* name = nullptr, * path = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderItem(id, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &name))
+                && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+                r.push_back({ name, path });
+            CoTaskMemFree(name); CoTaskMemFree(path);
+        }
+        return r;
+    }
+
+    /// Windows' recent files are off (the user's switch, or a policy): B3's Recent section isn't shown then.
+    bool RecentOff(bool& byPolicy)
+    {
+        byPolicy = RegDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", L"NoRecentDocsHistory", 0) == 1
+            || RegDword(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", L"NoRecentDocsHistory", 0) == 1;
+        return byPolicy || RegDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"Start_TrackDocs", 1) == 0;
+    }
+
+    std::vector<Place> RecentFiles(size_t max)
+    {
+        std::vector<std::pair<FILETIME, Place>> found;
+        wchar_t* recent = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Recent, 0, nullptr, &recent)))
+        {
+            WIN32_FIND_DATAW d;
+            const std::wstring dir(recent);
+            auto h = FindFirstFileW((dir + L"\\*.lnk").c_str(), &d);
+            if (h != INVALID_HANDLE_VALUE)
+            {
+                do
+                {
+                    std::wstring name(d.cFileName);
+                    name.resize(name.size() - 4);
+                    found.push_back({ d.ftLastWriteTime, { name, dir + L"\\" + d.cFileName } });
+                } while (FindNextFileW(h, &d));
+                FindClose(h);
+            }
+        }
+        CoTaskMemFree(recent);
+        std::sort(found.begin(), found.end(), [](auto& a, auto& b) { return CompareFileTime(&a.first, &b.first) > 0; });
+        std::vector<Place> r;
+        for (auto& f : found) { if (r.size() >= max) break; r.push_back(f.second); }
+        return r;
+    }
+
+    bool IndexingOn()
+    {
+        bool on = false;
+        if (auto scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT))
+        {
+            if (auto svc = OpenServiceW(scm, L"WSearch", SERVICE_QUERY_STATUS))
+            {
+                SERVICE_STATUS s{};
+                on = QueryServiceStatus(svc, &s) && s.dwCurrentState == SERVICE_RUNNING;
+                CloseServiceHandle(svc);
+            }
+            CloseServiceHandle(scm);
+        }
+        return on;
+    }
+
+    /// The user's indexed files whose name contains the text (Windows Search's own index, read through its OLE DB provider).
+    std::vector<Place> SearchFiles(const std::wstring& text, size_t max)
+    {
+        std::wstring q;
+        for (wchar_t c : text) if (c != L'\'' && c != L'%' && c != L'_' && c != L'[' && c != L']' && c >= 32 && q.size() < 64) q += c; // no SQL or LIKE syntax
+        if (q.size() < 2) return {};
+        wchar_t* profile = nullptr;
+        std::wstring scope;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &profile))) scope = profile;
+        CoTaskMemFree(profile);
+        std::replace(scope.begin(), scope.end(), L'\'', L'_');
+        const auto sql = L"SELECT TOP " + std::to_wstring(max) + L" System.ItemNameDisplay, System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='file:" + scope
+            + L"' AND System.ItemNameDisplay LIKE '%" + q + L"%' ORDER BY System.DateModified DESC";
+        std::vector<Place> r;
+        com_ptr<IDBInitialize> init;
+        CLSID collator{};
+        if (FAILED(CLSIDFromProgID(L"Search.CollatorDSO", &collator))) return r;
+        if (FAILED(CoCreateInstance(collator, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(init.put()))) || FAILED(init->Initialize())) return r;
+        com_ptr<IDBCreateSession> sessions = init.try_as<IDBCreateSession>();
+        com_ptr<IDBCreateCommand> commands;
+        com_ptr<ICommandText> command;
+        com_ptr<IRowset> rows;
+        if (!sessions || FAILED(sessions->CreateSession(nullptr, IID_IDBCreateCommand, reinterpret_cast<IUnknown**>(commands.put())))
+            || FAILED(commands->CreateCommand(nullptr, IID_ICommandText, reinterpret_cast<IUnknown**>(command.put())))
+            || FAILED(command->SetCommandText(DBGUID_DEFAULT, sql.c_str()))
+            || FAILED(command->Execute(nullptr, IID_IRowset, nullptr, nullptr, reinterpret_cast<IUnknown**>(rows.put()))) || !rows) return r;
+        struct Row { DBSTATUS NameStatus; DBLENGTH NameLength; wchar_t Name[260]; DBSTATUS PathStatus; DBLENGTH PathLength; wchar_t Path[1024]; };
+        DBBINDING bind[2]{};
+        for (int i = 0; i < 2; i++)
+        {
+            bind[i].iOrdinal = i + 1;
+            bind[i].dwPart = DBPART_VALUE | DBPART_LENGTH | DBPART_STATUS;
+            bind[i].dwMemOwner = DBMEMOWNER_CLIENTOWNED;
+            bind[i].wType = DBTYPE_WSTR;
+        }
+        bind[0].obStatus = offsetof(Row, NameStatus); bind[0].obLength = offsetof(Row, NameLength); bind[0].obValue = offsetof(Row, Name); bind[0].cbMaxLen = sizeof(Row::Name);
+        bind[1].obStatus = offsetof(Row, PathStatus); bind[1].obLength = offsetof(Row, PathLength); bind[1].obValue = offsetof(Row, Path); bind[1].cbMaxLen = sizeof(Row::Path);
+        com_ptr<IAccessor> accessor = rows.try_as<IAccessor>();
+        HACCESSOR h = 0;
+        if (!accessor || FAILED(accessor->CreateAccessor(DBACCESSOR_ROWDATA, 2, bind, sizeof(Row), &h, nullptr))) return r;
+        HROW handles[16];
+        HROW* p = handles;
+        DBCOUNTITEM got = 0;
+        while (r.size() < max && SUCCEEDED(rows->GetNextRows(DB_NULL_HCHAPTER, 0, 16, &got, &p)) && got > 0)
+        {
+            for (DBCOUNTITEM i = 0; i < got; i++)
+            {
+                Row row{};
+                if (SUCCEEDED(rows->GetData(handles[i], h, &row)) && row.NameStatus == DBSTATUS_S_OK && row.PathStatus == DBSTATUS_S_OK && r.size() < max)
+                    r.push_back({ row.Name, row.Path });
+            }
+            rows->ReleaseRows(got, handles, nullptr, nullptr, nullptr);
+        }
+        accessor->ReleaseAccessor(h, nullptr);
+        return r;
+    }
+
+    // The search worker: the newest query only; the UI thread takes results for the query it still shows.
+    std::mutex g_searchLock;
+    std::condition_variable g_searchWake;
+    std::wstring g_searchQuery;
+    unsigned g_searchAsked, g_searchDone;
+    std::vector<Place> g_searchFiles;
+
+    void SearchThread()
+    {
+        if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return;
+        unsigned seen = 0;
+        for (;;)
+        {
+            std::wstring q;
+            unsigned id;
+            {
+                std::unique_lock g(g_searchLock);
+                g_searchWake.wait(g, [&] { return g_searchAsked != seen; });
+                q = g_searchQuery; id = seen = g_searchAsked;
+            }
+            Sleep(120); // typing: wait for the next key before asking the index
+            { std::lock_guard g(g_searchLock); if (g_searchAsked != id) continue; }
+            std::vector<Place> files;
+            try { files = SearchFiles(q, 5); }
+            catch (...) { files.clear(); }
+            { std::lock_guard g(g_searchLock); if (g_searchAsked != id) continue; g_searchFiles = files; g_searchDone = id; }
+            PostMessageW(g_menu, WmFilesDone, id, 0);
+        }
+    }
+
+    // ---------- quick buttons ----------
+    struct QuickState { std::wstring Id, Label, Value, Tip; wchar_t Glyph; bool On = false, Locked = false, Available = true; };
+    std::atomic<int> g_wifi{ -1 }, g_bluetooth{ -1 }; // -1 none, 0 off, 1 on (radios, read on a worker)
+    std::wstring g_ssid;
+    std::mutex g_radioLock;
+
+    /// Wi-Fi and Bluetooth radios (and the connected network's name), on the calling worker thread.
+    void ReadRadios()
+    {
+        try
+        {
+            using namespace winrt::Windows::Devices::Radios;
+            int wifi = -1, bt = -1;
+            for (const auto& radio : Radio::GetRadiosAsync().get())
+            {
+                const int on = radio.State() == RadioState::On ? 1 : 0;
+                if (radio.Kind() == RadioKind::WiFi) wifi = std::max(wifi, on);
+                if (radio.Kind() == RadioKind::Bluetooth) bt = std::max(bt, on);
+            }
+            g_wifi = wifi; g_bluetooth = bt;
+            std::wstring ssid;
+            HANDLE client = nullptr;
+            DWORD version = 0;
+            if (wifi == 1 && WlanOpenHandle(2, nullptr, &version, &client) == ERROR_SUCCESS)
+            {
+                PWLAN_INTERFACE_INFO_LIST list = nullptr;
+                if (WlanEnumInterfaces(client, nullptr, &list) == ERROR_SUCCESS)
+                {
+                    for (DWORD i = 0; i < list->dwNumberOfItems && ssid.empty(); i++)
+                    {
+                        DWORD size = 0;
+                        PWLAN_CONNECTION_ATTRIBUTES c = nullptr;
+                        if (list->InterfaceInfo[i].isState == wlan_interface_state_connected
+                            && WlanQueryInterface(client, &list->InterfaceInfo[i].InterfaceGuid, wlan_intf_opcode_current_connection, nullptr, &size, reinterpret_cast<void**>(&c), nullptr) == ERROR_SUCCESS)
+                        {
+                            const auto& n = c->wlanAssociationAttributes.dot11Ssid;
+                            ssid.assign(n.ucSSID, n.ucSSID + std::min<ULONG>(n.uSSIDLength, 32));
+                            WlanFreeMemory(c);
+                        }
+                    }
+                    WlanFreeMemory(list);
+                }
+                WlanCloseHandle(client, nullptr);
+            }
+            std::lock_guard g(g_radioLock);
+            g_ssid = ssid;
+        }
+        catch (...) { g_wifi = -1; g_bluetooth = -1; }
+    }
+
+    void ToggleRadioAsync(bool wifi)
+    {
+        std::thread([wifi]
+        {
+            try
+            {
+                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                using namespace winrt::Windows::Devices::Radios;
+                if (Radio::RequestAccessAsync().get() != RadioAccessStatus::Allowed) return;
+                for (const auto& radio : Radio::GetRadiosAsync().get())
+                    if (radio.Kind() == (wifi ? RadioKind::WiFi : RadioKind::Bluetooth))
+                        radio.SetStateAsync(radio.State() == RadioState::On ? RadioState::Off : RadioState::On).get();
+            }
+            catch (...) { Log(L"radio switch failed"); }
+            PostMessageW(g_menu, WmShow, 3, 0); // 3: read the states again (not a toggle)
+        }).detach();
+    }
+
+    bool BluetoothServiceDisabled()
+    {
+        bool disabled = false;
+        if (auto scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT))
+        {
+            if (auto svc = OpenServiceW(scm, L"bthserv", SERVICE_QUERY_CONFIG))
+            {
+                BYTE buffer[8192];
+                DWORD needed = 0;
+                if (QueryServiceConfigW(svc, reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer), sizeof buffer, &needed))
+                    disabled = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer)->dwStartType == SERVICE_DISABLED;
+                CloseServiceHandle(svc);
+            }
+            CloseServiceHandle(scm);
+        }
+        return disabled;
+    }
+
+    com_ptr<IAudioEndpointVolume> Speakers()
+    {
+        com_ptr<IMMDeviceEnumerator> devices;
+        com_ptr<IMMDevice> device;
+        com_ptr<IAudioEndpointVolume> volume;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(devices.put())))
+            && SUCCEEDED(devices->GetDefaultAudioEndpoint(eRender, eConsole, device.put())))
+            device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, volume.put_void());
+        return volume;
+    }
+
+    std::wstring WindowsBuild()
+    {
+        wchar_t build[32]{}; DWORD size = sizeof build;
+        RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", L"CurrentBuild", RRF_RT_REG_SZ, nullptr, build, &size);
+        return std::wstring(build) + L"." + std::to_wstring(RegDword(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", L"UBR", 0));
+    }
+
+    /// The last KOS state check, as KOS Toolbox writes it (kos-state.json: the Windows build it ran on and how many settings differed).
+    std::wstring KosStateText(bool& warn)
+    {
+        warn = false;
+        using namespace winrt::Windows::Data::Json;
+        JsonObject o{ nullptr };
+        const auto text = ReadText(StatePath());
+        try
+        {
+            if (text.empty() || !JsonObject::TryParse(text, o) || !o.HasKey(L"build") || !o.HasKey(L"changed")) return Text::KosNotChecked;
+            if (std::wstring(o.GetNamedString(L"build")) != WindowsBuild()) { warn = true; return Text::KosWindowsChanged; }
+            const int changed = static_cast<int>(o.GetNamedNumber(L"changed"));
+            if (changed <= 0) return Text::KosAsSet;
+            wchar_t buffer[96]; swprintf_s(buffer, Text::KosChangedFormat, changed);
+            warn = true;
+            return buffer;
+        }
+        catch (...) { return Text::KosNotChecked; }
+    }
+
+    QuickState Quick(const std::wstring& id, bool read = true)
+    {
+        QuickState q{ id };
+        if (id == L"wifi")
+        {
+            q.Label = Text::Wifi; q.Glyph = 0xE701;
+            if (!read) return q;
+            const int w = g_wifi;
+            if (w < 0) { q.Available = false; q.Value = Text::NotAvailable; }
+            else { q.On = w == 1; std::lock_guard g(g_radioLock); q.Value = q.On ? (g_ssid.empty() ? Text::On : g_ssid) : Text::Off; }
+        }
+        else if (id == L"bluetooth")
+        {
+            q.Label = Text::Bluetooth; q.Glyph = 0xE702;
+            if (!read) return q;
+            if (BluetoothServiceDisabled()) { q.Locked = true; q.Tip = Text::BluetoothOffInToolbox; q.Value = Text::Off; }
+            else if (const int b = g_bluetooth; b < 0) { q.Available = false; q.Value = Text::NotAvailable; }
+            else { q.On = b == 1; q.Value = q.On ? Text::On : Text::Off; }
+        }
+        else if (id == L"volume")
+        {
+            q.Label = Text::Volume; q.Glyph = 0xE767;
+            if (!read) return q;
+            float level = 0; BOOL muted = FALSE;
+            if (auto v = Speakers(); v && SUCCEEDED(v->GetMasterVolumeLevelScalar(&level)) && SUCCEEDED(v->GetMute(&muted)))
+            {
+                q.On = !muted;
+                q.Value = muted ? Text::Muted : std::to_wstring(static_cast<int>(level * 100 + 0.5f)) + L"%";
+                if (muted) q.Glyph = 0xE74F;
+            }
+            else { q.Available = false; q.Value = Text::NotAvailable; }
+        }
+        else if (id == L"kos")
+        {
+            bool warn;
+            q.Label = Text::KosState; q.Glyph = 0xE73E;
+            if (!read) return q;
+            q.Value = KosStateText(warn);
+            q.On = !warn;
+        }
+        else if (id == L"gamemode")
+        {
+            q.Label = Text::Gamemode; q.Glyph = 0xE7FC;
+            if (!read) return q;
+            auto state = OpenEventW(SYNCHRONIZE, FALSE, L"Local\\KosGovernor.GamemodeOn");
+            const DWORD error = state ? 0 : GetLastError();
+            if (state) CloseHandle(state);
+            q.On = state || error == ERROR_ACCESS_DENIED; // the engine creates it only while gamemode is on
+            auto toggle = OpenEventW(EVENT_MODIFY_STATE, FALSE, L"Local\\KosGovernor.ToggleGamemode");
+            if (toggle) CloseHandle(toggle); else { q.Locked = true; q.Tip = Text::GamemodeNeedsGovernor; }
+            q.Value = q.On ? Text::On : Text::Off;
+        }
+        if (q.Tip.empty()) q.Tip = q.Label + L": " + q.Value;
+        return q;
+    }
+
+    /// Everything that may take a while to read (radios, services, the audio device, the KOS state file), on a worker; the menu shows the
+    /// last values at once and is drawn again when these arrive. One worker at a time; a newer request is read after it.
+    struct States { std::vector<QuickState> Quick; bool IndexOn; std::wstring KosText; bool KosWarn; };
+    std::atomic<bool> g_statesBusy, g_statesAgain;
+    void ReadStatesAsync(std::vector<std::wstring> ids)
+    {
+        if (g_statesBusy.exchange(true)) { g_statesAgain = true; return; }
+        std::thread([ids]
+        {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            do
+            {
+                g_statesAgain = false;
+                auto st = std::make_unique<States>();
+                try
+                {
+                    ReadRadios();
+                    for (auto& id : ids) st->Quick.push_back(Quick(id));
+                    st->IndexOn = IndexingOn();
+                    st->KosText = KosStateText(st->KosWarn);
+                }
+                catch (...) { st.reset(); }
+                if (st && PostMessageW(g_menu, WmStatesDone, 0, reinterpret_cast<LPARAM>(st.get()))) st.release();
+            } while (g_statesAgain);
+            g_statesBusy = false;
+            winrt::uninit_apartment();
+        }).detach();
+    }
+
+    void QuickClick(const std::wstring& id)
+    {
+        if (id == L"wifi" && g_wifi >= 0) ToggleRadioAsync(true);
+        else if (id == L"bluetooth")
+        {
+            if (BluetoothServiceDisabled()) OpenToolbox(L"--item bluetooth");
+            else if (g_bluetooth >= 0) ToggleRadioAsync(false);
+        }
+        else if (id == L"volume") { if (auto v = Speakers()) { BOOL m = FALSE; v->GetMute(&m); v->SetMute(!m, nullptr); } }
+        else if (id == L"kos") OpenToolbox(L"--page kos-state");
+        else if (id == L"gamemode")
+        {
+            if (auto toggle = OpenEventW(EVENT_MODIFY_STATE, FALSE, L"Local\\KosGovernor.ToggleGamemode")) { SetEvent(toggle); CloseHandle(toggle); }
+        }
+    }
+
+    // ---------- power ----------
+    void Power(int what)
+    {
+        if (what == 0) { LockWorkStation(); return; }
+        if (what == 2) { SetSuspendState(FALSE, FALSE, FALSE); return; }
+        HANDLE token;
+        if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
+        {
+            TOKEN_PRIVILEGES p{ 1 };
+            LookupPrivilegeValueW(nullptr, SE_SHUTDOWN_NAME, &p.Privileges[0].Luid);
+            p.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            AdjustTokenPrivileges(token, FALSE, &p, 0, nullptr, nullptr);
+            CloseHandle(token);
+        }
+        const UINT flags = what == 1 ? EWX_LOGOFF : what == 3 ? EWX_REBOOT : EWX_SHUTDOWN | EWX_POWEROFF;
+        ExitWindowsEx(flags, SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_FLAG_PLANNED);
+    }
+
+    // ---------- drawing ----------
+    // The design: two colors (dark, light) and three shades; Segoe UI Variable at 12, 14 and 18, Regular and Bold; no borders, dividers or animation.
+    const UINT32 Dark = 0x0A0A0B, Light = 0xF2F2F2, S1 = 0x151517, S2 = 0x222226, S3 = 0x8C8C93;
+    com_ptr<ID2D1Factory> g_d2d;
+    com_ptr<IDWriteFactory> g_dw;
+    com_ptr<IWICImagingFactory> g_wic;
+    com_ptr<ID2D1HwndRenderTarget> g_rt;
+    com_ptr<ID2D1SolidColorBrush> g_brush;
+    com_ptr<IDWriteTextFormat> g_text[3][2], g_glyph16, g_glyph20;
+    std::map<std::wstring, com_ptr<ID2D1Bitmap>> g_icons; // by app id (or path); a null entry is "no icon"
+    com_ptr<ID2D1Bitmap> g_avatar;
+    bool g_avatarTried;
+
+    enum class Size { Small, Normal, Big }; // 12, 14, 18
+
+    com_ptr<IDWriteTextFormat> Format(const wchar_t* family, float size, DWRITE_FONT_WEIGHT weight)
+    {
+        com_ptr<IDWriteTextFormat> f;
+        g_dw->CreateTextFormat(family, nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", f.put());
+        if (f)
+        {
+            f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            DWRITE_TRIMMING trim{ DWRITE_TRIMMING_GRANULARITY_CHARACTER };
+            com_ptr<IDWriteInlineObject> ellipsis;
+            g_dw->CreateEllipsisTrimmingSign(f.get(), ellipsis.put());
+            f->SetTrimming(&trim, ellipsis.get());
+        }
+        return f;
+    }
+
+    void CreateFactories()
+    {
+        D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_d2d.put());
+        DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(g_dw.put()));
+        CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(g_wic.put()));
+        const float sizes[] = { 12, 14, 18 };
+        for (int s = 0; s < 3; s++)
+            for (int b = 0; b < 2; b++) g_text[s][b] = Format(L"Segoe UI Variable Text", sizes[s], b ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_REGULAR);
+        com_ptr<IDWriteFontCollection> fonts;
+        UINT32 index; BOOL fluent = FALSE;
+        if (SUCCEEDED(g_dw->GetSystemFontCollection(fonts.put()))) fonts->FindFamilyName(L"Segoe Fluent Icons", &index, &fluent);
+        const auto icons = fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets";
+        g_glyph16 = Format(icons, 16, DWRITE_FONT_WEIGHT_REGULAR);
+        g_glyph20 = Format(icons, 20, DWRITE_FONT_WEIGHT_REGULAR);
+        for (auto f : { g_glyph16, g_glyph20 }) if (f) f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
+    D2D1_COLOR_F Color(UINT32 rgb) { return D2D1::ColorF(rgb); }
+    bool g_dry; // laying out only (the height before the window is sized): nothing is drawn or loaded
+    void Fill(const D2D1_RECT_F& r, UINT32 color, float radius)
+    {
+        if (g_dry) return;
+        g_brush->SetColor(Color(color));
+        if (radius > 0) g_rt->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), g_brush.get());
+        else g_rt->FillRectangle(r, g_brush.get());
+    }
+    void Write(const std::wstring& text, const D2D1_RECT_F& r, Size size, bool bold, UINT32 color, DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING)
+    {
+        auto& f = g_text[static_cast<int>(size)][bold ? 1 : 0];
+        if (g_dry || !f || r.right <= r.left) return;
+        f->SetTextAlignment(align);
+        g_brush->SetColor(Color(color));
+        g_rt->DrawText(text.c_str(), static_cast<UINT32>(text.size()), f.get(), r, g_brush.get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
+    float Width(const std::wstring& text, Size size, bool bold)
+    {
+        com_ptr<IDWriteTextLayout> layout;
+        DWRITE_TEXT_METRICS m{};
+        if (SUCCEEDED(g_dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), g_text[static_cast<int>(size)][bold ? 1 : 0].get(), 2000, 50, layout.put()))) layout->GetMetrics(&m);
+        return m.widthIncludingTrailingWhitespace;
+    }
+    void Glyph(wchar_t g, const D2D1_RECT_F& r, UINT32 color, bool big = false)
+    {
+        if (g_dry) return;
+        g_brush->SetColor(Color(color));
+        const wchar_t s[2] = { g, 0 };
+        g_rt->DrawText(s, 1, (big ? g_glyph20 : g_glyph16).get(), r, g_brush.get());
+    }
+
+    com_ptr<ID2D1Bitmap> FromHbitmap(HBITMAP hbm)
+    {
+        com_ptr<IWICBitmap> wic;
+        com_ptr<ID2D1Bitmap> bitmap;
+        if (g_wic && SUCCEEDED(g_wic->CreateBitmapFromHBITMAP(hbm, nullptr, WICBitmapUsePremultipliedAlpha, wic.put())))
+        {
+            com_ptr<IWICFormatConverter> converter;
+            if (SUCCEEDED(g_wic->CreateFormatConverter(converter.put()))
+                && SUCCEEDED(converter->Initialize(wic.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
+                g_rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, bitmap.put());
+        }
+        return bitmap;
+    }
+
+    /// The app's icon from the shell, made once per app (on this thread, when it is first drawn).
+    ID2D1Bitmap* Icon(const std::wstring& id, int px)
+    {
+        const auto key = id + L"|" + std::to_wstring(px);
+        if (auto it = g_icons.find(key); it != g_icons.end()) return it->second.get();
+        com_ptr<IShellItemImageFactory> factory;
+        const auto name = id.size() > 1 && id[1] == L':' ? id : L"shell:AppsFolder\\" + id;
+        com_ptr<ID2D1Bitmap> bitmap;
+        HBITMAP hbm = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(name.c_str(), nullptr, IID_PPV_ARGS(factory.put()))) && SUCCEEDED(factory->GetImage({ px, px }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &hbm)))
+        {
+            bitmap = FromHbitmap(hbm);
+            DeleteObject(hbm);
+        }
+        return (g_icons[key] = bitmap).get();
+    }
+
+    void DrawIcon(const std::wstring& id, const D2D1_RECT_F& r, float scale)
+    {
+        if (g_dry) return;
+        if (auto b = Icon(id, static_cast<int>((r.right - r.left) * scale + 0.5f))) g_rt->DrawBitmap(b, r);
+        else Glyph(0xE71D, r, S3);
+    }
+
+    std::wstring UserName()
+    {
+        static std::wstring cached;
+        if (!cached.empty()) return cached;
+        wchar_t name[256]; ULONG size = 256;
+        if (GetUserNameExW(NameDisplay, name, &size) && size > 1) return cached = name;
+        DWORD n = 256;
+        return cached = GetUserNameW(name, &n) ? name : L"";
+    }
+    std::wstring UserNameUncached()
+    {
+        wchar_t name[256]; ULONG size = 256;
+        if (GetUserNameExW(NameDisplay, name, &size) && size > 1) return name;
+        DWORD n = 256;
+        return GetUserNameW(name, &n) ? name : L"";
+    }
+
+    /// The account picture Windows keeps for this user (its registry path), or nothing (the initial is drawn instead).
+    ID2D1Bitmap* Avatar()
+    {
+        if (g_avatarTried) return g_avatar.get();
+        g_avatarTried = true;
+        HANDLE token; BYTE buffer[256]; DWORD size = 0;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return nullptr;
+        const bool ok = GetTokenInformation(token, TokenUser, buffer, sizeof buffer, &size);
+        CloseHandle(token);
+        wchar_t* sid = nullptr;
+        if (!ok || !ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(buffer)->User.Sid, &sid)) return nullptr;
+        const auto key = std::wstring(L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AccountPicture\\Users\\") + sid;
+        LocalFree(sid);
+        wchar_t path[MAX_PATH]{}; DWORD bytes = sizeof path;
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), L"Image64", RRF_RT_REG_SZ, nullptr, path, &bytes) != ERROR_SUCCESS) return nullptr;
+        com_ptr<IWICBitmapDecoder> decoder;
+        com_ptr<IWICBitmapFrameDecode> frame;
+        com_ptr<IWICFormatConverter> converter;
+        if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path, nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.put())) && SUCCEEDED(decoder->GetFrame(0, frame.put()))
+            && SUCCEEDED(g_wic->CreateFormatConverter(converter.put()))
+            && SUCCEEDED(converter->Initialize(frame.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
+            g_rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, g_avatar.put());
+        return g_avatar.get();
+    }
+
+    // ---------- the menu's state ----------
+    enum class Act { None, Pin, Result, Folder, Recent, Quick, PowerMenu, PowerDo, AllApps, Back, AllApp, KosState, RecentOn, IndexOn, Clear };
+    struct Hit { D2D1_RECT_F R; Act What; int Arg; std::wstring Tip; };
+    struct Result { std::wstring Name, Detail, Target; Kind What; bool Best = false; };
+
+    std::vector<Hit> g_hits;
+    int g_hover = -1, g_selected = 0;
+    std::wstring g_query;
+    bool g_powerOpen, g_allApps;
+    float g_scroll;
+    std::vector<App> g_pins;
+    std::vector<QuickState> g_quick;
+    std::vector<Place> g_folders, g_recent;
+    bool g_recentOff, g_recentPolicy, g_indexOn = true, g_warm;
+    std::wstring g_kosText;
+    bool g_kosWarn;
+    std::vector<Result> g_results;
+    unsigned g_filesFor;
+    std::vector<Place> g_files;
+    ULONGLONG g_hiddenAt;
+    HWND g_tip;
+
+    void Refresh();
+    void Rebuild();
+
+    void AddHit(const D2D1_RECT_F& r, Act what, int arg = 0, const std::wstring& tip = L"") { g_hits.push_back({ r, what, arg, tip }); }
+    bool Hovered(Act what, int arg)
+    {
+        return g_hover >= 0 && g_hover < static_cast<int>(g_hits.size()) && g_hits[g_hover].What == what && g_hits[g_hover].Arg == arg;
+    }
+
+    /// The search results for g_query: apps, settings and folders at once (in memory), the files when the index answers.
+    void Rebuild()
+    {
+        g_results.clear();
+        if (g_query.empty()) return;
+        const auto apps = Apps();
+        std::vector<Item> items;
+        std::vector<Result> all;
+        for (auto& a : *apps) { items.push_back({ a.Name, L"", Kind::App }); all.push_back({ a.Name, L"", a.Id, Kind::App }); }
+        for (auto& s : Text::SettingsPages) { items.push_back({ s.Name, s.Keys, Kind::Setting }); all.push_back({ s.Name, L"Settings", s.Uri, Kind::Setting }); }
+        for (auto& f : g_folders) { items.push_back({ f.Name, L"", Kind::Folder }); all.push_back({ f.Name, f.Path, f.Path, Kind::Folder }); }
+        if (g_filesFor == g_searchAsked)
+            for (auto& f : g_files) { items.push_back({ f.Name, L"", Kind::File }); all.push_back({ f.Name, f.Path, f.Path, Kind::File }); }
+        for (int i : Rank(g_query, items, 8)) g_results.push_back(all[i]);
+        if (!g_results.empty()) g_results[0].Best = true;
+        g_selected = std::min(g_selected, std::max(0, static_cast<int>(g_results.size()) - 1));
+    }
+
+    void AskFiles()
+    {
+        {
+            std::lock_guard g(g_searchLock);
+            g_searchQuery = g_indexOn ? g_query : L"";
+            g_searchAsked++;
+        }
+        g_searchWake.notify_one();
+    }
+
+    // ---------- layout and paint ----------
+    // Each paint lays the menu out from scratch (it's small) and records where each clickable part is.
+    float g_scale = 1;
+    const float Pad = 16;
+
+    float DrawSearch(float x, float y, float w, bool shortPlaceholder, bool quickInside)
+    {
+        const D2D1_RECT_F box{ x, y, x + w, y + 44 };
+        Fill(box, S1, 10);
+        Glyph(0xE721, { x + 12, y, x + 32, y + 44 }, S3);
+        float right = box.right - 4;
+        if (quickInside)
+        {
+            right -= 36;
+            const D2D1_RECT_F p{ right, y + 4, right + 36, y + 40 };
+            if (Hovered(Act::PowerMenu, 0)) Fill(p, S2, 8);
+            Glyph(0xE7E8, p, g_powerOpen ? Light : S3);
+            AddHit(p, Act::PowerMenu, 0, Text::Power);
+            if (g_query.empty())
+                for (int i = static_cast<int>(g_quick.size()) - 1; i >= 0; i--)
+                {
+                    const auto& q = g_quick[i];
+                    right -= 36;
+                    const D2D1_RECT_F r{ right, y + 4, right + 36, y + 40 };
+                    if (Hovered(Act::Quick, i)) Fill(r, S2, 8);
+                    Glyph(q.Locked ? 0xE72E : q.Glyph, r, q.On && !q.Locked ? Light : S3);
+                    AddHit(r, Act::Quick, i, q.Tip);
+                }
+        }
+        else if (!g_query.empty())
+        {
+            right -= 36;
+            const D2D1_RECT_F c{ right, y + 4, right + 36, y + 40 };
+            Glyph(0xE711, c, S3);
+            AddHit(c, Act::Clear);
+        }
+        const D2D1_RECT_F t{ x + 40, y, right - 4, y + 44 };
+        if (g_query.empty()) Write(shortPlaceholder ? Text::SearchShort : Text::SearchLong, t, Size::Normal, false, S3);
+        else
+        {
+            Write(g_query, t, Size::Normal, false, Light);
+            const float caret = std::min(t.left + Width(g_query, Size::Normal, false) + 1, t.right);
+            Fill({ caret, y + 13, caret + 1.5f, y + 31 }, Light, 0); // a still caret (no blinking: no timer)
+        }
+        return y + 44;
+    }
+
+    float DrawResults(float x, float y, float w)
+    {
+        if (g_results.empty())
+        {
+            Write(Text::NoResults, { x + 10, y, x + w, y + 40 }, Size::Normal, false, S3);
+            y += 40;
+        }
+        Kind last = Kind::App;
+        for (int i = 0; i < static_cast<int>(g_results.size()); i++)
+        {
+            const auto& r = g_results[i];
+            if (i > 0 && (i == 1 || r.What != last))
+            {
+                const wchar_t* group = r.What == Kind::App ? Text::Apps : r.What == Kind::Setting ? Text::Settings : r.What == Kind::Folder ? Text::FoldersGroup : Text::Files;
+                Write(group, { x + 10, y + 6, x + w, y + 30 }, Size::Small, true, S3);
+                y += 30;
+            }
+            last = r.What;
+            const float h = r.Best ? 56.0f : 40.0f;
+            const D2D1_RECT_F row{ x, y, x + w, y + h };
+            if (i == g_selected) Fill(row, S2, 8); else if (Hovered(Act::Result, i)) Fill(row, S1, 8);
+            const float icon = r.Best ? 32.0f : 24.0f;
+            const D2D1_RECT_F ir{ x + 10, y + (h - icon) / 2, x + 10 + icon, y + (h + icon) / 2 };
+            if (r.What == Kind::App) DrawIcon(r.Target, ir, g_scale);
+            else Glyph(r.What == Kind::Setting ? 0xE713 : r.What == Kind::Folder ? 0xE8B7 : 0xE8A5, ir, S3);
+            const float nameW = std::min(Width(r.Name, Size::Normal, false) + 4, w * 0.6f);
+            Write(r.Name, { ir.right + 12, y, ir.right + 12 + nameW, y + h }, Size::Normal, r.Best, Light);
+            const std::wstring detail = r.Best ? (r.What == Kind::App ? Text::Apps : r.What == Kind::Setting ? Text::Settings : r.What == Kind::Folder ? Text::FoldersGroup : Text::Files) : r.Detail;
+            Write(detail, { ir.right + 24 + nameW, y, row.right - 10, y + h }, Size::Small, false, S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            AddHit(row, Act::Result, i);
+            y += h;
+        }
+        if (!g_indexOn)
+        {
+            y += 6;
+            Write(Text::FilesOff, { x + 10, y, x + w - 10, y + 32 }, Size::Small, false, S3);
+            y += 32;
+            const float bw = Width(Text::FilesTurnOn, Size::Small, true) + 28;
+            const D2D1_RECT_F b{ x + 10, y, x + 10 + bw, y + 32 };
+            Fill(b, Hovered(Act::IndexOn, 0) ? S2 : S1, 8);
+            Write(Text::FilesTurnOn, b, Size::Small, true, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+            AddHit(b, Act::IndexOn);
+            y += 40;
+        }
+        return y;
+    }
+
+    float DrawPins(float x, float y, float w, int cols, bool labels, size_t max)
+    {
+        const size_t count = std::min(g_pins.size(), max);
+        const float cw = w / cols, ch = labels ? 76.0f : 52.0f, icon = labels ? 32.0f : 28.0f;
+        for (size_t i = 0; i < count; i++)
+        {
+            const float cx = x + (i % cols) * cw, cy = y + (i / cols) * ch;
+            const D2D1_RECT_F cell{ cx + 1, cy, cx + cw - 1, cy + ch };
+            if (Hovered(Act::Pin, static_cast<int>(i))) Fill(cell, S1, 10);
+            const D2D1_RECT_F ir{ cx + (cw - icon) / 2, cy + (labels ? 12 : (ch - icon) / 2), cx + (cw + icon) / 2, cy + (labels ? 12 : (ch - icon) / 2) + icon };
+            DrawIcon(g_pins[i].Id, ir, g_scale);
+            if (labels) Write(g_pins[i].Name, { cx + 4, cy + 50, cx + cw - 4, cy + 70 }, Size::Small, false, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+            AddHit(cell, Act::Pin, static_cast<int>(i), g_pins[i].Name);
+        }
+        return y + ((count + cols - 1) / cols) * ch;
+    }
+
+    float Header(const wchar_t* text, float x, float y, float w, const wchar_t* link = nullptr, Act linkAct = Act::None)
+    {
+        y += 20;
+        Write(text, { x + 4, y, x + w, y + 20 }, Size::Small, true, S3);
+        if (link)
+        {
+            const float lw = Width(link, Size::Small, false) + 8;
+            const D2D1_RECT_F l{ x + w - lw - 4, y, x + w - 4, y + 20 };
+            Write(link, l, Size::Small, false, Hovered(linkAct, 0) ? Light : S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            AddHit(l, linkAct);
+        }
+        return y + 28;
+    }
+
+    float DrawQuickBlocks(float x, float y, float w)
+    {
+        const float cw = (w - 8) / 2;
+        for (size_t i = 0; i < g_quick.size(); i++)
+        {
+            const auto& q = g_quick[i];
+            const float cx = x + (i % 2) * (cw + 8), cy = y + (i / 2) * 56;
+            const D2D1_RECT_F b{ cx, cy, cx + cw, cy + 48 };
+            const bool on = q.On && !q.Locked && q.Available;
+            Fill(b, q.Locked ? Dark : on ? Light : Hovered(Act::Quick, static_cast<int>(i)) ? S2 : S1, 10);
+            const UINT32 fg = q.Locked ? S3 : on ? Dark : Light;
+            Glyph(q.Glyph, { cx + 10, cy, cx + 34, cy + 48 }, fg);
+            Write(q.Label, { cx + 42, cy, cx + cw * 0.55f, cy + 48 }, Size::Normal, true, fg);
+            if (q.Locked) Glyph(0xE72E, { cx + cw - 34, cy, cx + cw - 10, cy + 48 }, S3);
+            else Write(q.Value, { cx + cw * 0.55f, cy, cx + cw - 12, cy + 48 }, Size::Small, false, on ? S2 : S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            AddHit(b, Act::Quick, static_cast<int>(i), q.Tip);
+        }
+        return y + ((g_quick.size() + 1) / 2) * 56 - (g_quick.empty() ? 0 : 8);
+    }
+
+    float DrawQuickRound(float x, float y, float w)
+    {
+        if (g_quick.empty()) return y;
+        const float step = std::min(76.0f, w / g_quick.size());
+        float cx = x + (w - step * g_quick.size()) / 2;
+        for (size_t i = 0; i < g_quick.size(); i++, cx += step)
+        {
+            const auto& q = g_quick[i];
+            const bool on = q.On && !q.Locked && q.Available;
+            const D2D1_RECT_F c{ cx + (step - 44) / 2, y, cx + (step + 44) / 2, y + 44 };
+            if (!g_dry) g_brush->SetColor(Color(q.Locked ? Dark : on ? Light : Hovered(Act::Quick, static_cast<int>(i)) ? S2 : S1));
+            if (!g_dry) g_rt->FillEllipse(D2D1::Ellipse({ (c.left + c.right) / 2, y + 22 }, 22, 22), g_brush.get());
+            Glyph(q.Locked ? 0xE72E : q.Glyph, c, q.Locked ? S3 : on ? Dark : Light);
+            Write(q.Label, { cx, y + 48, cx + step, y + 68 }, Size::Small, false, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+            AddHit({ cx, y, cx + step, y + 68 }, Act::Quick, static_cast<int>(i), q.Tip);
+        }
+        return y + 68;
+    }
+
+    float DrawFoot(float y, float w)
+    {
+        const D2D1_RECT_F foot{ 0, y, w, y + 56 };
+        Fill(foot, S1, 0);
+        const D2D1_RECT_F av{ Pad, y + 12, Pad + 32, y + 44 };
+        if (g_dry) {}
+        else if (auto a = Avatar())
+        {
+            com_ptr<ID2D1EllipseGeometry> circle;
+            com_ptr<ID2D1Layer> layer;
+            g_d2d->CreateEllipseGeometry(D2D1::Ellipse({ av.left + 16, av.top + 16 }, 16, 16), circle.put());
+            g_rt->CreateLayer(nullptr, layer.put());
+            g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), circle.get()), layer.get());
+            g_rt->DrawBitmap(a, av);
+            g_rt->PopLayer();
+        }
+        else
+        {
+            g_brush->SetColor(Color(S2));
+            g_rt->FillEllipse(D2D1::Ellipse({ av.left + 16, av.top + 16 }, 16, 16), g_brush.get());
+            const auto name = UserName();
+            Write(name.empty() ? L"" : name.substr(0, 1), av, Size::Normal, true, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+        Write(UserName(), { av.right + 12, y, av.right + 170, y + 56 }, Size::Normal, false, Light);
+        float right = w - Pad + 4;
+        const D2D1_RECT_F p{ right - 36, y + 10, right, y + 46 };
+        if (Hovered(Act::PowerMenu, 0)) Fill(p, S2, 8);
+        Glyph(0xE7E8, p, g_powerOpen ? Light : S3);
+        AddHit(p, Act::PowerMenu, 0, Text::Power);
+        right -= 44;
+        if (g_powerOpen)
+            for (int k = 3; k >= 0; k--)
+            {
+                const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777 };
+                const wchar_t* tips[] = { Text::Lock, Text::SignOut, Text::Sleep, Text::Restart };
+                const D2D1_RECT_F b{ right - 36, y + 10, right, y + 46 };
+                if (Hovered(Act::PowerDo, k)) Fill(b, S2, 8);
+                Glyph(glyphs[k], b, S3);
+                AddHit(b, Act::PowerDo, k, tips[k]);
+                right -= 40;
+            }
+        else
+        {
+            const float kw = std::min(Width(g_kosText, Size::Normal, g_kosWarn) + 8, right - av.right - 180);
+            const D2D1_RECT_F k{ right - kw, y, right, y + 56 };
+            Write(g_kosText, k, Size::Normal, g_kosWarn, Hovered(Act::KosState, 0) || g_kosWarn ? Light : S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            AddHit(k, Act::KosState);
+        }
+        return y + 56;
+    }
+
+    float DrawAllApps(float x, float y, float w, float height)
+    {
+        const auto apps = Apps();
+        const float rowH = 40;
+        const float total = apps->size() * rowH;
+        g_scroll = std::clamp(g_scroll, 0.0f, std::max(0.0f, total - height));
+        if (!g_dry) g_rt->PushAxisAlignedClip({ x, y, x + w, y + height }, D2D1_ANTIALIAS_MODE_ALIASED);
+        for (size_t i = static_cast<size_t>(g_scroll / rowH); i < apps->size(); i++)
+        {
+            const float ry = y + i * rowH - g_scroll;
+            if (ry > y + height) break;
+            const D2D1_RECT_F row{ x, ry, x + w, ry + rowH };
+            if (Hovered(Act::AllApp, static_cast<int>(i))) Fill(row, S1, 8);
+            DrawIcon((*apps)[i].Id, { x + 10, ry + 8, x + 34, ry + 32 }, g_scale);
+            Write((*apps)[i].Name, { x + 46, ry, x + w - 10, ry + rowH }, Size::Normal, false, Light);
+            AddHit({ x, std::max(ry, y), x + w, std::min(ry + rowH, y + height) }, Act::AllApp, static_cast<int>(i));
+        }
+        if (!g_dry) g_rt->PopAxisAlignedClip();
+        return y + height;
+    }
+
+    /// Lays out and draws the chosen layout; returns its height. With draw false only the height counts (hits are kept anyway).
+    float Layout(float w)
+    {
+        g_hits.clear();
+        float y = 0;
+        const bool searching = !g_query.empty();
+        switch (g_config.Layout)
+        {
+        case LayoutKind::B5c:
+        {
+            y = 10;
+            const float x = 10, iw = w - 20;
+            if (g_powerOpen)
+            {
+                float right = x + iw;
+                for (int k = 3; k >= 0; k--)
+                {
+                    const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777 };
+                    const wchar_t* tips[] = { Text::Lock, Text::SignOut, Text::Sleep, Text::Restart };
+                    const D2D1_RECT_F b{ right - 36, y, right, y + 36 };
+                    if (Hovered(Act::PowerDo, k)) Fill(b, S2, 8);
+                    Glyph(glyphs[k], b, S3);
+                    AddHit(b, Act::PowerDo, k, tips[k]);
+                    right -= 40;
+                }
+                y += 42;
+            }
+            if (searching) y = DrawResults(x, y, iw) + 8;
+            else if (g_allApps) y = DrawAllApps(x, y, iw, 360) + 8;
+            else y = DrawPins(x, y, iw, 8, false, 8) + 6;
+            y = DrawSearch(x, y, iw, true, true) + 10;
+            break;
+        }
+        case LayoutKind::B1:
+        case LayoutKind::B3:
+        {
+            const bool b3 = g_config.Layout == LayoutKind::B3;
+            const float x = Pad, iw = w - 2 * Pad;
+            y = Pad;
+            if (b3 && !searching && !g_allApps) y = DrawQuickRound(x, y, iw) + 12;
+            y = DrawSearch(x, y, iw, false, false);
+            if (searching) y = DrawResults(x, y + 10, iw) + Pad;
+            else if (g_allApps)
+            {
+                y = Header(Text::AllApps, x, y, iw, Text::Back, Act::Back);
+                y = DrawAllApps(x, y, iw, 380) + Pad;
+            }
+            else
+            {
+                y = Header(Text::Pinned, x, y, iw, Text::AllApps, Act::AllApps);
+                y = DrawPins(x, y, iw, 6, true, 12);
+                if (!b3)
+                {
+                    if (!g_quick.empty()) { y = Header(Text::Quick, x, y, iw); y = DrawQuickBlocks(x, y, iw); }
+                    y = Header(Text::Folders, x, y, iw);
+                    float fx = x + 4;
+                    for (size_t i = 0; i < g_folders.size(); i++)
+                    {
+                        const float fw = Width(g_folders[i].Name, Size::Normal, false) + 34;
+                        if (fx + fw > x + iw) { fx = x + 4; y += 32; }
+                        const D2D1_RECT_F f{ fx, y, fx + fw, y + 32 };
+                        const UINT32 c = Hovered(Act::Folder, static_cast<int>(i)) ? Light : S3;
+                        Glyph(0xE8B7, { fx, y, fx + 20, y + 32 }, c);
+                        Write(g_folders[i].Name, { fx + 26, y, fx + fw, y + 32 }, Size::Normal, false, c);
+                        AddHit(f, Act::Folder, static_cast<int>(i));
+                        fx += fw + 18;
+                    }
+                    y += 32 + Pad;
+                }
+                else if (g_recentOff)
+                {
+                    // The section is gone while Windows keeps no recent files; the switch to bring them back (not when a policy holds it).
+                    y += 16;
+                    Write(Text::RecentOff, { x + 4, y, x + iw - 120, y + 32 }, Size::Small, false, S3);
+                    if (!g_recentPolicy)
+                    {
+                        const D2D1_RECT_F b{ x + iw - 110, y, x + iw, y + 32 };
+                        Fill(b, Hovered(Act::RecentOn, 0) ? S2 : S1, 8);
+                        Write(Text::RecentTurnOn, b, Size::Small, true, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+                        AddHit(b, Act::RecentOn);
+                    }
+                    y += 32 + Pad;
+                }
+                else
+                {
+                    y = Header(Text::Recent, x, y, iw);
+                    for (size_t i = 0; i < g_recent.size(); i++)
+                    {
+                        const D2D1_RECT_F row{ x, y, x + iw, y + 40 };
+                        if (Hovered(Act::Recent, static_cast<int>(i))) Fill(row, S1, 8);
+                        Glyph(0xE8A5, { x + 10, y + 8, x + 34, y + 32 }, S3);
+                        Write(g_recent[i].Name, { x + 46, y, x + iw - 10, y + 40 }, Size::Normal, false, Light);
+                        AddHit(row, Act::Recent, static_cast<int>(i));
+                        y += 40;
+                    }
+                    y += Pad - 4;
+                }
+            }
+            y = DrawFoot(y, w);
+            break;
+        }
+        }
+        return y;
+    }
+
+    float MenuWidth() { return g_config.Layout == LayoutKind::B5c ? 460.0f : 600.0f; }
+
+    bool EnsureTarget()
+    {
+        if (g_rt) return true;
+        RECT rc; GetClientRect(g_menu, &rc);
+        const float dpi = static_cast<float>(GetDpiForWindow(g_menu));
+        const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), dpi, dpi);
+        if (FAILED(g_d2d->CreateHwndRenderTarget(props, D2D1::HwndRenderTargetProperties(g_menu, { static_cast<UINT32>(std::max<LONG>(rc.right, 1)), static_cast<UINT32>(std::max<LONG>(rc.bottom, 1)) }), g_rt.put()))) return false;
+        g_rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        g_rt->CreateSolidColorBrush(Color(Light), g_brush.put());
+        g_icons.clear(); g_avatar = nullptr; g_avatarTried = false; // bitmaps belong to the old target
+        return true;
+    }
+
+    void Paint()
+    {
+        if (!EnsureTarget()) return;
+        g_scale = GetDpiForWindow(g_menu) / 96.0f;
+        g_rt->BeginDraw();
+        g_rt->Clear(Color(Dark));
+        Layout(MenuWidth());
+        if (g_rt->EndDraw() == D2DERR_RECREATE_TARGET) { g_rt = nullptr; g_brush = nullptr; }
+    }
+
+    /// Sizes the window to the layout and puts it above the taskbar: centered when the taskbar is centered (TaskbarAl), else at its left.
+    void PlaceMenu()
+    {
+        if (!EnsureTarget()) return;
+        g_scale = GetDpiForWindow(g_menu) / 96.0f;
+        g_dry = true;
+        const float h = Layout(MenuWidth());
+        g_dry = false;
+        POINT cursor; GetCursorPos(&cursor);
+        HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
+        MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(monitor, &mi);
+        const int w = static_cast<int>(MenuWidth() * g_scale), height = static_cast<int>(h * g_scale), gap = static_cast<int>(12 * g_scale);
+        const bool centered = RegDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", 1) != 0;
+        const int x = centered ? (mi.rcWork.left + mi.rcWork.right - w) / 2 : mi.rcWork.left + gap;
+        const int y = std::max(static_cast<int>(mi.rcWork.top) + gap, static_cast<int>(mi.rcWork.bottom) - height - gap);
+        SetWindowPos(g_menu, HWND_TOPMOST, x, y, w, height, SWP_NOACTIVATE);
+        g_rt->Resize({ static_cast<UINT32>(w), static_cast<UINT32>(height) });
+    }
+
+    void Redraw() { PlaceMenu(); InvalidateRect(g_menu, nullptr, FALSE); }
+
+    void Hide()
+    {
+        if (!IsWindowVisible(g_menu)) return;
+        ShowWindow(g_menu, SW_HIDE);
+        g_hiddenAt = GetTickCount64();
+        PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
+        SendMessageW(g_tip, TTM_POP, 0, 0);
+    }
+
+    /// Everything the menu shows, read now (opening is the only time KOS Start reads the system).
+    void Refresh()
+    {
+        LoadConfig();
+        const auto apps = Apps();
+        g_pins.clear();
+        for (auto& p : g_config.Pins) if (auto a = ResolvePin(p, *apps); !a.Id.empty()) g_pins.push_back(a);
+        // The buttons the config names, with the values read last time (the worker reads them again now).
+        std::vector<QuickState> quick;
+        for (auto& id : g_config.Quick)
+        {
+            const auto old = std::find_if(g_quick.begin(), g_quick.end(), [&](const QuickState& q) { return q.Id == id; });
+            quick.push_back(old != g_quick.end() ? *old : Quick(id, false));
+        }
+        g_quick = quick;
+        if (g_folders.empty()) g_folders = UserFolders();
+        g_recentOff = RecentOff(g_recentPolicy);
+        g_recent = g_recentOff || g_config.Layout != LayoutKind::B3 ? std::vector<Place>{} : RecentFiles(5);
+        if (GetTickCount64() - g_appsAt > 60000 || apps->empty()) { g_appsAt = GetTickCount64(); LoadAppsAsync(); } // new installs, at most once a minute
+        ReadStatesAsync(g_config.Quick);
+    }
+
+    void Open(WPARAM reason)
+    {
+        g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1;
+        Refresh();
+        PlaceMenu();
+        ShowWindow(g_menu, SW_SHOW);
+        SetForegroundWindow(g_menu);
+        Paint();
+        ValidateRect(g_menu, nullptr);
+        if (g_perf)
+        {
+            LARGE_INTEGER now; QueryPerformanceCounter(&now);
+            if (reason == 1 && g_keyAt.QuadPart) Log(L"perf: key to menu drawn " + std::to_wstring((now.QuadPart - g_keyAt.QuadPart) * 1000 / g_freq.QuadPart) + L" ms");
+            PROCESS_MEMORY_COUNTERS_EX m{ sizeof m };
+            if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m)) Log(L"perf: private " + std::to_wstring(m.PrivateUsage / 1024) + L" KB");
+        }
+    }
+
+    void Activate(int index, bool right)
+    {
+        if (index < 0 || index >= static_cast<int>(g_hits.size())) return;
+        const Hit h = g_hits[index];
+        if (right && h.What != Act::Pin && h.What != Act::Result && h.What != Act::AllApp) // anywhere else: the quick buttons
+        {
+            // Which quick buttons the menu shows (at most 4, in KOS Start's order), written to the config like a pin.
+            HMENU menu = CreatePopupMenu();
+            auto& chosen = g_config.Quick;
+            for (int i = 0; i < static_cast<int>(std::size(QuickIds)); i++)
+            {
+                const bool on = std::find(chosen.begin(), chosen.end(), QuickIds[i]) != chosen.end();
+                AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : 0) | (!on && chosen.size() >= 4 ? MF_GRAYED : 0), i + 1, Quick(QuickIds[i], false).Label.c_str());
+            }
+            POINT pt; GetCursorPos(&pt);
+            const int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, g_menu, nullptr);
+            DestroyMenu(menu);
+            if (picked < 1) return;
+            const std::wstring id = QuickIds[picked - 1];
+            if (auto it = std::find(chosen.begin(), chosen.end(), id); it != chosen.end()) chosen.erase(it);
+            else
+            {
+                std::vector<std::wstring> ordered; // KOS Start's order, not the order of the clicks
+                for (auto q : QuickIds) if (q == id || std::find(chosen.begin(), chosen.end(), q) != chosen.end()) ordered.push_back(q);
+                chosen = ordered;
+            }
+            if (WriteText(ConfigPath(), WriteConfig(g_config))) { WIN32_FILE_ATTRIBUTE_DATA a{}; if (GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a)) g_configTime = a.ftLastWriteTime; }
+            Refresh();
+            Redraw();
+            return;
+        }
+        if (right)
+        {
+            // Pin or unpin: an app (pinned, in the results or in All apps) by its Apps folder id.
+            std::wstring id, name;
+            const auto apps = Apps();
+            if (h.What == Act::Pin) { id = g_pins[h.Arg].Id; name = g_pins[h.Arg].Name; }
+            else if (h.What == Act::Result && g_results[h.Arg].What == Kind::App) { id = g_results[h.Arg].Target; name = g_results[h.Arg].Name; }
+            else if (h.What == Act::AllApp && h.Arg < static_cast<int>(apps->size())) { id = (*apps)[h.Arg].Id; name = (*apps)[h.Arg].Name; }
+            if (id.empty()) return;
+            auto& pins = g_config.Pins;
+            const auto it = std::find_if(pins.begin(), pins.end(), [&](const std::wstring& p)
+            {
+                return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL;
+            });
+            HMENU menu = CreatePopupMenu();
+            AppendMenuW(menu, MF_STRING, 1, it != pins.end() ? Text::Unpin : Text::Pin);
+            POINT pt; GetCursorPos(&pt);
+            const int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, g_menu, nullptr);
+            DestroyMenu(menu);
+            if (chosen != 1) return;
+            if (it != pins.end()) pins.erase(it); else if (pins.size() < 24) pins.push_back(id);
+            if (WriteText(ConfigPath(), WriteConfig(g_config))) { WIN32_FILE_ATTRIBUTE_DATA a{}; if (GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a)) g_configTime = a.ftLastWriteTime; }
+            Refresh();
+            Redraw();
+            return;
+        }
+        switch (h.What)
+        {
+        case Act::Pin: Hide(); OpenParsing(g_pins[h.Arg].Id, true); break;
+        case Act::AllApp: { const auto apps = Apps(); if (h.Arg < static_cast<int>(apps->size())) { Hide(); OpenParsing((*apps)[h.Arg].Id, true); } break; }
+        case Act::Result:
+        {
+            const auto r = g_results[h.Arg];
+            Hide();
+            if (r.What == Kind::App) OpenParsing(r.Target, true);
+            else if (r.What == Kind::Setting) OpenUri(r.Target);
+            else OpenParsing(r.Target, false);
+            break;
+        }
+        case Act::Folder: Hide(); OpenParsing(g_folders[h.Arg].Path, false); break;
+        case Act::Recent: Hide(); OpenParsing(g_recent[h.Arg].Path, false); break;
+        case Act::Quick: QuickClick(g_quick[h.Arg].Id); if (g_quick[h.Arg].Id == L"kos" || g_quick[h.Arg].Locked) Hide(); else { g_quick[h.Arg] = Quick(g_quick[h.Arg].Id); Redraw(); } break;
+        case Act::PowerMenu: g_powerOpen = !g_powerOpen; Redraw(); break;
+        case Act::PowerDo: Hide(); Power(h.Arg); break;
+        case Act::AllApps: g_allApps = true; g_scroll = 0; Redraw(); break;
+        case Act::Back: g_allApps = false; Redraw(); break;
+        case Act::KosState: Hide(); OpenToolbox(L"--page kos-state"); break;
+        case Act::RecentOn:
+        {
+            HKEY key;
+            if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) == ERROR_SUCCESS)
+            {
+                const DWORD one = 1;
+                RegSetValueExW(key, L"Start_TrackDocs", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&one), sizeof one);
+                RegCloseKey(key);
+            }
+            Refresh(); Redraw();
+            break;
+        }
+        case Act::IndexOn: Hide(); OpenToolbox(L"--item windows-search"); break;
+        case Act::Clear: g_query.clear(); Rebuild(); Redraw(); break;
+        default: break;
+        }
+    }
+
+    int HitAt(POINT p)
+    {
+        const float x = p.x / g_scale, y = p.y / g_scale;
+        for (int i = static_cast<int>(g_hits.size()) - 1; i >= 0; i--)
+            if (x >= g_hits[i].R.left && x < g_hits[i].R.right && y >= g_hits[i].R.top && y < g_hits[i].R.bottom) return i;
+        return -1;
+    }
+
+    void Tip(int index)
+    {
+        static int shown = -2;
+        if (index == shown) return;
+        shown = index;
+        TOOLINFOW ti{ sizeof ti, TTF_IDISHWND | TTF_TRACK | TTF_ABSOLUTE, g_menu, reinterpret_cast<UINT_PTR>(g_menu) };
+        if (index < 0 || g_hits[index].Tip.empty()) { SendMessageW(g_tip, TTM_TRACKACTIVATE, FALSE, reinterpret_cast<LPARAM>(&ti)); return; }
+        ti.lpszText = const_cast<wchar_t*>(g_hits[index].Tip.c_str());
+        SendMessageW(g_tip, TTM_UPDATETIPTEXTW, 0, reinterpret_cast<LPARAM>(&ti));
+        POINT pt{ static_cast<LONG>(g_hits[index].R.left * g_scale), static_cast<LONG>(g_hits[index].R.top * g_scale) - 28 };
+        ClientToScreen(g_menu, &pt);
+        SendMessageW(g_tip, TTM_TRACKPOSITION, 0, MAKELPARAM(pt.x, pt.y));
+        SendMessageW(g_tip, TTM_TRACKACTIVATE, TRUE, reinterpret_cast<LPARAM>(&ti));
+    }
+
+    void Typed()
+    {
+        g_selected = 0; g_allApps = false;
+        AskFiles();
+        Rebuild();
+        Redraw();
+    }
+
+    LRESULT CALLBACK MenuProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
+    {
+        if (msg == g_toggle)
+        {
+            PostMessageW(hwnd, WmShow, w, 0); // answered at once: the key hook waits on it
+            return 1;
+        }
+        switch (msg)
+        {
+        case WmShow:
+            if (w == 3) { if (IsWindowVisible(hwnd)) ReadStatesAsync(g_config.Quick); return 0; }
+            if (IsWindowVisible(hwnd)) Hide();
+            else if (GetTickCount64() - g_hiddenAt > 300) Open(w); // the click that closed it by taking the focus away isn't a reopen
+            return 0;
+        case WmFilesDone:
+            if (static_cast<unsigned>(w) == g_searchAsked && IsWindowVisible(hwnd))
+            {
+                { std::lock_guard g(g_searchLock); g_files = g_searchFiles; g_filesFor = g_searchDone; }
+                Rebuild(); Redraw();
+            }
+            return 0;
+        case WmAppsDone:
+            if (!IsWindowVisible(hwnd) && !g_warm)
+            {
+                // Once, before the first press: everything an open needs (the pins' icons, the fonts, the states) is loaded, drawn hidden.
+                g_warm = true;
+                Refresh();
+                PlaceMenu();
+                Paint();
+                return 0;
+            }
+            if (IsWindowVisible(hwnd))
+            {
+                const auto apps = Apps();
+                g_pins.clear();
+                for (auto& p : g_config.Pins) if (auto a = ResolvePin(p, *apps); !a.Id.empty()) g_pins.push_back(a);
+                Rebuild();
+                Redraw();
+            }
+            return 0;
+        case WmStatesDone:
+        {
+            std::unique_ptr<States> st(reinterpret_cast<States*>(l));
+            if (st->Quick.size() == g_quick.size()) g_quick = st->Quick; // else the config changed meanwhile: the next read brings them
+            g_indexOn = st->IndexOn;
+            g_kosText = st->KosText; g_kosWarn = st->KosWarn;
+            if (IsWindowVisible(hwnd)) { if (!g_query.empty()) Rebuild(); Redraw(); }
+            return 0;
+        }
+        case WM_WTSSESSION_CHANGE:
+            if (w == WTS_SESSION_UNLOCK || w == WTS_SESSION_LOGON) PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
+            return 0;
+        case WM_ACTIVATE:
+            if (LOWORD(w) == WA_INACTIVE) Hide();
+            return 0;
+        case WM_PAINT:
+        {
+            PAINTSTRUCT ps;
+            BeginPaint(hwnd, &ps);
+            Paint();
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_MOUSEMOVE:
+        {
+            const int hit = HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
+            if (hit != g_hover) { g_hover = hit; InvalidateRect(hwnd, nullptr, FALSE); Tip(hit); }
+            TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, hwnd };
+            TrackMouseEvent(&t);
+            return 0;
+        }
+        case WM_MOUSELEAVE: g_hover = -1; Tip(-1); InvalidateRect(hwnd, nullptr, FALSE); return 0;
+        case WM_LBUTTONUP: Activate(HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }), false); return 0;
+        case WM_RBUTTONUP: Activate(HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }), true); return 0;
+        case WM_MOUSEWHEEL:
+        {
+            POINT p{ GET_X_LPARAM(l), GET_Y_LPARAM(l) };
+            ScreenToClient(hwnd, &p);
+            const int hit = HitAt(p);
+            if (g_allApps) { g_scroll -= GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 80; InvalidateRect(hwnd, nullptr, FALSE); }
+            else if (hit >= 0 && g_hits[hit].What == Act::Quick && g_quick[g_hits[hit].Arg].Id == L"volume")
+                if (auto v = Speakers()) { float level = 0; v->GetMasterVolumeLevelScalar(&level); v->SetMasterVolumeLevelScalar(std::clamp(level + GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 0.02f, 0.0f, 1.0f), nullptr); g_quick[g_hits[hit].Arg] = Quick(L"volume"); InvalidateRect(hwnd, nullptr, FALSE); }
+            return 0;
+        }
+        case WM_CHAR:
+            if (w >= 32 && w != 127 && g_query.size() < 100) { g_query += static_cast<wchar_t>(w); Typed(); }
+            return 0;
+        case WM_KEYDOWN:
+            switch (w)
+            {
+            case VK_ESCAPE:
+                if (!g_query.empty()) { g_query.clear(); Typed(); }
+                else if (g_allApps) { g_allApps = false; Redraw(); }
+                else Hide();
+                return 0;
+            case VK_BACK:
+                if (g_query.empty()) return 0;
+                if (GetKeyState(VK_CONTROL) & 0x8000)
+                {
+                    while (!g_query.empty() && g_query.back() == L' ') g_query.pop_back();
+                    while (!g_query.empty() && g_query.back() != L' ') g_query.pop_back();
+                }
+                else g_query.pop_back();
+                Typed();
+                return 0;
+            case VK_DOWN: if (!g_results.empty()) { g_selected = std::min(g_selected + 1, static_cast<int>(g_results.size()) - 1); InvalidateRect(hwnd, nullptr, FALSE); } return 0;
+            case VK_UP: if (!g_results.empty()) { g_selected = std::max(g_selected - 1, 0); InvalidateRect(hwnd, nullptr, FALSE); } return 0;
+            case VK_RETURN:
+                for (int i = 0; i < static_cast<int>(g_hits.size()); i++) if (g_hits[i].What == Act::Result && g_hits[i].Arg == g_selected) { Activate(i, false); break; }
+                return 0;
+            }
+            break;
+        case WM_DPICHANGED: g_rt = nullptr; g_brush = nullptr; return 0;
+        case WM_DESTROY: PostQuitMessage(0); return 0; // KOS Engine closes it (WM_CLOSE) when another Start menu is chosen
+        case WM_SETTINGCHANGE: if (IsWindowVisible(hwnd)) Redraw(); return 0;
+        }
+        return DefWindowProcW(hwnd, msg, w, l);
+    }
+
+    // ---------- the Windows key ----------
+    // Win down passes (Windows needs it for Win+E and the others); any key or click while it is down makes it a shortcut. A Win up with
+    // nothing in between is the menu: the real up is swallowed and replaced by a mask key (a code no keyboard sends) and the up, so
+    // Windows sees a shortcut and doesn't open its own Start menu, but only when the menu window answered within 200 ms. Otherwise the
+    // up goes on and Windows' Start menu opens. A hung process has its hook skipped by Windows: the keys go on as if it weren't there.
+    bool g_winDown, g_other;
+    const WORD MaskKey = 0xE8; // unassigned
+    HHOOK g_keyboard, g_mouse;
+
+    /// The menu takes the key when its window is there and its thread isn't hung. The hook only posts: KOS sets LowLevelHooksTimeout to
+    /// 1 ms, and Windows silently drops a hook that takes longer (Hide and an unlock install it again).
+    bool MenuTakes()
+    {
+        return g_menu && !IsHungAppWindow(g_menu) && PostMessageW(g_menu, WmShow, 1, 0);
+    }
+
+    LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l)
+    {
+        if (code == HC_ACTION)
+        {
+            const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
+            const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, win = k->vkCode == VK_LWIN || k->vkCode == VK_RWIN;
+            if (!(k->flags & LLKHF_INJECTED))
+            {
+                if (win && down) { if (!g_winDown) { g_winDown = true; g_other = false; PostThreadMessageW(g_hookThread, HookMouseOn, 0, 0); } }
+                else if (win)
+                {
+                    const bool alone = g_winDown && !g_other;
+                    g_winDown = false;
+                    PostThreadMessageW(g_hookThread, HookMouseOff, 0, 0);
+                    if (alone)
+                    {
+                        QueryPerformanceCounter(&g_keyAt);
+                        // The real up is swallowed; the mask key and the up are sent right after this returns (from this thread's loop).
+                        if (MenuTakes() && PostThreadMessageW(g_hookThread, HookSend, k->vkCode, 0)) return 1;
+                    }
+                }
+                else if (down && g_winDown) g_other = true;
+                else if (down && k->vkCode == VK_ESCAPE && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && !(GetAsyncKeyState(VK_MENU) & 0x8000) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000))
+                {
+                    QueryPerformanceCounter(&g_keyAt);
+                    if (MenuTakes()) return 1; // Ctrl+Esc
+                }
+            }
+        }
+        return CallNextHookEx(nullptr, code, w, l);
+    }
+
+    /// Installed only while the Windows key is held (a click then makes it a shortcut): no mouse hook the rest of the time.
+    LRESULT CALLBACK MouseHook(int code, WPARAM w, LPARAM l)
+    {
+        if (code == HC_ACTION && g_winDown && (w == WM_LBUTTONDOWN || w == WM_RBUTTONDOWN || w == WM_MBUTTONDOWN || w == WM_MOUSEWHEEL)) g_other = true;
+        return CallNextHookEx(nullptr, code, w, l);
+    }
+
+    DWORD WINAPI HookThread(void*)
+    {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // wakes only for keys; must answer within 1 ms
+        MSG m;
+        PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE); // the queue exists before the first post
+        g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
+        if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
+        while (GetMessageW(&m, nullptr, 0, 0) > 0)
+        {
+            if (m.message == HookSend)
+            {
+                INPUT in[3]{};
+                in[0].type = in[1].type = in[2].type = INPUT_KEYBOARD;
+                in[0].ki.wVk = MaskKey; in[1].ki.wVk = MaskKey; in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                in[2].ki.wVk = static_cast<WORD>(m.wParam); in[2].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY;
+                SendInput(3, in, sizeof(INPUT));
+            }
+            else if (m.message == HookMouseOn) { if (!g_mouse) g_mouse = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, GetModuleHandleW(nullptr), 0); }
+            else if (m.message == HookMouseOff) { if (g_mouse) UnhookWindowsHookEx(g_mouse); g_mouse = nullptr; }
+            else if (m.message == HookReinstall && !g_winDown)
+            {
+                if (g_keyboard) UnhookWindowsHookEx(g_keyboard);
+                g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
+            }
+            else DispatchMessageW(&m);
+        }
+        return 0;
+    }
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
+{
+    // One per user session.
+    const auto mutex = CreateMutexW(nullptr, TRUE, L"Local\\KosStart");
+    if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    g_perf = commandLine && wcsstr(commandLine, L"--perf");
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+    QueryPerformanceFrequency(&g_freq);
+    CreateFactories();
+    WNDCLASSW wc{ CS_DROPSHADOW, MenuProc, 0, 0, instance, nullptr, LoadCursorW(nullptr, IDC_ARROW), nullptr, nullptr, L"KosStart.Menu" };
+    RegisterClassW(&wc);
+    g_menu = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, wc.lpszClassName, L"KOS Start", WS_POPUP, 0, 0, 460, 400, nullptr, nullptr, instance, nullptr);
+    if (!g_menu) return 1;
+    const DWM_WINDOW_CORNER_PREFERENCE round = DWMWCP_ROUND;
+    DwmSetWindowAttribute(g_menu, DWMWA_WINDOW_CORNER_PREFERENCE, &round, sizeof round);
+    const BOOL dark = TRUE;
+    DwmSetWindowAttribute(g_menu, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
+    g_tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0, 0, 0, g_menu, nullptr, instance, nullptr);
+    TOOLINFOW ti{ sizeof ti, TTF_IDISHWND | TTF_TRACK | TTF_ABSOLUTE, g_menu, reinterpret_cast<UINT_PTR>(g_menu) };
+    ti.lpszText = const_cast<wchar_t*>(L"");
+    SendMessageW(g_tip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
+    // Ready before the first press: the config, the apps (on a worker), the render target, fonts and the pinned icons.
+    LoadConfig();
+    g_appsAt = GetTickCount64();
+    LoadAppsAsync();
+    g_folders = UserFolders();
+    PlaceMenu();
+    std::thread(SearchThread).detach();
+    if (auto t = CreateThread(nullptr, 0, HookThread, nullptr, 0, &g_hookThread)) CloseHandle(t);
+    WTSRegisterSessionNotification(g_menu, NOTIFY_FOR_THIS_SESSION);
+    if (g_perf) Log(L"perf: started");
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    return 0;
+}

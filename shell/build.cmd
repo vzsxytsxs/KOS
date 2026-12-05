@@ -3,6 +3,9 @@ rem Builds KosShell.dll into shell\bin (x64, static CRT, C++/WinRT from the Wind
 rem classic apps (KosDark.cpp), the folder fix (KosFolders.cpp) and the context menu icons (KosMenus.cpp). Needs Visual Studio 2022 Build Tools (C++ workload).
 rem "build.cmd probe": the test build, into shell\bin\probe: it logs to %TEMP%\KosShell-probe.txt and takes a few scrollbar track
 rem rectangles of any XAML process as its parts, so the loading, the tree callbacks and the switch can be checked without the taskbar.
+rem Also KOS Start (start\): KosStart.exe, the menu (no .NET), and KosStartCore.dll, its config and search logic for the xUnit tests.
+rem The VM failure builds, into shell\bin\<mode>: "startprobe" (KOS Start's hook logs to %TEMP%\KosStart-hook.txt), "startunknown" (the
+rem Start button is never recognized: an unknown Explorer), "startnoforward" (the hook never hands a press to KosStart.exe).
 setlocal
 set VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe
 for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -property installationPath`) do set VS=%%i
@@ -12,6 +15,13 @@ call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 set OUT=%~dp0bin
 set DEFS=
 if /i "%~1"=="probe" (set OUT=%~dp0bin\probe& set DEFS=/DKOS_SHELL_PROBE)
+if /i "%~1"=="startprobe" (set OUT=%~dp0bin\startprobe& set DEFS=/DKOS_START_PROBE)
+if /i "%~1"=="startunknown" (set OUT=%~dp0bin\startunknown& set DEFS=/DKOS_START_PROBE /DKOS_START_TEST_UNKNOWN)
+if /i "%~1"=="startnoforward" (set OUT=%~dp0bin\startnoforward& set DEFS=/DKOS_START_PROBE /DKOS_START_TEST_NOFORWARD)
 if not exist "%OUT%" mkdir "%OUT%"
 rem C++20 because C++/WinRT needs the coroutine header (the old experimental/coroutine was removed from the newest MSVC); the shared_ptr atomic functions the code uses are only deprecated there, not removed.
-cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" /guard:cf /link /guard:cf /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
+cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" "%~dp0KosStartHook.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" /guard:cf /link /guard:cf /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
+if not exist "%OUT%\start" mkdir "%OUT%\start"
+if not exist "%OUT%\core" mkdir "%OUT%\core"
+cl /nologo %DEFS% /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib || exit /b 1
+cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStartCore.dll" /Fo"%OUT%\core\\" /guard:cf /link /guard:cf windowsapp.lib user32.lib || exit /b 1

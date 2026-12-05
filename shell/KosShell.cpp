@@ -30,13 +30,14 @@
 #include <memory>
 #include <atomic>
 #include <tuple>
+#include "KosStartHook.h"
 
 using namespace winrt::Windows::UI::Xaml;
 
 // {E79E0435-211E-4B70-B716-739C4751D08A}
 static const CLSID CLSID_KosShellTap = { 0xe79e0435, 0x211e, 0x4b70, { 0xb7, 0x16, 0x73, 0x9c, 0x47, 0x51, 0xd0, 0x8a } };
 
-static HMODULE g_module;
+HMODULE g_module; // KosStartHook.cpp hooks with it too
 
 namespace
 {
@@ -302,6 +303,13 @@ namespace
         {
             if (mutation != Add || !element.Name || !element.Type) return S_OK;
             const std::wstring name = element.Name, type = element.Type;
+            if (name == L"LaunchListButton" || name == L"LaunchListButton-unknown")
+            {
+                winrt::Windows::Foundation::IInspectable start;
+                winrt::check_hresult(m_diagnostics->GetIInspectableFromHandle(element.Handle, reinterpret_cast<::IInspectable**>(winrt::put_abi(start))));
+                if (auto e = start.try_as<FrameworkElement>()) KosStartElement(name, type, e);
+                return S_OK;
+            }
 #ifdef KOS_SHELL_PROBE // logs the tree's first elements and takes the first few named rectangles of any XAML process as its parts
             static int seen = 0;
             if (seen++ < 300) Log(L"add " + type + L" '" + name + L"'");

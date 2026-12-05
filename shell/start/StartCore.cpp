@@ -1,0 +1,138 @@
+#include <windows.h>
+#undef GetCurrentTime
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Data.Json.h>
+#include <algorithm>
+#include <cwctype>
+#include "StartCore.h"
+
+using namespace winrt::Windows::Data::Json;
+
+namespace KosStart
+{
+    std::vector<std::wstring> DefaultPins()
+    {
+        return { L"KOS Toolbox", L"KOS Governor", L"KOS Firewall", L"KOS Equalizer", L"File Explorer", L"Settings", L"Task Manager", L"Terminal" };
+    }
+
+    const wchar_t* LayoutName(LayoutKind layout) { return layout == LayoutKind::B1 ? L"B1" : layout == LayoutKind::B3 ? L"B3" : L"B5c"; }
+
+    static bool KnownQuick(const std::wstring& id)
+    {
+        return std::any_of(std::begin(QuickIds), std::end(QuickIds), [&](const wchar_t* q) { return id == q; });
+    }
+
+    Config ParseConfig(const std::wstring& json)
+    {
+        Config c;
+        c.Pins = DefaultPins();
+        JsonObject root{ nullptr };
+        if (json.empty() || !JsonObject::TryParse(json, root)) return c;
+        try
+        {
+            if (!root.HasKey(L"version") || root.GetNamedValue(L"version").ValueType() != JsonValueType::Number || root.GetNamedNumber(L"version") != 1) return c;
+            if (root.HasKey(L"layout") && root.GetNamedValue(L"layout").ValueType() == JsonValueType::String)
+            {
+                const std::wstring l{ root.GetNamedString(L"layout") };
+                c.Layout = l == L"B1" ? LayoutKind::B1 : l == L"B3" ? LayoutKind::B3 : LayoutKind::B5c;
+            }
+            if (root.HasKey(L"quick") && root.GetNamedValue(L"quick").ValueType() == JsonValueType::Array)
+            {
+                std::vector<std::wstring> quick;
+                for (const auto& v : root.GetNamedArray(L"quick"))
+                    if (v.ValueType() == JsonValueType::String)
+                        if (std::wstring id{ v.GetString() }; KnownQuick(id) && std::find(quick.begin(), quick.end(), id) == quick.end() && quick.size() < 4) quick.push_back(id);
+                c.Quick = quick; // an empty list is a choice: no quick buttons
+            }
+            if (root.HasKey(L"pins") && root.GetNamedValue(L"pins").ValueType() == JsonValueType::Array)
+            {
+                std::vector<std::wstring> pins;
+                for (const auto& v : root.GetNamedArray(L"pins"))
+                    if (v.ValueType() == JsonValueType::String)
+                        if (std::wstring id{ v.GetString() }; !id.empty() && id.size() < 1024 && std::find(pins.begin(), pins.end(), id) == pins.end() && pins.size() < 24) pins.push_back(id);
+                c.Pins = pins;
+                c.PinsFromFile = true;
+            }
+        }
+        catch (...) { Config d; d.Pins = DefaultPins(); return d; } // a value of a type the checks above missed
+        return c;
+    }
+
+    std::wstring WriteConfig(const Config& config)
+    {
+        JsonObject root;
+        root.SetNamedValue(L"version", JsonValue::CreateNumberValue(1));
+        root.SetNamedValue(L"layout", JsonValue::CreateStringValue(LayoutName(config.Layout)));
+        JsonArray quick, pins;
+        for (auto& q : config.Quick) quick.Append(JsonValue::CreateStringValue(q));
+        for (auto& p : config.Pins) pins.Append(JsonValue::CreateStringValue(p));
+        root.SetNamedValue(L"quick", quick);
+        root.SetNamedValue(L"pins", pins);
+        return std::wstring(root.Stringify());
+    }
+
+    static std::wstring Lower(const std::wstring& s)
+    {
+        std::wstring r(s);
+        if (!r.empty()) CharLowerBuffW(r.data(), static_cast<DWORD>(r.size()));
+        return r;
+    }
+
+    static bool WordStarts(const std::wstring& name, const std::wstring& q)
+    {
+        for (size_t i = 0; i + q.size() <= name.size(); i++)
+            if ((i == 0 || !std::iswalnum(name[i - 1])) && name.compare(i, q.size(), q) == 0) return true;
+        return false;
+    }
+
+    std::vector<int> Rank(const std::wstring& query, const std::vector<Item>& items, int max)
+    {
+        std::wstring q = Lower(query);
+        q.erase(0, q.find_first_not_of(L' '));
+        q.erase(q.find_last_not_of(L' ') + 1);
+        std::vector<std::pair<int, int>> hits; // score, index
+        if (q.empty()) return {};
+        for (int i = 0; i < static_cast<int>(items.size()); i++)
+        {
+            const auto n = Lower(items[i].Name);
+            const int score = n.compare(0, q.size(), q) == 0 ? 0 : WordStarts(n, q) ? 1 : n.find(q) != std::wstring::npos ? 2 : Lower(items[i].Keys).find(q) != std::wstring::npos ? 3 : -1;
+            if (score >= 0) hits.emplace_back(score, i);
+        }
+        std::stable_sort(hits.begin(), hits.end(), [&](auto& a, auto& b)
+        {
+            if (a.first != b.first) return a.first < b.first;
+            if (items[a.second].What != items[b.second].What) return items[a.second].What < items[b.second].What;
+            return CompareStringOrdinal(items[a.second].Name.c_str(), -1, items[b.second].Name.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+        });
+        std::vector<int> result;
+        for (auto& h : hits) { if (static_cast<int>(result.size()) >= max) break; result.push_back(h.second); }
+        return result;
+    }
+}
+
+extern "C" int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength)
+{
+    try
+    {
+        const auto text = KosStart::WriteConfig(KosStart::ParseConfig(json ? json : L""));
+        if (static_cast<int>(text.size()) >= outLength) return -1;
+        wcscpy_s(out, outLength, text.c_str());
+        return static_cast<int>(text.size());
+    }
+    catch (...) { return -1; }
+}
+
+extern "C" int KosStartRank(const wchar_t* query, const wchar_t* const* names, const wchar_t* const* keys, const int* kinds, int count, int* out, int max)
+{
+    try
+    {
+        std::vector<KosStart::Item> items;
+        for (int i = 0; i < count; i++) items.push_back({ names[i], keys && keys[i] ? keys[i] : L"", static_cast<KosStart::Kind>(kinds[i]) });
+        const auto r = KosStart::Rank(query ? query : L"", items, max);
+        std::copy(r.begin(), r.end(), out);
+        return static_cast<int>(r.size());
+    }
+    catch (...) { return -1; }
+}
