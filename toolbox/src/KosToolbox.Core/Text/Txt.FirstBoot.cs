@@ -28,6 +28,14 @@ public static partial class Txt
     public const string FirstBootNvidiaOption = "Download and install NVIDIA's newest Game Ready driver (only the driver and its control panel)";
     public static string FirstBootVendorPageOption(string vendor) => $"Open {vendor}'s official driver page when the setup ends";
 
+    public const string FirstBootStartHeading = "Start menu";
+    public const string FirstBootStartText = "KOS Start is the Start menu: the Windows key and the Start button open it, and Windows' own menu opens whenever it can't. Choose how it looks; KOS Toolbox changes it later (Windows › Visuals › KOS Start layout), and the menu itself changes its pins and quick buttons (right-click).";
+    public const string FirstBootLayoutB5c = "B5c: compact. Pins above a search box that holds the quick buttons (recommended)";
+    public const string FirstBootLayoutB1 = "B1: wide. Pins, quick buttons and your folders";
+    public const string FirstBootLayoutB3 = "B3: round quick buttons, pins and your recent files";
+    public const string FirstBootLayoutRecentOff = "Windows keeps no recent files now (KOS turns that off), so B3's recent files stay hidden until you turn them on: the menu shows a button for it.";
+    public static string FirstBootSummaryLayout(string layout) => $"KOS Start layout: {layout}";
+
     public const string FirstBootUpdatesHeading = "KOS updates";
     public const string FirstBootUpdatesOption = "Check for KOS updates when KOS Toolbox opens";
 
@@ -50,7 +58,7 @@ public static partial class Txt
     public const string FirstBootPageOpened = "Opened in the browser";
     public static string FirstBootNvidiaStep(string version) => $"NVIDIA driver {version}";
     public const string FirstBootNvidiaName = "NVIDIA driver";
-    public const string FirstBootSettingsTitle = "First-boot assistant", FirstBootSettingsDetail = "Runtimes, a browser, the graphics driver and KOS updates, one choice per page. It opened once by itself after KOS was installed.", FirstBootSettingsOpen = "Open";
+    public const string FirstBootSettingsTitle = "First-boot assistant", FirstBootSettingsDetail = "Runtimes, a browser, the graphics driver, KOS updates and the Start menu's layout, one choice per page. It opened once by itself after KOS was installed.", FirstBootSettingsOpen = "Open";
     public const string FirstBootCloseWhileBusy = "A step is still running. It finishes on its own and the steps after it won't run; this window then shows what was done.";
     public const string FirstBootSettingNotKept = "the setting didn't keep the value";
     public const string FirstBootNoNvidiaDriver = "NVIDIA lists no driver for this card.";

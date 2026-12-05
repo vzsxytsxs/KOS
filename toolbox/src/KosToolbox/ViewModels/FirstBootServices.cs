@@ -1,12 +1,14 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using KosToolbox.Core.Apps;
 using KosToolbox.Core.Devices;
 using KosToolbox.Core.Drivers;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Setup;
+using KosToolbox.Core.Settings;
 using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Text;
 
@@ -86,5 +88,23 @@ public sealed class FirstBootServices : IFirstBootServices
     {
         get => _settings.FirstBootDone;
         set { _settings.FirstBootDone = value; _settings.Save(); }
+    }
+
+    public string StartLayout
+    {
+        get => new KosStartLayoutSetting().Read() ?? "B5c";
+        set => new KosStartLayoutSetting().Write(value);
+    }
+
+    /// <summary>As KOS Start reads it: off by policy (NoRecentDocsHistory, user or machine) or by the user's switch (Start_TrackDocs = 0).</summary>
+    public bool RecentFilesOn =>
+        Dword(Registry.CurrentUser, PolicyKey, "NoRecentDocsHistory") != 1 && Dword(Registry.LocalMachine, PolicyKey, "NoRecentDocsHistory") != 1
+        && Dword(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs") != 0;
+
+    const string PolicyKey = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+    static int? Dword(RegistryKey hive, string path, string name)
+    {
+        using var key = hive.OpenSubKey(path);
+        return key?.GetValue(name) as int?;
     }
 }

@@ -38,6 +38,11 @@ public sealed class FirstBootViewModelTests
         public void OpenPage(string url) => Opened.Add(url);
         public bool? UpdateChecks { get; set; }
         public bool Done { get; set; }
+        string _layout = "B5c";
+        public int LayoutWrites;
+        public bool KeepLayout = true;          // false: KOS Start's settings don't keep what is written
+        public string StartLayout { get => _layout; set { LayoutWrites++; if (KeepLayout) _layout = value; } }
+        public bool RecentFilesOn { get; init; } = true;
     }
 
     static async Task<FirstBootViewModel> Make(Fake f) => await FirstBootViewModel.CreateAsync(f);
@@ -72,7 +77,7 @@ public sealed class FirstBootViewModelTests
         f.Present.Add("vc14-x64");
         f.Present.Add("firefox");
         var vm = await Make(f);
-        Assert.Equal(new[] { "WelcomePage", "RuntimesPage", "BrowserPage", "GpuPage", "UpdatesPage", "SummaryPage", "ProgressPage", "DonePage" },
+        Assert.Equal(new[] { "WelcomePage", "RuntimesPage", "BrowserPage", "GpuPage", "UpdatesPage", "StartLayoutPage", "SummaryPage", "ProgressPage", "DonePage" },
             vm.Pages.Select(p => p.GetType().Name));
         var runtimes = Page<RuntimesPage>(vm);
         Assert.Equal(FirstBoot.Runtimes, runtimes.Items.Select(i => i.Id));
@@ -100,8 +105,9 @@ public sealed class FirstBootViewModelTests
         Page<BrowserPage>(vm).Items.Single(i => i.Id == "brave").IsChecked = true;
         Page<BrowserPage>(vm).Items.Single(i => i.Id == "").IsChecked = false;
         Page<GpuPage>(vm).IsChecked = true;
-        for (var i = 0; i < 5; i++) vm.NextCommand.Execute(null);
+        for (var i = 0; i < 6; i++) vm.NextCommand.Execute(null);
         Assert.Same(vm.Summary, vm.Current);
+        Assert.Contains("KOS Start layout: B5c", vm.Summary.Lines);
         Assert.Equal("Apply", vm.NextText);
         Assert.Contains("Install Brave", vm.Summary.Lines);
         Assert.Contains(vm.Summary.Lines, l => l.Contains("NVIDIA's newest Game Ready driver"));
@@ -170,6 +176,8 @@ public sealed class FirstBootViewModelTests
         Assert.All(rows.Where(r => FirstBoot.Runtimes.Any(id => f.NameOf(id) == r.Name)), r => Assert.Equal(StepState.Failed, r.State)); // ran, nothing read back
         Assert.Equal(0, f.NvidiaInstalls);
         Assert.Null(f.UpdateChecks);   // the skipped step didn't write the setting
+        Assert.Equal(StepState.Skipped, rows.Single(r => r.Name == "Start menu").State);
+        Assert.Equal(0, f.LayoutWrites);
         Assert.True(f.Done);
         Assert.True(vm.TryClose());
     }
@@ -184,6 +192,55 @@ public sealed class FirstBootViewModelTests
         Assert.Null(f.UpdateChecks);
         Assert.True(f.Done);
         Assert.False(FirstBootViewModel.ShouldOpen(["--first-boot"], f));
+    }
+
+    [Fact]
+    public async Task TheLayoutPage_StartsAtTheUsersLayout_B5cWhenNone_AndApplyWritesTheChoiceAndReadsItBack()
+    {
+        var f = new Fake();
+        var vm = await Make(f);
+        var page = Page<StartLayoutPage>(vm);
+        Assert.Equal(["B5c", "B1", "B3"], page.Items.Select(i => i.Id));
+        Assert.Equal("B5c", page.Chosen);
+        page.Items.Single(i => i.Id == "B5c").IsChecked = false;
+        page.Items.Single(i => i.Id == "B1").IsChecked = true;
+        vm.Summary.Refresh();
+        Assert.Contains("KOS Start layout: B1", vm.Summary.Lines);
+        foreach (var i in Page<RuntimesPage>(vm).Items) i.IsChecked = false;
+        await vm.ApplyAsync();
+        Assert.Equal("B1", f.StartLayout);
+        Assert.Equal(StepState.Done, Page<DonePage>(vm).Rows.Single(r => r.Name == "Start menu").State);
+        var chosenBefore = new Fake();
+        chosenBefore.StartLayout = "B3"; // a layout this user already has is where the page starts
+        Assert.Equal("B3", Page<StartLayoutPage>(await Make(chosenBefore)).Chosen);
+    }
+
+    [Theory]
+    [InlineData("B3", false, true)]  // B3 while Windows keeps no recent files: the page warns
+    [InlineData("B3", true, false)]
+    [InlineData("B5c", false, false)]
+    [InlineData("B1", false, false)]
+    public async Task ChoosingB3_WarnsOnlyWhileWindowsKeepsNoRecentFiles(string layout, bool recentOn, bool warns)
+    {
+        var page = Page<StartLayoutPage>(await Make(new Fake { RecentFilesOn = recentOn }));
+        var raised = new List<string?>();
+        page.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        foreach (var i in page.Items) i.IsChecked = i.Id == layout;
+        Assert.Equal(warns, page.ShowRecentWarning);
+        if (layout != "B5c") Assert.Contains(nameof(StartLayoutPage.ShowRecentWarning), raised); // the view hears about it
+    }
+
+    [Fact]
+    public async Task ALayoutKosStartsSettingsDontKeep_FailsItsStep()
+    {
+        var f = new Fake { KeepLayout = false };
+        var vm = await Make(f);
+        foreach (var i in Page<RuntimesPage>(vm).Items) i.IsChecked = false;
+        foreach (var i in Page<StartLayoutPage>(vm).Items) i.IsChecked = i.Id == "B3";
+        await vm.ApplyAsync();
+        var row = Page<DonePage>(vm).Rows.Single(r => r.Name == "Start menu");
+        Assert.Equal(StepState.Failed, row.State);
+        Assert.Contains("didn't keep", row.Detail);
     }
 
     sealed class StartMenuPage : FirstBootPage

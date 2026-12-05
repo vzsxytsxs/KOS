@@ -28,6 +28,10 @@ public interface IFirstBootServices
     bool? UpdateChecks { get; set; }
     /// <summary>This user finished or closed the assistant: <c>--first-boot</c> doesn't open it again.</summary>
     bool Done { get; set; }
+    /// <summary>KOS Start's layout in this user's KOS Start settings ("B5c" when there are none).</summary>
+    string StartLayout { get; set; }
+    /// <summary>Windows keeps a list of recent files for this user (what B3 shows).</summary>
+    bool RecentFilesOn { get; }
 }
 
 /// <summary>One page of the assistant. A page adds lines to the summary and steps to Apply.</summary>
@@ -128,6 +132,40 @@ public sealed class UpdatesPage(IFirstBootServices s) : FirstBootPage
     ];
 }
 
+public sealed class StartLayoutPage : FirstBootPage
+{
+    static readonly (string Key, string Label)[] Layouts = [("B5c", Txt.FirstBootLayoutB5c), ("B1", Txt.FirstBootLayoutB1), ("B3", Txt.FirstBootLayoutB3)];
+    readonly IFirstBootServices _s;
+
+    public StartLayoutPage(IFirstBootServices s)
+    {
+        _s = s;
+        // The layout this user has now (B5c, KOS Start's default, when nothing was chosen).
+        var now = Layouts.Any(l => l.Key == s.StartLayout) ? s.StartLayout : "B5c";
+        Items = Layouts.Select(l => new FirstBootChoice(l.Key, l.Label, false, l.Key == now)).ToList();
+        foreach (var item in Items) item.PropertyChanged += (_, _) => Raise(nameof(ShowRecentWarning));
+    }
+
+    public override string Heading => Txt.FirstBootStartHeading;
+    public string Text => Txt.FirstBootStartText;
+    public IReadOnlyList<FirstBootChoice> Items { get; }
+    public string Chosen => Items.FirstOrDefault(i => i.IsChecked)?.Id ?? "B5c";
+    /// <summary>B3 chosen while Windows keeps no recent files: its list would be hidden, so the page says so.</summary>
+    public bool ShowRecentWarning => Chosen == "B3" && !_s.RecentFilesOn;
+    public string RecentWarning => Txt.FirstBootLayoutRecentOff;
+    public override IEnumerable<string> Summary => [Txt.FirstBootSummaryLayout(Chosen)];
+    public override IEnumerable<FirstBootStep> Steps =>
+    [
+        new FirstBootStep(Txt.FirstBootStartHeading, _ =>
+        {
+            var want = Chosen;
+            _s.StartLayout = want;
+            // read back what KOS Start's settings hold now
+            return _s.StartLayout == want ? Task.FromResult(Txt.FirstBootSummaryLayout(want)) : throw new InvalidOperationException(Txt.FirstBootSettingNotKept);
+        }),
+    ];
+}
+
 public sealed class SummaryPage(Func<IReadOnlyList<string>> lines) : FirstBootPage
 {
     public override string Heading => Txt.FirstBootSummaryHeading;
@@ -169,7 +207,7 @@ public sealed class DonePage(ProgressPage progress) : FirstBootPage
 /// </summary>
 public sealed class FirstBootViewModel : ObservableObject
 {
-    /// <summary>Pages other phases add (the Start menu layout): inserted after the built-in choices, before the summary.</summary>
+    /// <summary>Pages added from outside (tests): inserted after the built-in choices, before the summary.</summary>
     public static readonly List<Func<IFirstBootServices, FirstBootPage>> ExtraPages = [];
 
     readonly IFirstBootServices _s;
@@ -183,7 +221,7 @@ public sealed class FirstBootViewModel : ObservableObject
     FirstBootViewModel(IFirstBootServices s, IReadOnlySet<string> installed)
     {
         _s = s;
-        var choices = new List<FirstBootPage> { new WelcomePage(s), new RuntimesPage(s, installed), new BrowserPage(s, installed), new GpuPage(s), new UpdatesPage(s) };
+        var choices = new List<FirstBootPage> { new WelcomePage(s), new RuntimesPage(s, installed), new BrowserPage(s, installed), new GpuPage(s), new UpdatesPage(s), new StartLayoutPage(s) };
         choices.AddRange(ExtraPages.Select(f => f(s)));
         Summary = new SummaryPage(() => choices.SelectMany(p => p.Summary).ToList());
         Pages = [.. choices, Summary, _progress, new DonePage(_progress)];
