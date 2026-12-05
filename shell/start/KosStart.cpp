@@ -855,7 +855,7 @@ namespace
     }
 
     // ---------- the menu's state ----------
-    enum class Act { None, Pin, Result, Folder, Recent, Quick, PowerMenu, PowerDo, AllApps, Back, AllApp, KosState, RecentOn, IndexOn, Clear, PopRow };
+    enum class Act { None, Pin, Result, Folder, Recent, Quick, PowerMenu, PowerDo, AllApps, Back, AllApp, KosState, RecentOn, IndexOn, Clear, PopRow, Search };
     struct Hit { D2D1_RECT_F R; Act What; int Arg; std::wstring Tip; };
     struct Result { std::wstring Name, Detail, Target; Kind What; bool Best = false; };
 
@@ -883,6 +883,7 @@ namespace
     void Refresh();
     void Rebuild();
     void Tip(int index);
+    bool PopupOpen();
     void Invalidate();
     void RedrawNow();
 
@@ -922,11 +923,18 @@ namespace
     float g_scale = 1;
     const float Pad = 16;
 
+    bool g_caretOn = true; // the blink's phase (a timer while the menu is shown; Windows' own blink time)
+    const UINT_PTR CaretTimer = 1;
+    void CaretRestart();
+
+    /// The search box has the keyboard unless the arrows moved the focus to another part or the right-click menu is open (typing goes
+    /// back to it): then its icon is Light and its caret blinks.
     float DrawSearch(float x, float y, float w, bool shortPlaceholder, bool quickInside)
     {
         const D2D1_RECT_F box{ x, y, x + w, y + 44 };
+        const bool focused = !PopupOpen() && (g_focusAt.What == Act::None || g_focusAt.What == Act::Search);
         Fill(box, S1, 10);
-        Glyph(0xE721, { x + 12, y, x + 32, y + 44 }, S3);
+        Glyph(0xE721, { x + 12, y, x + 32, y + 44 }, focused ? Light : S3);
         float right = box.right - 4;
         if (quickInside)
         {
@@ -955,12 +963,14 @@ namespace
             AddHit(c, Act::Clear);
         }
         const D2D1_RECT_F t{ x + 40, y, right - 4, y + 44 };
-        if (g_query.empty()) Write(shortPlaceholder ? Text::SearchShort : Text::SearchLong, t, Size::Normal, false, S3);
-        else
+        AddHit(t, Act::Search); // first, so the buttons inside it win
+        std::rotate(g_hits.begin(), g_hits.end() - 1, g_hits.end());
+        if (g_query.empty()) Write(shortPlaceholder ? Text::SearchShort : Text::SearchLong, { t.left + 4, t.top, t.right, t.bottom }, Size::Normal, false, S3);
+        else Write(g_query, t, Size::Normal, false, Light);
+        if (focused && g_caretOn)
         {
-            Write(g_query, t, Size::Normal, false, Light);
-            const float caret = std::min(t.left + Width(g_query, Size::Normal, false) + 1, t.right);
-            Fill({ caret, y + 13, caret + 1.5f, y + 31 }, Light, 0); // a still caret (no blinking: no timer)
+            const float caret = std::min(t.left + (g_query.empty() ? 0 : Width(g_query, Size::Normal, false) + 1), t.right);
+            Fill({ caret, y + 13, caret + 1.5f, y + 31 }, Light, 0);
         }
         return y + 44;
     }
@@ -1312,6 +1322,7 @@ namespace
     struct PopRow { std::wstring Label; bool Checked = false, Disabled = false; std::function<void()> Run; };
     struct Popup { bool Open = false; float X = 0, Y = 0; std::vector<PopRow> Rows; int Focus = -1; };
     Popup g_pop;
+    bool PopupOpen() { return g_pop.Open; }
     const float PopRowH = 36;
 
     float g_padTop, g_padBottom; // room in the window above and below the menu for an open right-click menu (DIPs)
@@ -1465,6 +1476,7 @@ namespace
         if (!IsWindowVisible(g_menu)) return;
         g_pop = {};
         ShowWindow(g_menu, SW_HIDE);
+        KillTimer(g_menu, CaretTimer); // nothing runs while the menu is closed
         g_hiddenAt = GetTickCount64();
         PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
         SendMessageW(g_tip, TTM_POP, 0, 0);
@@ -1499,6 +1511,7 @@ namespace
         g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1; g_hoverAt = g_focusAt = {};
         Refresh();
         PlaceMenu();
+        CaretRestart();
         Paint(); // the layered window shows what was presented last: drawn before it is shown
         ShowWindow(g_menu, SW_SHOW);
         if (!SetForegroundWindow(g_menu)) Log(L"the menu didn't get the foreground: the keyboard stays with the window in front");
@@ -1616,6 +1629,7 @@ namespace
         case Act::RecentOn: Hide(); OpenToolbox(L"--item recent-files"); break;
         case Act::IndexOn: Hide(); OpenToolbox(L"--item windows-search"); break;
         case Act::Clear: g_query.clear(); Rebuild(); Redraw(); break;
+        case Act::Search: g_focusAt = {}; CaretRestart(); Invalidate(); break;
         default: break;
         }
     }
@@ -1676,8 +1690,17 @@ namespace
         Invalidate();
     }
 
+    /// The caret shows at once after a key or a click, then blinks at Windows' rate (not at all when the user turned blinking off).
+    void CaretRestart()
+    {
+        g_caretOn = true;
+        const UINT blink = GetCaretBlinkTime();
+        if (blink && blink != INFINITE) SetTimer(g_menu, CaretTimer, blink, nullptr); else KillTimer(g_menu, CaretTimer);
+    }
+
     void Typed()
     {
+        CaretRestart();
         g_selected = 0; g_allApps = false; g_focusAt = {}; g_pop = {};
         AskFiles();
         Rebuild();
@@ -1819,6 +1842,9 @@ namespace
                 if (auto v = Speakers()) { float level = 0; v->GetMasterVolumeLevelScalar(&level); v->SetMasterVolumeLevelScalar(std::clamp(level + GET_WHEEL_DELTA_WPARAM(w) / 120.0f * 0.02f, 0.0f, 1.0f), nullptr); g_quick[g_hits[hit].Arg] = Quick(L"volume"); Invalidate(); }
             return 0;
         }
+        case WM_TIMER:
+            if (w == CaretTimer) { g_caretOn = !g_caretOn; Invalidate(); }
+            return 0;
         case WM_CHAR:
             if (g_pop.Open) return 0; // its keys were handled at WM_KEYDOWN
             if (w >= 32 && w != 127 && g_query.size() < 100) { g_query += static_cast<wchar_t>(w); Typed(); }
