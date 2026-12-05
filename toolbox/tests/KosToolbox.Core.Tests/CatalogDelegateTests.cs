@@ -26,6 +26,7 @@ public class CatalogDelegateTests
         ("amd-ppm", "Compatibility", typeof(KosCatalog), "AmdOnly"),
         ("xhci-imod", "Refuse", typeof(KosCatalog), nameof(KosCatalog.XhciRefuse)),
         ("xhci-imod", "Prepare", typeof(KosCatalog), nameof(KosCatalog.XhciPrepare)),
+        ("start-menu", "Prepare", typeof(KosCatalog), nameof(KosCatalog.StartMenuPrepare)),
         ("defender", "Compatibility", typeof(DefenderMode), nameof(DefenderMode.Unavailable)),
         ("defender", "Refuse", typeof(KosCatalog), nameof(KosCatalog.DefenderRefuse)),
         ("firewall", "Refuse", typeof(KosCatalog), nameof(KosCatalog.KosFirewallRefuse)),

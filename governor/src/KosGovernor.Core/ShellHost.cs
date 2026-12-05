@@ -105,8 +105,9 @@ internal sealed class ShellHost
         catch { return (null, false, null); }
     }
 
-    /// <summary>Every engine tick.</summary>
-    public void Sync()
+    /// <summary>Every engine tick. <paramref name="startMenu"/>: KOS Start is the chosen menu, so KosShell.dll is wanted in Explorer for
+    /// the Start button even with no taskbar style (loaded with its style switch off).</summary>
+    public void Sync(bool startMenu = false)
     {
         var (look, transparency, parts) = Wanted();
         _parts = parts;
@@ -114,8 +115,14 @@ internal sealed class ShellHost
         {
             TurnOff();
             (State, _transparency) = (null, transparency); // so Windows → Blur, which turns it on in the same apply, is announced
-            if (File.Exists(GuardPath) && Guard() is { Crashed: true }) { File.Delete(GuardPath); Log.Info("Taskbar style turned off: KOS Shell may load into Explorer again."); }
-            (_refusalLogged, _failedInto) = (false, 0);
+            if (!startMenu)
+            {
+                if (File.Exists(GuardPath) && Guard() is { Crashed: true }) { File.Delete(GuardPath); Log.Info("Taskbar style and KOS Start off: KOS Shell may load into Explorer again."); }
+                (_refusalLogged, _failedInto) = (false, 0);
+                return;
+            }
+            var bar = FindWindow("Shell_TrayWnd", null);
+            if (bar != IntPtr.Zero && IsXaml(bar) && GetWindowThreadProcessId(bar, out var shellPid) != 0) Load(shellPid, on: false);
             return;
         }
         _look = look;
@@ -164,10 +171,10 @@ internal sealed class ShellHost
         if (FindWindow("Shell_TrayWnd", null) is var tray && tray != IntPtr.Zero && GetWindowThreadProcessId(tray, out var pid) != 0 && Switch((int)pid, false)) _dllOn = false;
     }
 
-    /// <summary>KosShell.dll in this Explorer, switched on (loaded once per Explorer; not tried again in one it didn't load into).</summary>
-    void Load(uint pid)
+    /// <summary>KosShell.dll in this Explorer, its style switched on or off (loaded once per Explorer; not tried again in one it didn't load into).</summary>
+    void Load(uint pid, bool on = true)
     {
-        if (Switch((int)pid, true, _parts)) // its events are there
+        if (Switch((int)pid, on, _parts)) // its events are there
         {
             if (_loadedInto != pid)
             {
@@ -195,7 +202,7 @@ internal sealed class ShellHost
             File.WriteAllText(GuardPath, $"{pid} {DateTime.UtcNow.Ticks}");
             var rundll = Path.Combine(Environment.SystemDirectory, "rundll32.exe");
             var code = UserLaunch.Run(rundll, $"\"{rundll}\" \"{DllPath}\",Inject {pid}", 15000);
-            if (code == 0 && Switch((int)pid, true, _parts) && HasModule((int)pid, "KosShell.dll")) { (_loadedInto, _dllOn) = ((int)pid, true); Log.Info($"KOS Shell loaded into Explorer (pid {pid}): taskbar background clear."); }
+            if (code == 0 && Switch((int)pid, on, _parts) && HasModule((int)pid, "KosShell.dll")) { (_loadedInto, _dllOn) = ((int)pid, true); Log.Info($"KOS Shell loaded into Explorer (pid {pid}){(on ? ": taskbar background clear" : " for KOS Start's Start button")}."); }
             else { Log.Warn($"Taskbar style: KOS Shell didn't load into Explorer (pid {pid}, {(code is { } c ? $"0x{c:X8}" : "no answer")}); not tried again in this Explorer."); _failedInto = (int)pid; }
         }
         catch (Exception ex) { Log.Warn($"Taskbar style: loading KOS Shell failed: {ex.Message}; not tried again in this Explorer."); _failedInto = (int)pid; }

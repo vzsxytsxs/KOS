@@ -1,0 +1,96 @@
+using System.Text.Json;
+using KosToolbox.Core.Catalog;
+using KosToolbox.Core.KosState;
+using KosToolbox.Core.Settings;
+using Xunit;
+
+namespace KosToolbox.Core.Tests;
+
+/// <summary>The toolbox's side of KOS Start: the Start menu choice, the layout in KOS Start's settings file, and the KOS state line it reads.</summary>
+public class KosStartSettingsTests
+{
+    [Theory]
+    [InlineData(null, "B5c")]
+    [InlineData("", "B5c")]
+    [InlineData("not json", "B5c")]
+    [InlineData("{\"version\":1,\"layout\":\"B1\"}", "B1")]
+    [InlineData("{\"version\":1,\"layout\":\"B3\",\"quick\":[]}", "B3")]
+    [InlineData("{\"version\":1,\"layout\":\"B9\"}", "B5c")] // unknown: KOS Start's default, as KOS Start reads it
+    [InlineData("{\"version\":2,\"layout\":\"B1\"}", "B5c")] // another format: KOS Start reads its defaults
+    [InlineData("{\"layout\":\"B1\"}", "B5c")]
+    [InlineData("{\"version\":1,\"layout\":7}", "B5c")]
+    public void TheLayout_AsKosStartReadsIt(string? json, string layout) => Assert.Equal(layout, StartMenus.ReadLayout(json));
+
+    [Fact]
+    public void WritingALayout_KeepsTheQuickButtonsAndPins()
+    {
+        var json = StartMenus.WithLayout("{\"version\":1,\"layout\":\"B5c\",\"quick\":[\"gamemode\"],\"pins\":[\"A\",\"B\"]}", "B3");
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("B3", doc.RootElement.GetProperty("layout").GetString());
+        Assert.Equal(["gamemode"], doc.RootElement.GetProperty("quick").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["A", "B"], doc.RootElement.GetProperty("pins").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("B3", StartMenus.ReadLayout(json));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("broken {")]
+    [InlineData("{\"version\":2,\"quick\":[\"wifi\"]}")]
+    [InlineData("[]")]
+    public void WritingALayout_OverAFileKosStartCantRead_StartsAFreshOne(string? json)
+    {
+        var written = StartMenus.WithLayout(json, "B1");
+        using var doc = JsonDocument.Parse(written);
+        Assert.Equal(1, doc.RootElement.GetProperty("version").GetInt32());
+        Assert.Equal("B1", doc.RootElement.GetProperty("layout").GetString());
+        Assert.False(doc.RootElement.TryGetProperty("quick", out _)); // KOS Start's own defaults then
+    }
+
+    [Fact]
+    public void AnUnknownLayout_IsNeverWritten() => Assert.Throws<ArgumentException>(() => StartMenus.WithLayout(null, "B9"));
+
+    [Fact]
+    public void TheStartMenuEntry_OffersKosStart_AsTheKosDefault_AndChoosesItBeforeItsScript()
+    {
+        var entry = KosCatalog.Tweaks.Single(t => t.Id == "start-menu");
+        Assert.Equal(["kosstart", "windows", "openshell"], entry.Options.Select(o => o.Key));
+        Assert.Equal("kosstart", entry.KosDefault);
+        Assert.NotNull(entry.Prepare);
+        // KOS Start keeps Windows' own menu in place behind it: the same script argument as Windows.
+        Assert.Equal(entry.Scripts["windows"], entry.Scripts["kosstart"]);
+        // Open-Shell's switch is optional: an installation without Open-Shell still has the entry.
+        Assert.True(entry.Specs.Single(s => s.Setting is OpenShellAutoStartSetting).Optional);
+        Assert.Contains(entry.Specs, s => s.Setting is KosStartSetting);
+        var layout = KosCatalog.Tweaks.Single(t => t.Id == "kos-start-layout");
+        Assert.Equal(["B5c", "B1", "B3"], layout.Options.Select(o => o.Key));
+        Assert.Equal("B5c", layout.KosDefault);
+        Assert.Contains("recent", layout.ConfirmationNote); // the user is told what B3 needs when choosing it
+    }
+
+    [Fact]
+    public void TheKosStateLine_HasTheBuildAndHowManySettingsDiffered()
+    {
+        var json = KosStateSummary.Json("26300.9457", 3, new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc));
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("26300.9457", doc.RootElement.GetProperty("build").GetString());
+        Assert.Equal(3, doc.RootElement.GetProperty("changed").GetInt32());
+        Assert.StartsWith("2026-12-05T10:00:00", doc.RootElement.GetProperty("checked").GetString());
+        Assert.Equal("", JsonDocument.Parse(KosStateSummary.Json(null, 0, DateTime.UtcNow)).RootElement.GetProperty("build").GetString());
+    }
+
+    [Fact]
+    public void TheKosStateSummary_IsWrittenWhole_ToThePathGiven()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kos-start-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path = Path.Combine(dir, "Start", "kos-state.json");
+            var report = new KosReport([], 0, 0, null, null, new KosSnapshot(), new KosSnapshot());
+            KosStateSummary.Write(report, path);
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            Assert.Equal(0, doc.RootElement.GetProperty("changed").GetInt32());
+            Assert.False(File.Exists(path + ".tmp"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+}

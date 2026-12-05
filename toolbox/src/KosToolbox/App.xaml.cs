@@ -36,7 +36,7 @@ public partial class App : Application
             else Shutdown(); // already done: nothing to show
             return;
         }
-        ShowMain();
+        ShowMain(e.Args);
     }
 
     async Task ShowFirstBootAsync(FirstBootServices services)
@@ -67,9 +67,10 @@ public partial class App : Application
         }
     }
 
-    void ShowMain()
+    void ShowMain(string[]? args = null)
     {
         var vm = new MainViewModel();
+        if (args is { Length: > 0 }) vm.OpenFromArguments(args); // KOS Start's buttons: --page / --item
         Phase("view models");
         var window = new MainWindow { DataContext = vm };
         Phase("main window");

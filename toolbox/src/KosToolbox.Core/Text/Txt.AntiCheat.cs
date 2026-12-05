@@ -62,6 +62,7 @@ public static partial class Txt
 
     public const string AntiCheatShell = "KOS Shell is on (taskbar style, dark mode for classic Windows tools, the folder fix or menu icons). It loads KosShell.dll into Explorer and a few Windows programs, never into games.",
         AntiCheatShellFix = "To turn it off, set the taskbar style to Windows and turn off the dark mode, folder and menu icon switches under Windows › Visuals.";
+    public const string AntiCheatKosStart = "KOS Start (injected into Explorer) is the Start menu: KosShell.dll is in Explorer for the Start button and KosStart.exe watches the Windows key. Information only: it stays on in anticheat mode, and it is never in a game.";
 
     public const string AntiCheatFirewall = "KOS Firewall is on. It blocks everything its own rules do not allow, so an anti-cheat's programs and services can lose network access until you allow them.",
         AntiCheatFirewallFix = "Allow the anti-cheat's programs and services on the Firewall page, or use the Windows firewall.";
@@ -75,7 +76,7 @@ public static partial class Txt
     public const string AntiCheatSrcNotRead = "not read",
         AntiCheatWhatInstalled = "The installed anti-cheats", AntiCheatWhatSwitch = "The compatibility switch", AntiCheatWhatVbs = "The state of VBS and memory integrity",
         AntiCheatWhatBlocklist = "The vulnerable driver blocklist", AntiCheatWhatSigning = "Test signing", AntiCheatWhatRw = "RW", AntiCheatWhatRtss = "Whether RTSS is running",
-        AntiCheatWhatGovernor = "KOS Governor's settings", AntiCheatWhatShell = "KOS Shell's switches", AntiCheatWhatFirewall = "KOS Firewall's state", AntiCheatWhatSecureBoot = "Secure Boot";
+        AntiCheatWhatGovernor = "KOS Governor's settings", AntiCheatWhatShell = "KOS Shell's switches", AntiCheatWhatKosStart = "the Start menu choice", AntiCheatWhatFirewall = "KOS Firewall's state", AntiCheatWhatSecureBoot = "Secure Boot";
 
     // ---------- RW gate ----------
     public const string RwAntiCheatCompat = "Anti-cheat compatibility is on, so KOS does not install RW: its driver is on Microsoft's vulnerable driver blocklist and kernel anti-cheats may refuse a vulnerable driver. " +

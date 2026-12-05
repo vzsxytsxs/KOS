@@ -84,7 +84,7 @@ function Get-ServiceChoiceLine($e, $groups, $file) {
 # ---------------------------------------------------------------- tweak
 
 $SettingClasses = @('AntiCheatCompatSetting', 'BcdSetting', 'CfgSetting', 'DmaRemappingSetting', 'DxSetting', 'FirewallRuleSetting', 'FirewallRulesSetting', 'HibernationSetting',
-    'HostsGdidSetting', 'KosFirewallSetting', 'NagleSetting', 'OpenShellAutoStartSetting', 'OptionalFeatureSetting', 'PowerSetting', 'ProcessMitigationsSetting', 'RegistryKeySetting',
+    'HostsGdidSetting', 'KosFirewallSetting', 'KosStartLayoutSetting', 'KosStartSetting', 'NagleSetting', 'OpenShellAutoStartSetting', 'OptionalFeatureSetting', 'PowerSetting', 'ProcessMitigationsSetting', 'RegistryKeySetting',
     'ReleasePinSetting', 'RenamedExeSetting', 'StartMenuHostSetting', 'UtilmanSetting', 'WriteCacheFlushSetting', 'XhciImodSetting')
 # The settings that weaken a protection (UAC bypass at the login screen, CFG, process mitigations, the firewall, the RW driver): an entry that uses one must be High risk, so it asks for confirmation.
 $RiskOnlyClasses = @('UtilmanSetting', 'CfgSetting', 'ProcessMitigationsSetting', 'KosFirewallSetting', 'XhciImodSetting')
@@ -94,7 +94,7 @@ $RiskBcdElements = @('nx', 'testsigning', 'nointegritychecks', 'loadoptions', 'd
 # Registry values whose NAME holds a protection wherever the key is (the Spectre/Meltdown mitigations live in Memory Management with other tweaks)
 $RiskRegistryNames = @('FeatureSettings', 'FeatureSettingsOverride', 'FeatureSettingsOverrideMask')
 # The methods an entry may name (KosCatalog.Delegates.cs, or a method of another class): a new one is added here on purpose.
-$Delegates = @('IntelOnly', 'AmdOnly', 'StartMenus.SearchUnavailable', 'DefenderMode.Unavailable', 'XhciRefuse', 'XhciPrepare', 'DefenderRefuse', 'KosFirewallRefuse', 'VbsSecurityDetail', 'HvciSecurityDetail')
+$Delegates = @('IntelOnly', 'AmdOnly', 'StartMenus.SearchUnavailable', 'DefenderMode.Unavailable', 'XhciRefuse', 'XhciPrepare', 'StartMenuPrepare', 'DefenderRefuse', 'KosFirewallRefuse', 'VbsSecurityDetail', 'HvciSecurityDetail')
 $Hives = @('LocalMachine', 'CurrentUser')
 $ValueKinds = @('DWord', 'QWord', 'String', 'ExpandString', 'MultiString', 'Binary')
 

@@ -17,6 +17,9 @@ public static partial class KosCatalog
     /// <summary>Runs right before the option is applied: On puts the pinned Rw.exe in place, Off removes the task and Rw.exe first.</summary>
     internal static string? XhciPrepare(string option) => option == On ? Devices.RwPackage.Prepare() : Devices.RwPackage.Remove();
 
+    /// <summary>Runs before the start-menu script: KOS Start chosen or not (the engine starts or closes it); KOS Start and Open-Shell must be installed.</summary>
+    internal static string? StartMenuPrepare(string option) => StartMenus.Prepare(option);
+
     /// <summary>Defender off while Tamper Protection is on: Windows would revert it.</summary>
     internal static string? DefenderRefuse(string? option) => option == Off ? DefenderMode.RefuseOff() : null;
 
