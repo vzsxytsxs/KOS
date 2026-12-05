@@ -35,7 +35,8 @@ public class KosStartCoreTests
 
     // ---------- the Windows key ----------
     const int LWin = 0x5B, RWin = 0x5C, KeyE = 0x45, Mouse = 0, Down = 0x10000, Injected = 0x20000, MenuThere = 0x40000, MaskSent = 0x80000;
-    const int Pass = 0, SendMask = 1, Open = 2;
+    const int Pass = 0, SendMask = 1, Open = 2, OpenSwallow = 3, Swallow = 4;
+    const int LCtrl = 0xA2, RCtrl = 0xA3, LShift = 0xA0, LAlt = 0xA4, Esc = 0x1B;
 
     static int[] Keys(params int[] events)
     {
@@ -80,6 +81,28 @@ public class KosStartCoreTests
         Assert.Equal([SendMask, Pass, Pass, Open], Keys(LWin | Down | MenuThere, LWin | Down | MenuThere, LWin | Down | MenuThere, LWin | MaskSent));
         Assert.Equal([Pass], Keys(LWin | MaskSent)); // held across a lock and released after: not the menu
         Assert.Equal([Pass, Pass], Keys(KeyE | Down, KeyE));
+    }
+
+    [Fact]
+    public void CtrlEsc_OpensTheMenu_AndSwallowsOnlyItsEsc()
+    {
+        // Esc down asks the menu (swallowed: Windows would open its own menu on it); its repeats and its up are swallowed too; Ctrl goes on.
+        Assert.Equal([Pass, OpenSwallow, Swallow, Swallow, Pass], Keys(LCtrl | Down, Esc | Down | MenuThere, Esc | Down | MenuThere, Esc, LCtrl));
+        Assert.Equal([Pass, OpenSwallow, Swallow], Keys(RCtrl | Down, Esc | Down | MenuThere, Esc));
+        // After it, a plain Esc is the app's again.
+        Assert.Equal([Pass, OpenSwallow, Swallow, Pass, Pass, Pass], Keys(LCtrl | Down, Esc | Down | MenuThere, Esc, LCtrl, Esc | Down | MenuThere, Esc));
+    }
+
+    [Fact]
+    public void CtrlEsc_WithAnotherModifier_OrWithoutTheMenu_GoesOnToWindows()
+    {
+        Assert.Equal([Pass, Pass, Pass, Pass], Keys(LCtrl | Down, LShift | Down, Esc | Down | MenuThere, Esc)); // Ctrl+Shift+Esc: Task Manager
+        Assert.Equal([Pass, Pass, Pass, Pass], Keys(LCtrl | Down, LAlt | Down, Esc | Down | MenuThere, Esc));
+        Assert.Equal([SendMask, Pass, Pass, Pass], Keys(LWin | Down | MenuThere, LCtrl | Down, Esc | Down | MenuThere, Esc)); // Win held: a shortcut
+        Assert.Equal([Pass, Pass, Pass], Keys(LCtrl | Down, Esc | Down, Esc)); // no menu: Windows' Start menu
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere, Esc)); // Esc alone
+        Assert.Equal([Pass, Pass, Pass], Keys(LCtrl | Down | Injected, Esc | Down | MenuThere | Injected, Esc | Injected)); // injected
+        Assert.Equal([Pass, Pass, Pass, Pass], Keys(LCtrl | Down, LCtrl, Esc | Down | MenuThere, Esc)); // Ctrl released first
     }
 
     // ---------- the KOS state line ----------

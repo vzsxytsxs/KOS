@@ -33,12 +33,14 @@ namespace KosStart
     /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing.
     std::vector<int> Rank(const std::wstring& query, const std::vector<Item>& items, int max);
 
-    /// The Windows key, as KosStart.exe's low-level keyboard hook sees it. No real key is ever swallowed: when Win goes down and the
-    /// menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut and won't open
-    /// its own Start menu on the up; the real up always goes on. A Win up with nothing pressed in between, after a mask that was sent,
-    /// asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Injected keys change nothing.
-    struct WinKeys { bool Down = false, Other = false; };
-    enum class KeyAction { Pass = 0, SendMask = 1, Open = 2 };
+    /// The Windows key and Ctrl+Esc, as KosStart.exe's low-level keyboard hook sees them. The Windows key is never swallowed: when Win
+    /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
+    /// and won't open its own Start menu on the up; the real up always goes on. A Win up with nothing pressed in between, after a mask
+    /// that was sent, asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Ctrl+Esc (no
+    /// Shift, Alt or Win held) with the menu there asks it to open too, and its Esc down, repeats and up are swallowed (Windows can't
+    /// be masked there). Injected keys change nothing.
+    struct WinKeys { bool Down = false, Other = false, Ctrl = false, Shift = false, Alt = false, Esc = false; };
+    enum class KeyAction { Pass = 0, SendMask = 1, Open = 2, OpenSwallow = 3, Swallow = 4 };
     /// vk 0 is a mouse button going down. menuThere: the menu's window exists and answers; maskSent: the last mask went out.
     KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent);
 

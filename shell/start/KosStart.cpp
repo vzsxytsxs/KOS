@@ -60,9 +60,9 @@ namespace
 {
     // ---------- basics ----------
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4;
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6;
     // Messages of the hook thread.
-    const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14;
+    const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15;
     DWORD g_hookThread;
     // A Windows key press or a Start button click handed to the menu: the menu claims it (Pending to Taken) when it acts on it; the hook thread abandons it after
     // ClaimMs (Pending to Abandoned) and opens Windows' Start menu instead. Exactly one of them wins, so a menu that is slow, stuck or
@@ -74,6 +74,8 @@ namespace
     bool g_perf;
 #ifdef KOS_START_PROBE
     bool g_testStall; // VM failure test (build.cmd startprobe, --test-stall): the menu's thread stalls 1.5 s before it acts on a press
+    bool g_testHookStall; // --test-hookstall: the keyboard hook stalls 200 ms on the first Windows key (Windows drops it)
+    bool g_testNoWatch; // --test-nowatch: the raw-input watchdog is off (shows what it fixes)
 #endif
     LARGE_INTEGER g_freq, g_keyAt;
 
@@ -91,6 +93,12 @@ namespace
     /// KosStart.log next to the config (only with --perf, or for a failure worth seeing); cut when it passes 256 KB.
     void Log(const std::wstring& line)
     {
+        // Never a file write on the hook thread: under the 1 ms hook timeout it would get the keyboard hook dropped. The menu's thread writes it.
+        if (GetCurrentThreadId() == g_hookThread && g_menu)
+        {
+            auto copy = std::make_unique<std::wstring>(line);
+            if (PostMessageW(g_menu, WmLog, 0, reinterpret_cast<LPARAM>(copy.get()))) { copy.release(); return; }
+        }
         const auto dir = Folder();
         if (dir.empty()) return;
         SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
@@ -1597,6 +1605,7 @@ namespace
             if (LOWORD(w) == WA_INACTIVE) Hide();
             return 0;
         case WmPaintNow: g_paintPosted = false; if (IsWindowVisible(hwnd)) Paint(); return 0;
+        case WmLog: { const std::unique_ptr<std::wstring> line(reinterpret_cast<std::wstring*>(l)); Log(*line); return 0; }
         case WM_PAINT:
         {
             PAINTSTRUCT ps;
@@ -1661,18 +1670,33 @@ namespace
         return DefWindowProcW(hwnd, msg, w, l);
     }
 
-    // ---------- the Windows key ----------
-    // StartCore's WinKeyStep decides, and no real key is ever swallowed: at Win down (with the menu there) the hook thread sends a mask
-    // key, so Windows won't open its own menu on the up; a Win up with nothing in between is handed to the menu, which must claim it
-    // within ClaimMs, or the hook thread opens Windows' Start menu (a Win tap). The hook itself only posts to its own thread: KOS sets
-    // LowLevelHooksTimeout to 1 ms, and Windows silently drops a hook that takes longer (closing the menu and an unlock install it again).
-    // Ctrl+Esc is left to Windows' Start menu.
+    // ---------- the Windows key and Ctrl+Esc ----------
+    // StartCore's WinKeyStep decides, and the Windows key is never swallowed: at Win down (with the menu there) the hook thread sends a
+    // mask key, so Windows won't open its own menu on the up; a Win up with nothing in between, or Ctrl+Esc (whose Esc is swallowed), is
+    // handed to the menu, which must claim it within ClaimMs, or the hook thread opens Windows' Start menu (a Win tap). The hook itself
+    // only posts to its own thread: KOS sets LowLevelHooksTimeout to 1 ms, and Windows silently drops a hook that takes longer. So raw
+    // input (no timeout, nothing to drop) counts the Windows key too: an event the hook never saw means it is gone, and the watchdog
+    // installs it again and takes that event itself (closing the menu and an unlock install it again as well).
     WinKeys g_keys; // the hook thread's only
+    bool g_hookSawDown, g_hookSawUp; // the hook saw a real Windows key down / up that raw input hasn't matched yet (the hook thread's only)
     std::atomic<bool> g_maskSent;
     const WORD MaskKey = 0xE8; // unassigned
     HHOOK g_keyboard, g_mouse;
 
     bool MenuThere() { return g_menu && !IsHungAppWindow(g_menu); }
+
+    /// Acts on WinKeyStep's answer (from the hook or the watchdog); true: the key is swallowed (only a taken Ctrl+Esc's Esc).
+    bool KeyStepDone(KeyAction action, bool wasDown)
+    {
+        switch (action)
+        {
+        case KeyAction::SendMask: g_maskSent = false; PostThreadMessageW(g_hookThread, HookMask, 0, 0); break;
+        case KeyAction::Open: case KeyAction::OpenSwallow: QueryPerformanceCounter(&g_keyAt); PostThreadMessageW(g_hookThread, HookOpen, 0, 0); break;
+        default: break;
+        }
+        if (g_keys.Down != wasDown) PostThreadMessageW(g_hookThread, g_keys.Down ? HookMouseOn : HookMouseOff, 0, 0);
+        return action == KeyAction::OpenSwallow || action == KeyAction::Swallow;
+    }
 
     LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l)
     {
@@ -1681,13 +1705,16 @@ namespace
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
             const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, win = k->vkCode == VK_LWIN || k->vkCode == VK_RWIN;
             const bool wasDown = g_keys.Down;
-            switch (WinKeyStep(g_keys, k->vkCode, down, (k->flags & LLKHF_INJECTED) != 0, win && down && MenuThere(), g_maskSent))
-            {
-            case KeyAction::SendMask: g_maskSent = false; PostThreadMessageW(g_hookThread, HookMask, 0, 0); break;
-            case KeyAction::Open: QueryPerformanceCounter(&g_keyAt); PostThreadMessageW(g_hookThread, HookOpen, 0, 0); break;
-            default: break;
-            }
-            if (g_keys.Down != wasDown) PostThreadMessageW(g_hookThread, g_keys.Down ? HookMouseOn : HookMouseOff, 0, 0);
+            const bool injected = (k->flags & LLKHF_INJECTED) != 0;
+#ifdef KOS_START_PROBE
+            if (g_testHookStall && win && down && !injected) { g_testHookStall = false; Sleep(200); } // past the timeout: Windows drops the hook
+#endif
+            if (win && !injected) (down ? g_hookSawDown : g_hookSawUp) = true;
+            const auto action = WinKeyStep(g_keys, k->vkCode, down, injected, (win || k->vkCode == VK_ESCAPE) && down && MenuThere(), g_maskSent);
+#ifdef KOS_START_PROBE
+            if (win || k->vkCode == MaskKey || k->vkCode == VK_ESCAPE) PostThreadMessageW(g_hookThread, HookLogKey, k->vkCode | (down ? 0x10000 : 0) | (injected ? 0x20000 : 0), static_cast<LPARAM>(action));
+#endif
+            if (KeyStepDone(action, wasDown)) return 1;
         }
         return CallNextHookEx(nullptr, code, w, l);
     }
@@ -1707,6 +1734,32 @@ namespace
     LRESULT CALLBACK ClaimProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         if (msg == g_toggle) { PostThreadMessageW(g_hookThread, HookOpen, 2, 0); return 1; }
+        if (msg == WM_INPUT) // the watchdog: a real Windows key event (injected input has no device) the hook never saw
+        {
+            RAWINPUT r{};
+            UINT size = sizeof r;
+            if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &r, &size, sizeof(RAWINPUTHEADER)) != static_cast<UINT>(-1)
+                && r.header.dwType == RIM_TYPEKEYBOARD && r.header.hDevice && (r.data.keyboard.VKey == VK_LWIN || r.data.keyboard.VKey == VK_RWIN)
+#ifdef KOS_START_PROBE
+                && !g_testNoWatch
+#endif
+                )
+            {
+                // Windows calls the hook before it posts the raw input (a hook call is also handled before any posted message), so the
+                // hook's mark is there unless the hook never ran for this event.
+                const bool down = !(r.data.keyboard.Flags & RI_KEY_BREAK);
+                if (!std::exchange(down ? g_hookSawDown : g_hookSawUp, false))
+                {
+                    Log(down ? L"the keyboard hook missed a Windows key down (Windows dropped it): installed again" : L"the keyboard hook missed a Windows key up (Windows dropped it): installed again");
+                    Unhook(g_keyboard);
+                    g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
+                    if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
+                    const bool wasDown = g_keys.Down;
+                    KeyStepDone(WinKeyStep(g_keys, r.data.keyboard.VKey, down, false, down && MenuThere(), g_maskSent), wasDown);
+                }
+            }
+            return DefWindowProcW(hwnd, msg, w, l);
+        }
         return DefWindowProcW(hwnd, msg, w, l);
     }
 
@@ -1719,8 +1772,10 @@ namespace
         if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
         WNDCLASSW claimClass{ 0, ClaimProc, 0, 0, GetModuleHandleW(nullptr), nullptr, nullptr, nullptr, nullptr, L"KosStart.Claim" };
         RegisterClassW(&claimClass);
-        if (!CreateWindowExW(0, claimClass.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, claimClass.hInstance, nullptr))
-            Log(L"no click window: the Start button opens Windows' Start menu (" + std::to_wstring(GetLastError()) + L")");
+        const HWND claim = CreateWindowExW(0, claimClass.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, claimClass.hInstance, nullptr);
+        if (!claim) Log(L"no click window: the Start button opens Windows' Start menu (" + std::to_wstring(GetLastError()) + L")");
+        const RAWINPUTDEVICE keyboards{ 0x01, 0x06, RIDEV_INPUTSINK, claim }; // generic desktop, keyboard: the watchdog
+        if (!claim || !RegisterRawInputDevices(&keyboards, 1, sizeof keyboards)) Log(L"no keyboard watchdog (" + std::to_wstring(GetLastError()) + L"): a dropped hook waits for the menu to close");
         UINT_PTR claimTimer = 0;
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
         {
@@ -1750,12 +1805,18 @@ namespace
                 if (g_claim.compare_exchange_strong(pending, Abandoned)) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
                 else if (g_perf) Log(L"perf: claimed in time");
             }
+#ifdef KOS_START_PROBE
+            else if (m.message == HookLogKey)
+                Log(L"key 0x" + std::to_wstring(m.wParam & 0xFFFF) + (m.wParam & 0x10000 ? L" down" : L" up") + (m.wParam & 0x20000 ? L" injected" : L"") + L" action " + std::to_wstring(m.lParam)
+                    + L" menu there " + std::to_wstring(MenuThere()) + L" mask sent " + std::to_wstring(g_maskSent.load()));
+#endif
             else if (m.message == HookMouseOn) { if (!g_mouse) g_mouse = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, GetModuleHandleW(nullptr), 0); }
             else if (m.message == HookMouseOff) Unhook(g_mouse);
             else if (m.message == HookReinstall && (m.wParam == 1 || !g_keys.Down))
             {
                 // The menu closed, or the session was unlocked: a fresh hook (Windows may have dropped this one without a word).
                 g_keys = {};
+                g_hookSawDown = g_hookSawUp = false;
                 Unhook(g_mouse);
                 Unhook(g_keyboard);
                 g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
@@ -1775,6 +1836,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     g_perf = commandLine && wcsstr(commandLine, L"--perf");
 #ifdef KOS_START_PROBE
     g_testStall = commandLine && wcsstr(commandLine, L"--test-stall");
+    g_testHookStall = commandLine && wcsstr(commandLine, L"--test-hookstall");
+    g_testNoWatch = commandLine && wcsstr(commandLine, L"--test-nowatch");
 #endif
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;

@@ -119,16 +119,26 @@ namespace KosStart
         if (win && down)
         {
             if (state.Down) return KeyAction::Pass; // auto-repeat
-            state = { true, false };
+            state.Down = true; state.Other = false;
             return menuThere ? KeyAction::SendMask : KeyAction::Pass;
         }
         if (win)
         {
             const bool alone = state.Down && !state.Other;
-            state = {};
+            state.Down = state.Other = false;
             return alone && maskSent ? KeyAction::Open : KeyAction::Pass;
         }
         if (down && state.Down) state.Other = true;
+        switch (vk)
+        {
+        case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL: state.Ctrl = down; break;
+        case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: state.Shift = down; break;
+        case VK_MENU: case VK_LMENU: case VK_RMENU: state.Alt = down; break;
+        case VK_ESCAPE:
+            if (state.Esc) { state.Esc = down; return KeyAction::Swallow; } // the taken Ctrl+Esc's repeats and up
+            if (down && state.Ctrl && !state.Shift && !state.Alt && !state.Down && menuThere) { state.Esc = true; return KeyAction::OpenSwallow; }
+            break;
+        }
         return KeyAction::Pass;
     }
 
