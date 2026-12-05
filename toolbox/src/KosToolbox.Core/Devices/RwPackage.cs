@@ -43,7 +43,7 @@ public static class RwPackage
     public static string? Prepare() => Prepare(RwDriver.Blocked, Url, null, Sha256, Size, ProtectedDirectory);
 
     /// <summary>The folder exists, is administrators-only from birth, and (existing or not) lets nobody else write or delete in it.</summary>
-    static void ProtectedDirectory(string dir)
+    internal static void ProtectedDirectory(string dir)
     {
         GpuTuner.PrepareDirectory(dir);
         if (AdminFolder.WritableByOthers(new DirectoryInfo(dir).GetAccessControl()) is { } problem) throw new InvalidOperationException($"{dir}: {problem}");

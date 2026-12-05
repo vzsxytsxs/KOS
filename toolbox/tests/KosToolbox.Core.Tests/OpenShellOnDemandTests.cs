@@ -1,0 +1,132 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using KosToolbox.Core.Settings;
+using KosToolbox.Core.Text;
+using Xunit;
+
+namespace KosToolbox.Core.Tests;
+
+/// <summary>
+/// Open-Shell left the image (Phase 10): KOS Start is the Start menu, and the toolbox's Open-Shell option installs the pinned setup on demand
+/// (size and SHA-256 checked before anything is written or run; fakes stand in for the network, the setup and the protected folder).
+/// </summary>
+public class OpenShellOnDemandTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-openshell-" + Guid.NewGuid().ToString("N"));
+    string Exe => Path.Combine(_dir, "Open-Shell", "StartMenu.exe");
+    string Folder => Path.Combine(_dir, "Toolbox", "OpenShell");
+    static readonly byte[] Setup = [1, 2, 3, 4, 5];
+    static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+    readonly List<string> _prepared = [];
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); }
+        catch (DirectoryNotFoundException) { } // nothing was created
+    }
+
+    string? Install(Func<string, byte[]> fetch, Func<string, string, int> run) =>
+        OpenShellPackage.Install(Exe, fetch, run, d => { _prepared.Add(d); Directory.CreateDirectory(d); }, Folder, Sha(Setup), Setup.Length);
+
+    int Installs(string setup)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Exe)!);
+        File.WriteAllBytes(Exe, [0]);
+        return 0;
+    }
+
+    [Fact]
+    public void AlreadyInstalled_NothingIsFetchedOrRun()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Exe)!);
+        File.WriteAllBytes(Exe, [0]);
+        Assert.Null(Install(_ => throw new InvalidOperationException("fetched"), (_, _) => throw new InvalidOperationException("run")));
+        Assert.Empty(_prepared);
+    }
+
+    [Fact]
+    public void ThePinnedSetup_IsWrittenToTheProtectedFolder_RunSilently_ThenDeleted()
+    {
+        string? asked = null, ran = null, args = null;
+        byte[]? ranBytes = null;
+        var result = Install(url => { asked = url; return Setup; }, (setup, a) => { ran = setup; args = a; ranBytes = File.ReadAllBytes(setup); return Installs(setup); });
+        Assert.Null(result);
+        Assert.Equal(OpenShellPackage.Url, asked);
+        Assert.Equal([Folder], _prepared);
+        Assert.Equal(Folder, Path.GetDirectoryName(ran));
+        Assert.Equal(Setup, ranBytes);
+        Assert.Equal("/qn ADDLOCAL=StartMenu", args);
+        Assert.False(File.Exists(ran), "the setup is deleted after it ran");
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 1, 2, 3, 4, 6 })] // the right size, another SHA-256
+    [InlineData(new byte[] { 1, 2, 3, 4, 5, 6 })] // another size
+    public void AnyOtherFile_IsNeitherWrittenNorRun(byte[] offered)
+    {
+        var ran = false;
+        var result = Install(_ => offered, (_, _) => { ran = true; return 0; });
+        Assert.StartsWith(Txt.OpenShellWrongFile("").Split('(')[0], result);
+        Assert.False(ran);
+        Assert.Empty(_prepared);
+        Assert.False(Directory.Exists(Folder));
+    }
+
+    [Fact]
+    public void AFailedDownload_SaysSo_AndRunsNothing()
+    {
+        var ran = false;
+        Assert.Equal(Txt.OpenShellDownloadFailed("offline"), Install(_ => throw new HttpRequestException("offline"), (_, _) => { ran = true; return 0; }));
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public void ASetupThatInstallsNothing_IsReported_AndStillDeleted()
+    {
+        string? ran = null;
+        Assert.Equal(Txt.OpenShellInstallFailed(1603), Install(_ => Setup, (setup, _) => { ran = setup; return 1603; }));
+        Assert.False(File.Exists(ran));
+    }
+
+    static string Repo() => Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+
+    [Fact]
+    public void ThePinIsTheManifestsOnDemandEntry_AndOpenShellIsNoLongerAnImageFile()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repo(), "manifests", "dependencies.json")));
+        var entry = doc.RootElement.GetProperty("onDemand").EnumerateArray().Single(e => e.GetProperty("id").GetString() == "openshell");
+        Assert.Equal(OpenShellPackage.Sha256, entry.GetProperty("sha256").GetString());
+        Assert.Equal(OpenShellPackage.Size, entry.GetProperty("size").GetInt64());
+        Assert.Equal(OpenShellPackage.Url, entry.GetProperty("url").GetString());
+        Assert.False(entry.GetProperty("inImage").GetBoolean());
+        Assert.DoesNotContain(doc.RootElement.GetProperty("dependencies").EnumerateArray(), d => d.GetProperty("id").GetString() == "openshell");
+        // A versioned https link (a moving "latest" link could serve another file; the hash would refuse it, but the pin must be exact).
+        Assert.StartsWith("https://github.com/Open-Shell/Open-Shell-Menu/releases/download/v4.4.198/", OpenShellPackage.Url);
+    }
+
+    [Fact]
+    public void TheImageNoLongerInstallsOpenShell_KeepsWindowsStartInPlace_AndMakesKosStartTheMenu()
+    {
+        var image = ImageImportTests.ImageRoot();
+        var bin2 = Path.Combine(image, "src", "ProgramData", "TheKOS", "bin", "2");
+        var runOnce = Directory.EnumerateFiles(Path.Combine(bin2, "RunOnce"), "*.cmd").Append(Path.Combine(image, "src", "Windows", "RunOnce.cmd"))
+            .Select(File.ReadAllText).ToList();
+        foreach (var text in runOnce)
+        {
+            Assert.DoesNotContain("OpenShellSetup", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("StartMenu.exe", text, StringComparison.OrdinalIgnoreCase);
+            // Windows' own menu stays: it is what opens whenever KOS Start can't.
+            Assert.DoesNotContain("StartMenuExperienceHost", text, StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.Contains("Reg.exe add \"HKCU\\Software\\TheKOS\\Start\" /v \"Enabled\" /t REG_DWORD /d \"1\" /f", File.ReadAllText(Path.Combine(bin2, "RunOnce", "20-installers.cmd")));
+        // Every later user gets it through the default profile: kos-expected.json's HKCU values are written there by the build.
+        Assert.Contains("{\"root\":\"HKCU\",\"key\":\"Software\\\\TheKOS\\\\Start\",\"name\":\"Enabled\",\"type\":\"dword\",\"data\":\"1\"", File.ReadAllText(Path.Combine(bin2, "kos-expected.json")));
+        Assert.DoesNotContain("Open-Shell", File.ReadAllText(Path.Combine(Repo(), "data", "image", "registry.json")), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("openshell", File.ReadAllText(Path.Combine(image, "building", "steps", "install", "02-image-components.ps1")), StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(Path.Combine(bin2, "config.xml")), "Open-Shell's settings file left with it");
+        var verify = File.ReadAllText(Path.Combine(image, "tests", "verify-iso.ps1"));
+        Assert.Contains("no Open-Shell (it left the image)", verify);
+        Assert.Contains("KOS Start is the Start menu", verify);
+        Assert.Contains("Windows' Start menu in place", verify);
+    }
+}

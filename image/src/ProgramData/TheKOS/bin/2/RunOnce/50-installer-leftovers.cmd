@@ -9,9 +9,5 @@ net accounts /maxpwage:unlimited
 
 :: cleaner
 rd /s /q "%programdata%\Microsoft\Windows\Start Menu\Programs\7-Zip"
-rd /s /q "%programdata%\Microsoft\Windows\Start Menu\Programs\Open-Shell"
-del "%programfiles%\Open-Shell\Start Screen.lnk"
-Reg.exe delete "HKLM\Software\Microsoft\Windows\CurrentVersion\Run" /v "Open-Shell Start Menu" /f >nul 2>&1
-Reg.exe delete "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" /v "Open-Shell Start Menu" /f >nul 2>&1
 
 exit /b 0

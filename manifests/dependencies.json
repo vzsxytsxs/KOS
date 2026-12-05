@@ -23,6 +23,19 @@
       "url": null,
       "inImage": false,
       "why": "Not in the image. The KOS Toolbox option USB interrupt moderation off installs it on demand, only when this SHA-256 matches (RwPackage in the toolbox; the download URL stays empty until it is verified against the vendor page). Its driver, RwDrv.sys, is on Microsoft's vulnerable driver blocklist."
+    },
+    {
+      "id": "openshell",
+      "name": "Open-Shell setup",
+      "version": "4.4.198",
+      "path": "OpenShellSetup_4_4_198.exe",
+      "size": 9924608,
+      "sha256": "a4d2d4459de55b5e962ba2a14f7bb794170511649138173dfa72949837b48c3f",
+      "url": "https://github.com/Open-Shell/Open-Shell-Menu/releases/download/v4.4.198/OpenShellSetup_4_4_198.exe",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/Open-Shell/Open-Shell-Menu/blob/master/LICENSE",
+      "inImage": false,
+      "why": "Not in the image since Phase 10 (KOS Start is the KOS Start menu). The KOS Toolbox Start menu option Open-Shell downloads this setup when Open-Shell isn't installed and runs it (/qn ADDLOCAL=StartMenu) only when this size and SHA-256 match (OpenShellPackage in the toolbox; a test compares them). The setup isn't Authenticode-signed upstream, so the pin is the check."
     }
   ],
   "dependencies": [
@@ -270,33 +283,7 @@
         }
       ]
     },
-    {
-      "id": "openshell",
-      "name": "Open-Shell setup",
-      "version": "4.4.198",
-      "vendor": "Open-Shell",
-      "license": "MIT",
-      "licenseUrl": "https://github.com/Open-Shell/Open-Shell-Menu/blob/master/LICENSE",
-      "redistribution": "allowed",
-      "redistributionTerms": "MIT: \"to use, copy, modify, merge, publish, distribute ... subject to the following conditions: The above copyright notice and this permission notice shall be included\"",
-      "checked": "2026-12-04",
-      "url": "https://github.com/Open-Shell/Open-Shell-Menu/releases",
-      "inGit": false,
-      "why": "RunOnce 20-installers installs the Start menu.",
-      "download": {
-        "url": "https://github.com/Open-Shell/Open-Shell-Menu/releases/download/v4.4.198/OpenShellSetup_4_4_198.exe",
-        "size": 9924608,
-        "sha256": "a4d2d4459de55b5e962ba2a14f7bb794170511649138173dfa72949837b48c3f",
-        "archive": "file"
-      },
-      "files": [
-        {
-          "path": "src/ProgramData/TheKOS/bin/1/OpenShellSetup_4_4_198.exe",
-          "size": 9924608,
-          "sha256": "a4d2d4459de55b5e962ba2a14f7bb794170511649138173dfa72949837b48c3f"
-        }
-      ]
-    },
+
     {
       "id": "nvidia-profile-inspector",
       "name": "NVIDIA Profile Inspector",
