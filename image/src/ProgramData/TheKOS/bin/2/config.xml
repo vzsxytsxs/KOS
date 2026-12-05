@@ -18,7 +18,7 @@
 	<FontSmoothing value="ClearType"/>
 	<MenuShadow value="0"/>
 	<EnableGlass value="0"/>
-	<SkinW7 value="Fluent-Metro"/>
+	<SkinW7 value="Metro"/>
 	<SkinVariationW7 value=""/>
 	<SkinOptionsW7>
 		<Line>DARK_MAIN=1</Line>

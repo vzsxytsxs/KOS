@@ -619,6 +619,33 @@
                 </ItemsControl>
             </StackPanel>
 
+            <StackPanel Visibility="{Binding ShowGet, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowGet}">
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GetToolsIntro}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding Offers}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ToolOfferViewModel}">
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Description}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ToolInstalledBadge}"
+                                                   Visibility="{Binding IsPresent, Converter={StaticResource BoolToVis}}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{Binding ActionText}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
+                                            Visibility="{Binding ShowAction, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding DataContext.OfferCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
             <ItemsControl ItemsSource="{Binding Maintenance}" Focusable="False" v:Motion.Transition="{Binding ShowMaintenance}"
                           Visibility="{Binding ShowMaintenance, Converter={StaticResource BoolToVis}}" />
         </StackPanel>

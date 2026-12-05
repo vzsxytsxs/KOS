@@ -1,6 +1,6 @@
 # Repository checks that run in CI and before a commit. Exit code = number of failed checks.
 #  1. No third-party binary is tracked by Git (extensions below), except the allow-list.
-#  2. manifests/dependencies.json is well formed: unique ids, SHA-256 on every file, no manifest path tracked by Git.
+#  2. manifests/dependencies.json is well formed: unique ids, SHA-256 on every file, license data and an official source on every entry, no manifest path tracked by Git.
 #  3. image/.gitignore ignores every path of the manifest (so a restore never shows up as changes).
 #  4. THIRD-PARTY.md mentions every manifest id.
 #  Also: no key or token file is tracked (1b), and tracked .lnk shortcuts carry nothing about the PC they were made on (1c).
@@ -67,6 +67,14 @@ Check 'manifest ids are unique' ($ids.Count -eq @($ids | Sort-Object -Unique).Co
 $allFiles = @($doc.dependencies | ForEach-Object { $_.files } | ForEach-Object { $_ })
 $badHash = @($allFiles | Where-Object { $_.sha256 -notmatch '^[0-9a-f]{64}$' })
 Check 'every manifest file has a SHA-256' ($badHash.Count -eq 0 -and $allFiles.Count -gt 0)
+# 2c: nothing enters the image without its license checked: license, its link, the clause that allows shipping it, the check date and an
+# official source (a versioned https download with its SHA-256, or a manual page for a vendor that forbids download tools)
+$badLic = @($doc.dependencies | Where-Object {
+        $d = $_.download
+        -not ($_.license -and $_.licenseUrl -match '^https://' -and $_.redistribution -eq 'allowed' -and $_.redistributionTerms -and $_.checked -match '^\d{4}-\d{2}-\d{2}$' -and $d -and
+            (($d.archive -in 'file', 'zip' -and $d.url -match '^https://' -and $d.sha256 -match '^[0-9a-f]{64}$' -and $d.size -gt 0) -or ($d.archive -eq 'manual' -and $d.page -match '^https://')))
+    } | ForEach-Object { $_.id })
+Check 'every manifest entry has its license, the clause that allows shipping it, the check date and an official source' ($badLic.Count -eq 0) ("-> " + ($badLic | Select-Object -First 5) -join ', ')
 $trackedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 foreach ($t in $tracked) { [void]$trackedSet.Add($t) }
 $inGit = @($allFiles | Where-Object { $trackedSet.Contains('image/' + $_.path) })

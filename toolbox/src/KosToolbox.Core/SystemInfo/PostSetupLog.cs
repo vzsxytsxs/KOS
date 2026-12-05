@@ -88,7 +88,7 @@ public static class PostSetupLog
             402 => "The script that removes the Windows Security app reported an error.",
             403 => "The Edge/WebView script returned an error.",
             404 => "OneDrive wasn't fully removed (exit 1) or the removal couldn't start (exit 2). Details are in onedrive.log in this run's log folder; synced files are never deleted.",
-            405 => @"Setting Notepad++ as the default text editor failed. Details are in %LocalAppData%\TheKOS\NotepadPP-Defaults.log of the user who ran the setup.",
+            405 => @"Setting Windows Notepad as the default text editor failed. Details are in %LocalAppData%\TheKOS\Notepad-Defaults.log of the user who ran the setup.",
             408 => "7-Zip isn't installed: 7z.exe wasn't found after its installer ran.",
             501 => @"The dependency folder TheKOS\bin\1 wasn't deleted at the end of the setup.",
             502 => @"The one-time scripts folder TheKOS\bin\2 wasn't deleted at the end of the setup.",

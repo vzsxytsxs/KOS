@@ -30,12 +30,10 @@ reg add "HKCU\Control Panel\Desktop" /v "TileWallpaper" /t REG_SZ /d "0" /f >nul
 :: classic notepad.exe registration (the new Notepad is removed from the image by prepareiso)
 call "%programdata%\TheKOS\Setup\6-Misc\Restore Classic Notepad.bat" <nul >nul 2>&1
 
-:: Notepad++: dark mode, no restored tabs, default text editor
-echo [K?] Notepad++ config
-md "%appdata%\Notepad++" >nul 2>&1
-copy /y "%programdata%\TheKOS\bin\2\notepadpp-config.xml" "%appdata%\Notepad++\config.xml" >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -File "%programdata%\TheKOS\bin\2\NotepadPP-SetDefaults.ps1"
+:: Windows Notepad as the default text editor (.txt, .log, .ini, .cfg, .json, .xml and the like)
+echo [K?] Notepad defaults
+powershell -NoProfile -ExecutionPolicy Bypass -File "%programdata%\TheKOS\bin\2\Notepad-SetDefaults.ps1"
 set "KOS_RC=!errorlevel!"
-call "%KOS_LIB%" --lib :KOSResult "notepadpp-defaults" "!KOS_RC!" "405" "Notepad++ as the default text editor"
+call "%KOS_LIB%" --lib :KOSResult "notepad-defaults" "!KOS_RC!" "405" "Windows Notepad as the default text editor"
 
 exit /b 0

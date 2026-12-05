@@ -80,7 +80,7 @@ public class ImageImportTests
         "building/steps/install/10-copy-src.ps1", "building/steps/install/15-recall.ps1", "building/steps/install/20-resetbase.ps1", "building/steps/install/30-netfx3-sxs.ps1",
         "building/steps/install/50-catroot2.ps1", "building/steps/install/60-asian-fonts.ps1", "building/steps/install/70-drivers.ps1", "building/steps/install/80-syswow64.ps1",
         "src/ProgramData/TheKOS/Setup/3-Support/Services/ServiceBackupUI.ps1", "src/ProgramData/TheKOS/Setup/3-Support/Windows Features/Security Feature Toggle.ps1",
-        "src/ProgramData/TheKOS/bin/2/NotepadPP-SetDefaults.ps1", "src/ProgramData/TheKOS/bin/2/Register-StartupTask.ps1", "tests/verify-iso.ps1",
+        "src/ProgramData/TheKOS/bin/2/Notepad-SetDefaults.ps1", "src/ProgramData/TheKOS/bin/2/Register-StartupTask.ps1", "tests/verify-iso.ps1",
     ];
 
     // UTF-16 LE registry files (regedit reads them; the same text in another encoding is a different file).

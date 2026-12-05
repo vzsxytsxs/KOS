@@ -47,7 +47,7 @@ Name: "default"; Description: "Selected parts"; Flags: iscustom
 [Components]
 Name: "toolbox"; Description: "KOS Toolbox"; Types: default
 Name: "scripts"; Description: "KOS scripts (KOS Toolbox runs them)"; Types: default
-Name: "tools"; Description: "KOS tools (CPU-Z, HWiNFO, y-cruncher and others)"
+Name: "tools"; Description: "KOS tools (NVIDIA Profile Inspector, Radeon Software Slimmer)"
 Name: "governor"; Description: "KOS Governor (process rules, gamemode; needs KOS Engine)"; Types: default
 Name: "engine"; Description: "KOS Engine (tray, gamemode, dark mode for classic apps)"; Types: default
 Name: "firewall"; Description: "KOS Firewall (needs KOS Engine)"; Types: default

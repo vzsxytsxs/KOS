@@ -502,7 +502,8 @@ public sealed class SetupPageViewModel : PageViewModel
         {
             d.Step(app.Portable ? Txt.Open + "…" : Txt.SetupInstalling);
             Log.Info($"Setup: opening {d.Target}");
-            var code = await Installer.RunAsync(d.Target!, app.Arguments, app.Portable, CancellationToken.None);
+            var code = app.ThenRun is not null ? await Installer.RunExtractedAsync(app, d.Target!, CancellationToken.None)
+                : await Installer.RunAsync(d.Target!, app.Arguments, app.Portable, CancellationToken.None);
             d.App.Installed = SetupCatalog.Installed(app, await Task.Run(InstalledPrograms.List));
             if (app.Portable) d.App.ExistingFile = d.File; // the card button now opens this file (through Guard again)
             // Installed: the installer is no longer needed and leaves the folder. If it did not install, it stays to be opened again.

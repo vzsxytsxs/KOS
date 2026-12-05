@@ -1,66 +1,13 @@
 # Generated from manifests/dependencies.json: third-party files that scripts/restore-dependencies.ps1 puts back. Never commit them.
-/src/Program Files/Open-Shell/Skins/Fluent-Metro.skin7
-/src/ProgramData/TheKOS/bin/1/7z2602-x64.msi
-/src/ProgramData/TheKOS/bin/1/DirectX/
-/src/ProgramData/TheKOS/bin/1/npp.8.9.8.1.Installer.x64.exe
+/src/ProgramData/TheKOS/bin/1/7z2606-x64.msi
 /src/ProgramData/TheKOS/bin/1/OpenShellSetup_4_4_198.exe
-/src/ProgramData/TheKOS/bin/1/Visual-C-Runtimes-All-in-One-Jun-2026/
-/src/ProgramData/TheKOS/bin/1/vlc-3.0.23-win64.exe
-/src/ProgramData/TheKOS/bin/3/PresentMon/
-/src/ProgramData/TheKOS/bin/explorerPatcher/ep_setup.exe
-/src/ProgramData/TheKOS/Setup/1-Install-Browser/BraveBrowserSetup.exe
-/src/ProgramData/TheKOS/Setup/1-Install-Browser/ChromeSetup.exe
-/src/ProgramData/TheKOS/Setup/2-Install-Drivers/Nvidia/NVCP.exe
-/src/ProgramData/TheKOS/Setup/2-Install-Drivers/Nvidia/NVPMManager.exe
-/src/ProgramData/TheKOS/Setup/4-Tweaking/Apps/hidusbf/
-/src/ProgramData/TheKOS/Setup/4-Tweaking/Apps/PCIutil by Bored.exe
-/src/ProgramData/TheKOS/Setup/4-Tweaking/Apps/processlassosetup64.exe
-/src/ProgramData/TheKOS/Setup/4-Tweaking/Apps/qres.exe
-/src/ProgramData/TheKOS/Setup/4-Tweaking/Apps/SpecialK.exe
-/src/ProgramData/TheKOS/Setup/4-Tweaking/Network/Advanced/4-TCPOptimizer.exe
-/src/ProgramData/TheKOS/Setup/4-Tweaking/PowerPlan/Other Power Plans/
-/src/ProgramData/TheKOS/Setup/4-Tweaking/PowerPlan/PowerSettingsExplorer.exe
-/src/ProgramData/TheKOS/tools/Affinity_Checker.exe
-/src/ProgramData/TheKOS/tools/Autoruns.exe
-/src/ProgramData/TheKOS/tools/Cleanmgr+/
-/src/ProgramData/TheKOS/tools/CPUZ_3.01/
-/src/ProgramData/TheKOS/tools/CRU.exe
-/src/ProgramData/TheKOS/tools/DeviceCleanup.exe
-/src/ProgramData/TheKOS/tools/DevManView/
-/src/ProgramData/TheKOS/tools/Dism++/
-/src/ProgramData/TheKOS/tools/Display Driver Uninstaller/
-/src/ProgramData/TheKOS/tools/Everything/
-/src/ProgramData/TheKOS/tools/Explorer++.exe
-/src/ProgramData/TheKOS/tools/geek.exe
-/src/ProgramData/TheKOS/tools/GoInterruptPolicy.exe
-/src/ProgramData/TheKOS/tools/GPU-Z.exe
-/src/ProgramData/TheKOS/tools/HiBitUninstall/
-/src/ProgramData/TheKOS/tools/HWiNFO/HWiNFO64.exe
-/src/ProgramData/TheKOS/tools/LatencyMon/
-/src/ProgramData/TheKOS/tools/memreduct.exe
-/src/ProgramData/TheKOS/tools/MSI_util_v3.exe
-/src/ProgramData/TheKOS/tools/mVolt+.exe
-/src/ProgramData/TheKOS/tools/Network Latency View/
-/src/ProgramData/TheKOS/tools/NVCleanstall.exe
+/src/ProgramData/TheKOS/bin/3/DeviceCleanupCmd/DeviceCleanupCmd.txt
+/src/ProgramData/TheKOS/bin/3/DevManView/DevManView.chm
+/src/ProgramData/TheKOS/bin/3/DevManView/readme.txt
+/src/ProgramData/TheKOS/bin/3/PowerRun/Version_Info.txt
+/src/ProgramData/TheKOS/bin/3/PresentMon/PresentMon-2.6.1-x64.exe
 /src/ProgramData/TheKOS/tools/nvidiaProfileInspector/
-/src/ProgramData/TheKOS/tools/nvidiaProfileInspector_UNLOCKED.exe
-/src/ProgramData/TheKOS/tools/Process Explorer.exe
-/src/ProgramData/TheKOS/tools/ProcessAffinityChanger.exe
-/src/ProgramData/TheKOS/tools/Procmon64.exe
 /src/ProgramData/TheKOS/tools/RadeonSoftwareSlimmer/
-/src/ProgramData/TheKOS/tools/reset-all.exe
-/src/ProgramData/TheKOS/tools/restart64.exe
-/src/ProgramData/TheKOS/tools/SCEWIN/
-/src/ProgramData/TheKOS/tools/Serviwin/
-/src/ProgramData/TheKOS/tools/simplewall-3.8.7/
-/src/ProgramData/TheKOS/tools/Snappy Driver Installer Origin/
-/src/ProgramData/TheKOS/tools/SystemInformer/
-/src/ProgramData/TheKOS/tools/TCPView.exe
-/src/ProgramData/TheKOS/tools/TestMem5/
-/src/ProgramData/TheKOS/tools/UsbTreeView.exe
-/src/ProgramData/TheKOS/tools/winntsetup/
-/src/ProgramData/TheKOS/tools/WizTree64.exe
-/src/ProgramData/TheKOS/tools/y-cruncher/
 /src/Windows/Albacore.ViVe.dll
 /src/Windows/DeviceCleanupCmd.exe
 /src/Windows/devmanview.exe
@@ -68,6 +15,4 @@
 /src/Windows/FeatureDictionary.pfs
 /src/Windows/Newtonsoft.Json.dll
 /src/Windows/PowerRun.exe
-/src/Windows/System32/drivers/etc/hosts
-/src/Windows/System32/drivers/etc/hosts_gdid
 /src/Windows/ViVeTool.exe

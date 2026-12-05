@@ -87,7 +87,7 @@ public class DownloadManifestTests : IDisposable
     {
         var downloads = SetupCatalog.All.Where(a => a.Resolve is not null).Select(a => a.Id).ToList();
         Assert.All(downloads, id => Assert.NotNull(DownloadManifest.Find(id)));
-        var others = new[] { "chocolatey", "openasar", "vencord-installer-cli", "obs-theme-fluent-dark-grey" };
+        var others = new[] { "chocolatey", "openasar", "vencord-installer-cli", "obs-theme-fluent-dark-grey" }.Concat(KosToolbox.Core.Tools.ToolCatalog.Offers.Select(e => e.Id)).ToArray();
         Assert.All(others, id => Assert.NotNull(DownloadManifest.Find(id)));
         Assert.Empty(DownloadManifest.Entries.Select(e => e.Id).Except(downloads).Except(others)); // nothing listed that nothing uses
     }

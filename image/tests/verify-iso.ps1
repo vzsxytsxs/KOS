@@ -109,25 +109,21 @@ Invoke-Check 'Post-setup' {
     # The list is pinned to the call lines of image\src\Windows\RunOnce.cmd by RunOnceModulesTests.
     $expectedModules = @('10-identity', '12-startup-task', '20-installers', '30-registry-import', '32-system-settings', '34-devices', '40-services-backup', '42-services-disable', '44-defender-services', '46-windows-update', '48-defender-policy', '50-installer-leftovers', '52-input-and-visuals', '54-network-audio', '56-power-profile', '58-scheduled-tasks', '60-nic', '62-shell-and-storage', '64-searchhost', '66-security-profile', '70-explorer-notepad', '72-onedrive', '74-ai-and-directx', '76-edge', '78-vivetool', '80-misc', '82-baseline')
     Test-Item 'Post-setup' (($modules -join ',') -ceq ($expectedModules -join ',')) "RunOnce modules: $($modules.Count) started of $($expectedModules.Count) expected, once each and in order ($($modules -join ', '))"
-    foreach ($log in 'vc-runtime.log', 'directx.log', '7zip.msi.log', 'services-before.log', 'services-after.log', 'services-compare.log', 'onedrive.log') {
+    foreach ($log in '7zip.msi.log', 'services-before.log', 'services-after.log', 'services-compare.log', 'onedrive.log') {
         Test-Item 'Post-setup' (Test-Path -LiteralPath (Join-Path $run.FullName $log)) "auxiliary log $log"
     }
 }
 
 # ---------- programs installed by the post-setup ----------
 Invoke-Check 'Installers' {
-    $vc = Get-Reg 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' 'Installed'
-    Test-Item 'Installers' ($vc -eq 1) "Visual C++ 2015-2022 x64 (Installed = $vc)"
-    Test-Item 'Installers' (Test-Path "$env:windir\System32\d3dx9_43.dll") 'DirectX (d3dx9_43.dll in System32)'
     Test-Item 'Installers' (Test-Path "$env:ProgramFiles\7-Zip\7z.exe") '7-Zip (7z.exe)'
-    Test-Item 'Installers' (Test-Path "$env:ProgramFiles\VideoLAN\VLC\vlc.exe") 'VLC'
+    Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\VideoLAN\VLC")) 'no VLC (it left the image)'
     Test-Item 'Installers' (Test-Path "$env:ProgramFiles\Open-Shell\StartMenu.exe") 'Open-Shell'
     # KOS Engine's screenshots take Win+Shift+S and Print Screen: the image frees them from Windows' own tool.
     $hot = Get-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'DisabledHotkeys'
     $prt = Get-Reg 'HKCU:\Control Panel\Keyboard' 'PrintScreenKeyForSnippingEnabled'
     Test-Item 'Installers' ("$hot" -match 'S' -and $prt -eq 0) "screenshot keys free for KOS Engine (DisabledHotkeys = $hot, PrintScreenKeyForSnippingEnabled = $prt)"
-    Test-Item 'Installers' (Test-Path "$env:ProgramFiles\Notepad++\notepad++.exe") 'Notepad++'
-    Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\Notepad++\contextMenu") -and -not (Test-Path 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Classes\*\shell\ANotepad++64')) 'Notepad++ without its context menu entry'
+    Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\Notepad++")) 'no Notepad++ (it left the image)'
 }
 
 # ---------- post-setup cleanup ----------
@@ -195,6 +191,14 @@ public static class KOSAssocQuery {
         [void][KOSAssocQuery]::AssocQueryString(0, 20, $ext, $null, $buffer, [ref]$length) # ASSOCSTR_PROGID
         $progId = $buffer.ToString()
         Test-Item 'Photo Viewer' ($progId -like 'PhotoViewer.FileAssoc*') "$ext opens with $progId"
+    }
+    # Text files open in Windows' own Notepad (Notepad-SetDefaults.ps1 for the first user, default-app-associations.xml for the others).
+    foreach ($ext in '.txt', '.log', '.ini', '.cfg', '.json', '.xml') {
+        $buffer = New-Object System.Text.StringBuilder 1024
+        $length = $buffer.Capacity
+        [void][KOSAssocQuery]::AssocQueryString(0, 20, $ext, $null, $buffer, [ref]$length) # ASSOCSTR_PROGID
+        $progId = $buffer.ToString()
+        Test-Item 'Photo Viewer' ($progId -eq 'txtfilelegacy' -and (Test-Path "$env:windir\System32\notepad.exe")) "$ext opens with $progId (Windows Notepad)"
     }
 }
 

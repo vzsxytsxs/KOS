@@ -3,6 +3,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.Setup;
 using KosToolbox.Core.Text;
 using KosToolbox.Core.Tools;
 using KosToolbox.Views;
@@ -38,12 +39,28 @@ public sealed class ToolProgramViewModel(ToolProgram program) : ObservableObject
     }
 }
 
+/// <summary>A program of the Tools page catalog: downloaded through the elevated process when it is pinned, otherwise its official page opens.</summary>
+public sealed class ToolOfferViewModel(DownloadEntry entry) : ObservableObject
+{
+    bool _present, _busy;
+    public DownloadEntry Entry { get; } = entry;
+    public string Name => Entry.Name;
+    public string? Description => Entry.Note;
+    public string? Version => Entry.Version;
+    public bool CanDownload => ToolCatalog.Unavailable(Entry) is null;
+    public string ActionText => CanDownload ? Txt.ToolDownload : Txt.ToolOfficialPage;
+    public bool IsPresent { get => _present; set { if (Set(ref _present, value)) Raise(nameof(ShowAction)); } }
+    public bool IsBusy { get => _busy; set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
+    /// <summary>A downloaded tool is listed on the Programs tab; the page link stays for the others.</summary>
+    public bool ShowAction => !(IsPresent && CanDownload);
+}
+
 /// <summary>
 /// Tools page: the programs in the KOS tools folder (they only open on a user click) and the catalog maintenance tab.
 /// </summary>
 public sealed class ToolsPageViewModel : PageViewModel
 {
-    const string ProgramsTab = "programs", MaintenanceTab = "maintenance";
+    const string ProgramsTab = "programs", GetTab = "get", MaintenanceTab = "maintenance";
     List<ToolProgramViewModel> _all = new();
     IReadOnlyList<ToolProgramViewModel> _programs = Array.Empty<ToolProgramViewModel>();
     string _search = "";
@@ -53,11 +70,14 @@ public sealed class ToolsPageViewModel : PageViewModel
     public ToolsPageViewModel(IEnumerable<ICatalogItem> maintenance) : base("tools", Txt.PageTools, "", Txt.PageToolsSubtitle)
     {
         Maintenance = maintenance.GroupBy(i => i.Group ?? "").Select(g => new GroupViewModel(g.Key, g.ToList())).ToList();
-        Tabs = new[] { new OptionItem(ProgramsTab, Txt.TabPrograms) { IsSelected = true }, new OptionItem(MaintenanceTab, Txt.TabMaintenance) };
+        Tabs = new[] { new OptionItem(ProgramsTab, Txt.TabPrograms) { IsSelected = true }, new OptionItem(GetTab, Txt.TabGetTools), new OptionItem(MaintenanceTab, Txt.TabMaintenance) };
+        Offers = ToolCatalog.Offers.Select(e => new ToolOfferViewModel(e)).OrderByDescending(o => o.CanDownload).ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        OfferCommand = new AsyncCommand(p => OfferAsync((ToolOfferViewModel)p!), p => p is ToolOfferViewModel { IsBusy: false });
         SelectTabCommand = new RelayCommand(p =>
         {
             foreach (var t in Tabs) t.IsSelected = t.Key == (string)p!;
             Raise(nameof(ShowPrograms));
+            Raise(nameof(ShowGet));
             Raise(nameof(ShowMaintenance));
         });
         OpenCommand = new RelayCommand(p => Open((ToolProgramViewModel)p!), p => p is ToolProgramViewModel { HasProblem: false });
@@ -74,7 +94,10 @@ public sealed class ToolsPageViewModel : PageViewModel
     public IReadOnlyList<OptionItem> Tabs { get; }
     public IReadOnlyList<GroupViewModel> Maintenance { get; }
     public bool ShowPrograms => Tabs[0].IsSelected;
-    public bool ShowMaintenance => Tabs[1].IsSelected;
+    public bool ShowGet => Tabs[1].IsSelected;
+    public bool ShowMaintenance => Tabs[2].IsSelected;
+    public IReadOnlyList<ToolOfferViewModel> Offers { get; }
+    public ICommand OfferCommand { get; }
     public ICommand SelectTabCommand { get; }
     public ICommand OpenCommand { get; }
     public ICommand RescanCommand { get; }
@@ -125,7 +148,33 @@ public sealed class ToolsPageViewModel : PageViewModel
             IsLoading = false;
         }
         Raise(nameof(EmptyText));
+        foreach (var o in Offers) o.IsPresent = ToolCatalog.IsPresent(o.Entry);
         Filter();
+    }
+
+    /// <summary>Download (pinned: the elevated process gets the id only) or open the official page.</summary>
+    async Task OfferAsync(ToolOfferViewModel o)
+    {
+        if (!o.CanDownload)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(o.Entry.Tool!.Page) { UseShellExecute = true })?.Dispose(); }
+            catch (Exception ex) { Toasts.Show($"{o.Name}: {Txt.OpenFailed(ex.Message)}", ToastKind.Error); }
+            return;
+        }
+        o.IsBusy = true;
+        try
+        {
+            await new ElevatedJob { ToolInstall = o.Entry.Id }.RunElevatedAsync();
+            await ScanAsync();
+            if (o.IsPresent) Toasts.Show(Txt.ToolDownloaded(o.Name), ToastKind.Success);
+            else Toasts.Show(Txt.ElevatedFailed(ElevatedJob.ExitFailed, Log.ElevatedDirectory), ToastKind.Error);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Tools: downloading {o.Entry.Id} failed", ex);
+            Toasts.Show($"{o.Name}: {ex.Message}", ToastKind.Error);
+        }
+        finally { o.IsBusy = false; }
     }
 
     void Filter()

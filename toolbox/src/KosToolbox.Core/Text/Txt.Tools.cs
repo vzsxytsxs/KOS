@@ -10,6 +10,16 @@ public static partial class Txt
     public static string FolderIsLink(string path) => $"{path} is a link to another folder; for safety KOS doesn't save or load anything there.";
     public static string ToolOwnerUnknown(string path, string message) => $"Couldn't check who owns {path}: {message}";
 
+    // ---------- Tools › Get tools ----------
+    public const string TabGetTools = "Get tools";
+    public const string GetToolsIntro = "KOS doesn't ship these programs. A pinned one is downloaded from its vendor and checked (SHA-256 and the vendor's signature) before it goes into the tools folder; for the others, the button opens the official page and you download it yourself.";
+    public const string ToolDownload = "Download", ToolOfficialPage = "Official page", ToolInstalledBadge = "In the tools folder";
+    public static string ToolLinkOnly(string name) => $"{name} isn't pinned by KOS: get it from its official page.";
+    public static string ToolAlreadyThere(string name, string folder) => $"{name} is already in {folder}. Delete that folder first to download it again.";
+    public static string ToolProgramMissing(string name, string exe) => $"{name}: the download doesn't contain {exe}; nothing was installed.";
+    public static string ToolWrongSigner(string name, string publisher, string? signer) => $"{name}: {(signer is null ? "the program isn't signed" : $"the program is signed by {signer}")}, not {publisher}; nothing was installed.";
+    public static string ToolDownloaded(string name) => $"{name} is in the tools folder.";
+
     // ---------- fixes ----------
     public static string CommandFailed(string command, int code, string output) => $"{command} failed (exit code {code}): {output}";
     public const string RestartingToFirmware = "Restarting into the UEFI firmware settings.";

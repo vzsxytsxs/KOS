@@ -35,7 +35,6 @@ public class SetupTests
     [InlineData("MSI Afterburner 4.6.7 Beta 2", "afterburner")]
     [InlineData("Git", "git")]
     [InlineData("Corsair iCUE5 Software", "icue")]
-    [InlineData("Notepad++ (64-bit x64)", "notepadpp")]
     [InlineData("League of Legends", "riot")]
     [InlineData("VALORANT", "riot")]
     [InlineData("Thorium", "thorium")]

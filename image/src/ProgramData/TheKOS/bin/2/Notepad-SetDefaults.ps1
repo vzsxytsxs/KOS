@@ -1,7 +1,7 @@
-﻿# One-shot RunOnce association setup; bin\2 is removed after RunOnce completes.
+﻿# One-shot RunOnce association setup (Windows Notepad as the default text editor); bin\2 is removed after RunOnce completes.
 $ErrorActionPreference = 'Stop'
 
-$logPath = Join-Path $env:LOCALAPPDATA 'TheKOS\NotepadPP-Defaults.log'
+$logPath = Join-Path $env:LOCALAPPDATA 'TheKOS\Notepad-Defaults.log'
 New-Item -ItemType Directory -Path (Split-Path -Parent $logPath) -Force | Out-Null
 function Write-Log([string]$message) {
     Add-Content -LiteralPath $logPath -Value ('{0:u} {1}' -f (Get-Date), $message) -Encoding UTF8
@@ -11,7 +11,7 @@ Add-Type @'
 using System;
 using System.Text;
 using System.Runtime.InteropServices;
-public static class KOSNotepadPPAssoc {
+public static class KOSNotepadAssoc {
     [DllImport("Shlwapi.dll", CharSet = CharSet.Unicode)]
     public static extern int AssocQueryString(int flags, int str, string assoc, string extra, StringBuilder output, ref int length);
 }
@@ -20,23 +20,17 @@ public static class KOSNotepadPPAssoc {
 function Get-EffectiveProgId([string]$extension) {
     $buffer = New-Object System.Text.StringBuilder 1024
     $length = $buffer.Capacity
-    $result = [KOSNotepadPPAssoc]::AssocQueryString(0, 20, $extension, $null, $buffer, [ref]$length)
+    $result = [KOSNotepadAssoc]::AssocQueryString(0, 20, $extension, $null, $buffer, [ref]$length)
     if ($result -ne 0) { throw ('AssocQueryString failed for {0}: 0x{1:X8}' -f $extension, $result) }
     return $buffer.ToString()
 }
 
 try {
-    $exe = Join-Path $env:ProgramFiles 'Notepad++\notepad++.exe'
-    if (-not (Test-Path -LiteralPath $exe)) { throw "Notepad++ missing: $exe" }
-
-    # Own registration of the ProgID: the silent installer doesn't set any association.
-    $progId = 'Notepad++_file'
-    $key = "Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Classes\$progId"
-    New-Item -Path "$key\shell\open\command" -Force | Out-Null
-    New-Item -Path "$key\DefaultIcon" -Force | Out-Null
-    Set-Item -LiteralPath $key -Value 'Notepad++ Document'
-    Set-Item -LiteralPath "$key\shell\open\command" -Value "`"$exe`" `"%1`""
-    Set-Item -LiteralPath "$key\DefaultIcon" -Value "$exe,0"
+    # Windows' own Notepad; its ProgID txtfilelegacy is registered just before by Setup\6-Misc\Restore Classic Notepad.bat.
+    $exe = Join-Path $env:SystemRoot 'System32\notepad.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { throw "Notepad missing: $exe" }
+    $progId = 'txtfilelegacy'
+    if (-not (Test-Path -LiteralPath "Registry::HKEY_CLASSES_ROOT\$progId\Shell\Open\Command")) { throw "$progId is not registered" }
 
     . (Join-Path $PSScriptRoot 'PhotoViewer-FTA.ps1')
     $extensions = '.txt', '.log', '.ini', '.inf', '.scp', '.wtx', '.cfg', '.conf', '.md', '.json', '.xml', '.yml', '.yaml'
@@ -72,7 +66,7 @@ try {
         if ($effective -eq $progId) { Write-Log "$extension set to $progId" } else { $left += "$extension is $effective" }
     }
     if ($left) { throw "effective ProgID not $progId`: $($left -join ', ')" }
-    Write-Log 'Notepad++ associations verified'
+    Write-Log 'Notepad associations verified'
 } catch {
     Write-Log "FAILED: $($_.Exception.Message)"
     Write-Error $_

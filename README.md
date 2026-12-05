@@ -39,6 +39,10 @@
 
 ## Install
 
+There is no ready-made KOS ISO to download: Microsoft's license terms don't let a third party distribute Windows or a
+modified copy of its media. You build your own from Microsoft's official media ([docs/building.md](docs/building.md)) and
+activate Windows with your own license. The apps install on any Windows 11:
+
 Download **`KOS-Setup.exe`** from the [latest release](https://github.com/vzsxytsxs/KOS/releases/latest) and run it. It is an
 online installer: you pick the parts, it downloads only those, checks each file's SHA-256 and the signature of its release
 manifest, and installs to `C:\Program Files\KOS` and `C:\ProgramData\TheKOS`. It is not code-signed yet, so SmartScreen warns
@@ -55,8 +59,8 @@ dotnet test governor/tests/KosGovernor.Core.Tests
 dotnet build toolbox/src/KosToolbox -c Release
 ```
 
-The third-party programs the image needs are not in Git. `scripts/restore-dependencies.ps1` puts them back from a source
-folder and checks every SHA-256 against `manifests/dependencies.json`. How we test (levels L1 to L4, VMs): [docs/testing.md](docs/testing.md).
+The third-party programs the image needs are not in Git. `scripts/restore-dependencies.ps1 -Download` fetches them from
+their vendors (or `-Source <folder>` from a copy) and checks every SHA-256 against `manifests/dependencies.json`. How we test (levels L1 to L4, VMs): [docs/testing.md](docs/testing.md).
 
 ## Contributing, security, license
 

@@ -36,8 +36,10 @@ public sealed record SetupApp(string Id, string Name, string Category, string De
     public bool SingleVariant { get; init; }
     /// <summary>Icon (Assets\Setup\{Icon}.png); default: the Id.</summary>
     public string? Icon { get; init; }
-    /// <summary>Installer arguments (.ps1 scripts).</summary>
+    /// <summary>Installer arguments (.ps1 scripts, silent switches; with <see cref="ThenRun"/>, the arguments of that program).</summary>
     public string[] Arguments { get; init; } = Array.Empty<string>();
+    /// <summary>The download is a self-extracting package: it is unpacked quietly (/Q /T:folder) and this program inside it runs, only if it is signed by the same required publisher.</summary>
+    public string? ThenRun { get; init; }
     /// <summary>File that must also exist to count as installed (environment variables expanded).</summary>
     public string? DetectFile { get; init; }
     /// <summary>Expression over the installed version that must also match (e.g. the old-theme SpotX pins Spotify 1.2.13).</summary>
@@ -57,7 +59,7 @@ public sealed record SetupApp(string Id, string Name, string Category, string De
 
 public static class SetupCatalog
 {
-    const string Browsers = "Browsers", Social = "Communication and music", Launchers = "Game launchers", Tools = "Tools", Peripherals = "Peripherals",
+    const string Runtimes = "Game runtimes", Browsers = "Browsers", Social = "Communication and music", Launchers = "Game launchers", Tools = "Tools", Peripherals = "Peripherals",
         Versions = "Versions", ModClients = "Mod clients", SpotXGroup = "SpotX";
 
     /// <summary>The link is the download manifest's (pinned with its SHA-256 and publisher): an app that is not pinned throws and is shown as unavailable. Nothing is resolved from a vendor's "latest".</summary>
@@ -87,14 +89,46 @@ public static class SetupCatalog
             Detect = new[] { "^Spotify$" }, DetectFile = @"%APPDATA%\Spotify\Apps\xpui.bak", DetectVersion = version,
         };
 
+    static readonly string[] Silent14 = { "/install", "/quiet", "/norestart" };
+
+    /// <summary>One of Microsoft's Visual C++ runtime installers (pinned in the download manifest under <paramref name="id"/>), run silently.</summary>
+    static SetupApp VcRuntime(string id, string label, string detect, string[] silent) =>
+        new SetupApp(id, $"Visual C++ {label}", Versions, $"Microsoft Visual C++ {label} runtime.") { FileName = $"{id}.exe", Detect = new[] { detect }, Arguments = silent, Icon = "dotnet" }.Pinned();
+
     public static IReadOnlyList<SetupApp> Apps { get; } = new SetupApp[]
     {
+        new("vcredist", "Visual C++ runtimes", Runtimes, "Microsoft's C++ runtimes, 2005 to 2015-2022, 64- and 32-bit: most games need one of them. KOS no longer ships them in the image (their license doesn't clearly allow it); each one is Microsoft's own installer, run silently.")
+        {
+            Icon = "dotnet",
+            Variants = new[]
+            {
+                VcRuntime("vc14-x64", "2015-2022 (64-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x64 )?Redistributable( \(x64\))?", Silent14),
+                VcRuntime("vc14-x86", "2015-2022 (32-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x86 )?Redistributable( \(x86\))?", Silent14),
+                VcRuntime("vc2013-x64", "2013 (64-bit)", @"^Microsoft Visual C\+\+ 2013 Redistributable \(x64\)", Silent14),
+                VcRuntime("vc2013-x86", "2013 (32-bit)", @"^Microsoft Visual C\+\+ 2013 Redistributable \(x86\)", Silent14),
+                VcRuntime("vc2012-x64", "2012 (64-bit)", @"^Microsoft Visual C\+\+ 2012 Redistributable \(x64\)", Silent14),
+                VcRuntime("vc2012-x86", "2012 (32-bit)", @"^Microsoft Visual C\+\+ 2012 Redistributable \(x86\)", Silent14),
+                VcRuntime("vc2010-x64", "2010 (64-bit)", @"^Microsoft Visual C\+\+ 2010 +x64 Redistributable", new[] { "/q", "/norestart" }),
+                VcRuntime("vc2010-x86", "2010 (32-bit)", @"^Microsoft Visual C\+\+ 2010 +x86 Redistributable", new[] { "/q", "/norestart" }),
+                VcRuntime("vc2008-x64", "2008 (64-bit)", @"^Microsoft Visual C\+\+ 2008 Redistributable - x64", new[] { "/q" }),
+                VcRuntime("vc2008-x86", "2008 (32-bit)", @"^Microsoft Visual C\+\+ 2008 Redistributable - x86", new[] { "/q" }),
+                VcRuntime("vc2005-x64", "2005 (64-bit)", @"^Microsoft Visual C\+\+ 2005 Redistributable \(x64\)", new[] { "/q" }),
+                VcRuntime("vc2005-x86", "2005 (32-bit)", @"^Microsoft Visual C\+\+ 2005 Redistributable$", new[] { "/q" }),
+            },
+        },
+        new SetupApp("directx-jun2010", "DirectX (June 2010 runtime)", Runtimes, "The older DirectX files (D3DX9/10/11, XInput 1.3, XAudio 2.7) that older games still load. Microsoft's own package: unpacked, then its installer runs silently.")
+        {
+            FileName = "directx_Jun2010_redist.exe", Icon = "dotnet", ThenRun = "DXSETUP.exe", Arguments = new[] { "/silent" },
+            // The runtime has no "Programs and Features" entry: any entry matches "." and the file decides.
+            DetectFile = @"%windir%\System32\d3dx9_43.dll", Detect = new[] { "." },
+        }.Pinned(),
+
         new("chrome", "Google Chrome", Browsers, "Google's browser.") { Choco = "googlechrome", Detect = new[] { "^Google Chrome$" } },
-        new("firefox", "Mozilla Firefox", Browsers, "Mozilla's browser.") { Choco = "firefox", Detect = new[] { "^Mozilla Firefox" } },
-        new("brave", "Brave", Browsers, "Chromium browser with a built-in ad blocker.") { Choco = "brave", Detect = new[] { "^Brave$" } },
+        new SetupApp("firefox", "Mozilla Firefox", Browsers, "Mozilla's browser.") { FileName = "Firefox Setup.exe", Detect = new[] { "^Mozilla Firefox" } }.Pinned(),
+        new SetupApp("brave", "Brave", Browsers, "Chromium browser with a built-in ad blocker.") { FileName = "BraveBrowserStandaloneSetup.exe", Detect = new[] { "^Brave$" } }.Pinned(),
         new("edge", "Microsoft Edge", Browsers, "Microsoft's browser.") { Choco = "microsoft-edge", Detect = new[] { "^Microsoft Edge$" } },
         new("thorium", "Thorium", Browsers, "Chromium fork tuned for speed. One pinned build per CPU instruction set would be needed (AVX-512, AVX2, AVX, SSE4 or SSE3); not offered until it is.") { Resolve = PinnedLink("thorium"), Latest = PinnedVersion("thorium"), FileName = "thorium_mini_installer.exe", Detect = new[] { "^Thorium$" }, Unsigned = true },
-        new("librewolf", "LibreWolf", Browsers, "Firefox fork focused on privacy, with uBlock Origin.") { Choco = "librewolf", Detect = new[] { "^LibreWolf" }, Unsigned = true },
+        new SetupApp("librewolf", "LibreWolf", Browsers, "Firefox fork focused on privacy, with uBlock Origin.") { FileName = "librewolf-setup.exe", Detect = new[] { "^LibreWolf" } }.Pinned(),
         new SetupApp("ungoogled-chromium", "Ungoogled Chromium", Browsers, "Chromium without Google services and background requests.") { FileName = "ungoogled-chromium_installer_x64.exe", Detect = new[] { "^Chromium$", "^Ungoogled" }, Unsigned = true }.Pinned(),
         new("chromium", "Chromium", Browsers, "The open-source browser Google Chrome is built on, without Google's branding.") { Choco = "chromium", Detect = new[] { "^Chromium$" }, Icon = "ungoogled-chromium" },
 
@@ -139,7 +173,6 @@ public static class SetupCatalog
         new("git", "Git", Tools, "Git for Windows (Git Bash included).") { Choco = "git", Detect = new[] { "^Git$", "^Git version" } },
         new("voicemeeter-potato", "Voicemeeter Potato", Tools, "VB-Audio's virtual mixer with 8 inputs.") { Choco = "voicemeeter-potato", Detect = new[] { "^Voicemeeter" } },
         new("ntlite", "NTLite", Tools, "Windows image customization.") { Choco = "ntlite-free", Detect = new[] { "^NTLite" } },
-        new("notepadpp", "Notepad++", Tools, "Text and code editor.") { Choco = "notepadplusplus", Detect = new[] { @"^Notepad\+\+" } },
         new("webview2", "Microsoft Edge WebView2 Runtime", Tools, "Shows web content inside apps; many programs, installers and launchers need it. KOS removes Edge, and this brings back only the runtime.") { Choco = "webview2-runtime", Detect = new[] { "^Microsoft Edge WebView2 Runtime$" }, Icon = "edge" },
         new("dotnet", ".NET Desktop Runtime", Tools, "Runs .NET desktop apps (WPF and Windows Forms). Pick the versions your apps ask for; they install side by side.")
         {

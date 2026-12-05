@@ -1,7 +1,8 @@
 @echo off
 title made by vzsxytsxs
 echo [K?] Cleanup
-DeviceCleanupCmd.exe * -s -m:7d
+:: DeviceCleanupCmd is optional in the image (its terms forbid automatic downloads, so a build may leave it out)
+if exist "%windir%\DeviceCleanupCmd.exe" DeviceCleanupCmd.exe * -s -m:7d
 for %%a in (
     WindowsUpdate.log
     setuperr.log
