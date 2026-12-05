@@ -261,6 +261,19 @@ public class KosStartCoreTests
         static int CountOf(string s, string part) => (s.Length - s.Replace(part, "").Length) / part.Length;
     }
 
+    /// <summary>Every C++ file the engine's publish carries beside KosEngine.exe is one the release check requires (KOS Start is on by default).</summary>
+    [Fact]
+    public void TheReleaseCheck_RequiresEveryShellFileTheEngineCarries()
+    {
+        var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+        var project = File.ReadAllText(Path.Combine(repo, "governor", "src", "KosGovernor.Engine", "KosGovernor.Engine.csproj"));
+        var carried = System.Text.RegularExpressions.Regex.Matches(project, @"Include=""\.\.\\\.\.\\\.\.\\shell\\bin\\([^""]+)""").Select(m => m.Groups[1].Value).ToList();
+        Assert.Contains("KosStart.exe", carried);
+        Assert.Contains("KosShell.dll", carried);
+        var check = File.ReadAllText(Path.Combine(repo, "scripts", "check-release-build.ps1"));
+        foreach (var file in carried) Assert.Contains($@"'engine\publish\win-x64\{file}'", check);
+    }
+
     /// <summary>What KOS Start opens in the toolbox ("--item id", "--page key") exists: a renamed entry or page would only open Home.</summary>
     [Fact]
     public void TheToolboxLinksOfKosStart_NameARealEntryOrPage()

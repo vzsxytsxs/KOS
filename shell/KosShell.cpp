@@ -60,7 +60,7 @@ namespace
 
     std::mutex g_lock;
     std::vector<std::shared_ptr<Part>> g_parts;
-    std::atomic<bool> g_on = true; // injected only while it's wanted
+    std::atomic<bool> g_on = false; // off until KOS Engine switches it on: KOS Start alone loads it with the style off
     std::atomic<Look> g_look{}; // all zero (only the clear background) until KOS Engine writes one
     HANDLE g_onEvent, g_changedEvent;
     const volatile Look* g_lookView;
@@ -375,7 +375,7 @@ namespace
                 if (!look || GetLastError() == ERROR_ALREADY_EXISTS) return refuse(lookName, look ? E_ACCESSDENIED : HRESULT_FROM_WIN32(GetLastError()));
                 for (auto [handle, manual, name] : { std::tuple{ &g_onEvent, TRUE, L".On" }, std::tuple{ &g_changedEvent, FALSE, L".Changed" } })
                 {
-                    *handle = CreateEventW(nullptr, manual, manual, (L"Local\\KosShell." + pid + name).c_str());
+                    *handle = CreateEventW(nullptr, manual, FALSE, (L"Local\\KosShell." + pid + name).c_str()); // .On starts off
                     if (!*handle || GetLastError() == ERROR_ALREADY_EXISTS) return refuse(L"Local\\KosShell." + pid + name, *handle ? E_ACCESSDENIED : HRESULT_FROM_WIN32(GetLastError()));
                 }
                 g_lookView = static_cast<const volatile Look*>(MapViewOfFile(look, FILE_MAP_READ, 0, 0, sizeof(Look))); // kept for Explorer's life

@@ -115,7 +115,7 @@ internal sealed class ShellHost
         {
             TurnOff();
             (State, _transparency) = (null, transparency); // so Windows → Blur, which turns it on in the same apply, is announced
-            if (!startMenu)
+            if (GuardClears(styleWanted: false, kosStart: startMenu))
             {
                 if (File.Exists(GuardPath) && Guard() is { Crashed: true }) { File.Delete(GuardPath); Log.Info("Taskbar style and KOS Start off: KOS Shell may load into Explorer again."); }
                 (_refusalLogged, _failedInto) = (false, 0);
@@ -264,6 +264,13 @@ internal sealed class ShellHost
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
+    /// <summary>A tripped guard is cleared only while nothing wants KosShell.dll: no taskbar style, and KOS Start isn't the Start menu.</summary>
+    internal static bool GuardClears(bool styleWanted, bool kosStart) => !styleWanted && !kosStart;
+
+    /// <summary>What a tripped guard says: the steps that make <see cref="GuardClears"/> true.</summary>
+    internal const string GuardTripped = "it isn't loaded again until nothing needs it for a moment: in the toolbox, set the taskbar style to Windows and, " +
+        "if KOS Start is the Start menu, the Start menu to Windows, then set them back.";
+
     internal sealed record GuardState(int Pid, DateTime Loaded, bool Crashed);
     internal enum GuardVerdict { Wait, Clear, Trip, Tripped }
 
@@ -290,12 +297,12 @@ internal sealed class ShellHost
         if (!File.Exists(GuardPath) || Guard() is not { } g) return null;
         switch (Judge(g, ProcessControl.Open(g.Pid, Native.ProcessQueryLimited) is { } h && Alive(h), DateTime.UtcNow))
         {
-            case GuardVerdict.Tripped: return "Taskbar style: Explorer closed right after KOS Shell loaded, so it isn't loaded again until the taskbar style is set to Windows and back in the toolbox.";
+            case GuardVerdict.Tripped: return "Taskbar style: Explorer closed right after KOS Shell loaded, so " + GuardTripped;
             case GuardVerdict.Clear: File.Delete(GuardPath); return null;
             case GuardVerdict.Wait: return null;
         }
         File.WriteAllText(GuardPath, $"{g.Pid} {g.Loaded.Ticks} crashed");
-        Log.Warn($"Taskbar style: Explorer (pid {g.Pid}) ended within {GuardWindow.TotalSeconds:0} s of loading KOS Shell; it won't be loaded again until the taskbar style is set to Windows and back.");
+        Log.Warn($"Taskbar style: Explorer (pid {g.Pid}) ended within {GuardWindow.TotalSeconds:0} s of loading KOS Shell; " + GuardTripped);
         _warn("Explorer closed right after the taskbar style loaded. It stays off until you set the taskbar style to Windows and back in the toolbox (Windows › Visuals).");
         return "Taskbar style: refused after Explorer closed.";
     }

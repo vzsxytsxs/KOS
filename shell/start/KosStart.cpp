@@ -1,5 +1,5 @@
 // KOS Start: the KOS Start menu (C++, no .NET). KOS Engine starts it with Explorer's own token at sign-in while KOS Start is the chosen
-// menu; it runs as the user (never elevated: what it opens runs as the user too).
+// menu; it runs with Explorer's token (never more: what it opens gets the same token).
 // - A hidden window (class KosStart.Menu) exists from the start and is only shown: KosShell.dll's handler on the taskbar's Start button
 //   posts KosStart.Toggle to the hook thread's message-only window (class KosStart.Claim), and the low-level keyboard hook below takes
 //   the Windows key alone. Both go through the same claim: if this process is gone, hung or slow, Windows' own Start menu opens
@@ -252,7 +252,7 @@ namespace
 
     void OpenUriNow(const std::wstring& uri) { ShellExecuteW(nullptr, L"open", uri.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 
-    /// KOS Toolbox (installed in Program Files\KOS): it asks for administrator itself. arguments: what to open (--page/--item).
+    /// KOS Toolbox (installed in Program Files\KOS; it restarts as administrator itself when a change needs it). arguments: what to open (--page/--item).
     void OpenToolboxNow(const std::wstring& arguments)
     {
         const auto exe = KosAppPath(L"KOS Toolbox");
