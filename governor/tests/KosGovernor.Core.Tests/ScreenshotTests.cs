@@ -474,6 +474,42 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Theory]
+    [InlineData(ShotLayout.Handle.E)]
+    [InlineData(ShotLayout.Handle.S)]
+    [InlineData(ShotLayout.Handle.SE)]
+    [InlineData(ShotLayout.Handle.NE)]
+    [InlineData(ShotLayout.Handle.SW)]
+    [InlineData(ShotLayout.Handle.W)]
+    [InlineData(ShotLayout.Handle.N)]
+    [InlineData(ShotLayout.Handle.NW)]
+    public void ASelectionSmallerThanTheMinimumAtTheScreensCornerStaysOnTheScreen(ShotLayout.Handle h)
+    {
+        // 5×5 in the bottom-right corner and in the top-left corner (both are allowed: a selection of 4 px and up is kept): a press
+        // alone changes nothing, and no drag puts an edge off the screen
+        foreach (var tiny in new[] { new ShotRect(995, 595, 1000, 600), new ShotRect(0, 0, 5, 5) })
+        {
+            Assert.Equal(tiny, ShotLayout.Drag(tiny, h, 0, 0, Screen, 16));
+            foreach (var (dx, dy) in new[] { (30, 30), (-30, -30), (3, -3), (-3, 3), (5000, 5000), (-5000, -5000) })
+            {
+                var r = ShotLayout.Drag(tiny, h, dx, dy, Screen, 16);
+                Assert.True(r.Left >= 0 && r.Top >= 0 && r.Right <= 1000 && r.Bottom <= 600 && !r.IsEmpty, $"{h} {tiny} by ({dx}, {dy}) -> {r}");
+            }
+        }
+        Assert.Equal(new ShotRect(995, 595, 1000, 600), ShotLayout.Drag(new ShotRect(995, 595, 1000, 600), ShotLayout.Handle.W, 3, 0, Screen, 16)); // can't shrink below its own size
+    }
+
+    [Fact]
+    public void DraggingATinySelectionsCornerOnTheOverlayKeepsItOpen()
+    {
+        // the overlay case behind the rule above: an edge off the screen made the redraw throw and the overlay close
+        using var o = Overlay();
+        o.Select(new ShotRect(394, 294, 400, 300));
+        o.Down(399, 299); o.Move(399, 299); o.Move(420, 330); o.Up(420, 330);
+        Assert.Equal(new ShotRect(394, 294, 400, 300), o.Selection);
+        Assert.Equal((6, 6), (o.Result().Width, o.Result().Height));
+    }
+
+    [Theory]
     [InlineData(ShotLayout.Handle.N, 32645)]
     [InlineData(ShotLayout.Handle.S, 32645)]
     [InlineData(ShotLayout.Handle.W, 32644)]

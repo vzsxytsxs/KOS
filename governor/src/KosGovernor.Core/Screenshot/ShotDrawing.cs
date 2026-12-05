@@ -236,10 +236,13 @@ public static class ShotLayout
             return new ShotRect(left, top, left + from.Width, top + from.Height);
         }
         var (l, t, r, b) = (from.Left, from.Top, from.Right, from.Bottom);
-        if (h is Handle.W or Handle.NW or Handle.SW) l = Clamp(l + dx, bounds.Left, r - min);
-        if (h is Handle.E or Handle.NE or Handle.SE) r = Clamp(r + dx, l + min, bounds.Right);
-        if (h is Handle.N or Handle.NW or Handle.NE) t = Clamp(t + dy, bounds.Top, b - min);
-        if (h is Handle.S or Handle.SW or Handle.SE) b = Clamp(b + dy, t + min, bounds.Bottom);
+        // a selection already smaller than the minimum keeps its size as the floor (a press alone never grows it), and the floor never
+        // reaches past the screen: an edge pushed off it would close the overlay and lose the screenshot
+        var (minW, minH) = (Math.Min(min, from.Width), Math.Min(min, from.Height));
+        if (h is Handle.W or Handle.NW or Handle.SW) l = Clamp(l + dx, bounds.Left, Math.Max(bounds.Left, r - minW));
+        if (h is Handle.E or Handle.NE or Handle.SE) r = Clamp(r + dx, Math.Min(bounds.Right, l + minW), bounds.Right);
+        if (h is Handle.N or Handle.NW or Handle.NE) t = Clamp(t + dy, bounds.Top, Math.Max(bounds.Top, b - minH));
+        if (h is Handle.S or Handle.SW or Handle.SE) b = Clamp(b + dy, Math.Min(bounds.Bottom, t + minH), bounds.Bottom);
         return new ShotRect(l, t, r, b);
     }
 
