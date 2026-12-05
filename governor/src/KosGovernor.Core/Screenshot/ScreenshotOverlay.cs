@@ -45,6 +45,9 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     public bool IsOpen => _open;
     public ShotRect Selection => _selection;
     public IReadOnlyList<ShotMark> Marks => _marks;
+    /// <summary>For the tests: how many times the whole selection was rebuilt, and the last area asked to be repainted.</summary>
+    internal int FullRedraws { get; private set; }
+    internal ShotRect LastInvalidated { get; private set; }
 
     public ScreenshotOverlay(Func<ScreenshotSettings> settings, Action<string, string, bool> notify, bool window = true)
     {
@@ -174,6 +177,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     void Redraw()
     {
         if (_orig is null || _work is null || _selection.IsEmpty) return;
+        FullRedraws++;
         var (s, w) = (_selection, _work.Width);
         for (var y = s.Top; y < s.Bottom; y++) _orig.Pixels.Slice(y * w + s.Left, s.Width).CopyTo(_work.Pixels.Slice(y * w + s.Left, s.Width));
         foreach (var m in Pending()) DrawMark(m, s);
@@ -325,6 +329,8 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     {
         if (_editing && Bar().FirstOrDefault(b => b.Rect.Contains(x, y)) is { Rect.IsEmpty: false } hit) { Press(hit.Button); return; }
         SetCapture(_hwnd);
+        // a press while a stroke is still open (its button-up never came: capture lost) drops that stroke before anything redraws
+        if (_drawing) (_drawing, _stroke, _live) = (false, null, null);
         // the selection, once made, behaves like a window: its border resizes it, and with no drawing tool on a drag inside moves it
         if (_editing && ShotLayout.HandleAt(_selection, x, y, ShotLayout.Grip(Dpi), moveInside: _tool == ShotTool.None) is var handle and not ShotLayout.Handle.None)
         {
@@ -403,6 +409,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     /// <summary>Repaints just <paramref name="r"/> (a stroke's new segment: the selection's border, label and bar don't move).</summary>
     void InvalidateOnly(ShotRect r)
     {
+        LastInvalidated = r;
         if (_hwnd == IntPtr.Zero || r.IsEmpty) return;
         var u = new Rect { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom };
         InvalidateArea(_hwnd, ref u, false);
@@ -472,6 +479,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     /// (a whole-screen repaint per mouse move is slow on several 4K monitors).</summary>
     void Invalidate()
     {
+        LastInvalidated = Visual();
         if (_hwnd == IntPtr.Zero) return;
         var now = Visual();
         var u = new Rect { Left = Math.Min(_dirty.Left, now.Left), Top = Math.Min(_dirty.Top, now.Top), Right = Math.Max(_dirty.Right, now.Right), Bottom = Math.Max(_dirty.Bottom, now.Bottom) };

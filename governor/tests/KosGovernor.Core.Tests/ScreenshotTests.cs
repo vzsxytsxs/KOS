@@ -144,7 +144,7 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
-    public void AThickArrowNearTheEdgeIsNotCutByTheMarksBounds()
+    public void AnArrowHeadOutsideItsPointsIsNotCutByTheMarksBounds()
     {
         // the mask covers the mark's points plus its width and the arrow head: a head that sticks out past the points still shows
         var px = Fill(80, 80, Gray);
@@ -562,6 +562,21 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
+    public void APressWhileAStrokeIsStillOpenDropsItFromTheScreenToo()
+    {
+        // the button-up of the first stroke never came (capture lost): the next press drops it, on screen as in the result
+        using var o = Overlay();
+        o.SetTool(ShotTool.Marker);
+        o.Down(150, 130); o.Move(250, 130);
+        o.Down(150, 180); o.Move(250, 180);
+        var screenAt = (200 << 8) | 130;   // the sample screen: each pixel says where it is
+        Assert.Equal(screenAt, Rgb(o.RenderFrame(96)[130 * 400 + 200]));   // while the second stroke is drawn, the first is gone
+        o.Up(250, 180);
+        Assert.Equal(screenAt, Rgb(o.RenderFrame(96)[130 * 400 + 200]));
+        Assert.Single(o.Marks);
+    }
+
+    [Fact]
     public void AMarkerStrokeShowsWhileTheMouseMoves_AsTheFinishedStrokeWould()
     {
         // the overlay draws each move's segment as it comes (no redraw of the whole stroke per move): the frame shown mid-stroke has
@@ -574,7 +589,16 @@ public sealed class ScreenshotTests : IDisposable
         o.SetTool(ShotTool.Marker);
         (int X, int Y)[] path = [(40, 60), (100, 60), (100, 80), (60, 40), (40, 60)];
         o.Down(path[0].X, path[0].Y);
-        foreach (var p in path[1..]) o.Move(p.X, p.Y);
+        var redraws = o.FullRedraws;
+        for (var i = 1; i < path.Length; i++)
+        {
+            var (p, from) = (path[i], path[i - 1]);
+            o.Move(p.X, p.Y);
+            Assert.Equal(redraws, o.FullRedraws);   // a move never rebuilds the selection (that made the marker lag)...
+            var r = o.LastInvalidated;               // ...and repaints only its own segment and the stroke's width around it
+            Assert.True(r.Contains(p.X, p.Y) && r.Contains(from.X, from.Y), $"move to {p}: repainted {r}");
+            Assert.True(r.Width <= Math.Abs(p.X - from.X) + ShotDrawing.MarkerWidth + 3 && r.Height <= Math.Abs(p.Y - from.Y) + ShotDrawing.MarkerWidth + 3, $"move to {p}: repainted {r}");
+        }
         var frame = o.RenderFrame(96);   // the button is still down
 
         var expected = Fill(200, 300, Gray);
