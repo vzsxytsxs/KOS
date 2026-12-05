@@ -74,8 +74,7 @@ namespace
     bool g_perf;
 #ifdef KOS_START_PROBE
     bool g_testStall; // VM failure test (build.cmd startprobe, --test-stall): the menu's thread stalls 1.5 s before it acts on a press
-    bool g_testHookStall; // --test-hookstall: the keyboard hook stalls 200 ms on the first Windows key (Windows drops it)
-    bool g_testNoWatch; // --test-nowatch: the raw-input watchdog is off (shows what it fixes)
+    bool g_testNoHook; // --test-nohook: no low-level keyboard hook at all (a hook Windows dropped): the Windows key must still work
 #endif
     LARGE_INTEGER g_freq, g_keyAt;
 
@@ -1737,13 +1736,17 @@ namespace
     }
 
     // ---------- the Windows key and Ctrl+Esc ----------
-    // StartCore's WinKeyStep decides, and the Windows key is never swallowed: at Win down (with the menu there) the hook thread sends a
-    // mask key, so Windows won't open its own menu on the up; a Win up with nothing in between, or Ctrl+Esc (whose Esc is swallowed), is
-    // handed to the menu, which must claim it within ClaimMs, or the hook thread opens Windows' Start menu (a Win tap). The hook itself
-    // only posts to its own thread: KOS sets LowLevelHooksTimeout to 1 ms, and Windows silently drops a hook that takes longer. So raw
-    // input (no timeout, nothing to drop) counts the Windows key too: an event the hook never saw means it is gone, and the watchdog
-    // installs it again and takes that event itself (closing the menu and an unlock install it again as well).
-    WinKeys g_keys; // the hook thread's only
+    // StartCore's WinKeyStep decides. The Windows key comes from raw input (RIDEV_INPUTSINK on the hook thread's window): KOS sets
+    // LowLevelHooksTimeout to 1 ms and Windows silently drops a low-level hook that misses it (seen in the VM even right after
+    // installing one again), while raw input has no timeout and nothing to drop. It is never swallowed: at Win down (with the menu
+    // there) the hook thread sends a mask key, so Windows won't open its own menu on the up; a Win up with nothing in between is handed
+    // to the menu, which must claim it within ClaimMs, or the hook thread opens Windows' Start menu (a Win tap). Only Ctrl+Esc needs a
+    // low-level keyboard hook (its Esc must be swallowed, which raw input can't do); that hook only posts to its own thread, and when
+    // raw input sees an Esc the hook didn't, the hook is installed again (that press goes on to Windows' Start: it fails open). Closing
+    // the menu and an unlock install it again as well. Windows doesn't call the hook while the menu (this process) is in front, so there
+    // Ctrl+Esc is Windows' own.
+    WinKeys g_keys;    // the Windows key, from raw input (the hook thread's only)
+    WinKeys g_escKeys; // Ctrl+Esc, from the hook (the hook thread's only)
     HookWatch g_watch; // the hook thread's only
     std::atomic<bool> g_maskSent;
     const WORD MaskKey = 0xE8; // unassigned
@@ -1764,27 +1767,31 @@ namespace
         return action == KeyAction::OpenSwallow || action == KeyAction::Swallow;
     }
 
+    /// Esc for Ctrl+Esc; any other key only marks a held Windows key as a shortcut (Windows takes the keys of its Win+ shortcuts, such as
+    /// Win+E, before raw input sees them) and goes straight on.
     LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l)
     {
-        if (code == HC_ACTION)
+        if (code == HC_ACTION && reinterpret_cast<KBDLLHOOKSTRUCT*>(l)->vkCode != VK_ESCAPE)
         {
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
-            const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, win = k->vkCode == VK_LWIN || k->vkCode == VK_RWIN;
-            const bool wasDown = g_keys.Down;
-            const bool injected = (k->flags & LLKHF_INJECTED) != 0;
-#ifdef KOS_START_PROBE
-            if (g_testHookStall && win && down && !injected) { g_testHookStall = false; Sleep(200); } // past the timeout: Windows drops the hook
-#endif
-            if (win && !injected) HookSaw(g_watch, down);
-            // The modifiers as the system has them (only for an Esc down): tracking them from this hook's events would keep a Ctrl whose
-            // up went to the secure desktop or an elevated window, and a plain Esc would then open the menu.
-            const unsigned held = k->vkCode == VK_ESCAPE && down && !injected
+            if (g_keys.Down && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN) && !(k->flags & LLKHF_INJECTED) && k->vkCode != VK_LWIN && k->vkCode != VK_RWIN)
+                g_keys.Other = true;
+        }
+        else if (code == HC_ACTION)
+        {
+            const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
+            const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, injected = (k->flags & LLKHF_INJECTED) != 0;
+            // The modifiers as the system has them: tracking them from events would keep a Ctrl whose up went to the secure desktop or
+            // an elevated window, and a plain Esc would then open the menu. Win held (from raw input): a shortcut, not Ctrl+Esc.
+            const unsigned held = down && !injected
                 ? (GetAsyncKeyState(VK_CONTROL) < 0 ? 1u : 0u) | (GetAsyncKeyState(VK_SHIFT) < 0 ? 2u : 0u) | (GetAsyncKeyState(VK_MENU) < 0 ? 4u : 0u) : 0u;
-            const auto action = WinKeyStep(g_keys, k->vkCode, down, injected, (win || k->vkCode == VK_ESCAPE) && down && MenuThere(), g_maskSent, held);
+            g_escKeys.Down = g_keys.Down;
+            const auto action = WinKeyStep(g_escKeys, VK_ESCAPE, down, injected, down && MenuThere(), g_maskSent, held);
 #ifdef KOS_START_PROBE
-            if (win || k->vkCode == MaskKey || k->vkCode == VK_ESCAPE) PostThreadMessageW(g_hookThread, HookLogKey, k->vkCode | (down ? 0x10000 : 0) | (injected ? 0x20000 : 0), static_cast<LPARAM>(action));
+            PostThreadMessageW(g_hookThread, HookLogKey, VK_ESCAPE | (down ? 0x10000 : 0) | (injected ? 0x20000 : 0), static_cast<LPARAM>(action));
 #endif
-            if (KeyStepDone(action, wasDown)) return 1;
+            if (KeyStepDone(action, g_keys.Down)) return 1; // swallowed: raw input never sees it, so it isn't marked
+            if (!injected) HookSaw(g_watch, down);
         }
         return CallNextHookEx(nullptr, code, w, l);
     }
@@ -1799,31 +1806,41 @@ namespace
 
     void Unhook(HHOOK& hook) { if (hook) UnhookWindowsHookEx(hook); hook = nullptr; }
 
+    void InstallKeyHook()
+    {
+        Unhook(g_keyboard);
+#ifdef KOS_START_PROBE
+        if (g_testNoHook) return;
+#endif
+        g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
+        if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
+    }
+
     /// The hook thread's message-only window: KosShell.dll posts the Start button's click here (KosStart.Toggle), never to the menu's
     /// thread, so a click gets the same claim as the Windows key (a menu that doesn't take it in time hands over to Windows' Start).
     LRESULT CALLBACK ClaimProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         if (msg == g_toggle) { PostThreadMessageW(g_hookThread, HookOpen, 2, 0); return 1; }
-        if (msg == WM_INPUT) // the watchdog: a real Windows key event (injected input has no device) the hook never saw
+        if (msg == WM_INPUT) // every real key (injected input has no device): the Windows key's steps, and the Esc watchdog
         {
             RAWINPUT r{};
             UINT size = sizeof r;
             if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &r, &size, sizeof(RAWINPUTHEADER)) != static_cast<UINT>(-1)
-                && r.header.dwType == RIM_TYPEKEYBOARD && r.header.hDevice && (r.data.keyboard.VKey == VK_LWIN || r.data.keyboard.VKey == VK_RWIN)
-#ifdef KOS_START_PROBE
-                && !g_testNoWatch
-#endif
-                )
+                && r.header.dwType == RIM_TYPEKEYBOARD && r.header.hDevice && r.data.keyboard.VKey != 0 && r.data.keyboard.VKey != 0xFF) // 0xFF: part of an escaped sequence
             {
-                const bool down = !(r.data.keyboard.Flags & RI_KEY_BREAK);
-                if (RawMissed(g_watch, down))
+                const unsigned vk = r.data.keyboard.VKey;
+                const bool down = !(r.data.keyboard.Flags & RI_KEY_BREAK), win = vk == VK_LWIN || vk == VK_RWIN, wasDown = g_keys.Down;
+                const auto action = WinKeyStep(g_keys, vk, down, false, win && down && MenuThere(), g_maskSent); // Ctrl+Esc never from here
+#ifdef KOS_START_PROBE
+                if (win) Log(L"raw key " + std::to_wstring(vk) + (down ? L" down" : L" up") + L" action " + std::to_wstring(static_cast<int>(action)) + L" mask sent " + std::to_wstring(g_maskSent.load()));
+#endif
+                KeyStepDone(action, wasDown);
+                // Windows doesn't call this process's low-level hook while the menu (this process) is in front: only otherwise does a
+                // missed Esc mean the hook is gone.
+                if (vk == VK_ESCAPE && g_keyboard && GetForegroundWindow() != g_menu && RawMissed(g_watch, down))
                 {
-                    Log(down ? L"the keyboard hook missed a Windows key down (Windows dropped it): installed again" : L"the keyboard hook missed a Windows key up (Windows dropped it): installed again");
-                    Unhook(g_keyboard);
-                    g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
-                    if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
-                    const bool wasDown = g_keys.Down;
-                    KeyStepDone(WinKeyStep(g_keys, r.data.keyboard.VKey, down, false, down && MenuThere(), g_maskSent), wasDown);
+                    Log(L"the keyboard hook missed an Esc (Windows dropped it): installed again");
+                    InstallKeyHook();
                 }
             }
             return DefWindowProcW(hwnd, msg, w, l);
@@ -1836,8 +1853,7 @@ namespace
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // wakes only for keys; must answer within 1 ms
         MSG m;
         PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE); // the queue exists before the first post
-        g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
-        if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
+        InstallKeyHook();
         WNDCLASSW claimClass{ 0, ClaimProc, 0, 0, GetModuleHandleW(nullptr), nullptr, nullptr, nullptr, nullptr, L"KosStart.Claim" };
         RegisterClassW(&claimClass);
         const HWND claim = CreateWindowExW(0, claimClass.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, claimClass.hInstance, nullptr);
@@ -1875,7 +1891,7 @@ namespace
             }
 #ifdef KOS_START_PROBE
             else if (m.message == HookLogKey)
-                Log(L"key 0x" + std::to_wstring(m.wParam & 0xFFFF) + (m.wParam & 0x10000 ? L" down" : L" up") + (m.wParam & 0x20000 ? L" injected" : L"") + L" action " + std::to_wstring(m.lParam)
+                Log(L"hook key " + std::to_wstring(m.wParam & 0xFFFF) + (m.wParam & 0x10000 ? L" down" : L" up") + (m.wParam & 0x20000 ? L" injected" : L"") + L" action " + std::to_wstring(m.lParam)
                     + L" menu there " + std::to_wstring(MenuThere()) + L" mask sent " + std::to_wstring(g_maskSent.load()));
 #endif
             else if (m.message == HookMouseOn) { if (!g_mouse) g_mouse = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, GetModuleHandleW(nullptr), 0); }
@@ -1883,12 +1899,10 @@ namespace
             else if (m.message == HookReinstall && (m.wParam == 1 || !g_keys.Down))
             {
                 // The menu closed, or the session was unlocked: a fresh hook (Windows may have dropped this one without a word).
-                g_keys = {};
+                g_keys = g_escKeys = {};
                 g_watch = {};
                 Unhook(g_mouse);
-                Unhook(g_keyboard);
-                g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
-                if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
+                InstallKeyHook();
             }
             else DispatchMessageW(&m);
         }
@@ -1904,8 +1918,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     g_perf = commandLine && wcsstr(commandLine, L"--perf");
 #ifdef KOS_START_PROBE
     g_testStall = commandLine && wcsstr(commandLine, L"--test-stall");
-    g_testHookStall = commandLine && wcsstr(commandLine, L"--test-hookstall");
-    g_testNoWatch = commandLine && wcsstr(commandLine, L"--test-nowatch");
+    g_testNoHook = commandLine && wcsstr(commandLine, L"--test-nohook");
 #endif
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;

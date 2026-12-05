@@ -96,6 +96,7 @@ public class KosStartCoreTests
     public void CtrlEsc_OpensTheMenu_AndSwallowsOnlyItsEsc()
     {
         // Esc down with Ctrl really held asks the menu (swallowed: Windows would open its own menu on it); its repeats and up are swallowed too.
+        // A second Ctrl+Esc after a missed up looks exactly like a repeat (swallowed, nothing opens); KosStart.exe resets the state when the menu closes.
         Assert.Equal([OpenSwallow, Swallow, Swallow], Keys(Esc | Down | MenuThere | CtrlHeld, Esc | Down | MenuThere | CtrlHeld, Esc));
         // After it, a plain Esc is the app's again.
         Assert.Equal([OpenSwallow, Swallow, Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld, Esc, Esc | Down | MenuThere, Esc));

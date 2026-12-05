@@ -33,12 +33,14 @@ namespace KosStart
     /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing.
     std::vector<int> Rank(const std::wstring& query, const std::vector<Item>& items, int max);
 
-    /// The Windows key and Ctrl+Esc, as KosStart.exe's low-level keyboard hook sees them. The Windows key is never swallowed: when Win
+    /// The Windows key (from raw input) and Ctrl+Esc (from KosStart.exe's low-level keyboard hook). The Windows key is never swallowed: when Win
     /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
     /// and won't open its own Start menu on the up; the real up always goes on. A Win up with nothing pressed in between, after a mask
     /// that was sent, asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Ctrl+Esc (Ctrl
     /// really held, no Shift, Alt or Win) with the menu there asks it to open too, and its Esc down, repeats and up are swallowed
-    /// (Windows can't be masked there). Injected keys change nothing.
+    /// (Windows can't be masked there). Injected keys change nothing. A taken Esc whose up never came is ended by the next Esc without
+    /// Ctrl; another Ctrl+Esc before that counts as its repeat (swallowed, nothing opens): KosStart.exe resets the state when the menu
+    /// closes, which is when such an up goes missing (the menu was in front).
     struct WinKeys { bool Down = false, Other = false, Esc = false; };
     enum class KeyAction { Pass = 0, SendMask = 1, Open = 2, OpenSwallow = 3, Swallow = 4 };
     /// vk 0 is a mouse button going down. menuThere: the menu's window exists and answers; maskSent: the last mask went out. held: the
@@ -46,7 +48,7 @@ namespace KosStart
     /// which can miss an up).
     KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent, unsigned held = 0);
 
-    /// The watchdog for a dropped hook: the hook marks each real Windows key down or up it sees (HookSaw); raw input, which Windows
+    /// The watchdog for a dropped hook (for Esc): the hook marks each real key down or up it lets through (HookSaw); raw input, which Windows
     /// posts after it called the hook (and a hook call is handled before any posted message), takes the mark (RawMissed): a raw event
     /// without its mark is one the hook never saw.
     struct HookWatch { bool SawDown = false, SawUp = false; };
