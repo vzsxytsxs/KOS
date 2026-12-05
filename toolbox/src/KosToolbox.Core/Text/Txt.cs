@@ -88,7 +88,11 @@ public static partial class Txt
     public const string StartSearchNoWindowsMenu = "The Windows Start menu is off (StartMenuExperienceHost.exe is renamed or missing), so its search isn't used.";
     public const string StartMenuHostMissing = "The Windows Start menu app (StartMenuExperienceHost) isn't on this installation.";
     public const string StartMenuHostBoth = "Both StartMenuExperienceHost.exe and StartMenuExperienceHost.old exist, so it can't be told whether the Windows Start menu is on. Remove the extra file first.";
-    public const string OpenShellMissing = "Open-Shell isn't installed (KOS installs it on first boot).";
+    public const string OpenShellMissing = "Open-Shell isn't installed.";
+    public static string OpenShellDownloadFailed(string why) => $"Open-Shell couldn't be downloaded ({why}); nothing was installed.";
+    public static string OpenShellWrongFile(string what) => $"The Open-Shell setup downloaded doesn't match the pinned file ({what}); it was not run.";
+    public static string OpenShellInstallFailed(int exitCode) => $"Open-Shell's setup ended (exit code {exitCode}) without installing it.";
+    public const string KosStartMissing = "KOS Start isn't installed (KosStart.exe isn't in the KOS Engine folder). Reinstall KOS to get it.";
 
     // ---------- other settings ----------
     public const string FirewallRulesMissing = "None of these firewall rules exist (the Advanced profile deletes every rule).";

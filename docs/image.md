@@ -45,7 +45,7 @@ image/
 `- tests/      verify-iso.ps1 and the check-kos-*.ps1 scripts
 ```
 
-The third-party programs of the image (7-Zip, ViVeTool, PowerRun, DevManView, DeviceCleanupCmd, Microsoft Edit, PresentMon, Open-Shell, NVIDIA Profile Inspector and Radeon Software Slimmer) are **not in Git**: they are listed in `manifests/dependencies.json` (see [THIRD-PARTY.md](../THIRD-PARTY.md), which also says what left the image and why) and `scripts/restore-dependencies.ps1 -Download` fetches them from their vendors into `image/`. The Visual C++ and DirectX runtimes, the browsers and the other tools are no longer in the image: the first-boot assistant, Install and Tools › Get tools download them from their vendors on request. Windows Notepad (classic) is the default for .txt and the other text types; VLC and Notepad++ are gone. Images are in `docs/assets/`.
+The third-party programs of the image (7-Zip, ViVeTool, PowerRun, DevManView, DeviceCleanupCmd, Microsoft Edit, PresentMon, NVIDIA Profile Inspector and Radeon Software Slimmer) are **not in Git**: they are listed in `manifests/dependencies.json` (see [THIRD-PARTY.md](../THIRD-PARTY.md), which also says what left the image and why) and `scripts/restore-dependencies.ps1 -Download` fetches them from their vendors into `image/`. The Visual C++ and DirectX runtimes, the browsers and the other tools are no longer in the image: the first-boot assistant, Install and Tools › Get tools download them from their vendors on request. Windows Notepad (classic) is the default for .txt and the other text types; VLC and Notepad++ are gone. Images are in `docs/assets/`.
 
 The configuration menu installed in `ProgramData\TheKOS\Setup` has these steps:
 

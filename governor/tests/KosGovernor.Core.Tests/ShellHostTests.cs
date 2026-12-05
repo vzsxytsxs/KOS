@@ -20,6 +20,18 @@ public class ShellHostTests
     }
 
     [Fact]
+    public void ATrippedGuard_ClearsOnlyWhenNothingWantsTheDll_AndSaysSo()
+    {
+        Assert.True(GuardClears(styleWanted: false, kosStart: false));
+        Assert.False(GuardClears(styleWanted: false, kosStart: true));  // KOS Start chosen: setting the taskbar style alone can't clear it
+        Assert.False(GuardClears(styleWanted: true, kosStart: false));
+        Assert.Contains("taskbar style to Windows", GuardTripped);
+        Assert.Contains("Start menu to Windows", GuardTripped);
+        Assert.Contains(GuardTripped, GuardBalloon);                     // what the user sees names the same steps
+        Assert.DoesNotContain("the taskbar style loaded", GuardBalloon); // KOS Start alone loads the DLL too
+    }
+
+    [Fact]
     public void TaskbarStyleReadsOnlyKnownValuesAndSwapsTheTintToAbgr()
     {
         const uint blue = 0xFFD47800; // Windows' default accent, ABGR

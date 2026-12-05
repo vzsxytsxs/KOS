@@ -30,13 +30,14 @@
 #include <memory>
 #include <atomic>
 #include <tuple>
+#include "KosStartHook.h"
 
 using namespace winrt::Windows::UI::Xaml;
 
 // {E79E0435-211E-4B70-B716-739C4751D08A}
 static const CLSID CLSID_KosShellTap = { 0xe79e0435, 0x211e, 0x4b70, { 0xb7, 0x16, 0x73, 0x9c, 0x47, 0x51, 0xd0, 0x8a } };
 
-static HMODULE g_module;
+HMODULE g_module; // KosStartHook.cpp hooks with it too
 
 namespace
 {
@@ -59,7 +60,7 @@ namespace
 
     std::mutex g_lock;
     std::vector<std::shared_ptr<Part>> g_parts;
-    std::atomic<bool> g_on = true; // injected only while it's wanted
+    std::atomic<bool> g_on = false; // off until KOS Engine switches it on: KOS Start alone loads it with the style off
     std::atomic<Look> g_look{}; // all zero (only the clear background) until KOS Engine writes one
     HANDLE g_onEvent, g_changedEvent;
     const volatile Look* g_lookView;
@@ -302,6 +303,13 @@ namespace
         {
             if (mutation != Add || !element.Name || !element.Type) return S_OK;
             const std::wstring name = element.Name, type = element.Type;
+            if (name == L"LaunchListButton" || name == L"LaunchListButton-unknown")
+            {
+                winrt::Windows::Foundation::IInspectable start;
+                winrt::check_hresult(m_diagnostics->GetIInspectableFromHandle(element.Handle, reinterpret_cast<::IInspectable**>(winrt::put_abi(start))));
+                if (auto e = start.try_as<FrameworkElement>()) KosStartElement(name, type, e);
+                return S_OK;
+            }
 #ifdef KOS_SHELL_PROBE // logs the tree's first elements and takes the first few named rectangles of any XAML process as its parts
             static int seen = 0;
             if (seen++ < 300) Log(L"add " + type + L" '" + name + L"'");
@@ -367,7 +375,7 @@ namespace
                 if (!look || GetLastError() == ERROR_ALREADY_EXISTS) return refuse(lookName, look ? E_ACCESSDENIED : HRESULT_FROM_WIN32(GetLastError()));
                 for (auto [handle, manual, name] : { std::tuple{ &g_onEvent, TRUE, L".On" }, std::tuple{ &g_changedEvent, FALSE, L".Changed" } })
                 {
-                    *handle = CreateEventW(nullptr, manual, manual, (L"Local\\KosShell." + pid + name).c_str());
+                    *handle = CreateEventW(nullptr, manual, FALSE, (L"Local\\KosShell." + pid + name).c_str()); // .On starts off
                     if (!*handle || GetLastError() == ERROR_ALREADY_EXISTS) return refuse(L"Local\\KosShell." + pid + name, *handle ? E_ACCESSDENIED : HRESULT_FROM_WIN32(GetLastError()));
                 }
                 g_lookView = static_cast<const volatile Look*>(MapViewOfFile(look, FILE_MAP_READ, 0, 0, sizeof(Look))); // kept for Explorer's life

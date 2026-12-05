@@ -33,25 +33,51 @@
     "id": "start-menu",
     "kind": "choice",
     "name": "Start menu",
-    "description": "Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again.",
+    "description": "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); Windows' own menu stays installed behind it and opens whenever KOS Start can't. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn't installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell.",
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",
     "options": [
+      {"key": "kosstart", "label": "KOS Start"},
       {"key": "windows", "label": "Windows"},
       {"key": "openshell", "label": "Open-Shell"}
     ],
     "settings": [
-      {"type": "custom", "class": "StartMenuHostSetting", "args": [], "targets": {"windows": "on", "openshell": "off"}},
-      {"type": "custom", "class": "OpenShellAutoStartSetting", "args": [], "targets": {"windows": "off", "openshell": "on"}}
+      {"type": "custom", "class": "StartMenuHostSetting", "args": [], "targets": {"kosstart": "on", "windows": "on", "openshell": "off"}},
+      {"type": "custom", "class": "OpenShellAutoStartSetting", "args": [], "optional": true, "targets": {"kosstart": "off", "windows": "off", "openshell": "on"}},
+      {"type": "custom", "class": "KosStartSetting", "args": [], "targets": {"kosstart": "on", "windows": "off", "openshell": "off"}}
     ],
     "scripts": {
+      "kosstart": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039", "args": "1"},
       "windows": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039", "args": "1"},
       "openshell": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039", "args": "2"}
     },
     "restartExplorer": true,
-    "kosDefault": "openshell",
-    "source": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; RunOnce.cmd (Open-Shell)"
+    "kosDefault": "kosstart",
+    "prepare": "StartMenuPrepare",
+    "source": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; shell\\start (KOS Start)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-start-layout",
+    "kind": "choice",
+    "name": "KOS Start layout",
+    "description": "How KOS Start looks. B5c: compact, the pins above the search box, which holds the quick buttons. B1: wide, with pins, quick buttons and folders. B3: round quick buttons, pins and your recent files. Pins and quick buttons are changed in the menu itself (right-click). Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "options": [
+      {"key": "B5c", "label": "B5c (compact)"},
+      {"key": "B1", "label": "B1 (wide)"},
+      {"key": "B3", "label": "B3 (recent files)"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "KosStartLayoutSetting", "args": [], "targets": {"B5c": "B5c", "B1": "B1", "B3": "B3"}}
+    ],
+    "confirmationOption": "B3",
+    "confirmationNote": "B3 shows the files Windows lists as recent. While Windows keeps no recent files (Settings, Personalization, Start: Show recently opened items), that section is hidden and the menu shows a button to turn them back on.",
+    "kosDefault": "B5c",
+    "source": "shell\\start\\StartCore.cpp (start.json)"
   },
   {
     "type": "tweak",

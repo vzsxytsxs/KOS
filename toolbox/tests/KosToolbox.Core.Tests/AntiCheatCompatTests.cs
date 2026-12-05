@@ -342,6 +342,25 @@ public sealed class AntiCheatCompatTests
         if (finding is not null) Assert.Equal(AntiCheatSeverity.Info, finding.Severity);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(2, false)]
+    [InlineData(null, false)]
+    public void KosStart_IsListedAsInformationOnly_WithAnAntiCheatInstalled_AndTheSwitchOn(int? data, bool reported)
+    {
+        var f = Clean("vgc");
+        if (data is { } d) f.User[@"Software\TheKOS\Start|Enabled"] = d;
+        var report = AntiCheatCompat.Check(f);
+        var finding = Find(report, "kos-start");
+        Assert.Equal(reported, finding is not null);
+        if (finding is null) return;
+        Assert.Equal(AntiCheatSeverity.Info, finding.Severity); // the user's decision: listed, never something to fix
+        Assert.Null(finding.Fix);
+        Assert.Empty(finding.AppliesTo);
+        Assert.Contains("injected into Explorer", finding.Text);
+    }
+
     [Fact]
     public void KosFirewallOnIsMayBlockWithAnAntiCheat()
     {

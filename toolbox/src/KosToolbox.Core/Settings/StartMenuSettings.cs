@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using KosToolbox.Core.Text;
 using Microsoft.Win32;
 
@@ -15,6 +17,21 @@ public static class StartMenus
     public static string HostOld => Path.Combine(HostFolder, "StartMenuExperienceHost.old");
     public static string OpenShellExe => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Open-Shell\StartMenu.exe");
     internal const string OpenShellSettings = @"Software\OpenShell\StartMenu\Settings";
+    internal const string ExplorerPolicies = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+    internal const string ExplorerAdvanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+
+    /// <summary>
+    /// Windows keeps a list of recent files, read as KOS Start reads it (shell\start\KosStart.cpp, RecentOff): off when the NoRecentDocsHistory
+    /// policy is 1 for the user or the machine, or the user's Start_TrackDocs is 0 (absent = on). B3 hides its recent files then.
+    /// </summary>
+    public static bool RecentFilesOn(int? userPolicy, int? machinePolicy, int? trackDocs) => userPolicy != 1 && machinePolicy != 1 && trackDocs != 0;
+    public static bool RecentFilesOn() => RecentFilesOn(Dword(Registry.CurrentUser, ExplorerPolicies, "NoRecentDocsHistory"),
+        Dword(Registry.LocalMachine, ExplorerPolicies, "NoRecentDocsHistory"), Dword(Registry.CurrentUser, ExplorerAdvanced, "Start_TrackDocs"));
+    static int? Dword(RegistryKey hive, string path, string name)
+    {
+        using var key = hive.OpenSubKey(path);
+        return key?.GetValue(name) as int?;
+    }
 
     /// <summary>"on" = .exe in place; "off" = renamed to .old; null = neither. Both together say nothing.</summary>
     internal static string? HostState(bool exe, bool old) => (exe, old) switch
@@ -41,6 +58,67 @@ public static class StartMenus
 
     public static string? SearchUnavailable() =>
         SearchUnavailable(File.Exists(HostExe), File.Exists(OpenShellExe) && AutoStart(ReadAutoStart()) == "on");
+
+    /// <summary>KOS Start is the chosen menu: HKCU\Software\TheKOS\Start → Enabled = 1 (KOS Engine starts KosStart.exe while it is). Its own key, not KOS Shell's:
+    /// KOS Shell stays off by default, and KOS Start only borrows KosShell.dll for the Start button (no KOS Shell feature turns on with it).</summary>
+    internal const string StartKey = @"Software\TheKOS\Start", KosStartValue = "Enabled";
+
+    /// <summary>KosStart.exe, which KOS Engine starts: installed beside the engine (KOS\engine).</summary>
+    public static string KosStartExe => Execution.KosApps.Installed("engine", "KosStart.exe");
+
+    /// <summary>KOS Start's settings file (written by KOS Start's pin and quick-button menus and by the layout setting here).</summary>
+    public static string KosStartConfig => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KOS", "Start", "start.json");
+
+    internal static void SetKosStart(bool on)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(StartKey);
+        if (on) key.SetValue(KosStartValue, 1, RegistryValueKind.DWord);
+        else key.DeleteValue(KosStartValue, throwOnMissingValue: false);
+    }
+
+    /// <summary>
+    /// Runs before the start-menu option's script. KOS Start: refused without KosStart.exe, else chosen (the engine starts it); the
+    /// script then brings Windows' own menu back, which stays behind KOS Start for when it can't open. Windows and Open-Shell: KOS Start
+    /// is no longer the menu (the engine closes it). Open-Shell is installed first when it isn't (<see cref="OpenShellPackage"/>: the pinned setup only).
+    /// </summary>
+    public static string? Prepare(string option)
+    {
+        if (option == "kosstart" && !File.Exists(KosStartExe)) return Txt.KosStartMissing;
+        if (option == "openshell" && OpenShellPackage.Install() is { } why) return why;
+        SetKosStart(option == "kosstart");
+        return null;
+    }
+
+    /// <summary>The layout in KOS Start's settings ("B5c", "B1", "B3"); a missing or unreadable file, or an unknown layout, is KOS Start's default, B5c (as KOS Start reads it).</summary>
+    internal static string ReadLayout(string? json)
+    {
+        try
+        {
+            if (json is not null && JsonNode.Parse(json) is JsonObject o && o["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1
+                && o["layout"] is JsonValue l && l.TryGetValue<string>(out var layout) && layout is "B1" or "B3")
+                return layout;
+        }
+        catch (JsonException) { } // a broken file is KOS Start's defaults: B5c
+        return "B5c";
+    }
+
+    /// <summary>
+    /// KOS Start's settings with this layout: the other parts (quick buttons, pins) are kept as they are. A file KOS Start can't read
+    /// (broken, another version) would be its defaults anyway: it is replaced by one with only the version and the layout.
+    /// </summary>
+    internal static string WithLayout(string? json, string layout)
+    {
+        if (layout is not ("B5c" or "B1" or "B3")) throw new ArgumentException($"Unknown KOS Start layout: {layout}");
+        JsonObject? o = null;
+        try
+        {
+            if (json is not null && JsonNode.Parse(json) is JsonObject parsed && parsed["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1) o = parsed;
+        }
+        catch (JsonException) { } // a broken file is replaced by a new one
+        o ??= new JsonObject { ["version"] = 1 };
+        o["layout"] = layout;
+        return o.ToJsonString();
+    }
 }
 
 /// <summary>Windows Start menu on ("on") or renamed to .old ("off"); read-only, the KOS script does the switching.</summary>
@@ -52,6 +130,40 @@ public sealed class StartMenuHostSetting : ISetting
     public string? Unavailable() => File.Exists(StartMenus.HostExe) || File.Exists(StartMenus.HostOld) ? null : Txt.StartMenuHostMissing;
     public string? Read() => StartMenus.HostState(File.Exists(StartMenus.HostExe), File.Exists(StartMenus.HostOld));
     public void Write(string? value) => throw new NotSupportedException("The Windows Start menu is switched by the reviewed KOS script.");
+}
+
+/// <summary>KOS Start chosen as the menu ("on") or not ("off"); written by the start-menu entry's Prepare, before its script.</summary>
+public sealed class KosStartSetting : ISetting
+{
+    public string Key => "kosstart:menu";
+    public string Display => @"HKCU\" + StartMenus.StartKey + @"\" + StartMenus.KosStartValue + " (1 = KOS Start is the menu)";
+    public bool MachineWide => false;
+    public string? Unavailable() => null;
+    public string? Read()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(StartMenus.StartKey);
+        return key?.GetValue(StartMenus.KosStartValue) is int v && v == 1 ? "on" : "off";
+    }
+    public void Write(string? value) => StartMenus.SetKosStart(value == "on");
+}
+
+/// <summary>KOS Start's layout ("B5c", "B1", "B3") in its settings file; the rest of the file is kept.</summary>
+public sealed class KosStartLayoutSetting : ISetting
+{
+    public string Key => "kosstart:layout";
+    public string Display => @"%LocalAppData%\KOS\Start\start.json → layout";
+    public bool MachineWide => false;
+    public string? Unavailable() => null;
+    public string? Read() => StartMenus.ReadLayout(File.Exists(StartMenus.KosStartConfig) ? File.ReadAllText(StartMenus.KosStartConfig) : null);
+    public void Write(string? value)
+    {
+        var path = StartMenus.KosStartConfig;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var text = StartMenus.WithLayout(File.Exists(path) ? File.ReadAllText(path) : null, value ?? "B5c");
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, text);
+        File.Move(temp, path, overwrite: true); // KOS Start never reads half a file
+    }
 }
 
 /// <summary>Open-Shell starting with Windows for this user ("on"/"off"); read-only, the KOS script does the switching.</summary>

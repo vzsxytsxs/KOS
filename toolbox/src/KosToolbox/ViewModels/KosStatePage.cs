@@ -390,6 +390,7 @@ public sealed class KosStatePageViewModel : PageViewModel
             // Home's notice is about this build until Windows changes it again.
             AppSettings.Current.KosCheckedBuild = KosSnapshots.BuildText(report.MachineNow.Windows);
             AppSettings.Current.Save();
+            KosStateSummary.Write(report); // KOS Start's KOS state line
             if (saveIfClean && report.Clean)
             {
                 await Task.Run(() => KosStateFix.SaveClean(report));

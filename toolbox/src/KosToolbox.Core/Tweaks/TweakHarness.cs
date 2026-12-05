@@ -92,6 +92,16 @@ public static class TweakHarness
         return (diff.Before is null && IsTarget(diff.After)) || (IsTarget(diff.Before) && diff.After is null);
     }
 
+    /// <summary>
+    /// A setting the tweak marks optional that was unavailable before and reads a value after: one of the options installed what it needs (the Start menu's
+    /// Open-Shell, installed on demand), and a restore to another option doesn't uninstall it. Only that: an optional setting that was available and
+    /// changed, or one that became unavailable or unreadable, is a real change.
+    /// </summary>
+    internal static bool IsInstalledByAnOption(Tweak tweak, (string Key, string? Before, string? After) diff) =>
+        tweak.Specs.FirstOrDefault(s => s.Setting.Key == diff.Key) is { Optional: true }
+        && diff.Before?.StartsWith("<unavailable:", StringComparison.Ordinal) == true
+        && diff.After is not null && !diff.After.StartsWith('<');
+
     public static async Task<HarnessRow> RunOneAsync(Tweak tweak, ITweakHarnessOps ops)
     {
         try
@@ -125,7 +135,13 @@ public static class TweakHarness
                 var state1 = ops.Query(tweak);
                 var sameState = state1.Status == state0.Status && state1.Option == state0.Option;
                 if (!back.Success && diff.Count > 0) { restore = $"restore refused ({back.Message}); settings left changed: {string.Join("; ", diff)}"; failed = !IsKnownLimit(tweak, back.Message) || failed; }
-                else if (diff.Count > 0 && sameState && changes.All(c => IsOnlyTheForm(tweak, state0.Option, c))) { restore = $"inexact: back to the same option, but a value is written explicitly where it was absent: {string.Join("; ", diff)}"; inexact = true; }
+                else if (diff.Count > 0 && sameState && changes.All(c => IsOnlyTheForm(tweak, state0.Option, c) || IsInstalledByAnOption(tweak, c)))
+                {
+                    restore = changes.Any(c => IsInstalledByAnOption(tweak, c))
+                        ? $"inexact: back to the same option; what an option installed stays installed: {string.Join("; ", diff)}"
+                        : $"inexact: back to the same option, but a value is written explicitly where it was absent: {string.Join("; ", diff)}";
+                    inexact = true;
+                }
                 else if (diff.Count > 0 && sameState) { restore = $"the state reads the same, but a value changed to another value: {string.Join("; ", diff)}"; failed = true; }
                 else if (diff.Count > 0) { restore = $"restore left settings changed: {string.Join("; ", diff)}"; failed = true; }
                 else if (!sameState) { restore = $"values equal but the state reads {state1.Status} {state1.Option} instead of {state0.Status} {state0.Option}"; failed = true; }

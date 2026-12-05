@@ -1,12 +1,14 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using KosToolbox.Core.Apps;
 using KosToolbox.Core.Devices;
 using KosToolbox.Core.Drivers;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Setup;
+using KosToolbox.Core.Settings;
 using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Text;
 
@@ -87,4 +89,12 @@ public sealed class FirstBootServices : IFirstBootServices
         get => _settings.FirstBootDone;
         set { _settings.FirstBootDone = value; _settings.Save(); }
     }
+
+    public string StartLayout
+    {
+        get => new KosStartLayoutSetting().Read() ?? "B5c";
+        set => new KosStartLayoutSetting().Write(value);
+    }
+
+    public bool RecentFilesOn => StartMenus.RecentFilesOn();
 }

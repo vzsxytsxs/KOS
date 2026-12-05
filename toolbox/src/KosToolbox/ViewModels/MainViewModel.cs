@@ -126,6 +126,31 @@ public sealed class MainViewModel : ObservableObject
     public double NavWidth => _navCollapsed ? 60 : 208;
     public string NavToggleTooltip => _navCollapsed ? Txt.NavExpandTooltip : Txt.NavCollapseTooltip;
 
+    /// <summary>
+    /// What the command line asks to open (KOS Start's buttons start the toolbox with these): "--page &lt;key&gt;" selects that page,
+    /// "--item &lt;catalog id&gt;" the page and tab that holds that setting. Anything else, or a key no page has, opens Home as usual.
+    /// </summary>
+    public bool OpenFromArguments(IReadOnlyList<string> args)
+    {
+        var (page, tab) = Target(Pages, args);
+        if (page is null) return false;
+        SelectedPage = page;
+        if (tab is not null && page is CatalogPageViewModel catalog) catalog.SelectedTab = tab;
+        return true;
+    }
+
+    /// <summary>The page (and the catalog tab) the arguments name; nulls when they name none.</summary>
+    internal static (PageViewModel? Page, TabViewModel? Tab) Target(IReadOnlyList<PageViewModel> pages, IReadOnlyList<string> args)
+    {
+        if (args.Count != 2) return (null, null);
+        if (args[0] == "--page") return (pages.FirstOrDefault(p => p.Key == args[1]), null);
+        if (args[0] != "--item") return (null, null);
+        foreach (var catalog in pages.OfType<CatalogPageViewModel>())
+            if (catalog.Items.OfType<TweakViewModel>().FirstOrDefault(i => i.Tweak.Id == args[1]) is { } item)
+                return (catalog, catalog.Tabs.FirstOrDefault(t => t.Groups.Any(g => g.Items.Contains(item))));
+        return (null, null);
+    }
+
     public PageViewModel SelectedPage
     {
         get => _selected;

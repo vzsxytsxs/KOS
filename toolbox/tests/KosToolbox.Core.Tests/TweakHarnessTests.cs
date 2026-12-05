@@ -184,6 +184,52 @@ public class TweakHarnessTests
         Assert.Contains("settings left changed", row.Restore);
     }
 
+    /// <summary>A program one option installs (Open-Shell): unavailable until something is written, then readable.</summary>
+    sealed class InstalledOnWrite(string key) : ISetting
+    {
+        public string? Value;
+        public string Key => key;
+        public string Display => key;
+        public bool MachineWide => false;
+        public string? Unavailable() => Value is null ? "not installed" : null;
+        public string? Read() => Value;
+        public void Write(string? v) => Value ??= v ?? "installed"; // installing is one-way: a later write doesn't remove it
+    }
+
+    static Tweak WithAnInstall(MemSetting main, ISetting installed, bool optional) =>
+        Tweak.Toggle("t", "Test tweak", "d", "Windows").Add(main, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Set("0")))
+            .AddSpec(installed, optional, (Tweak.On, Target.Set("1")), (Tweak.Off, Target.Any));
+
+    [Fact]
+    public async Task AnOptionalProgramAnOptionInstalled_StaysAfterTheRestore_AndIsInexactNotAFailure()
+    {
+        var row = await TweakHarness.RunOneAsync(WithAnInstall(new MemSetting("k", "0"), new InstalledOnWrite("app"), optional: true), new FakeOps());
+        Assert.Equal(HarnessStatus.Inexact, row.Status);
+        Assert.Contains("what an option installed stays installed", row.Restore);
+        Assert.Contains("app: <unavailable: not installed> -> 1", row.Restore);
+    }
+
+    [Fact]
+    public async Task AnOptionalSettingThatWasAvailable_AndTheRestoreChanged_IsStillAFailure()
+    {
+        // Reaches the restore check: the state reads the same (the optional setting's "off" is Any), but it was available, so its change is real.
+        var app = new MemSetting("app", "0");
+        var row = await TweakHarness.RunOneAsync(WithAnInstall(new MemSetting("k", "0"), app, optional: true), new FakeOps { RestoreLeavesAnIgnoredSettingChanged = app });
+        Assert.Equal(HarnessStatus.Fail, row.Status);
+        Assert.Contains("app: 0 -> 9", row.Restore);
+    }
+
+    [Fact]
+    public void OnlyAnOptionalSettingThatWasUnavailableAndNowReadsAValue_CountsAsInstalled()
+    {
+        var t = WithAnInstall(new MemSetting("k", "0"), new InstalledOnWrite("app"), optional: true);
+        Assert.True(TweakHarness.IsInstalledByAnOption(t, ("app", "<unavailable: x>", "off")));
+        Assert.False(TweakHarness.IsInstalledByAnOption(t, ("app", "0", "1")));                          // was available: a real change
+        Assert.False(TweakHarness.IsInstalledByAnOption(t, ("app", "<unavailable: x>", "<read error: y>"))); // unreadable after
+        Assert.False(TweakHarness.IsInstalledByAnOption(t, ("app", "<unavailable: x>", null)));
+        Assert.False(TweakHarness.IsInstalledByAnOption(t, ("k", "<unavailable: x>", "1")));              // not optional
+    }
+
     [Fact]
     public async Task AnAbsentOriginalPutBackAsTheSameOptionWrittenExplicitlyIsInexactNotAFailure()
     {

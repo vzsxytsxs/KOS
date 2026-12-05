@@ -118,7 +118,16 @@ Invoke-Check 'Post-setup' {
 Invoke-Check 'Installers' {
     Test-Item 'Installers' (Test-Path "$env:ProgramFiles\7-Zip\7z.exe") '7-Zip (7z.exe)'
     Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\VideoLAN\VLC")) 'no VLC (it left the image)'
-    Test-Item 'Installers' (Test-Path "$env:ProgramFiles\Open-Shell\StartMenu.exe") 'Open-Shell'
+    # KOS Start is the Start menu (Phase 10): Open-Shell left the image (the toolbox installs it on demand) and Windows' own Start menu stays
+    # in place behind KOS Start, which opens it whenever KOS Start can't.
+    Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\Open-Shell")) 'no Open-Shell (it left the image)'
+    Test-Item 'Installers' (-not (Get-ChildItem "$env:ProgramData\TheKOS\bin\1" -Filter 'OpenShellSetup*' -ErrorAction SilentlyContinue)) 'no Open-Shell setup in bin\1'
+    $smeh = "$env:SystemRoot\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy"
+    Test-Item 'Installers' ((Test-Path "$smeh\StartMenuExperienceHost.exe") -and -not (Test-Path "$smeh\StartMenuExperienceHost.old")) "Windows' Start menu in place (StartMenuExperienceHost.exe, not renamed)"
+    $kosStart = Get-Reg 'HKCU:\Software\TheKOS\Start' 'Enabled'
+    Test-Item 'Installers' ($kosStart -eq 1) "KOS Start is the Start menu (HKCU\Software\TheKOS\Start Enabled = $kosStart)"
+    $menu = Get-Process KosStart -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$env:ProgramFiles\KOS\engine\KosStart.exe" }
+    Test-Item 'Installers' ([bool]$menu) 'KOS Start running (KosStart.exe from Program Files\KOS\engine, started by KOS Engine)'
     # KOS Engine's screenshots take Win+Shift+S and Print Screen: the image frees them from Windows' own tool.
     $hot = Get-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'DisabledHotkeys'
     $prt = Get-Reg 'HKCU:\Control Panel\Keyboard' 'PrintScreenKeyForSnippingEnabled'

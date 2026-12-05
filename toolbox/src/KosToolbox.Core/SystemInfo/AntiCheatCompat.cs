@@ -98,6 +98,7 @@ public static class AntiCheatCompat
         SrcDirector = "GENERIC for the director as a whole; governor/README.md known limits (\"A game whose anti-cheat refuses thread access gets no isolated threads\") and ThreadDirector.cs (\"an anti-cheat may protect them\")",
         SrcMemory = "GENERIC: trimming other programs' memory around a kernel anti-cheat; GamemodeSystem.IsAntiCheat says emptying an anti-cheat's own memory while the game loads can make it end the game (those processes are always skipped)",
         SrcShell = "governor DarkApps.cs (\"No other process gets the DLL, games included\"); a state report only, nothing in the project's text says an anti-cheat objects",
+        SrcKosStart = "governor StartHost.cs and shell/KosStartHook.cpp (KosShell.dll in Explorer, KosStart.exe's keyboard hook); the user's decision (Phase 10): KOS Start stays on in anticheat mode and is listed as information only",
         SrcFirewall = "GENERIC for anti-cheats; KosCatalog entry firewall (KOS Firewall \"blocks everything its own rules do not allow: programs and services can lose network access until you allow them\")",
         SrcSecureBoot = "GENERIC: Windows registry (SecureBoot\\State); nothing in the project's text says an anti-cheat requires Secure Boot",
         SrcInstalled = "AntiCheats.Known: services vgc and vgk (Riot Vanguard), FACEIT and FACEITService (FACEIT)";
@@ -185,6 +186,11 @@ public static class AntiCheatCompat
             var style = r.UserDword(ShellKey, "TransparentTaskbar");
             if (style is >= 1 and <= 3 || ShellSwitches.Any(s => r.UserDword(ShellKey, s) == 1))
                 Add("kos-shell", AntiCheatSeverity.Info, Txt.AntiCheatShell, NoOne, new(Txt.AntiCheatShellFix), SrcShell);
+        });
+
+        Guard("kos-start", Txt.AntiCheatWhatKosStart, () =>
+        {
+            if (r.UserDword(Settings.StartMenus.StartKey, Settings.StartMenus.KosStartValue) == 1) Add("kos-start", AntiCheatSeverity.Info, Txt.AntiCheatKosStart, NoOne, null, SrcKosStart);
         });
 
         Guard("firewall", Txt.AntiCheatWhatFirewall, () =>

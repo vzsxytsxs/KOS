@@ -2214,23 +2214,24 @@ tweak start-menu
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again."
+  Description = "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); Windows\u0027 own menu stays installed behind it and opens whenever KOS Start can\u0027t. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Start menu"
   Id = "start-menu"
   Kind = Choice
-  KosDefault = "openshell"
+  KosDefault = "kosstart"
   LessSecureOption = null
   Measurable = False
   Name = "Start menu"
   NeedsAdmin = True
   Options = [
+    TweakOption { Key = kosstart, Label = KOS Start }
     TweakOption { Key = windows, Label = Windows }
     TweakOption { Key = openshell, Label = Open-Shell }
   ]
   Page = "windows"
-  Prepare = null
+  Prepare = <delegate>
   ProfileDefaults = null
   Refuse = null
   RequiresReboot = False
@@ -2241,13 +2242,14 @@ tweak start-menu
   RiskNote = null
   RiskyOptions = []
   Scripts = {
+    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039 | args "1" | stdin null | admin True | timeout 00:05:00 }
     openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039 | args "2" | stdin null | admin True | timeout 00:05:00 }
     windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039 | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
-  SearchText = "Start menu Which Start menu the Start button and the Windows key open. Windows brings back the Windows Start menu and turns Open-Shell off for this account (exits it and stops it from starting at sign-in; it stays installed). Open-Shell renames the Windows Start menu app to .old and starts Open-Shell again. Visuals Start menu"
+  SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); Windows\u0027 own menu stays installed behind it and opens whenever KOS Start can\u0027t. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell. Visuals Start menu"
   SecurityDetail = null
   SecurityNote = null
-  Source = "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; RunOnce.cmd (Open-Shell)"
+  Source = "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; shell\\start (KOS Start)"
   Specs = [
     { SettingSpec
         Optional = False
@@ -2257,25 +2259,150 @@ tweak start-menu
             MachineWide = True
           }
         Targets = {
+          kosstart: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
           openshell: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
           windows: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
         }
       }
     { SettingSpec
-        Optional = False
+        Optional = True
         Setting = { OpenShellAutoStartSetting
             Display = "HKCU\\Software\\OpenShell\\StartMenu\\Settings \u2192 AutoStart (Open-Shell starts at sign-in)"
             Key = "openshell:autostart"
             MachineWide = False
           }
         Targets = {
+          kosstart: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
           openshell: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
+          windows: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { KosStartSetting
+            Display = "HKCU\\Software\\TheKOS\\Start\\Enabled (1 = KOS Start is the menu)"
+            Key = "kosstart:menu"
+            MachineWide = False
+          }
+        Targets = {
+          kosstart: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
+          openshell: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
           windows: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
         }
       }
   ]
   Tab = "Visuals"
   WindowsDefault = null
+tweak kos-start-layout
+  Compatibility = null
+  ConfirmationNote = "B3 shows the files Windows lists as recent. While Windows keeps no recent files (Settings, Personalization, Start: Show recently opened items), that section is hidden and the menu shows a button to turn them back on."
+  ConfirmationOption = "B3"
+  Description = "How KOS Start looks. B5c: compact, the pins above the search box, which holds the quick buttons. B1: wide, with pins, quick buttons and folders. B3: round quick buttons, pins and your recent files. Pins and quick buttons are changed in the menu itself (right-click). Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "kos-start-layout"
+  Kind = Choice
+  KosDefault = "B5c"
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Start layout"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = B5c, Label = B5c (compact) }
+    TweakOption { Key = B1, Label = B1 (wide) }
+    TweakOption { Key = B3, Label = B3 (recent files) }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Start layout How KOS Start looks. B5c: compact, the pins above the search box, which holds the quick buttons. B1: wide, with pins, quick buttons and folders. B3: round quick buttons, pins and your recent files. Pins and quick buttons are changed in the menu itself (right-click). Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\start\\StartCore.cpp (start.json)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { KosStartLayoutSetting
+            Display = "%LocalAppData%\\KOS\\Start\\start.json \u2192 layout"
+            Key = "kosstart:layout"
+            MachineWide = False
+          }
+        Targets = {
+          B1: Target { Ignore = False, Value = B1, AbsentAlsoMatches = False }
+          B3: Target { Ignore = False, Value = B3, AbsentAlsoMatches = False }
+          B5c: Target { Ignore = False, Value = B5c, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak recent-files
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "Windows keeps a list of the files you open: Start\u0027s recent files, File Explorer\u0027s Recent and the apps\u0027 jump lists. KOS turns it off; KOS Start\u0027s B3 layout shows it while it is on. The KOS image also clears the list at each sign-out (ClearRecentDocsOnExit), so there B3 starts empty after signing in again."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "recent-files"
+  Kind = Toggle
+  KosDefault = "off"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Recent files"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Recent files Windows keeps a list of the files you open: Start\u0027s recent files, File Explorer\u0027s Recent and the apps\u0027 jump lists. KOS turns it off; KOS Start\u0027s B3 layout shows it while it is on. The KOS image also clears the list at each sign-out (ClearRecentDocsOnExit), so there B3 starts empty after signing in again. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "TheKOS_reg.reg (Start_TrackDocs); shell\\start (KOS Start B3)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced \u2192 Start_TrackDocs"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\Start_TrackDocs"
+            Kind = DWord
+            MachineWide = False
+            Name = "Start_TrackDocs"
+            Path = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = True }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = "on"
 tweak start-menu-search
   Compatibility = <delegate>
   ConfirmationNote = null

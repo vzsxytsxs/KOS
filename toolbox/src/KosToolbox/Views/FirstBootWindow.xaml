@@ -60,6 +60,20 @@
                 <CheckBox Content="{Binding OptionText}" IsChecked="{Binding IsChecked}" />
             </StackPanel>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:StartLayoutPage}">
+            <StackPanel>
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <RadioButton GroupName="StartLayout" Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,0,0,10" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding RecentWarning}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource WarningBrush}"
+                           Visibility="{Binding ShowRecentWarning, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:SummaryPage}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
