@@ -31,12 +31,18 @@ public class KosStartCoreTests
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartKosState(string json, string build, out int changed);
 
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartHookWatch(int[] events, int count, int[] missed);
+
+    [DllImport("KosStartCore.dll")]
+    static extern void KosStartMenuSpot(uint edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, out int x, out int y);
+
     sealed record Config(string Layout, string[] Quick, string[] Pins);
 
     // ---------- the Windows key ----------
     const int LWin = 0x5B, RWin = 0x5C, KeyE = 0x45, Mouse = 0, Down = 0x10000, Injected = 0x20000, MenuThere = 0x40000, MaskSent = 0x80000;
     const int Pass = 0, SendMask = 1, Open = 2, OpenSwallow = 3, Swallow = 4;
-    const int LCtrl = 0xA2, RCtrl = 0xA3, LShift = 0xA0, LAlt = 0xA4, Esc = 0x1B;
+    const int LCtrl = 0xA2, Esc = 0x1B, CtrlHeld = 1 << 20, ShiftHeld = 2 << 20, AltHeld = 4 << 20;
 
     static int[] Keys(params int[] events)
     {
@@ -86,23 +92,83 @@ public class KosStartCoreTests
     [Fact]
     public void CtrlEsc_OpensTheMenu_AndSwallowsOnlyItsEsc()
     {
-        // Esc down asks the menu (swallowed: Windows would open its own menu on it); its repeats and its up are swallowed too; Ctrl goes on.
-        Assert.Equal([Pass, OpenSwallow, Swallow, Swallow, Pass], Keys(LCtrl | Down, Esc | Down | MenuThere, Esc | Down | MenuThere, Esc, LCtrl));
-        Assert.Equal([Pass, OpenSwallow, Swallow], Keys(RCtrl | Down, Esc | Down | MenuThere, Esc));
+        // Esc down with Ctrl really held asks the menu (swallowed: Windows would open its own menu on it); its repeats and up are swallowed too.
+        Assert.Equal([OpenSwallow, Swallow, Swallow], Keys(Esc | Down | MenuThere | CtrlHeld, Esc | Down | MenuThere | CtrlHeld, Esc));
         // After it, a plain Esc is the app's again.
-        Assert.Equal([Pass, OpenSwallow, Swallow, Pass, Pass, Pass], Keys(LCtrl | Down, Esc | Down | MenuThere, Esc, LCtrl, Esc | Down | MenuThere, Esc));
+        Assert.Equal([OpenSwallow, Swallow, Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld, Esc, Esc | Down | MenuThere, Esc));
+        // The taken Esc's up was missed (a dropped hook) and Ctrl was let go: the next Esc is a new press, not swallowed.
+        Assert.Equal([OpenSwallow, Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld, Esc | Down | MenuThere, Esc));
     }
 
     [Fact]
     public void CtrlEsc_WithAnotherModifier_OrWithoutTheMenu_GoesOnToWindows()
     {
-        Assert.Equal([Pass, Pass, Pass, Pass], Keys(LCtrl | Down, LShift | Down, Esc | Down | MenuThere, Esc)); // Ctrl+Shift+Esc: Task Manager
-        Assert.Equal([Pass, Pass, Pass, Pass], Keys(LCtrl | Down, LAlt | Down, Esc | Down | MenuThere, Esc));
-        Assert.Equal([SendMask, Pass, Pass, Pass], Keys(LWin | Down | MenuThere, LCtrl | Down, Esc | Down | MenuThere, Esc)); // Win held: a shortcut
-        Assert.Equal([Pass, Pass, Pass], Keys(LCtrl | Down, Esc | Down, Esc)); // no menu: Windows' Start menu
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld | ShiftHeld, Esc)); // Ctrl+Shift+Esc: Task Manager
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld | AltHeld, Esc));
+        Assert.Equal([SendMask, Pass, Pass], Keys(LWin | Down | MenuThere, Esc | Down | MenuThere | CtrlHeld, Esc)); // Win held: a shortcut
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | CtrlHeld, Esc)); // no menu: Windows' Start menu
         Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere, Esc)); // Esc alone
-        Assert.Equal([Pass, Pass, Pass], Keys(LCtrl | Down | Injected, Esc | Down | MenuThere | Injected, Esc | Injected)); // injected
-        Assert.Equal([Pass, Pass, Pass, Pass], Keys(LCtrl | Down, LCtrl, Esc | Down | MenuThere, Esc)); // Ctrl released first
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld | Injected, Esc | Injected)); // injected
+    }
+
+    [Fact]
+    public void CtrlEsc_FollowsTheRealModifiers_NotTheHooksEvents()
+    {
+        // A Ctrl down the hook saw, whose up it missed (it went to the secure desktop or an elevated window): Ctrl isn't held any more,
+        // so a plain Esc stays the app's.
+        Assert.Equal([Pass, Pass, Pass], Keys(LCtrl | Down, Esc | Down | MenuThere, Esc));
+    }
+
+    // ---------- the watchdog for a dropped hook ----------
+    const int HookUp = 0, HookDown = 2, RawUp = 1, RawDown = 3;
+
+    static int[] Watch(params int[] events)
+    {
+        var missed = new int[events.Length];
+        Assert.Equal(events.Length, KosStartHookWatch(events, events.Length, missed));
+        return missed;
+    }
+
+    [Fact]
+    public void Watchdog_RawInputMatchesWhatTheHookSaw()
+    {
+        Assert.Equal([0, 0, 0, 0], Watch(HookDown, RawDown, HookUp, RawUp));
+        Assert.Equal([0, 0, 0, 0], Watch(HookDown, HookUp, RawDown, RawUp)); // the hook ran ahead of the raw input
+    }
+
+    [Fact]
+    public void Watchdog_FindsEveryEventTheHookNeverSaw()
+    {
+        Assert.Equal([1, 1], Watch(RawDown, RawUp)); // the hook is gone
+        Assert.Equal([0, 0, 1], Watch(HookDown, RawDown, RawUp)); // it went between the down and the up
+        Assert.Equal([0, 0, 1, 0, 0], Watch(HookDown, RawDown, RawDown, HookUp, RawUp)); // a second down only raw input saw
+    }
+
+    // ---------- where the menu goes ----------
+    const uint EdgeLeft = 0, EdgeTop = 1, EdgeRight = 2, EdgeBottom = 3;
+
+    static (int X, int Y) Spot(uint edge, bool centered, int height = 500) // a 1920x1080 screen's work area beside a 48 px taskbar
+    {
+        var (l, t, r, b) = edge switch { EdgeLeft => (48, 0, 1920, 1080), EdgeTop => (0, 48, 1920, 1080), EdgeRight => (0, 0, 1872, 1080), _ => (0, 0, 1920, 1032) };
+        KosStartMenuSpot(edge, l, t, r, b, 600, height, centered ? 1 : 0, 12, out var x, out var y);
+        return (x, y);
+    }
+
+    [Fact]
+    public void TheMenu_SitsByTheTaskbar()
+    {
+        Assert.Equal((12, 520), Spot(EdgeBottom, false));
+        Assert.Equal((660, 520), Spot(EdgeBottom, true)); // a Windows 11 taskbar with centered icons
+        Assert.Equal((12, 60), Spot(EdgeTop, false));
+        Assert.Equal((660, 60), Spot(EdgeTop, true));
+        Assert.Equal((60, 12), Spot(EdgeLeft, true)); // a side taskbar: at the top, by it (centering is for a bottom or top one)
+        Assert.Equal((1260, 12), Spot(EdgeRight, false));
+    }
+
+    [Fact]
+    public void ATallMenu_StartsAtTheTop()
+    {
+        Assert.Equal((12, 12), Spot(EdgeBottom, false, 1100));
     }
 
     // ---------- the KOS state line ----------

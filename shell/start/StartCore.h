@@ -36,13 +36,28 @@ namespace KosStart
     /// The Windows key and Ctrl+Esc, as KosStart.exe's low-level keyboard hook sees them. The Windows key is never swallowed: when Win
     /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
     /// and won't open its own Start menu on the up; the real up always goes on. A Win up with nothing pressed in between, after a mask
-    /// that was sent, asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Ctrl+Esc (no
-    /// Shift, Alt or Win held) with the menu there asks it to open too, and its Esc down, repeats and up are swallowed (Windows can't
-    /// be masked there). Injected keys change nothing.
-    struct WinKeys { bool Down = false, Other = false, Ctrl = false, Shift = false, Alt = false, Esc = false; };
+    /// that was sent, asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Ctrl+Esc (Ctrl
+    /// really held, no Shift, Alt or Win) with the menu there asks it to open too, and its Esc down, repeats and up are swallowed
+    /// (Windows can't be masked there). Injected keys change nothing.
+    struct WinKeys { bool Down = false, Other = false, Esc = false; };
     enum class KeyAction { Pass = 0, SendMask = 1, Open = 2, OpenSwallow = 3, Swallow = 4 };
-    /// vk 0 is a mouse button going down. menuThere: the menu's window exists and answers; maskSent: the last mask went out.
-    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent);
+    /// vk 0 is a mouse button going down. menuThere: the menu's window exists and answers; maskSent: the last mask went out. held: the
+    /// modifiers really down at an Esc down (1 Ctrl, 2 Shift, 4 Alt; read from the system, never tracked from the hook's events,
+    /// which can miss an up).
+    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent, unsigned held = 0);
+
+    /// The watchdog for a dropped hook: the hook marks each real Windows key down or up it sees (HookSaw); raw input, which Windows
+    /// posts after it called the hook (and a hook call is handled before any posted message), takes the mark (RawMissed): a raw event
+    /// without its mark is one the hook never saw.
+    struct HookWatch { bool SawDown = false, SawUp = false; };
+    void HookSaw(HookWatch& watch, bool down);
+    bool RawMissed(HookWatch& watch, bool down);
+
+    /// Where the menu goes, its top-left in pixels: by the taskbar's edge (0 left, 1 top, 2 right, 3 bottom: ABE_*) inside the work area,
+    /// gap away from the taskbar and the screen's edge; along a top or bottom taskbar at the left, or centered when the taskbar centers
+    /// its icons; along a left or right one at the top. A menu taller than the room starts at the top.
+    struct Spot { int X, Y; };
+    Spot MenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, bool centered, int gap);
 
     /// The KOS state line from kos-state.json (KOS Toolbox writes it after a KOS state check) for the Windows build now ("26300.9457").
     enum class KosLine { NotChecked = 0, AsSet = 1, WindowsChanged = 2, Changed = 3 };
@@ -51,7 +66,8 @@ namespace KosStart
 
 extern "C"
 {
-    /// Tests: WinKeyStep over count events (vk | down 0x10000 | injected 0x20000 | menu there 0x40000 | mask sent 0x80000); writes the actions.
+    /// Tests: WinKeyStep over count events (vk | down 0x10000 | injected 0x20000 | menu there 0x40000 | mask sent 0x80000 | held << 20);
+    /// writes the actions.
     __declspec(dllexport) int KosStartWinKeys(const int* events, int count, int* actions);
     /// Tests: KosStateLine; changed receives the count for Changed.
     __declspec(dllexport) int KosStartKosState(const wchar_t* json, const wchar_t* build, int* changed);
@@ -59,4 +75,8 @@ extern "C"
     __declspec(dllexport) int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength);
     /// Tests: Rank over count items; writes up to max indexes into out and returns how many.
     __declspec(dllexport) int KosStartRank(const wchar_t* query, const wchar_t* const* names, const wchar_t* const* keys, const int* kinds, int count, int* out, int max);
+    /// Tests: the watchdog over count events (1: raw input, else the hook; 2: down); writes 1 for each raw event the hook missed.
+    __declspec(dllexport) int KosStartHookWatch(const int* events, int count, int* missed);
+    /// Tests: MenuSpot; writes x and y.
+    __declspec(dllexport) void KosStartMenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, int* x, int* y);
 }

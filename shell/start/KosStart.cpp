@@ -91,13 +91,18 @@ namespace
     std::wstring StatePath() { return Folder() + L"\\kos-state.json"; }
 
     /// KosStart.log next to the config (only with --perf, or for a failure worth seeing); cut when it passes 256 KB.
+    std::mutex g_logLock;
+    std::vector<std::wstring> g_logQueue; // the hook thread's lines, for the menu's thread
+
     void Log(const std::wstring& line)
     {
-        // Never a file write on the hook thread: under the 1 ms hook timeout it would get the keyboard hook dropped. The menu's thread writes it.
+        // Never a file write on the hook thread: under the 1 ms hook timeout it would get the keyboard hook dropped. The menu's thread
+        // writes the queued lines (WmLog carries nothing: another process could post it too).
         if (GetCurrentThreadId() == g_hookThread && g_menu)
         {
-            auto copy = std::make_unique<std::wstring>(line);
-            if (PostMessageW(g_menu, WmLog, 0, reinterpret_cast<LPARAM>(copy.get()))) { copy.release(); return; }
+            { std::lock_guard g(g_logLock); g_logQueue.push_back(line); }
+            PostMessageW(g_menu, WmLog, 0, 0);
+            return;
         }
         const auto dir = Folder();
         if (dir.empty()) return;
@@ -1289,14 +1294,11 @@ namespace
         }
     }
 
-    BYTE g_alpha = 255; // the whole window's opacity (the open and close fades)
-    int g_slide = 0;    // pixels the window sits below its place (the open slide)
-
-    /// The drawn DIB on screen, at g_alpha and g_slide.
+    /// The drawn DIB on screen.
     void Present()
     {
-        POINT src{}, pos{ g_winPos.x, g_winPos.y + g_slide };
-        BLENDFUNCTION blend{ AC_SRC_OVER, 0, g_alpha, AC_SRC_ALPHA };
+        POINT src{}, pos = g_winPos;
+        BLENDFUNCTION blend{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
         UpdateLayeredWindow(g_menu, nullptr, &pos, &g_winSize, g_memDc, &src, 0, &blend, ULW_ALPHA);
     }
 
@@ -1356,9 +1358,8 @@ namespace
         const bool xaml = tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr);
         const bool centered = xaml && RegDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", 1) != 0;
         const auto& wa = mi.rcWork;
-        const int x = edge == ABE_RIGHT ? wa.right - w - gap : edge == ABE_LEFT ? wa.left + gap : centered ? (wa.left + wa.right - w) / 2 : wa.left + gap;
-        const int y = edge == ABE_TOP ? wa.top + gap : edge == ABE_BOTTOM ? std::max(static_cast<int>(wa.top) + gap, static_cast<int>(wa.bottom) - height - gap) : wa.top + gap;
-        g_winPos = { x - margin, y - margin };
+        const auto spot = MenuSpot(edge, wa.left, wa.top, wa.right, wa.bottom, w, height, centered, gap);
+        g_winPos = { spot.X - margin, spot.Y - margin };
         g_winSize = { w + 2 * margin, height + 2 * margin };
         SetWindowPos(g_menu, HWND_TOPMOST, g_winPos.x, g_winPos.y, g_winSize.cx, g_winSize.cy, SWP_NOACTIVATE);
     }
@@ -1605,7 +1606,13 @@ namespace
             if (LOWORD(w) == WA_INACTIVE) Hide();
             return 0;
         case WmPaintNow: g_paintPosted = false; if (IsWindowVisible(hwnd)) Paint(); return 0;
-        case WmLog: { const std::unique_ptr<std::wstring> line(reinterpret_cast<std::wstring*>(l)); Log(*line); return 0; }
+        case WmLog:
+        {
+            std::vector<std::wstring> lines;
+            { std::lock_guard g(g_logLock); lines.swap(g_logQueue); }
+            for (const auto& line : lines) Log(line);
+            return 0;
+        }
         case WM_PAINT:
         {
             PAINTSTRUCT ps;
@@ -1678,7 +1685,7 @@ namespace
     // input (no timeout, nothing to drop) counts the Windows key too: an event the hook never saw means it is gone, and the watchdog
     // installs it again and takes that event itself (closing the menu and an unlock install it again as well).
     WinKeys g_keys; // the hook thread's only
-    bool g_hookSawDown, g_hookSawUp; // the hook saw a real Windows key down / up that raw input hasn't matched yet (the hook thread's only)
+    HookWatch g_watch; // the hook thread's only
     std::atomic<bool> g_maskSent;
     const WORD MaskKey = 0xE8; // unassigned
     HHOOK g_keyboard, g_mouse;
@@ -1709,8 +1716,12 @@ namespace
 #ifdef KOS_START_PROBE
             if (g_testHookStall && win && down && !injected) { g_testHookStall = false; Sleep(200); } // past the timeout: Windows drops the hook
 #endif
-            if (win && !injected) (down ? g_hookSawDown : g_hookSawUp) = true;
-            const auto action = WinKeyStep(g_keys, k->vkCode, down, injected, (win || k->vkCode == VK_ESCAPE) && down && MenuThere(), g_maskSent);
+            if (win && !injected) HookSaw(g_watch, down);
+            // The modifiers as the system has them (only for an Esc down): tracking them from this hook's events would keep a Ctrl whose
+            // up went to the secure desktop or an elevated window, and a plain Esc would then open the menu.
+            const unsigned held = k->vkCode == VK_ESCAPE && down && !injected
+                ? (GetAsyncKeyState(VK_CONTROL) < 0 ? 1u : 0u) | (GetAsyncKeyState(VK_SHIFT) < 0 ? 2u : 0u) | (GetAsyncKeyState(VK_MENU) < 0 ? 4u : 0u) : 0u;
+            const auto action = WinKeyStep(g_keys, k->vkCode, down, injected, (win || k->vkCode == VK_ESCAPE) && down && MenuThere(), g_maskSent, held);
 #ifdef KOS_START_PROBE
             if (win || k->vkCode == MaskKey || k->vkCode == VK_ESCAPE) PostThreadMessageW(g_hookThread, HookLogKey, k->vkCode | (down ? 0x10000 : 0) | (injected ? 0x20000 : 0), static_cast<LPARAM>(action));
 #endif
@@ -1745,10 +1756,8 @@ namespace
 #endif
                 )
             {
-                // Windows calls the hook before it posts the raw input (a hook call is also handled before any posted message), so the
-                // hook's mark is there unless the hook never ran for this event.
                 const bool down = !(r.data.keyboard.Flags & RI_KEY_BREAK);
-                if (!std::exchange(down ? g_hookSawDown : g_hookSawUp, false))
+                if (RawMissed(g_watch, down))
                 {
                     Log(down ? L"the keyboard hook missed a Windows key down (Windows dropped it): installed again" : L"the keyboard hook missed a Windows key up (Windows dropped it): installed again");
                     Unhook(g_keyboard);
@@ -1816,7 +1825,7 @@ namespace
             {
                 // The menu closed, or the session was unlocked: a fresh hook (Windows may have dropped this one without a word).
                 g_keys = {};
-                g_hookSawDown = g_hookSawUp = false;
+                g_watch = {};
                 Unhook(g_mouse);
                 Unhook(g_keyboard);
                 g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);

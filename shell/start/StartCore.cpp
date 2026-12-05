@@ -6,6 +6,7 @@
 #include <winrt/Windows.Data.Json.h>
 #include <algorithm>
 #include <cwctype>
+#include <utility>
 #include "StartCore.h"
 
 using namespace winrt::Windows::Data::Json;
@@ -111,7 +112,7 @@ namespace KosStart
         return result;
     }
 
-    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent)
+    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent, unsigned held)
     {
         if (injected) return KeyAction::Pass; // the mask, and the Win tap that opens Windows' menu when KOS Start can't
         if (vk == 0) { if (down && state.Down) state.Other = true; return KeyAction::Pass; } // a click while Win is held: a shortcut
@@ -129,17 +130,25 @@ namespace KosStart
             return alone && maskSent ? KeyAction::Open : KeyAction::Pass;
         }
         if (down && state.Down) state.Other = true;
-        switch (vk)
+        if (vk == VK_ESCAPE)
         {
-        case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL: state.Ctrl = down; break;
-        case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: state.Shift = down; break;
-        case VK_MENU: case VK_LMENU: case VK_RMENU: state.Alt = down; break;
-        case VK_ESCAPE:
-            if (state.Esc) { state.Esc = down; return KeyAction::Swallow; } // the taken Ctrl+Esc's repeats and up
-            if (down && state.Ctrl && !state.Shift && !state.Alt && !state.Down && menuThere) { state.Esc = true; return KeyAction::OpenSwallow; }
-            break;
+            const bool ctrlEsc = (held & 7) == 1;
+            if (state.Esc && (!down || ctrlEsc)) { state.Esc = down; return KeyAction::Swallow; } // the taken Ctrl+Esc's repeats and up
+            state.Esc = false; // a new press (the last one's up was missed)
+            if (down && ctrlEsc && !state.Down && menuThere) { state.Esc = true; return KeyAction::OpenSwallow; }
         }
         return KeyAction::Pass;
+    }
+
+    void HookSaw(HookWatch& watch, bool down) { (down ? watch.SawDown : watch.SawUp) = true; }
+
+    bool RawMissed(HookWatch& watch, bool down) { return !std::exchange(down ? watch.SawDown : watch.SawUp, false); }
+
+    Spot MenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, bool centered, int gap)
+    {
+        const int x = edge == ABE_RIGHT ? right - width - gap : edge == ABE_LEFT || !centered ? left + gap : (left + right - width) / 2;
+        const int y = edge == ABE_BOTTOM ? (std::max)(top + gap, bottom - height - gap) : top + gap;
+        return { x, y };
     }
 
     KosLine KosStateLine(const std::wstring& json, const std::wstring& build, int& changed)
@@ -167,7 +176,7 @@ extern "C" int KosStartWinKeys(const int* events, int count, int* actions)
     for (int i = 0; i < count; i++)
     {
         const int e = events[i];
-        actions[i] = static_cast<int>(KosStart::WinKeyStep(state, e & 0xFFFF, (e & 0x10000) != 0, (e & 0x20000) != 0, (e & 0x40000) != 0, (e & 0x80000) != 0));
+        actions[i] = static_cast<int>(KosStart::WinKeyStep(state, e & 0xFFFF, (e & 0x10000) != 0, (e & 0x20000) != 0, (e & 0x40000) != 0, (e & 0x80000) != 0, (e >> 20) & 7));
     }
     return count;
 }
@@ -203,4 +212,22 @@ extern "C" int KosStartRank(const wchar_t* query, const wchar_t* const* names, c
         return static_cast<int>(r.size());
     }
     catch (...) { return -1; }
+}
+
+extern "C" int KosStartHookWatch(const int* events, int count, int* missed)
+{
+    KosStart::HookWatch watch;
+    for (int i = 0; i < count; i++)
+    {
+        const bool raw = (events[i] & 1) != 0, down = (events[i] & 2) != 0;
+        missed[i] = raw && KosStart::RawMissed(watch, down) ? 1 : 0;
+        if (!raw) KosStart::HookSaw(watch, down);
+    }
+    return count;
+}
+
+extern "C" void KosStartMenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, int* x, int* y)
+{
+    const auto s = KosStart::MenuSpot(edge, left, top, right, bottom, width, height, centered != 0, gap);
+    *x = s.X; *y = s.Y;
 }
