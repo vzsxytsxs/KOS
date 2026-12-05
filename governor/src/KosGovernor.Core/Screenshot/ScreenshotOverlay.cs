@@ -336,6 +336,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         {
             Commit();
             (_drag, _dragFrom, _dragAt) = (handle, _selection, (x, y));
+            Invalidate(); // what Commit redrew (a typed text, a dropped open stroke) shows now, not at the first drag move
             return;
         }
         if (_editing && _tool != ShotTool.None && _selection.Contains(x, y))

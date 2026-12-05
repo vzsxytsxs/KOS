@@ -496,6 +496,7 @@ public sealed class ScreenshotTests : IDisposable
             }
         }
         Assert.Equal(new ShotRect(995, 595, 1000, 600), ShotLayout.Drag(new ShotRect(995, 595, 1000, 600), ShotLayout.Handle.W, 3, 0, Screen, 16)); // can't shrink below its own size
+        Assert.Equal(new ShotRect(0, 0, 35, 35), ShotLayout.Drag(new ShotRect(0, 0, 5, 5), ShotLayout.Handle.SE, 30, 30, Screen, 16));             // but grows
     }
 
     [Fact]
