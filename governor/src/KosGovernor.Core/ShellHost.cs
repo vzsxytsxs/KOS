@@ -186,12 +186,13 @@ internal sealed class ShellHost
     internal static bool IsWin32Taskbar(bool xaml, TimeSpan explorerAge, bool? windows11Taskbar) =>
         !xaml && explorerAge >= TimeSpan.FromSeconds(10) && windows11Taskbar == false;
 
-    int _win32Pid; // the Explorer whose taskbar was found to be a Win32 one (its modules aren't read again)
+    int _win32Pid, _windows11Pid; // the Explorers whose taskbar was found to be a Win32 one, or a Windows 11 one (their modules aren't read again)
 
     bool IsWin32Taskbar(uint pid, bool xaml)
     {
         if (xaml) return false;
         if (_win32Pid == pid) return true;
+        if (_windows11Pid == pid) return false;
         var (age, windows11) = (TimeSpan.Zero, (bool?)null);
         try
         {
@@ -205,6 +206,7 @@ internal sealed class ShellHost
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception) { windows11 = null; }
+        if (windows11 == true) _windows11Pid = (int)pid;
         if (!IsWin32Taskbar(xaml, age, windows11)) return false;
         _win32Pid = (int)pid;
         return true;
@@ -252,7 +254,10 @@ internal sealed class ShellHost
             File.WriteAllText(GuardPath, $"{pid} {DateTime.UtcNow.Ticks}");
             var rundll = Path.Combine(Environment.SystemDirectory, "rundll32.exe");
             var code = UserLaunch.Run(rundll, $"\"{rundll}\" \"{DllPath}\",{entry}", 15000);
-            if (code == 0 && Switch((int)pid, on, _parts) && HasModule((int)pid, "KosShell.dll")) { (_loadedInto, _dllOn) = ((int)pid, true); Log.Info($"KOS Shell loaded into Explorer (pid {pid}){(on ? ": taskbar background clear" : " for KOS Start's Start button")}."); }
+            // XAML diagnostics can answer before the DLL has made its switch: a second at most for it.
+            var there = false;
+            for (var i = 0; code == 0 && i < 10 && !(there = Switch((int)pid, on, _parts)); i++) Thread.Sleep(100);
+            if (there && HasModule((int)pid, "KosShell.dll")) { (_loadedInto, _dllOn) = ((int)pid, true); Log.Info($"KOS Shell loaded into Explorer (pid {pid}){(on ? ": taskbar background clear" : " for KOS Start's Start button")}."); }
             else { Log.Warn($"Taskbar style: KOS Shell didn't load into Explorer (pid {pid}, {(code is { } c ? $"0x{c:X8}" : "no answer")}); not tried again in this Explorer."); _failedInto = (int)pid; }
         }
         catch (Exception ex) { Log.Warn($"Taskbar style: loading KOS Shell failed: {ex.Message}; not tried again in this Explorer."); _failedInto = (int)pid; }
