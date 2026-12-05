@@ -169,6 +169,24 @@ public sealed class ToolCatalogTests : IDisposable
         Assert.Equal(new[] { Path.Combine(tools, "T") }, Directory.GetDirectories(tools));
     }
 
+    [Fact]
+    public void TheToolsRootAndTheStageAreMadeAdminOnly_BeforeAnyFileIsWritten()
+    {
+        var tools = Root();
+        var prepared = new List<(string Dir, int FilesUnderTools)>();
+        ToolCatalog.PrepareFolder = d =>
+        {
+            Directory.CreateDirectory(d);
+            prepared.Add((d, Directory.GetFiles(tools, "*", SearchOption.AllDirectories).Length));
+        };
+        ToolCatalog.SignerOf = _ => "Pub Inc";
+        ToolCatalog.InstallFrom(Tool, Zip(("bin/T.exe", "x")));
+        Assert.Equal(2, prepared.Count);
+        Assert.Equal(tools, prepared[0].Dir);
+        Assert.StartsWith(Path.Combine(tools, ".T.kos-new-"), prepared[1].Dir);
+        Assert.All(prepared, p => Assert.Equal(0, p.FilesUnderTools)); // nothing unpacked before the folder is locked down
+    }
+
     [Theory]
     [InlineData("Someone Else")]
     [InlineData(null)]
@@ -206,13 +224,7 @@ public sealed class ToolCatalogTests : IDisposable
     public void ThePackageUnpackPathHasNoSpace_OrNothingIsUnpacked()
     {
         Assert.Equal(_dir, Installer.UnpackPath(_dir));
-        var spaced = Directory.CreateDirectory(Path.Combine(_dir, "a b")).FullName;
-        try
-        {
-            var path = Installer.UnpackPath(spaced);
-            Assert.DoesNotContain(' ', path);
-            Assert.True(Directory.Exists(path)); // the short name of the same folder
-        }
-        catch (InvalidDataException ex) { Assert.Contains("no short name", ex.Message); } // a volume without 8.3 names: refused, not unpacked elsewhere
+        var spaced = Path.Combine(_dir, "a b");
+        Assert.Contains("a folder with a space", Assert.Throws<InvalidDataException>(() => Installer.UnpackPath(spaced)).Message);
     }
 }

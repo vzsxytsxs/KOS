@@ -98,6 +98,7 @@ public sealed class RestoreDependenciesTests : IDisposable
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
             $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" {mode} -Manifest \"{Manifest}\" -ImageRoot \"{Image}\" -Cache \"{Cache}\"" + (allowFile ? " -AllowFileUrls" : ""))
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.Environment.Remove("PSModulePath"); // a PowerShell 7 parent's module path hides 5.1's own modules (CI starts from pwsh)
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();

@@ -502,7 +502,9 @@ public sealed class SetupPageViewModel : PageViewModel
         {
             d.Step(app.Portable ? Txt.Open + "…" : Txt.SetupInstalling);
             Log.Info($"Setup: opening {d.Target}");
-            var code = app.ThenRun is not null ? await Installer.RunExtractedAsync(app, d.Target!, CancellationToken.None)
+            // A package that unpacks first runs elevated: there it unpacks under ProgramData, whose path has no space for the /T: switch.
+            var code = app.ThenRun is not null && !Elevation.IsAdmin ? await new ElevatedJob { FirstBootApps = [app.Id] }.RunElevatedAsync(CancellationToken.None)
+                : app.ThenRun is not null ? await Installer.RunExtractedAsync(app, d.Target!, CancellationToken.None)
                 : await Installer.RunAsync(d.Target!, app.Arguments, app.Portable, CancellationToken.None);
             d.App.Installed = SetupCatalog.Installed(app, await Task.Run(InstalledPrograms.List));
             if (app.Portable) d.App.ExistingFile = d.File; // the card button now opens this file (through Guard again)

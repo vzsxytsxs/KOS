@@ -123,22 +123,12 @@ public static class Installer
     }
 
     /// <summary>
-    /// The folder for the package's /T: switch, without spaces: the self-extractor takes the rest of the argument as the path and a quoted one is not
-    /// documented. A folder with a space (a user name with a space, when the Toolbox isn't elevated) goes by its 8.3 short name; when the volume has no
-    /// short names, nothing is unpacked and the message says how to do it (elevated, the downloads folder is under ProgramData, which has no space).
+    /// The folder for the package's /T: switch, which must have no space: the self-extractor takes the rest of the argument as the path and a quoted
+    /// one is not documented, and KOS turns 8.3 short names off. The Install page sends such a package through the elevated job when it isn't
+    /// elevated, so the folder is under ProgramData; anything else with a space is refused before the package runs.
     /// </summary>
-    internal static string UnpackPath(string dir)
-    {
-        if (!dir.Contains(' ')) return dir;
-        var buffer = new System.Text.StringBuilder(1024);
-        var n = GetShortPathName(dir, buffer, buffer.Capacity);
-        var shortPath = n > 0 && n < buffer.Capacity ? buffer.ToString() : "";
-        return shortPath.Length > 0 && !shortPath.Contains(' ') ? shortPath
-            : throw new InvalidDataException($"The package can't be unpacked into {dir} (a folder with a space and no short name). Install it from KOS Toolbox opened as administrator, or from the first-boot assistant.");
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern int GetShortPathName(string longPath, System.Text.StringBuilder shortPath, int bufferLength);
+    internal static string UnpackPath(string dir) => !dir.Contains(' ') ? dir
+        : throw new InvalidDataException($"The package can't be unpacked into {dir} (a folder with a space). Install it from KOS Toolbox opened as administrator, or from the first-boot assistant.");
 
     /// <summary>Opens the installer and waits for it to close (portable programs only open). Returns the exit code.</summary>
     public static async Task<int?> RunAsync(string path, string[] arguments, bool portable, CancellationToken ct)

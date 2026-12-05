@@ -31,7 +31,7 @@ $root = [IO.Path]::GetFullPath($ImageRoot).TrimEnd('\') + '\'
 $problems = 0; $copied = 0; $already = 0; $manual = 0
 # Fetch reports through Write-Host: anything it wrote to the output stream would become part of its return value.
 
-function Sha256Of([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
+function Sha256Of([string]$path) { $f = [IO.File]::OpenRead($path); try { Sha256OfStream $f } finally { $f.Dispose() } }
 function Sha256OfStream([IO.Stream]$s) { $h = [Security.Cryptography.SHA256]::Create(); try { ([BitConverter]::ToString($h.ComputeHash($s)) -replace '-', '') } finally { $h.Dispose() } }
 function Target([string]$rel) {
     $dest = [IO.Path]::GetFullPath((Join-Path $ImageRoot ($rel -replace '/', '\')))
