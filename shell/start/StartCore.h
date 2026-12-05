@@ -7,6 +7,8 @@
 namespace KosStart
 {
     enum class LayoutKind { B5c, B1, B3 };
+    /// KOS Start's animations: as KOS Toolbox's own animations setting says (the default), or always on or off.
+    enum class Motion { Kos, On, Off };
     enum class Kind { App = 0, Setting = 1, Folder = 2, File = 3, Command = 4 };
 
     /// The quick buttons KOS Start knows, in the order the Toolbox lists them.
@@ -19,6 +21,7 @@ namespace KosStart
         /// App ids (an Apps folder parsing name, or a name matched against the apps' names); the KOS default list when the file has none.
         std::vector<std::wstring> Pins;
         bool PinsFromFile = false;
+        Motion Animations = Motion::Kos;
     };
 
     std::vector<std::wstring> DefaultPins();
@@ -27,12 +30,16 @@ namespace KosStart
     Config ParseConfig(const std::wstring& json);
     std::wstring WriteConfig(const Config& config);
     const wchar_t* LayoutName(LayoutKind layout);
+    /// Whether KOS Start animates: the config's choice, or for Motion::Kos the "EnableAnimations" of KOS Toolbox's settings.json
+    /// (on when that file is missing, unreadable or doesn't say).
+    bool AnimationsOn(const Config& config, const std::wstring& toolboxSettings);
 
     struct Item { std::wstring Name, Keys; Kind What; };
     /// The items matching the query, best first: name starts with it, then a word of the name does, then the name contains it, then a
     /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing. A Command
     /// item (a file the query's command resolved to, "cmd.exe") comes before everything, and only when the query is exactly that
-    /// command (ParseCommand's name: "cmd", "cmd.exe", "cmd /k dir"), never for a part of its name.
+    /// command (ParseCommand's name: "cmd", "cmd.exe", "cmd /k dir"), never for a part of its name. A command with arguments goes
+    /// last instead when something else matches the whole query ("control panel" is the Control Panel app, not control.exe).
     std::vector<int> Rank(const std::wstring& query, const std::vector<Item>& items, int max);
 
     /// A query read the way the Run box reads one: a program's name ("regedit", "services.msc", no path) and what follows it as its
@@ -40,8 +47,13 @@ namespace KosStart
     struct Command { std::wstring Name, Arguments; };
     bool ParseCommand(const std::wstring& query, Command& command);
     /// The file names to look for, in order: the name itself when it has a program's extension, else the name with each of them
-    /// (.exe, .com, .bat, .cmd, .msc, .cpl).
+    /// (.msc, .exe, .com, .bat, .cmd, .cpl: the console first, so "services" is services.msc and not the system's services.exe).
     std::vector<std::wstring> CommandFiles(const std::wstring& name);
+    /// A full path on a drive letter ("C:\..."): not relative, not a network (UNC) path.
+    bool DrivePath(const std::wstring& path);
+    /// The folders a command is looked for in, joined with ';': System32, the Windows folder, then PATH's entries that are full
+    /// paths on a drive letter (never a relative or empty entry, which would mean the current folder, nor a network path).
+    std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path);
 
     /// The Windows key (from raw input) and Ctrl+Esc (from KosStart.exe's low-level keyboard hook). The Windows key is never swallowed: when Win
     /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
@@ -111,7 +123,11 @@ extern "C"
     /// Tests: PopupTop, and PopupNext over count rows (1: can't be chosen).
     __declspec(dllexport) float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar);
     __declspec(dllexport) int KosStartPopupNext(const int* disabled, int count, int from, int step);
+    /// Tests: AnimationsOn for a config's JSON and KOS Toolbox's settings JSON.
+    __declspec(dllexport) int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings);
     /// Tests: ParseCommand and CommandFiles as "name\narguments\nfile|file|..."; returns the length, -1 when the query isn't a
     /// command, -2 when out is too small.
     __declspec(dllexport) int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength);
+    /// Tests: CommandDirs; returns the length, -2 when out is too small.
+    __declspec(dllexport) int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, wchar_t* out, int outLength);
 }

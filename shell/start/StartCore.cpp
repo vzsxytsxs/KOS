@@ -40,6 +40,11 @@ namespace KosStart
                 const std::wstring l{ root.GetNamedString(L"layout") };
                 c.Layout = l == L"B1" ? LayoutKind::B1 : l == L"B3" ? LayoutKind::B3 : LayoutKind::B5c;
             }
+            if (root.HasKey(L"animations") && root.GetNamedValue(L"animations").ValueType() == JsonValueType::String)
+            {
+                const std::wstring a{ root.GetNamedString(L"animations") };
+                c.Animations = a == L"on" ? Motion::On : a == L"off" ? Motion::Off : Motion::Kos;
+            }
             if (root.HasKey(L"quick") && root.GetNamedValue(L"quick").ValueType() == JsonValueType::Array)
             {
                 std::vector<std::wstring> quick;
@@ -67,12 +72,21 @@ namespace KosStart
         JsonObject root;
         root.SetNamedValue(L"version", JsonValue::CreateNumberValue(1));
         root.SetNamedValue(L"layout", JsonValue::CreateStringValue(LayoutName(config.Layout)));
+        root.SetNamedValue(L"animations", JsonValue::CreateStringValue(config.Animations == Motion::On ? L"on" : config.Animations == Motion::Off ? L"off" : L"kos"));
         JsonArray quick, pins;
         for (auto& q : config.Quick) quick.Append(JsonValue::CreateStringValue(q));
         for (auto& p : config.Pins) pins.Append(JsonValue::CreateStringValue(p));
         root.SetNamedValue(L"quick", quick);
         root.SetNamedValue(L"pins", pins);
         return std::wstring(root.Stringify());
+    }
+
+    bool AnimationsOn(const Config& config, const std::wstring& toolboxSettings)
+    {
+        if (config.Animations != Motion::Kos) return config.Animations == Motion::On;
+        JsonObject root{ nullptr };
+        if (toolboxSettings.empty() || !JsonObject::TryParse(toolboxSettings, root)) return true;
+        return !root.HasKey(L"EnableAnimations") || root.GetNamedValue(L"EnableAnimations").ValueType() != JsonValueType::Boolean || root.GetNamedBoolean(L"EnableAnimations");
     }
 
     static std::wstring Lower(const std::wstring& s)
@@ -105,12 +119,15 @@ namespace KosStart
             {
                 bool exact = false;
                 if (isCommand) for (const auto& file : CommandFiles(command.Name)) exact = exact || file == n;
-                if (exact) hits.emplace_back(-1, i);
+                if (exact) hits.emplace_back(command.Arguments.empty() ? -1 : -2, i); // -2: placed once the rest is known
                 continue;
             }
             const int score = n.compare(0, q.size(), q) == 0 ? 0 : WordStarts(n, q) ? 1 : n.find(q) != std::wstring::npos ? 2 : Lower(items[i].Keys).find(q) != std::wstring::npos ? 3 : -1;
             if (score >= 0) hits.emplace_back(score, i);
         }
+        // A command with arguments: first when nothing else matches the whole query, else last.
+        const bool others = std::any_of(hits.begin(), hits.end(), [](auto& h) { return h.first >= 0; });
+        for (auto& h : hits) if (h.first == -2) h.first = others ? 4 : -1;
         std::stable_sort(hits.begin(), hits.end(), [&](auto& a, auto& b)
         {
             if (a.first != b.first) return a.first < b.first;
@@ -122,7 +139,28 @@ namespace KosStart
         return result;
     }
 
-    const wchar_t* const CommandExtensions[] = { L".exe", L".com", L".bat", L".cmd", L".msc", L".cpl" };
+    const wchar_t* const CommandExtensions[] = { L".msc", L".exe", L".com", L".bat", L".cmd", L".cpl" };
+
+    bool DrivePath(const std::wstring& path)
+    {
+        return path.size() >= 3 && ((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) && path[1] == L':' && (path[2] == L'\\' || path[2] == L'/');
+    }
+
+    std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path)
+    {
+        std::wstring dirs = system + L";" + windows;
+        for (size_t at = 0; at <= path.size();)
+        {
+            auto end = path.find(L';', at);
+            if (end == std::wstring::npos) end = path.size();
+            std::wstring dir = path.substr(at, end - at);
+            dir.erase(0, dir.find_first_not_of(L" \""));
+            dir.erase(dir.find_last_not_of(L" \"") + 1);
+            if (DrivePath(dir)) dirs += L";" + dir;
+            at = end + 1;
+        }
+        return dirs;
+    }
 
     bool ParseCommand(const std::wstring& query, Command& command)
     {
@@ -268,12 +306,26 @@ extern "C" int KosStartPopupNext(const int* disabled, int count, int from, int s
     return KosStart::PopupNext(rows, from, step);
 }
 
+extern "C" int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings)
+{
+    try { return KosStart::AnimationsOn(KosStart::ParseConfig(config ? config : L""), toolboxSettings ? toolboxSettings : L"") ? 1 : 0; }
+    catch (...) { return -1; }
+}
+
 extern "C" int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength)
 {
     KosStart::Command command;
     if (!KosStart::ParseCommand(query ? query : L"", command)) return -1;
     std::wstring text = command.Name + L"\n" + command.Arguments + L"\n";
     for (const auto& f : KosStart::CommandFiles(command.Name)) text += (text.back() == L'\n' ? L"" : L"|") + f;
+    if (static_cast<int>(text.size()) >= outLength) return -2;
+    wcscpy_s(out, outLength, text.c_str());
+    return static_cast<int>(text.size());
+}
+
+extern "C" int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, wchar_t* out, int outLength)
+{
+    const auto text = KosStart::CommandDirs(system ? system : L"", windows ? windows : L"", path ? path : L"");
     if (static_cast<int>(text.size()) >= outLength) return -2;
     wcscpy_s(out, outLength, text.c_str());
     return static_cast<int>(text.size());

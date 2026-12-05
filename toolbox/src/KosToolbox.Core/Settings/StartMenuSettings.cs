@@ -119,6 +119,34 @@ public static class StartMenus
         o["layout"] = layout;
         return o.ToJsonString();
     }
+
+    /// <summary>KOS Start's animations choice ("kos": as KOS Toolbox's animations setting, "on", "off"); anything else, or a file KOS Start can't read, is "kos" (as KOS Start reads it).</summary>
+    internal static string ReadAnimations(string? json)
+    {
+        try
+        {
+            if (json is not null && JsonNode.Parse(json) is JsonObject o && o["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1
+                && o["animations"] is JsonValue a && a.TryGetValue<string>(out var animations) && animations is "on" or "off")
+                return animations;
+        }
+        catch (JsonException) { } // a broken file is KOS Start's defaults
+        return "kos";
+    }
+
+    /// <summary>KOS Start's settings with this animations choice; the rest is kept, and a file KOS Start can't read is replaced (as <see cref="WithLayout"/> does).</summary>
+    internal static string WithAnimations(string? json, string animations)
+    {
+        if (animations is not ("kos" or "on" or "off")) throw new ArgumentException($"Unknown KOS Start animations choice: {animations}");
+        JsonObject? o = null;
+        try
+        {
+            if (json is not null && JsonNode.Parse(json) is JsonObject parsed && parsed["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1) o = parsed;
+        }
+        catch (JsonException) { } // a broken file is replaced by a new one
+        o ??= new JsonObject { ["version"] = 1 };
+        o["animations"] = animations;
+        return o.ToJsonString();
+    }
 }
 
 /// <summary>Windows Start menu on ("on") or renamed to .old ("off"); read-only, the KOS script does the switching.</summary>
@@ -160,6 +188,25 @@ public sealed class KosStartLayoutSetting : ISetting
         var path = StartMenus.KosStartConfig;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var text = StartMenus.WithLayout(File.Exists(path) ? File.ReadAllText(path) : null, value ?? "B5c");
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, text);
+        File.Move(temp, path, overwrite: true); // KOS Start never reads half a file
+    }
+}
+
+/// <summary>KOS Start's animations in its settings file: as KOS Toolbox's own animations setting ("kos"), or always on or off.</summary>
+public sealed class KosStartAnimationsSetting : ISetting
+{
+    public string Key => "kosstart:animations";
+    public string Display => @"%LocalAppData%\KOS\Start\start.json → animations";
+    public bool MachineWide => false;
+    public string? Unavailable() => null;
+    public string? Read() => StartMenus.ReadAnimations(File.Exists(StartMenus.KosStartConfig) ? File.ReadAllText(StartMenus.KosStartConfig) : null);
+    public void Write(string? value)
+    {
+        var path = StartMenus.KosStartConfig;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var text = StartMenus.WithAnimations(File.Exists(path) ? File.ReadAllText(path) : null, value ?? "kos");
         var temp = path + ".tmp";
         File.WriteAllText(temp, text);
         File.Move(temp, path, overwrite: true); // KOS Start never reads half a file

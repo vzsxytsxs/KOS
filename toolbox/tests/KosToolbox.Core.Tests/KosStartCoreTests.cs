@@ -381,6 +381,34 @@ public class KosStartCoreTests
     const int App = 0, Setting = 1, Folder = 2, File_ = 3, Command = 4;
 
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartAnimations(string config, string toolboxSettings);
+
+    [Theory]
+    // KOS Start's own choice wins.
+    [InlineData("{\"version\":1,\"animations\":\"on\"}", "{\"EnableAnimations\":false}", 1)]
+    [InlineData("{\"version\":1,\"animations\":\"off\"}", "{\"EnableAnimations\":true}", 0)]
+    // "kos", nothing, or anything else: KOS Toolbox's animations setting.
+    [InlineData("{\"version\":1,\"animations\":\"kos\"}", "{\"EnableAnimations\":false}", 0)]
+    [InlineData("{\"version\":1}", "{\"EnableAnimations\":false,\"NavCollapsed\":true}", 0)]
+    [InlineData("{\"version\":1}", "{\"EnableAnimations\":true}", 1)]
+    [InlineData("{\"version\":1,\"animations\":\"sometimes\"}", "{\"EnableAnimations\":false}", 0)]
+    [InlineData("", "{\"EnableAnimations\":false}", 0)]
+    // No readable toolbox setting: on, as the toolbox's own default.
+    [InlineData("{\"version\":1}", "", 1)]
+    [InlineData("{\"version\":1}", "not json", 1)]
+    [InlineData("{\"version\":1}", "{\"NavCollapsed\":true}", 1)]
+    [InlineData("{\"version\":1}", "{\"EnableAnimations\":\"no\"}", 1)]
+    public void Animations_FollowKosToolbox_UnlessKosStartSaysOnOrOff(string config, string toolbox, int on) => Assert.Equal(on, KosStartAnimations(config, toolbox));
+
+    [Fact]
+    public void Animations_SurviveARewriteOfTheConfig()
+    {
+        var buffer = new char[4096];
+        var n = KosStartNormalizeConfig("{\"version\":1,\"animations\":\"off\",\"quick\":[\"wifi\"]}", buffer, buffer.Length);
+        Assert.Equal(0, KosStartAnimations(new string(buffer, 0, n), "{\"EnableAnimations\":true}"));
+    }
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartCommand(string query, char[] output, int outLength);
 
     static string? AsCommand(string query)
@@ -402,13 +430,41 @@ public class KosStartCoreTests
         Assert.DoesNotContain("cmd.exe", Rank("cm", items));
         Assert.DoesNotContain("cmd.exe", Rank("cmdx", items));
         Assert.Equal(["services.msc"], Rank("services.msc", ("Services", "", App), ("services.msc", "", Command)).Take(1));
+        // "services" is the console: KosStart.exe looks for services.msc before the system's services.exe (the .msc first in the
+        // theory below), so that is the Command item it adds.
         Assert.Equal("services.msc", Rank("services", ("Services", "", App), ("services.msc", "", Command))[0]);
     }
 
+    [Fact]
+    public void Ranking_ACommandWithArguments_GivesWayToWhatMatchesTheWholeQuery()
+    {
+        (string, string, int)[] items = [("Control Panel", "", App), ("control.exe", "", Command), ("Sound", "control panel sound", Setting)];
+        Assert.Equal(["Control Panel", "Sound", "control.exe"], Rank("control panel", items));
+        Assert.Equal(["control.exe", "Control Panel", "Sound"], Rank("control", items)); // the bare command still first
+        Assert.Equal(["control.exe"], Rank("control /name Microsoft.Sound", items)); // nothing else matches: the command
+    }
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartCommandDirs(string system, string windows, string path, char[] output, int outLength);
+
     [Theory]
-    [InlineData("regedit", "regedit\n\nregedit.exe|regedit.com|regedit.bat|regedit.cmd|regedit.msc|regedit.cpl")]
+    [InlineData(@"C:\Tools;D:\bin\", @"C:\Windows\System32;C:\Windows;C:\Tools;D:\bin\")]
+    // Never the current folder (relative and empty entries), never a network path.
+    [InlineData(@".;bin;;C:\Tools;..\x; ;\\server\share\bin;\\?\C:\x", @"C:\Windows\System32;C:\Windows;C:\Tools")]
+    [InlineData(@"""C:\Program Files\Git\cmd"" ; c:/tools", @"C:\Windows\System32;C:\Windows;C:\Program Files\Git\cmd;c:/tools")]
+    [InlineData("", @"C:\Windows\System32;C:\Windows")]
+    [InlineData("C:relative;C:", @"C:\Windows\System32;C:\Windows")]
+    public void CommandFolders_AreSystem32_Windows_AndOnlyFullLocalPathEntries(string path, string expected)
+    {
+        var buffer = new char[2048];
+        var n = KosStartCommandDirs(@"C:\Windows\System32", @"C:\Windows", path, buffer, buffer.Length);
+        Assert.Equal(expected, new string(buffer, 0, n));
+    }
+
+    [Theory]
+    [InlineData("regedit", "regedit\n\nregedit.msc|regedit.exe|regedit.com|regedit.bat|regedit.cmd|regedit.cpl")]
     [InlineData("  Services.MSC ", "services.msc\n\nservices.msc")]
-    [InlineData("cmd /k  dir c:\\", "cmd\n/k  dir c:\\\ncmd.exe|cmd.com|cmd.bat|cmd.cmd|cmd.msc|cmd.cpl")]
+    [InlineData("cmd /k  dir c:\\", "cmd\n/k  dir c:\\\ncmd.msc|cmd.exe|cmd.com|cmd.bat|cmd.cmd|cmd.cpl")]
     [InlineData("ncpa.cpl", "ncpa.cpl\n\nncpa.cpl")]
     [InlineData("notepad.exe file.txt", "notepad.exe\nfile.txt\nnotepad.exe")]
     public void Command_IsTheFirstWord_WithTheProgramExtensionsToTry(string query, string expected) => Assert.Equal(expected, AsCommand(query));

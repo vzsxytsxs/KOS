@@ -46,6 +46,33 @@ public class KosStartSettingsTests
         Assert.False(doc.RootElement.TryGetProperty("quick", out _)); // KOS Start's own defaults then
     }
 
+    [Theory]
+    [InlineData(null, "kos")]
+    [InlineData("broken {", "kos")]
+    [InlineData("{\"version\":1}", "kos")]
+    [InlineData("{\"version\":1,\"animations\":\"on\"}", "on")]
+    [InlineData("{\"version\":1,\"animations\":\"off\"}", "off")]
+    [InlineData("{\"version\":1,\"animations\":\"fast\"}", "kos")]
+    [InlineData("{\"version\":1,\"animations\":false}", "kos")]
+    [InlineData("{\"version\":2,\"animations\":\"off\"}", "kos")]
+    public void TheAnimationsChoice_AsKosStartReadsIt(string? json, string animations) => Assert.Equal(animations, StartMenus.ReadAnimations(json));
+
+    [Fact]
+    public void WritingTheAnimationsChoice_KeepsTheRest_AndRefusesAnUnknownOne()
+    {
+        var json = StartMenus.WithAnimations("{\"version\":1,\"layout\":\"B3\",\"quick\":[\"gamemode\"],\"pins\":[\"A\"]}", "off");
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("off", doc.RootElement.GetProperty("animations").GetString());
+        Assert.Equal("B3", doc.RootElement.GetProperty("layout").GetString());
+        Assert.Equal(["gamemode"], doc.RootElement.GetProperty("quick").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["A"], doc.RootElement.GetProperty("pins").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("off", StartMenus.ReadAnimations(json));
+        Assert.Equal("B3", StartMenus.ReadLayout(StartMenus.WithLayout(json, "B3"))); // and a layout change keeps it
+        Assert.Equal("off", StartMenus.ReadAnimations(StartMenus.WithLayout(json, "B1")));
+        Assert.Equal("on", StartMenus.ReadAnimations(StartMenus.WithAnimations("broken {", "on")));
+        Assert.Throws<ArgumentException>(() => StartMenus.WithAnimations(null, "fast"));
+    }
+
     [Fact]
     public void AnUnknownLayout_IsNeverWritten() => Assert.Throws<ArgumentException>(() => StartMenus.WithLayout(null, "B9"));
 
