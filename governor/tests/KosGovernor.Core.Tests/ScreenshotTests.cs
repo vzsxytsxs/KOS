@@ -106,6 +106,53 @@ public sealed class ScreenshotTests : IDisposable
         Assert.NotEqual(0xFFFF00, Rgb(once[30 * 60 + 30]));      // see-through, not solid
     }
 
+    [Theory]
+    [InlineData(ShotTool.Marker)]
+    [InlineData(ShotTool.Pen)]
+    public void AStrokeDrawnMoveByMoveEndsAsTheWholeStrokeDrawnOnce(ShotTool tool)
+    {
+        // the live stroke colors only each move's new segment; the result must be the same pixels as drawing the finished stroke,
+        // the marker still blended once where its stroke crosses itself, over a mark committed before it
+        (int X, int Y)[] points = [(10, 30), (50, 30), (52, 31), (30, 10), (30, 50), (12, 28), (10, 30), (58, 58)];
+        var sel = new ShotRect(5, 5, 60, 60);
+        var committed = new ShotMark(ShotTool.Marker, 0x1E88E5, [(5, 40), (59, 40)]);
+        var whole = Fill(64, 64, Gray);
+        ShotDrawing.Draw(whole, 64, 64, committed, sel);
+        ShotDrawing.Draw(whole, 64, 64, new ShotMark(tool, 0xFFFF00, points), sel);
+
+        var live = Fill(64, 64, Gray);
+        ShotDrawing.Draw(live, 64, 64, committed, sel);
+        var before = (int[])live.Clone();
+        var stroke = new LiveStroke(64, sel, tool, 0xFFFF00);
+        var changed = new List<ShotRect>();
+        foreach (var p in points) changed.Add(stroke.Add(live, p));
+        Assert.Equal(whole, live);
+        // every pixel that changed is inside a rectangle a move returned (what the overlay repaints), and inside the selection
+        for (var i = 0; i < live.Length; i++)
+            if (live[i] != before[i]) Assert.Contains(changed, r => r.Contains(i % 64, i / 64) && sel.Contains(i % 64, i / 64));
+    }
+
+    [Fact]
+    public void AClickWithoutMovingLeavesADot()
+    {
+        var whole = Fill(30, 30, Gray);
+        ShotDrawing.Draw(whole, 30, 30, new ShotMark(ShotTool.Marker, 0xFFFF00, [(15, 15)]));
+        var live = Fill(30, 30, Gray);
+        new LiveStroke(30, new ShotRect(0, 0, 30, 30), ShotTool.Marker, 0xFFFF00).Add(live, (15, 15));
+        Assert.NotEqual(Gray, live[15 * 30 + 15]);
+        Assert.Equal(whole, live);
+    }
+
+    [Fact]
+    public void AThickArrowNearTheEdgeIsNotCutByTheMarksBounds()
+    {
+        // the mask covers the mark's points plus its width and the arrow head: a head that sticks out past the points still shows
+        var px = Fill(80, 80, Gray);
+        ShotDrawing.Draw(px, 80, 80, new ShotMark(ShotTool.Arrow, 0xFF0000, [(10, 40), (60, 40)]));
+        var head = ShotDrawing.Head((10, 40), (60, 40), -1);
+        Assert.Equal(0xFF0000, Rgb(px[head.Y * 80 + head.X]));
+    }
+
     [Fact]
     public void ARectangleIsAnOutline()
     {
@@ -354,5 +401,32 @@ public sealed class ScreenshotTests : IDisposable
         var frame = o.RenderFrame(96);
         Assert.Equal(0xC8C8C8, Rgb(frame[120 * 400 + 150]));   // inside: the screen as it was
         Assert.Equal(0x5A5A5A, Rgb(frame[290 * 400 + 10]));    // outside, away from the bar: dimmed (200 × 9/20 = 90)
+    }
+
+    [Fact]
+    public void AMarkerStrokeShowsWhileTheMouseMoves_AsTheFinishedStrokeWould()
+    {
+        // the overlay draws each move's segment as it comes (no redraw of the whole stroke per move): the frame shown mid-stroke has
+        // the stroke so far, exactly as drawing it whole would, crossing itself included
+        var screen = Fill(200, 300, Gray);
+        var sel = new ShotRect(10, 30, 190, 100);
+        using var o = new ScreenshotOverlay(() => new ScreenshotSettings(), (_, _, _) => { }, window: false);
+        o.Load(screen, new ShotRect(0, 0, 200, 300));
+        o.Select(sel);
+        o.SetTool(ShotTool.Marker);
+        (int X, int Y)[] path = [(40, 60), (100, 60), (100, 80), (60, 40), (40, 60)];
+        o.Down(path[0].X, path[0].Y);
+        foreach (var p in path[1..]) o.Move(p.X, p.Y);
+        var frame = o.RenderFrame(96);   // the button is still down
+
+        var expected = Fill(200, 300, Gray);
+        ShotDrawing.Draw(expected, 200, 300, new ShotMark(ShotTool.Marker, o.Color, path), sel);
+        for (var y = 35; y < 95; y++)   // inside the selection, off its border
+            for (var x = 15; x < 185; x++)
+                Assert.True(Rgb(expected[y * 200 + x]) == Rgb(frame[y * 200 + x]), $"pixel ({x}, {y})");
+        Assert.NotEqual(Rgb(Gray), Rgb(frame[60 * 200 + 70]));   // the stroke is there
+
+        o.Up(40, 60);
+        Assert.Equal(Rgb(expected[60 * 200 + 70]), Rgb(o.RenderFrame(96)[60 * 200 + 70]));   // and stays the same once committed
     }
 }

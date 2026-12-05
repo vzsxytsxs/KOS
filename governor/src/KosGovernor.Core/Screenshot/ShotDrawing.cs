@@ -29,9 +29,10 @@ public static class ShotDrawing
     public static void Draw(Span<int> px, int width, int height, ShotMark m, ShotRect? clip = null)
     {
         if (m.Tool is ShotTool.None or ShotTool.Text || m.Points.Count == 0) return;
-        var area = (clip ?? new ShotRect(0, 0, width, height)).Intersect(new ShotRect(0, 0, width, height));
-        if (area.IsEmpty) return;
         var thick = m.Tool == ShotTool.Marker ? MarkerWidth : LineWidth;
+        // the mask covers the mark, not the whole clip: a big selection with many marks would allocate a screen-sized mask per mark
+        var area = (clip ?? new ShotRect(0, 0, width, height)).Intersect(new ShotRect(0, 0, width, height)).Intersect(Bounds(m.Points, thick / 2 + ArrowHead + 1));
+        if (area.IsEmpty) return;
         var mask = new Mask(width, area);
         var p = m.Points;
         switch (m.Tool)
@@ -63,11 +64,19 @@ public static class ShotDrawing
         return ((int)Math.Round(tip.X + ArrowHead * Math.Cos(angle)), (int)Math.Round(tip.Y + ArrowHead * Math.Sin(angle)));
     }
 
-    /// <summary>Which pixels of the clip area a mark covers, so each is colored once.</summary>
-    sealed class Mask(int width, ShotRect area)
+    static ShotRect Bounds(IReadOnlyList<(int X, int Y)> points, int margin)
+    {
+        int l = int.MaxValue, t = int.MaxValue, r = int.MinValue, b = int.MinValue;
+        foreach (var (x, y) in points) (l, t, r, b) = (Math.Min(l, x), Math.Min(t, y), Math.Max(r, x), Math.Max(b, y));
+        return new ShotRect(l - margin, t - margin, r + margin + 1, b + margin + 1);
+    }
+
+    /// <summary>Which pixels of the clip area a mark covers, so each is colored once: <see cref="Apply"/> colors the pixels covered
+    /// since its last call, never one twice.</summary>
+    internal sealed class Mask(int width, ShotRect area)
     {
         readonly bool[] _on = new bool[area.Width * area.Height];
-        int _minX = int.MaxValue, _minY = int.MaxValue, _maxX = -1, _maxY = -1;
+        readonly List<int> _fresh = new();
 
         public void Disc(int cx, int cy, int r)
         {
@@ -75,8 +84,10 @@ public static class ShotDrawing
                 for (var x = Math.Max(area.Left, cx - r); x <= Math.Min(area.Right - 1, cx + r); x++)
                     if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r + r)
                     {
-                        _on[(y - area.Top) * area.Width + (x - area.Left)] = true;
-                        (_minX, _minY, _maxX, _maxY) = (Math.Min(_minX, x), Math.Min(_minY, y), Math.Max(_maxX, x), Math.Max(_maxY, y));
+                        var k = (y - area.Top) * area.Width + (x - area.Left);
+                        if (_on[k]) continue;
+                        _on[k] = true;
+                        _fresh.Add(y * width + x);
                     }
         }
 
@@ -97,20 +108,50 @@ public static class ShotDrawing
 
         public void Apply(Span<int> px, int rgb, byte alpha)
         {
-            if (_maxX < 0) return;
             int cr = (rgb >> 16) & 0xFF, cg = (rgb >> 8) & 0xFF, cb = rgb & 0xFF;
-            for (var y = _minY; y <= _maxY; y++)
-                for (var x = _minX; x <= _maxX; x++)
-                {
-                    if (!_on[(y - area.Top) * area.Width + (x - area.Left)]) continue;
-                    var i = y * width + x;
-                    var o = px[i];
-                    int r = Blend((o >> 16) & 0xFF, cr, alpha), g = Blend((o >> 8) & 0xFF, cg, alpha), b = Blend(o & 0xFF, cb, alpha);
-                    px[i] = unchecked((int)0xFF000000) | (r << 16) | (g << 8) | b;
-                }
+            foreach (var i in _fresh)
+            {
+                var o = px[i];
+                int r = Blend((o >> 16) & 0xFF, cr, alpha), g = Blend((o >> 8) & 0xFF, cg, alpha), b = Blend(o & 0xFF, cb, alpha);
+                px[i] = unchecked((int)0xFF000000) | (r << 16) | (g << 8) | b;
+            }
+            _fresh.Clear();
         }
 
         static int Blend(int under, int over, byte alpha) => (under * (255 - alpha) + over * alpha + 127) / 255;
+    }
+}
+
+/// <summary>
+/// A pen or marker stroke while it is drawn: each mouse move adds its segment and colors only the pixels the segment newly covers, so
+/// a move costs the segment, not the whole stroke (redrawing the stroke on every move made the marker lag behind the mouse). The
+/// pixels end up exactly as <see cref="ShotDrawing.Draw"/> of the whole stroke, the marker still blended once per pixel.
+/// </summary>
+public sealed class LiveStroke
+{
+    readonly ShotDrawing.Mask _mask;
+    readonly ShotRect _area;
+    readonly int _color, _radius;
+    readonly byte _alpha;
+    (int X, int Y)? _last;
+
+    public LiveStroke(int width, ShotRect area, ShotTool tool, int color)
+    {
+        (_area, _color) = (area, color);
+        _mask = new ShotDrawing.Mask(width, area);
+        _radius = (tool == ShotTool.Marker ? ShotDrawing.MarkerWidth : ShotDrawing.LineWidth) / 2;
+        _alpha = tool == ShotTool.Marker ? ShotDrawing.MarkerAlpha : (byte)255;
+    }
+
+    /// <summary>Adds the next point (the first one is a dot), draws it into <paramref name="px"/> and returns the rectangle that changed.</summary>
+    public ShotRect Add(Span<int> px, (int X, int Y) p)
+    {
+        if (_last is { } from) _mask.Line(from, p, _radius * 2); else _mask.Disc(p.X, p.Y, _radius);
+        var start = _last ?? p;
+        _last = p;
+        _mask.Apply(px, _color, _alpha);
+        var r = ShotRect.FromPoints(start.X, start.Y, p.X, p.Y);
+        return new ShotRect(r.Left - _radius - 1, r.Top - _radius - 1, r.Right + _radius + 1, r.Bottom + _radius + 1).Intersect(_area);
     }
 }
 

@@ -30,6 +30,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     ShotTool _tool = ShotTool.None;
     readonly List<ShotMark> _marks = new();
     List<(int X, int Y)>? _stroke;
+    LiveStroke? _live; // a pen or marker stroke being drawn: each move draws and repaints only its new segment
     (int X, int Y)? _textAt;
     string _text = "";
     Stopwatch? _freeze;
@@ -100,7 +101,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             dim[i] = unchecked((int)0xFF000000) | ((((p >> 16) & 0xFF) * 9 / 20) << 16) | ((((p >> 8) & 0xFF) * 9 / 20) << 8) | ((p & 0xFF) * 9 / 20);
         }
         _marks.Clear();
-        (_selection, _selecting, _editing, _drawing, _stroke, _textAt, _text, _tool, _hover) = (default, false, false, false, null, null, "", ShotTool.None, -1);
+        (_selection, _selecting, _editing, _drawing, _stroke, _live, _textAt, _text, _tool, _hover) = (default, false, false, false, null, null, null, "", ShotTool.None, -1);
         _monitor = screen with { Left = 0, Top = 0, Right = screen.Width, Bottom = screen.Height };
         Redraw();
     }
@@ -125,7 +126,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     public void Close()
     {
         _open = false;
-        (_stroke, _textAt, _selecting, _drawing) = (null, null, false, false);
+        (_stroke, _live, _textAt, _selecting, _drawing) = (null, null, null, false, false);
         if (_hwnd == IntPtr.Zero) return;
         (_editing, _selection) = (false, default); // the windowless probe keeps its images for the frame renders
         ShowWindow(_hwnd, 0);
@@ -315,7 +316,8 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     static int X(IntPtr l) => (short)(l.ToInt64() & 0xFFFF);
     static int Y(IntPtr l) => (short)((l.ToInt64() >> 16) & 0xFFFF);
 
-    void Down(int x, int y)
+    // internal: the tests drive the windowless overlay with them
+    internal void Down(int x, int y)
     {
         if (_editing && Bar().FirstOrDefault(b => b.Rect.Contains(x, y)) is { Rect.IsEmpty: false } hit) { Press(hit.Button); return; }
         SetCapture(_hwnd);
@@ -324,7 +326,13 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             if (_tool == ShotTool.Text) { Commit(); (_textAt, _text) = ((x, y), ""); Redraw(); Invalidate(); return; }
             Commit();
             (_drawing, _stroke) = (true, [(x, y)]);
-            Redraw(); Invalidate();
+            if (_tool is ShotTool.Pen or ShotTool.Marker && _work is not null)
+            {
+                _live = new LiveStroke(_work.Width, _selection, _tool, Color);
+                _live.Add(_work.Pixels, (x, y));   // the work image holds the committed marks (Commit redrew it): the stroke goes on top
+            }
+            else Redraw();
+            Invalidate();
             return;
         }
         Commit();
@@ -333,7 +341,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         Redraw(); Invalidate();
     }
 
-    void Move(int x, int y)
+    internal void Move(int x, int y)
     {
         var hover = _editing ? Bar().FindIndex(b => b.Rect.Contains(x, y)) : -1;
         if (hover != _hover) { _hover = hover; Invalidate(); }
@@ -341,13 +349,21 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         else if (_drawing && _stroke is { } s)
         {
             (int, int) p = (Math.Clamp(x, _selection.Left, _selection.Right - 1), Math.Clamp(y, _selection.Top, _selection.Bottom - 1));
-            if (_tool is ShotTool.Pen or ShotTool.Marker) s.Add(p);
-            else if (s.Count == 1) s.Add(p); else s[^1] = p;
+            if (_live is not null) { s.Add(p); InvalidateOnly(_live.Add(_work!.Pixels, p)); return; }
+            if (s.Count == 1) s.Add(p); else s[^1] = p;
             Redraw(); Invalidate();
         }
     }
 
-    void Up(int x, int y)
+    /// <summary>Repaints just <paramref name="r"/> (a stroke's new segment: the selection's border, label and bar don't move).</summary>
+    void InvalidateOnly(ShotRect r)
+    {
+        if (_hwnd == IntPtr.Zero || r.IsEmpty) return;
+        var u = new Rect { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom };
+        InvalidateArea(_hwnd, ref u, false);
+    }
+
+    internal void Up(int x, int y)
     {
         ReleaseCapture();
         if (_selecting)
@@ -360,7 +376,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         {
             _drawing = false;
             if (_stroke is { Count: > 0 } s) _marks.Add(new ShotMark(_tool, Color, s));
-            _stroke = null;
+            (_stroke, _live) = (null, null);
             Redraw(); Invalidate();
         }
     }
