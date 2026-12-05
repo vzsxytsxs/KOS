@@ -145,6 +145,43 @@ public sealed class InstallerLinkCountTests : IDisposable
     }
 
     [Theory]
+    [MemberData(nameof(Walks))]
+    public void ACountOfZero_IsRefusedAsNotCounted(string procedure)
+    {
+        if (TestLinks.NotElevated(_out)) return;
+        var tree = Tree("Zero");
+        var file = Path.Combine(tree, "a.txt");
+        File.WriteAllText(file, "x");
+        var (exit, offender) = Walk(procedure, tree, s =>
+        {
+            Assert.Contains(@"[KosLinks]::Count('\\?\' + $e.FullName)", s);
+            return s.Replace(@"[KosLinks]::Count('\\?\' + $e.FullName)", "0"); // what a file pending delete can report
+        });
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
+        Assert.Contains("a file whose names could not be counted: " + file, offender);
+    }
+
+    [Theory]
+    [InlineData("CheckTree", ".")]
+    [InlineData("CheckTree", " ")]
+    [InlineData("FolderTreeProblem", ".")]
+    [InlineData("FolderTreeProblem", " ")]
+    public void AFolderWhoseNameEndsInADotOrASpace_BesideOneWithoutIt_IsRefused(string procedure, string end)
+    {
+        if (TestLinks.NotElevated(_out)) return;
+        var tree = Tree("TrailingFolder");
+        Directory.CreateDirectory(Path.Combine(tree, "sub")); // what Win32 would list instead
+        var hidden = Path.Combine(tree, "sub" + end);
+        Directory.CreateDirectory(@"\\?\" + hidden);
+        var target = Path.Combine(_root, "users-file.txt");
+        File.WriteAllText(target, "y");
+        RawHardLink(Path.Combine(hidden, "x.txt"), target); // never seen if the walk went into "sub" instead
+        var (exit, offender) = Walk(procedure, tree);
+        Assert.True(exit == 2, $"exit {exit}: {offender}");
+        Assert.Contains("a name that ends in a dot or a space: " + hidden, offender);
+    }
+
+    [Theory]
     [InlineData("CheckTree", ".")]
     [InlineData("CheckTree", " ")]
     [InlineData("FolderTreeProblem", ".")]
@@ -171,6 +208,7 @@ public sealed class InstallerLinkCountTests : IDisposable
             var body = IssPowershell.Procedure(walk);
             Assert.DoesNotContain("LinkType", body);
             Assert.Contains("Powershell(LinkCounter + ", body);
+            Assert.Contains(@"[KosLinks]::Count(''\\?\'' + $e.FullName)", body); // the entry itself, never a name Win32 rewrote
         }
         Assert.DoesNotContain("\"", IssPowershell.StringFunction("LinkCounter")!); // Powershell(...) passes the command inside -Command "..."
         Assert.Contains("CreateFileW(path, 0x80, 7,", IssPowershell.StringFunction("LinkCounter")!); // FILE_READ_ATTRIBUTES, share read|write|delete

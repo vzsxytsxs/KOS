@@ -59,8 +59,10 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            // As OnUnhandled: say it, and end the process only when no window of it is showing (a Toolbox the user already sees stays).
             Log.Error("First-boot assistant: the start failed", ex);
-            Shutdown(1);
+            Dialog.Show(Txt.UnexpectedError, Txt.UnexpectedErrorDetail(ex.Message, Log.Problem is null ? Log.CurrentFile : null));
+            if (MainWindow is not { IsVisible: true }) Shutdown(1);
         }
     }
 

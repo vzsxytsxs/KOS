@@ -121,7 +121,7 @@ public class FirstBootImageTests
             Assert.Contains("does not embed the KOS release key", Problem());
             var step = File.ReadAllText(Path.Combine(Image(), "building", "steps", "install", "14-kos-apps.ps1"));
             var guard = step.IndexOf("if ($testBuild = Get-KosTestBuildProblem) { throw $testBuild }", StringComparison.Ordinal);
-            Assert.True(guard >= 0 && guard < step.IndexOf("robocopy", StringComparison.Ordinal), $"the install step's guard is at {guard}, before the copy");
+            Assert.True(guard >= 0 && guard < step.IndexOf("robocopy", StringComparison.Ordinal), $"the install step's guard (at {guard}) must come before the copy");
             Assert.Contains("elseif ($testBuild = Get-KosTestBuildProblem) { Add-Check 'apps' 'fail' $testBuild }", File.ReadAllText(Path.Combine(Image(), "building", "preflight.ps1")));
         }
         finally { Directory.Delete(root, recursive: true); }
