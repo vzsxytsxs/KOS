@@ -21,16 +21,21 @@ function Test-Runtime { [bool](Get-ChildItem -LiteralPath (Join-Path $programFil
 if (Test-Runtime) { Write-Output '.NET 8 Desktop Runtime: installed'; exit 0 }
 if (-not $Install) { Write-Output '.NET 8 Desktop Runtime: missing'; exit 1 }
 
-# The download folder is under TheKOS, which only SYSTEM and Administrators may write (RunOnce sets its ACL first).
-$dir = Join-Path $programData 'TheKOS\Downloads'
+# The installer runs elevated from a NEW folder of its own (under TheKOS\Downloads), born owned by Administrators with only SYSTEM and Administrators
+# allowed to write: whatever was there before (a folder a user made before RunOnce locked TheKOS, a link) can't hold or swap the file.
+$dir = Join-Path $programData ('TheKOS\Downloads\dotnet-' + [guid]::NewGuid().ToString('N'))
 $file = Join-Path $dir 'windowsdesktop-runtime-8.0.34-win-x64.exe'
 try {
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    # It may have existed before RunOnce locked TheKOS: a link, or a folder a user owns, is refused (the installer runs elevated from it).
-    if ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$dir is a link: refused." }
+    New-Item -ItemType Directory -Force -Path (Split-Path $dir) | Out-Null
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetOwner((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object Security.Principal.SecurityIdentifier $sid), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
+    }
+    [void][IO.Directory]::CreateDirectory($dir, $acl)
     $owner = (Get-Acl -LiteralPath $dir).GetOwner([Security.Principal.SecurityIdentifier]).Value
-    if ($owner -notin 'S-1-5-18', 'S-1-5-32-544') { throw "$dir is owned by $owner, not SYSTEM or Administrators: refused." }
-    Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    if ($owner -ne 'S-1-5-32-544') { throw "$dir is owned by $owner, not Administrators: refused." }
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest -Uri $Url -OutFile $file -UseBasicParsing -TimeoutSec 600
@@ -47,7 +52,7 @@ try {
 } catch {
     Write-Output ".NET 8 Desktop Runtime not installed: $($_.Exception.Message)"
 } finally {
-    Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
 }
 if (Test-Runtime) { Write-Output '.NET 8 Desktop Runtime: installed'; exit 0 }
 Write-Output '.NET 8 Desktop Runtime: missing after the install'

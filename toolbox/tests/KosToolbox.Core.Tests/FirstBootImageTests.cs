@@ -73,10 +73,12 @@ public class FirstBootImageTests
         var signer = text.IndexOf("if ($signature.Status -ne 'Valid' -or $signerName -cne $Signer) { throw", StringComparison.Ordinal);
         var run = text.IndexOf("Start-Process -FilePath $file", StringComparison.Ordinal);
         Assert.True(size > 0 && hash > size && signer > hash && run > signer, $"size {size}, hash {hash}, signer {signer}, run {run}");
-        // The folder it runs from: no link, owned by SYSTEM or Administrators (it may have existed before RunOnce locked TheKOS).
-        var link = text.IndexOf("[IO.FileAttributes]::ReparsePoint) { throw", StringComparison.Ordinal);
-        var owner = text.IndexOf("if ($owner -notin 'S-1-5-18', 'S-1-5-32-544') { throw", StringComparison.Ordinal);
-        Assert.True(link > 0 && owner > link && run > owner, $"link {link}, owner {owner}, run {run}");
+        // The folder it runs from is new, born owned by Administrators with a protected ACL (whatever was under Downloads before can't hold the file).
+        var fresh = text.IndexOf("[guid]::NewGuid()", StringComparison.Ordinal);
+        var born = text.IndexOf("[void][IO.Directory]::CreateDirectory($dir, $acl)", StringComparison.Ordinal);
+        var owner = text.IndexOf("if ($owner -ne 'S-1-5-32-544') { throw", StringComparison.Ordinal);
+        Assert.True(fresh > 0 && born > fresh && owner > born && size > owner, $"fresh {fresh}, born {born}, owner {owner}, size {size}");
+        Assert.Contains("$acl.SetAccessRuleProtection($true, $false)", text);
         Assert.True(text.LastIndexOf("if (Test-Runtime) {", StringComparison.Ordinal) > run, "the runtime is read back after the installer");
         Assert.Contains("GetFolderPath('CommonApplicationData')", text); // not $env:ProgramData, which a user can set: this runs elevated
     }

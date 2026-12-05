@@ -299,8 +299,9 @@ public class PreflightTests
             }
             // An installed Builder: Program Files\KOS\builder (its own folder is named builder, but its parent has no image\building).
             var installed = Directory.CreateDirectory(Path.Combine(root, "Program Files", "KOS", "builder")).FullName;
-            Assert.Null(Engine.Find(installed, _ => null));
-            Assert.Null(Engine.Find(Directory.CreateDirectory(Path.Combine(root, "apps", "KosBuilder")).FullName, _ => null));
+            // A user's own app (not trusted), so only the walk keeps the planted engines out.
+            Assert.Null(Engine.Find(installed, _ => "a user's app"));
+            Assert.Null(Engine.Find(Directory.CreateDirectory(Path.Combine(root, "apps", "KosBuilder")).FullName, _ => "a user's app"));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
