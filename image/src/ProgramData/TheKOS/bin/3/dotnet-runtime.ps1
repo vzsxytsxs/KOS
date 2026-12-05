@@ -26,6 +26,10 @@ $dir = Join-Path $programData 'TheKOS\Downloads'
 $file = Join-Path $dir 'windowsdesktop-runtime-8.0.34-win-x64.exe'
 try {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    # It may have existed before RunOnce locked TheKOS: a link, or a folder a user owns, is refused (the installer runs elevated from it).
+    if ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$dir is a link: refused." }
+    $owner = (Get-Acl -LiteralPath $dir).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($owner -notin 'S-1-5-18', 'S-1-5-32-544') { throw "$dir is owned by $owner, not SYSTEM or Administrators: refused." }
     Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $ProgressPreference = 'SilentlyContinue'

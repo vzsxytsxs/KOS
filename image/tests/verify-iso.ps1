@@ -213,7 +213,7 @@ public static class KOSAssocQuery {
         $length = $buffer.Capacity
         [void][KOSAssocQuery]::AssocQueryString(0, 20, $ext, $null, $buffer, [ref]$length) # ASSOCSTR_PROGID
         $progId = $buffer.ToString()
-        Test-Item 'Photo Viewer' ($progId -eq 'txtfilelegacy' -and (Test-Path "$env:windir\System32\notepad.exe")) "$ext opens with $progId (Windows Notepad)"
+        Test-Item 'Notepad' ($progId -eq 'txtfilelegacy' -and (Test-Path "$env:windir\System32\notepad.exe")) "$ext opens with $progId (Windows Notepad)"
     }
 }
 

@@ -15,4 +15,6 @@
 /src/Windows/FeatureDictionary.pfs
 /src/Windows/Newtonsoft.Json.dll
 /src/Windows/PowerRun.exe
+/src/Windows/System32/drivers/etc/hosts
+/src/Windows/System32/drivers/etc/hosts_gdid
 /src/Windows/ViVeTool.exe

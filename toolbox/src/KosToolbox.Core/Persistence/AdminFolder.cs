@@ -82,8 +82,9 @@ public static class AdminFolder
         catch (Exception ex) { return Txt.ToolOwnerUnknown(path, ex.Message); }
     }
 
+    // GENERIC_ALL and GENERIC_WRITE too: an ACE can hold them unmapped (an inheritable one written by hand).
     static readonly FileSystemRights WriteRights = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.Delete
-        | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+        | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | (FileSystemRights)0x50000000;
 
     /// <summary>Null when only SYSTEM, Administrators, TrustedInstaller and the creator owner can write (in) the file or folder; else who can.</summary>
     public static string? WritableByOthers(FileSystemSecurity acl)
@@ -94,7 +95,7 @@ public static class AdminFolder
             var sid = (SecurityIdentifier)rule.IdentityReference;
             if (sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)
                 || sid.IsWellKnown(WellKnownSidType.CreatorOwnerSid) || sid.Value == TrustedInstallerSid) continue;
-            return $"{sid.Value} can write in it, so it is not trusted to hold a program that runs elevated.";
+            return Txt.WritableByOthers(sid.Value);
         }
         return null;
     }

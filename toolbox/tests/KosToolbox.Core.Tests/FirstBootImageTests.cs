@@ -23,7 +23,7 @@ public class FirstBootImageTests
         var body = app[start..app.IndexOf("void ShowMain()", start, StringComparison.Ordinal)];
         var shutdown = Regex.Match(body, @"try \{ Dialog\.Show\([^\n]+\); \}\s*finally \{ if \(MainWindow is not \{ IsVisible: true \}\) Shutdown\(1\); \}");
         Assert.True(shutdown.Success, "the first-boot catch must shut down in a finally around Dialog.Show");
-        Assert.Equal(1, Regex.Matches(body, @"Dialog\.Show\(").Count);
+        Assert.Single(Regex.Matches(body, @"Dialog\.Show\("));
     }
 
     static string Bin3(string name) => File.ReadAllText(Path.Combine(Image(), "src", "ProgramData", "TheKOS", "bin", "3", name));
@@ -43,6 +43,8 @@ public class FirstBootImageTests
         Assert.Contains(@"Program Files\KOS\$part", step);
         Assert.Contains("throw \"Publish these first", step);   // a missing app stops the build
         Assert.Contains("/XF *.pdb", step);
+        Assert.True(step.IndexOf("Assert-NoLinkInPath $dest", StringComparison.Ordinal) is var guard && guard > 0 && guard < step.IndexOf("robocopy", StringComparison.Ordinal),
+            "no link on the way into the image before the copy");
         Assert.Contains("Get-MissingKosApps", File.ReadAllText(Path.Combine(Image(), "building", "preflight.ps1")));
     }
 
@@ -71,6 +73,10 @@ public class FirstBootImageTests
         var signer = text.IndexOf("if ($signature.Status -ne 'Valid' -or $signerName -cne $Signer) { throw", StringComparison.Ordinal);
         var run = text.IndexOf("Start-Process -FilePath $file", StringComparison.Ordinal);
         Assert.True(size > 0 && hash > size && signer > hash && run > signer, $"size {size}, hash {hash}, signer {signer}, run {run}");
+        // The folder it runs from: no link, owned by SYSTEM or Administrators (it may have existed before RunOnce locked TheKOS).
+        var link = text.IndexOf("[IO.FileAttributes]::ReparsePoint) { throw", StringComparison.Ordinal);
+        var owner = text.IndexOf("if ($owner -notin 'S-1-5-18', 'S-1-5-32-544') { throw", StringComparison.Ordinal);
+        Assert.True(link > 0 && owner > link && run > owner, $"link {link}, owner {owner}, run {run}");
         Assert.True(text.LastIndexOf("if (Test-Runtime) {", StringComparison.Ordinal) > run, "the runtime is read back after the installer");
         Assert.Contains("GetFolderPath('CommonApplicationData')", text); // not $env:ProgramData, which a user can set: this runs elevated
     }

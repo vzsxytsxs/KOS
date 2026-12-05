@@ -157,7 +157,7 @@ public sealed class ToolsPageViewModel : PageViewModel
     {
         if (!o.CanDownload)
         {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(o.Entry.Tool!.Page) { UseShellExecute = true })?.Dispose(); }
+            try { FirstBootServices.OpenAsUser(o.Entry.Tool!.Page); }
             catch (Exception ex) { Toasts.Show($"{o.Name}: {Txt.OpenFailed(ex.Message)}", ToastKind.Error); }
             return;
         }

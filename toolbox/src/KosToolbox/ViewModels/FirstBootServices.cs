@@ -69,8 +69,10 @@ public sealed class FirstBootServices : IFirstBootServices
         return expected.Length > 0 ? expected : installed[0]!;
     }
 
-    public void OpenPage(string url) =>
-        // Elevated (Settings of an elevated Toolbox), Explorer hands the link to the user's own shell, so the browser doesn't run as administrator.
+    public void OpenPage(string url) => OpenAsUser(url);
+
+    /// <summary>Opens a web page in the user's browser; from an elevated Toolbox through Explorer, so the browser doesn't run as administrator.</summary>
+    public static void OpenAsUser(string url) =>
         Process.Start(Elevation.IsAdmin ? new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + url + "\"")
             : new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 

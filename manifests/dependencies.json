@@ -620,6 +620,36 @@
           "sha256": "f314e512c3943724971860ff4374676a7b7901ffeb3a66eb910be84dc9a1907d"
         }
       ]
+    },
+    {
+      "id": "hosts-lists",
+      "name": "hosts lists (hosts, hosts_gdid)",
+      "version": "KOS copy of Dan Pollock's list with its header, plus a KOS additions block",
+      "vendor": "Dan Pollock (someonewhocares.org)",
+      "license": "Dan Pollock's hosts file terms",
+      "licenseUrl": "https://someonewhocares.org/hosts/",
+      "redistribution": "allowed",
+      "redistributionTerms": "\"You are free to copy and distribute this file for non-commercial uses, as long the original URL and attribution is included.\"",
+      "checked": "2026-12-04",
+      "url": "https://someonewhocares.org/hosts/",
+      "inGit": false,
+      "why": "The Toolbox's hosts setting and the image's hosts files. Out of Git by owner decision (decision 0004: its terms allow non-commercial copies only, which a public MIT repository can't promise); kept in the image builder's dependency folder and placed with -Source.",
+      "download": {
+        "archive": "manual",
+        "page": "https://someonewhocares.org/hosts/"
+      },
+      "files": [
+        {
+          "path": "src/Windows/System32/drivers/etc/hosts",
+          "size": 410066,
+          "sha256": "33b7ff15bb4290264cae2af24b69c8e13743e5bfac34f97f9a12bbdcd21d84b1"
+        },
+        {
+          "path": "src/Windows/System32/drivers/etc/hosts_gdid",
+          "size": 410222,
+          "sha256": "b5c84a429419f952046944287dfe9f0f3f741b9187a2fb631453a75a04cb5560"
+        }
+      ]
     }
   ]
 }

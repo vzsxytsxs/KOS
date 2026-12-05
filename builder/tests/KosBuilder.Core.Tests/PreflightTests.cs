@@ -259,7 +259,7 @@ public class PreflightTests
     public void TheExtrasAreTheEnginesOwnStepsPlusEsd()
     {
         // The real engine: its extras folder, the key without the number, the first line as the text.
-        var engine = Engine.Find(AppContext.BaseDirectory)!;
+        var engine = Engine.Find(AppContext.BaseDirectory, _ => "the test checkout")!;
         var extras = engine.Extras();
         Assert.Equal(["edge-webview2", "winre", "lockapp", "winsxs", "esd"], extras.Select(e => e.Key));
         Assert.All(extras, e => Assert.False(e.Text.StartsWith('#') || e.Text.StartsWith('﻿') || e.Text.Length < 10, e.Text));
@@ -280,26 +280,6 @@ public class PreflightTests
             Assert.Null(Engine.Find(deep)); // both scripts are needed
             File.WriteAllText(Path.Combine(building, "preflight.ps1"), "");
             Assert.Equal(building, Engine.Find(deep)?.Folder);
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public void AnEngineNextToTheApp_IsUsedOnlyWhenTheAdministratorsOwnIt_WithNoFallback()
-    {
-        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
-        try
-        {
-            var building = Directory.CreateDirectory(Path.Combine(root, "image", "building")).FullName;
-            File.WriteAllText(Path.Combine(building, "build.ps1"), "");
-            File.WriteAllText(Path.Combine(building, "preflight.ps1"), "");
-            var app = Directory.CreateDirectory(Path.Combine(root, "builder", "publish", "win-x64")).FullName;
-            var near = Directory.CreateDirectory(Path.Combine(app, "engine")).FullName;
-            File.WriteAllText(Path.Combine(near, "build.ps1"), "");
-            File.WriteAllText(Path.Combine(near, "preflight.ps1"), "");
-            Assert.Equal(near, Engine.Find(app, _ => null)?.Folder); // owned by the Administrators: it wins over the checkout above it
-            foreach (var userOwned in new[] { near, Path.Combine(near, "build.ps1"), Path.Combine(near, "preflight.ps1") })
-                Assert.Null(Engine.Find(app, p => p == userOwned ? "owned by a user" : null)); // refused, and the checkout isn't used instead
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -336,39 +316,6 @@ public class PreflightTests
         return dir;
     }
 
-    [Fact]
-    public void AnEngineNextToTheApp_IsRefusedWhenAnyFileInItsTreeIsNotTrusted()
-    {
-        // build.ps1 dot-sources build-lib.ps1 and runs every step: one of those a user can change is as bad as build.ps1 itself.
-        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
-        try
-        {
-            var app = Directory.CreateDirectory(Path.Combine(root, "app")).FullName;
-            var near = Scripts(Path.Combine(app, "engine"), "build-lib.ps1", @"steps\install\01-a.ps1", @"steps\extras\02-b.ps1");
-            Assert.Equal(near, Engine.Find(app, _ => null)?.Folder);
-            foreach (var weak in new[] { "build-lib.ps1", @"steps\install\01-a.ps1", @"steps\extras\02-b.ps1", @"steps\install", "steps" })
-                Assert.Null(Engine.Find(app, p => p == Path.Combine(near, weak) ? "a user can write it" : null));
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public void TheRealCheck_RefusesAUserOwnedEngineNextToTheApp_AndAcceptsWindowsOwnFiles()
-    {
-        // No injected check: the default AdminFolder.TrustProblem the app uses. The test runs as the user, who owns the temp folder.
-        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
-        try
-        {
-            var app = Directory.CreateDirectory(Path.Combine(root, "app")).FullName;
-            Scripts(Path.Combine(app, "engine"));
-            Assert.Null(Engine.Find(app));
-            Assert.NotNull(KosToolbox.Core.Persistence.AdminFolder.TrustProblem(Path.Combine(app, "engine", "build.ps1")));
-            Assert.Null(KosToolbox.Core.Persistence.AdminFolder.TrustProblem(Path.Combine(Environment.SystemDirectory, "kernel32.dll")));
-            Assert.Null(KosToolbox.Core.Persistence.AdminFolder.TrustProblem(Environment.SystemDirectory));
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
     static bool Elevated => new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
         .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
 
@@ -399,32 +346,6 @@ public class PreflightTests
     }
 
     [Fact]
-    public void ALinkInsideTheEngine_IsRefused()
-    {
-        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
-        var elsewhere = Directory.CreateTempSubdirectory("kos-elsewhere-").FullName;
-        try
-        {
-            var app = Directory.CreateDirectory(Path.Combine(root, "app")).FullName;
-            var near = Scripts(Path.Combine(app, "engine"));
-            Directory.CreateDirectory(Path.Combine(near, "steps"));
-            var link = Path.Combine(near, "steps", "install");
-            var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{elsewhere}\"") { UseShellExecute = false, CreateNoWindow = true })!;
-            mk.WaitForExit();
-            Assert.True(KosToolbox.Core.Persistence.AdminFolder.IsLink(link), "the junction was not made");
-            // Everything else trusted: only the link check refuses it.
-            Assert.Null(Engine.Find(app, p => KosToolbox.Core.Persistence.AdminFolder.IsLink(p) ? "a link" : null));
-        }
-        finally
-        {
-            var link = Path.Combine(root, "app", "engine", "steps", "install");
-            if (Directory.Exists(link)) Directory.Delete(link); // the junction alone, not what it points to
-            Directory.Delete(root, recursive: true);
-            Directory.Delete(elsewhere, recursive: true);
-        }
-    }
-
-    [Fact]
     public void OnlyTheNearestBuilderFolder_MarksTheCheckout()
     {
         var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
@@ -440,17 +361,50 @@ public class PreflightTests
     }
 
     [Fact]
-    public void ACheckoutEngine_MustBeTrustedWhenTheAppIs()
+    public void AnEngineNextToTheApp_IsNeverUsed()
     {
-        // An admin locks D:\Tools\builder; a user creates D:\Tools\image\building next to it.
+        // An installed copy's folder (or anything a user plants beside it) never holds the engine, whoever owns it.
+        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
+        try
+        {
+            var app = Directory.CreateDirectory(Path.Combine(root, "app")).FullName;
+            Scripts(Path.Combine(app, "engine"));
+            Scripts(Path.Combine(app, "image", "building"));
+            Assert.Null(Engine.Find(app, _ => null));
+            Assert.Null(Engine.Find(app, _ => "a user can write it"));
+            Assert.Null(Engine.Find(app));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void AnAppOnlyAdministratorsCanChange_NeverUsesAnEngine_EvenATrustedOne()
+    {
+        // A build reads image\src, data\image, installer and the publish folders too: a checkout is used only by an app its own user can replace.
         var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
         try
         {
             var building = Scripts(Path.Combine(root, "image", "building"));
-            var app = Directory.CreateDirectory(Path.Combine(root, "builder")).FullName;
-            Assert.Null(Engine.Find(app, p => p.StartsWith(building) ? "owned by a user" : null)); // trusted app, untrusted engine
-            Assert.Equal(building, Engine.Find(app, _ => null)?.Folder);                          // both trusted
+            var app = Directory.CreateDirectory(Path.Combine(root, "builder", "publish", "win-x64")).FullName;
+            Assert.Null(Engine.Find(app, _ => null));                                           // the app is admin-only
+            Assert.Null(Engine.Find(app, p => p.StartsWith(building) ? "owned by a user" : null)); // and the engine isn't
             Assert.Equal(building, Engine.Find(app, p => p == app ? "owned by a user" : null)?.Folder); // a developer's checkout
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void TheRealCheck_TrustsWindowsOwnFiles_NotAUsersFile()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-engine-").FullName;
+        try
+        {
+            var file = Path.Combine(root, "build.ps1");
+            File.WriteAllText(file, "");
+            Assert.NotNull(KosToolbox.Core.Persistence.AdminFolder.TrustProblem(file));
+            Assert.NotNull(KosToolbox.Core.Persistence.AdminFolder.TrustProblem(root));
+            Assert.Null(KosToolbox.Core.Persistence.AdminFolder.TrustProblem(Path.Combine(Environment.SystemDirectory, "kernel32.dll")));
+            Assert.Null(KosToolbox.Core.Persistence.AdminFolder.TrustProblem(Environment.SystemDirectory));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

@@ -35,41 +35,26 @@ public sealed record Engine(string Folder)
     }
 
     /// <summary>
-    /// The engine for an app in <paramref name="appDir"/>: <c>&lt;appDir&gt;\engine</c>, used only when every file and folder in it is trusted
-    /// (KOS Builder runs as administrator, and build.ps1 dot-sources and runs the other scripts in that tree: one a user can change would run as
-    /// administrator), or else <c>image\building</c> of the checkout whose nearest <c>builder</c> folder holds the app. That checkout is used as is
-    /// when the app itself is not trusted (a developer's checkout: whoever can write it can already replace the app), and only when its whole engine
-    /// tree is trusted when the app is (an admin-only app never runs scripts a user planted next to its folder). Nothing else above the app is looked
-    /// at, so a folder planted at a drive root is never used. Null when neither is there or it is refused. <paramref name="trustProblem"/> is the check
-    /// of one file or folder (tests); the default is <see cref="AdminFolder.TrustProblem"/>, and a tree it accepts can't be changed by a user later.
+    /// The engine for an app in <paramref name="appDir"/>: <c>image\building</c> of the checkout whose nearest <c>builder</c> folder holds the
+    /// app, and only when the app's own folder is not trusted (<paramref name="trustProblem"/>, default <see cref="AdminFolder.TrustProblem"/>):
+    /// a developer's checkout, where whoever can write the engine can already replace the app. An app only administrators can change (an
+    /// installed copy) never uses an engine: a build reads far more than its scripts (image\src, data\image, installer, the publish folders and
+    /// every folder above them), and any of it a user could change would run or land in the image as administrator. Nothing else is looked
+    /// at, so a folder planted at a drive root or next to the app is never used. Null when there is none or it is refused.
     /// </summary>
     public static Engine? Find(string appDir, Func<string, string?>? trustProblem = null)
     {
         trustProblem ??= AdminFolder.TrustProblem;
-        var near = new Engine(Path.Combine(appDir, "engine"));
-        if (near.HasScripts) return near.TreeProblem(trustProblem) is null ? near : null;
         for (var dir = new DirectoryInfo(appDir); dir?.Parent is not null; dir = dir.Parent)
             if (string.Equals(dir.Name, "builder", StringComparison.OrdinalIgnoreCase))
             {
                 var checkout = new Engine(Path.Combine(dir.Parent.FullName, "image", "building"));
-                if (!checkout.HasScripts) return null;
-                return trustProblem(appDir) is not null || checkout.TreeProblem(trustProblem) is null ? checkout : null;
+                return checkout.HasScripts && trustProblem(appDir) is not null ? checkout : null;
             }
         return null;
     }
 
     bool HasScripts => File.Exists(BuildScript) && File.Exists(PreflightScript);
-
-    /// <summary>The first file or folder of the engine (itself included) the check refuses; null when none. A link is yielded before anything under it.</summary>
-    internal string? TreeProblem(Func<string, string?> trustProblem)
-    {
-        try
-        {
-            return trustProblem(Folder) ?? new DirectoryInfo(Folder).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
-                .Select(e => trustProblem(e.FullName)).FirstOrDefault(p => p is not null);
-        }
-        catch (Exception ex) { return $"{Folder}: {ex.Message}"; } // can't read the whole tree: not trusted
-    }
 }
 
 /// <summary>A build extra: its key (build.ps1 -Extras) and what it does.</summary>

@@ -3,6 +3,7 @@ namespace KosToolbox.Core.Text;
 public static partial class Txt
 {
     public static string ToolMissing(string path) => $"The program no longer exists: {path}";
+    public static string WritableByOthers(string sid) => $"{sid} can write in it, so it is not trusted to hold a program that runs elevated.";
     public static string ToolOwnerProblem(string path, string? owner) =>
         $"{path} is owned by {owner ?? "an unknown account"}, not by SYSTEM, Administrators or TrustedInstaller. A standard user could have replaced it, and it would open with the toolbox's administrator rights.";
     public static string LinkUnknown(string path, string message) => $"Couldn't check whether {path} is a link, so it isn't used: {message}";

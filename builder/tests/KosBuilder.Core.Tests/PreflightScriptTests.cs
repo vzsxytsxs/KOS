@@ -8,7 +8,7 @@ namespace KosBuilder.Core.Tests;
 /// </summary>
 public class PreflightScriptTests
 {
-    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory) ?? throw new InvalidOperationException("image\\building not found above the test folder.");
+    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory, _ => "the test checkout") ?? throw new InvalidOperationException("image\\building not found above the test folder.");
 
     static async Task<PreflightReport> Run(BuildPaths paths, params string[] extra)
     {

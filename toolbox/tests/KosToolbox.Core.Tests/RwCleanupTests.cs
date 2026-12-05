@@ -94,6 +94,12 @@ public class RwCleanupTests : IDisposable
         Assert.NotNull(AdminFolder.WritableByOthers(Acl(WellKnownSidType.BuiltinUsersSid, FileSystemRights.Modify)));
         Assert.NotNull(AdminFolder.WritableByOthers(Acl(WellKnownSidType.AuthenticatedUserSid, FileSystemRights.WriteData)));
         Assert.NotNull(AdminFolder.WritableByOthers(Acl(WellKnownSidType.WorldSid, FileSystemRights.FullControl)));
+        foreach (var generic in new[] { "GW", "GA" }) // GENERIC_WRITE and GENERIC_ALL left unmapped in an ACE (only SDDL can write them)
+        {
+            var acl = new DirectorySecurity();
+            acl.SetSecurityDescriptorSddlForm($"D:(A;;{generic};;;BU)");
+            Assert.NotNull(AdminFolder.WritableByOthers(acl));
+        }
     }
 
     [Theory]

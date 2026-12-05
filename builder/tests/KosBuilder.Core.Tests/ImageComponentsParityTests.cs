@@ -11,7 +11,7 @@ namespace KosBuilder.Core.Tests;
 /// </summary>
 public class ImageComponentsParityTests
 {
-    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory) ?? throw new InvalidOperationException("image\\building not found.");
+    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory, _ => "the test checkout") ?? throw new InvalidOperationException("image\\building not found.");
     static string Data => Path.GetFullPath(Path.Combine(Engine.Folder, "..", "..", "data", "image"));
     static readonly XNamespace N = "urn:schemas-nliteos-com:pn.v1";
     static XDocument Preset => XDocument.Load(Path.Combine(Engine.Folder, "ntlite.xml"));

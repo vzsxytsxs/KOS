@@ -8,7 +8,7 @@ namespace KosBuilder.Core.Tests;
 /// </summary>
 public class TestArtifactsTests : IDisposable
 {
-    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory) ?? throw new InvalidOperationException("image\\building not found.");
+    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory, _ => "the test checkout") ?? throw new InvalidOperationException("image\\building not found.");
     static string Tests => Path.GetFullPath(Path.Combine(Engine.Folder, "..", "tests"));
     readonly string _root = Directory.CreateTempSubdirectory("kos-artifacts-").FullName;
     readonly string _key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");

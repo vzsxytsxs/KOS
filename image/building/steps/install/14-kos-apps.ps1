@@ -9,6 +9,7 @@ if ($missing) { throw "Publish these first (the /publish skill): $($missing -joi
 if ($testBuild = Get-KosTestBuildProblem) { throw $testBuild }
 foreach ($part in $KosApps.Keys) {
     $dest = Join-Path $Mount "Program Files\KOS\$part"
+    Assert-NoLinkInPath $dest # a base with a link here would send the copy outside the image
     robocopy (Get-KosAppSource $part) $dest /E /B /R:0 /W:0 /NFL /NDL /NP /NJH /NJS /XF *.pdb
     if ($LASTEXITCODE -ge 8) { throw "robocopy of $part exited with code $LASTEXITCODE." }
     if (-not (Test-Path -LiteralPath (Join-Path $dest $KosApps[$part]) -PathType Leaf)) { throw "$($KosApps[$part]) is not in $dest after the copy." }

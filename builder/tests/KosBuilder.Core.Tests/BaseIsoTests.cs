@@ -8,7 +8,7 @@ namespace KosBuilder.Core.Tests;
 /// </summary>
 public class BaseIsoTests : IDisposable
 {
-    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory) ?? throw new InvalidOperationException("image\\building not found.");
+    static readonly Engine Engine = Engine.Find(AppContext.BaseDirectory, _ => "the test checkout") ?? throw new InvalidOperationException("image\\building not found.");
     readonly string _root = Directory.CreateTempSubdirectory("kos-iso-").FullName;
 
     public void Dispose()
