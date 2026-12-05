@@ -1095,6 +1095,8 @@ public sealed class LatencyPageTests : IDisposable
         Assert.Equal(Txt.AbPendingNotRestarted, same.Status);
         store.BootId = 8;
         Assert.False(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // another boot, after the apply
+        store.BootUtc = DateTime.UtcNow.AddHours(-1);   // another counter but uptime from before the apply (a Fast Startup boot)
+        Assert.True(NewAb(new FakeLatency(), store: store).Ab.NeedsRestart);   // held back: no BCD change applied then
     }
 
     [Fact]

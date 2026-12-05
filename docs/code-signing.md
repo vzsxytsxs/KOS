@@ -5,7 +5,7 @@
 ## Where integrity comes from instead
 
 - **The signed release manifest.** Every release has a `kos-release.ini` that lists the SHA-256 of each part the online installer downloads. The manifest is signed with the KOS release key; the installer and the Toolbox's update check verify it against the public key they carry (`installer/kos-release.ispublickey`) and refuse a part whose hash differs, before anything is installed ([installer](../installer/)).
-- **A build from this repository's source.** `installer\build-release.ps1` refuses to package third-party files that don't match `manifests/dependencies.json`. The release build on GitHub Actions ([`.github/workflows/release.yml`](../.github/workflows/release.yml), started by hand) runs the tests, publishes the apps with the release's version and product name and checks them (`scripts\check-release-build.ps1`); it never creates a GitHub release.
+- **What goes into a release.** The files you download are built on the maintainer's PC: `installer\build-release.ps1` zips the locally published apps and refuses third-party files that don't match `manifests/dependencies.json`. The release build on GitHub Actions ([`.github/workflows/release.yml`](../.github/workflows/release.yml), started by hand) only checks that this repository's source builds, passes its tests and carries the release's version and product name (`scripts\check-release-build.ps1`); its files are not shipped. So what protects you is the signed `kos-release.ini` and the SHA-256 checks above, not the build machine.
 - Third-party programs that KOS installs or uses keep their own publishers' signatures, if any.
 
 ## Team roles
