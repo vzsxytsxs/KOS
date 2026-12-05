@@ -124,7 +124,8 @@ public class KosStartCoreTests
     }
 
     // ---------- the watchdog for a dropped hook ----------
-    const int HookUp = 0, HookDown = 2, RawUp = 1, RawDown = 3;
+    static int Hook(int ms) => ms << 1;
+    static int Raw(int ms) => ms << 1 | 1;
 
     static int[] Watch(params int[] events)
     {
@@ -136,16 +137,19 @@ public class KosStartCoreTests
     [Fact]
     public void Watchdog_RawInputMatchesWhatTheHookSaw()
     {
-        Assert.Equal([0, 0, 0, 0], Watch(HookDown, RawDown, HookUp, RawUp));
-        Assert.Equal([0, 0, 0, 0], Watch(HookDown, HookUp, RawDown, RawUp)); // the hook ran ahead of the raw input
+        Assert.Equal([0, 0, 0, 0], Watch(Hook(10_000), Raw(10_000), Hook(10_080), Raw(10_081)));
+        Assert.Equal([0, 0, 0, 0], Watch(Hook(10_000), Hook(10_080), Raw(10_090), Raw(10_500))); // the hook ran ahead; 500 ms is still in time
+        Assert.Equal([0, 0, 0], Watch(Hook(10_000), Raw(10_001), Raw(10_200))); // a key only raw input got right after one the hook saw
     }
 
     [Fact]
     public void Watchdog_FindsEveryEventTheHookNeverSaw()
     {
-        Assert.Equal([1, 1], Watch(RawDown, RawUp)); // the hook is gone
-        Assert.Equal([0, 0, 1], Watch(HookDown, RawDown, RawUp)); // it went between the down and the up
-        Assert.Equal([0, 0, 1, 0, 0], Watch(HookDown, RawDown, RawDown, HookUp, RawUp)); // a second down only raw input saw
+        Assert.Equal([1], Watch(Raw(10_000))); // the hook is gone
+        Assert.Equal([0, 0, 1], Watch(Hook(10_000), Raw(10_000), Raw(10_501))); // it went after that key
+        // A miss is reported once, then again only if the hook stays silent for another 500 ms (no reinstall on every key).
+        Assert.Equal([1, 0, 0, 1], Watch(Raw(10_000), Raw(10_100), Raw(10_500), Raw(10_501)));
+        Assert.Equal([1, 0, 0, 0], Watch(Raw(10_000), Hook(10_400), Raw(10_400), Raw(10_900))); // installed again: it answers
     }
 
     // ---------- where the menu goes ----------
@@ -222,7 +226,8 @@ public class KosStartCoreTests
         float[] boxes = [28, 260, 120, 330, 122, 260, 216, 330, 28, 380, 308, 428, 316, 380, 596, 428, 30, 535, 130, 565];
         Assert.Equal(2, KosStartNextFocus(boxes, 5, 0, Down2)); // not past the Quick row to the folder in line with the pin
         Assert.Equal(3, KosStartNextFocus(boxes, 5, 2, Right)); // not up to Settings, whose center is a pixel right of Wi-Fi's
-        Assert.Equal(1, KosStartNextFocus(boxes, 5, 2, Up)); // both pins are above it: the one nearest its center        // A part straight below wins over a nearer one off to the side.
+        Assert.Equal(1, KosStartNextFocus(boxes, 5, 2, Up)); // both pins are above it: the one nearest its center
+        // A part straight below wins over a nearer one off to the side.
         Assert.Equal(2, KosStartNextFocus([0, 0, 100, 50, 150, 60, 250, 110, 0, 80, 100, 130], 3, 0, Down2));
     }
 

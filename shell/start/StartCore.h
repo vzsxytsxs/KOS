@@ -48,12 +48,12 @@ namespace KosStart
     /// which can miss an up).
     KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent, unsigned held = 0);
 
-    /// The watchdog for a dropped hook (for Esc): the hook marks each real key down or up it lets through (HookSaw); raw input, which Windows
-    /// posts after it called the hook (and a hook call is handled before any posted message), takes the mark (RawMissed): a raw event
-    /// without its mark is one the hook never saw.
-    struct HookWatch { bool SawDown = false, SawUp = false; };
-    void HookSaw(HookWatch& watch, bool down);
-    bool RawMissed(HookWatch& watch, bool down);
+    /// The watchdog for a dropped hook: the hook notes when it was last called (HookSaw, any key); Windows posts a key's raw input after
+    /// it called the hook for it (and a hook call is handled before any posted message), so a raw key with no hook call in the 500 ms
+    /// before it (RawMissed) is one the hook never saw. A miss counts as a call: the next one is reported 500 ms later at the earliest.
+    struct HookWatch { unsigned long long Seen = 0; };
+    void HookSaw(HookWatch& watch, unsigned long long now);
+    bool RawMissed(HookWatch& watch, unsigned long long now);
 
     /// Where the menu goes, its top-left in pixels: by the taskbar's edge (0 left, 1 top, 2 right, 3 bottom: ABE_*) inside the work area,
     /// gap away from the taskbar and the screen's edge; along a top or bottom taskbar at the left, or centered when the taskbar centers
@@ -84,7 +84,7 @@ extern "C"
     __declspec(dllexport) int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength);
     /// Tests: Rank over count items; writes up to max indexes into out and returns how many.
     __declspec(dllexport) int KosStartRank(const wchar_t* query, const wchar_t* const* names, const wchar_t* const* keys, const int* kinds, int count, int* out, int max);
-    /// Tests: the watchdog over count events (1: raw input, else the hook; 2: down); writes 1 for each raw event the hook missed.
+    /// Tests: the watchdog over count events (the time in ms << 1 | 1 for raw input, 0 for the hook); writes 1 for each raw event the hook missed.
     __declspec(dllexport) int KosStartHookWatch(const int* events, int count, int* missed);
     /// Tests: MenuSpot; writes x and y.
     __declspec(dllexport) void KosStartMenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, int* x, int* y);

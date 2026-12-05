@@ -141,9 +141,14 @@ namespace KosStart
         return KeyAction::Pass;
     }
 
-    void HookSaw(HookWatch& watch, bool down) { (down ? watch.SawDown : watch.SawUp) = true; }
+    void HookSaw(HookWatch& watch, unsigned long long now) { watch.Seen = now; }
 
-    bool RawMissed(HookWatch& watch, bool down) { return !std::exchange(down ? watch.SawDown : watch.SawUp, false); }
+    bool RawMissed(HookWatch& watch, unsigned long long now)
+    {
+        if (now - watch.Seen <= 500) return false;
+        watch.Seen = now;
+        return true;
+    }
 
     Spot MenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, bool centered, int gap)
     {
@@ -245,9 +250,10 @@ extern "C" int KosStartHookWatch(const int* events, int count, int* missed)
     KosStart::HookWatch watch;
     for (int i = 0; i < count; i++)
     {
-        const bool raw = (events[i] & 1) != 0, down = (events[i] & 2) != 0;
-        missed[i] = raw && KosStart::RawMissed(watch, down) ? 1 : 0;
-        if (!raw) KosStart::HookSaw(watch, down);
+        const bool raw = (events[i] & 1) != 0;
+        const unsigned long long now = static_cast<unsigned>(events[i]) >> 1;
+        missed[i] = raw && KosStart::RawMissed(watch, now) ? 1 : 0;
+        if (!raw) KosStart::HookSaw(watch, now);
     }
     return count;
 }
