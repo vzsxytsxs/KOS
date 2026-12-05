@@ -248,7 +248,7 @@ namespace
     }
 
     // ---------- the things the menu opens ----------
-    void OpenParsingNow(const std::wstring& parsing, bool appsFolder)
+    void OpenParsingNow(const std::wstring& parsing, bool appsFolder, bool admin = false)
     {
         com_ptr<IShellItem> item;
         const auto name = appsFolder && parsing.find(L':') != 1 ? L"shell:AppsFolder\\" + parsing : parsing; // a full path opens as itself
@@ -258,6 +258,7 @@ namespace
         SHELLEXECUTEINFOW info{ sizeof info };
         info.fMask = SEE_MASK_IDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC; // the worker ends right after: the shell must finish first
         info.lpIDList = pidl;
+        info.lpVerb = admin ? L"runas" : nullptr;
         info.nShow = SW_SHOWNORMAL;
         if (!ShellExecuteExW(&info)) Log(L"open failed: " + name + L" (" + std::to_wstring(GetLastError()) + L")");
         CoTaskMemFree(pidl);
@@ -283,7 +284,63 @@ namespace
             if (com) CoUninitialize();
         }).detach();
     }
-    void OpenParsing(const std::wstring& parsing, bool appsFolder) { Launch([parsing, appsFolder] { OpenParsingNow(parsing, appsFolder); }); }
+    void OpenParsing(const std::wstring& parsing, bool appsFolder, bool admin = false) { Launch([parsing, appsFolder, admin] { OpenParsingNow(parsing, appsFolder, admin); }); }
+
+    // ---------- commands, as the Run box finds them ----------
+    /// The file a command's name stands for: looked for in System32, the Windows folder and PATH, then in App Paths (the user's, then
+    /// the machine's), with each program extension in turn. Never the current folder. Empty when there is none.
+    std::wstring ResolveCommand(const std::wstring& name)
+    {
+        wchar_t system[MAX_PATH], windows[MAX_PATH];
+        if (!GetSystemDirectoryW(system, MAX_PATH) || !GetWindowsDirectoryW(windows, MAX_PATH)) return {};
+        std::wstring dirs = std::wstring(system) + L";" + windows;
+        if (const DWORD n = GetEnvironmentVariableW(L"PATH", nullptr, 0)) { std::wstring path(n, L'\0'); path.resize(GetEnvironmentVariableW(L"PATH", path.data(), n)); dirs += L";" + path; }
+        const auto files = CommandFiles(name);
+        for (const auto& file : files)
+        {
+            wchar_t found[MAX_PATH];
+            const DWORD n = SearchPathW(dirs.c_str(), file.c_str(), nullptr, MAX_PATH, found, nullptr);
+            if (n && n < MAX_PATH && !(GetFileAttributesW(found) & FILE_ATTRIBUTE_DIRECTORY)) return found;
+        }
+        for (const auto& file : files)
+            for (HKEY root : { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE })
+            {
+                wchar_t value[MAX_PATH * 2]; DWORD size = sizeof value;
+                const auto key = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + file;
+                if (RegGetValueW(root, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, value, &size) != ERROR_SUCCESS) continue; // RRF_RT_REG_SZ also expands REG_EXPAND_SZ
+                std::wstring path = value;
+                if (path.size() > 1 && path.front() == L'"') path = path.substr(1, path.find(L'"', 1) - 1);
+                const DWORD a = GetFileAttributesW(path.c_str());
+                if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) return path;
+            }
+        return {};
+    }
+
+    /// Starts a resolved command with its arguments in the user's folder, as the Run box does; admin: elevated ("runas"; a Control
+    /// Panel file has no such verb, so control.exe is elevated with it).
+    void RunCommand(std::wstring path, std::wstring arguments, bool admin)
+    {
+        Launch([path, arguments, admin]() mutable
+        {
+            if (admin && path.size() > 4 && _wcsicmp(path.c_str() + path.size() - 4, L".cpl") == 0)
+            {
+                wchar_t system[MAX_PATH];
+                if (!GetSystemDirectoryW(system, MAX_PATH)) return;
+                arguments = L"\"" + path + L"\"" + (arguments.empty() ? L"" : L" " + arguments);
+                path = std::wstring(system) + L"\\control.exe";
+            }
+            wchar_t home[MAX_PATH];
+            const bool hasHome = GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH) != 0;
+            SHELLEXECUTEINFOW info{ sizeof info };
+            info.fMask = SEE_MASK_NOASYNC;
+            info.lpVerb = admin ? L"runas" : nullptr;
+            info.lpFile = path.c_str();
+            info.lpParameters = arguments.empty() ? nullptr : arguments.c_str();
+            info.lpDirectory = hasHome ? home : nullptr;
+            info.nShow = SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&info) && GetLastError() != ERROR_CANCELLED) Log(L"command failed: " + path + L" (" + std::to_wstring(GetLastError()) + L")");
+        });
+    }
     void OpenUri(const std::wstring& uri) { Launch([uri] { OpenUriNow(uri); }); }
     void OpenToolbox(const std::wstring& arguments) { Launch([arguments] { OpenToolboxNow(arguments); }); }
 
@@ -857,7 +914,7 @@ namespace
     // ---------- the menu's state ----------
     enum class Act { None, Pin, Result, Folder, Recent, Quick, PowerMenu, PowerDo, AllApps, Back, AllApp, KosState, RecentOn, IndexOn, Clear, PopRow, Search };
     struct Hit { D2D1_RECT_F R; Act What; int Arg; std::wstring Tip; };
-    struct Result { std::wstring Name, Detail, Target; Kind What; bool Best = false; };
+    struct Result { std::wstring Name, Detail, Target; Kind What; bool Best = false; std::wstring Arguments; };
 
     std::vector<Hit> g_hits;
     int g_hover = -1, g_selected = 0;
@@ -903,9 +960,22 @@ namespace
         for (auto& f : g_folders) { items.push_back({ f.Name, L"", Kind::Folder }); all.push_back({ f.Name, f.Path, f.Path, Kind::Folder }); }
         if (g_filesFor == g_searchAsked)
             for (auto& f : g_files) { items.push_back({ f.Name, L"", Kind::File }); all.push_back({ f.Name, f.Path, f.Path, Kind::File }); }
+        // A command typed as in the Run box (cmd, regedit, services.msc): the Windows tool it resolves to, first.
+        if (Command command; ParseCommand(g_query, command))
+            if (const auto path = ResolveCommand(command.Name); !path.empty())
+            {
+                const auto file = path.substr(path.find_last_of(L'\\') + 1);
+                items.push_back({ file, L"", Kind::Command });
+                all.push_back({ file, path, path, Kind::Command, false, command.Arguments });
+            }
         for (int i : Rank(g_query, items, 8)) g_results.push_back(all[i]);
         if (!g_results.empty()) g_results[0].Best = true;
         g_selected = std::min(g_selected, std::max(0, static_cast<int>(g_results.size()) - 1));
+    }
+
+    const wchar_t* KindName(Kind kind)
+    {
+        return kind == Kind::App ? Text::Apps : kind == Kind::Setting ? Text::Settings : kind == Kind::Folder ? Text::FoldersGroup : kind == Kind::Command ? Text::Commands : Text::Files;
     }
 
     void AskFiles()
@@ -988,7 +1058,7 @@ namespace
             const auto& r = g_results[i];
             if (i > 0 && (i == 1 || r.What != last))
             {
-                const wchar_t* group = r.What == Kind::App ? Text::Apps : r.What == Kind::Setting ? Text::Settings : r.What == Kind::Folder ? Text::FoldersGroup : Text::Files;
+                const wchar_t* group = KindName(r.What);
                 Write(group, { x + 10, y + 6, x + w, y + 30 }, Size::Small, true, S3);
                 y += 30;
             }
@@ -998,11 +1068,11 @@ namespace
             if (i == g_selected) Fill(row, S2, 8); // the mouse moves the selection too: one highlight
             const float icon = r.Best ? 32.0f : 24.0f;
             const D2D1_RECT_F ir{ x + 10, y + (h - icon) / 2, x + 10 + icon, y + (h + icon) / 2 };
-            if (r.What == Kind::App) DrawIcon(r.Target, ir, g_scale);
+            if (r.What == Kind::App || r.What == Kind::Command) DrawIcon(r.Target, ir, g_scale);
             else Glyph(r.What == Kind::Setting ? 0xE713 : r.What == Kind::Folder ? 0xE8B7 : 0xE8A5, ir, S3);
             const float nameW = std::min(Width(r.Name, Size::Normal, r.Best) + 4, w * 0.6f);
             Write(r.Name, { ir.right + 12, y, ir.right + 12 + nameW, y + h }, Size::Normal, r.Best, Light);
-            const std::wstring detail = r.Best ? (r.What == Kind::App ? Text::Apps : r.What == Kind::Setting ? Text::Settings : r.What == Kind::Folder ? Text::FoldersGroup : Text::Files) : r.Detail;
+            const std::wstring detail = r.Best ? KindName(r.What) : r.Detail;
             Write(detail, { ir.right + 24 + nameW, y, row.right - 10, y + h }, Size::Small, false, S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
             AddHit(row, Act::Result, i);
             y += h;
@@ -1578,7 +1648,15 @@ namespace
             if (h.What == Act::Pin) { id = g_pins[h.Arg].Id; name = g_pins[h.Arg].Name; }
             else if (h.What == Act::Result && g_results[h.Arg].What == Kind::App) { id = g_results[h.Arg].Target; name = g_results[h.Arg].Name; }
             else if (h.What == Act::AllApp && h.Arg < static_cast<int>(apps->size())) { id = (*apps)[h.Arg].Id; name = (*apps)[h.Arg].Name; }
+            if (h.What == Act::Result && g_results[h.Arg].What == Kind::Command)
+            {
+                const auto r = g_results[h.Arg];
+                rows.push_back({ Text::RunAdmin, false, false, [r] { Hide(); RunCommand(r.Target, r.Arguments, true); } });
+                OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
+                return;
+            }
             if (id.empty()) return;
+            rows.push_back({ Text::RunAdmin, false, false, [id] { Hide(); OpenParsing(id, true, true); } });
             const auto& pins = g_config.Pins;
             const bool pinned = std::any_of(pins.begin(), pins.end(), [&](const std::wstring& p)
             {
@@ -1598,20 +1676,22 @@ namespace
         OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
     }
 
-    void Activate(int index, bool right)
+    /// admin (Ctrl+Shift+Enter): an app or a command is started as administrator.
+    void Activate(int index, bool right, bool admin = false)
     {
         if (index < 0 || index >= static_cast<int>(g_hits.size())) return;
         const Hit h = g_hits[index];
         if (right) { ContextMenu(index, nullptr); return; }
         switch (h.What)
         {
-        case Act::Pin: Hide(); OpenParsing(g_pins[h.Arg].Id, true); break;
-        case Act::AllApp: { const auto apps = Apps(); if (h.Arg < static_cast<int>(apps->size())) { Hide(); OpenParsing((*apps)[h.Arg].Id, true); } break; }
+        case Act::Pin: Hide(); OpenParsing(g_pins[h.Arg].Id, true, admin); break;
+        case Act::AllApp: { const auto apps = Apps(); if (h.Arg < static_cast<int>(apps->size())) { Hide(); OpenParsing((*apps)[h.Arg].Id, true, admin); } break; }
         case Act::Result:
         {
             const auto r = g_results[h.Arg];
             Hide();
-            if (r.What == Kind::App) OpenParsing(r.Target, true);
+            if (r.What == Kind::App) OpenParsing(r.Target, true, admin);
+            else if (r.What == Kind::Command) RunCommand(r.Target, r.Arguments, admin);
             else if (r.What == Kind::Setting) OpenUri(r.Target);
             else OpenParsing(r.Target, false);
             break;
@@ -1893,7 +1973,7 @@ namespace
             case VK_RETURN:
             {
                 const Target t = !g_query.empty() ? Target{ Act::Result, g_selected } : g_focusAt;
-                for (int i = 0; i < static_cast<int>(g_hits.size()); i++) if (g_hits[i].What == t.What && g_hits[i].Arg == t.Arg) { Activate(i, false); break; }
+                for (int i = 0; i < static_cast<int>(g_hits.size()); i++) if (g_hits[i].What == t.What && g_hits[i].Arg == t.Arg) { Activate(i, false, GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) < 0); break; }
                 return 0;
             }
             }

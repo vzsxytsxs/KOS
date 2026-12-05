@@ -7,7 +7,7 @@
 namespace KosStart
 {
     enum class LayoutKind { B5c, B1, B3 };
-    enum class Kind { App = 0, Setting = 1, Folder = 2, File = 3 };
+    enum class Kind { App = 0, Setting = 1, Folder = 2, File = 3, Command = 4 };
 
     /// The quick buttons KOS Start knows, in the order the Toolbox lists them.
     inline const wchar_t* const QuickIds[] = { L"wifi", L"bluetooth", L"volume", L"kos", L"gamemode" };
@@ -30,8 +30,18 @@ namespace KosStart
 
     struct Item { std::wstring Name, Keys; Kind What; };
     /// The items matching the query, best first: name starts with it, then a word of the name does, then the name contains it, then a
-    /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing.
+    /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing. A Command
+    /// item (a file the query's command resolved to, "cmd.exe") comes before everything, and only when the query is exactly that
+    /// command (ParseCommand's name: "cmd", "cmd.exe", "cmd /k dir"), never for a part of its name.
     std::vector<int> Rank(const std::wstring& query, const std::vector<Item>& items, int max);
+
+    /// A query read the way the Run box reads one: a program's name ("regedit", "services.msc", no path) and what follows it as its
+    /// arguments. False when it can't be one: a path or wildcard character in the name, an extension that isn't a program's.
+    struct Command { std::wstring Name, Arguments; };
+    bool ParseCommand(const std::wstring& query, Command& command);
+    /// The file names to look for, in order: the name itself when it has a program's extension, else the name with each of them
+    /// (.exe, .com, .bat, .cmd, .msc, .cpl).
+    std::vector<std::wstring> CommandFiles(const std::wstring& name);
 
     /// The Windows key (from raw input) and Ctrl+Esc (from KosStart.exe's low-level keyboard hook). The Windows key is never swallowed: when Win
     /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
@@ -101,4 +111,7 @@ extern "C"
     /// Tests: PopupTop, and PopupNext over count rows (1: can't be chosen).
     __declspec(dllexport) float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar);
     __declspec(dllexport) int KosStartPopupNext(const int* disabled, int count, int from, int step);
+    /// Tests: ParseCommand and CommandFiles as "name\narguments\nfile|file|..."; returns the length, -1 when the query isn't a
+    /// command, -2 when out is too small.
+    __declspec(dllexport) int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength);
 }

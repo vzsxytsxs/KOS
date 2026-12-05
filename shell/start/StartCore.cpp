@@ -96,9 +96,18 @@ namespace KosStart
         q.erase(q.find_last_not_of(L' ') + 1);
         std::vector<std::pair<int, int>> hits; // score, index
         if (q.empty()) return {};
+        Command command;
+        const bool isCommand = ParseCommand(q, command);
         for (int i = 0; i < static_cast<int>(items.size()); i++)
         {
             const auto n = Lower(items[i].Name);
+            if (items[i].What == Kind::Command)
+            {
+                bool exact = false;
+                if (isCommand) for (const auto& file : CommandFiles(command.Name)) exact = exact || file == n;
+                if (exact) hits.emplace_back(-1, i);
+                continue;
+            }
             const int score = n.compare(0, q.size(), q) == 0 ? 0 : WordStarts(n, q) ? 1 : n.find(q) != std::wstring::npos ? 2 : Lower(items[i].Keys).find(q) != std::wstring::npos ? 3 : -1;
             if (score >= 0) hits.emplace_back(score, i);
         }
@@ -111,6 +120,36 @@ namespace KosStart
         std::vector<int> result;
         for (auto& h : hits) { if (static_cast<int>(result.size()) >= max) break; result.push_back(h.second); }
         return result;
+    }
+
+    const wchar_t* const CommandExtensions[] = { L".exe", L".com", L".bat", L".cmd", L".msc", L".cpl" };
+
+    bool ParseCommand(const std::wstring& query, Command& command)
+    {
+        std::wstring q = query;
+        q.erase(0, q.find_first_not_of(L' '));
+        q.erase(q.find_last_not_of(L' ') + 1);
+        const auto space = q.find(L' ');
+        const std::wstring name = Lower(q.substr(0, space));
+        if (name.size() < 2 || name.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos || name.front() == L'.' || name.back() == L'.') return false;
+        if (const auto dot = name.rfind(L'.'); dot != std::wstring::npos)
+        {
+            bool known = false;
+            for (auto e : CommandExtensions) known = known || name.compare(dot, std::wstring::npos, e) == 0;
+            if (!known) return false;
+        }
+        command.Name = name;
+        command.Arguments = space == std::wstring::npos ? L"" : q.substr(q.find_first_not_of(L' ', space));
+        return true;
+    }
+
+    std::vector<std::wstring> CommandFiles(const std::wstring& name)
+    {
+        const auto n = Lower(name);
+        if (n.rfind(L'.') != std::wstring::npos) return { n };
+        std::vector<std::wstring> files;
+        for (auto e : CommandExtensions) files.push_back(n + e);
+        return files;
     }
 
     KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent, unsigned held)
@@ -227,6 +266,17 @@ extern "C" int KosStartPopupNext(const int* disabled, int count, int from, int s
     std::vector<bool> rows;
     for (int i = 0; i < count; i++) rows.push_back(disabled[i] != 0);
     return KosStart::PopupNext(rows, from, step);
+}
+
+extern "C" int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength)
+{
+    KosStart::Command command;
+    if (!KosStart::ParseCommand(query ? query : L"", command)) return -1;
+    std::wstring text = command.Name + L"\n" + command.Arguments + L"\n";
+    for (const auto& f : KosStart::CommandFiles(command.Name)) text += (text.back() == L'\n' ? L"" : L"|") + f;
+    if (static_cast<int>(text.size()) >= outLength) return -2;
+    wcscpy_s(out, outLength, text.c_str());
+    return static_cast<int>(text.size());
 }
 
 extern "C" int KosStartWinKeys(const int* events, int count, int* actions)

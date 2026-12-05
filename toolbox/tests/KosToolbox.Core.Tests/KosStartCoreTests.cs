@@ -378,7 +378,52 @@ public class KosStartCoreTests
         return output.Take(n).Select(i => items[i].Name).ToArray();
     }
 
-    const int App = 0, Setting = 1, Folder = 2, File_ = 3;
+    const int App = 0, Setting = 1, Folder = 2, File_ = 3, Command = 4;
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartCommand(string query, char[] output, int outLength);
+
+    static string? AsCommand(string query)
+    {
+        var buffer = new char[512];
+        var n = KosStartCommand(query, buffer, buffer.Length);
+        return n < 0 ? null : new string(buffer, 0, n);
+    }
+
+    [Fact]
+    public void Ranking_AnExactCommandComesFirst_BeforeAppsWithASimilarName()
+    {
+        // KosStart.exe adds the Command item when the query's command resolved to a file (cmd.exe in System32).
+        (string, string, int)[] items = [("Command Prompt", "cmd", App), ("cmder", "", App), ("CMD Tools", "", App), ("cmd.exe", "", Command)];
+        Assert.Equal(["cmd.exe", "CMD Tools", "cmder", "Command Prompt"], Rank("cmd", items));
+        Assert.Equal("cmd.exe", Rank("CMD.EXE", items)[0]);
+        Assert.Equal(["cmd.exe"], Rank("cmd /k dir", items)); // with arguments: only the command
+        // A part of the command's name is not the command.
+        Assert.DoesNotContain("cmd.exe", Rank("cm", items));
+        Assert.DoesNotContain("cmd.exe", Rank("cmdx", items));
+        Assert.Equal(["services.msc"], Rank("services.msc", ("Services", "", App), ("services.msc", "", Command)).Take(1));
+        Assert.Equal("services.msc", Rank("services", ("Services", "", App), ("services.msc", "", Command))[0]);
+    }
+
+    [Theory]
+    [InlineData("regedit", "regedit\n\nregedit.exe|regedit.com|regedit.bat|regedit.cmd|regedit.msc|regedit.cpl")]
+    [InlineData("  Services.MSC ", "services.msc\n\nservices.msc")]
+    [InlineData("cmd /k  dir c:\\", "cmd\n/k  dir c:\\\ncmd.exe|cmd.com|cmd.bat|cmd.cmd|cmd.msc|cmd.cpl")]
+    [InlineData("ncpa.cpl", "ncpa.cpl\n\nncpa.cpl")]
+    [InlineData("notepad.exe file.txt", "notepad.exe\nfile.txt\nnotepad.exe")]
+    public void Command_IsTheFirstWord_WithTheProgramExtensionsToTry(string query, string expected) => Assert.Equal(expected, AsCommand(query));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a")]               // too short to be meant as a command
+    [InlineData("c:\\windows\\notepad")] // a path: not looked up
+    [InlineData("..\\x")]
+    [InlineData("readme.txt")]      // not a program's extension
+    [InlineData("what?")]
+    [InlineData("a|b")]
+    [InlineData(".exe")]
+    [InlineData("cmd.")]
+    public void Command_IsNotOne(string query) => Assert.Null(AsCommand(query));
 
     [Fact]
     public void Ranking_NameStart_ThenWordStart_ThenInside_ThenKeyword()
