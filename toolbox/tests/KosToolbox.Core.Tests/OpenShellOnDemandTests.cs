@@ -52,7 +52,7 @@ public class OpenShellOnDemandTests : IDisposable
         var result = Install(url => { asked = url; return Setup; }, (setup, a) => { ran = setup; args = a; ranBytes = File.ReadAllBytes(setup); return Installs(setup); });
         Assert.Null(result);
         Assert.Equal(OpenShellPackage.Url, asked);
-        Assert.Equal([Folder], _prepared);
+        Assert.Equal([Path.GetDirectoryName(Folder)!, Folder], _prepared); // the Toolbox folder is made safe before the folder inside it
         Assert.Equal(Folder, Path.GetDirectoryName(ran));
         Assert.Equal(Setup, ranBytes);
         Assert.Equal("/qn ADDLOCAL=StartMenu", args);
@@ -70,6 +70,23 @@ public class OpenShellOnDemandTests : IDisposable
         Assert.False(ran);
         Assert.Empty(_prepared);
         Assert.False(Directory.Exists(Folder));
+    }
+
+    [Theory]
+    [InlineData(5L, 5, false)]    // the pinned size, announced
+    [InlineData(null, 5, false)]  // nothing announced, the pinned size sent
+    [InlineData(6L, 5, true)]     // another size announced: nothing is read
+    [InlineData(null, 6, true)]   // more than the pinned size sent
+    [InlineData(5L, 6, true)]     // announced right, sent more
+    public void TheDownload_NeverReadsPastThePinnedSize(long? announced, int sent, bool refused)
+    {
+        var stream = new MemoryStream(new byte[sent]);
+        if (refused)
+        {
+            Assert.Throws<InvalidOperationException>(() => OpenShellPackage.ReadCapped(stream, announced, 5));
+            Assert.True(stream.Position <= 5 + 81920, "reading stops at the first chunk past the size");
+        }
+        else Assert.Equal(sent, OpenShellPackage.ReadCapped(stream, announced, 5).Length);
     }
 
     [Fact]

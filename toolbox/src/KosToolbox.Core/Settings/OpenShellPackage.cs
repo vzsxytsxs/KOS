@@ -43,6 +43,8 @@ public static class OpenShellPackage
             return Txt.OpenShellDownloadFailed(ex.Message);
         }
         if (Problem(bytes, sha256, size) is { } wrong) return wrong;
+        // The Toolbox folder first (created or checked as administrators-only), then the setup's folder inside it, as RwPackage does.
+        prepareDirectory(Path.GetDirectoryName(folder)!);
         prepareDirectory(folder);
         var setup = Path.Combine(folder, "OpenShellSetup.exe");
         try
@@ -72,16 +74,21 @@ public static class OpenShellPackage
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
         using var response = http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
         response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength is { } length && length != Size) throw new InvalidOperationException($"{length} bytes announced");
-        // Never read past the pinned size, whatever the server sends.
         using var stream = response.Content.ReadAsStream();
+        return ReadCapped(stream, response.Content.Headers.ContentLength, Size);
+    }
+
+    /// <summary>The body, refused when the server announces another size or sends more than <paramref name="size"/> bytes (never read past it).</summary>
+    internal static byte[] ReadCapped(Stream stream, long? announced, long size)
+    {
+        if (announced is { } length && length != size) throw new InvalidOperationException($"{length} bytes announced");
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
         int read;
         while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
         {
             buffer.Write(chunk, 0, read);
-            if (buffer.Length > Size) throw new InvalidOperationException($"more than {Size} bytes received");
+            if (buffer.Length > size) throw new InvalidOperationException($"more than {size} bytes received");
         }
         return buffer.ToArray();
     }
