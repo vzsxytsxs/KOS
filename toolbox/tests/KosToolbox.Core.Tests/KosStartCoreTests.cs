@@ -274,6 +274,20 @@ public class KosStartCoreTests
         foreach (var file in carried) Assert.Contains($@"'engine\publish\win-x64\{file}'", check);
     }
 
+    /// <summary>KosStartCoreTests load shell\bin\KosStartCore.dll: every workflow that runs the toolbox tests builds the shell first.</summary>
+    [Theory]
+    [InlineData("ci.yml")]
+    [InlineData("release.yml")]
+    public void EveryWorkflow_BuildsTheShellBeforeTheToolboxTests(string workflow)
+    {
+        var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+        var text = File.ReadAllText(Path.Combine(repo, ".github", "workflows", workflow));
+        var build = text.IndexOf(@"run: shell\build.cmd", StringComparison.Ordinal);
+        var tests = text.IndexOf("dotnet test toolbox/tests/KosToolbox.Core.Tests", StringComparison.Ordinal);
+        Assert.True(build >= 0 && tests >= 0, $"{workflow}: the shell build or the toolbox tests weren't found");
+        Assert.True(build < tests, $"{workflow} runs the toolbox tests before building the shell");
+    }
+
     /// <summary>What KOS Start opens in the toolbox ("--item id", "--page key") exists: a renamed entry or page would only open Home.</summary>
     [Fact]
     public void TheToolboxLinksOfKosStart_NameARealEntryOrPage()

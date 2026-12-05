@@ -27,6 +27,8 @@ public class ShellHostTests
         Assert.False(GuardClears(styleWanted: true, kosStart: false));
         Assert.Contains("taskbar style to Windows", GuardTripped);
         Assert.Contains("Start menu to Windows", GuardTripped);
+        Assert.Contains(GuardTripped, GuardBalloon);                     // what the user sees names the same steps
+        Assert.DoesNotContain("the taskbar style loaded", GuardBalloon); // KOS Start alone loads the DLL too
     }
 
     [Fact]

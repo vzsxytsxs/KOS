@@ -17,7 +17,7 @@ namespace KosGovernor.Core;
 /// <item>Turning it off asks each taskbar to redo its own look (WM_SETTINGCHANGE "ImmersiveColorSet") and the DLL to put the
 /// rectangles' own brushes back.</item>
 /// <item>Crash guard: before loading the DLL, the Explorer it goes into is written to shell-guard.txt. If that Explorer ends within 30 seconds
-/// (the DLL works right when it loads), the DLL isn't loaded again until the taskbar style is set to Windows and back.</item>
+/// (the DLL works right when it loads), the DLL isn't loaded again until nothing needs it for a moment (the taskbar style set to Windows and, while KOS Start is the Start menu, the Start menu set to Windows, then both back).</item>
 /// </list>
 /// </summary>
 internal sealed class ShellHost
@@ -271,6 +271,9 @@ internal sealed class ShellHost
     internal const string GuardTripped = "it isn't loaded again until nothing needs it for a moment: in the toolbox, set the taskbar style to Windows and, " +
         "if KOS Start is the Start menu, the Start menu to Windows, then set them back.";
 
+    /// <summary>The balloon a tripped guard shows (KOS Start alone loads the DLL too, so it doesn't blame the taskbar style).</summary>
+    internal const string GuardBalloon = "Explorer closed right after KOS Shell loaded, so " + GuardTripped + " Both are in Windows › Visuals.";
+
     internal sealed record GuardState(int Pid, DateTime Loaded, bool Crashed);
     internal enum GuardVerdict { Wait, Clear, Trip, Tripped }
 
@@ -303,7 +306,7 @@ internal sealed class ShellHost
         }
         File.WriteAllText(GuardPath, $"{g.Pid} {g.Loaded.Ticks} crashed");
         Log.Warn($"Taskbar style: Explorer (pid {g.Pid}) ended within {GuardWindow.TotalSeconds:0} s of loading KOS Shell; " + GuardTripped);
-        _warn("Explorer closed right after the taskbar style loaded. It stays off until you set the taskbar style to Windows and back in the toolbox (Windows › Visuals).");
+        _warn(GuardBalloon);
         return "Taskbar style: refused after Explorer closed.";
     }
 

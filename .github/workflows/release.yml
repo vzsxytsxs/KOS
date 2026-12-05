@@ -42,6 +42,12 @@ jobs:
       - name: Repository checks
         run: ./scripts/check-repo.ps1
 
+      # KOS Shell goes beside the engine and KosEqApo.dll beside KOS Equalizer: built first, so the publishes pick them up (the same
+      # order as the /publish skill), and before the tests, which load shell\bin\KosStartCore.dll (as in ci.yml).
+      - name: Build KOS Shell (C++)
+        shell: cmd
+        run: shell\build.cmd
+
       - name: Test toolbox
         run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
 
@@ -50,12 +56,6 @@ jobs:
 
       - name: Test governor
         run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
-
-      # KOS Shell goes beside the engine and KosEqApo.dll beside KOS Equalizer: built first, so the publishes pick them up
-      # (the same order as the /publish skill).
-      - name: Build KOS Shell (C++)
-        shell: cmd
-        run: shell\build.cmd
 
       - name: Build the Equalizer APO (C++)
         shell: cmd
