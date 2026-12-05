@@ -201,6 +201,34 @@ namespace KosStart
     }
 }
 
+namespace KosStart
+{
+    float PopupTop(float pointY, float height, float menuHeight, bool bottomTaskbar)
+    {
+        return pointY + height <= menuHeight - 8 || !bottomTaskbar ? pointY : pointY - height;
+    }
+
+    int PopupNext(const std::vector<bool>& disabled, int from, int step)
+    {
+        const int n = static_cast<int>(disabled.size());
+        for (int k = 1, i = from; k <= n; k++)
+        {
+            i = ((i < 0 && step < 0 ? 0 : i) + step + n) % n;
+            if (!disabled[i]) return i;
+        }
+        return from;
+    }
+}
+
+extern "C" float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar) { return KosStart::PopupTop(pointY, height, menuHeight, bottomTaskbar != 0); }
+
+extern "C" int KosStartPopupNext(const int* disabled, int count, int from, int step)
+{
+    std::vector<bool> rows;
+    for (int i = 0; i < count; i++) rows.push_back(disabled[i] != 0);
+    return KosStart::PopupNext(rows, from, step);
+}
+
 extern "C" int KosStartWinKeys(const int* events, int count, int* actions)
 {
     KosStart::WinKeys state;

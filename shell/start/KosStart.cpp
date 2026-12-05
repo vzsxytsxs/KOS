@@ -1326,7 +1326,7 @@ namespace
     const float PopRowH = 36;
 
     float g_padTop, g_padBottom; // room in the window above and below the menu for an open right-click menu (DIPs)
-    bool g_opensUp = true;       // the menu sits on a bottom, left or right taskbar: what doesn't fit goes above it
+    bool g_bottomTaskbar = true; // the menu stands on a bottom taskbar: what doesn't fit goes above it (StartCore's PopupTop)
 
     void ClosePopup() { if (g_pop.Open) { g_pop = {}; RedrawNow(); } }
 
@@ -1336,7 +1336,7 @@ namespace
         for (const auto& r : g_pop.Rows) w = (std::max)(w, Width(r.Label, Size::Normal, false) + 64);
         const float h = g_pop.Rows.size() * PopRowH + 8;
         const float x = std::clamp(g_pop.X, 8.0f, (std::max)(8.0f, MenuWidth() - w - 8));
-        const float y = g_pop.Y + h <= g_menuHeight - 8 || !g_opensUp ? g_pop.Y : g_pop.Y - h; // above the point when it doesn't fit below
+        const float y = PopupTop(g_pop.Y, h, g_menuHeight, g_bottomTaskbar);
         return { x, y, x + w, y + h };
     }
 
@@ -1379,12 +1379,10 @@ namespace
     /// Up or down to the next row that can be chosen (round the ends).
     void PopFocus(int step)
     {
-        const int n = static_cast<int>(g_pop.Rows.size());
-        for (int k = 1, i = g_pop.Focus; k <= n; k++)
-        {
-            i = ((i < 0 && step < 0 ? 0 : i) + step + n) % n;
-            if (!g_pop.Rows[i].Disabled) { g_pop.Focus = i; Invalidate(); return; }
-        }
+        std::vector<bool> disabled;
+        for (const auto& r : g_pop.Rows) disabled.push_back(r.Disabled);
+        g_pop.Focus = PopupNext(disabled, g_pop.Focus, step);
+        Invalidate();
     }
 
     /// The drawn DIB on screen.
@@ -1443,7 +1441,7 @@ namespace
         g_dry = false;
         APPBARDATA bar{ sizeof bar };
         const UINT edge = SHAppBarMessage(ABM_GETTASKBARPOS, &bar) ? bar.uEdge : ABE_BOTTOM;
-        g_opensUp = edge != ABE_TOP;
+        g_bottomTaskbar = edge == ABE_BOTTOM;
         g_padTop = g_padBottom = 0;
         if (g_pop.Open)
         {
@@ -1562,7 +1560,7 @@ namespace
                 {
                     auto& chosen = g_config.Quick;
                     if (auto it = std::find(chosen.begin(), chosen.end(), id); it != chosen.end()) chosen.erase(it);
-                    else
+                    else if (chosen.size() < 4)
                     {
                         std::vector<std::wstring> ordered; // KOS Start's order, not the order of the clicks
                         for (auto q : QuickIds) if (q == id || std::find(chosen.begin(), chosen.end(), q) != chosen.end()) ordered.push_back(q);
@@ -1849,14 +1847,16 @@ namespace
             if (g_pop.Open) return 0; // its keys were handled at WM_KEYDOWN
             if (w >= 32 && w != 127 && g_query.size() < 100) { g_query += static_cast<wchar_t>(w); Typed(); }
             return 0;
+        case WM_SYSKEYDOWN: // F10 comes as a system key
+            if (w != VK_F10) break;
+            [[fallthrough]];
         case WM_KEYDOWN:
             if (g_pop.Open)
             {
                 if (w == VK_ESCAPE) ClosePopup();
                 else if (w == VK_UP || w == VK_DOWN) PopFocus(w == VK_UP ? -1 : 1);
                 else if (w == VK_RETURN || w == VK_SPACE) RunPopRow(g_pop.Focus);
-                else if (w != VK_SHIFT && w != VK_CONTROL && w != VK_MENU) ClosePopup();
-                return 0;
+                return 0; // any other key does nothing while it is open
             }
             if (w == VK_APPS || (w == VK_F10 && GetKeyState(VK_SHIFT) < 0)) // the menu key: the right-click menu of the focused part
             {

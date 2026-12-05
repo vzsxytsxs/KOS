@@ -40,6 +40,12 @@ public class KosStartCoreTests
     [DllImport("KosStartCore.dll")]
     static extern int KosStartNextFocus(float[] boxes, int count, int from, int dir);
 
+    [DllImport("KosStartCore.dll")]
+    static extern float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar);
+
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartPopupNext(int[] disabled, int count, int from, int step);
+
     sealed record Config(string Layout, string[] Quick, string[] Pins);
 
     // ---------- the Windows key ----------
@@ -229,6 +235,30 @@ public class KosStartCoreTests
         Assert.Equal(1, KosStartNextFocus(boxes, 5, 2, Up)); // both pins are above it: the one nearest its center
         // A part straight below wins over a nearer one off to the side.
         Assert.Equal(2, KosStartNextFocus([0, 0, 100, 50, 150, 60, 250, 110, 0, 80, 100, 130], 3, 0, Down2));
+    }
+
+    // ---------- the right-click menu ----------
+    [Fact]
+    public void Popup_StaysInsideTheMenuWhenItFits_ElseGoesAwayFromTheTaskbar()
+    {
+        Assert.Equal(100, KosStartPopupTop(100, 188, 400, 1)); // fits below the point
+        Assert.Equal(204, KosStartPopupTop(204, 188, 400, 1)); // just fits (8 from the bottom)
+        Assert.Equal(205 - 188, KosStartPopupTop(205, 188, 400, 1)); // a bottom taskbar: above the point
+        Assert.Equal(60 - 188, KosStartPopupTop(60, 188, 110, 1)); // B5c on a bottom taskbar: past the menu's top
+        // Top, left and right taskbars: the menu is at the top of the work area, so the menu goes down, past its bottom.
+        Assert.Equal(60, KosStartPopupTop(60, 188, 110, 0));
+    }
+
+    [Fact]
+    public void Popup_KeyboardWalksTheRowsThatCanBeChosen_RoundTheEnds()
+    {
+        int[] rows = [0, 0, 1, 0]; // row 2 can't be chosen
+        Assert.Equal(0, KosStartPopupNext(rows, 4, -1, 1));
+        Assert.Equal(3, KosStartPopupNext(rows, 4, -1, -1));
+        Assert.Equal(3, KosStartPopupNext(rows, 4, 1, 1)); // past the one that can't
+        Assert.Equal(1, KosStartPopupNext(rows, 4, 3, -1));
+        Assert.Equal(0, KosStartPopupNext(rows, 4, 3, 1)); // round the end
+        Assert.Equal(-1, KosStartPopupNext([1, 1], 2, -1, 1)); // none can
     }
 
     // ---------- the KOS state line ----------

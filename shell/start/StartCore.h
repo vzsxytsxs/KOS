@@ -71,6 +71,14 @@ namespace KosStart
     /// Nothing in that direction: from itself. No parts: -1.
     struct Box { float Left, Top, Right, Bottom; };
     int NextFocus(const std::vector<Box>& parts, int from, int dir);
+
+    /// The right-click menu's top, in the menu's own coordinates: at the point when it fits inside the menu below it (8 from the
+    /// menu's bottom). Otherwise it reaches past the menu's edge, on the side away from the taskbar: above the point when the menu
+    /// stands on a bottom taskbar (MenuSpot puts it at the work area's bottom), below it for every other edge (the menu is at the top).
+    float PopupTop(float pointY, float height, float menuHeight, bool bottomTaskbar);
+    /// The row the keyboard focus goes to from row `from` (-1: none), one step up (-1) or down (1), round the ends, past the rows that
+    /// can't be chosen; `from` when no row can.
+    int PopupNext(const std::vector<bool>& disabled, int from, int step);
 }
 
 extern "C"
@@ -90,4 +98,7 @@ extern "C"
     __declspec(dllexport) void KosStartMenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, int* x, int* y);
     /// Tests: NextFocus over count boxes (left, top, right, bottom each).
     __declspec(dllexport) int KosStartNextFocus(const float* boxes, int count, int from, int dir);
+    /// Tests: PopupTop, and PopupNext over count rows (1: can't be chosen).
+    __declspec(dllexport) float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar);
+    __declspec(dllexport) int KosStartPopupNext(const int* disabled, int count, int from, int step);
 }
