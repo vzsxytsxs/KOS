@@ -42,17 +42,26 @@ public partial class App : Application
     async Task ShowFirstBootAsync(FirstBootServices services)
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        // Its pages couldn't be built (logged): the Toolbox opens instead, so this process neither stays without a window nor keeps the single-instance lock.
-        if (await FirstBootViewModel.TryCreateAsync(services) is not { } vm) { ShutdownMode = ShutdownMode.OnMainWindowClose; ShowMain(); return; }
-        var window = new FirstBootWindow { DataContext = vm };
-        window.Closed += (_, _) =>
+        // This task is not awaited: whatever fails here is logged and ends the process, which must never stay without a window holding the single-instance lock.
+        try
         {
-            if (!window.OpenToolbox) { Shutdown(); return; }
-            ShutdownMode = ShutdownMode.OnMainWindowClose;
-            ShowMain();
-        };
-        MainWindow = window;
-        window.Show();
+            // Its pages couldn't be built (logged): the Toolbox opens instead.
+            if (await FirstBootViewModel.TryCreateAsync(services) is not { } vm) { ShutdownMode = ShutdownMode.OnMainWindowClose; ShowMain(); return; }
+            var window = new FirstBootWindow { DataContext = vm };
+            window.Closed += (_, _) =>
+            {
+                if (!window.OpenToolbox) { Shutdown(); return; }
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
+                ShowMain();
+            };
+            MainWindow = window;
+            window.Show();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("First-boot assistant: the start failed", ex);
+            Shutdown(1);
+        }
     }
 
     void ShowMain()

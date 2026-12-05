@@ -68,6 +68,10 @@ public class FirstBootImageTests
         var text = Bin3("first-boot.ps1");
         Assert.Contains(@"HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'", text);  // not RunOnce: Explorer would run it in RunOnce's own session, before the restart, and delete it
         Assert.DoesNotContain(@"CurrentVersion\RunOnce", text);
+        // System32's powershell.exe, never one found through PATH: named once, then used through $ps in its three places.
+        Assert.Contains(@"$ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'", text);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "powershell\\.exe", RegexOptions.IgnoreCase));
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(text, @"(-Value ""`""\$ps`"" |& \$ps |Start-Process \$ps )").Count);
         var gate = text.IndexOf("if (-not $ready -or $boot -le [long]$ready) { exit 0 }", StringComparison.Ordinal);
         var start = text.IndexOf("Start-Process -FilePath $toolbox -ArgumentList '--first-boot'", StringComparison.Ordinal);
         var remove = text.LastIndexOf("Remove-ItemProperty -Path $runKey -Name 'KOSFirstBoot'", StringComparison.Ordinal);
@@ -116,7 +120,8 @@ public class FirstBootImageTests
             File.WriteAllBytes(exe, Build(null, releaseKey: false));
             Assert.Contains("does not embed the KOS release key", Problem());
             var step = File.ReadAllText(Path.Combine(Image(), "building", "steps", "install", "14-kos-apps.ps1"));
-            Assert.True(step.IndexOf("if ($testBuild = Get-KosTestBuildProblem) { throw $testBuild }", StringComparison.Ordinal) < step.IndexOf("robocopy", StringComparison.Ordinal));
+            var guard = step.IndexOf("if ($testBuild = Get-KosTestBuildProblem) { throw $testBuild }", StringComparison.Ordinal);
+            Assert.True(guard >= 0 && guard < step.IndexOf("robocopy", StringComparison.Ordinal), $"the install step's guard is at {guard}, before the copy");
             Assert.Contains("elseif ($testBuild = Get-KosTestBuildProblem) { Add-Check 'apps' 'fail' $testBuild }", File.ReadAllText(Path.Combine(Image(), "building", "preflight.ps1")));
         }
         finally { Directory.Delete(root, recursive: true); }

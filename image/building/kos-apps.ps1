@@ -6,7 +6,6 @@ $KosAppsRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 
 function Get-KosAppSource([string]$Part) { Join-Path $KosAppsRoot "$Part\publish\win-x64" }
 
-# The parts whose program isn't published.
 # A KosToolbox.exe published as a test build must never go into an image: the same check installer\build-release.ps1 makes before it zips one
 # (the update, tweak-harness or kos-check test switches as UTF-16 text, or no KOS release key id). Null when it is a release build or isn't
 # published (Get-MissingKosApps says that).
@@ -24,4 +23,5 @@ function Get-KosTestBuildProblem {
     $null
 }
 
+# The parts whose program isn't published.
 function Get-MissingKosApps { @($KosApps.Keys | Where-Object { -not (Test-Path -LiteralPath (Join-Path (Get-KosAppSource $_) $KosApps[$_]) -PathType Leaf) }) }
