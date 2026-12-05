@@ -25,7 +25,83 @@ public class KosStartCoreTests
     static extern int KosStartRank(string query, [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] names,
         [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] keys, int[] kinds, int count, int[] output, int max);
 
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartWinKeys(int[] events, int count, int[] actions);
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartKosState(string json, string build, out int changed);
+
     sealed record Config(string Layout, string[] Quick, string[] Pins);
+
+    // ---------- the Windows key ----------
+    const int LWin = 0x5B, RWin = 0x5C, KeyE = 0x45, Mouse = 0, Down = 0x10000, Injected = 0x20000, MenuThere = 0x40000, MaskSent = 0x80000;
+    const int Pass = 0, SendMask = 1, Open = 2;
+
+    static int[] Keys(params int[] events)
+    {
+        var actions = new int[events.Length];
+        Assert.Equal(events.Length, KosStartWinKeys(events, events.Length, actions));
+        return actions;
+    }
+
+    [Fact]
+    public void WinAlone_SendsTheMaskAtDown_AndOpensAtUp_NeverSwallowingAKey()
+    {
+        Assert.Equal([SendMask, Open], Keys(LWin | Down | MenuThere, LWin | MaskSent));
+        Assert.Equal([SendMask, Open], Keys(RWin | Down | MenuThere, RWin | MaskSent));
+    }
+
+    [Fact]
+    public void WinPlusAKeyOrAClick_IsAShortcut_NotTheMenu()
+    {
+        Assert.Equal([SendMask, Pass, Pass, Pass], Keys(LWin | Down | MenuThere, KeyE | Down, KeyE, LWin | MaskSent));
+        Assert.Equal([SendMask, Pass, Pass], Keys(LWin | Down | MenuThere, Mouse | Down, LWin | MaskSent));
+    }
+
+    [Fact]
+    public void WithoutTheMenu_OrWhenTheMaskWasRefused_WindowsOwnMenuOpens()
+    {
+        // No menu (gone or hung): no mask, so Windows opens its own menu on the up; KOS Start isn't asked.
+        Assert.Equal([Pass, Pass], Keys(LWin | Down, LWin));
+        // The mask was refused (an elevated window or the secure desktop came in front): nothing is asked of KOS Start either.
+        Assert.Equal([SendMask, Pass], Keys(LWin | Down | MenuThere, LWin));
+    }
+
+    [Fact]
+    public void InjectedKeys_ChangeNothing_TheMaskAndTheWinTapGoThrough()
+    {
+        Assert.Equal([SendMask, Pass, Pass, Open], Keys(LWin | Down | MenuThere, 0xE8 | Down | Injected, 0xE8 | Injected, LWin | MaskSent));
+        Assert.Equal([Pass, Pass], Keys(LWin | Down | Injected | MenuThere, LWin | Injected | MaskSent)); // Windows' menu, opened by KOS Start
+    }
+
+    [Fact]
+    public void AutoRepeat_SendsOneMask_AndAnUpWithoutADown_OpensNothing()
+    {
+        Assert.Equal([SendMask, Pass, Pass, Open], Keys(LWin | Down | MenuThere, LWin | Down | MenuThere, LWin | Down | MenuThere, LWin | MaskSent));
+        Assert.Equal([Pass], Keys(LWin | MaskSent)); // held across a lock and released after: not the menu
+        Assert.Equal([Pass, Pass], Keys(KeyE | Down, KeyE));
+    }
+
+    // ---------- the KOS state line ----------
+    const int NotChecked = 0, AsSet = 1, WindowsChanged = 2, Changed = 3;
+
+    [Theory]
+    [InlineData("", NotChecked, 0)]
+    [InlineData("nope", NotChecked, 0)]
+    [InlineData("{\"build\":\"26300.9457\"}", NotChecked, 0)]
+    [InlineData("{\"build\":26300,\"changed\":0}", NotChecked, 0)]
+    [InlineData("{\"build\":\"26300.9457\",\"changed\":\"3\"}", NotChecked, 0)]
+    [InlineData("{\"build\":\"26300.9457\",\"changed\":-1}", NotChecked, 0)]
+    [InlineData("{\"build\":\"26300.9457\",\"changed\":1e12}", NotChecked, 0)]
+    [InlineData("{\"build\":\"26300.9457\",\"changed\":2.5}", NotChecked, 0)]
+    [InlineData("{\"build\":\"26300.9457\",\"changed\":0}", AsSet, 0)]
+    [InlineData("{\"build\":\"26300.9457\",\"changed\":3}", Changed, 3)]
+    [InlineData("{\"build\":\"26300.9000\",\"changed\":0}", WindowsChanged, 0)]
+    public void TheKosStateLine(string json, int line, int changed)
+    {
+        Assert.Equal(line, KosStartKosState(json, "26300.9457", out var n));
+        Assert.Equal(changed, n);
+    }
 
     static Config Normalize(string json)
     {

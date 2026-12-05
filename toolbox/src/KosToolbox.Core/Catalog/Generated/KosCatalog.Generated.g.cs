@@ -42,6 +42,7 @@ public static partial class KosCatalog
         "context-menu",
         "start-menu",
         "kos-start-layout",
+        "recent-files",
         "start-menu-search",
         "startup-sound",
         "autoplay",

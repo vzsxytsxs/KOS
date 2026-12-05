@@ -43,6 +43,22 @@
   },
   {
     "type": "tweak",
+    "id": "recent-files",
+    "kind": "toggle",
+    "name": "Recent files",
+    "description": "Windows keeps a list of the files you open: Start's recent files, File Explorer's Recent and the apps' jump lists. KOS turns it off; KOS Start's B3 layout shows it while it is on.",
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_TrackDocs", "kind": "DWord", "targets": {"on": "1", "off": "0"}}
+    ],
+    "kosDefault": "off",
+    "windowsDefault": "on",
+    "source": "TheKOS_reg.reg (Start_TrackDocs); shell\\start (KOS Start B3)"
+  },
+  {
+    "type": "tweak",
     "id": "transparent-taskbar",
     "kind": "choice",
     "name": "Taskbar style (KOS Shell)",

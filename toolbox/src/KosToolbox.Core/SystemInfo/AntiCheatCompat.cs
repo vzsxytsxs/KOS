@@ -190,7 +190,7 @@ public static class AntiCheatCompat
 
         Guard("kos-start", Txt.AntiCheatWhatKosStart, () =>
         {
-            if (r.UserDword(ShellKey, "KosStart") == 1) Add("kos-start", AntiCheatSeverity.Info, Txt.AntiCheatKosStart, NoOne, null, SrcKosStart);
+            if (r.UserDword(Settings.StartMenus.StartKey, Settings.StartMenus.KosStartValue) == 1) Add("kos-start", AntiCheatSeverity.Info, Txt.AntiCheatKosStart, NoOne, null, SrcKosStart);
         });
 
         Guard("firewall", Txt.AntiCheatWhatFirewall, () =>

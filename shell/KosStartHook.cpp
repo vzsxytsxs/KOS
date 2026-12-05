@@ -17,6 +17,7 @@
 #include <winrt/Windows.UI.Xaml.Automation.h>
 #include <string>
 #include <memory>
+#include <vector>
 #include "KosStartHook.h"
 
 using namespace winrt::Windows::UI::Xaml;
@@ -26,7 +27,7 @@ extern HMODULE g_module;
 namespace
 {
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    DWORD g_trustedPid; // the last KosStart.exe pid whose image was checked (UI thread only)
+    std::vector<winrt::weak_ref<UIElement>> g_attached; // the template roots that have the handlers (the Tap can report a button again)
 
     void StartLog(const std::wstring& line)
     {
@@ -50,7 +51,7 @@ namespace
     /// The KosStart.exe beside this DLL (the engine's folder, admin-only): a window of that class from any other program is not answered.
     bool Trusted(DWORD pid)
     {
-        if (pid == g_trustedPid) return true;
+        // Checked on every press (no cache: a pid can be reused by another program).
         wchar_t mine[MAX_PATH], image[MAX_PATH];
         const auto length = GetModuleFileNameW(g_module, mine, MAX_PATH);
         if (!length || length >= MAX_PATH) return false;
@@ -61,7 +62,6 @@ namespace
         DWORD size = MAX_PATH;
         const bool ok = QueryFullProcessImageNameW(process, 0, image, &size) && CompareStringOrdinal(image, -1, expected.c_str(), -1, TRUE) == CSTR_EQUAL;
         CloseHandle(process);
-        if (ok) g_trustedPid = pid;
         return ok;
     }
 
@@ -90,6 +90,16 @@ namespace
         if (Media::VisualTreeHelper::GetChildrenCount(button) == 0) return;
         const auto root = Media::VisualTreeHelper::GetChild(button, 0).try_as<UIElement>();
         if (!root) return;
+        // Once per root: two sets of handlers would toggle twice per press (open and close at once).
+        bool seen = false;
+        std::erase_if(g_attached, [&](const winrt::weak_ref<UIElement>& w)
+        {
+            const auto alive = w.get();
+            if (alive && alive == root) seen = true;
+            return !alive;
+        });
+        if (seen) return;
+        g_attached.push_back(winrt::make_weak(root));
         auto taken = std::make_shared<bool>(false);
         root.AddHandler(UIElement::PointerPressedEvent(), winrt::box_value(Input::PointerEventHandler([taken](auto&&, const Input::PointerRoutedEventArgs& e)
         {

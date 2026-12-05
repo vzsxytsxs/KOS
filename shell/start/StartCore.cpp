@@ -110,6 +110,64 @@ namespace KosStart
         for (auto& h : hits) { if (static_cast<int>(result.size()) >= max) break; result.push_back(h.second); }
         return result;
     }
+
+    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent)
+    {
+        if (injected) return KeyAction::Pass; // the mask, and the Win tap that opens Windows' menu when KOS Start can't
+        if (vk == 0) { if (down && state.Down) state.Other = true; return KeyAction::Pass; } // a click while Win is held: a shortcut
+        const bool win = vk == VK_LWIN || vk == VK_RWIN;
+        if (win && down)
+        {
+            if (state.Down) return KeyAction::Pass; // auto-repeat
+            state = { true, false };
+            return menuThere ? KeyAction::SendMask : KeyAction::Pass;
+        }
+        if (win)
+        {
+            const bool alone = state.Down && !state.Other;
+            state = {};
+            return alone && maskSent ? KeyAction::Open : KeyAction::Pass;
+        }
+        if (down && state.Down) state.Other = true;
+        return KeyAction::Pass;
+    }
+
+    KosLine KosStateLine(const std::wstring& json, const std::wstring& build, int& changed)
+    {
+        changed = 0;
+        try
+        {
+            JsonObject o{ nullptr };
+            if (json.empty() || !JsonObject::TryParse(json, o) || !o.HasKey(L"build") || !o.HasKey(L"changed")
+                || o.GetNamedValue(L"build").ValueType() != JsonValueType::String || o.GetNamedValue(L"changed").ValueType() != JsonValueType::Number)
+                return KosLine::NotChecked;
+            if (std::wstring(o.GetNamedString(L"build")) != build) return KosLine::WindowsChanged;
+            const double n = o.GetNamedNumber(L"changed");
+            if (!(n >= 0 && n <= 100000) || n != static_cast<int>(n)) return KosLine::NotChecked; // not a count the toolbox writes
+            changed = static_cast<int>(n);
+            return changed == 0 ? KosLine::AsSet : KosLine::Changed;
+        }
+        catch (...) { return KosLine::NotChecked; }
+    }
+}
+
+extern "C" int KosStartWinKeys(const int* events, int count, int* actions)
+{
+    KosStart::WinKeys state;
+    for (int i = 0; i < count; i++)
+    {
+        const int e = events[i];
+        actions[i] = static_cast<int>(KosStart::WinKeyStep(state, e & 0xFFFF, (e & 0x10000) != 0, (e & 0x20000) != 0, (e & 0x40000) != 0, (e & 0x80000) != 0));
+    }
+    return count;
+}
+
+extern "C" int KosStartKosState(const wchar_t* json, const wchar_t* build, int* changed)
+{
+    int n = 0;
+    const auto line = KosStart::KosStateLine(json ? json : L"", build ? build : L"", n);
+    *changed = n;
+    return static_cast<int>(line);
 }
 
 extern "C" int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength)

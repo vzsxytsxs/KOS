@@ -350,7 +350,7 @@ public sealed class AntiCheatCompatTests
     public void KosStart_IsListedAsInformationOnly_WithAnAntiCheatInstalled_AndTheSwitchOn(int? data, bool reported)
     {
         var f = Clean("vgc");
-        if (data is { } d) f.User[Shell + "KosStart"] = d;
+        if (data is { } d) f.User[@"Software\TheKOS\Start|Enabled"] = d;
         var report = AntiCheatCompat.Check(f);
         var finding = Find(report, "kos-start");
         Assert.Equal(reported, finding is not null);

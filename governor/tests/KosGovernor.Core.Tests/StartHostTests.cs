@@ -14,7 +14,7 @@ public class StartHostTests
     [InlineData(null, false)]
     public void KosStartIsWanted_OnlyForTheDword1(object? value, bool wanted)
     {
-        Assert.Equal(wanted, StartHost.Wanted((path, name) => path == @"Software\TheKOS\Shell" && name == "KosStart" ? value : null));
+        Assert.Equal(wanted, StartHost.Wanted((path, name) => path == @"Software\TheKOS\Start" && name == "Enabled" ? value : null));
     }
 
     [Fact]

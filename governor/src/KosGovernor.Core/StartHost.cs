@@ -5,7 +5,7 @@ using Microsoft.Win32;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// KOS Start, the KOS Start menu (shell\start, chosen in the toolbox: HKCU\Software\TheKOS\Shell → KosStart = 1).
+/// KOS Start, the KOS Start menu (shell\start, chosen in the toolbox: HKCU\Software\TheKOS\Start → Enabled = 1).
 /// <list type="bullet">
 /// <item>While it is chosen, KosStart.exe (beside the engine) runs in the user's session, started with Explorer's own token (never
 /// elevated: what it opens must not be). Its keyboard hook takes the Windows key; the Start button's click comes through KosShell.dll in
@@ -17,7 +17,7 @@ namespace KosGovernor.Core;
 /// </summary>
 internal sealed class StartHost
 {
-    const string KeyPath = @"Software\TheKOS\Shell", ValueName = "KosStart", WindowClass = "KosStart.Menu";
+    const string KeyPath = @"Software\TheKOS\Start", ValueName = "Enabled", WindowClass = "KosStart.Menu";
     internal const int MaxStarts = 3;
     internal static readonly TimeSpan StartWindow = TimeSpan.FromMinutes(10);
     internal static string ExePath => Path.Combine(AppContext.BaseDirectory, "KosStart.exe");

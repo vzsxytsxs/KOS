@@ -44,8 +44,9 @@ public static class StartMenus
     public static string? SearchUnavailable() =>
         SearchUnavailable(File.Exists(HostExe), File.Exists(OpenShellExe) && AutoStart(ReadAutoStart()) == "on");
 
-    /// <summary>KOS Start is the chosen menu: HKCU\Software\TheKOS\Shell → KosStart = 1 (KOS Engine starts KosStart.exe while it is).</summary>
-    internal const string ShellKey = @"Software\TheKOS\Shell", KosStartValue = "KosStart";
+    /// <summary>KOS Start is the chosen menu: HKCU\Software\TheKOS\Start → Enabled = 1 (KOS Engine starts KosStart.exe while it is). Its own key, not KOS Shell's:
+    /// KOS Shell stays off by default, and KOS Start only borrows KosShell.dll for the Start button (no KOS Shell feature turns on with it).</summary>
+    internal const string StartKey = @"Software\TheKOS\Start", KosStartValue = "Enabled";
 
     /// <summary>KosStart.exe, which KOS Engine starts: installed beside the engine (KOS\engine).</summary>
     public static string KosStartExe => Execution.KosApps.Installed("engine", "KosStart.exe");
@@ -55,7 +56,7 @@ public static class StartMenus
 
     internal static void SetKosStart(bool on)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(ShellKey);
+        using var key = Registry.CurrentUser.CreateSubKey(StartKey);
         if (on) key.SetValue(KosStartValue, 1, RegistryValueKind.DWord);
         else key.DeleteValue(KosStartValue, throwOnMissingValue: false);
     }
@@ -120,12 +121,12 @@ public sealed class StartMenuHostSetting : ISetting
 public sealed class KosStartSetting : ISetting
 {
     public string Key => "kosstart:menu";
-    public string Display => @"HKCU\" + StartMenus.ShellKey + @"\" + StartMenus.KosStartValue + " (1 = KOS Start is the menu)";
+    public string Display => @"HKCU\" + StartMenus.StartKey + @"\" + StartMenus.KosStartValue + " (1 = KOS Start is the menu)";
     public bool MachineWide => false;
     public string? Unavailable() => null;
     public string? Read()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(StartMenus.ShellKey);
+        using var key = Registry.CurrentUser.OpenSubKey(StartMenus.StartKey);
         return key?.GetValue(StartMenus.KosStartValue) is int v && v == 1 ? "on" : "off";
     }
     public void Write(string? value) => StartMenus.SetKosStart(value == "on");

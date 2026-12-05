@@ -61,10 +61,19 @@ namespace
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
     const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4;
     // Messages of the hook thread.
-    const UINT HookSend = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13;
+    const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14;
     DWORD g_hookThread;
+    // A Windows key press handed to the menu: the menu claims it (Pending to Taken) when it acts on it; the hook thread abandons it after
+    // ClaimMs (Pending to Abandoned) and opens Windows' Start menu instead. Exactly one of them wins, so a menu that is slow, stuck or
+    // can't draw never eats the press.
+    enum Claim : int { Idle, Pending, Taken, Abandoned };
+    std::atomic<int> g_claim{ Idle };
+    const UINT ClaimMs = 250;
     HWND g_menu;
     bool g_perf;
+#ifdef KOS_START_PROBE
+    bool g_testStall; // VM failure test (build.cmd startprobe, --test-stall): the menu's thread stalls 1.5 s before it acts on a press
+#endif
     LARGE_INTEGER g_freq, g_keyAt;
 
     std::wstring Folder()
@@ -225,7 +234,7 @@ namespace
     }
 
     // ---------- the things the menu opens ----------
-    void OpenParsing(const std::wstring& parsing, bool appsFolder)
+    void OpenParsingNow(const std::wstring& parsing, bool appsFolder)
     {
         com_ptr<IShellItem> item;
         const auto name = appsFolder && parsing.find(L':') != 1 ? L"shell:AppsFolder\\" + parsing : parsing; // a full path opens as itself
@@ -240,14 +249,29 @@ namespace
         CoTaskMemFree(pidl);
     }
 
-    void OpenUri(const std::wstring& uri) { ShellExecuteW(nullptr, L"open", uri.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+    void OpenUriNow(const std::wstring& uri) { ShellExecuteW(nullptr, L"open", uri.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 
     /// KOS Toolbox (installed in Program Files\KOS): it asks for administrator itself. arguments: what to open (--page/--item).
-    void OpenToolbox(const std::wstring& arguments)
+    void OpenToolboxNow(const std::wstring& arguments)
     {
         const auto exe = KosAppPath(L"KOS Toolbox");
         if (!exe.empty()) ShellExecuteW(nullptr, L"open", exe.c_str(), arguments.c_str(), nullptr, SW_SHOWNORMAL);
     }
+
+    /// What the menu opens is started on a worker of its own: the menu's thread never waits on the shell.
+    void Launch(std::function<void()> work)
+    {
+        std::thread([work]
+        {
+            const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
+            try { work(); }
+            catch (...) { Log(L"opening failed"); }
+            if (com) CoUninitialize();
+        }).detach();
+    }
+    void OpenParsing(const std::wstring& parsing, bool appsFolder) { Launch([parsing, appsFolder] { OpenParsingNow(parsing, appsFolder); }); }
+    void OpenUri(const std::wstring& uri) { Launch([uri] { OpenUriNow(uri); }); }
+    void OpenToolbox(const std::wstring& arguments) { Launch([arguments] { OpenToolboxNow(arguments); }); }
 
     // ---------- folders, recent files, file search ----------
     struct Place { std::wstring Name, Path; };
@@ -511,21 +535,15 @@ namespace
     /// The last KOS state check, as KOS Toolbox writes it (kos-state.json: the Windows build it ran on and how many settings differed).
     std::wstring KosStateText(bool& warn)
     {
-        warn = false;
-        using namespace winrt::Windows::Data::Json;
-        JsonObject o{ nullptr };
-        const auto text = ReadText(StatePath());
-        try
-        {
-            if (text.empty() || !JsonObject::TryParse(text, o) || !o.HasKey(L"build") || !o.HasKey(L"changed")) return Text::KosNotChecked;
-            if (std::wstring(o.GetNamedString(L"build")) != WindowsBuild()) { warn = true; return Text::KosWindowsChanged; }
-            const int changed = static_cast<int>(o.GetNamedNumber(L"changed"));
-            if (changed <= 0) return Text::KosAsSet;
-            wchar_t buffer[96]; swprintf_s(buffer, Text::KosChangedFormat, changed);
-            warn = true;
-            return buffer;
-        }
-        catch (...) { return Text::KosNotChecked; }
+        int changed = 0;
+        const auto line = KosStateLine(ReadText(StatePath()), WindowsBuild(), changed);
+        warn = line == KosLine::WindowsChanged || line == KosLine::Changed;
+        if (line == KosLine::AsSet) return Text::KosAsSet;
+        if (line == KosLine::WindowsChanged) return Text::KosWindowsChanged;
+        if (line == KosLine::NotChecked) return Text::KosNotChecked;
+        wchar_t buffer[96];
+        swprintf_s(buffer, Text::KosChangedFormat, changed);
+        return buffer;
     }
 
     QuickState Quick(const std::wstring& id, bool read = true)
@@ -586,30 +604,33 @@ namespace
 
     /// Everything that may take a while to read (radios, services, the audio device, the KOS state file), on a worker; the menu shows the
     /// last values at once and is drawn again when these arrive. One worker at a time; a newer request is read after it.
-    struct States { std::vector<QuickState> Quick; bool IndexOn; std::wstring KosText; bool KosWarn; };
+    struct States { std::vector<QuickState> Quick; bool IndexOn = true; std::wstring KosText; bool KosWarn = false; };
+    std::mutex g_statesLock;
+    std::unique_ptr<States> g_statesSlot; // the newest read, taken by the menu's thread on WmStatesDone
     std::atomic<bool> g_statesBusy, g_statesAgain;
     void ReadStatesAsync(std::vector<std::wstring> ids)
     {
         if (g_statesBusy.exchange(true)) { g_statesAgain = true; return; }
         std::thread([ids]
         {
-            winrt::init_apartment(winrt::apartment_type::multi_threaded);
-            do
+            try
             {
-                g_statesAgain = false;
-                auto st = std::make_unique<States>();
-                try
+                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                do
                 {
+                    g_statesAgain = false;
+                    auto st = std::make_unique<States>();
                     ReadRadios();
                     for (auto& id : ids) st->Quick.push_back(Quick(id));
                     st->IndexOn = IndexingOn();
                     st->KosText = KosStateText(st->KosWarn);
-                }
-                catch (...) { st.reset(); }
-                if (st && PostMessageW(g_menu, WmStatesDone, 0, reinterpret_cast<LPARAM>(st.get()))) st.release();
-            } while (g_statesAgain);
+                    { std::lock_guard g(g_statesLock); g_statesSlot = std::move(st); }
+                    PostMessageW(g_menu, WmStatesDone, 0, 0);
+                } while (g_statesAgain);
+                winrt::uninit_apartment();
+            }
+            catch (...) { Log(L"reading the quick buttons' states failed"); }
             g_statesBusy = false;
-            winrt::uninit_apartment();
         }).detach();
     }
 
@@ -630,10 +651,10 @@ namespace
     }
 
     // ---------- power ----------
+    /// 0 lock, 1 sign out, 2 sleep, 3 restart, 4 shut down.
     void Power(int what)
     {
         if (what == 0) { LockWorkStation(); return; }
-        if (what == 2) { SetSuspendState(FALSE, FALSE, FALSE); return; }
         HANDLE token;
         if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
         {
@@ -643,8 +664,10 @@ namespace
             AdjustTokenPrivileges(token, FALSE, &p, 0, nullptr, nullptr);
             CloseHandle(token);
         }
-        const UINT flags = what == 1 ? EWX_LOGOFF : what == 3 ? EWX_REBOOT : EWX_SHUTDOWN | EWX_POWEROFF;
-        ExitWindowsEx(flags, SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_FLAG_PLANNED);
+        bool ok;
+        if (what == 2) ok = SetSuspendState(FALSE, FALSE, FALSE);
+        else ok = ExitWindowsEx(what == 1 ? EWX_LOGOFF : what == 3 ? EWX_REBOOT : EWX_SHUTDOWN | EWX_POWEROFF, SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_FLAG_PLANNED);
+        if (!ok) Log(L"power action " + std::to_wstring(what) + L" failed: " + std::to_wstring(GetLastError()));
     }
 
     // ---------- drawing ----------
@@ -1061,10 +1084,10 @@ namespace
         AddHit(p, Act::PowerMenu, 0, Text::Power);
         right -= 44;
         if (g_powerOpen)
-            for (int k = 3; k >= 0; k--)
+            for (int k = 4; k >= 0; k--)
             {
-                const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777 };
-                const wchar_t* tips[] = { Text::Lock, Text::SignOut, Text::Sleep, Text::Restart };
+                const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777, 0xE7E8 };
+                const wchar_t* tips[] = { Text::Lock, Text::SignOut, Text::Sleep, Text::Restart, Text::ShutDown };
                 const D2D1_RECT_F b{ right - 36, y + 10, right, y + 46 };
                 if (Hovered(Act::PowerDo, k)) Fill(b, S2, 8);
                 Glyph(glyphs[k], b, S3);
@@ -1117,10 +1140,10 @@ namespace
             if (g_powerOpen)
             {
                 float right = x + iw;
-                for (int k = 3; k >= 0; k--)
+                for (int k = 4; k >= 0; k--)
                 {
-                    const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777 };
-                    const wchar_t* tips[] = { Text::Lock, Text::SignOut, Text::Sleep, Text::Restart };
+                    const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777, 0xE7E8 };
+                    const wchar_t* tips[] = { Text::Lock, Text::SignOut, Text::Sleep, Text::Restart, Text::ShutDown };
                     const D2D1_RECT_F b{ right - 36, y, right, y + 36 };
                     if (Hovered(Act::PowerDo, k)) Fill(b, S2, 8);
                     Glyph(glyphs[k], b, S3);
@@ -1284,8 +1307,10 @@ namespace
         ReadStatesAsync(g_config.Quick);
     }
 
-    void Open(WPARAM reason)
+    /// False when the menu can't be drawn (no render target): the caller opens Windows' Start menu then.
+    bool Open(WPARAM reason)
     {
+        if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
         g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1;
         Refresh();
         PlaceMenu();
@@ -1300,6 +1325,18 @@ namespace
             PROCESS_MEMORY_COUNTERS_EX m{ sizeof m };
             if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m)) Log(L"perf: private " + std::to_wstring(m.PrivateUsage / 1024) + L" KB");
         }
+        return true;
+    }
+
+    /// A Win tap, injected (KOS Start's hook lets injected keys through): Windows' own Start menu opens.
+    void WindowsStart()
+    {
+        INPUT in[2]{};
+        in[0].type = in[1].type = INPUT_KEYBOARD;
+        in[0].ki.wVk = in[1].ki.wVk = VK_LWIN;
+        in[0].ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+        in[1].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY;
+        if (SendInput(2, in, sizeof(INPUT)) != 2) Log(L"Windows' Start menu: the Win tap was refused (" + std::to_wstring(GetLastError()) + L")");
     }
 
     void Activate(int index, bool right)
@@ -1380,18 +1417,7 @@ namespace
         case Act::AllApps: g_allApps = true; g_scroll = 0; Redraw(); break;
         case Act::Back: g_allApps = false; Redraw(); break;
         case Act::KosState: Hide(); OpenToolbox(L"--page kos-state"); break;
-        case Act::RecentOn:
-        {
-            HKEY key;
-            if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) == ERROR_SUCCESS)
-            {
-                const DWORD one = 1;
-                RegSetValueExW(key, L"Start_TrackDocs", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&one), sizeof one);
-                RegCloseKey(key);
-            }
-            Refresh(); Redraw();
-            break;
-        }
+        case Act::RecentOn: Hide(); OpenToolbox(L"--item recent-files"); break;
         case Act::IndexOn: Hide(); OpenToolbox(L"--item windows-search"); break;
         case Act::Clear: g_query.clear(); Rebuild(); Redraw(); break;
         default: break;
@@ -1433,15 +1459,25 @@ namespace
     {
         if (msg == g_toggle)
         {
-            PostMessageW(hwnd, WmShow, w, 0); // answered at once: the key hook waits on it
+            PostMessageW(hwnd, WmShow, w == 2 ? 2 : 0, 0); // KosShell.dll's Start button click (2); nothing waits on the answer
             return 1;
         }
         switch (msg)
         {
         case WmShow:
             if (w == 3) { if (IsWindowVisible(hwnd)) ReadStatesAsync(g_config.Quick); return 0; }
-            if (IsWindowVisible(hwnd)) Hide();
-            else if (GetTickCount64() - g_hiddenAt > 300) Open(w); // the click that closed it by taking the focus away isn't a reopen
+#ifdef KOS_START_PROBE
+            if (g_testStall && w != 3) { Log(L"test: stalling 1500 ms"); Sleep(1500); }
+#endif
+            if (w == 1)
+            {
+                int pending = Pending;
+                if (!g_claim.compare_exchange_strong(pending, Taken)) return 0; // too late: the hook thread opened Windows' menu
+            }
+            else if (w != 2) return 0;
+            if (IsWindowVisible(hwnd)) { Hide(); return 0; }
+            if (w == 2 && GetTickCount64() - g_hiddenAt <= 300) return 0; // the click that closed it by taking the focus away isn't a reopen
+            if (!Open(w)) WindowsStart();
             return 0;
         case WmFilesDone:
             if (static_cast<unsigned>(w) == g_searchAsked && IsWindowVisible(hwnd))
@@ -1471,7 +1507,9 @@ namespace
             return 0;
         case WmStatesDone:
         {
-            std::unique_ptr<States> st(reinterpret_cast<States*>(l));
+            std::unique_ptr<States> st;
+            { std::lock_guard g(g_statesLock); st = std::move(g_statesSlot); }
+            if (!st) return 0;
             if (st->Quick.size() == g_quick.size()) g_quick = st->Quick; // else the config changed meanwhile: the next read brings them
             g_indexOn = st->IndexOn;
             g_kosText = st->KosText; g_kosWarn = st->KosWarn;
@@ -1479,7 +1517,7 @@ namespace
             return 0;
         }
         case WM_WTSSESSION_CHANGE:
-            if (w == WTS_SESSION_UNLOCK || w == WTS_SESSION_LOGON) PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
+            if (w == WTS_SESSION_UNLOCK || w == WTS_SESSION_LOGON) PostThreadMessageW(g_hookThread, HookReinstall, 1, 0); // 1: forget a Win held across the lock
             return 0;
         case WM_ACTIVATE:
             if (LOWORD(w) == WA_INACTIVE) Hide();
@@ -1549,20 +1587,17 @@ namespace
     }
 
     // ---------- the Windows key ----------
-    // Win down passes (Windows needs it for Win+E and the others); any key or click while it is down makes it a shortcut. A Win up with
-    // nothing in between is the menu: the real up is swallowed and replaced by a mask key (a code no keyboard sends) and the up, so
-    // Windows sees a shortcut and doesn't open its own Start menu, but only when the menu window answered within 200 ms. Otherwise the
-    // up goes on and Windows' Start menu opens. A hung process has its hook skipped by Windows: the keys go on as if it weren't there.
-    bool g_winDown, g_other;
+    // StartCore's WinKeyStep decides, and no real key is ever swallowed: at Win down (with the menu there) the hook thread sends a mask
+    // key, so Windows won't open its own menu on the up; a Win up with nothing in between is handed to the menu, which must claim it
+    // within ClaimMs, or the hook thread opens Windows' Start menu (a Win tap). The hook itself only posts to its own thread: KOS sets
+    // LowLevelHooksTimeout to 1 ms, and Windows silently drops a hook that takes longer (closing the menu and an unlock install it again).
+    // Ctrl+Esc is left to Windows' Start menu.
+    WinKeys g_keys; // the hook thread's only
+    std::atomic<bool> g_maskSent;
     const WORD MaskKey = 0xE8; // unassigned
     HHOOK g_keyboard, g_mouse;
 
-    /// The menu takes the key when its window is there and its thread isn't hung. The hook only posts: KOS sets LowLevelHooksTimeout to
-    /// 1 ms, and Windows silently drops a hook that takes longer (Hide and an unlock install it again).
-    bool MenuTakes()
-    {
-        return g_menu && !IsHungAppWindow(g_menu) && PostMessageW(g_menu, WmShow, 1, 0);
-    }
+    bool MenuThere() { return g_menu && !IsHungAppWindow(g_menu); }
 
     LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l)
     {
@@ -1570,28 +1605,14 @@ namespace
         {
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
             const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, win = k->vkCode == VK_LWIN || k->vkCode == VK_RWIN;
-            if (!(k->flags & LLKHF_INJECTED))
+            const bool wasDown = g_keys.Down;
+            switch (WinKeyStep(g_keys, k->vkCode, down, (k->flags & LLKHF_INJECTED) != 0, win && down && MenuThere(), g_maskSent))
             {
-                if (win && down) { if (!g_winDown) { g_winDown = true; g_other = false; PostThreadMessageW(g_hookThread, HookMouseOn, 0, 0); } }
-                else if (win)
-                {
-                    const bool alone = g_winDown && !g_other;
-                    g_winDown = false;
-                    PostThreadMessageW(g_hookThread, HookMouseOff, 0, 0);
-                    if (alone)
-                    {
-                        QueryPerformanceCounter(&g_keyAt);
-                        // The real up is swallowed; the mask key and the up are sent right after this returns (from this thread's loop).
-                        if (MenuTakes() && PostThreadMessageW(g_hookThread, HookSend, k->vkCode, 0)) return 1;
-                    }
-                }
-                else if (down && g_winDown) g_other = true;
-                else if (down && k->vkCode == VK_ESCAPE && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && !(GetAsyncKeyState(VK_MENU) & 0x8000) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000))
-                {
-                    QueryPerformanceCounter(&g_keyAt);
-                    if (MenuTakes()) return 1; // Ctrl+Esc
-                }
+            case KeyAction::SendMask: g_maskSent = false; PostThreadMessageW(g_hookThread, HookMask, 0, 0); break;
+            case KeyAction::Open: QueryPerformanceCounter(&g_keyAt); PostThreadMessageW(g_hookThread, HookOpen, 0, 0); break;
+            default: break;
             }
+            if (g_keys.Down != wasDown) PostThreadMessageW(g_hookThread, g_keys.Down ? HookMouseOn : HookMouseOff, 0, 0);
         }
         return CallNextHookEx(nullptr, code, w, l);
     }
@@ -1599,9 +1620,12 @@ namespace
     /// Installed only while the Windows key is held (a click then makes it a shortcut): no mouse hook the rest of the time.
     LRESULT CALLBACK MouseHook(int code, WPARAM w, LPARAM l)
     {
-        if (code == HC_ACTION && g_winDown && (w == WM_LBUTTONDOWN || w == WM_RBUTTONDOWN || w == WM_MBUTTONDOWN || w == WM_MOUSEWHEEL)) g_other = true;
+        if (code == HC_ACTION && (w == WM_LBUTTONDOWN || w == WM_RBUTTONDOWN || w == WM_MBUTTONDOWN || w == WM_XBUTTONDOWN || w == WM_MOUSEWHEEL))
+            WinKeyStep(g_keys, 0, true, false, false, false);
         return CallNextHookEx(nullptr, code, w, l);
     }
+
+    void Unhook(HHOOK& hook) { if (hook) UnhookWindowsHookEx(hook); hook = nullptr; }
 
     DWORD WINAPI HookThread(void*)
     {
@@ -1610,22 +1634,43 @@ namespace
         PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE); // the queue exists before the first post
         g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
         if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
+        UINT_PTR claimTimer = 0;
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
         {
-            if (m.message == HookSend)
+            if (m.message == HookMask)
             {
-                INPUT in[3]{};
-                in[0].type = in[1].type = in[2].type = INPUT_KEYBOARD;
-                in[0].ki.wVk = MaskKey; in[1].ki.wVk = MaskKey; in[1].ki.dwFlags = KEYEVENTF_KEYUP;
-                in[2].ki.wVk = static_cast<WORD>(m.wParam); in[2].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY;
-                SendInput(3, in, sizeof(INPUT));
+                INPUT in[2]{};
+                in[0].type = in[1].type = INPUT_KEYBOARD;
+                in[0].ki.wVk = in[1].ki.wVk = MaskKey;
+                in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                const UINT sent = SendInput(2, in, sizeof(INPUT));
+                g_maskSent = sent == 2; // refused (an elevated window or the secure desktop in front): Windows' menu opens on this press
+                if (sent != 2) Log(L"the mask key was refused (" + std::to_wstring(GetLastError()) + L"): Windows' Start menu for this press");
+            }
+            else if (m.message == HookOpen)
+            {
+                g_claim = Pending;
+                if (!PostMessageW(g_menu, WmShow, 1, 0)) { g_claim = Idle; WindowsStart(); }
+                else claimTimer = SetTimer(nullptr, claimTimer, ClaimMs, nullptr);
+            }
+            else if (m.message == WM_TIMER && m.hwnd == nullptr && claimTimer && m.wParam == claimTimer)
+            {
+                KillTimer(nullptr, claimTimer);
+                claimTimer = 0;
+                int pending = Pending;
+                if (g_claim.compare_exchange_strong(pending, Abandoned)) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
+                else if (g_perf) Log(L"perf: claimed in time");
             }
             else if (m.message == HookMouseOn) { if (!g_mouse) g_mouse = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, GetModuleHandleW(nullptr), 0); }
-            else if (m.message == HookMouseOff) { if (g_mouse) UnhookWindowsHookEx(g_mouse); g_mouse = nullptr; }
-            else if (m.message == HookReinstall && !g_winDown)
+            else if (m.message == HookMouseOff) Unhook(g_mouse);
+            else if (m.message == HookReinstall && (m.wParam == 1 || !g_keys.Down))
             {
-                if (g_keyboard) UnhookWindowsHookEx(g_keyboard);
+                // The menu closed, or the session was unlocked: a fresh hook (Windows may have dropped this one without a word).
+                g_keys = {};
+                Unhook(g_mouse);
+                Unhook(g_keyboard);
                 g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
+                if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
             }
             else DispatchMessageW(&m);
         }
@@ -1639,6 +1684,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     const auto mutex = CreateMutexW(nullptr, TRUE, L"Local\\KosStart");
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     g_perf = commandLine && wcsstr(commandLine, L"--perf");
+#ifdef KOS_START_PROBE
+    g_testStall = commandLine && wcsstr(commandLine, L"--test-stall");
+#endif
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
     QueryPerformanceFrequency(&g_freq);

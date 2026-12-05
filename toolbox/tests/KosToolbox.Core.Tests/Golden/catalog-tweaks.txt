@@ -2280,7 +2280,7 @@ tweak start-menu
     { SettingSpec
         Optional = False
         Setting = { KosStartSetting
-            Display = "HKCU\\Software\\TheKOS\\Shell\\KosStart (1 = KOS Start is the menu)"
+            Display = "HKCU\\Software\\TheKOS\\Start\\Enabled (1 = KOS Start is the menu)"
             Key = "kosstart:menu"
             MachineWide = False
           }
@@ -2346,6 +2346,63 @@ tweak kos-start-layout
   ]
   Tab = "Visuals"
   WindowsDefault = null
+tweak recent-files
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "Windows keeps a list of the files you open: Start\u0027s recent files, File Explorer\u0027s Recent and the apps\u0027 jump lists. KOS turns it off; KOS Start\u0027s B3 layout shows it while it is on."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "recent-files"
+  Kind = Toggle
+  KosDefault = "off"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Recent files"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Recent files Windows keeps a list of the files you open: Start\u0027s recent files, File Explorer\u0027s Recent and the apps\u0027 jump lists. KOS turns it off; KOS Start\u0027s B3 layout shows it while it is on. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "TheKOS_reg.reg (Start_TrackDocs); shell\\start (KOS Start B3)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced \u2192 Start_TrackDocs"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\Start_TrackDocs"
+            Kind = DWord
+            MachineWide = False
+            Name = "Start_TrackDocs"
+            Path = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = "on"
 tweak start-menu-search
   Compatibility = <delegate>
   ConfirmationNote = null

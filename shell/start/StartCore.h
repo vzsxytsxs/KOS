@@ -32,10 +32,27 @@ namespace KosStart
     /// The items matching the query, best first: name starts with it, then a word of the name does, then the name contains it, then a
     /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing.
     std::vector<int> Rank(const std::wstring& query, const std::vector<Item>& items, int max);
+
+    /// The Windows key, as KosStart.exe's low-level keyboard hook sees it. No real key is ever swallowed: when Win goes down and the
+    /// menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut and won't open
+    /// its own Start menu on the up; the real up always goes on. A Win up with nothing pressed in between, after a mask that was sent,
+    /// asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Injected keys change nothing.
+    struct WinKeys { bool Down = false, Other = false; };
+    enum class KeyAction { Pass = 0, SendMask = 1, Open = 2 };
+    /// vk 0 is a mouse button going down. menuThere: the menu's window exists and answers; maskSent: the last mask went out.
+    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent);
+
+    /// The KOS state line from kos-state.json (KOS Toolbox writes it after a KOS state check) for the Windows build now ("26300.9457").
+    enum class KosLine { NotChecked = 0, AsSet = 1, WindowsChanged = 2, Changed = 3 };
+    KosLine KosStateLine(const std::wstring& json, const std::wstring& build, int& changed);
 }
 
 extern "C"
 {
+    /// Tests: WinKeyStep over count events (vk | down 0x10000 | injected 0x20000 | menu there 0x40000 | mask sent 0x80000); writes the actions.
+    __declspec(dllexport) int KosStartWinKeys(const int* events, int count, int* actions);
+    /// Tests: KosStateLine; changed receives the count for Changed.
+    __declspec(dllexport) int KosStartKosState(const wchar_t* json, const wchar_t* build, int* changed);
     /// Tests: the normalized config (WriteConfig of ParseConfig) of json; returns its length, or -1 when out is too small.
     __declspec(dllexport) int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength);
     /// Tests: Rank over count items; writes up to max indexes into out and returns how many.

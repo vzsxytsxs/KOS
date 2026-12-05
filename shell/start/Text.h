@@ -16,7 +16,7 @@ namespace KosStart::Text
     inline const wchar_t* FilesOff = L"File search needs Windows Search indexing, which is off";
     inline const wchar_t* FilesTurnOn = L"Turn on in KOS Toolbox";
     inline const wchar_t* Apps = L"Apps", * Settings = L"Settings", * FoldersGroup = L"Folders", * Files = L"Files";
-    inline const wchar_t* Pin = L"Pin to Start", * Unpin = L"Unpin from Start", * OpenFileLocation = L"Open file location";
+    inline const wchar_t* Pin = L"Pin to Start", * Unpin = L"Unpin from Start";
 
     inline const wchar_t* Wifi = L"Wi-Fi", * Bluetooth = L"Bluetooth", * Volume = L"Volume", * KosState = L"KOS state", * Gamemode = L"Gamemode";
     inline const wchar_t* On = L"On", * Off = L"Off", * Muted = L"Muted", * NotAvailable = L"Not available";
