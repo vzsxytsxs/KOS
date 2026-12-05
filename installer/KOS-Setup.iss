@@ -521,8 +521,10 @@ end;
 
 { PowerShell that defines [KosLinks]::Count(path): the number of names (hard links) of a file, read through a handle opened with FILE_READ_ATTRIBUTES only and
   every sharing mode, which no other process's open of the file can refuse (an open for attributes doesn't take part in sharing checks), and without following a reparse
-  point; -1 when it can't be opened or read. The callers refuse anything but 1 (fail closed). [char]34 is the double quote, which the -Command "..." of Powershell(...)
-  can't carry. }
+  point; -1 when it can't be opened or read. The callers refuse anything but 1 (fail closed) and pass the path with \\?\ in front, so Windows doesn't drop a trailing dot
+  or space and open another file (the walks also refuse such names: Get-Acl and icacls would act on the other file too). [char]34 is the double quote, which the
+  -Command "..." of Powershell(...) can't carry. Add-Type compiles this C#: where PowerShell runs in Constrained Language Mode (WDAC) it can't, so every walk fails
+  and the setup stops (closed). }
 function LinkCounter: String;
 begin
   Result := '$q = [char]34; Add-Type -TypeDefinition (''using System; using System.Runtime.InteropServices; public static class KosLinks { ' +
@@ -536,7 +538,7 @@ end;
 
 { A hard link (a file with more than one name: not a reparse point, and it reports its target's owner) counts as a link: before the lock a user could add one in the folder, pointing at
   a file of the Administrators that the user can write. Every file's names are counted (LinkCounter): more than one, or a count that can't be read,
-  stops the install. Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
+  stops the install, and so does a name that ends in a dot or a space (Windows would open another file under it). Everything inside a folder: refused if anything is a link or is not owned by SYSTEM, Administrators or TrustedInstaller. The walk never goes into a link. A user
   can create a file, a folder or a link anywhere in the image's TheKOS tree until the folder is locked (inherited Users:(WD,AD)). A link that survived the lock would send
   icacls, the extraction and the deletes somewhere else, and a file of a user that /setowner then gave to the Administrators would pass the Toolbox's owner checks
   (ToolDiscovery.OwnerProblem) and run as administrator. So ownership is never changed by force: what isn't already theirs stops the install. }
@@ -555,8 +557,9 @@ begin
       '$ok = @(''S-1-5-32-544'', ''S-1-5-18'', ''S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464''); ' +
       '$st = New-Object System.Collections.Stack; $st.Push(''' + Dir + '''); ' +
       'try { while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
+      'if ($e.Name.EndsWith(''.'') -or $e.Name.EndsWith('' '')) { Set-Content -LiteralPath $f -Value (''a name that ends in a dot or a space: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
       'if ($e.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
-      'if (-not $e.PSIsContainer) { $n = [KosLinks]::Count($e.FullName); if ($n -ne 1) { Set-Content -LiteralPath $f -Value $(if ($n -lt 0) { ''a file whose names could not be counted: '' + $e.FullName } else { ''a hard link ('' + $n + '' names): '' + $e.FullName }) -Encoding Default; exit 2 } }; ' +
+      'if (-not $e.PSIsContainer) { $n = [KosLinks]::Count(''\\?\'' + $e.FullName); if ($n -ne 1) { Set-Content -LiteralPath $f -Value $(if ($n -lt 1) { ''a file whose names could not be counted: '' + $e.FullName } else { ''a hard link ('' + $n + '' names): '' + $e.FullName }) -Encoding Default; exit 2 } }; ' +
       'if ($own -and ($ok -notcontains (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value)) { Set-Content -LiteralPath $f -Value (''not owned by SYSTEM or the Administrators group: '' + $e.FullName) -Encoding Default; exit 1 }; ' +
       'if ($e.PSIsContainer) { $st.Push($e.FullName) } } } } catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
   begin
@@ -809,8 +812,9 @@ begin
       'if ($i.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $i.FullName) -Encoding Default; exit 2 }; ' +
       '$why = Bad ''' + Dir + '''; if ($why) { Set-Content -LiteralPath $f -Value $why -Encoding Default; exit 2 }; $st.Push(''' + Dir + '''); ' +
       'while ($st.Count) { $d = $st.Pop(); foreach ($e in Get-ChildItem -LiteralPath $d -Force) { ' +
+      'if ($e.Name.EndsWith(''.'') -or $e.Name.EndsWith('' '')) { Set-Content -LiteralPath $f -Value (''a name that ends in a dot or a space: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
       'if ($e.Attributes -band 0x400) { Set-Content -LiteralPath $f -Value (''a link: '' + $e.FullName) -Encoding Default; exit 2 }; ' +
-      'if (-not $e.PSIsContainer) { $n = [KosLinks]::Count($e.FullName); if ($n -ne 1) { Set-Content -LiteralPath $f -Value $(if ($n -lt 0) { ''a file whose names could not be counted: '' + $e.FullName } else { ''a hard link ('' + $n + '' names): '' + $e.FullName }) -Encoding Default; exit 2 } }; ' +
+      'if (-not $e.PSIsContainer) { $n = [KosLinks]::Count(''\\?\'' + $e.FullName); if ($n -ne 1) { Set-Content -LiteralPath $f -Value $(if ($n -lt 1) { ''a file whose names could not be counted: '' + $e.FullName } else { ''a hard link ('' + $n + '' names): '' + $e.FullName }) -Encoding Default; exit 2 } }; ' +
       'if ($e.PSIsContainer) { $why = Bad $e.FullName; if ($why) { Set-Content -LiteralPath $f -Value $why -Encoding Default; exit 2 }; $st.Push($e.FullName) } } } } ' +
       'catch { Set-Content -LiteralPath $f -Value (''an entry that could not be read: '' + $_.Exception.Message) -Encoding Default; exit 3 }; exit 0') <> 0 then
   begin

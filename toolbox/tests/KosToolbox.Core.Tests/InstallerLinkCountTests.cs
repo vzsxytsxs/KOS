@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using KosToolbox.Core.Persistence;
 using Xunit;
 using Xunit.Abstractions;
@@ -15,7 +17,12 @@ public sealed class InstallerLinkCountTests : IDisposable
     readonly string _root = TestLinks.NewTemp("kos-linkcount-");
     readonly ITestOutputHelper _out;
     public InstallerLinkCountTests(ITestOutputHelper output) => _out = output;
-    public void Dispose() => TestLinks.Delete(_root);
+    public void Dispose()
+    {
+        // Through \\?\ so the names ending in a dot or a space are deleted as they are (not rewritten to their neighbours).
+        try { Directory.Delete(@"\\?\" + _root, true); } catch (IOException) { /* temp cleanup: left to the OS */ } catch (UnauthorizedAccessException) { /* idem */ }
+        TestLinks.Delete(_root);
+    }
 
     public static TheoryData<string> Walks => new() { "CheckTree", "FolderTreeProblem" };
 
@@ -25,7 +32,7 @@ public sealed class InstallerLinkCountTests : IDisposable
         var script = IssPowershell.Script(procedure, null, new Dictionary<string, string> { ["Dir"] = dir, ["Found"] = found, ["Own"] = "$false" });
         if (edit is not null) script = edit(script);
         var (exit, stdout, stderr) = IssPowershell.Run(script, _root);
-        var offender = File.Exists(found) ? File.ReadAllText(found).Trim() : "";
+        var offender = File.Exists(found) ? File.ReadAllText(found).TrimEnd('\r', '\n') : ""; // a trailing space can be part of the name
         if (exit is not (0 or 2)) offender += $" [stdout: {stdout.Trim()}] [stderr: {stderr.Trim()}]";
         return (exit, offender);
     }
@@ -41,6 +48,25 @@ public sealed class InstallerLinkCountTests : IDisposable
     {
         using (var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /H \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false })!) p.WaitForExit();
         Assert.True(File.Exists(link), "mklink /H failed");
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateHardLinkW(string link, string target, IntPtr security);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetFileInformationByHandle(SafeFileHandle handle, int infoClass, ref byte deleteFile, uint size);
+
+    /// <summary>A hard link whose name Win32 would rewrite (a trailing dot or space): made through \\?\, as a user can.</summary>
+    static void RawHardLink(string link, string target) =>
+        Assert.True(CreateHardLinkW(@"\\?\" + link, @"\\?\" + target, IntPtr.Zero), "CreateHardLinkW failed: " + Marshal.GetLastWin32Error());
+
+    /// <summary>Marks the file for deletion and keeps it open: it stays listed in its folder, but every new open of it fails until the handle closes.</summary>
+    static SafeFileHandle DeletePending(string path)
+    {
+        var h = CreateFileW(path, 0x00010000 | 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero); // DELETE | GENERIC_READ, share read|write|delete, OPEN_EXISTING
+        Assert.False(h.IsInvalid, "open failed: " + Marshal.GetLastWin32Error());
+        byte delete = 1;
+        Assert.True(SetFileInformationByHandle(h, 4, ref delete, 1), "FileDispositionInfo failed: " + Marshal.GetLastWin32Error());
+        return h;
     }
 
     long Count(string path)
@@ -62,6 +88,15 @@ public sealed class InstallerLinkCountTests : IDisposable
         Assert.Equal(-1, Count(Path.Combine(_root, "not-there.txt")));
         using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             Assert.Equal(2, Count(file)); // held open with no sharing: an open for attributes only still reads it
+        // A name with a trailing dot: without \\?\ Windows drops the dot and counts plain.txt's twin instead.
+        var other = Path.Combine(_root, "other.txt");
+        File.WriteAllText(other, "y");
+        RawHardLink(file + ".", other);
+        Assert.Equal(2, Count(@"\\?\" + file + "."));
+        var pending = Path.Combine(_root, "pending.txt");
+        File.WriteAllText(pending, "z");
+        using (DeletePending(pending))
+            Assert.Equal(-1, Count(pending)); // a real open that fails
     }
 
     [Theory]
@@ -100,16 +135,32 @@ public sealed class InstallerLinkCountTests : IDisposable
         var tree = Tree("Unreadable");
         var file = Path.Combine(tree, "a.txt");
         File.WriteAllText(file, "x");
-        // The counter's failure (the open or the read refused) stands in for the call: making Windows refuse an open for attributes to an elevated administrator
-        // takes more than an ACL (the folder's list right grants it).
-        var (exit, offender) = Walk(procedure, tree, s =>
+        // Delete-pending: still listed, but no open succeeds (an ACL can't refuse an elevated administrator's open for attributes).
+        using (DeletePending(file))
         {
-            Assert.Contains("[KosLinks]::Count($e.FullName)", s);
-            return s.Replace("[KosLinks]::Count($e.FullName)", "-1");
-        });
+            var (exit, offender) = Walk(procedure, tree);
+            Assert.True(exit == 2, $"exit {exit}: {offender}");
+            Assert.Contains("a file whose names could not be counted: " + file, offender);
+        }
+    }
+
+    [Theory]
+    [InlineData("CheckTree", ".")]
+    [InlineData("CheckTree", " ")]
+    [InlineData("FolderTreeProblem", ".")]
+    [InlineData("FolderTreeProblem", " ")]
+    public void AHardLinkWhoseNameEndsInADotOrASpace_BesideAFileWithoutIt_IsRefused(string procedure, string end)
+    {
+        if (TestLinks.NotElevated(_out)) return;
+        var tree = Tree("Trailing");
+        var decoy = Path.Combine(tree, "foo.cmd");
+        File.WriteAllText(decoy, "x"); // what Win32 would open instead of the link
+        var target = Path.Combine(_root, "users-file.txt");
+        File.WriteAllText(target, "y");
+        RawHardLink(decoy + end, target);
+        var (exit, offender) = Walk(procedure, tree);
         Assert.True(exit == 2, $"exit {exit}: {offender}");
-        Assert.Contains("could not be counted", offender);
-        Assert.Contains(file, offender);
+        Assert.Contains("a name that ends in a dot or a space: " + decoy + end, offender);
     }
 
     [Fact]
