@@ -32,6 +32,43 @@ public class ShellHostTests
     }
 
     [Fact]
+    public void TheDllGoesIntoExplorerOnlyWhenWanted_ThroughTheWayItsTaskbarHas()
+    {
+        Assert.Equal("Inject", ExportFor(xaml: true, win32: false, styleWanted: true, kosStart: false));
+        Assert.Equal("Inject", ExportFor(xaml: true, win32: false, styleWanted: false, kosStart: true));
+        Assert.Equal("Inject", ExportFor(xaml: true, win32: false, styleWanted: true, kosStart: true));
+        Assert.Null(ExportFor(xaml: true, win32: false, styleWanted: false, kosStart: false));
+        Assert.Equal("InjectClassic", ExportFor(xaml: false, win32: true, styleWanted: false, kosStart: true)); // only KOS Start needs it there
+        Assert.Equal("InjectClassic", ExportFor(xaml: false, win32: true, styleWanted: true, kosStart: true));
+        Assert.Null(ExportFor(xaml: false, win32: true, styleWanted: true, kosStart: false));                   // that style is the accent alone
+        Assert.Null(ExportFor(xaml: false, win32: true, styleWanted: false, kosStart: false));
+        Assert.Null(ExportFor(xaml: false, win32: false, styleWanted: true, kosStart: true));                   // not known yet: nothing
+    }
+
+    [Fact]
+    public void AWindows11TaskbarBeforeItsXaml_IsNotTakenForAWin32One()
+    {
+        var old = TimeSpan.FromMinutes(1);
+        Assert.True(IsWin32Taskbar(xaml: false, old, windows11Taskbar: false));
+        Assert.False(IsWin32Taskbar(xaml: true, old, windows11Taskbar: false));
+        Assert.False(IsWin32Taskbar(xaml: false, old, windows11Taskbar: true));                    // Taskbar.dll: its XAML is on the way
+        Assert.False(IsWin32Taskbar(xaml: false, old, windows11Taskbar: null));                    // modules unread
+        Assert.False(IsWin32Taskbar(xaml: false, TimeSpan.FromSeconds(3), windows11Taskbar: false)); // too early to tell
+        Assert.True(IsWin32Taskbar(xaml: false, TimeSpan.FromSeconds(10), windows11Taskbar: false));
+    }
+
+    [Fact]
+    public void EveryWayInIsAnExportOfTheDll()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "shell", "KosShell.def"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var exports = File.ReadAllLines(Path.Combine(dir.FullName, "shell", "KosShell.def")).Select(l => l.Trim().Split(' ')[0]).ToHashSet();
+        foreach (var (xaml, win32) in new[] { (true, false), (false, true) })
+            Assert.Contains(ExportFor(xaml, win32, styleWanted: false, kosStart: true) + "W", exports); // rundll32 calls the W export for a name
+    }
+
+    [Fact]
     public void TaskbarStyleReadsOnlyKnownValuesAndSwapsTheTintToAbgr()
     {
         const uint blue = 0xFFD47800; // Windows' default accent, ABGR

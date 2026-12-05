@@ -14,6 +14,9 @@ namespace KosGovernor.Core;
 /// <item>The Windows 11 taskbar draws its background in XAML: KosShell.dll, beside the engine, is loaded into Explorer through XAML
 /// diagnostics ("rundll32 KosShell.dll,Inject pid", run with Explorer's own token) and keeps the background rectangles transparent, so the accent shows through.
 /// It creates Local\KosShell.&lt;pid&gt;.On and .Changed, through which it's turned off and on again.</item>
+/// <item>KOS Start, when it is the Start menu, has the DLL take the Start button's press (with the style switch off when no style is wanted).
+/// A Win32 (Windows 10-style) taskbar has no XAML to load through: "rundll32 KosShell.dll,InjectClassic pid thread" sets a message hook on the
+/// taskbar window's thread, so Windows loads the DLL there; the style needs no DLL on that taskbar, only KOS Start does.</item>
 /// <item>Turning it off asks each taskbar to redo its own look (WM_SETTINGCHANGE "ImmersiveColorSet") and the DLL to put the
 /// rectangles' own brushes back.</item>
 /// <item>Crash guard: before loading the DLL, the Explorer it goes into is written to shell-guard.txt. If that Explorer ends within 30 seconds
@@ -121,8 +124,7 @@ internal sealed class ShellHost
                 (_refusalLogged, _failedInto) = (false, 0);
                 return;
             }
-            var bar = FindWindow("Shell_TrayWnd", null);
-            if (bar != IntPtr.Zero && IsXaml(bar) && GetWindowThreadProcessId(bar, out var shellPid) != 0) Load(shellPid, on: false);
+            LoadFor(FindWindow("Shell_TrayWnd", null), styleWanted: false, startMenu);
             return;
         }
         _look = look;
@@ -132,9 +134,8 @@ internal sealed class ShellHost
         var tray = FindWindow("Shell_TrayWnd", null);
         if (tray == IntPtr.Zero) { State = $"{look.Name} · no taskbar yet"; return; }
         Reapply(force: true);
-        if (!IsXaml(tray)) { State = $"{look.Name} · Windows 10 taskbar"; return; }
-        if (GetWindowThreadProcessId(tray, out var pid) != 0) Load(pid);
-        State = _dllOn && _loadedInto == pid ? $"{look.Name} · Windows 11 taskbar (KOS Shell in Explorer)" : $"{look.Name} · Windows 11 taskbar: KOS Shell not loaded (see the log)";
+        var (pid, xaml) = LoadFor(tray, styleWanted: true, startMenu);
+        State = !xaml ? $"{look.Name} · Windows 10 taskbar" : _dllOn && _loadedInto == pid ? $"{look.Name} · Windows 11 taskbar (KOS Shell in Explorer)" : $"{look.Name} · Windows 11 taskbar: KOS Shell not loaded (see the log)";
     }
 
     static int _announcing;
@@ -171,8 +172,57 @@ internal sealed class ShellHost
         if (FindWindow("Shell_TrayWnd", null) is var tray && tray != IntPtr.Zero && GetWindowThreadProcessId(tray, out var pid) != 0 && Switch((int)pid, false)) _dllOn = false;
     }
 
-    /// <summary>KosShell.dll in this Explorer, its style switched on or off (loaded once per Explorer; not tried again in one it didn't load into).</summary>
-    void Load(uint pid, bool on = true)
+    /// <summary>The way KosShell.dll goes into Explorer for this taskbar, or null when nothing there wants it: XAML diagnostics on the
+    /// Windows 11 taskbar (the style or KOS Start), a message hook on a Win32 one (KOS Start only: that taskbar's style needs no DLL). A
+    /// taskbar that is neither yet (<see cref="IsWin32Taskbar"/>) gets nothing until it is.</summary>
+    internal static string? ExportFor(bool xaml, bool win32, bool styleWanted, bool kosStart) =>
+        xaml ? (styleWanted || kosStart ? "Inject" : null) : win32 && kosStart ? "InjectClassic" : null;
+
+    /// <summary>
+    /// A Win32 (Windows 10-style) taskbar: no XAML in its window, and an Explorer without the Windows 11 taskbar (Taskbar.dll) that has
+    /// had time to load it (the taskbar window comes up before its XAML). Anything unread (null) is not one: the hook on a Windows 11
+    /// taskbar would be loaded instead of the XAML way and never see the button.
+    /// </summary>
+    internal static bool IsWin32Taskbar(bool xaml, TimeSpan explorerAge, bool? windows11Taskbar) =>
+        !xaml && explorerAge >= TimeSpan.FromSeconds(10) && windows11Taskbar == false;
+
+    int _win32Pid; // the Explorer whose taskbar was found to be a Win32 one (its modules aren't read again)
+
+    bool IsWin32Taskbar(uint pid, bool xaml)
+    {
+        if (xaml) return false;
+        if (_win32Pid == pid) return true;
+        var (age, windows11) = (TimeSpan.Zero, (bool?)null);
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            age = DateTime.Now - p.StartTime;
+            if (age >= TimeSpan.FromSeconds(10))
+            {
+                windows11 = false;
+                foreach (System.Diagnostics.ProcessModule m in p.Modules)
+                    using (m) windows11 |= string.Equals(m.ModuleName, "Taskbar.dll", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception) { windows11 = null; }
+        if (!IsWin32Taskbar(xaml, age, windows11)) return false;
+        _win32Pid = (int)pid;
+        return true;
+    }
+
+    /// <summary>KosShell.dll in this taskbar's Explorer when <see cref="ExportFor"/> says so. Its Explorer (0 without one) and whether the taskbar is XAML.</summary>
+    (uint Pid, bool Xaml) LoadFor(IntPtr tray, bool styleWanted, bool kosStart)
+    {
+        if (tray == IntPtr.Zero || GetWindowThreadProcessId(tray, out var pid) is var thread && thread == 0) return (0, false);
+        var xaml = IsXaml(tray);
+        if (ExportFor(xaml, kosStart && IsWin32Taskbar(pid, xaml), styleWanted, kosStart) is { } export)
+            Load(pid, on: styleWanted && xaml, export == "Inject" ? $"Inject {pid}" : $"InjectClassic {pid} {thread}");
+        return (pid, xaml);
+    }
+
+    /// <summary>KosShell.dll in this Explorer through <paramref name="entry"/> (the export and its arguments), its style switched on or
+    /// off (loaded once per Explorer; not tried again in one it didn't load into).</summary>
+    void Load(uint pid, bool on, string entry)
     {
         if (Switch((int)pid, on, _parts)) // its events are there
         {
@@ -201,7 +251,7 @@ internal sealed class ShellHost
             ConfigStore.PrepareDirectory();
             File.WriteAllText(GuardPath, $"{pid} {DateTime.UtcNow.Ticks}");
             var rundll = Path.Combine(Environment.SystemDirectory, "rundll32.exe");
-            var code = UserLaunch.Run(rundll, $"\"{rundll}\" \"{DllPath}\",Inject {pid}", 15000);
+            var code = UserLaunch.Run(rundll, $"\"{rundll}\" \"{DllPath}\",{entry}", 15000);
             if (code == 0 && Switch((int)pid, on, _parts) && HasModule((int)pid, "KosShell.dll")) { (_loadedInto, _dllOn) = ((int)pid, true); Log.Info($"KOS Shell loaded into Explorer (pid {pid}){(on ? ": taskbar background clear" : " for KOS Start's Start button")}."); }
             else { Log.Warn($"Taskbar style: KOS Shell didn't load into Explorer (pid {pid}, {(code is { } c ? $"0x{c:X8}" : "no answer")}); not tried again in this Explorer."); _failedInto = (int)pid; }
         }

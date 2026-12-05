@@ -4,8 +4,11 @@
 // KosStart.exe's hook thread took it (its message-only window KosStart.Claim is there, belongs to the KosStart.exe next to this DLL and
 // isn't hung; that thread then hands the press to the menu, or to Windows' Start menu when the menu doesn't claim it within 250 ms). In
 // every other case the press goes on and Windows' own Start menu opens: it fails open by construction. (On Windows 11 the taskbar's pointer input
-// doesn't pass through Explorer's message queues, so a message hook can't see it.) The Windows key is KosStart.exe's own (a low-level
-// keyboard hook there). Nothing here draws, reads files or parses anything; messages only go out to KosStart.exe.
+// doesn't pass through Explorer's message queues, so a message hook can't see it.) A Win32 (Windows 10-style) taskbar has no XAML: its
+// Start button is a window of class Start inside Shell_TrayWnd (or Shell_SecondaryTrayWnd) and its mouse input is posted to the taskbar's
+// thread, so KosStartClassic's message hook on that thread sees the press before the button and, taken the same way, turns it (and its
+// release) into WM_NULL. The Windows key is KosStart.exe's own (a low-level keyboard hook there). Nothing here draws, reads files or
+// parses anything; messages only go out to KosStart.exe.
 #include <windows.h>
 #undef GetCurrentTime
 #include <winrt/base.h>
@@ -127,6 +130,55 @@ namespace
         })), false);
         StartLog(L"Start button handlers on");
     }
+
+    bool g_classicTaken = false; // the taskbar thread's last press was handed to KosStart.exe (only touched on that thread)
+
+    /// A Win32 taskbar's Start button: class Start, its parent a taskbar.
+    bool IsStartButton(HWND window)
+    {
+#ifdef KOS_START_TEST_UNKNOWN // VM failure build: a taskbar whose Start button isn't the one expected
+        const wchar_t* start = L"Start-unknown";
+#else
+        const wchar_t* start = L"Start";
+#endif
+        wchar_t name[32];
+        if (!window || !GetClassNameW(window, name, 32) || wcscmp(name, start) != 0) return false;
+        const auto parent = GetParent(window);
+        return parent && GetClassNameW(parent, name, 32) && (wcscmp(name, L"Shell_TrayWnd") == 0 || wcscmp(name, L"Shell_SecondaryTrayWnd") == 0);
+    }
+
+    /// Every message the taskbar's thread takes from its queue: a left press on the Start button (a double click is a press too) goes
+    /// to KosStart.exe and, taken, becomes WM_NULL, like its release; anything else goes on untouched.
+    LRESULT CALLBACK ClassicProc(int code, WPARAM w, LPARAM l)
+    {
+        if (code == HC_ACTION && w == PM_REMOVE)
+        {
+            auto& m = *reinterpret_cast<MSG*>(l);
+#ifdef KOS_START_PROBE
+            if ((m.message >= WM_MOUSEFIRST && m.message <= WM_MOUSELAST) || (m.message >= 0x0245 && m.message <= 0x0251)) // mouse, WM_POINTER*
+                if (wchar_t id[16]; m.message != WM_MOUSEMOVE && IsStartButton(m.hwnd) && swprintf_s(id, L"0x%04X", m.message) > 0) StartLog(L"Start button message " + std::wstring(id));
+#endif
+            if (m.message == WM_LBUTTONDOWN || m.message == WM_LBUTTONDBLCLK)
+            {
+                g_classicTaken = IsStartButton(m.hwnd) && Forward();
+                if (g_classicTaken) m.message = WM_NULL;
+            }
+            else if (m.message == WM_LBUTTONUP && g_classicTaken)
+            {
+                g_classicTaken = false;
+                if (IsStartButton(m.hwnd)) m.message = WM_NULL;
+            }
+        }
+        return CallNextHookEx(nullptr, code, w, l);
+    }
+}
+
+bool KosStartClassic()
+{
+    // Kept for Explorer's life, like the module (pinned by Setup).
+    const bool ok = SetWindowsHookExW(WH_GETMESSAGE, ClassicProc, nullptr, GetCurrentThreadId()) != nullptr;
+    StartLog(ok ? L"Win32 Start button hook on" : L"Win32 Start button hook failed");
+    return ok;
 }
 
 /// Called by the Tap for the elements named LaunchListButton (on that element's UI thread). Until the Start button is found nothing is

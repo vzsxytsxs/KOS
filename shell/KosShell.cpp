@@ -352,6 +352,41 @@ namespace
     };
 
     winrt::com_ptr<Tap> g_tap; // one per Explorer: kept for the process's life
+    std::mutex g_setupLock;
+    bool g_setUp = false;
+
+    /// KOS Engine's switch and Look in this Explorer, this DLL pinned and ControlLoop running: once per Explorer, whichever way it
+    /// came in (XAML diagnostics or, on a Win32 taskbar, InjectClassic's message hook).
+    HRESULT Setup()
+    {
+        std::lock_guard guard(g_setupLock);
+        if (g_setUp) return S_OK;
+        const auto pid = std::to_wstring(GetCurrentProcessId());
+        // Only this DLL creates them, once per Explorer: names that already exist are someone else's, and aren't used. On a
+        // refusal the ones made here are closed again, so a later load into this Explorer can still create them.
+        const auto lookName = L"Local\\KosShell." + pid + L".Look";
+        HANDLE look = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Look), lookName.c_str());
+        const auto refuse = [&](const std::wstring& name, HRESULT hr)
+        {
+            Log(name + L" already exists: not loading");
+            for (auto h : { &look, &g_onEvent, &g_changedEvent }) if (*h) { CloseHandle(*h); *h = nullptr; }
+            return hr;
+        };
+        if (!look || GetLastError() == ERROR_ALREADY_EXISTS) return refuse(lookName, look ? E_ACCESSDENIED : HRESULT_FROM_WIN32(GetLastError()));
+        for (auto [handle, manual, name] : { std::tuple{ &g_onEvent, TRUE, L".On" }, std::tuple{ &g_changedEvent, FALSE, L".Changed" } })
+        {
+            *handle = CreateEventW(nullptr, manual, FALSE, (L"Local\\KosShell." + pid + name).c_str()); // .On starts off
+            if (!*handle || GetLastError() == ERROR_ALREADY_EXISTS) return refuse(L"Local\\KosShell." + pid + name, *handle ? E_ACCESSDENIED : HRESULT_FROM_WIN32(GetLastError()));
+        }
+        g_lookView = static_cast<const volatile Look*>(MapViewOfFile(look, FILE_MAP_READ, 0, 0, sizeof(Look))); // kept for Explorer's life
+        // Its threads and hooks run for Explorer's life: the module is never unloaded under them.
+        HMODULE pinned;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&g_module), &pinned);
+        auto loop = CreateThread(nullptr, 0, [](void*) -> DWORD { ControlLoop(); return 0; }, nullptr, 0, nullptr);
+        if (loop) CloseHandle(loop);
+        g_setUp = true;
+        return S_OK;
+    }
 
     struct Factory : winrt::implements<Factory, IClassFactory>
     {
@@ -361,29 +396,7 @@ namespace
             if (outer) return CLASS_E_NOAGGREGATION;
             if (!g_tap)
             {
-                const auto pid = std::to_wstring(GetCurrentProcessId());
-                // Only this DLL creates them, once per Explorer: names that already exist are someone else's, and aren't used. On a
-                // refusal the ones made here are closed again, so a later load into this Explorer can still create them.
-                const auto lookName = L"Local\\KosShell." + pid + L".Look";
-                HANDLE look = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Look), lookName.c_str());
-                const auto refuse = [&](const std::wstring& name, HRESULT hr)
-                {
-                    Log(name + L" already exists: not loading");
-                    for (auto h : { &look, &g_onEvent, &g_changedEvent }) if (*h) { CloseHandle(*h); *h = nullptr; }
-                    return hr;
-                };
-                if (!look || GetLastError() == ERROR_ALREADY_EXISTS) return refuse(lookName, look ? E_ACCESSDENIED : HRESULT_FROM_WIN32(GetLastError()));
-                for (auto [handle, manual, name] : { std::tuple{ &g_onEvent, TRUE, L".On" }, std::tuple{ &g_changedEvent, FALSE, L".Changed" } })
-                {
-                    *handle = CreateEventW(nullptr, manual, FALSE, (L"Local\\KosShell." + pid + name).c_str()); // .On starts off
-                    if (!*handle || GetLastError() == ERROR_ALREADY_EXISTS) return refuse(L"Local\\KosShell." + pid + name, *handle ? E_ACCESSDENIED : HRESULT_FROM_WIN32(GetLastError()));
-                }
-                g_lookView = static_cast<const volatile Look*>(MapViewOfFile(look, FILE_MAP_READ, 0, 0, sizeof(Look))); // kept for Explorer's life
-                // Its threads run for Explorer's life: the module is never unloaded under them.
-                HMODULE pinned;
-                GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&g_module), &pinned);
-                auto loop = CreateThread(nullptr, 0, [](void*) -> DWORD { ControlLoop(); return 0; }, nullptr, 0, nullptr);
-                if (loop) CloseHandle(loop);
+                if (const auto hr = Setup(); FAILED(hr)) return hr;
                 g_tap = winrt::make_self<Tap>();
             }
             return g_tap->QueryInterface(riid, object);
@@ -421,6 +434,65 @@ extern "C" void CALLBACK InjectW(HWND, HINSTANCE, LPWSTR commandLine, int)
                     hr = initialize((L"VisualDiagConnection" + std::to_wstring(i)).c_str(), pid, nullptr, path, CLSID_KosShellTap, nullptr);
                     if (hr != HRESULT_FROM_WIN32(ERROR_PIPE_BUSY) && hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) break;
                 }
+    }
+    ExitProcess(static_cast<UINT>(hr));
+}
+
+namespace
+{
+    std::atomic<bool> g_booted = false;
+
+    /// InjectClassic's hook on the taskbar's thread (Windows loads this DLL there to call it): on its first message, the setup and KOS
+    /// Start's own hook on that thread, then Local\KosShell.<pid>.Classic is set so InjectClassic removes this one.
+    LRESULT CALLBACK BootProc(int code, WPARAM w, LPARAM l)
+    {
+        if (code == HC_ACTION && !g_booted.exchange(true))
+        {
+            const auto pid = std::to_wstring(GetCurrentProcessId());
+            const bool ok = SUCCEEDED(Setup()) && KosStartClassic();
+            Log(ok ? L"loaded on the Win32 taskbar's thread" : L"not set up on the Win32 taskbar's thread");
+            if (ok)
+                if (const auto done = OpenEventW(EVENT_MODIFY_STATE, FALSE, (L"Local\\KosShell." + pid + L".Classic").c_str()))
+                {
+                    SetEvent(done);
+                    CloseHandle(done);
+                }
+        }
+        return CallNextHookEx(nullptr, code, w, l);
+    }
+}
+
+/// rundll32 KosShell.dll,InjectClassic <pid> <thread>: a Win32 (Windows 10-style) taskbar has no XAML to load through, so a message hook
+/// on its window's thread (which must belong to that process) has Windows load this DLL there; once BootProc says it's set up (5 s at
+/// most) the hook is removed (the DLL stays: it's pinned). Exits with the HRESULT.
+extern "C" void CALLBACK InjectClassicW(HWND, HINSTANCE, LPWSTR commandLine, int)
+{
+    wchar_t* rest = nullptr;
+    const auto pid = wcstoul(commandLine, &rest, 10);
+    const auto thread = wcstoul(rest, nullptr, 10);
+    HRESULT hr = E_INVALIDARG;
+    DWORD owner = 0;
+    if (const auto t = pid && thread ? OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, thread) : nullptr)
+    {
+        owner = GetProcessIdOfThread(t);
+        CloseHandle(t);
+    }
+    if (owner != 0 && owner == pid)
+    {
+        const auto done = CreateEventW(nullptr, TRUE, FALSE, (L"Local\\KosShell." + std::to_wstring(pid) + L".Classic").c_str());
+        if (!done || GetLastError() == ERROR_ALREADY_EXISTS) hr = E_ACCESSDENIED; // someone else's: not answered
+        else if (const auto hook = SetWindowsHookExW(WH_GETMESSAGE, BootProc, g_module, thread))
+        {
+            hr = HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+            for (int i = 0; i < 50 && hr != S_OK; i++)
+            {
+                PostThreadMessageW(thread, WM_NULL, 0, 0); // a message for its GetMessage, which calls the hook
+                if (WaitForSingleObject(done, 100) == WAIT_OBJECT_0) hr = S_OK;
+            }
+            UnhookWindowsHookEx(hook);
+        }
+        else hr = HRESULT_FROM_WIN32(GetLastError());
+        if (done) CloseHandle(done);
     }
     ExitProcess(static_cast<UINT>(hr));
 }
