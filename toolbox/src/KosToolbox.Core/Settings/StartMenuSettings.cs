@@ -83,7 +83,7 @@ public static class StartMenus
                 && o["layout"] is JsonValue l && l.TryGetValue<string>(out var layout) && layout is "B1" or "B3")
                 return layout;
         }
-        catch (JsonException) { }
+        catch (JsonException) { } // a broken file is KOS Start's defaults: B5c
         return "B5c";
     }
 
@@ -99,7 +99,7 @@ public static class StartMenus
         {
             if (json is not null && JsonNode.Parse(json) is JsonObject parsed && parsed["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1) o = parsed;
         }
-        catch (JsonException) { }
+        catch (JsonException) { } // a broken file is replaced by a new one
         o ??= new JsonObject { ["version"] = 1 };
         o["layout"] = layout;
         return o.ToJsonString();

@@ -2350,7 +2350,7 @@ tweak recent-files
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Windows keeps a list of the files you open: Start\u0027s recent files, File Explorer\u0027s Recent and the apps\u0027 jump lists. KOS turns it off; KOS Start\u0027s B3 layout shows it while it is on."
+  Description = "Windows keeps a list of the files you open: Start\u0027s recent files, File Explorer\u0027s Recent and the apps\u0027 jump lists. KOS turns it off; KOS Start\u0027s B3 layout shows it while it is on. KOS also clears the list at each sign-out (ClearRecentDocsOnExit), so B3 starts empty after signing in again."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Start menu"
@@ -2377,7 +2377,7 @@ tweak recent-files
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Recent files Windows keeps a list of the files you open: Start\u0027s recent files, File Explorer\u0027s Recent and the apps\u0027 jump lists. KOS turns it off; KOS Start\u0027s B3 layout shows it while it is on. Visuals Start menu"
+  SearchText = "Recent files Windows keeps a list of the files you open: Start\u0027s recent files, File Explorer\u0027s Recent and the apps\u0027 jump lists. KOS turns it off; KOS Start\u0027s B3 layout shows it while it is on. KOS also clears the list at each sign-out (ClearRecentDocsOnExit), so B3 starts empty after signing in again. Visuals Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "TheKOS_reg.reg (Start_TrackDocs); shell\\start (KOS Start B3)"
@@ -2397,7 +2397,7 @@ tweak recent-files
           }
         Targets = {
           off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
-          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = True }
         }
       }
   ]

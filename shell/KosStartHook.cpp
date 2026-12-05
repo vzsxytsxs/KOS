@@ -17,6 +17,7 @@
 #include <winrt/Windows.UI.Xaml.Automation.h>
 #include <string>
 #include <memory>
+#include <mutex>
 #include <vector>
 #include "KosStartHook.h"
 
@@ -28,6 +29,7 @@ namespace
 {
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
     std::vector<winrt::weak_ref<UIElement>> g_attached; // the template roots that have the handlers (the Tap can report a button again)
+    std::mutex g_attachedLock; // each monitor's taskbar may have its own UI thread
 
     void StartLog(const std::wstring& line)
     {
@@ -65,19 +67,20 @@ namespace
         return ok;
     }
 
-    /// Hands the Start menu to KosStart.exe: true only when its window took the message (then the press is handled here).
+    /// Hands the Start menu to KosStart.exe: true only when its hook thread's window took the message (then the press is handled here).
+    /// That thread claims the press for the menu, or opens Windows' Start menu when the menu doesn't take it in time.
     bool Forward()
     {
 #ifdef KOS_START_TEST_NOFORWARD // VM failure build: the hook is there but never hands the click over
         StartLog(L"test build: not forwarded");
         return false;
 #else
-        const auto menu = FindWindowW(L"KosStart.Menu", nullptr);
+        const auto claim = FindWindowExW(HWND_MESSAGE, nullptr, L"KosStart.Claim", nullptr);
         DWORD pid = 0;
-        if (!menu || !GetWindowThreadProcessId(menu, &pid) || !Trusted(pid)) { StartLog(L"no KOS Start: Windows' Start menu"); return false; }
-        if (IsHungAppWindow(menu)) { StartLog(L"KOS Start not answering: Windows' Start menu"); return false; }
+        if (!claim || !GetWindowThreadProcessId(claim, &pid) || !Trusted(pid)) { StartLog(L"no KOS Start: Windows' Start menu"); return false; }
+        if (IsHungAppWindow(claim)) { StartLog(L"KOS Start not answering: Windows' Start menu"); return false; }
         AllowSetForegroundWindow(pid); // Explorer just got the input: the menu may take the foreground
-        if (!PostMessageW(menu, g_toggle, 2, 0)) { StartLog(L"post failed: Windows' Start menu"); return false; }
+        if (!PostMessageW(claim, g_toggle, 2, 0)) { StartLog(L"post failed: Windows' Start menu"); return false; }
         StartLog(L"click forwarded");
         return true;
 #endif
@@ -92,6 +95,7 @@ namespace
         if (!root) return;
         // Once per root: two sets of handlers would toggle twice per press (open and close at once).
         bool seen = false;
+        std::lock_guard lock(g_attachedLock);
         std::erase_if(g_attached, [&](const winrt::weak_ref<UIElement>& w)
         {
             const auto alive = w.get();

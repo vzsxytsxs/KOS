@@ -110,7 +110,7 @@ internal sealed class StartHost
         {
             foreach (var pid in running)
                 try { using var p = System.Diagnostics.Process.GetProcessById(pid); p.Kill(); Log.Info($"KOS Start (pid {pid}) didn't close: ended."); }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { } // already ended, or not ours to end
             _closeAsked = false;
             return;
         }

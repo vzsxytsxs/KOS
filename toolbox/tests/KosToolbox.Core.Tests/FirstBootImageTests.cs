@@ -20,7 +20,7 @@ public class FirstBootImageTests
         // single-instance lock. The shutdown sits in a finally around the dialog (App.xaml.cs can't run in a test; its shape is read).
         var app = File.ReadAllText(Path.Combine(Repo(), "toolbox", "src", "KosToolbox", "App.xaml.cs"));
         var start = app.IndexOf("Task ShowFirstBootAsync(", StringComparison.Ordinal);
-        var body = app[start..app.IndexOf("void ShowMain()", start, StringComparison.Ordinal)];
+        var body = app[start..app.IndexOf("void ShowMain(", start, StringComparison.Ordinal)];
         var shutdown = Regex.Match(body, @"try \{ Dialog\.Show\([^\n]+\); \}\s*finally \{ if \(MainWindow is not \{ IsVisible: true \}\) Shutdown\(1\); \}");
         Assert.True(shutdown.Success, "the first-boot catch must shut down in a finally around Dialog.Show");
         Assert.Single(Regex.Matches(body, @"Dialog\.Show\("));

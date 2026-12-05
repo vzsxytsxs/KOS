@@ -235,4 +235,18 @@ public class KosStartCoreTests
         var output = new int[20];
         Assert.Equal(8, KosStartRank("app", items.Select(i => i.Item1).ToArray(), items.Select(i => i.Item2).ToArray(), items.Select(i => i.Item3).ToArray(), 20, output, 8));
     }
+
+    /// <summary>What KOS Start opens in the toolbox ("--item id", "--page key") exists: a renamed entry or page would only open Home.</summary>
+    [Fact]
+    public void TheToolboxLinksOfKosStart_NameARealEntryOrPage()
+    {
+        var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+        var source = File.ReadAllText(Path.Combine(repo, "shell", "start", "KosStart.cpp"));
+        var links = System.Text.RegularExpressions.Regex.Matches(source, @"OpenToolbox\(L""--(item|page) ([a-z0-9-]+)""\)").Select(m => (m.Groups[1].Value, m.Groups[2].Value)).Distinct().ToList();
+        Assert.True(links.Count >= 4, $"only {links.Count} links found: the pattern no longer matches KosStart.cpp");
+        var pages = string.Join('\n', Directory.EnumerateFiles(Path.Combine(repo, "toolbox", "src", "KosToolbox", "ViewModels"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
+        foreach (var (kind, id) in links)
+            if (kind == "item") Assert.True(Catalog.KosCatalog.Tweaks.Any(t => t.Id == id), $"--item {id} is not a catalog entry");
+            else Assert.True(pages.Contains($"(\"{id}\",", StringComparison.Ordinal), $"--page {id} is not a toolbox page");
+    }
 }

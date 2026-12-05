@@ -1,8 +1,9 @@
 // KOS Start: the KOS Start menu (C++, no .NET). KOS Engine starts it with Explorer's own token at sign-in while KOS Start is the chosen
 // menu; it runs as the user (never elevated: what it opens runs as the user too).
 // - A hidden window (class KosStart.Menu) exists from the start and is only shown: KosShell.dll's handler on the taskbar's Start button
-//   posts KosStart.Toggle to it, and the low-level keyboard hook below takes the Windows key alone and Ctrl+Esc. If this process is
-//   gone or hung, both go to Windows' own Start menu (decision 0023).
+//   posts KosStart.Toggle to the hook thread's message-only window (class KosStart.Claim), and the low-level keyboard hook below takes
+//   the Windows key alone. Both go through the same claim: if this process is gone, hung or slow, Windows' own Start menu opens
+//   (decision 0023). Ctrl+Esc is left to Windows.
 // - Three layouts (B5c, the default; B1; B3), the user's config in %LocalAppData%\KOS\Start\start.json (written by KOS Toolbox and by the
 //   pin/unpin here). Search: the apps of the Apps folder, Windows settings pages and indexed files (Windows Search's own index, on this
 //   PC only). No network, no telemetry, no timers while idle: everything is read when the menu opens.
@@ -63,7 +64,7 @@ namespace
     // Messages of the hook thread.
     const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14;
     DWORD g_hookThread;
-    // A Windows key press handed to the menu: the menu claims it (Pending to Taken) when it acts on it; the hook thread abandons it after
+    // A Windows key press or a Start button click handed to the menu: the menu claims it (Pending to Taken) when it acts on it; the hook thread abandons it after
     // ClaimMs (Pending to Abandoned) and opens Windows' Start menu instead. Exactly one of them wins, so a menu that is slow, stuck or
     // can't draw never eats the press.
     enum Claim : int { Idle, Pending, Taken, Abandoned };
@@ -242,7 +243,7 @@ namespace
         PIDLIST_ABSOLUTE pidl = nullptr;
         if (FAILED(SHGetIDListFromObject(item.get(), &pidl))) return;
         SHELLEXECUTEINFOW info{ sizeof info };
-        info.fMask = SEE_MASK_IDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_ASYNCOK;
+        info.fMask = SEE_MASK_IDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC; // the worker ends right after: the shell must finish first
         info.lpIDList = pidl;
         info.nShow = SW_SHOWNORMAL;
         if (!ShellExecuteExW(&info)) Log(L"open failed: " + name + L" (" + std::to_wstring(GetLastError()) + L")");
@@ -961,7 +962,7 @@ namespace
             const D2D1_RECT_F ir{ x + 10, y + (h - icon) / 2, x + 10 + icon, y + (h + icon) / 2 };
             if (r.What == Kind::App) DrawIcon(r.Target, ir, g_scale);
             else Glyph(r.What == Kind::Setting ? 0xE713 : r.What == Kind::Folder ? 0xE8B7 : 0xE8A5, ir, S3);
-            const float nameW = std::min(Width(r.Name, Size::Normal, false) + 4, w * 0.6f);
+            const float nameW = std::min(Width(r.Name, Size::Normal, r.Best) + 4, w * 0.6f);
             Write(r.Name, { ir.right + 12, y, ir.right + 12 + nameW, y + h }, Size::Normal, r.Best, Light);
             const std::wstring detail = r.Best ? (r.What == Kind::App ? Text::Apps : r.What == Kind::Setting ? Text::Settings : r.What == Kind::Folder ? Text::FoldersGroup : Text::Files) : r.Detail;
             Write(detail, { ir.right + 24 + nameW, y, row.right - 10, y + h }, Size::Small, false, S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -1457,11 +1458,6 @@ namespace
 
     LRESULT CALLBACK MenuProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
-        if (msg == g_toggle)
-        {
-            PostMessageW(hwnd, WmShow, w == 2 ? 2 : 0, 0); // KosShell.dll's Start button click (2); nothing waits on the answer
-            return 1;
-        }
         switch (msg)
         {
         case WmShow:
@@ -1469,12 +1465,11 @@ namespace
 #ifdef KOS_START_PROBE
             if (g_testStall && w != 3) { Log(L"test: stalling 1500 ms"); Sleep(1500); }
 #endif
-            if (w == 1)
+            if (w != 1 && w != 2) return 0; // 1: the Windows key, 2: the Start button (both through the hook thread's claim)
             {
                 int pending = Pending;
                 if (!g_claim.compare_exchange_strong(pending, Taken)) return 0; // too late: the hook thread opened Windows' menu
             }
-            else if (w != 2) return 0;
             if (IsWindowVisible(hwnd)) { Hide(); return 0; }
             if (w == 2 && GetTickCount64() - g_hiddenAt <= 300) return 0; // the click that closed it by taking the focus away isn't a reopen
             if (!Open(w)) WindowsStart();
@@ -1627,6 +1622,14 @@ namespace
 
     void Unhook(HHOOK& hook) { if (hook) UnhookWindowsHookEx(hook); hook = nullptr; }
 
+    /// The hook thread's message-only window: KosShell.dll posts the Start button's click here (KosStart.Toggle), never to the menu's
+    /// thread, so a click gets the same claim as the Windows key (a menu that doesn't take it in time hands over to Windows' Start).
+    LRESULT CALLBACK ClaimProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
+    {
+        if (msg == g_toggle) { PostThreadMessageW(g_hookThread, HookOpen, 2, 0); return 1; }
+        return DefWindowProcW(hwnd, msg, w, l);
+    }
+
     DWORD WINAPI HookThread(void*)
     {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // wakes only for keys; must answer within 1 ms
@@ -1634,6 +1637,10 @@ namespace
         PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE); // the queue exists before the first post
         g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
         if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
+        WNDCLASSW claimClass{ 0, ClaimProc, 0, 0, GetModuleHandleW(nullptr), nullptr, nullptr, nullptr, nullptr, L"KosStart.Claim" };
+        RegisterClassW(&claimClass);
+        if (!CreateWindowExW(0, claimClass.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, claimClass.hInstance, nullptr))
+            Log(L"no click window: the Start button opens Windows' Start menu (" + std::to_wstring(GetLastError()) + L")");
         UINT_PTR claimTimer = 0;
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
         {
@@ -1650,7 +1657,7 @@ namespace
             else if (m.message == HookOpen)
             {
                 g_claim = Pending;
-                if (!PostMessageW(g_menu, WmShow, 1, 0)) { g_claim = Idle; WindowsStart(); }
+                if (!PostMessageW(g_menu, WmShow, m.wParam == 2 ? 2 : 1, 0)) { g_claim = Idle; WindowsStart(); }
                 else claimTimer = SetTimer(nullptr, claimTimer, ClaimMs, nullptr);
             }
             else if (m.message == WM_TIMER && m.hwnd == nullptr && claimTimer && m.wParam == claimTimer)
