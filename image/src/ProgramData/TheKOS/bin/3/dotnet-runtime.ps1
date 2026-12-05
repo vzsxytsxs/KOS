@@ -21,12 +21,16 @@ function Test-Runtime { [bool](Get-ChildItem -LiteralPath (Join-Path $programFil
 if (Test-Runtime) { Write-Output '.NET 8 Desktop Runtime: installed'; exit 0 }
 if (-not $Install) { Write-Output '.NET 8 Desktop Runtime: missing'; exit 1 }
 
-# The installer runs elevated from a NEW folder of its own (under TheKOS\Downloads), born owned by Administrators with only SYSTEM and Administrators
-# allowed to write: whatever was there before (a folder a user made before RunOnce locked TheKOS, a link) can't hold or swap the file.
-$dir = Join-Path $programData ('TheKOS\Downloads\dotnet-' + [guid]::NewGuid().ToString('N'))
+# The installer runs elevated from a NEW folder of its own, made directly in TheKOS (which must be a real folder owned by SYSTEM or Administrators:
+# whoever owns a folder can rename or swap what is in it), born owned by Administrators with only SYSTEM and Administrators allowed to write.
+$theKos = Join-Path $programData 'TheKOS'
+$dir = Join-Path $theKos ('dotnet-' + [guid]::NewGuid().ToString('N'))
 $file = Join-Path $dir 'windowsdesktop-runtime-8.0.34-win-x64.exe'
 try {
-    New-Item -ItemType Directory -Force -Path (Split-Path $dir) | Out-Null
+    $parent = Get-Item -LiteralPath $theKos -Force -ErrorAction Stop
+    if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$theKos is a link: refused." }
+    $parentOwner = (Get-Acl -LiteralPath $theKos).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($parentOwner -notin 'S-1-5-18', 'S-1-5-32-544') { throw "$theKos is owned by $parentOwner, not SYSTEM or Administrators: refused." }
     $acl = New-Object Security.AccessControl.DirectorySecurity
     $acl.SetOwner((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
     $acl.SetAccessRuleProtection($true, $false)
@@ -52,7 +56,9 @@ try {
 } catch {
     Write-Output ".NET 8 Desktop Runtime not installed: $($_.Exception.Message)"
 } finally {
-    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    # The file, then the folder, never recursively (no link is followed); a folder something else wrote into stays and says so.
+    try { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }; if ([IO.Directory]::Exists($dir)) { [IO.Directory]::Delete($dir, $false) } }
+    catch { Write-Output "Left $dir in place: $($_.Exception.Message)" }
 }
 if (Test-Runtime) { Write-Output '.NET 8 Desktop Runtime: installed'; exit 0 }
 Write-Output '.NET 8 Desktop Runtime: missing after the install'
