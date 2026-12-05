@@ -395,7 +395,12 @@ public sealed class SettingsViewModel : PageViewModel
         });
         RestartAsAdminCommand = new RelayCommand(RestartAsAdmin);
         OpenGitHubCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo(GitHubUrl) { UseShellExecute = true })?.Dispose());
+        OpenFirstBootCommand = new AsyncCommand(async () =>
+            new Views.FirstBootWindow { DataContext = await FirstBootViewModel.CreateAsync(new FirstBootServices()), Owner = System.Windows.Application.Current.MainWindow }.Show());
     }
+
+    /// <summary>Opens the first-boot assistant again (it opens by itself only once).</summary>
+    public ICommand OpenFirstBootCommand { get; }
 
     public const string GitHubUrl = "https://github.com/vzsxytsxs";
     /// <summary>KOS updates: the status line and <i>Check now</i> (the switch is the first preference).</summary>

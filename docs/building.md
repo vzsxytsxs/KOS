@@ -15,6 +15,8 @@ Moved from the KOS-W11 README. Paths are relative to `image/`.
 > [!IMPORTANT]
 > `building/build.cmd` does everything from a Microsoft base; no NTLite step is needed any more. Review each step before running it.
 
+Publish the KOS apps first (the `/publish` skill: `<app>\publish\win-x64` for KOS Toolbox, Governor, Engine, Firewall and Equalizer): the image carries them, and the build's preflight stops before mounting anything when one is missing (`image\building\kos-apps.ps1` lists them).
+
 No ready-made KOS ISO is published: Microsoft's license terms for Windows don't let a third party distribute Windows or a modified copy of its installation media. Each user builds the image from Microsoft's official media on their own PC and activates Windows with their own license.
 
 Current development flow:

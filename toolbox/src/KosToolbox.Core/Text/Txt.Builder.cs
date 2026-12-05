@@ -20,7 +20,7 @@ public static partial class Txt
         BuilderNoEngine = "The image engine (image\\building with build.ps1 and preflight.ps1) was not found next to KOS Builder.",
         BuilderCheckAdmin = "Administrator", BuilderCheckDism = "DISM", BuilderCheckOscdimg = "oscdimg (Windows ADK)",
         BuilderCheckBase = "Base ISO folder", BuilderCheckMount = "Mount folder free", BuilderCheckBoot2023 = "2023 boot files in boot.wim", BuilderCheckImage = "Windows image",
-        BuilderCheckWindows = "Verified Windows build", BuilderCheckPreflight = "Checks", BuilderCheckPaths = "Folders";
+        BuilderCheckWindows = "Verified Windows build", BuilderCheckPreflight = "Checks", BuilderCheckPaths = "Folders", BuilderCheckApps = "KOS apps published";
 
     public static string BuilderPathEmpty(string label) => $"{label} is empty.";
     public static string BuilderPathInvalid(string label, string value) => $"{label} must be a full path without \" * ? or control characters: {value}";

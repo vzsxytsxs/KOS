@@ -10,11 +10,11 @@
 # takes an http or local /SOURCE (VM tests); never publish it.
 # What's new: -NotesFile is a text file, one note per line (ASCII, at most 300 characters each), shown by the Toolbox's update notice; it is part of the signed
 # manifest. The .NET Desktop Runtime the installer may download: -RuntimeUrl (a versioned https link, not aka.ms), -RuntimeSha256 and -RuntimeSigner (the exact
-# signer's certificate name) are written to the signed manifest; verify them against Microsoft's page yourself: nothing here guesses them. Without them the
+# signer's certificate name, its SimpleName: ".NET" for the 8.0.x runtimes, the dotnet-8 entry of manifests\downloads.json) are written to the signed manifest; verify them against Microsoft's page yourself: nothing here guesses them. Without them the
 # release lists no runtime and the installer refuses to download one (it tells the user to install it).
 param([string]$Version = (Get-Date -Format 'yyyy.M.d'),
     [string]$SigningKey, [switch]$TestBuild,
-    [string]$NotesFile, [string]$RuntimeUrl, [string]$RuntimeSha256, [string]$RuntimeSigner = 'Microsoft Corporation')
+    [string]$NotesFile, [string]$RuntimeUrl, [string]$RuntimeSha256, [string]$RuntimeSigner = '.NET')
 # First, before anything is read, built or written: the key is always named (the release key only for a real release).
 if (-not $SigningKey) { throw '-SigningKey is required: the key file that signs kos-release.ini (the KOS release key only for a real release, a throwaway test key otherwise). Nothing was built.' }
 if (-not (Test-Path -LiteralPath $SigningKey -PathType Leaf)) { throw "-SigningKey: there is no key file at $SigningKey. Nothing was built." }

@@ -1,0 +1,127 @@
+<Window x:Class="KosToolbox.Views.FirstBootWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:KosToolbox.ViewModels"
+        xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
+        Title="{x:Static t:Txt.FirstBootTitle}" Icon="/Assets/kos-toolbox.ico"
+        Width="960" Height="660" MinWidth="760" MinHeight="520" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <!-- One template per page type. A page another phase adds brings its own DataTemplate. -->
+        <DataTemplate DataType="{x:Type vm:WelcomePage}">
+            <StackPanel>
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,18" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ProfileText}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="{Binding AntiCheatText}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RuntimesPage}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" VerticalAlignment="Top" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,0,0,8" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BrowserPage}">
+            <StackPanel>
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <RadioButton GroupName="Browser" Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,0,0,10" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:GpuPage}">
+            <StackPanel>
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                <CheckBox Content="{Binding OptionText}" IsChecked="{Binding IsChecked}"
+                          Visibility="{Binding HasOption, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:UpdatesPage}">
+            <StackPanel>
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                <CheckBox Content="{Binding OptionText}" IsChecked="{Binding IsChecked}" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SummaryPage}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,8" /></DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DataTemplate>
+        <DataTemplate x:Key="StepRow">
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding Detail}" TextWrapping="Wrap" MaxWidth="460" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Border>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ProgressPage}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource StepRow}" Focusable="False" />
+            </ScrollViewer>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DonePage}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource StepRow}" Focusable="False" />
+                </ScrollViewer>
+            </DockPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+    <DockPanel Margin="40,32,40,28">
+        <Grid DockPanel.Dock="Bottom" Margin="0,20,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Button Content="{x:Static t:Txt.FirstBootSkip}" MinWidth="110" Click="OnClose"
+                    Visibility="{Binding ShowNavigation, Converter={StaticResource BoolToVis}}" />
+            <Button Content="{x:Static t:Txt.FirstBootCancel}" MinWidth="110" Command="{Binding CancelCommand}"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button Content="{x:Static t:Txt.FirstBootBack}" MinWidth="96" Command="{Binding BackCommand}" Margin="0,0,8,0"
+                        Visibility="{Binding ShowNavigation, Converter={StaticResource BoolToVis}}" />
+                <Button Style="{StaticResource PrimaryButton}" Content="{Binding NextText}" MinWidth="110" Command="{Binding NextCommand}" IsDefault="True"
+                        Visibility="{Binding ShowNavigation, Converter={StaticResource BoolToVis}}" />
+                <Button Content="{x:Static t:Txt.FirstBootOpenToolbox}" MinWidth="110" Click="OnOpenToolbox" Margin="0,0,8,0"
+                        Visibility="{Binding IsFinished, Converter={StaticResource BoolToVis}}" />
+                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.FirstBootClose}" MinWidth="110" Click="OnClose"
+                        Visibility="{Binding IsFinished, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </Grid>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Current.Heading}" Style="{StaticResource PageTitle}" Margin="0,0,0,18" />
+        <ContentControl Content="{Binding Current}" Focusable="False" />
+    </DockPanel>
+    </Grid>
+</Window>

@@ -27,6 +27,30 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandled;
         Log.Info($"KOS Toolbox {typeof(App).Assembly.GetName().Version} started (administrator: {Elevation.IsAdmin}).");
         Motion.Install();
+        // The one-time sign-in entry after KOS's setup: the assistant alone (the main window isn't built unless asked for), and only until it was
+        // finished or closed once. The same window opens again from Settings.
+        var first = new FirstBootServices();
+        if (FirstBootViewModel.ShouldOpen(e.Args, first)) { _ = ShowFirstBootAsync(first); return; }
+        if (e.Args is ["--first-boot"]) { Shutdown(); return; } // already done: nothing to show
+        ShowMain();
+    }
+
+    async Task ShowFirstBootAsync(FirstBootServices services)
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var window = new FirstBootWindow { DataContext = await FirstBootViewModel.CreateAsync(services) };
+        window.Closed += (_, _) =>
+        {
+            if (!window.OpenToolbox) { Shutdown(); return; }
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            ShowMain();
+        };
+        MainWindow = window;
+        window.Show();
+    }
+
+    void ShowMain()
+    {
         var vm = new MainViewModel();
         Phase("view models");
         var window = new MainWindow { DataContext = vm };

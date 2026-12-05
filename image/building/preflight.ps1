@@ -1,5 +1,5 @@
 # Checks, before a build, that it can run: administrator, DISM, oscdimg, the base ISO folder, free space, the 2023 boot files in
-# boot.wim and the Windows build of install.wim. Only reads: nothing is mounted, written or changed (except the result file).
+# boot.wim, the Windows build of install.wim and the published KOS apps. Only reads: nothing is mounted, written or changed (except the result file).
 # The result goes to -ResultFile as JSON: { checks: [ { id, status: ok|warn|fail|skip, detail } ], build, edition }.
 # Whether the Windows build is a validated one is decided by the caller (KOS Builder reads data\validated-windows-builds.json).
 # build.ps1 runs it before a T or R build and stops when a check fails; KOS Builder runs it and shows the list.
@@ -104,6 +104,12 @@ else {
         }
     } catch { Add-Check 'image' 'fail' "$(Split-Path $install -Leaf) could not be read: $($_.Exception.Message)" }
 }
+
+# The KOS apps the image carries (kos-apps.ps1), published in this checkout.
+. (Join-Path $PSScriptRoot 'kos-apps.ps1')
+$missingApps = Get-MissingKosApps
+if ($missingApps) { Add-Check 'apps' 'fail' "Not published (the /publish skill): $($missingApps -join ', ')." }
+else { Add-Check 'apps' 'ok' "Published in $KosAppsRoot." }
 
 $result = [ordered]@{ checks = $checks; build = $build; edition = $edition; languages = @($languages) }
 [IO.File]::WriteAllText($ResultFile, ($result | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))

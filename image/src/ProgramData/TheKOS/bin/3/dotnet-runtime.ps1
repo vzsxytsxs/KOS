@@ -1,0 +1,46 @@
+# Microsoft's .NET 8 Desktop Runtime, which KOS Toolbox, KOS Governor, KOS Firewall and KOS Equalizer need (KOS Engine doesn't). It isn't in the
+# image (its license lets it be distributed only inside an application): it is downloaded from Microsoft here, at first boot, by RunOnce
+# (84-first-boot) and, if that failed (no network yet), by first-boot.ps1 at a later sign-in once the user agrees.
+# The link, size and SHA-256 are the "dotnet-8" entry of manifests\downloads.json (a test keeps them equal). Nothing runs unless the file
+# matches; the runtime is read back after the installer ends.
+# Usage (administrator): dotnet-runtime.ps1 -Install    exit 0 = the runtime is there, 1 = it isn't
+#                        dotnet-runtime.ps1             exit 0 = there, 1 = missing (only reads)
+param([switch]$Install)
+
+$Url = 'https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/8.0.34/windowsdesktop-runtime-8.0.34-win-x64.exe'
+$Sha256 = '37AA8A02ACC1973DDD7E3DE993A02007CCEF26B48FA35B09D087FA8AB4602795'
+$Size = 58431296
+
+# Folders from the system, not from environment variables a user can set: this runs elevated.
+$programFiles = [Environment]::GetFolderPath('ProgramFiles')
+$programData = [Environment]::GetFolderPath('CommonApplicationData')
+
+function Test-Runtime { [bool](Get-ChildItem -LiteralPath (Join-Path $programFiles 'dotnet\shared\Microsoft.WindowsDesktop.App') -Directory -Filter '8.0.*' -ErrorAction SilentlyContinue) }
+
+if (Test-Runtime) { Write-Output '.NET 8 Desktop Runtime: installed'; exit 0 }
+if (-not $Install) { Write-Output '.NET 8 Desktop Runtime: missing'; exit 1 }
+
+# The download folder is under TheKOS, which only SYSTEM and Administrators may write (RunOnce sets its ACL first).
+$dir = Join-Path $programData 'TheKOS\Downloads'
+$file = Join-Path $dir 'windowsdesktop-runtime-8.0.34-win-x64.exe'
+try {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $Url -OutFile $file -UseBasicParsing -TimeoutSec 600
+    $length = (Get-Item -LiteralPath $file).Length
+    if ($length -ne $Size) { throw "The download has $length bytes, not $Size." }
+    $stream = [IO.File]::OpenRead($file)
+    try { $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream)) -replace '-', '' } finally { $stream.Dispose() }
+    if ($hash -ne $Sha256) { throw "The download's SHA-256 is $hash, not the pinned one." }
+    $p = Start-Process -FilePath $file -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
+    Write-Output ".NET 8 Desktop Runtime installer exit code $($p.ExitCode)"
+} catch {
+    Write-Output ".NET 8 Desktop Runtime not installed: $($_.Exception.Message)"
+} finally {
+    Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+}
+if (Test-Runtime) { Write-Output '.NET 8 Desktop Runtime: installed'; exit 0 }
+Write-Output '.NET 8 Desktop Runtime: missing after the install'
+exit 1

@@ -5,7 +5,7 @@ namespace KosBuilder.Core;
 
 public enum CheckStatus { Ok, Warn, Fail, Skip }
 
-/// <summary>One preflight check: the engine's id (admin, dism, oscdimg, base, "space D:\", boot-2023, image, plus the builder's own "windows").</summary>
+/// <summary>One preflight check: the engine's id (admin, dism, oscdimg, base, "space D:\", boot-2023, image, apps, plus the builder's own "windows").</summary>
 public sealed record PreflightCheck(string Id, CheckStatus Status, string Detail)
 {
     public string Label => Id switch
@@ -22,6 +22,7 @@ public sealed record PreflightCheck(string Id, CheckStatus Status, string Detail
         "language" => Txt.BuilderCheckLanguage,
         "preflight" => Txt.BuilderCheckPreflight,
         "paths" => Txt.BuilderCheckPaths,
+        "apps" => Txt.BuilderCheckApps,
         _ when Id.StartsWith("space ", StringComparison.Ordinal) => Txt.BuilderCheckSpace(Id[6..]),
         _ => Id,
     };

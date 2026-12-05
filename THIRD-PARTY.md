@@ -32,7 +32,7 @@ Listed in [`manifests/downloads.json`](manifests/downloads.json) with a versione
 | Id | Name | Version | Publisher | Used by |
 |---|---|---|---|---|
 | `firefox` | Mozilla Firefox installer | 161.0.1 | Mozilla Corporation | Install page and first-boot assistant |
-| `brave` | Brave installer (standalone) | 1.100.62 | Brave Software, Inc. | Install page and first-boot assistant |
+| `brave` | Brave installer (standalone, silent) | 1.100.62 | Brave Software, Inc. | Install page and first-boot assistant |
 | `librewolf` | LibreWolf installer | 161.0.1-1 | OSSign (Scheibling Consulting AB) | Install page and first-boot assistant |
 | `vc2005-x64` | Visual C++ 2005 SP1 runtime (x64) installer | 8.0.61000 | Microsoft Corporation | Install page and first-boot assistant |
 | `vc2005-x86` | Visual C++ 2005 SP1 runtime (x86) installer | 8.0.61001 | Microsoft Corporation | Install page and first-boot assistant |

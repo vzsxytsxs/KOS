@@ -125,7 +125,7 @@ public static class SetupCatalog
 
         new("chrome", "Google Chrome", Browsers, "Google's browser.") { Choco = "googlechrome", Detect = new[] { "^Google Chrome$" } },
         new SetupApp("firefox", "Mozilla Firefox", Browsers, "Mozilla's browser.") { FileName = "Firefox Setup.exe", Detect = new[] { "^Mozilla Firefox" } }.Pinned(),
-        new SetupApp("brave", "Brave", Browsers, "Chromium browser with a built-in ad blocker.") { FileName = "BraveBrowserStandaloneSetup.exe", Detect = new[] { "^Brave$" } }.Pinned(),
+        new SetupApp("brave", "Brave", Browsers, "Chromium browser with a built-in ad blocker.") { FileName = "BraveBrowserStandaloneSilentSetup.exe", Detect = new[] { "^Brave$" } }.Pinned(),
         new("edge", "Microsoft Edge", Browsers, "Microsoft's browser.") { Choco = "microsoft-edge", Detect = new[] { "^Microsoft Edge$" } },
         new("thorium", "Thorium", Browsers, "Chromium fork tuned for speed. One pinned build per CPU instruction set would be needed (AVX-512, AVX2, AVX, SSE4 or SSE3); not offered until it is.") { Resolve = PinnedLink("thorium"), Latest = PinnedVersion("thorium"), FileName = "thorium_mini_installer.exe", Detect = new[] { "^Thorium$" }, Unsigned = true },
         new SetupApp("librewolf", "LibreWolf", Browsers, "Firefox fork focused on privacy, with uBlock Origin.") { FileName = "librewolf-setup.exe", Detect = new[] { "^LibreWolf" } }.Pinned(),
@@ -179,7 +179,7 @@ public static class SetupCatalog
             Icon = "dotnet",
             Variants = new[]
             {
-                new SetupApp("dotnet-8", ".NET 8 Desktop Runtime", Versions, "For apps built for .NET 8.") { Choco = "dotnet-8.0-desktopruntime", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 8\." }, Icon = "dotnet" },
+                new SetupApp("dotnet-8", ".NET 8 Desktop Runtime", Versions, "For apps built for .NET 8, KOS's own included.") { FileName = "windowsdesktop-runtime-8-win-x64.exe", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 8\." }, Arguments = new[] { "/install", "/quiet", "/norestart" }, Icon = "dotnet" }.Pinned(),
                 new SetupApp("dotnet-9", ".NET 9 Desktop Runtime", Versions, "For apps built for .NET 9.") { Choco = "dotnet-9.0-desktopruntime", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 9\." }, Icon = "dotnet" },
                 new SetupApp("dotnet-latest", ".NET Desktop Runtime (latest)", Versions, "The newest release, .NET 10 or later.") { Choco = "dotnet-desktopruntime", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 1\d\." }, Icon = "dotnet" },
             },

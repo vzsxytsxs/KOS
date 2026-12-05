@@ -107,7 +107,7 @@ Invoke-Check 'Post-setup' {
     # The modules of RunOnce (bin\2\RunOnce) each log "event=module status=START detail=<NN-name>": all of them ran, once, in ascending order.
     $modules = @(Get-Content -LiteralPath (Join-Path $run.FullName 'runonce.log') -ErrorAction SilentlyContinue | ForEach-Object { if ($_ -match 'event=module status=START native_exit=0 kos_code= detail=(\d\d-[a-z0-9-]+)\s*$') { $Matches[1] } })
     # The list is pinned to the call lines of image\src\Windows\RunOnce.cmd by RunOnceModulesTests.
-    $expectedModules = @('10-identity', '12-startup-task', '20-installers', '30-registry-import', '32-system-settings', '34-devices', '40-services-backup', '42-services-disable', '44-defender-services', '46-windows-update', '48-defender-policy', '50-installer-leftovers', '52-input-and-visuals', '54-network-audio', '56-power-profile', '58-scheduled-tasks', '60-nic', '62-shell-and-storage', '64-searchhost', '66-security-profile', '70-explorer-notepad', '72-onedrive', '74-ai-and-directx', '76-edge', '78-vivetool', '80-misc', '82-baseline')
+    $expectedModules = @('10-identity', '12-startup-task', '20-installers', '30-registry-import', '32-system-settings', '34-devices', '40-services-backup', '42-services-disable', '44-defender-services', '46-windows-update', '48-defender-policy', '50-installer-leftovers', '52-input-and-visuals', '54-network-audio', '56-power-profile', '58-scheduled-tasks', '60-nic', '62-shell-and-storage', '64-searchhost', '66-security-profile', '70-explorer-notepad', '72-onedrive', '74-ai-and-directx', '76-edge', '78-vivetool', '80-misc', '82-baseline', '84-first-boot')
     Test-Item 'Post-setup' (($modules -join ',') -ceq ($expectedModules -join ',')) "RunOnce modules: $($modules.Count) started of $($expectedModules.Count) expected, once each and in order ($($modules -join ', '))"
     foreach ($log in '7zip.msi.log', 'services-before.log', 'services-after.log', 'services-compare.log', 'onedrive.log') {
         Test-Item 'Post-setup' (Test-Path -LiteralPath (Join-Path $run.FullName $log)) "auxiliary log $log"
@@ -124,6 +124,21 @@ Invoke-Check 'Installers' {
     $prt = Get-Reg 'HKCU:\Control Panel\Keyboard' 'PrintScreenKeyForSnippingEnabled'
     Test-Item 'Installers' ("$hot" -match 'S' -and $prt -eq 0) "screenshot keys free for KOS Engine (DisabledHotkeys = $hot, PrintScreenKeyForSnippingEnabled = $prt)"
     Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\Notepad++")) 'no Notepad++ (it left the image)'
+}
+
+# ---------- the KOS apps and the first boot ----------
+Invoke-Check 'KOS apps' {
+    # Copied by the build (steps\install\14-kos-apps.ps1) into KOS Setup's folders, without debug symbols.
+    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; equalizer = 'KosEqualizer.exe' }.GetEnumerator()) {
+        Test-Item 'KOS apps' (Test-Path "$env:ProgramFiles\KOS\$($app.Key)\$($app.Value)") "Program Files\KOS\$($app.Key)\$($app.Value)"
+    }
+    Test-Item 'KOS apps' (-not (Get-ChildItem "$env:ProgramFiles\KOS" -Recurse -Filter *.pdb -ErrorAction SilentlyContinue)) 'no debug symbols under Program Files\KOS'
+    # RunOnce (84-first-boot): KOS Engine at sign-in, the .NET 8 Desktop Runtime the other apps need, and the assistant registered.
+    $engineTask = Get-ScheduledTask -TaskName 'KOS Engine' -ErrorAction SilentlyContinue
+    Test-Item 'KOS apps' ([bool]$engineTask) "KOS Engine sign-in task$(if ($engineTask) { ': ' + $engineTask.State })"
+    Test-Item 'KOS apps' ([bool](Get-ChildItem "$env:ProgramFiles\dotnet\shared\Microsoft.WindowsDesktop.App" -Directory -Filter '8.0.*' -ErrorAction SilentlyContinue)) '.NET 8 Desktop Runtime'
+    Test-Item 'KOS apps' ([bool](Get-Reg 'HKLM:\SOFTWARE\TheKOS' 'FirstBootReady')) 'first-boot assistant registered (HKLM\SOFTWARE\TheKOS\FirstBootReady)'
+    Test-Item 'KOS apps' (Test-Path "$env:ProgramData\TheKOS\bin\3\first-boot.ps1") 'bin\3\first-boot.ps1'
 }
 
 # ---------- post-setup cleanup ----------
