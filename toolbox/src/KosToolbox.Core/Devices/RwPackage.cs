@@ -46,27 +46,9 @@ public static class RwPackage
     static void ProtectedDirectory(string dir)
     {
         GpuTuner.PrepareDirectory(dir);
-        if (WritableByOthers(new DirectoryInfo(dir).GetAccessControl()) is { } problem) throw new InvalidOperationException($"{dir}: {problem}");
+        if (AdminFolder.WritableByOthers(new DirectoryInfo(dir).GetAccessControl()) is { } problem) throw new InvalidOperationException($"{dir}: {problem}");
     }
 
-    static readonly FileSystemRights WriteRights = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.Delete
-        | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
-
-    /// <summary>Null when only SYSTEM, Administrators, TrustedInstaller and the creator owner can write in the folder; else who can.</summary>
-    internal static string? WritableByOthers(DirectorySecurity acl)
-    {
-        foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
-        {
-            if (rule.AccessControlType != AccessControlType.Allow || (rule.FileSystemRights & WriteRights) == 0) continue;
-            var sid = (SecurityIdentifier)rule.IdentityReference;
-            if (sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)
-                || sid.IsWellKnown(WellKnownSidType.CreatorOwnerSid) || sid.Value == TrustedInstaller) continue;
-            return $"{sid.Value} can write in it, so it is not trusted to hold a program that runs as the system.";
-        }
-        return null;
-    }
-
-    const string TrustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
     public const string TaskPath = @"\TheKOS\XhciImod";
 
     /// <summary>

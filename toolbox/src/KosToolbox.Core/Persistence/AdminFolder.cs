@@ -81,4 +81,33 @@ public static class AdminFolder
         }
         catch (Exception ex) { return Txt.ToolOwnerUnknown(path, ex.Message); }
     }
+
+    static readonly FileSystemRights WriteRights = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.Delete
+        | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+
+    /// <summary>Null when only SYSTEM, Administrators, TrustedInstaller and the creator owner can write (in) the file or folder; else who can.</summary>
+    public static string? WritableByOthers(FileSystemSecurity acl)
+    {
+        foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        {
+            if (rule.AccessControlType != AccessControlType.Allow || (rule.FileSystemRights & WriteRights) == 0) continue;
+            var sid = (SecurityIdentifier)rule.IdentityReference;
+            if (sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)
+                || sid.IsWellKnown(WellKnownSidType.CreatorOwnerSid) || sid.Value == TrustedInstallerSid) continue;
+            return $"{sid.Value} can write in it, so it is not trusted to hold a program that runs elevated.";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Null when the file or folder is not a link, SYSTEM/Administrators/TrustedInstaller own it and nobody else can write (in) it: what an
+    /// elevated process needs before it runs or reads it, now and later (no standard user can change such a file afterwards). Never throws.
+    /// </summary>
+    public static string? TrustProblem(string path)
+    {
+        if (LinkProblem(path) is { } link) return link;
+        if (OwnerProblem(path) is { } owner) return owner;
+        try { return WritableByOthers(Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl()) is { } w ? $"{path}: {w}" : null; }
+        catch (Exception ex) { return Txt.ToolOwnerUnknown(path, ex.Message); }
+    }
 }

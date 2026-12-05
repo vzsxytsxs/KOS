@@ -13,6 +13,19 @@ public class FirstBootImageTests
 {
     static string Image() => ImageImportTests.ImageRoot();
     static string Repo() => Path.GetFullPath(Path.Combine(Image(), ".."));
+    [Fact]
+    public void AFailedFirstBootStart_EndsTheToolboxEvenWhenItsDialogFails()
+    {
+        // ShowFirstBootAsync isn't awaited: a throw from the dialog in its catch would be lost and leave a process with no window holding the
+        // single-instance lock. The shutdown sits in a finally around the dialog (App.xaml.cs can't run in a test; its shape is read).
+        var app = File.ReadAllText(Path.Combine(Repo(), "toolbox", "src", "KosToolbox", "App.xaml.cs"));
+        var start = app.IndexOf("Task ShowFirstBootAsync(", StringComparison.Ordinal);
+        var body = app[start..app.IndexOf("void ShowMain()", start, StringComparison.Ordinal)];
+        var shutdown = Regex.Match(body, @"try \{ Dialog\.Show\([^\n]+\); \}\s*finally \{ if \(MainWindow is not \{ IsVisible: true \}\) Shutdown\(1\); \}");
+        Assert.True(shutdown.Success, "the first-boot catch must shut down in a finally around Dialog.Show");
+        Assert.Equal(1, Regex.Matches(body, @"Dialog\.Show\(").Count);
+    }
+
     static string Bin3(string name) => File.ReadAllText(Path.Combine(Image(), "src", "ProgramData", "TheKOS", "bin", "3", name));
 
     [Fact]

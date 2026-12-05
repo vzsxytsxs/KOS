@@ -42,7 +42,8 @@ public partial class App : Application
     async Task ShowFirstBootAsync(FirstBootServices services)
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        // This task is not awaited: whatever fails here is logged and ends the process, which must never stay without a window holding the single-instance lock.
+        // This task is not awaited: whatever fails here is logged, and the process ends unless a window of it is showing; it must never stay without a
+        // window holding the single-instance lock (an exception thrown here is lost in the faulted task, hence the finally below).
         try
         {
             // Its pages couldn't be built (logged): the Toolbox opens instead.
@@ -61,8 +62,8 @@ public partial class App : Application
         {
             // As OnUnhandled: say it, and end the process only when no window of it is showing (a Toolbox the user already sees stays).
             Log.Error("First-boot assistant: the start failed", ex);
-            Dialog.Show(Txt.UnexpectedError, Txt.UnexpectedErrorDetail(ex.Message, Log.Problem is null ? Log.CurrentFile : null));
-            if (MainWindow is not { IsVisible: true }) Shutdown(1);
+            try { Dialog.Show(Txt.UnexpectedError, Txt.UnexpectedErrorDetail(ex.Message, Log.Problem is null ? Log.CurrentFile : null)); }
+            finally { if (MainWindow is not { IsVisible: true }) Shutdown(1); } // even when the dialog itself can't be built
         }
     }
 
