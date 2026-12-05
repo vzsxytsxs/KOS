@@ -47,18 +47,29 @@ public static class ToolCatalog
     public static async Task InstallAsync(string id, CancellationToken ct)
     {
         var entry = Validate(id);
+        if (Directory.Exists(FolderOf(entry)) || File.Exists(FolderOf(entry))) throw new InvalidOperationException(Txt.ToolAlreadyThere(entry.Name, FolderOf(entry)));
+        var bytes = await Downloader.GetPinnedBytesAsync(entry, MaxBytes, ct).ConfigureAwait(false);
+        InstallFrom(entry, bytes);
+    }
+
+    /// <summary>Tests replace these two: making the admin-only folders needs administrator rights, and test zips carry no vendor signature.</summary>
+    internal static Action<string> PrepareFolder { get; set; } = GpuTuner.PrepareDirectory;
+    internal static Func<string, string?> SignerOf { get; set; } = Installer.Signer;
+
+    /// <summary>The checked zip into place: unpacked into a new stage folder, its program's signer checked, then the stage moved to the tool's folder.</summary>
+    internal static void InstallFrom(DownloadEntry entry, byte[] bytes)
+    {
         var dest = FolderOf(entry);
         if (Directory.Exists(dest) || File.Exists(dest)) throw new InvalidOperationException(Txt.ToolAlreadyThere(entry.Name, dest));
-        var bytes = await Downloader.GetPinnedBytesAsync(entry, MaxBytes, ct).ConfigureAwait(false);
-        GpuTuner.PrepareDirectory(ToolDiscovery.Root);
+        PrepareFolder(ToolDiscovery.Root);
         var stage = Path.Combine(ToolDiscovery.Root, $".{entry.Tool!.Folder}.kos-new-{Guid.NewGuid():N}");
-        GpuTuner.PrepareDirectory(stage);
+        PrepareFolder(stage);
         try
         {
             ExtractTo(bytes, stage);
             var program = Path.Combine(stage, entry.Tool.Exe!.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(program)) throw new InvalidDataException(Txt.ToolProgramMissing(entry.Name, entry.Tool.Exe));
-            var signer = Installer.Signer(program);
+            var signer = SignerOf(program);
             if (signer != entry.Publisher) throw new InvalidDataException(Txt.ToolWrongSigner(entry.Name, entry.Publisher!, signer));
             Directory.Move(stage, dest);
             Log.Info($"[elevated] Tools: {entry.Name} {entry.Version} unpacked into {dest} (SHA-256 and signer {signer} checked)");

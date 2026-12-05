@@ -56,7 +56,7 @@ Link only (Tools › Get tools opens the official page; the Toolbox downloads no
 
 | Path | What | License |
 |---|---|---|
-| `image/src/Windows/System32/drivers/etc/hosts`, `hosts_gdid` | Dan Pollock's hosts list (someonewhocares.org/hosts), with its header, then a block of KOS's own lines | "You are free to copy and distribute this file for non-commercial uses, as long the original URL and attribution is included." (the header; checked 2026-12-04). KOS is free. |
+| `image/src/Windows/System32/drivers/etc/hosts`, `hosts_gdid` | Dan Pollock's hosts list (someonewhocares.org/hosts), with its header, then a block of KOS's own lines | "You are free to copy and distribute this file for non-commercial uses, as long the original URL and attribution is included." (the header, kept with the URL; checked 2026-12-04). KOS is free and non-commercial. The list is unchanged; after it, a separate block marked *KOS additions* holds 54 host names KOS blocks (Microsoft telemetry and ad hosts, carried over from the earlier KOS image, where a contributor credited as "vain" collected them). Host names are facts, not part of the list's text. |
 | `toolbox/src/KosToolbox.Core/SystemInfo/PawnIO/` (`IntelMSR.bin`, `AMDFamily17.bin`) | PawnIO.Modules 0.2.11, signed modules embedded in the toolbox as PawnIO's documentation asks; source at github.com/namazso/PawnIO.Modules | LGPL-2.1 (`COPYING` in the same folder) |
 | `image/src/ProgramData/TheKOS/bin/2/PhotoViewer-FTA.ps1` | File type association helper derived from Danysys's work | MIT (`PhotoViewer-FTA-LICENSE.txt` beside it) |
 | `image/src/ProgramData/TheKOS/licenses/`, `image/src/ProgramData/TheKOS/tools/LICENSES/` | The license texts of the programs above | Each under its own terms |
@@ -80,8 +80,8 @@ Link only (Tools › Get tools opens the official page; the Toolbox downloads no
 | hosts lists | Stays, in Git | The list's header allows non-commercial redistribution with attribution; the header the old copy had lost is back. |
 | Visual C++ runtimes (all-in-one repack) | Becomes a download | Microsoft limits redistribution of the runtime package to licensed Visual Studio users: uncertain for an image. The first-boot assistant and Install › Game runtimes run Microsoft's own installers. |
 | DirectX June 2010 runtime | Becomes a download | Its terms allow it only together with "your application": uncertain. Same path as the runtimes. |
-| Brave and Chrome installers | Becomes a download | Browsers are chosen in the first-boot assistant (Firefox, Brave, LibreWolf pinned). |
-| Tools folder (CPU-Z, DDU, HWiNFO, GPU-Z, LatencyMon, Sysinternals, Everything, System Informer, WizTree, TestMem5, y-cruncher, CRU, Explorer++, NirSoft tools, Mem Reduct, simplewall, HiBit, Geek, Dism++, SDIO, WinNTSetup, TCP Optimizer, Process Lasso, Cleanmgr+, Special K and others) | Becomes a download or a link | Not called by KOS scripts. Tools › Get tools downloads the pinned ones (Everything, System Informer) and opens the official page of the others. |
+| Brave and Chrome installers | Leave; browsers become a download | Browsers are chosen in the first-boot assistant and on the Install page: Firefox, Brave and LibreWolf are pinned. Chrome stays unavailable (only its Chocolatey package was offered, which KOS can't verify). |
+| Tools folder (CPU-Z, DDU, HWiNFO, GPU-Z, LatencyMon, Sysinternals, Everything, System Informer, WizTree, TestMem5, y-cruncher, CRU, Explorer++, NirSoft tools, Mem Reduct, simplewall, HiBit, Geek, Dism++, SDIO, WinNTSetup, TCP Optimizer, Process Lasso, Cleanmgr+, Special K and others) and their Start menu shortcuts | Becomes a download or a link | No license text found for them allows shipping them in an image, or (DDU) the license would but the official download can't be fetched and checked automatically; the table below lists the ones the Toolbox calls. Tools › Get tools downloads the pinned ones (Everything, System Informer) and opens the official page of the others. |
 | NVCleanstall, Snappy Driver Installer Origin, Dism++, Cleanmgr+ shortcuts in Setup | Leaves | Their programs left the image; the Tools page links them. |
 | ExplorerPatcher setup | Leaves | GPL-2.0 binary; the optional Setup script opens its official releases page when it isn't installed. |
 | VLC | Leaves | Maintainer decision. |
@@ -92,6 +92,17 @@ Link only (Tools › Get tools opens the official page; the Toolbox downloads no
 | nvidiaProfileInspector_UNLOCKED, Affinity_Checker, ProcessAffinityChanger, mVolt+, MSI_util_v3, PCIutil, qres, NVPMManager, PowerSettingsExplorer, NVCP | Leaves | Unknown author, no official page or no license; KOS doesn't need them. |
 | SCEWIN | Leaves | No public official download; the BIOS page asks the user to place it. |
 
+Unversioned vendor links: PowerRun, DevManView and DeviceCleanupCmd are published only under a fixed name that the vendor replaces with each release. The SHA-256 pin keeps the restore fail-closed: after a new release the download stops matching and `restore-dependencies.ps1` places nothing until the manifest is updated (check the new file and its license, then pin it).
+
+## Toolbox features that used a program from the tools folder
+
+| Program | Toolbox feature | Why it left the image | Now |
+|---|---|---|---|
+| CPU-Z (CPUID) | Home › Memory: SPD and timings read in CPU-Z's report mode | CPUID publishes it as freeware; no text on its pages allows redistribution | Tools › Get tools opens cpuid.com; once CPU-Z is in the tools folder the feature works as before |
+| Display Driver Uninstaller (Wagnardsoft) | GPU › Driver: DDU | MIT (its License.txt), so shipping it would be allowed, but its official download sits behind an anti-bot check that neither the build nor the Toolbox may get around, so KOS can't fetch and check it | Tools › Get tools opens wagnardsoft.com; the DDU button says it is missing until DDU is in the tools folder |
+| nvidiaProfileInspector_UNLOCKED | GPU: *hidden settings* button | Unknown author, no official page or license | Gone; the button stays disabled (NVIDIA Profile Inspector itself stays in the image) |
+| aria2c, headsetcontrol | Install page downloads; headset battery | They were never in the image: the Toolbox uses them only when the user puts them in the tools folder | Unchanged |
+
 ## Windows itself
 
-KOS is a set of scripts and apps that change a Windows image the user downloads from Microsoft. Microsoft's license terms for Windows don't let a third party distribute Windows or a modified copy of its installation media, so KOS does not publish a ready-made ISO: each user builds theirs from Microsoft's official media with KOS Builder or `image\building\build.cmd`, and activates Windows with their own license.
+KOS is a set of scripts and apps that change a Windows image the user downloads from Microsoft. The Windows 11 license terms (the copy Windows ships, `C:\Windows\System32\en-US\Licenses\...\license.rtf`, section *Restrictions*; read 2026-12-05) say you may not "publish, copy (other than the permitted backup copy), rent, lease, or lend the software". So KOS does not publish a ready-made ISO, and never did: each user builds theirs from Microsoft's official media with KOS Builder or `image\building\build.cmd`, and activates Windows with their own license.

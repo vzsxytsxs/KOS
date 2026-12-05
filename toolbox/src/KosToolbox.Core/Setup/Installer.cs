@@ -110,7 +110,7 @@ public static class Installer
         Directory.CreateDirectory(dir);
         try
         {
-            var code = await RunAsync(package, new[] { "/Q", "/T:" + dir }, portable: false, ct);
+            var code = await RunAsync(package, new[] { "/Q", "/T:" + UnpackPath(dir) }, portable: false, ct);
             var inner = Path.Combine(dir, Path.GetFileName(app.ThenRun!)); // a name only: nothing outside the folder
             if (!File.Exists(inner)) throw new InvalidDataException($"{Path.GetFileName(package)} didn't unpack {app.ThenRun} (exit code {code}).");
             if (Signer(app, inner) is null) throw new InvalidDataException($"{app.ThenRun} isn't signed by {RequiredPublisher(app, out _) ?? "the expected publisher"}; not run.");
@@ -121,6 +121,24 @@ public static class Installer
             try { Directory.Delete(dir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Persistence.Log.Warn($"Setup: couldn't delete {dir}: {ex.Message}"); }
         }
     }
+
+    /// <summary>
+    /// The folder for the package's /T: switch, without spaces: the self-extractor takes the rest of the argument as the path and a quoted one is not
+    /// documented. A folder with a space (a user name with a space, when the Toolbox isn't elevated) goes by its 8.3 short name; when the volume has no
+    /// short names, nothing is unpacked and the message says how to do it (elevated, the downloads folder is under ProgramData, which has no space).
+    /// </summary>
+    internal static string UnpackPath(string dir)
+    {
+        if (!dir.Contains(' ')) return dir;
+        var buffer = new System.Text.StringBuilder(1024);
+        var n = GetShortPathName(dir, buffer, buffer.Capacity);
+        var shortPath = n > 0 && n < buffer.Capacity ? buffer.ToString() : "";
+        return shortPath.Length > 0 && !shortPath.Contains(' ') ? shortPath
+            : throw new InvalidDataException($"The package can't be unpacked into {dir} (a folder with a space and no short name). Install it from KOS Toolbox opened as administrator, or from the first-boot assistant.");
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern int GetShortPathName(string longPath, System.Text.StringBuilder shortPath, int bufferLength);
 
     /// <summary>Opens the installer and waits for it to close (portable programs only open). Returns the exit code.</summary>
     public static async Task<int?> RunAsync(string path, string[] arguments, bool portable, CancellationToken ct)

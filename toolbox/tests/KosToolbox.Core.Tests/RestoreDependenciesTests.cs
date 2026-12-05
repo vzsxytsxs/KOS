@@ -27,7 +27,9 @@ public sealed class RestoreDependenciesTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try { Directory.Delete(_dir, recursive: true); }
+        catch (IOException) { /* a temp folder still in use: the system cleans it later */ }
+        catch (UnauthorizedAccessException) { /* same */ }
     }
 
     static string Sha(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();

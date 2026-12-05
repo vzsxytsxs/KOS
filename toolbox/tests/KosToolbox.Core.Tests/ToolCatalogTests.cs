@@ -11,10 +11,13 @@ namespace KosToolbox.Core.Tests;
 /// Tools › Get tools and the game runtimes (Phase 9): what the elevated side accepts from a tool id, how a tool zip is unpacked, and that the
 /// browsers and runtimes the image no longer ships are offered only through the pinned path.
 /// </summary>
-[Collection("AppPaths.DataRoot")] // DownloadManifest.Source is replaced here
+[Collection("AppPaths.DataRoot")] // DownloadManifest.Source, AppPaths.TheKosRoot and the ToolCatalog seams are replaced here
 public sealed class ToolCatalogTests : IDisposable
 {
     readonly Func<byte[]> _source = DownloadManifest.Source;
+    readonly string _theKos = KosToolbox.Core.Persistence.AppPaths.TheKosRoot;
+    readonly Action<string> _prepare = ToolCatalog.PrepareFolder;
+    readonly Func<string, string?> _signer = ToolCatalog.SignerOf;
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-tools-test-" + Guid.NewGuid().ToString("N"));
 
     public ToolCatalogTests() => Directory.CreateDirectory(_dir);
@@ -23,7 +26,12 @@ public sealed class ToolCatalogTests : IDisposable
     {
         DownloadManifest.Source = _source;
         DownloadManifest.Reset();
-        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        KosToolbox.Core.Persistence.AppPaths.TheKosRoot = _theKos;
+        ToolCatalog.PrepareFolder = _prepare;
+        ToolCatalog.SignerOf = _signer;
+        try { Directory.Delete(_dir, recursive: true); }
+        catch (IOException) { /* a temp folder still in use: the system cleans it later */ }
+        catch (UnauthorizedAccessException) { /* same */ }
     }
 
     static byte[] Zip(params (string Name, string Text)[] entries)
@@ -139,5 +147,72 @@ public sealed class ToolCatalogTests : IDisposable
         var ex = await Assert.ThrowsAsync<InvalidDataException>(() => Installer.RunExtractedAsync(app, package, CancellationToken.None));
         Assert.Contains("isn't signed by Microsoft Corporation", ex.Message);
         Assert.Empty(Directory.GetDirectories(_dir)); // the unpack folder is gone
+    }
+    // ---------- the elevated install, after the download ----------
+
+    static readonly DownloadEntry Tool = new("t", "T", "https://example.com/t-1.zip", "1", Sha, null, "Pub Inc", null, null) { Tool = new ToolSpec("T", "https://example.com/", "bin/T.exe") };
+
+    string Root()
+    {
+        KosToolbox.Core.Persistence.AppPaths.TheKosRoot = Path.Combine(_dir, "TheKOS");
+        ToolCatalog.PrepareFolder = d => Directory.CreateDirectory(d); // the real one makes them admin-only, which needs administrator rights
+        return Path.Combine(_dir, "TheKOS", "tools");
+    }
+
+    [Fact]
+    public void AZipWhoseProgramTheVendorSignedLandsInItsFolder_AndNoStageIsLeft()
+    {
+        var tools = Root();
+        ToolCatalog.SignerOf = _ => "Pub Inc";
+        ToolCatalog.InstallFrom(Tool, Zip(("bin/T.exe", "x"), ("readme.txt", "r")));
+        Assert.Equal("x", File.ReadAllText(Path.Combine(tools, "T", "bin", "T.exe")));
+        Assert.Equal(new[] { Path.Combine(tools, "T") }, Directory.GetDirectories(tools));
+    }
+
+    [Theory]
+    [InlineData("Someone Else")]
+    [InlineData(null)]
+    public void AProgramSignedBySomeoneElseOrNotAtAllIsNotInstalled_AndItsStageIsDeleted(string? signer)
+    {
+        var tools = Root();
+        ToolCatalog.SignerOf = _ => signer;
+        var ex = Assert.Throws<InvalidDataException>(() => ToolCatalog.InstallFrom(Tool, Zip(("bin/T.exe", "x"))));
+        Assert.Contains("nothing was installed", ex.Message);
+        Assert.Empty(Directory.GetDirectories(tools)); // no T, no stage
+    }
+
+    [Fact]
+    public void AZipWithoutTheProgramIsNotInstalled_AndItsStageIsDeleted()
+    {
+        var tools = Root();
+        ToolCatalog.SignerOf = _ => "Pub Inc";
+        Assert.Throws<InvalidDataException>(() => ToolCatalog.InstallFrom(Tool, Zip(("other.exe", "x"))));
+        Assert.Empty(Directory.GetDirectories(tools));
+    }
+
+    [Fact]
+    public void AToolFolderThatIsAlreadyThereIsLeftAlone()
+    {
+        var tools = Root();
+        ToolCatalog.SignerOf = _ => "Pub Inc";
+        Directory.CreateDirectory(Path.Combine(tools, "T"));
+        File.WriteAllText(Path.Combine(tools, "T", "mine.txt"), "mine");
+        Assert.Throws<InvalidOperationException>(() => ToolCatalog.InstallFrom(Tool, Zip(("bin/T.exe", "x"))));
+        Assert.Equal(new[] { Path.Combine(tools, "T", "mine.txt") }, Directory.GetFiles(Path.Combine(tools, "T"), "*", SearchOption.AllDirectories));
+        Assert.Single(Directory.GetDirectories(tools));
+    }
+
+    [Fact]
+    public void ThePackageUnpackPathHasNoSpace_OrNothingIsUnpacked()
+    {
+        Assert.Equal(_dir, Installer.UnpackPath(_dir));
+        var spaced = Directory.CreateDirectory(Path.Combine(_dir, "a b")).FullName;
+        try
+        {
+            var path = Installer.UnpackPath(spaced);
+            Assert.DoesNotContain(' ', path);
+            Assert.True(Directory.Exists(path)); // the short name of the same folder
+        }
+        catch (InvalidDataException ex) { Assert.Contains("no short name", ex.Message); } // a volume without 8.3 names: refused, not unpacked elsewhere
     }
 }
