@@ -5,6 +5,11 @@ KOS Phone uses these libraries, each under the Apache License, Version 2.0 (text
 - ZXing core 3.5.3 (QR code reading) - ZXing authors - https://github.com/zxing/zxing
 - Kotlin standard library 2.0.21 - JetBrains s.r.o. and Kotlin Programming Language contributors - https://kotlinlang.org
 
+And what those bring along (also Apache License 2.0): the other AndroidX libraries they use (annotation, appcompat, arch core,
+autofill, collection, concurrent, core, emoji2, exifinterface, fragment, graphics, lifecycle, profileinstaller, savedstate, startup,
+tracing and others), kotlinx.coroutines 1.7.3 and Kotlin stdlib jdk7/jdk8 1.8.20 (JetBrains), JetBrains annotations 23.0.0,
+Guava ListenableFuture 1.0 (Google) and AutoValue annotations 1.6.3 (Google).
+
 KOS Phone itself is under the MIT license of the KOS repository.
 
                                  Apache License
