@@ -445,7 +445,7 @@ public class KosStartCoreTests
     }
 
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
-    static extern int KosStartCommandDirs(string system, string windows, string path, char[] output, int outLength);
+    static extern int KosStartCommandDirs(string system, string windows, string path, string remoteDrives, char[] output, int outLength);
 
     [Theory]
     [InlineData(@"C:\Tools;D:\bin\", @"C:\Windows\System32;C:\Windows;C:\Tools;D:\bin\")]
@@ -457,7 +457,18 @@ public class KosStartCoreTests
     public void CommandFolders_AreSystem32_Windows_AndOnlyFullLocalPathEntries(string path, string expected)
     {
         var buffer = new char[2048];
-        var n = KosStartCommandDirs(@"C:\Windows\System32", @"C:\Windows", path, buffer, buffer.Length);
+        var n = KosStartCommandDirs(@"C:\Windows\System32", @"C:\Windows", path, "", buffer, buffer.Length);
+        Assert.Equal(expected, new string(buffer, 0, n));
+    }
+
+    [Theory]
+    // Z: and Y: are mapped network drives here: their entries are dropped, either slash, either case; the others are kept in order.
+    [InlineData(@"Z:\bin;C:\Tools;z:/x;D:\bin;y:\a", @"C:\Windows\System32;C:\Windows;C:\Tools;D:\bin")]
+    [InlineData(@"Z:\only", @"C:\Windows\System32;C:\Windows")]
+    public void CommandFolders_LeaveOutMappedNetworkDrives(string path, string expected)
+    {
+        var buffer = new char[2048];
+        var n = KosStartCommandDirs(@"C:\Windows\System32", @"C:\Windows", path, "ZY", buffer, buffer.Length);
         Assert.Equal(expected, new string(buffer, 0, n));
     }
 

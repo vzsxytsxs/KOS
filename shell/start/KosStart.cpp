@@ -303,18 +303,13 @@ namespace
         wchar_t system[MAX_PATH], windows[MAX_PATH];
         g_commandDirs.clear();
         if (!GetSystemDirectoryW(system, MAX_PATH) || !GetWindowsDirectoryW(windows, MAX_PATH)) return;
-        std::wstring path, local;
+        std::wstring path;
         if (const DWORD n = GetEnvironmentVariableW(L"PATH", nullptr, 0)) { path.resize(n); path.resize(GetEnvironmentVariableW(L"PATH", path.data(), n)); }
-        const auto dirs = CommandDirs(system, windows, path);
-        for (size_t at = 0; at < dirs.size();)
+        g_commandDirs = CommandDirs(system, windows, path, [](wchar_t drive)
         {
-            auto end = dirs.find(L';', at);
-            if (end == std::wstring::npos) end = dirs.size();
-            const auto dir = dirs.substr(at, end - at);
-            if (GetDriveTypeW((dir.substr(0, 2) + L"\\").c_str()) != DRIVE_REMOTE) // "Z:/bin" too: the root as "Z:\\" local += (local.empty() ? L"" : L";") + dir;
-            at = end + 1;
-        }
-        g_commandDirs = local;
+            const wchar_t root[] = { drive, L':', L'\\', 0 }; // "Z:/bin" too: the root is always "Z:\"
+            return GetDriveTypeW(root) == DRIVE_REMOTE;
+        });
     }
 
     /// The file a command's name stands for: looked for in System32, the Windows folder and PATH (g_commandDirs), then in App Paths

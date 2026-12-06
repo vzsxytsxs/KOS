@@ -57,8 +57,9 @@ namespace KosStart
     /// A full path on a drive letter ("C:\..."): not relative, not a network (UNC) path.
     bool DrivePath(const std::wstring& path);
     /// The folders a command is looked for in, joined with ';': System32, the Windows folder, then PATH's entries that are full
-    /// paths on a drive letter (never a relative or empty entry, which would mean the current folder, nor a network path).
-    std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path);
+    /// paths on a drive letter (never a relative or empty entry, which would mean the current folder, nor a network path, nor a
+    /// mapped network drive: remote(letter) says whether a drive letter is one).
+    std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path, const std::function<bool(wchar_t)>& remote);
 
     /// The Windows key (from raw input) and Ctrl+Esc (from KosStart.exe's low-level keyboard hook). The Windows key is never swallowed: when Win
     /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
@@ -133,8 +134,8 @@ extern "C"
     /// Tests: ParseCommand and CommandFiles as "name\narguments\nfile|file|..."; returns the length, -1 when the query isn't a
     /// command, -2 when out is too small.
     __declspec(dllexport) int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength);
-    /// Tests: CommandDirs; returns the length, -2 when out is too small.
+    /// Tests: CommandDirs with remoteDrives the letters that count as network drives ("Z" ...); returns the length, -2 when out is too small.
     /// Tests: FindCommand with the files given as "path|path|..."; returns the length, -2 when out is too small.
     __declspec(dllexport) int KosStartFindCommand(const wchar_t* dirs, const wchar_t* name, const wchar_t* files, wchar_t* out, int outLength);
-    __declspec(dllexport) int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, wchar_t* out, int outLength);
+    __declspec(dllexport) int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, const wchar_t* remoteDrives, wchar_t* out, int outLength);
 }

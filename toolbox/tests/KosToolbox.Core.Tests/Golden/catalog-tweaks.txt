@@ -2350,7 +2350,7 @@ tweak kos-start-animations
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. *Same as KOS Toolbox* follows the Animations switch in the toolbox\u0027s Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens."
+  Description = "The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. With \u0022Same as KOS Toolbox\u0022 it follows the Animations switch in the toolbox\u0027s Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Start menu"
@@ -2378,7 +2378,7 @@ tweak kos-start-animations
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Start animations The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. *Same as KOS Toolbox* follows the Animations switch in the toolbox\u0027s Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens. Visuals Start menu"
+  SearchText = "KOS Start animations The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. With \u0022Same as KOS Toolbox\u0022 it follows the Animations switch in the toolbox\u0027s Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens. Visuals Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\StartCore.cpp (start.json)"

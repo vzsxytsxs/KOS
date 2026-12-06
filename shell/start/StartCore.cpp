@@ -162,7 +162,7 @@ namespace KosStart
         return {};
     }
 
-    std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path)
+    std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path, const std::function<bool(wchar_t)>& remote)
     {
         std::wstring dirs = system + L";" + windows;
         for (size_t at = 0; at <= path.size();)
@@ -172,7 +172,7 @@ namespace KosStart
             std::wstring dir = path.substr(at, end - at);
             dir.erase(0, dir.find_first_not_of(L" \""));
             dir.erase(dir.find_last_not_of(L" \"") + 1);
-            if (DrivePath(dir)) dirs += L";" + dir;
+            if (DrivePath(dir) && !remote(dir[0])) dirs += L";" + dir;
             at = end + 1;
         }
         return dirs;
@@ -355,9 +355,11 @@ extern "C" int KosStartFindCommand(const wchar_t* dirs, const wchar_t* name, con
     return static_cast<int>(found.size());
 }
 
-extern "C" int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, wchar_t* out, int outLength)
+extern "C" int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, const wchar_t* remoteDrives, wchar_t* out, int outLength)
 {
-    const auto text = KosStart::CommandDirs(system ? system : L"", windows ? windows : L"", path ? path : L"");
+    const std::wstring remote = remoteDrives ? remoteDrives : L"";
+    const auto text = KosStart::CommandDirs(system ? system : L"", windows ? windows : L"", path ? path : L"",
+        [&](wchar_t drive) { return remote.find(towupper(drive)) != std::wstring::npos; });
     if (static_cast<int>(text.size()) >= outLength) return -2;
     wcscpy_s(out, outLength, text.c_str());
     return static_cast<int>(text.size());
