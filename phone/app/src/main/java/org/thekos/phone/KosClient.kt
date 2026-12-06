@@ -43,7 +43,11 @@ enum class Ended { Refused, Lost, Closed }
  * One TLS connection to KOS Engine (docs/phone-api.md): one JSON object per line, kept open while the app is in front. Pure JVM (tested
  * against a fake server); its listener is called on the reading thread.
  */
-class KosClient(private val fingerprint: String, private val listener: Listener, private val connectTimeoutMs: Int = 3000) {
+class KosClient(
+    private val fingerprint: String, private val listener: Listener, private val connectTimeoutMs: Int = 3000,
+    /** Once signed in, a ping this often: the PC closes a connection silent for 45 s. */
+    private val pingMs: Long = 15_000,
+) {
     interface Listener {
         fun onPaired(id: String, token: String) {}
         fun onHello(pcName: String) {}
@@ -72,7 +76,7 @@ class KosClient(private val fingerprint: String, private val listener: Listener,
                 val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(PinnedTrust(fingerprint)), SecureRandom()) }
                 val ssl = context.socketFactory.createSocket(plain, host, port, true) as SSLSocket
                 ssl.enabledProtocols = ssl.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray()
-                ssl.soTimeout = 45_000 // the PC answers a ping every 15 s
+                ssl.soTimeout = 45_000 // the PC sends a line at least once per ping (pong) and the readings every second while they change
                 ssl.startHandshake()
                 socket = ssl
                 return host
@@ -111,6 +115,18 @@ class KosClient(private val fingerprint: String, private val listener: Listener,
         s.outputStream.flush()
     }
 
+    /** One connection the whole time the app is in front: a ping keeps it open while nothing else is sent; ends with the connection. */
+    private fun keepAlive() = Thread({
+        try {
+            while (!closed.get()) {
+                Thread.sleep(pingMs)
+                if (!closed.get()) ping()
+            }
+        } catch (_: Exception) {
+            // closed meanwhile: the reading thread reports it
+        }
+    }, "kos-ping").apply { isDaemon = true }.start()
+
     private fun read() {
         var refusal: String? = null
         try {
@@ -125,7 +141,7 @@ class KosClient(private val fingerprint: String, private val listener: Listener,
                 val what = request?.second ?: ""
                 when (m.optString("t")) {
                     "paired" -> listener.onPaired(m.optString("id"), m.optString("token"))
-                    "hello" -> { signedIn = true; listener.onHello(m.optString("pc").take(64)) }
+                    "hello" -> { if (!signedIn) keepAlive(); signedIn = true; listener.onHello(m.optString("pc").take(64)) }
                     "state" -> { state = state.apply(m); listener.onState(state) }
                     "ok" -> listener.onReply(n, what, true, null, ms)
                     "error" -> if (signedIn) listener.onReply(n, what, false, m.optString("error"), ms) else refusal = m.optString("error")

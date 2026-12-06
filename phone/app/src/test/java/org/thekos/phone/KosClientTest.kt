@@ -50,13 +50,14 @@ class KosClientTest {
     }
 
     /** One connection: [script] gets each line the app sends and returns the lines to answer (null, or a last line "CLOSE", closes). */
-    private class FakePc(script: (JSONObject) -> List<String>?) : AutoCloseable {
+    private class FakePc(private val idleMs: Int = 0, script: (JSONObject) -> List<String>?) : AutoCloseable {
         val server = context.serverSocketFactory.createServerSocket(0, 1, InetAddress.getLoopbackAddress()) as SSLServerSocket
         val received = LinkedBlockingQueue<JSONObject>()
         val port get() = server.localPort
         private val thread = Thread {
             try {
                 server.accept().use { s ->
+                    s.soTimeout = idleMs // like the PC: a connection silent this long is closed (0: never)
                     val reader = s.getInputStream().bufferedReader()
                     val out = s.getOutputStream()
                     while (true) {
@@ -136,6 +137,25 @@ class KosClientTest {
             assertTrue(r.lastState.gamemode)
             client.profile(9)
             assertEquals("reply profile false profile timed", r.next())
+            client.close()
+        }
+    }
+
+    @Test fun a_quiet_signed_in_connection_stays_open_with_pings() {
+        FakePc(idleMs = 600) { m ->
+            when (m.getString("t")) {
+                "auth" -> listOf("""{"t":"hello","n":${m.getInt("n")},"v":1,"pc":"PC"}""")
+                "ping" -> listOf("""{"t":"pong","n":${m.getInt("n")}}""")
+                else -> null
+            }
+        }.use { pc ->
+            val r = Recorder()
+            val client = KosClient(fingerprint, r, pingMs = 200)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("hello PC", r.next())
+            assertFalse("the PC closed the quiet connection", r.done.await(2500, TimeUnit.MILLISECONDS)) // four times the PC's limit
+            assertTrue(pc.received.count { it.getString("t") == "ping" } >= 5)
             client.close()
         }
     }
