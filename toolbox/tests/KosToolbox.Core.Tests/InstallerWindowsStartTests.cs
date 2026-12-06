@@ -34,6 +34,7 @@ public class InstallerWindowsStartTests
         // Both ways the engine stops starting KOS Start: the engine unticked, or kept without its sign-in task.
         Assert.Contains("(IsInstalled('engine') and not WizardIsComponentSelected('engine')) or (WizardIsComponentSelected('engine') and not WizardIsTaskSelected('signin'))",
             body[..restore]);
+        Assert.True(restore < At(body, "CloseKos;"), "before the KOS apps (KOS Start with them) are closed");
         Assert.True(restore < At(body, "--setup firewall-off"), "before KOS Firewall is turned off");
         Assert.True(restore < At(body, "RemovePart(Part)"), "before any part is removed");
         var signInOff = 0;

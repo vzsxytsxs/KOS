@@ -29,6 +29,12 @@ public class GamemodeNoticeTests
     public void TheNoticeWaitsOnlyForExclusiveFullScreen(int state, bool skip) => Assert.Equal(skip, NoticePopup.Skip(state));
 
     [Theory]
+    [InlineData(false, 3, true)] // "Gamemode on" over an exclusive full-screen game: held back
+    [InlineData(true, 3, false)] // KOS Start's warning (the way back to a Start menu): shown anyway
+    [InlineData(false, 5, false)]
+    public void AWarningIsShownEvenOverFullScreen(bool warning, int state, bool held) => Assert.Equal(held, NoticePopup.Hold(warning, state));
+
+    [Theory]
     [InlineData(true, false, true)] // KOS Start chosen, Windows' menu renamed away: only the engine starts a menu
     [InlineData(true, true, false)] // Windows' menu there: it opens without the engine
     [InlineData(false, false, false)] // another menu (Open-Shell renames Windows' too)

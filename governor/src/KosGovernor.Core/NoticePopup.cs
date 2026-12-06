@@ -30,7 +30,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     {
         // Over a game in exclusive full screen a topmost window can take it out of full screen: Windows holds its own notices back then too.
         // A warning (KOS Start's way back to a Start menu) is shown anyway: it is rare and the user needs it.
-        if (!warning && Skip(QueryState())) { Log.Info($"Notice not shown (a game is in exclusive full screen): {title}: {text}"); return; }
+        if (Hold(warning, QueryState())) { Log.Info($"Notice not shown (a game is in exclusive full screen): {title}: {text}"); return; }
         _shown = (title, text, warning);
         if (_hwnd == IntPtr.Zero && !Open()) { Log.Warn($"The notice window couldn't be created: {title}: {text}"); return; }
         _height = Measure(text);
@@ -48,6 +48,9 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
 
     /// <summary>The title shown now, or null (the gamemode-off close only closes its own notice).</summary>
     public string? ShownTitle => _hwnd == IntPtr.Zero ? null : _shown.Title;
+
+    /// <summary>Held back over an exclusive full-screen game, unless it is a warning.</summary>
+    internal static bool Hold(bool warning, int state) => !warning && Skip(state);
 
     /// <summary>SHQueryUserNotificationState: 3 = QUNS_RUNNING_D3D_FULL_SCREEN.</summary>
     internal static bool Skip(int state) => state == 3;

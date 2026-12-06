@@ -726,7 +726,7 @@ begin
     Exec(PowerRun, '/SW:0 "' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" Rename-Item -Path "' + Smeh + '.old" -NewName "StartMenuExperienceHost.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   for I := 1 to 20 do begin
     if FileExists(Smeh + '.exe') then begin
-      Log('Windows'' Start menu turned back on (KOS Engine, which starts KOS Start, is removed).');
+      Log('Windows'' Start menu turned back on (KOS Engine, which starts KOS Start, is removed or no longer starts at sign-in).');
       Exit;
     end;
     Sleep(500);
@@ -740,6 +740,11 @@ var
   Part, Engine: String;
   Changing: Boolean;
 begin
+  // KOS Engine unchecked, or kept without its sign-in task: Windows' Start menu back first, before the KOS apps are closed (KOS Start
+  // with them) or anything is turned off or removed: a failure then stops the setup with nothing changed.
+  if ((IsInstalled('engine') and not WizardIsComponentSelected('engine')) or (WizardIsComponentSelected('engine') and not WizardIsTaskSelected('signin')))
+    and not RestoreWindowsStart then
+    RaiseException('Windows'' Start menu couldn''t be turned back on, so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
   Changing := NeedRuntime;
   for I := 0 to PartCount - 1 do
     if Download[I] or (IsInstalled(Parts[I]) and not WizardIsComponentSelected(Parts[I])) then Changing := True;
@@ -748,11 +753,6 @@ begin
     CloseKos;
   end;
   if NeedRuntime then InstallRuntime;
-  // KOS Engine unchecked, or kept without its sign-in task: Windows' Start menu back first, before anything is turned off or removed (a
-  // failure then stops the setup with nothing changed).
-  if ((IsInstalled('engine') and not WizardIsComponentSelected('engine')) or (WizardIsComponentSelected('engine') and not WizardIsTaskSelected('signin')))
-    and not RestoreWindowsStart then
-    RaiseException('Windows'' Start menu couldn''t be turned back on, so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
   // KOS Firewall unchecked: turned off first (Windows Firewall back on), while KOS Engine is still there to do it.
   if IsInstalled('firewall') and not WizardIsComponentSelected('firewall') and (EngineCommand('--setup firewall-off') <> 0) then
     RaiseException('KOS Firewall couldn''t be turned off, so it isn''t removed. Turn it off in KOS Firewall and run the setup again.');
@@ -770,7 +770,8 @@ begin
       if (Part = 'equalizer') and (Run(AddBackslash(PartDir(Part)) + PartExe(Part), '--uninstall') <> 0) then
         Log('KOS Equalizer couldn''t be turned off on every device: it stays installed.')
       else begin
-        if Part = 'engine' then EngineCommand('--setup sign-in off'); // Windows' Start menu is back already (above)
+        if (Part = 'engine') and (EngineCommand('--setup sign-in off') <> 0) then // Windows' Start menu is back already (above)
+          Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
         RemovePart(Part);
       end;
     end;
@@ -796,7 +797,7 @@ begin
       if Run(Engine, '--setup sign-in on') <> 0 then Log('The sign-in task couldn''t be created.');
       Run(ExpandConstant('{sys}\schtasks.exe'), '/Run /TN "KOS Engine"');
     end else begin
-      Run(Engine, '--setup sign-in off');
+      if Run(Engine, '--setup sign-in off') <> 0 then Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
       ExecAsOriginalUser(Engine, '', '', SW_SHOWNORMAL, ewNoWait, I);
     end;
   end;
@@ -969,7 +970,8 @@ begin
   Equalizer := Kos + '\equalizer\KosEqualizer.exe';
   Data := ExpandConstant('{commonappdata}\TheKOS');
   StopEngine; // KOS Firewall is off already (InitializeUninstall)
-  if InstalledReg('engine') and FileExists(Engine) then Exec(Engine, '--setup sign-in off', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if InstalledReg('engine') and FileExists(Engine) and not (Exec(Engine, '--setup sign-in off', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
+    Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
   KeepEqualizer := FileExists(Equalizer) and not (Exec(Equalizer, '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0));
   if KeepEqualizer then Log('KOS Equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
