@@ -45,7 +45,8 @@ public sealed class PhoneServerTests : IDisposable
 
     public PhoneServerTests()
     {
-        PhoneServer.HandshakeTimeout = PhoneServer.FirstLineTimeout = PhoneServer.IdleTimeout = TimeSpan.FromSeconds(3);
+        PhoneServer.HandshakeTimeout = PhoneServer.FirstLineTimeout = TimeSpan.FromSeconds(4);
+        PhoneServer.IdleTimeout = TimeSpan.FromSeconds(10);
         PhoneServer.SampleMs = 100;
         _server = new PhoneServer(_host, _store, Cert, 0, _ => _allowed, () => _now, IPAddress.Loopback);
     }
@@ -70,7 +71,7 @@ public sealed class PhoneServerTests : IDisposable
         {
             _tcp = new TcpClient();
             _tcp.Connect(IPAddress.Loopback, port);
-            _tcp.ReceiveTimeout = 5000;
+            _tcp.ReceiveTimeout = 2000; // shorter than the server's time limits below: a connection the server keeps open shows as a timeout
             pin ??= PhoneApi.Fingerprint(Cert);
             _ssl = new SslStream(_tcp.GetStream(), false, (_, cert, _, _) => cert is not null && Convert.ToHexString(SHA256.HashData(cert.GetRawCertData())) == pin);
             _ssl.AuthenticateAsClient("kos");
@@ -80,11 +81,12 @@ public sealed class PhoneServerTests : IDisposable
         public void Send(string json) { _ssl.Write(Encoding.UTF8.GetBytes(json + "\n")); _ssl.Flush(); }
         public void SendRaw(byte[] bytes) { _ssl.Write(bytes); _ssl.Flush(); }
 
-        /// <summary>The next line as JSON; null when the server closed the connection.</summary>
+        /// <summary>The next line as JSON; null when the server closed the connection. A server that stays silent (no line, not closed) throws.</summary>
         public JsonElement? Next()
         {
             try { return _reader.ReadLine() is { } line ? JsonDocument.Parse(line).RootElement : null; }
-            catch (IOException) { return null; } // closed by the server
+            catch (IOException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.TimedOut }) { throw new TimeoutException("the server neither answered nor closed", ex); }
+            catch (IOException) { return null; } // closed (reset) by the server
         }
 
         /// <summary>The next line of type <paramref name="t"/> (state lines in between are skipped).</summary>
