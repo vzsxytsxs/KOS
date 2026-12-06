@@ -1,0 +1,80 @@
+package org.thekos.phone
+
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProtocolTest {
+    private val fp = "AB".repeat(32)
+
+    @Test fun a_pairing_link_from_the_toolbox_is_read() {
+        val l = PairLink.parse("kos://pair?h=192.168.1.20,10.0.0.5&p=47913&f=${fp.lowercase()}&c=abcdefghijklmnopqrstuv")!!
+        assertEquals(listOf("192.168.1.20", "10.0.0.5"), l.hosts)
+        assertEquals(47913, l.port)
+        assertEquals(fp, l.fingerprint)
+        assertEquals("abcdefghijklmnopqrstuv", l.code)
+    }
+
+    @Test fun a_link_to_an_address_outside_the_local_network_or_malformed_is_refused() {
+        val code = "abcdefghijklmnopqrstuv"
+        for (bad in listOf(
+            "kos://pair?h=8.8.8.8&p=47913&f=$fp&c=$code",           // public
+            "kos://pair?h=example.com&p=47913&f=$fp&c=$code",       // a name: nothing is looked up
+            "kos://pair?h=172.32.0.1&p=47913&f=$fp&c=$code",        // just outside 172.16/12
+            "kos://pair?h=192.168.1.300&p=47913&f=$fp&c=$code",
+            "kos://pair?h=192.168.1.2&p=0&f=$fp&c=$code",
+            "kos://pair?h=192.168.1.2&p=47913&f=ABC&c=$code",
+            "kos://pair?h=192.168.1.2&p=47913&f=$fp&c=short",
+            "kos://pair?h=192.168.1.2&p=47913&f=$fp&c=has space in it!!",
+            "https://pair?h=192.168.1.2&p=47913&f=$fp&c=$code",
+            "kos://pair?h=192.168.1.2&p=47913&f=$fp",
+        )) assertNull(bad, PairLink.parse(bad))
+        assertEquals(listOf("192.168.1.2"), PairLink.parse("kos://pair?h=8.8.8.8,192.168.1.2&p=1&f=$fp&c=$code")!!.hosts) // only the local one is kept
+    }
+
+    @Test fun private_ranges() {
+        for (ok in listOf("10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.0.1", "169.254.1.1")) assertTrue(ok, PairLink.isPrivateIpv4(ok))
+        for (no in listOf("8.8.8.8", "172.15.0.1", "100.64.0.1", "127.0.0.1", "0x0A.0.0.1", "10.0.0", "1.2.3.4.5", "")) assertFalse(no, PairLink.isPrivateIpv4(no))
+    }
+
+    @Test fun a_state_line_changes_only_its_fields() {
+        val s = PcState().apply(JSONObject("""{"cpu":5,"gpuTemp":70,"profiles":["A","B"],"game":"Portal 2","gamemode":true}"""))
+        val t = s.apply(JSONObject("""{"cpu":6,"game":""}"""))
+        assertEquals(6, t.cpu)
+        assertEquals(70, t.gpuTemp)
+        assertEquals("", t.game)
+        assertTrue(t.gamemode)
+        assertEquals(listOf("A", "B"), t.profiles)
+        assertEquals(-1, t.fps)
+    }
+
+    @Test fun warnings_for_heat_and_a_hung_game() {
+        assertEquals(emptyList<Alert>(), Alerts.of(PcState(gpuTemp = 84, cpuTemp = 89)))
+        assertEquals(listOf(Alert.GpuHot, Alert.CpuHot, Alert.GameHung), Alerts.of(PcState(gpuTemp = 85, cpuTemp = 90, hung = true)))
+        assertEquals(emptyList<Alert>(), Alerts.of(PcState())) // unknown readings (-1) never warn
+    }
+
+    @Test fun the_toolbox_s_QR_code_reads_back_as_its_link() {
+        val lines = javaClass.classLoader!!.getResource("qr-golden.txt")!!.readText().replace("\r", "").trimEnd('\n').split('\n')
+        val link = lines[0]
+        val rows = lines.drop(1)
+        val size = rows.size
+        val scale = 4
+        val quiet = 4
+        val w = (size + quiet * 2) * scale
+        val pixels = IntArray(w * w) { 0xFFFFFFFF.toInt() }
+        for (y in 0 until size) for (x in 0 until size) if (rows[y][x] == '#')
+            for (dy in 0 until scale) for (dx in 0 until scale) pixels[((y + quiet) * scale + dy) * w + (x + quiet) * scale + dx] = 0xFF000000.toInt()
+        val result = QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(w, w, pixels))))
+        assertEquals(link, result.text)
+        assertNotNull(PairLink.parse(result.text))
+    }
+}

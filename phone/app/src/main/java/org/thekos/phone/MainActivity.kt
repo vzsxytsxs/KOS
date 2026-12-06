@@ -1,0 +1,187 @@
+package org.thekos.phone
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.Process
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+
+/** One screen: pair (scan or paste the toolbox's QR link), then the PC's readings, gamemode, profiles and in-app warnings. */
+class MainActivity : ComponentActivity() {
+    private lateinit var session: PcSession
+    /** Process start to the first frame drawn, in milliseconds (shown at the bottom). */
+    private var openedMs by mutableStateOf<Long?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        session = PcSession(applicationContext)
+        setContent {
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                if (openedMs == null) {
+                    openedMs = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
+                    reportFullyDrawn()
+                }
+            }
+            MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF101010), surface = Color(0xFF1A1A1A), primary = Color(0xFFEDEDED), onPrimary = Color.Black)) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.safeDrawingPadding()) { App(session, openedMs, this@MainActivity) }
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        session.start() // the connection is made off the main thread: the first frame never waits for it
+    }
+
+    override fun onStop() {
+        session.stop()
+        super.onStop()
+    }
+}
+
+@Composable
+private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (session.saved == null) PairScreen(session, activity) else Dashboard(session)
+        session.message?.let { Text(it, color = Color(0xFFFFB74D), fontSize = 14.sp) }
+        Spacer(Modifier.height(8.dp))
+        Text(footer(openedMs, session), color = Color.Gray, fontSize = 12.sp)
+    }
+}
+
+private fun footer(openedMs: Long?, s: PcSession) = buildList {
+    openedMs?.let { add("Opened in $it ms") }
+    s.gamemodeAckMs?.let { add("gamemode answered in $it ms") }
+    s.gamemodeSeenMs?.let { add("confirmed in $it ms") }
+}.joinToString(" · ")
+
+@Composable
+private fun PairScreen(session: PcSession, activity: ComponentActivity) {
+    var scanning by remember { mutableStateOf(false) }
+    var pasted by remember { mutableStateOf("") }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> scanning = granted }
+    Text("Pair with your PC", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+    Text("In KOS Toolbox, open System › Phone and turn the phone API on. Then scan its QR code. Phone and PC must be on the same network.",
+        color = Color.LightGray, fontSize = 14.sp)
+    if (scanning) {
+        QrScanner(activity, Modifier.fillMaxWidth().aspectRatio(1f)) { code -> scanning = false; session.pair(code) }
+        TextButton(onClick = { scanning = false }) { Text("Cancel") }
+    } else {
+        Button(onClick = {
+            if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
+            else permission.launch(Manifest.permission.CAMERA)
+        }, modifier = Modifier.fillMaxWidth()) { Text("Scan QR code") }
+    }
+    OutlinedTextField(value = pasted, onValueChange = { pasted = it.take(512) }, label = { Text("Or paste the link (kos://pair?…)") },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    Button(onClick = { session.pair(pasted) }, enabled = pasted.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Pair") }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Dashboard(session: PcSession) {
+    val s = session.state
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val (dot, text) = when (session.link) {
+            Link.Online -> Color(0xFF66BB6A) to "Connected"
+            Link.Connecting -> Color(0xFFBDBDBD) to "Connecting…"
+            Link.Retrying -> Color(0xFFFFB74D) to "Reconnecting…"
+            Link.Off -> Color(0xFF757575) to "Not connected"
+        }
+        Box(Modifier.size(10.dp).background(dot, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Text("${session.pcName.ifEmpty { "PC" }} · $text", fontSize = 16.sp)
+    }
+    for (alert in Alerts.of(s)) {
+        val text = when (alert) {
+            Alert.GpuHot -> "GPU at ${s.gpuTemp} °C: it's running hot."
+            Alert.CpuHot -> "CPU at ${s.cpuTemp} °C: it's running hot."
+            Alert.GameHung -> "${s.game.ifEmpty { "The game" }} isn't responding."
+        }
+        Text(text, color = Color.Black, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth().background(Color(0xFFFFB74D), RoundedCornerShape(8.dp)).padding(12.dp))
+    }
+    if (s.game.isNotEmpty()) Text(s.game, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tile("FPS", n(s.fps))
+        Tile("CPU", pct(s.cpu), deg(s.cpuTemp))
+        Tile("GPU", pct(s.gpu), deg(s.gpuTemp))
+        Tile("RAM", if (s.ramUsedMb < 0 || s.ramTotalMb <= 0) "–" else "%.1f GB".format(s.ramUsedMb / 1024.0), if (s.ramTotalMb > 0) "of %.0f GB".format(s.ramTotalMb / 1024.0) else "")
+    }
+    val online = session.link == Link.Online
+    val pending = session.pendingGamemode
+    Button(
+        onClick = { session.gamemode(!s.gamemode) }, enabled = online && pending == null, modifier = Modifier.fillMaxWidth().height(64.dp),
+        colors = if (s.gamemode) ButtonDefaults.buttonColors(containerColor = Color(0xFF66BB6A)) else ButtonDefaults.buttonColors(),
+    ) { Text(if (pending != null) (if (pending) "Turning gamemode on…" else "Turning gamemode off…") else if (s.gamemode) "Gamemode on" else "Gamemode off", fontSize = 18.sp) }
+    if (s.profiles.isNotEmpty()) {
+        Text("Profile", color = Color.LightGray)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            s.profiles.forEachIndexed { i, name -> FilterChip(selected = i == s.profile, onClick = { session.profile(i) }, enabled = online, label = { Text(name) }) }
+        }
+    }
+    TextButton(onClick = { session.forget() }) { Text("Forget this PC") }
+}
+
+@Composable
+private fun Tile(label: String, value: String, detail: String = "") {
+    Column(Modifier.width(160.dp).background(Color(0xFF1E1E1E), RoundedCornerShape(10.dp)).padding(12.dp)) {
+        Text(label, color = Color.Gray, fontSize = 13.sp)
+        Text(value, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        if (detail.isNotEmpty()) Text(detail, color = Color.LightGray, fontSize = 13.sp)
+    }
+}
+
+private fun n(v: Int) = if (v < 0) "–" else v.toString()
+private fun pct(v: Int) = if (v < 0) "–" else "$v %"
+private fun deg(v: Int) = if (v < 0) "" else "$v °C"

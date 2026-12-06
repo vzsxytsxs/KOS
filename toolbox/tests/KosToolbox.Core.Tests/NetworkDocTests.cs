@@ -10,15 +10,15 @@ public class NetworkDocTests
 
     static IEnumerable<string> Sources()
     {
-        foreach (var root in new[] { "toolbox/src", "governor/src", "shell", "installer", "image", "scripts", "manifests" })
+        foreach (var root in new[] { "toolbox/src", "governor/src", "shell", "installer", "image", "scripts", "manifests", "phone" })
         {
             var dir = Path.Combine(Repo(), root.Replace('/', Path.DirectorySeparatorChar));
             if (!Directory.Exists(dir)) continue;
             foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
             {
                 var rel = Path.GetRelativePath(Repo(), f).Replace('\\', '/');
-                if (!new[] { ".cs", ".ps1", ".cmd", ".bat", ".iss", ".json", ".cpp", ".h", ".py", ".vbs", ".xaml" }.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
-                if (Regex.IsMatch(rel, @"(^|/)(obj|bin|publish)/") || rel.Contains("/ProgramData/TheKOS/tools/") || rel.EndsWith("dependencies.json") || rel.EndsWith("kos-expected.json")) continue;
+                if (!new[] { ".cs", ".ps1", ".cmd", ".bat", ".iss", ".json", ".cpp", ".h", ".py", ".vbs", ".xaml", ".kt", ".kts" }.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
+                if (Regex.IsMatch(rel, @"(^|/)(obj|bin|publish|build|\.gradle)/") || rel.Contains("/ProgramData/TheKOS/tools/") || rel.EndsWith("dependencies.json") || rel.EndsWith("kos-expected.json")) continue;
                 yield return f;
             }
         }

@@ -1,0 +1,176 @@
+package org.thekos.phone
+
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** The paired PC, kept in the app's private storage only (no backup: see the manifest). */
+data class SavedPc(val hosts: List<String>, val port: Int, val fingerprint: String, val id: String, val token: String, val name: String)
+
+object Saved {
+    private const val FILE = "pc"
+
+    fun load(context: Context): SavedPc? {
+        val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val id = p.getString("id", null) ?: return null
+        return SavedPc(
+            hosts = p.getString("hosts", "")!!.split(',').filter { PairLink.isPrivateIpv4(it) },
+            port = p.getInt("port", 0), fingerprint = p.getString("fp", "")!!, id = id,
+            token = p.getString("token", "")!!, name = p.getString("name", "PC")!!,
+        )
+    }
+
+    fun save(context: Context, pc: SavedPc) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        .putString("hosts", pc.hosts.joinToString(",")).putInt("port", pc.port).putString("fp", pc.fingerprint)
+        .putString("id", pc.id).putString("token", pc.token).putString("name", pc.name).commit()
+
+    fun forget(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
+}
+
+enum class Link { Off, Connecting, Online, Retrying }
+
+/**
+ * The connection while the app is in front: connects on start (pairing with a QR link, or signing in with the saved token), reconnects
+ * after a drop, closes on stop. No background work: nothing runs when the app isn't open.
+ */
+class PcSession(private val context: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    private var client: KosClient? = null
+    private var started = false
+    private var retryMs = 1000L
+
+    var saved by mutableStateOf(Saved.load(context)); private set
+    var link by mutableStateOf(Link.Off); private set
+    var state by mutableStateOf(PcState()); private set
+    var pcName by mutableStateOf(saved?.name ?: "")
+    var message by mutableStateOf<String?>(null); private set
+    /** The last gamemode press: answered (ok) and confirmed (the state flipped), in milliseconds. */
+    var gamemodeAckMs by mutableStateOf<Long?>(null); private set
+    var gamemodeSeenMs by mutableStateOf<Long?>(null); private set
+    var pendingGamemode by mutableStateOf<Boolean?>(null); private set
+    private var pressedAt = 0L
+
+    fun start() {
+        started = true
+        saved?.let { connect(it.hosts, it.port, it.fingerprint, null) }
+    }
+
+    fun stop() {
+        started = false
+        main.removeCallbacksAndMessages(null)
+        client?.close()
+        client = null
+        link = Link.Off
+    }
+
+    /** Pairs with the link of a QR code (or pasted); the PC is saved once it answers. */
+    fun pair(text: String) {
+        val l = PairLink.parse(text)
+        if (l == null) { message = "That isn't a KOS pairing code (it must come from the toolbox, for an address on this network)."; return }
+        message = null
+        connect(l.hosts, l.port, l.fingerprint, l)
+    }
+
+    fun forget() {
+        stop()
+        Saved.forget(context)
+        saved = null
+        state = PcState()
+        started = true
+    }
+
+    fun gamemode(on: Boolean) {
+        val c = client ?: return
+        pressedAt = SystemClock.elapsedRealtime()
+        pendingGamemode = on
+        gamemodeAckMs = null
+        gamemodeSeenMs = null
+        io { c.gamemode(on) }
+        main.postDelayed({ if (pendingGamemode == on) pendingGamemode = null }, 15_000) // the button comes back even if the PC never confirms
+    }
+
+    fun profile(index: Int) {
+        val c = client ?: return
+        io { c.profile(index) }
+    }
+
+    private fun io(work: () -> Unit) = Thread({ try { work() } catch (_: Exception) { } }, "kos-send").start() // a failed send shows as a dropped connection
+
+    private fun connect(hosts: List<String>, port: Int, fingerprint: String, pairing: PairLink?) {
+        client?.close()
+        link = if (link == Link.Off) Link.Connecting else Link.Retrying
+        val c = KosClient(fingerprint, Events(hosts, port, fingerprint, pairing))
+        client = c
+        Thread({
+            try {
+                val host = c.connect(hosts, port)
+                val ordered = listOf(host) + hosts.filter { it != host } // the address that answered first, next time
+                if (pairing != null) c.pair(pairing.code, deviceName()) else saved?.let { c.auth(it.id, it.token) }
+                main.post { if (client === c) saved = saved?.copy(hosts = ordered) }
+            } catch (e: Exception) {
+                main.post { if (client === c) dropped(if (pairing != null) "The PC didn't answer: same network? Is the phone API on in the toolbox? (${e.message})" else null) }
+            }
+        }, "kos-connect").start()
+    }
+
+    private fun dropped(text: String?) {
+        client = null
+        link = Link.Off
+        if (text != null) { message = text; return }
+        val pc = saved ?: return
+        if (!started) return
+        link = Link.Retrying
+        main.postDelayed({ if (started && client == null) connect(pc.hosts, pc.port, pc.fingerprint, null) }, retryMs)
+        retryMs = minOf(retryMs * 2, 10_000)
+    }
+
+    private fun deviceName() = (Build.MODEL ?: "Phone").take(40)
+
+    private inner class Events(val hosts: List<String>, val port: Int, val fingerprint: String, val pairing: PairLink?) : KosClient.Listener {
+        override fun onPaired(id: String, token: String) = main.post {
+            val pc = SavedPc(hosts, port, fingerprint, id, token, "PC")
+            Saved.save(context, pc)
+            saved = pc
+        }.let {}
+
+        override fun onHello(pcName: String) = main.post {
+            link = Link.Online
+            retryMs = 1000
+            message = null
+            this@PcSession.pcName = pcName
+            saved?.let { if (it.name != pcName) { val renamed = it.copy(name = pcName); Saved.save(context, renamed); saved = renamed } }
+        }.let {}
+
+        override fun onState(state: PcState) = main.post {
+            val before = this@PcSession.state
+            this@PcSession.state = state
+            if (pendingGamemode == state.gamemode && before.gamemode != state.gamemode) {
+                gamemodeSeenMs = SystemClock.elapsedRealtime() - pressedAt
+                pendingGamemode = null
+            }
+        }.let {}
+
+        override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) = main.post {
+            if (what == "gamemode") if (ok) gamemodeAckMs = ms else pendingGamemode = null
+            if (!ok) message = if (error == "profile") "The PC couldn't switch to that profile." else "The PC refused: $error"
+        }.let {}
+
+        override fun onEnded(how: Ended, error: String?) = main.post {
+            if (how == Ended.Closed) return@post
+            if (how == Ended.Refused) {
+                val text = when (error) {
+                    "expired", "auth" -> { Saved.forget(context); saved = null; "This phone's access ended (expired or revoked): pair it again from the toolbox." }
+                    "pair-code", "pair-closed", "pair-expired" -> "That code was used or has expired: make a new QR code in the toolbox."
+                    "full" -> "The PC already has as many phones as it allows: revoke one in the toolbox."
+                    else -> "The PC refused ($error)."
+                }
+                dropped(text)
+            } else dropped(if (saved == null) "The connection to the PC was lost." else null)
+        }.let {}
+    }
+}
