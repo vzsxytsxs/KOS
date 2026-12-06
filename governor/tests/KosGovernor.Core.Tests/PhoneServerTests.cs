@@ -47,6 +47,7 @@ public sealed class PhoneServerTests : IDisposable
     {
         PhoneServer.HandshakeTimeout = PhoneServer.FirstLineTimeout = TimeSpan.FromSeconds(4);
         PhoneServer.IdleTimeout = TimeSpan.FromSeconds(10);
+        PhoneServer.SignInTimeout = TimeSpan.FromSeconds(6);
         PhoneServer.SampleMs = 100;
         _server = new PhoneServer(_host, _store, Cert, 0, _ => _allowed, () => _now, IPAddress.Loopback);
     }
@@ -231,6 +232,39 @@ public sealed class PhoneServerTests : IDisposable
         using var after = new Client(_server.Port); // allowed again
         after.Send("""{"t":"auth","id":"nobody","token":"x"}""");
         Assert.Equal("auth", after.Expect("error").GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public void A_connection_that_drips_bytes_without_signing_in_is_closed_at_the_sign_in_deadline()
+    {
+        using var c = new Client(_server.Port);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var closed = false;
+        while (!closed && clock.Elapsed < TimeSpan.FromSeconds(14)) // each byte comes well within the per-read limit (4 s)
+        {
+            try { c.SendRaw("a"u8.ToArray()); Thread.Sleep(1000); }
+            catch (IOException) { closed = true; }
+        }
+        Assert.True(closed, "still open after 14 s");
+        Assert.InRange(clock.Elapsed.TotalSeconds, PhoneServer.SignInTimeout.TotalSeconds - 0.5, PhoneServer.SignInTimeout.TotalSeconds + 4);
+    }
+
+    [Fact]
+    public void One_address_holds_at_most_two_connections_that_are_not_signed_in()
+    {
+        using var first = new TcpClient();
+        using var second = new TcpClient();
+        first.Connect(IPAddress.Loopback, _server.Port);
+        second.Connect(IPAddress.Loopback, _server.Port);
+        Thread.Sleep(300); // both taken by the server
+        Assert.ThrowsAny<Exception>(() => { using var c = new Client(_server.Port); });
+        // Signed-in phones don't count: a paired one still gets in once a slot is free.
+        first.Dispose();
+        second.Dispose();
+        Thread.Sleep(300);
+        var code = OpenPairing();
+        using var phone = new Client(_server.Port);
+        Pair(phone, code);
     }
 
     [Fact]

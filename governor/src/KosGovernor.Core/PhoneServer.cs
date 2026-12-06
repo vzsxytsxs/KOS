@@ -40,9 +40,11 @@ public sealed class PhoneFileStore : IPhoneStore
 /// </summary>
 public sealed class PhoneServer : IDisposable
 {
-    public const int MaxConnections = 4, MaxLine = 1024, MaxFailures = 5, Version = 1;
+    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, Version = 1;
     public static readonly TimeSpan BlockTime = TimeSpan.FromMinutes(5), FailureWindow = TimeSpan.FromMinutes(5);
-    internal static TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(5), FirstLineTimeout = TimeSpan.FromSeconds(10), IdleTimeout = TimeSpan.FromSeconds(45);
+    /// <summary>Per read; <see cref="SignInTimeout"/> bounds the whole way from the connection to signed in (a byte every few seconds can't hold a slot).</summary>
+    internal static TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(5), FirstLineTimeout = TimeSpan.FromSeconds(10), IdleTimeout = TimeSpan.FromSeconds(45),
+        SignInTimeout = TimeSpan.FromSeconds(15);
     internal static int SampleMs = 1000;
 
     readonly IPhoneHost _host;
@@ -97,7 +99,8 @@ public sealed class PhoneServer : IDisposable
                 Connection? connection = null;
                 var allowed = _allowed(remote);
                 lock (_lock)
-                    if (allowed && !Blocked(remote) && _connections.Count < MaxConnections)
+                    if (allowed && !Blocked(remote) && _connections.Count < MaxConnections
+                        && _connections.Count(c => c.Device is null && c.Remote.Equals(remote)) < MaxUnsignedPerAddress)
                         _connections.Add(connection = new Connection(this, client, remote));
                 if (connection is null)
                 {
@@ -200,9 +203,12 @@ public sealed class PhoneServer : IDisposable
         volatile bool _closed;
 
         public string? Device => _device;
+        public IPAddress Remote => remote;
 
         public void Run()
         {
+            // Not signed in by then: closed and counted against the address, however slowly the bytes keep coming.
+            using var deadline = new Timer(_ => { if (_device is null && !_closed) { server.Failed(remote); Close(); } }, null, SignInTimeout, Timeout.InfiniteTimeSpan);
             try
             {
                 client.NoDelay = true; // a gamemode press answers in one round trip, not after Nagle's delay
