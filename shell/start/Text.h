@@ -17,6 +17,7 @@ namespace KosStart::Text
     inline const wchar_t* FilesTurnOn = L"Turn on in KOS Toolbox";
     inline const wchar_t* Apps = L"Apps", * Settings = L"Settings", * FoldersGroup = L"Folders", * Files = L"Files";
     inline const wchar_t* Pin = L"Pin to Start", * Unpin = L"Unpin from Start";
+    inline const wchar_t* AddFolder = L"Add a folder", * RemoveFolder = L"Remove from Start", * PickFolder = L"Add a folder to KOS Start";
     inline const wchar_t* Commands = L"Command", * RunAdmin = L"Run as administrator";
 
     inline const wchar_t* Wifi = L"Wi-Fi", * Bluetooth = L"Bluetooth", * Volume = L"Volume", * KosState = L"KOS state", * Gamemode = L"Gamemode";

@@ -14,6 +14,9 @@ namespace KosStart
 
     /// The quick buttons KOS Start knows, in the order the Toolbox lists them.
     inline const wchar_t* const QuickIds[] = { L"wifi", L"bluetooth", L"volume", L"kos", L"gamemode" };
+    /// B1's folders: Windows' own folders by these names (resolved by KosStart.exe), the default list in this order.
+    inline const wchar_t* const FolderNames[] = { L"documents", L"downloads", L"pictures", L"videos", L"music", L"desktop" };
+    constexpr size_t MaxFolders = 12;
 
     struct Config
     {
@@ -23,7 +26,18 @@ namespace KosStart
         std::vector<std::wstring> Pins;
         bool PinsFromFile = false;
         Motion Animations = Motion::Kos;
+        /// B1's folders: a name of FolderNames or a full path on a drive letter; the default list until the user changes it (then saved).
+        std::vector<std::wstring> Folders{ std::begin(FolderNames), std::end(FolderNames) };
+        bool FoldersFromFile = false;
     };
+
+    /// A folder B1 can show: one of FolderNames, or a full path on a drive letter (never relative, never a network path: the menu
+    /// never waits on a network to draw it), shorter than 1024.
+    bool UsableFolder(const std::wstring& folder);
+    /// Adds a folder at the end (from the right-click menu's "Add a folder"); false when it isn't usable, is there already (any case)
+    /// or the list has MaxFolders. Removes the one at index. Either way the list is the user's from then on (written to the file).
+    bool AddFolder(Config& config, const std::wstring& folder);
+    bool RemoveFolder(Config& config, size_t index);
 
     std::vector<std::wstring> DefaultPins();
     /// Reads the config's JSON. Anything it can't use (not JSON, another version, an unknown layout or button, a wrong type) falls back to
@@ -124,6 +138,9 @@ extern "C"
     __declspec(dllexport) int KosStartKosState(const wchar_t* json, const wchar_t* build, int* changed);
     /// Tests: the normalized config (WriteConfig of ParseConfig) of json; returns its length, or -1 when out is too small.
     __declspec(dllexport) int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength);
+    /// Tests: the config after AddFolder(folder) when index is -1, else RemoveFolder(index); returns the length, -1 when out is too
+    /// small, -2 when the change was refused (out still has the config).
+    __declspec(dllexport) int KosStartEditFolders(const wchar_t* json, const wchar_t* folder, int index, wchar_t* out, int outLength);
     /// Tests: Rank over count items; writes up to max indexes into out and returns how many.
     __declspec(dllexport) int KosStartRank(const wchar_t* query, const wchar_t* const* names, const wchar_t* const* keys, const int* kinds, int count, int* out, int max);
     /// Tests: the watchdog over count events (the time in ms << 1 | 1 for raw input, 0 for the hook); writes 1 for each raw event the hook missed.
