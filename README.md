@@ -22,6 +22,7 @@
 | `toolbox/src/KosEqualizer` | **KOS Equalizer**: per-device equalizer as an audio effect | [docs/equalizer.md](docs/equalizer.md) |
 | [`governor/`](governor/README.md) | **KOS Governor** and **KOS Engine** (tray): process rules, gamemode, network killswitch, GPU fan curve | [docs/governor.md](docs/governor.md) |
 | `shell/` | **KOS Shell** (C++): transparent taskbar, dark mode for classic apps. Off by default | [docs/shell.md](docs/shell.md) |
+| `phone/` | **KOS phone app** (Android): the PC's readings, gamemode and profile from the phone, over KOS Engine's phone API (off by default, local network only) | [docs/phone-app.md](docs/phone-app.md), [docs/phone-api.md](docs/phone-api.md) |
 | `installer/` | The online installer (Inno Setup) and the release script | |
 | `image/` | The scripts, presets and checks of the KOS Windows image | [docs/image.md](docs/image.md), [docs/building.md](docs/building.md), [docs/security-profiles.md](docs/security-profiles.md) |
 | `manifests/` | Third-party programs the image uses: official URL, version, SHA-256, license (they are not in Git) | [THIRD-PARTY.md](THIRD-PARTY.md) |
