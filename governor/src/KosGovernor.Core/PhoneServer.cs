@@ -96,6 +96,8 @@ public sealed class PhoneServer : IDisposable
                 client = _listener.AcceptTcpClient();
                 var remote = ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
                 if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
+                if (IPAddress.IsLoopback(remote)) remote = IPAddress.Loopback; // 127.0.0.2, 127.0.0.3...: one address for the limits
+
                 Connection? connection = null;
                 var allowed = _allowed(remote);
                 lock (_lock)

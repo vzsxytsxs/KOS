@@ -253,7 +253,7 @@ public sealed class PhoneServerTests : IDisposable
     public void One_address_holds_at_most_two_connections_that_are_not_signed_in()
     {
         using var first = new TcpClient();
-        using var second = new TcpClient();
+        using var second = new TcpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0)); // another loopback address is the same address
         first.Connect(IPAddress.Loopback, _server.Port);
         second.Connect(IPAddress.Loopback, _server.Port);
         Thread.Sleep(300); // both taken by the server
