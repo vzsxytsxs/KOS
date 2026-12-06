@@ -6,7 +6,8 @@
 - **Pinned PC.** The TLS certificate's SHA-256 comes from the QR code; a connection to anything else fails.
 - **Storage.** The PC's addresses, the pinned fingerprint and the phone's token stay in the app's private storage; backups and device transfers are off for it.
 - **Permissions.** Network (the PC) and camera (the QR code, asked when you tap *Scan*). The link can also be pasted instead.
-- **Libraries.** Jetpack Compose (Material 3), CameraX and ZXing core (reading the QR code). None of them talks to the network.
+- **One connection.** Once signed in, the app sends a ping every 15 s, so the PC doesn't close a quiet connection (45 s limit); a dropped one is retried after 1, 2, 4, up to 10 s.
+- **Libraries.** Jetpack Compose (Material 3), CameraX and ZXing core (reading the QR code), all Apache-2.0. None of them talks to the network. *Licences* at the bottom of the app shows them with the license text ([THIRD-PARTY.md](../THIRD-PARTY.md)).
 
 ## Use
 

@@ -4,16 +4,18 @@ KOS Engine can answer the KOS phone app ([phone-app.md](phone-app.md)) on the lo
 
 ## Turning it on and off
 
-**Turn on** (KOS Toolbox, as administrator):
+**Turn on** (KOS Toolbox, as administrator) refuses, with the reason, when KOS Engine isn't installed in Program Files (owned by SYSTEM or Administrators: the rule must name it; a rule for any program is never made), when the PC has no local network, or when its only networks are ones Windows calls **Public** (a café's or hotel's Wi-Fi; set the home network to Private in Windows' settings). Otherwise it:
 
-1. makes the engine's certificate once (ECDSA P-256, self-signed, ten years) in `%ProgramData%\TheKOS\Phone\engine-cert.pfx`, created readable by SYSTEM and Administrators only (the folder lets users read, the file doesn't);
-2. saves `Enabled` in `%ProgramData%\TheKOS\Phone\phone.json` (admin-only folder) with a new pairing code;
-3. adds a **KOS Firewall rule** `KOS Phone API`: inbound TCP on the API's port (47913), from this PC's local networks only (their addresses at that moment, e.g. `192.168.1.0/24`), to `KosEngine.exe` in Program Files; when the Windows Firewall service runs, the same opening as a Windows Firewall rule with `remoteip=localsubnet` (netsh);
+1. makes the engine's certificate once (ECDSA P-256, self-signed, ten years) in `%ProgramData%\TheKOS\Phone\engine-cert.pfx`, created readable by SYSTEM and Administrators only (only administrators write the folder and users can read it; the certificate file they can't);
+2. saves `Enabled` in `%ProgramData%\TheKOS\Phone\phone.json` with a new pairing code (it holds only hashes of the code and tokens);
+3. adds a **KOS Firewall rule** `KOS Phone API`: inbound TCP on the API's port (47913), from this PC's local networks that Windows calls Private or Domain (their addresses at that moment, e.g. `192.168.1.0/24`; Public ones and adapters with no network category, such as a VM's host-only adapter, are left out), to `KosEngine.exe` in Program Files; when the Windows Firewall service runs, the same opening as a Windows Firewall rule with `remoteip=localsubnet profile=private,domain program=<KosEngine.exe>` (netsh);
 4. wakes KOS Engine, which opens the port; the page reads back that the port listens and the rule is in KOS Firewall's filters, and says so in a toast.
 
-**Turn off** saves `Enabled = false`, drops the pairing code, removes both firewall rules and wakes the engine, which closes the port and every connection; the page reads back that the port is closed and the rule gone. Paired phones are kept (revoke them one by one on the page); they can't connect while it is off.
+**Turn off** saves `Enabled = false`, drops the pairing code, removes both firewall rules (Windows Firewall's even when KOS Firewall's config can't be changed) and wakes the engine, which closes the port and every connection; the page reads back that the port is closed and the rule gone. Paired phones are kept (revoke them one by one on the page); they can't connect while it is off. Uninstalling KOS removes Windows Firewall's rule and the `Phone` folder too.
 
 Moving the PC to another network: make a new QR code (the KOS Firewall rule follows the networks of that moment) or turn the API off and on.
+
+The toolbox and the engine take turns on `phone.json` through `phone.lock`, a file in the same folder that only SYSTEM and Administrators can open (a program of the user can't hold it to stall pairing).
 
 ## Pairing and tokens
 
@@ -24,7 +26,7 @@ Moving the PC to another network: make a new QR code (the KOS Firewall rule foll
 
 ## The connection
 
-TLS 1.2 or 1.3 over TCP, port 47913, one JSON object per line (UTF-8). One connection stays open while the app is in front; the app pings every 15 s.
+TLS 1.2 or 1.3 over TCP, port 47913, one JSON object per line (UTF-8). One connection stays open while the app is in front: once signed in, the app pings every 15 s so a quiet connection isn't closed at the 45 s limit.
 
 | From the phone | Meaning |
 |---|---|
@@ -47,9 +49,10 @@ The readings are taken once a second, and only while a phone is connected: CPU a
 
 ## Limits
 
-- Only this PC (loopback) and addresses inside one of its local networks may connect; others are closed before TLS (checked by the engine whatever the firewall says).
-- At most 4 connections; 5 s for the TLS handshake, 10 s for the first line, 45 s of silence after that; a line longer than 1024 bytes closes the connection.
-- An address that fails 5 times (wrong code or token, a refused request, a failed handshake, a silent connection) within 5 minutes is refused for 5 minutes.
+- Only this PC (loopback) and addresses inside one of its local networks may connect; others are closed before TLS (checked by the engine whatever the firewall says). The firewall rules narrow that to networks that aren't Public.
+- What "local network" means: any private IPv4 network an adapter of this PC is on (10.x, 172.16–31.x, 192.168.x, 169.254.x), whatever its size, except adapters Windows reports as tunnels. A VPN or virtual adapter that Windows doesn't report as a tunnel (some VPN clients, Hyper-V switches) counts as local; on a VPN whose other users can reach yours, turn the API off. Any program or user on this PC can reach it through loopback; pairing still needs the code of the QR code.
+- At most 4 connections, and at most 2 from one address that haven't signed in; 5 s for the TLS handshake, 10 s for the first line, **15 s in all from the connection to signed in** (however slowly the bytes come), 45 s of silence after that; a line longer than 1024 bytes closes the connection.
+- An address that fails 5 times (wrong code or token, a refused request, a failed handshake, a silent connection or one not signed in within 15 s) within 5 minutes is refused for 5 minutes.
 - The engine's status window shows the API's own CPU and memory (line *Phone API*).
 
 ## Network
