@@ -94,8 +94,18 @@ public static class SignIn
         }
     }
 
+    /// <summary>
+    /// Why the task can't go: KOS Start is the Start menu with Windows' own renamed away, and only KOS Engine starts KOS Start, so the
+    /// PC would have no Start menu after the next sign-in (user decision 2026-12-06: Windows' menu never opens in its place).
+    /// </summary>
+    internal static string? DisableProblem(bool kosStartChosen, bool windowsStart) => kosStartChosen && !windowsStart
+        ? "KOS Start is the Start menu and Windows' own is off, and only KOS Engine starts KOS Start: without it there would be no Start menu after the next sign-in. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu first."
+        : null;
+
     public static void Disable()
     {
+        if (DisableProblem(KosToolbox.Core.Settings.StartMenus.KosStartChosen(), File.Exists(KosToolbox.Core.Settings.StartMenus.HostExe)) is { } problem)
+            throw new InvalidOperationException(problem);
         var r = Run($"/Delete /TN \"{TaskName}\" /F");
         if (r.ExitCode != 0 && Enabled()) throw new InvalidOperationException($"schtasks /Delete failed ({r.ExitCode}): {r.Output.Trim()}");
         Log.Info("Sign-in task removed.");

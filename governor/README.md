@@ -19,7 +19,7 @@ Process rules in the style of Process Lasso. It used to be the toolbox's Process
   - It applies each program's rule once per start. It also reapplies to the open programs when the configuration changes or the gamemode switches.
   - Thread rules are checked every interval on the threads that haven't matched yet, because the description may appear after the thread is created.
   - In an interval with no new programs, it uses less than 1 ms.
-- **Start with Windows.** Creates a `KOS Engine` scheduled task at sign-in that starts `KosEngine.exe`, highest level, through XML: no 72 h limit, starts on battery and runs at normal priority. It only works with the program in *Program Files*, because the task runs the `.exe` as administrator without UAC.
+- **Start with Windows.** Creates a `KOS Engine` scheduled task at sign-in that starts `KosEngine.exe`, highest level, through XML: no 72 h limit, starts on battery and runs at normal priority. It only works with the program in *Program Files*, because the task runs the `.exe` as administrator without UAC. It can't be turned off while KOS Start is the Start menu with Windows' own menu off (only the engine starts KOS Start): choose Windows' menu in KOS Toolbox first.
 
 ## Features
 

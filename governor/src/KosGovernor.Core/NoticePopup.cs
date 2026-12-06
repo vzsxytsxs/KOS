@@ -29,7 +29,8 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     public void Show(string title, string text, bool warning)
     {
         // Over a game in exclusive full screen a topmost window can take it out of full screen: Windows holds its own notices back then too.
-        if (Skip(QueryState())) { Log.Info($"Notice not shown (a game is in exclusive full screen): {title}: {text}"); return; }
+        // A warning (KOS Start's way back to a Start menu) is shown anyway: it is rare and the user needs it.
+        if (!warning && Skip(QueryState())) { Log.Info($"Notice not shown (a game is in exclusive full screen): {title}: {text}"); return; }
         _shown = (title, text, warning);
         if (_hwnd == IntPtr.Zero && !Open()) { Log.Warn($"The notice window couldn't be created: {title}: {text}"); return; }
         _height = Measure(text);
@@ -54,7 +55,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     static int QueryState()
     {
         try { return SHQueryUserNotificationState(out var state) == 0 ? state : 0; }
-        catch { return 0; }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { return 0; } // no shell32 export: shown
     }
 
     bool Open()

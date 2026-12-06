@@ -705,8 +705,9 @@ begin
   LockOne('Setup', Download[1]);
   LockOne('tools', Download[2]); // the tools part is extracted here as administrator: only SYSTEM and Administrators write, Users read and run
 end;
-{ KOS Start turns Windows' own Start menu off (StartMenuExperienceHost.exe renamed to .old). Taking KOS Engine away (only it starts KOS Start)
-  gives it back, unless Open-Shell is the menu (installed and starting): otherwise the PC would have no Start menu at all. False = still off. }
+{ KOS Start turns Windows' own Start menu off (StartMenuExperienceHost.exe renamed to .old). Taking KOS Engine or its sign-in task away (only
+  the engine starts KOS Start) gives it back, unless Open-Shell is the menu (installed and starting): otherwise the PC would have no Start menu
+  at all. False = still off. }
 function RestoreWindowsStart: Boolean;
 var
   Smeh, PowerRun: String;
@@ -722,7 +723,7 @@ begin
   // script does; PowerRun returns before the rename is done.
   PowerRun := ExpandConstant('{win}\PowerRun.exe');
   if FileExists(PowerRun) then
-    Exec(PowerRun, '/SW:0 powershell.exe Rename-Item -Path "' + Smeh + '.old" -NewName "StartMenuExperienceHost.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(PowerRun, '/SW:0 "' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" Rename-Item -Path "' + Smeh + '.old" -NewName "StartMenuExperienceHost.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   for I := 1 to 20 do begin
     if FileExists(Smeh + '.exe') then begin
       Log('Windows'' Start menu turned back on (KOS Engine, which starts KOS Start, is removed).');
@@ -747,6 +748,11 @@ begin
     CloseKos;
   end;
   if NeedRuntime then InstallRuntime;
+  // KOS Engine unchecked, or kept without its sign-in task: Windows' Start menu back first, before anything is turned off or removed (a
+  // failure then stops the setup with nothing changed).
+  if ((IsInstalled('engine') and not WizardIsComponentSelected('engine')) or (WizardIsComponentSelected('engine') and not WizardIsTaskSelected('signin')))
+    and not RestoreWindowsStart then
+    RaiseException('Windows'' Start menu couldn''t be turned back on, so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
   // KOS Firewall unchecked: turned off first (Windows Firewall back on), while KOS Engine is still there to do it.
   if IsInstalled('firewall') and not WizardIsComponentSelected('firewall') and (EngineCommand('--setup firewall-off') <> 0) then
     RaiseException('KOS Firewall couldn''t be turned off, so it isn''t removed. Turn it off in KOS Firewall and run the setup again.');
@@ -764,11 +770,7 @@ begin
       if (Part = 'equalizer') and (Run(AddBackslash(PartDir(Part)) + PartExe(Part), '--uninstall') <> 0) then
         Log('KOS Equalizer couldn''t be turned off on every device: it stays installed.')
       else begin
-        if Part = 'engine' then begin
-          if not RestoreWindowsStart then
-            RaiseException('Windows'' Start menu couldn''t be turned back on, so KOS Engine (which starts KOS Start) isn''t removed. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
-          EngineCommand('--setup sign-in off');
-        end;
+        if Part = 'engine' then EngineCommand('--setup sign-in off'); // Windows' Start menu is back already (above)
         RemovePart(Part);
       end;
     end;
@@ -925,8 +927,9 @@ begin
   Result := RegQueryStringValue(HKLM64, InstallerKey, Part, Id) and (Id <> '');
 end;
 
-{ KOS Firewall off before anything is removed (Windows Firewall back on); if that fails, nothing is uninstalled: without KOS
-  Firewall and its config nothing could remove its filters, which hold from boot. }
+{ Windows' Start menu back first (KOS Start goes with KOS Engine), then KOS Firewall off before anything is removed (Windows Firewall back
+  on); if either fails, nothing is uninstalled and nothing was turned off: without KOS Firewall and its config nothing could remove its
+  filters, which hold from boot, and without KOS Start the PC would have no Start menu. }
 function InitializeUninstall: Boolean;
 var
   Engine, Config: String;
@@ -934,6 +937,12 @@ var
   Code: Integer;
 begin
   Result := True;
+  if not RestoreWindowsStart then begin
+    SuppressibleMsgBox('Windows'' Start menu couldn''t be turned back on, so KOS wasn''t uninstalled: without KOS Start the PC would have no Start menu. ' +
+      'Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and uninstall again.', mbCriticalError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   Config := ExpandConstant('{commonappdata}\TheKOS\Firewall\config.json');
   if InstalledReg('engine') and FileExists(Engine) then begin
@@ -944,10 +953,6 @@ begin
   if Code <> 0 then begin
     SuppressibleMsgBox(Format('KOS Firewall couldn''t be turned off (%d), so KOS wasn''t uninstalled: its filters would stay with nothing to remove them. ' +
       'Turn it off in KOS Firewall (or set Windows > Security > Firewall to Enabled in KOS Toolbox) and uninstall again.', [Code]), mbCriticalError, MB_OK, IDOK);
-    Result := False;
-  end else if not RestoreWindowsStart then begin
-    SuppressibleMsgBox('Windows'' Start menu couldn''t be turned back on, so KOS wasn''t uninstalled: without KOS Start the PC would have no Start menu. ' +
-      'Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and uninstall again.', mbCriticalError, MB_OK, IDOK);
     Result := False;
   end;
 end;

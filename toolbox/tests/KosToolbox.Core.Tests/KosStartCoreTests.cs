@@ -48,7 +48,7 @@ public class KosStartCoreTests
         // Removing the second default folder writes the whole list, without it.
         var (r, json) = EditFolders(NoFolders, null, 1);
         Assert.True(r > 0);
-        Assert.Equal(["documents", "pictures", "videos", "music", "desktop"], Folders(json));
+        Assert.Equal(["documents", "pictures", "videos", "music", "desktop"], Folders(json)!);
         // Removing them all is a choice that is kept: an empty list, not the defaults again.
         var all = json;
         for (var i = 0; i < 5; i++) all = EditFolders(all, null, 0).Json;
@@ -86,7 +86,7 @@ public class KosStartCoreTests
         // A hand-edited file: unusable entries, duplicates, other types and anything past 12 are dropped when it is read.
         var buffer = new char[16384];
         var n = KosStartNormalizeConfig("{\"version\":1,\"folders\":[\"music\",7,\"..\\\\x\",\"\\\\\\\\srv\\\\s\",\"MUSIC\",\"music\",\"E:\\\\a\"]}", buffer, buffer.Length);
-        Assert.Equal(["music", @"E:\a"], Folders(new string(buffer, 0, n)));
+        Assert.Equal(["music", @"E:\a"], Folders(new string(buffer, 0, n))!);
     }
 
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]

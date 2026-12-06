@@ -1837,6 +1837,9 @@ namespace
 
     /// "Add a folder": Windows' folder picker, on a worker (the menu's thread never waits on a dialog: a Windows key pressed meanwhile
     /// still reaches the menu), with the menu hidden. The folder comes back as WmFolderPicked; the menu then opens again showing it.
+    std::mutex g_pickedLock;
+    std::wstring g_picked; // the folder the picker's thread chose, for WmFolderPicked
+
     void PickFolder()
     {
         Hide();
@@ -1855,8 +1858,8 @@ namespace
                     wchar_t* path = nullptr;
                     if (SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
                     {
-                        auto* picked = new std::wstring(path);
-                        if (!PostMessageW(g_menu, WmFolderPicked, 0, reinterpret_cast<LPARAM>(picked))) delete picked;
+                        { std::lock_guard lock(g_pickedLock); g_picked = path; }
+                        PostMessageW(g_menu, WmFolderPicked, 0, 0);
                     }
                     CoTaskMemFree(path);
                 }
@@ -2138,8 +2141,11 @@ namespace
             return 0;
         case WmFolderPicked:
         {
-            const std::unique_ptr<std::wstring> picked(reinterpret_cast<std::wstring*>(l));
-            if (!AddFolder(g_config, *picked)) { Log(L"folder not added (already there, not on a local drive, or 12 already): " + *picked); return 0; }
+            // The message carries nothing (another program can post it too): the folder comes from the picker's own slot, taken once.
+            std::wstring picked;
+            { std::lock_guard lock(g_pickedLock); picked.swap(g_picked); }
+            if (picked.empty()) return 0;
+            if (!AddFolder(g_config, picked)) { Log(L"folder not added (already there, not on a local drive, or 12 already): " + picked); return 0; }
             SaveConfig();
             if (!IsWindowVisible(hwnd)) Open(0);
             return 0;

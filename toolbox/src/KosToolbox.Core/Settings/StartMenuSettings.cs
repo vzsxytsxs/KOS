@@ -63,7 +63,7 @@ public static class StartMenus
     public static string? SearchUnavailable() =>
         SearchUnavailable(File.Exists(HostExe), File.Exists(OpenShellExe) && AutoStart(ReadAutoStart()) == "on", KosStartChosen());
 
-    static bool KosStartChosen()
+    public static bool KosStartChosen()
     {
         using var key = Registry.CurrentUser.OpenSubKey(StartKey);
         return key?.GetValue(KosStartValue) is int v && v == 1;

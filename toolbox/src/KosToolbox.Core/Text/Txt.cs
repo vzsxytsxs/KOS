@@ -94,7 +94,7 @@ public static partial class Txt
     public static string OpenShellInstallFailed(int exitCode) => $"Open-Shell's setup ended (exit code {exitCode}) without installing it.";
     public const string KosStartNoPowerRun = "KOS Start turns the Windows Start menu off, which needs PowerRun.exe in the Windows folder (it comes with the KOS image). It isn't there, so KOS Start isn't chosen.";
     public const string KosStartNoSignIn = "KOS Start turns the Windows Start menu off, and only KOS Engine starts KOS Start, but KOS Engine doesn't start with Windows here. Turn on \"Start with Windows\" in KOS Governor's Settings first.";
-    public const string KosStartMissing ="KOS Start isn't installed (KosStart.exe isn't in the KOS Engine folder). Reinstall KOS to get it.";
+    public const string KosStartMissing = "KOS Start isn't installed (KosStart.exe isn't in the KOS Engine folder). Reinstall KOS to get it.";
 
     // ---------- other settings ----------
     public const string FirewallRulesMissing = "None of these firewall rules exist (the Advanced profile deletes every rule).";

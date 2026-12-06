@@ -28,6 +28,14 @@ public class GamemodeNoticeTests
     [InlineData(0, false)] // the state couldn't be read: shown
     public void TheNoticeWaitsOnlyForExclusiveFullScreen(int state, bool skip) => Assert.Equal(skip, NoticePopup.Skip(state));
 
+    [Theory]
+    [InlineData(true, false, true)] // KOS Start chosen, Windows' menu renamed away: only the engine starts a menu
+    [InlineData(true, true, false)] // Windows' menu there: it opens without the engine
+    [InlineData(false, false, false)] // another menu (Open-Shell renames Windows' too)
+    [InlineData(false, true, false)]
+    public void TheSignInTaskStays_WhileKosStartIsTheOnlyStartMenu(bool kosStartChosen, bool windowsStart, bool refused)
+        => Assert.Equal(refused, SignIn.DisableProblem(kosStartChosen, windowsStart) is not null);
+
     [Fact]
     public void AShortTextKeepsOneLineOfRoom_ALongOneGrows()
     {
