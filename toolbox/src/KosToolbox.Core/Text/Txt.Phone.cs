@@ -27,7 +27,8 @@ public static partial class Txt
     public const string PhoneNoNetwork = "This PC has no local network connection (an address like 192.168.x.x or 10.x.x.x): the phone couldn't reach it.";
     public const string PhoneNoEngine = "KOS Engine isn't installed (or its folder isn't protected): the firewall rule could only be for any program, so the phone API stays off. Install KOS Engine with KOS Setup.";
     public const string PhonePublicNetwork = "This PC is only on networks Windows calls Public (such as a coffee shop's Wi-Fi): the phone API opens only on a Private network. In Windows' network settings, set your home network to Private.";
-    public const string PhoneIsOff ="The phone API is off: turn it on first.";
+    public const string PhoneNeedsAdmin = "The phone API's settings and its firewall rule are for administrators: restart KOS Toolbox as administrator to see or change them.";
+    public const string PhoneIsOff = "The phone API is off: turn it on first.";
     public static string PhoneTurnedOn(int port, bool listening, bool rule) =>
         listening ? $"Phone API on: KOS Engine listens on TCP {port}{(rule ? "; the KOS Firewall rule is in place" : "")}. Scan the code with the KOS app."
                   : $"Phone API saved as on, but nothing listens on TCP {port} yet: is KOS Engine running?";

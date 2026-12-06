@@ -56,12 +56,16 @@ public sealed class PhonePageViewModel : PageViewModel
     string? _problem;
     DispatcherTimer? _timer;
 
-    public PhonePageViewModel() : this(new RealPhoneService(), () => DateTime.UtcNow) { }
+    public PhonePageViewModel() : this(new RealPhoneService(), () => DateTime.UtcNow, KosToolbox.Core.Execution.Elevation.IsAdmin) { }
 
-    internal PhonePageViewModel(IPhoneService service, Func<DateTime> now) : base("phone", Txt.PagePhone, "", Txt.PagePhoneSubtitle)
+    public bool NeedsAdmin { get; }
+    public ICommand RestartAsAdminCommand { get; } = new RelayCommand(SettingsViewModel.RestartAsAdmin);
+
+    /// <param name="admin">The toolbox runs as administrator: the API's state and rule are admin-only (a program of the user can't open them).</param>
+    internal PhonePageViewModel(IPhoneService service, Func<DateTime> now, bool admin = true) : base("phone", Txt.PagePhone, "", Txt.PagePhoneSubtitle)
     {
-        (_svc, _now) = (service, now);
-        ToggleCommand = new AsyncCommand(ToggleAsync, () => !_busy);
+        (_svc, _now, NeedsAdmin) = (service, now, !admin);
+        ToggleCommand = new AsyncCommand(ToggleAsync, () => !_busy && !NeedsAdmin);
         NewCodeCommand = new AsyncCommand(NewCodeAsync, () => !_busy && _state.Enabled);
         CopyLinkCommand = new RelayCommand(() => { if (_pairing is { } p) try { Clipboard.SetDataObject(PrivateText(p.Link), copy: true); } catch (System.Runtime.InteropServices.ExternalException) { /* the clipboard is held by another program: nothing copied */ } });
     }
@@ -97,6 +101,7 @@ public sealed class PhonePageViewModel : PageViewModel
 
     public override async Task RefreshAsync()
     {
+        if (NeedsAdmin) { Show(); return; } // nothing to read: the card says why
         try
         {
             _state = await Task.Run(_svc.Load);

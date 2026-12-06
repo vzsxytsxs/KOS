@@ -84,9 +84,21 @@ public static class PhoneApi
         var before = JsonSerializer.Serialize(state, KosJson.Default.PhoneApiState);
         var result = change(state);
         if (JsonSerializer.Serialize(state, KosJson.Default.PhoneApiState) == before) return result;
-        File.Delete(StatePath + ".tmp"); // an old .tmp could be a hard link to another file
-        JsonFile.Save(StatePath, state, KosJson.Default.PhoneApiState);
+        Save(state);
         return result;
+    }
+
+    /// <summary>
+    /// Written whole to a .tmp that only SYSTEM and Administrators can open, then moved over the file: no program of the user can open the
+    /// state (holding it open would make every write fail: turning off, sign-ins).
+    /// </summary>
+    static void Save(PhoneApiState state)
+    {
+        var tmp = StatePath + ".tmp";
+        File.Delete(tmp); // an old .tmp could be a hard link to another file
+        using (var file = new FileInfo(tmp).Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.WriteThrough, PrivateFileSecurity()))
+            JsonSerializer.Serialize(file, state, KosJson.Default.PhoneApiState);
+        File.Move(tmp, StatePath, overwrite: true);
     }
 
     /// <summary>

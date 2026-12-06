@@ -21,6 +21,13 @@
 
     <DataTemplate DataType="{x:Type vm:PhonePageViewModel}">
         <StackPanel>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding NeedsAdmin, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneNeedsAdmin}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap" />
+                    <Button Grid.Column="1" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Command="{Binding RestartAsAdminCommand}" />
+                </Grid>
+            </Border>
             <!-- On / off: the result of each change is read back (port, firewall rule) and goes to a toast. -->
             <Border Style="{StaticResource Card}">
                 <Grid>

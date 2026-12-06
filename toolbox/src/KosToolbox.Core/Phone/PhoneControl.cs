@@ -32,10 +32,19 @@ public static class PhoneControl
 
     public static void TurnOff()
     {
-        PhoneApi.Change(s => { s.Enabled = false; PhoneApi.EndPairing(s); return 0; });
-        PhoneFirewall.Remove();
-        GovernorFanCurve.WakeEngine();
+        Off(() => PhoneApi.Change(s => { s.Enabled = false; PhoneApi.EndPairing(s); return 0; }), PhoneFirewall.Remove, GovernorFanCurve.WakeEngine);
         Log.Info("Phone API turned off.");
+    }
+
+    /// <summary>Turning off fails closed: the firewall rules go and the engine is woken even when the state can't be saved (that error still shows).</summary>
+    internal static void Off(Action saveOff, Action removeRules, Action wake)
+    {
+        try { saveOff(); }
+        finally
+        {
+            try { removeRules(); }
+            finally { wake(); }
+        }
     }
 
     /// <summary>A new one-time code (the old QR code stops working); the firewall rule follows this PC's networks of now.</summary>

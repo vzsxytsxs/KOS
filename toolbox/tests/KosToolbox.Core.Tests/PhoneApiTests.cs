@@ -171,9 +171,24 @@ public sealed class PhoneApiTests
         Assert.Equal(written.AddMinutes(-5), File.GetLastWriteTimeUtc(PhoneApi.StatePath));
         PhoneApi.Change(s => { s.Enabled = false; return 0; });
         Assert.NotEqual(written.AddMinutes(-5), File.GetLastWriteTimeUtc(PhoneApi.StatePath));
-        // A program of the user can't open (and hold) the lock: only SYSTEM and Administrators have an entry.
-        var rules = new FileInfo(Path.Combine(PhoneApi.Directory, "phone.lock")).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>();
-        Assert.Equal(["S-1-5-18", "S-1-5-32-544"], rules.Select(r => ((SecurityIdentifier)r.IdentityReference).Value).Distinct().OrderBy(s => s));
+        // A program of the user can't open (and hold) the lock or the state: only SYSTEM and Administrators have an entry.
+        foreach (var file in new[] { Path.Combine(PhoneApi.Directory, "phone.lock"), PhoneApi.StatePath })
+        {
+            var rules = new FileInfo(file).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>();
+            Assert.Equal(["S-1-5-18", "S-1-5-32-544"], rules.Select(r => ((SecurityIdentifier)r.IdentityReference).Value).Distinct().OrderBy(s => s));
+        }
+    }
+
+    [Fact]
+    public void Turning_off_removes_the_rules_and_wakes_the_engine_even_when_the_state_can_t_be_saved()
+    {
+        var done = new List<string>();
+        var ex = Assert.Throws<UnauthorizedAccessException>(() => PhoneControl.Off(() => throw new UnauthorizedAccessException("held"), () => done.Add("rules"), () => done.Add("wake")));
+        Assert.Equal("held", ex.Message); // the error still shows on the page
+        Assert.Equal(["rules", "wake"], done);
+        done.Clear();
+        Assert.Throws<IOException>(() => PhoneControl.Off(() => done.Add("save"), () => throw new IOException("netsh"), () => done.Add("wake")));
+        Assert.Equal(["save", "wake"], done);
     }
 
     [Theory]

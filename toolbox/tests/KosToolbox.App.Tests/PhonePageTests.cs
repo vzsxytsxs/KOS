@@ -21,7 +21,8 @@ public sealed class PhonePageTests : IDisposable
         public PhoneApiState State = new();
         public bool Listening, Fail;
         public readonly List<string> Calls = new();
-        public PhoneApiState Load() => State;
+        public int Loads;
+        public PhoneApiState Load() { Interlocked.Increment(ref Loads); return State; }
         public PhonePairing TurnOn(DateTime now)
         {
             Calls.Add("on");
@@ -128,6 +129,19 @@ public sealed class PhonePageTests : IDisposable
         image.CopyPixels(pixels, image.PixelWidth, 0);
         Assert.Equal(255, pixels[0]); // quiet zone
         Assert.Equal(0, pixels[(4 * 8) * image.PixelWidth + 4 * 8]); // the top-left finder's corner
+    }
+
+    [Fact]
+    public async Task Without_administrator_the_page_reads_nothing_and_offers_a_restart()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now, admin: false);
+        await page.RefreshAsync();
+        Assert.True(page.NeedsAdmin);
+        Assert.Equal(0, svc.Loads); // the state is admin-only
+        Assert.False(page.ToggleCommand.CanExecute(null));
+        Assert.NotNull(page.RestartAsAdminCommand);
+        Assert.Null(page.Problem);
     }
 
     [Fact]
