@@ -102,6 +102,9 @@ public sealed class Engine
         Wake.Set();
     }
 
+    /// <summary>Whether the request (-1 none, 0 off, 1 on) changes gamemode: "on" while it is on does nothing, so two presses never cancel out.</summary>
+    internal static bool Switches(int wanted, bool gamemode) => wanted >= 0 && (wanted == 1) != gamemode;
+
     /// <summary>The game list (any thread): whether a process name is a game, and its name to show.</summary>
     public bool IsGame(string processName) => _games.IsGame(processName);
     public string GameLabel(string processName) => _games.Label(processName);
@@ -110,7 +113,7 @@ public sealed class Engine
     {
         ReloadIfChanged();
         if (_toggle) { _toggle = false; Toggle(); }
-        if (Interlocked.Exchange(ref _wanted, -1) is var wanted and >= 0 && (wanted == 1) != Gamemode) Toggle();
+        if (Switches(Interlocked.Exchange(ref _wanted, -1), Gamemode)) Toggle();
 
         var snapshot = Snapshot.Take();
         var nowMs = Environment.TickCount64;
