@@ -85,6 +85,7 @@ namespace
     bool g_perf;
 #ifdef KOS_START_PROBE
     bool g_testStall; // VM failure test (build.cmd startprobe, --test-stall): the menu's thread stalls 1.5 s before it acts on a press
+    bool g_testNoForeground; // --test-noforeground: the first SetForegroundWindow is skipped, as when Windows refuses it (the fallback runs)
     bool g_testNoHook; // --test-nohook: no low-level keyboard hook at all (a hook Windows dropped): the Windows key must still work
     bool g_testDropHook; // --test-drophook: the hook is removed behind KosStart's back once, right after it is installed (as Windows drops one)
 #endif
@@ -1733,6 +1734,32 @@ namespace
     }
 
     /// False when the menu can't be drawn (no render target): the caller opens Windows' Start menu then.
+    /// The menu takes the foreground, so typing goes to its search. Windows allows it to the process that got the last input: the
+    /// mask key (Windows key) and Explorer's AllowSetForegroundWindow (Start button) cover the usual cases. When that still fails (seen
+    /// on a real PC, never in the VM), the menu's thread shares the input state of the window in front for one call, which Windows
+    /// accepts; not with a hung window (its input can't be shared safely) or another desktop's.
+    bool TakeForeground(WPARAM reason)
+    {
+#ifdef KOS_START_PROBE
+        if (!g_testNoForeground && SetForegroundWindow(g_menu)) return true;
+#else
+        if (SetForegroundWindow(g_menu)) return true;
+#endif
+        const HWND front = GetForegroundWindow();
+        DWORD pid = 0;
+        const DWORD frontThread = front ? GetWindowThreadProcessId(front, &pid) : 0, me = GetCurrentThreadId();
+        wchar_t cls[64] = L"";
+        if (front) GetClassNameW(front, cls, 64);
+        Log(L"the menu wasn't given the foreground (" + std::wstring(reason == 2 ? L"Start button" : L"key") + L"; in front: " + cls + L", pid "
+            + std::to_wstring(pid) + L"): taking it through the front window's input state");
+        if (!front || !frontThread || frontThread == me || IsHungAppWindow(front)) return false;
+        if (!AttachThreadInput(me, frontThread, TRUE)) return false;
+        const bool taken = SetForegroundWindow(g_menu) != FALSE;
+        if (taken) { BringWindowToTop(g_menu); SetFocus(g_menu); }
+        AttachThreadInput(me, frontThread, FALSE);
+        return taken && GetForegroundWindow() == g_menu;
+    }
+
     bool Open(WPARAM reason)
     {
         if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
@@ -1755,7 +1782,7 @@ namespace
         const int paintedMs = static_cast<int>(Since(from));
         ShowWindow(g_menu, SW_SHOW);
         const int visibleMs = static_cast<int>(Since(from));
-        if (!SetForegroundWindow(g_menu)) Log(L"the menu didn't get the foreground: the keyboard stays with the window in front");
+        if (!TakeForeground(reason)) Log(L"the menu didn't get the foreground: the keyboard stays with the window in front");
         if (g_perf)
         {
             if (Since(from) > 40)
@@ -2374,6 +2401,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
 #endif
 #ifdef KOS_START_PROBE
     g_testStall = commandLine && wcsstr(commandLine, L"--test-stall");
+    g_testNoForeground = commandLine && wcsstr(commandLine, L"--test-noforeground");
     g_testNoHook = commandLine && wcsstr(commandLine, L"--test-nohook");
     g_testDropHook = commandLine && wcsstr(commandLine, L"--test-drophook");
 #endif
