@@ -74,6 +74,12 @@ public sealed class Engine
     public event Action? ConfigChanged;
     /// <summary>Gamemode turned on (true) or off, after Windows' own changes. Called on the loop thread.</summary>
     public event Action<bool>? GamemodeSwitched;
+    /// <summary>Gamemode just turned on: the text of the tray notice (which profile, and why when it was automatic).</summary>
+    public event Action<string>? GamemodeStarted;
+
+    /// <summary>The tray notice when gamemode turns on: the active profile, and the game that turned it on (automatic gamemode).</summary>
+    internal static string GamemodeOnText(string profile, string? automatic) =>
+        $"Profile: {profile}." + (automatic is null ? "" : $" Turned on automatically: {automatic}.");
     /// <summary>A gamemode session's report was saved (gamemode off or engine exiting). Called on the loop thread.</summary>
     public event Action<GamemodeSession>? SessionEnded;
 
@@ -471,6 +477,7 @@ public sealed class Engine
         SyncOsd();
         if (Gamemode) KeepRtss();
         GamemodeSwitched?.Invoke(Gamemode);
+        if (Gamemode) GamemodeStarted?.Invoke(GamemodeOnText(profile.Name, automatic));
         if (!Gamemode) EndSession(); // after everything is undone: the log read and the file write don't delay the restore
         // The session report and the OSD kept NVML open during gamemode: nothing reads it anymore (~20 MB back).
         if (!Gamemode) GpuTuner.ReleaseNvml();
