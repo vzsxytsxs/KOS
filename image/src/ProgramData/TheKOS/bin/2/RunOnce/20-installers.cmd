@@ -14,8 +14,15 @@ call "%KOS_LIB%" --lib :KOSResult "7zip" "!KOS_RC!" "203" "7-Zip installer"
 if not exist "%programfiles%\7-Zip\7z.exe" call "%KOS_LIB%" --lib :KOSLog "7zip-postcheck" "WARN" "1" "7z.exe not found after installer" "408"
 cls
 
-:: KOS Start is the Start menu (KOS Engine starts it at sign-in; KOS Toolbox: Windows > Visuals > Start menu). Windows' own Start menu stays
-:: installed behind it and opens whenever KOS Start can't. Open-Shell is no longer in the image: the toolbox installs it on demand.
+:: KOS Start is the Start menu (KOS Engine starts it at sign-in; KOS Toolbox: Windows > Visuals > Start menu). Windows' own Start menu is
+:: renamed away, as the toolbox's KOS Start choice does (user decision, 2026-12-06: it never opens in KOS Start's place). Open-Shell is no
+:: longer in the image: the toolbox installs it on demand.
 Reg.exe add "HKCU\Software\TheKOS\Start" /v "Enabled" /t REG_DWORD /d "1" /f >nul 2>&1
+set "KOS_SMEH=%windir%\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy"
+PowerRun.exe /SW:0 taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
+PowerRun.exe /SW:0 powershell.exe Rename-Item -Path "%KOS_SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
+:: PowerRun returns before the rename is done: wait for it.
+for /l %%i in (1,1,20) do if not exist "!KOS_SMEH!\StartMenuExperienceHost.old" ping -n 2 127.0.0.1 >nul
+if not exist "!KOS_SMEH!\StartMenuExperienceHost.old" call "%KOS_LIB%" --lib :KOSLog "start-menu" "WARN" "1" "Windows' Start menu could not be renamed away" "409"
 
 exit /b 0

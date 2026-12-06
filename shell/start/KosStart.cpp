@@ -3,7 +3,8 @@
 // - A hidden window (class KosStart.Menu) exists from the start and is only shown: KosShell.dll's handler on the taskbar's Start button
 //   posts KosStart.Toggle to the hook thread's message-only window (class KosStart.Claim), and the low-level keyboard hook below takes
 //   the Windows key alone. Both go through the same claim: if this process is gone, hung or slow, Windows' own Start menu opens
-//   (decision 0023). Ctrl+Esc is left to Windows.
+//   when it is in place (decision 0023). Choosing KOS Start in the toolbox renames it away (user decision, 2026-12-06): then a late
+//   press waits for this menu (ClaimStep) and a missing or hung KosStart.exe means no menu opens.
 // - Three layouts (B5c, the default; B1; B3), the user's config in %LocalAppData%\KOS\Start\start.json (written by KOS Toolbox and by the
 //   pin/unpin here). Search: the apps of the Apps folder, Windows settings pages and indexed files (Windows Search's own index, on this
 //   PC only). No network, no telemetry, no timers while idle: everything is read when the menu opens.
@@ -70,6 +71,16 @@ namespace
     enum Claim : int { Idle, Pending, Taken, Abandoned };
     std::atomic<int> g_claim{ Idle };
     const UINT ClaimMs = 250;
+    // Windows' own Start menu app is in place (not renamed away, as choosing KOS Start in the toolbox does): only then is a late press
+    // given to it. Read by the menu's thread at start and at each open, never by the hook thread.
+    std::atomic<bool> g_windowsStart{ true };
+    bool WindowsStartThere()
+    {
+        wchar_t windows[MAX_PATH];
+        if (!GetWindowsDirectoryW(windows, MAX_PATH)) return true; // can't tell: as before, Windows' menu takes a late press
+        const std::wstring exe = std::wstring(windows) + L"\\SystemApps\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\StartMenuExperienceHost.exe";
+        return GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
     HWND g_menu;
     bool g_perf;
 #ifdef KOS_START_PROBE
@@ -1734,6 +1745,7 @@ namespace
         const int placeMs = static_cast<int>(Since(from));
         CaretRestart();
         ListCommandDirs();
+        g_windowsStart = WindowsStartThere();
         GhostEnd(); // opening again while the last close still fades
         g_animate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
         g_view = 0;
@@ -2314,6 +2326,7 @@ namespace
             }
             else if (m.message == HookOpen)
             {
+                if (ClaimStep(false, g_claim, g_windowsStart) == ClaimNext::Wait) { Log(L"a press while the last one still waits for the menu: dropped (it opens once)"); continue; }
                 g_claim = Pending;
                 if (!PostMessageW(g_menu, WmShow, m.wParam == 2 ? 2 : 1, 0)) { g_claim = Idle; WindowsStart(); }
                 else claimTimer = SetTimer(nullptr, claimTimer, ClaimMs, nullptr);
@@ -2323,7 +2336,9 @@ namespace
                 KillTimer(nullptr, claimTimer);
                 claimTimer = 0;
                 int pending = Pending;
-                if (g_claim.compare_exchange_strong(pending, Abandoned)) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
+                const ClaimNext next = ClaimStep(true, g_claim, g_windowsStart);
+                if (next == ClaimNext::Abandon && g_claim.compare_exchange_strong(pending, Abandoned)) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
+                else if (g_claim == Pending) Log(L"the menu is late and Windows' Start menu is off: it opens when the menu takes the press");
                 else if (g_perf) Log(L"perf: claimed in time");
             }
 #ifdef KOS_START_PROBE
@@ -2385,6 +2400,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     g_folders = UserFolders();
     PlaceMenu();
     std::thread(SearchThread).detach();
+    g_windowsStart = WindowsStartThere();
+    Log(g_windowsStart ? L"Windows' Start menu is in place: it takes a press the menu is late for" : L"Windows' Start menu is off: a late press waits for this menu");
     if (auto t = CreateThread(nullptr, 0, HookThread, nullptr, 0, &g_hookThread)) CloseHandle(t);
     WTSRegisterSessionNotification(g_menu, NOTIFY_FOR_THIS_SESSION);
     {

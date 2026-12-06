@@ -29,7 +29,7 @@ public static partial class Txt
     public static string FirstBootVendorPageOption(string vendor) => $"Open {vendor}'s official driver page when the setup ends";
 
     public const string FirstBootStartHeading = "Start menu";
-    public const string FirstBootStartText = "KOS Start is the Start menu: the Windows key and the Start button open it, and Windows' own menu opens whenever it can't. Choose how it looks; KOS Toolbox changes it later (Windows › Visuals › KOS Start layout), and the menu itself changes its pins and quick buttons (right-click).";
+    public const string FirstBootStartText = "KOS Start is the Start menu: the Windows key and the Start button open it (Windows' own menu is off). Choose how it looks; KOS Toolbox changes it later (Windows › Visuals › KOS Start layout), and the menu itself changes its pins, folders and quick buttons (right-click).";
     public const string FirstBootLayoutB5c = "B5c: compact. Pins above a search box that holds the quick buttons (recommended)";
     public const string FirstBootLayoutB1 = "B1: wide. Pins, quick buttons and your folders";
     public const string FirstBootLayoutB3 = "B3: round quick buttons, pins and your recent files";

@@ -118,12 +118,12 @@ Invoke-Check 'Post-setup' {
 Invoke-Check 'Installers' {
     Test-Item 'Installers' (Test-Path "$env:ProgramFiles\7-Zip\7z.exe") '7-Zip (7z.exe)'
     Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\VideoLAN\VLC")) 'no VLC (it left the image)'
-    # KOS Start is the Start menu (Phase 10): Open-Shell left the image (the toolbox installs it on demand) and Windows' own Start menu stays
-    # in place behind KOS Start, which opens it whenever KOS Start can't.
+    # KOS Start is the Start menu (Phase 10): Open-Shell left the image (the toolbox installs it on demand) and Windows' own Start menu is
+    # renamed away (user decision, 2026-12-06: it never opens in KOS Start's place; until then it stayed behind KOS Start).
     Test-Item 'Installers' (-not (Test-Path "$env:ProgramFiles\Open-Shell")) 'no Open-Shell (it left the image)'
     Test-Item 'Installers' (-not (Get-ChildItem "$env:ProgramData\TheKOS\bin\1" -Filter 'OpenShellSetup*' -ErrorAction SilentlyContinue)) 'no Open-Shell setup in bin\1'
     $smeh = "$env:SystemRoot\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy"
-    Test-Item 'Installers' ((Test-Path "$smeh\StartMenuExperienceHost.exe") -and -not (Test-Path "$smeh\StartMenuExperienceHost.old")) "Windows' Start menu in place (StartMenuExperienceHost.exe, not renamed)"
+    Test-Item 'Installers' ((Test-Path "$smeh\StartMenuExperienceHost.old") -and -not (Test-Path "$smeh\StartMenuExperienceHost.exe")) "Windows' Start menu off (StartMenuExperienceHost.exe renamed to .old)"
     $kosStart = Get-Reg 'HKCU:\Software\TheKOS\Start' 'Enabled'
     Test-Item 'Installers' ($kosStart -eq 1) "KOS Start is the Start menu (HKCU\Software\TheKOS\Start Enabled = $kosStart)"
     $menu = Get-Process KosStart -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$env:ProgramFiles\KOS\engine\KosStart.exe" }

@@ -124,20 +124,25 @@ public class OpenShellOnDemandTests : IDisposable
     }
 
     [Fact]
-    public void TheImageNoLongerInstallsOpenShell_KeepsWindowsStartInPlace_AndMakesKosStartTheMenu()
+    public void TheImageNoLongerInstallsOpenShell_TurnsWindowsStartOff_AndMakesKosStartTheMenu()
     {
         var image = ImageImportTests.ImageRoot();
         var bin2 = Path.Combine(image, "src", "ProgramData", "TheKOS", "bin", "2");
-        var runOnce = Directory.EnumerateFiles(Path.Combine(bin2, "RunOnce"), "*.cmd").Append(Path.Combine(image, "src", "Windows", "RunOnce.cmd"))
-            .Select(File.ReadAllText).ToList();
-        foreach (var text in runOnce)
+        var installers = Path.Combine(bin2, "RunOnce", "20-installers.cmd");
+        var runOnce = Directory.EnumerateFiles(Path.Combine(bin2, "RunOnce"), "*.cmd").Append(Path.Combine(image, "src", "Windows", "RunOnce.cmd")).ToList();
+        foreach (var file in runOnce)
         {
+            var text = File.ReadAllText(file);
             Assert.DoesNotContain("OpenShellSetup", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("StartMenu.exe", text, StringComparison.OrdinalIgnoreCase);
-            // Windows' own menu stays: it is what opens whenever KOS Start can't.
-            Assert.DoesNotContain("StartMenuExperienceHost", text, StringComparison.OrdinalIgnoreCase);
+            // Windows' own menu is renamed away only where KOS Start is made the menu (user decision, 2026-12-06: it never opens in its place).
+            if (file != installers) Assert.DoesNotContain("StartMenuExperienceHost", text, StringComparison.OrdinalIgnoreCase);
         }
-        Assert.Contains("Reg.exe add \"HKCU\\Software\\TheKOS\\Start\" /v \"Enabled\" /t REG_DWORD /d \"1\" /f", File.ReadAllText(Path.Combine(bin2, "RunOnce", "20-installers.cmd")));
+        var kosStart = File.ReadAllText(installers);
+        var enabled = kosStart.IndexOf("Reg.exe add \"HKCU\\Software\\TheKOS\\Start\" /v \"Enabled\" /t REG_DWORD /d \"1\" /f", StringComparison.Ordinal);
+        var renamed = kosStart.IndexOf("-NewName \"StartMenuExperienceHost.old\"", StringComparison.Ordinal);
+        Assert.True(enabled >= 0 && renamed > enabled, "20-installers makes KOS Start the menu, then renames Windows' menu away");
+        Assert.Contains("PowerRun.exe /SW:0 powershell.exe Rename-Item", kosStart);
         // Every later user gets it through the default profile: kos-expected.json's HKCU values are written there by the build.
         Assert.Contains("{\"root\":\"HKCU\",\"key\":\"Software\\\\TheKOS\\\\Start\",\"name\":\"Enabled\",\"type\":\"dword\",\"data\":\"1\"", File.ReadAllText(Path.Combine(bin2, "kos-expected.json")));
         Assert.DoesNotContain("Open-Shell", File.ReadAllText(Path.Combine(Repo(), "data", "image", "registry.json")), StringComparison.OrdinalIgnoreCase);
@@ -146,6 +151,6 @@ public class OpenShellOnDemandTests : IDisposable
         var verify = File.ReadAllText(Path.Combine(image, "tests", "verify-iso.ps1"));
         Assert.Contains("no Open-Shell (it left the image)", verify);
         Assert.Contains("KOS Start is the Start menu", verify);
-        Assert.Contains("Windows' Start menu in place", verify);
+        Assert.Contains("Windows' Start menu off (StartMenuExperienceHost.exe renamed to .old)", verify);
     }
 }

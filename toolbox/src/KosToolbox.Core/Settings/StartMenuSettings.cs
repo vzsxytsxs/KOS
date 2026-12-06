@@ -53,12 +53,45 @@ public static class StartMenus
         return key?.GetValue("AutoStart");
     }
 
-    /// <summary>Reason the Start menu search doesn't apply (Open-Shell is the menu, or the Windows one is turned off); null = applies.</summary>
-    internal static string? SearchUnavailable(bool hostExe, bool openShellStarts) =>
-        openShellStarts ? Txt.StartSearchOpenShell : !hostExe ? Txt.StartSearchNoWindowsMenu : null;
+    /// <summary>
+    /// Reason the Start menu search doesn't apply (Open-Shell is the menu, or the Windows one is turned off by hand); null = applies. With KOS Start
+    /// the Windows menu is off too, but the entry still governs the taskbar's Search button and Win+S, so it stays available.
+    /// </summary>
+    internal static string? SearchUnavailable(bool hostExe, bool openShellStarts, bool kosStart) =>
+        openShellStarts ? Txt.StartSearchOpenShell : !hostExe && !kosStart ? Txt.StartSearchNoWindowsMenu : null;
 
     public static string? SearchUnavailable() =>
-        SearchUnavailable(File.Exists(HostExe), File.Exists(OpenShellExe) && AutoStart(ReadAutoStart()) == "on");
+        SearchUnavailable(File.Exists(HostExe), File.Exists(OpenShellExe) && AutoStart(ReadAutoStart()) == "on", KosStartChosen());
+
+    static bool KosStartChosen()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(StartKey);
+        return key?.GetValue(KosStartValue) is int v && v == 1;
+    }
+
+    /// <summary>PowerRun in the Windows folder (KOS image): the Start menu script renames the Windows Start menu app through it (the app belongs to TrustedInstaller).</summary>
+    public static string PowerRunExe => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "PowerRun.exe");
+
+    /// <summary>
+    /// Why KOS Start can't be the menu here; null = it can. KOS Start turns the Windows Start menu off, so without KosStart.exe, without PowerRun
+    /// (the rename can't happen) or without KOS Engine starting at sign-in (nothing would start KOS Start after a restart) there would be no menu.
+    /// </summary>
+    internal static string? KosStartProblem(bool kosStartExe, bool powerRun, bool engineAtSignIn) =>
+        !kosStartExe ? Txt.KosStartMissing : !powerRun ? Txt.KosStartNoPowerRun : !engineAtSignIn ? Txt.KosStartNoSignIn : null;
+
+    /// <summary>KOS Engine's sign-in task ("KOS Engine", made by the installer or by KOS Governor's Settings) exists. Read only.</summary>
+    static bool EngineStartsAtSignIn()
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/Query /TN \"KOS Engine\"")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
+            if (p is null) return false;
+            p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+            return p.WaitForExit(10000) && p.ExitCode == 0;
+        }
+        catch (Exception) { return false; } // can't tell: refused, as without the task
+    }
 
     /// <summary>KOS Start is the chosen menu: HKCU\Software\TheKOS\Start → Enabled = 1 (KOS Engine starts KosStart.exe while it is). Its own key, not KOS Shell's:
     /// KOS Shell stays off by default, and KOS Start only borrows KosShell.dll for the Start button (no KOS Shell feature turns on with it).</summary>
@@ -102,7 +135,7 @@ public static class StartMenus
     /// </summary>
     public static string? Prepare(string option)
     {
-        if (option == "kosstart" && !File.Exists(KosStartExe)) return Txt.KosStartMissing;
+        if (option == "kosstart" && KosStartProblem(File.Exists(KosStartExe), File.Exists(PowerRunExe), EngineStartsAtSignIn()) is { } problem) return problem;
         if (option == "openshell" && OpenShellPackage.Install() is { } why) return why;
         SetKosStart(option == "kosstart");
         return null;

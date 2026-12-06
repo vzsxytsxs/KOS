@@ -628,16 +628,27 @@ public class CatalogTests
     public void OpenShellAutoStartParsed(object? raw, string expected) => Assert.Equal(expected, StartMenus.AutoStart(raw));
 
     [Theory]
-    [InlineData(true, false, false)] // Windows menu, Open-Shell off: search applies
-    [InlineData(true, true, true)]   // Open-Shell intercepts the menu
-    [InlineData(false, true, true)]  // KOS default
-    [InlineData(false, false, true)] // no menu
-    public void StartMenuSearchOnlyWithTheWindowsMenu(bool hostExe, bool openShellStarts, bool unavailable)
+    [InlineData(true, false, false, false)] // Windows menu, Open-Shell off: search applies
+    [InlineData(true, true, false, true)]   // Open-Shell intercepts the menu
+    [InlineData(false, true, false, true)]  // Open-Shell as the menu
+    [InlineData(false, false, false, true)] // no menu
+    [InlineData(false, false, true, false)] // KOS Start: the Windows menu is off, but the taskbar's Search button and Win+S still follow the entry
+    [InlineData(false, true, true, true)]   // Open-Shell still starting wins
+    public void StartMenuSearchOnlyWithTheWindowsMenu(bool hostExe, bool openShellStarts, bool kosStart, bool unavailable)
     {
-        var reason = StartMenus.SearchUnavailable(hostExe, openShellStarts);
+        var reason = StartMenus.SearchUnavailable(hostExe, openShellStarts, kosStart);
         Assert.Equal(unavailable, reason is not null);
         if (openShellStarts) Assert.Equal(Txt.StartSearchOpenShell, reason);
     }
+
+    [Theory]
+    [InlineData(true, true, true, null)]
+    [InlineData(false, true, true, Txt.KosStartMissing)]
+    [InlineData(true, false, true, Txt.KosStartNoPowerRun)]  // the Windows menu can't be renamed away
+    [InlineData(true, true, false, Txt.KosStartNoSignIn)]    // nothing would start KOS Start after a restart: no menu at all
+    [InlineData(false, false, false, Txt.KosStartMissing)]
+    public void KosStart_IsRefusedWhereItWouldLeaveNoMenu(bool exe, bool powerRun, bool signIn, string? problem)
+        => Assert.Equal(problem, StartMenus.KosStartProblem(exe, powerRun, signIn));
 
     [Fact]
     public void IdsUniqueAndDefaultsValid()

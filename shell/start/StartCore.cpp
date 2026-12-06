@@ -236,6 +236,12 @@ namespace KosStart
 
     void HookSaw(HookWatch& watch, unsigned long long now) { watch.Seen = now; }
 
+    ClaimNext ClaimStep(bool timer, int claim, bool windowsStart)
+    {
+        if (claim != 1) return timer ? ClaimNext::Wait : ClaimNext::Post; // nothing pending: a timer has nothing to do, a press goes to the menu
+        return timer && windowsStart ? ClaimNext::Abandon : ClaimNext::Wait;
+    }
+
     bool RawMissed(HookWatch& watch, unsigned long long now)
     {
         if (now - watch.Seen <= 500) return false;
@@ -407,6 +413,11 @@ extern "C" int KosStartRank(const wchar_t* query, const wchar_t* const* names, c
         return static_cast<int>(r.size());
     }
     catch (...) { return -1; }
+}
+
+extern "C" int KosStartClaimStep(int timer, int claim, int windowsStart)
+{
+    return static_cast<int>(KosStart::ClaimStep(timer != 0, claim, windowsStart != 0));
 }
 
 extern "C" int KosStartHookWatch(const int* events, int count, int* missed)

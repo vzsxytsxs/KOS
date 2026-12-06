@@ -32,6 +32,28 @@ public class KosStartCoreTests
     static extern int KosStartKosState(string json, string build, out int changed);
 
     [DllImport("KosStartCore.dll")]
+    static extern int KosStartClaimStep(int timer, int claim, int windowsStart);
+
+    const int Post = 0, Wait = 1, Abandon = 2, Idle = 0, Pending = 1, Taken = 2, Abandoned = 3;
+
+    [Theory]
+    // A new press: to the menu, unless one is still pending (a busy menu opens once, not open/close/open), whatever Windows' menu does.
+    [InlineData(0, Idle, 1, Post)]
+    [InlineData(0, Taken, 0, Post)]
+    [InlineData(0, Abandoned, 1, Post)]
+    [InlineData(0, Pending, 1, Wait)]
+    [InlineData(0, Pending, 0, Wait)]
+    // The claim timer: a pending press goes to Windows' menu only when it is there; with it renamed away (KOS Start chosen) the press
+    // stays for the menu, which opens late rather than never.
+    [InlineData(1, Pending, 1, Abandon)]
+    [InlineData(1, Pending, 0, Wait)]
+    [InlineData(1, Taken, 1, Wait)]
+    [InlineData(1, Taken, 0, Wait)]
+    [InlineData(1, Idle, 1, Wait)]
+    public void Claim_GoesToWindowsOnlyWhenItsMenuIsThere_AndQueuedPressesOpenOnce(int timer, int claim, int windowsStart, int next)
+        => Assert.Equal(next, KosStartClaimStep(timer, claim, windowsStart));
+
+    [DllImport("KosStartCore.dll")]
     static extern int KosStartHookWatch(int[] events, int count, int[] missed);
 
     [DllImport("KosStartCore.dll")]

@@ -705,6 +705,34 @@ begin
   LockOne('Setup', Download[1]);
   LockOne('tools', Download[2]); // the tools part is extracted here as administrator: only SYSTEM and Administrators write, Users read and run
 end;
+{ KOS Start turns Windows' own Start menu off (StartMenuExperienceHost.exe renamed to .old). Taking KOS Engine away (only it starts KOS Start)
+  gives it back, unless Open-Shell is the menu (installed and starting): otherwise the PC would have no Start menu at all. False = still off. }
+function RestoreWindowsStart: Boolean;
+var
+  Smeh, PowerRun: String;
+  AutoStart: Cardinal;
+  I, Code: Integer;
+begin
+  Result := True;
+  Smeh := ExpandConstant('{win}\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost');
+  if FileExists(Smeh + '.exe') or not FileExists(Smeh + '.old') then Exit;
+  if FileExists(ExpandConstant('{commonpf64}\Open-Shell\StartMenu.exe')) and
+    not (RegQueryDWordValue(HKCU, 'Software\OpenShell\StartMenu\Settings', 'AutoStart', AutoStart) and (AutoStart = 0)) then Exit;
+  // The app belongs to TrustedInstaller: renamed back through PowerRun (the Windows folder's, administrators-only), as the Start menu
+  // script does; PowerRun returns before the rename is done.
+  PowerRun := ExpandConstant('{win}\PowerRun.exe');
+  if FileExists(PowerRun) then
+    Exec(PowerRun, '/SW:0 powershell.exe Rename-Item -Path "' + Smeh + '.old" -NewName "StartMenuExperienceHost.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  for I := 1 to 20 do begin
+    if FileExists(Smeh + '.exe') then begin
+      Log('Windows'' Start menu turned back on (KOS Engine, which starts KOS Start, is removed).');
+      Exit;
+    end;
+    Sleep(500);
+  end;
+  Result := False;
+end;
+
 procedure InstallParts;
 var
   I: Integer;
@@ -736,7 +764,11 @@ begin
       if (Part = 'equalizer') and (Run(AddBackslash(PartDir(Part)) + PartExe(Part), '--uninstall') <> 0) then
         Log('KOS Equalizer couldn''t be turned off on every device: it stays installed.')
       else begin
-        if Part = 'engine' then EngineCommand('--setup sign-in off');
+        if Part = 'engine' then begin
+          if not RestoreWindowsStart then
+            RaiseException('Windows'' Start menu couldn''t be turned back on, so KOS Engine (which starts KOS Start) isn''t removed. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
+          EngineCommand('--setup sign-in off');
+        end;
         RemovePart(Part);
       end;
     end;
@@ -912,6 +944,10 @@ begin
   if Code <> 0 then begin
     SuppressibleMsgBox(Format('KOS Firewall couldn''t be turned off (%d), so KOS wasn''t uninstalled: its filters would stay with nothing to remove them. ' +
       'Turn it off in KOS Firewall (or set Windows > Security > Firewall to Enabled in KOS Toolbox) and uninstall again.', [Code]), mbCriticalError, MB_OK, IDOK);
+    Result := False;
+  end else if not RestoreWindowsStart then begin
+    SuppressibleMsgBox('Windows'' Start menu couldn''t be turned back on, so KOS wasn''t uninstalled: without KOS Start the PC would have no Start menu. ' +
+      'Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and uninstall again.', mbCriticalError, MB_OK, IDOK);
     Result := False;
   end;
 end;

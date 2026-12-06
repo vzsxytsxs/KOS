@@ -2212,9 +2212,9 @@ tweak context-menu
   WindowsDefault = "modern"
 tweak start-menu
   Compatibility = null
-  ConfirmationNote = null
-  ConfirmationOption = null
-  Description = "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); Windows\u0027 own menu stays installed behind it and opens whenever KOS Start can\u0027t. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell."
+  ConfirmationNote = "Windows\u0027 own Start menu is off now: if KOS Start can\u0027t open, the Windows key opens nothing. To get it back, choose Windows here (Win\u002BR, then KOS Toolbox, works without a Start menu)."
+  ConfirmationOption = "kosstart"
+  Description = "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Start menu"
@@ -2242,11 +2242,11 @@ tweak start-menu
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039 | args "1" | stdin null | admin True | timeout 00:05:00 }
-    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039 | args "2" | stdin null | admin True | timeout 00:05:00 }
-    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44 | args "3" | stdin null | admin True | timeout 00:05:00 }
+    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44 | args "2" | stdin null | admin True | timeout 00:05:00 }
+    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44 | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
-  SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); Windows\u0027 own menu stays installed behind it and opens whenever KOS Start can\u0027t. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell. Visuals Start menu"
+  SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell. Visuals Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; shell\\start (KOS Start)"
@@ -2259,7 +2259,7 @@ tweak start-menu
             MachineWide = True
           }
         Targets = {
-          kosstart: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
+          kosstart: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
           openshell: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
           windows: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
         }
