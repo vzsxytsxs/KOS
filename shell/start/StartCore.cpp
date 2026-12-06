@@ -53,6 +53,15 @@ namespace KosStart
                         if (std::wstring id{ v.GetString() }; KnownQuick(id) && std::find(quick.begin(), quick.end(), id) == quick.end() && quick.size() < 4) quick.push_back(id);
                 c.Quick = quick; // an empty list is a choice: no quick buttons
             }
+            if (root.HasKey(L"folders") && root.GetNamedValue(L"folders").ValueType() == JsonValueType::Array)
+            {
+                Config read;
+                read.Folders.clear();
+                for (const auto& v : root.GetNamedArray(L"folders"))
+                    if (v.ValueType() == JsonValueType::String) AddFolder(read, std::wstring(v.GetString()));
+                c.Folders = read.Folders; // an empty list is a choice: no folders
+                c.FoldersFromFile = true;
+            }
             if (root.HasKey(L"pins") && root.GetNamedValue(L"pins").ValueType() == JsonValueType::Array)
             {
                 std::vector<std::wstring> pins;
@@ -78,7 +87,38 @@ namespace KosStart
         for (auto& p : config.Pins) pins.Append(JsonValue::CreateStringValue(p));
         root.SetNamedValue(L"quick", quick);
         root.SetNamedValue(L"pins", pins);
+        if (config.FoldersFromFile) // the default list stays unwritten, so a later default reaches it
+        {
+            JsonArray folders;
+            for (auto& f : config.Folders) folders.Append(JsonValue::CreateStringValue(f));
+            root.SetNamedValue(L"folders", folders);
+        }
         return std::wstring(root.Stringify());
+    }
+
+    bool UsableFolder(const std::wstring& folder)
+    {
+        if (std::any_of(std::begin(FolderNames), std::end(FolderNames), [&](const wchar_t* n) { return folder == n; })) return true;
+        return folder.size() < 1024 && DrivePath(folder) && folder.find(L'\n') == std::wstring::npos;
+    }
+
+    bool AddFolder(Config& config, const std::wstring& folder)
+    {
+        if (!UsableFolder(folder) || config.Folders.size() >= MaxFolders) return false;
+        auto key = [](std::wstring f) { while (f.size() > 3 && (f.back() == L'\\' || f.back() == L'/')) f.pop_back(); for (auto& ch : f) { ch = towlower(ch); if (ch == L'/') ch = L'\\'; } return f; };
+        const auto k = key(folder);
+        if (std::any_of(config.Folders.begin(), config.Folders.end(), [&](const std::wstring& f) { return key(f) == k; })) return false;
+        config.Folders.push_back(folder);
+        config.FoldersFromFile = true;
+        return true;
+    }
+
+    bool RemoveFolder(Config& config, size_t index)
+    {
+        if (index >= config.Folders.size()) return false;
+        config.Folders.erase(config.Folders.begin() + static_cast<std::ptrdiff_t>(index));
+        config.FoldersFromFile = true;
+        return true;
     }
 
     bool AnimationsOn(const Config& config, const std::wstring& toolboxSettings)
@@ -236,6 +276,12 @@ namespace KosStart
 
     void HookSaw(HookWatch& watch, unsigned long long now) { watch.Seen = now; }
 
+    ClaimNext ClaimStep(bool timer, int claim, bool windowsStart)
+    {
+        if (claim != 1) return timer ? ClaimNext::Wait : ClaimNext::Post; // nothing pending: a timer has nothing to do, a press goes to the menu
+        return timer && windowsStart ? ClaimNext::Abandon : ClaimNext::Wait;
+    }
+
     bool RawMissed(HookWatch& watch, unsigned long long now)
     {
         if (now - watch.Seen <= 500) return false;
@@ -384,6 +430,20 @@ extern "C" int KosStartKosState(const wchar_t* json, const wchar_t* build, int* 
     return static_cast<int>(line);
 }
 
+extern "C" int KosStartEditFolders(const wchar_t* json, const wchar_t* folder, int index, wchar_t* out, int outLength)
+{
+    try
+    {
+        auto config = KosStart::ParseConfig(json ? json : L"");
+        const bool done = index < 0 ? KosStart::AddFolder(config, folder ? folder : L"") : KosStart::RemoveFolder(config, static_cast<size_t>(index));
+        const auto text = KosStart::WriteConfig(config);
+        if (static_cast<int>(text.size()) >= outLength) return -1;
+        wcscpy_s(out, outLength, text.c_str());
+        return done ? static_cast<int>(text.size()) : -2;
+    }
+    catch (...) { return -1; }
+}
+
 extern "C" int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength)
 {
     try
@@ -407,6 +467,11 @@ extern "C" int KosStartRank(const wchar_t* query, const wchar_t* const* names, c
         return static_cast<int>(r.size());
     }
     catch (...) { return -1; }
+}
+
+extern "C" int KosStartClaimStep(int timer, int claim, int windowsStart)
+{
+    return static_cast<int>(KosStart::ClaimStep(timer != 0, claim, windowsStart != 0));
 }
 
 extern "C" int KosStartHookWatch(const int* events, int count, int* missed)

@@ -107,8 +107,16 @@ public class KosStartSettingsTests
         Assert.Equal(["kosstart", "windows", "openshell"], entry.Options.Select(o => o.Key));
         Assert.Equal("kosstart", entry.KosDefault);
         Assert.NotNull(entry.Prepare);
-        // KOS Start keeps Windows' own menu in place behind it: the same script argument as Windows.
-        Assert.Equal(entry.Scripts["windows"], entry.Scripts["kosstart"]);
+        // KOS Start turns Windows' own menu off (user decision, 2026-12-06: it never opens in KOS Start's place) and Open-Shell off: the
+        // script's 3, the same script and pin as Windows (1) and Open-Shell (2); the Windows menu app reads back renamed.
+        Assert.Equal("3", entry.Scripts["kosstart"].Args);
+        Assert.Equal("1", entry.Scripts["windows"].Args);
+        Assert.Equal(entry.Scripts["windows"] with { Args = "3" }, entry.Scripts["kosstart"]);
+        var host = entry.Specs.Single(s => s.Setting is StartMenuHostSetting).Targets;
+        Assert.Equal(host["openshell"], host["kosstart"]);
+        Assert.NotEqual(host["windows"], host["kosstart"]);
+        Assert.Equal("kosstart", entry.ConfirmationOption); // the user is told after applying that Windows' menu is off and how to get it back
+        Assert.Contains("Windows key opens nothing", entry.ConfirmationNote);
         // Open-Shell's switch is optional: an installation without Open-Shell still has the entry.
         Assert.True(entry.Specs.Single(s => s.Setting is OpenShellAutoStartSetting).Optional);
         Assert.Contains(entry.Specs, s => s.Setting is KosStartSetting);

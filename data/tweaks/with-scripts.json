@@ -33,7 +33,7 @@
     "id": "start-menu",
     "kind": "choice",
     "name": "Start menu",
-    "description": "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); Windows' own menu stays installed behind it and opens whenever KOS Start can't. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn't installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell.",
+    "description": "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows' own menu never opens in its place (if KOS Start can't open, the Windows key opens nothing; Win+R, Win+X and Win+E still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn't installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell.",
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",
@@ -43,16 +43,18 @@
       {"key": "openshell", "label": "Open-Shell"}
     ],
     "settings": [
-      {"type": "custom", "class": "StartMenuHostSetting", "args": [], "targets": {"kosstart": "on", "windows": "on", "openshell": "off"}},
+      {"type": "custom", "class": "StartMenuHostSetting", "args": [], "targets": {"kosstart": "off", "windows": "on", "openshell": "off"}},
       {"type": "custom", "class": "OpenShellAutoStartSetting", "args": [], "optional": true, "targets": {"kosstart": "off", "windows": "off", "openshell": "on"}},
       {"type": "custom", "class": "KosStartSetting", "args": [], "targets": {"kosstart": "on", "windows": "off", "openshell": "off"}}
     ],
     "scripts": {
-      "kosstart": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039", "args": "1"},
-      "windows": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039", "args": "1"},
-      "openshell": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039", "args": "2"}
+      "kosstart": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44", "args": "3"},
+      "windows": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44", "args": "1"},
+      "openshell": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44", "args": "2"}
     },
     "restartExplorer": true,
+    "confirmationOption": "kosstart",
+    "confirmationNote": "Windows' own Start menu is off now: if KOS Start can't open, the Windows key opens nothing. To get it back, choose Windows here (Win+R, then KOS Toolbox, works without a Start menu).",
     "kosDefault": "kosstart",
     "prepare": "StartMenuPrepare",
     "source": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; shell\\start (KOS Start)"

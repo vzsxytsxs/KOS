@@ -3,7 +3,8 @@
 // - A hidden window (class KosStart.Menu) exists from the start and is only shown: KosShell.dll's handler on the taskbar's Start button
 //   posts KosStart.Toggle to the hook thread's message-only window (class KosStart.Claim), and the low-level keyboard hook below takes
 //   the Windows key alone. Both go through the same claim: if this process is gone, hung or slow, Windows' own Start menu opens
-//   (decision 0023). Ctrl+Esc is left to Windows.
+//   when it is in place (decision 0023). Choosing KOS Start in the toolbox renames it away (user decision, 2026-12-06): then a late
+//   press waits for this menu (ClaimStep) and a missing or hung KosStart.exe means no menu opens.
 // - Three layouts (B5c, the default; B1; B3), the user's config in %LocalAppData%\KOS\Start\start.json (written by KOS Toolbox and by the
 //   pin/unpin here). Search: the apps of the Apps folder, Windows settings pages and indexed files (Windows Search's own index, on this
 //   PC only). No network, no telemetry, no timers while idle: everything is read when the menu opens.
@@ -60,7 +61,7 @@ namespace
 {
     // ---------- basics ----------
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6;
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7;
     // Messages of the hook thread.
     const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15;
     DWORD g_hookThread;
@@ -70,10 +71,21 @@ namespace
     enum Claim : int { Idle, Pending, Taken, Abandoned };
     std::atomic<int> g_claim{ Idle };
     const UINT ClaimMs = 250;
+    // Windows' own Start menu app is in place (not renamed away, as choosing KOS Start in the toolbox does): only then is a late press
+    // given to it. Read by the menu's thread at start and at each open, never by the hook thread.
+    std::atomic<bool> g_windowsStart{ true };
+    bool WindowsStartThere()
+    {
+        wchar_t windows[MAX_PATH];
+        if (!GetWindowsDirectoryW(windows, MAX_PATH)) return true; // can't tell: as before, Windows' menu takes a late press
+        const std::wstring exe = std::wstring(windows) + L"\\SystemApps\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\StartMenuExperienceHost.exe";
+        return GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
     HWND g_menu;
     bool g_perf;
 #ifdef KOS_START_PROBE
     bool g_testStall; // VM failure test (build.cmd startprobe, --test-stall): the menu's thread stalls 1.5 s before it acts on a press
+    bool g_testNoForeground; // --test-noforeground: the first SetForegroundWindow is skipped, as when Windows refuses it (the fallback runs)
     bool g_testNoHook; // --test-nohook: no low-level keyboard hook at all (a hook Windows dropped): the Windows key must still work
     bool g_testDropHook; // --test-drophook: the hook is removed behind KosStart's back once, right after it is installed (as Windows drops one)
 #endif
@@ -370,17 +382,33 @@ namespace
 
     // ---------- folders, recent files, file search ----------
     struct Place { std::wstring Name, Path; };
-    std::vector<Place> UserFolders()
+    /// B1's folders as the config names them: Windows' own (FolderNames: their display name and path, in the same order as the ids
+    /// below) or a full path (named by its last part; no disk access, so a missing drive can't slow the menu). One that can't be
+    /// resolved keeps its place, without a name or path, so the index stays the config's (the right-click menu removes by it).
+    std::vector<Place> FolderPlaces(const std::vector<std::wstring>& folders)
     {
+        static const KNOWNFOLDERID ids[] = { FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Videos, FOLDERID_Music, FOLDERID_Desktop };
+        static_assert(std::size(ids) == std::size(FolderNames));
         std::vector<Place> r;
-        for (auto id : { FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Videos, FOLDERID_Music, FOLDERID_Desktop })
+        for (const auto& f : folders)
         {
+            const auto known = std::find_if(std::begin(FolderNames), std::end(FolderNames), [&](const wchar_t* n) { return f == n; });
+            if (known == std::end(FolderNames))
+            {
+                std::wstring name = f;
+                while (name.size() > 3 && (name.back() == L'\\' || name.back() == L'/')) name.pop_back();
+                if (const auto cut = name.find_last_of(L"\\/"); cut != std::wstring::npos && cut + 1 < name.size()) name = name.substr(cut + 1);
+                r.push_back({ name, f });
+                continue;
+            }
+            Place place;
             com_ptr<IShellItem> item;
             wchar_t* name = nullptr, * path = nullptr;
-            if (SUCCEEDED(SHGetKnownFolderItem(id, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &name))
-                && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
-                r.push_back({ name, path });
+            if (SUCCEEDED(SHGetKnownFolderItem(ids[known - std::begin(FolderNames)], KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(item.put())))
+                && SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &name)) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+                place = { name, path };
             CoTaskMemFree(name); CoTaskMemFree(path);
+            r.push_back(place);
         }
         return r;
     }
@@ -941,7 +969,7 @@ namespace
     }
 
     // ---------- the menu's state ----------
-    enum class Act { None, Pin, Result, Folder, Recent, Quick, PowerMenu, PowerDo, AllApps, Back, AllApp, KosState, RecentOn, IndexOn, Clear, PopRow, Search };
+    enum class Act { None, Pin, Result, Folder, Recent, Quick, PowerMenu, PowerDo, AllApps, Back, AllApp, KosState, RecentOn, IndexOn, Clear, PopRow, Search, AddFolder };
     struct Hit { D2D1_RECT_F R; Act What; int Arg; std::wstring Tip; };
     struct Result { std::wstring Name, Detail, Target; Kind What; bool Best = false; std::wstring Arguments; };
 
@@ -957,6 +985,7 @@ namespace
     std::vector<App> g_pins;
     std::vector<QuickState> g_quick;
     std::vector<Place> g_folders, g_recent;
+    std::vector<std::wstring> g_foldersFor; // the config's list g_folders was resolved from
     bool g_recentOff, g_recentPolicy, g_indexOn = true, g_warm;
     std::wstring g_kosText;
     bool g_kosWarn;
@@ -986,7 +1015,7 @@ namespace
         std::vector<Result> all;
         for (auto& a : *apps) { items.push_back({ a.Name, L"", Kind::App }); all.push_back({ a.Name, L"", a.Id, Kind::App }); }
         for (auto& s : Text::SettingsPages) { items.push_back({ s.Name, s.Keys, Kind::Setting }); all.push_back({ s.Name, L"Settings", s.Uri, Kind::Setting }); }
-        for (auto& f : g_folders) { items.push_back({ f.Name, L"", Kind::Folder }); all.push_back({ f.Name, f.Path, f.Path, Kind::Folder }); }
+        for (auto& f : g_folders) if (!f.Path.empty()) { items.push_back({ f.Name, L"", Kind::Folder }); all.push_back({ f.Name, f.Path, f.Path, Kind::Folder }); }
         if (g_filesFor == g_searchAsked)
             for (auto& f : g_files) { items.push_back({ f.Name, L"", Kind::File }); all.push_back({ f.Name, f.Path, f.Path, Kind::File }); }
         // A command typed as in the Run box (cmd, regedit, services.msc): the Windows tool it resolves to, first.
@@ -1333,6 +1362,7 @@ namespace
                     float fx = x + 4;
                     for (size_t i = 0; i < g_folders.size(); i++)
                     {
+                        if (g_folders[i].Name.empty()) continue; // Windows didn't resolve it: kept in the list, not shown
                         const float fw = Width(g_folders[i].Name, Size::Normal, false) + 34;
                         if (fx + fw > x + iw) { fx = x + 4; y += 32; }
                         const D2D1_RECT_F f{ fx, y, fx + fw, y + 32 };
@@ -1342,6 +1372,16 @@ namespace
                         Write(g_folders[i].Name, { fx + 26, y, fx + fw, y + 32 }, Size::Normal, false, c);
                         AddHit(f, Act::Folder, static_cast<int>(i));
                         fx += fw + 18;
+                    }
+                    if (g_folders.empty()) // all removed: the way to add one stays (the right-click menu has it too)
+                    {
+                        const float fw = Width(Text::AddFolder, Size::Normal, false) + 34;
+                        const bool hovered = Hovered(Act::AddFolder, 0);
+                        const UINT32 c = hovered ? Light : S3;
+                        if (hovered) HoverFill({ fx - 8, y, fx + fw + 8, y + 32 }, 8);
+                        Glyph(0xE710, { fx, y, fx + 20, y + 32 }, c);
+                        Write(Text::AddFolder, { fx + 26, y, fx + fw, y + 32 }, Size::Normal, false, c);
+                        AddHit({ fx, y, fx + fw, y + 32 }, Act::AddFolder, 0);
                     }
                     y += 32 + Pad;
                 }
@@ -1714,7 +1754,7 @@ namespace
             quick.push_back(old != g_quick.end() ? *old : Quick(id, false));
         }
         g_quick = quick;
-        if (g_folders.empty()) g_folders = UserFolders();
+        if (g_foldersFor != g_config.Folders) { g_folders = FolderPlaces(g_config.Folders); g_foldersFor = g_config.Folders; }
         g_recentOff = RecentOff(g_recentPolicy);
         g_recent = g_recentOff || g_config.Layout != LayoutKind::B3 ? std::vector<Place>{} : RecentFiles(5);
         if (GetTickCount64() - g_appsAt > 60000 || apps->empty()) { g_appsAt = GetTickCount64(); LoadAppsAsync(); } // new installs, at most once a minute
@@ -1722,6 +1762,32 @@ namespace
     }
 
     /// False when the menu can't be drawn (no render target): the caller opens Windows' Start menu then.
+    /// The menu takes the foreground, so typing goes to its search. Windows allows it to the process that got the last input: the
+    /// mask key (Windows key) and Explorer's AllowSetForegroundWindow (Start button) cover the usual cases. When that still fails (seen
+    /// on a real PC, never in the VM), the menu's thread shares the input state of the window in front for one call, which Windows
+    /// accepts; not with a hung window (its input can't be shared safely) or another desktop's.
+    bool TakeForeground(WPARAM reason)
+    {
+#ifdef KOS_START_PROBE
+        if (!g_testNoForeground && SetForegroundWindow(g_menu)) return true;
+#else
+        if (SetForegroundWindow(g_menu)) return true;
+#endif
+        const HWND front = GetForegroundWindow();
+        DWORD pid = 0;
+        const DWORD frontThread = front ? GetWindowThreadProcessId(front, &pid) : 0, me = GetCurrentThreadId();
+        wchar_t cls[64] = L"";
+        if (front) GetClassNameW(front, cls, 64);
+        Log(L"the menu wasn't given the foreground (" + std::wstring(reason == 2 ? L"Start button" : L"key") + L"; in front: " + cls + L", pid "
+            + std::to_wstring(pid) + L"): taking it through the front window's input state");
+        if (!front || !frontThread || frontThread == me || IsHungAppWindow(front)) return false;
+        if (!AttachThreadInput(me, frontThread, TRUE)) return false;
+        const bool taken = SetForegroundWindow(g_menu) != FALSE;
+        if (taken) { BringWindowToTop(g_menu); SetFocus(g_menu); }
+        AttachThreadInput(me, frontThread, FALSE);
+        return taken && GetForegroundWindow() == g_menu;
+    }
+
     bool Open(WPARAM reason)
     {
         if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
@@ -1734,6 +1800,7 @@ namespace
         const int placeMs = static_cast<int>(Since(from));
         CaretRestart();
         ListCommandDirs();
+        g_windowsStart = WindowsStartThere();
         GhostEnd(); // opening again while the last close still fades
         g_animate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
         g_view = 0;
@@ -1743,7 +1810,7 @@ namespace
         const int paintedMs = static_cast<int>(Since(from));
         ShowWindow(g_menu, SW_SHOW);
         const int visibleMs = static_cast<int>(Since(from));
-        if (!SetForegroundWindow(g_menu)) Log(L"the menu didn't get the foreground: the keyboard stays with the window in front");
+        if (!TakeForeground(reason)) Log(L"the menu didn't get the foreground: the keyboard stays with the window in front");
         if (g_perf)
         {
             if (Since(from) > 40)
@@ -1768,6 +1835,39 @@ namespace
         if (SendInput(2, in, sizeof(INPUT)) != 2) Log(L"Windows' Start menu: the Win tap was refused (" + std::to_wstring(GetLastError()) + L")");
     }
 
+    /// "Add a folder": Windows' folder picker, on a worker (the menu's thread never waits on a dialog: a Windows key pressed meanwhile
+    /// still reaches the menu), with the menu hidden. The folder comes back as WmFolderPicked; the menu then opens again showing it.
+    std::mutex g_pickedLock;
+    std::wstring g_picked; // the folder the picker's thread chose, for WmFolderPicked
+
+    void PickFolder()
+    {
+        Hide();
+        std::thread([]
+        {
+            const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
+            {
+                com_ptr<IFileOpenDialog> dialog;
+                if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dialog.put()))))
+                {
+                    FILEOPENDIALOGOPTIONS options = 0;
+                    dialog->GetOptions(&options);
+                    dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+                    dialog->SetTitle(Text::PickFolder);
+                    com_ptr<IShellItem> item;
+                    wchar_t* path = nullptr;
+                    if (SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+                    {
+                        { std::lock_guard lock(g_pickedLock); g_picked = path; }
+                        PostMessageW(g_menu, WmFolderPicked, 0, 0);
+                    }
+                    CoTaskMemFree(path);
+                }
+            }
+            if (com) CoUninitialize();
+        }).detach();
+    }
+
     void SaveConfig()
     {
         if (WriteText(ConfigPath(), WriteConfig(g_config))) { WIN32_FILE_ATTRIBUTE_DATA a{}; if (GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a)) g_configTime = a.ftLastWriteTime; }
@@ -1782,6 +1882,17 @@ namespace
         const Hit h = g_hits[index];
         const D2D1_POINT_2F p = at ? *at : D2D1::Point2F(h.R.left + 8, h.R.bottom);
         std::vector<PopRow> rows;
+        if (h.What == Act::Folder || h.What == Act::AddFolder) // B1's folders: add one, or take this one off
+        {
+            rows.push_back({ Text::AddFolder, false, g_config.Folders.size() >= MaxFolders, [] { PickFolder(); } });
+            if (h.What == Act::Folder)
+            {
+                const size_t i = static_cast<size_t>(h.Arg);
+                rows.push_back({ Text::RemoveFolder, false, false, [i] { if (RemoveFolder(g_config, i)) SaveConfig(); } });
+            }
+            OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
+            return;
+        }
         if (h.What != Act::Pin && h.What != Act::Result && h.What != Act::AllApp) // anywhere else: the quick buttons
         {
             // Which quick buttons the menu shows (at most 4, in KOS Start's order), written to the config like a pin.
@@ -1861,7 +1972,8 @@ namespace
             else OpenParsing(r.Target, false);
             break;
         }
-        case Act::Folder: Hide(); OpenParsing(g_folders[h.Arg].Path, false); break;
+        case Act::Folder: if (!g_folders[h.Arg].Path.empty()) { Hide(); OpenParsing(g_folders[h.Arg].Path, false); } break;
+        case Act::AddFolder: PickFolder(); break;
         case Act::Recent: Hide(); OpenParsing(g_recent[h.Arg].Path, false); break;
         case Act::Quick: QuickClick(g_quick[h.Arg].Id); if (g_quick[h.Arg].Id == L"kos" || g_quick[h.Arg].Locked) Hide(); else { g_quick[h.Arg] = Quick(g_quick[h.Arg].Id); Redraw(); } break;
         case Act::PowerMenu: g_powerOpen = !g_powerOpen; Redraw(); break;
@@ -2027,6 +2139,17 @@ namespace
                 if (!(t == g_hoverAt)) { g_hover = hit; g_hoverAt = t; Tip(hit); if (hit >= 0) HoverMoved(); Invalidate(); }
             }
             return 0;
+        case WmFolderPicked:
+        {
+            // The message carries nothing (another program can post it too): the folder comes from the picker's own slot, taken once.
+            std::wstring picked;
+            { std::lock_guard lock(g_pickedLock); picked.swap(g_picked); }
+            if (picked.empty()) return 0;
+            if (!AddFolder(g_config, picked)) { Log(L"folder not added (already there, not on a local drive, or 12 already): " + picked); return 0; }
+            SaveConfig();
+            if (!IsWindowVisible(hwnd)) Open(0);
+            return 0;
+        }
         case WmLog:
         {
             std::vector<std::wstring> lines;
@@ -2314,6 +2437,7 @@ namespace
             }
             else if (m.message == HookOpen)
             {
+                if (ClaimStep(false, g_claim, g_windowsStart) == ClaimNext::Wait) { Log(L"a press while the last one still waits for the menu: dropped (it opens once)"); continue; }
                 g_claim = Pending;
                 if (!PostMessageW(g_menu, WmShow, m.wParam == 2 ? 2 : 1, 0)) { g_claim = Idle; WindowsStart(); }
                 else claimTimer = SetTimer(nullptr, claimTimer, ClaimMs, nullptr);
@@ -2323,7 +2447,9 @@ namespace
                 KillTimer(nullptr, claimTimer);
                 claimTimer = 0;
                 int pending = Pending;
-                if (g_claim.compare_exchange_strong(pending, Abandoned)) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
+                const ClaimNext next = ClaimStep(true, g_claim, g_windowsStart);
+                if (next == ClaimNext::Abandon && g_claim.compare_exchange_strong(pending, Abandoned)) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
+                else if (g_claim == Pending) Log(L"the menu is late and Windows' Start menu is off: it opens when the menu takes the press");
                 else if (g_perf) Log(L"perf: claimed in time");
             }
 #ifdef KOS_START_PROBE
@@ -2359,6 +2485,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
 #endif
 #ifdef KOS_START_PROBE
     g_testStall = commandLine && wcsstr(commandLine, L"--test-stall");
+    g_testNoForeground = commandLine && wcsstr(commandLine, L"--test-noforeground");
     g_testNoHook = commandLine && wcsstr(commandLine, L"--test-nohook");
     g_testDropHook = commandLine && wcsstr(commandLine, L"--test-drophook");
 #endif
@@ -2382,9 +2509,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     LoadConfig();
     g_appsAt = GetTickCount64();
     LoadAppsAsync();
-    g_folders = UserFolders();
     PlaceMenu();
     std::thread(SearchThread).detach();
+    g_windowsStart = WindowsStartThere();
+    Log(g_windowsStart ? L"Windows' Start menu is in place: it takes a press the menu is late for" : L"Windows' Start menu is off: a late press waits for this menu");
     if (auto t = CreateThread(nullptr, 0, HookThread, nullptr, 0, &g_hookThread)) CloseHandle(t);
     WTSRegisterSessionNotification(g_menu, NOTIFY_FOR_THIS_SESSION);
     {

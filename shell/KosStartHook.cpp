@@ -2,8 +2,9 @@
 // click: once the Tap has found the taskbar's Start button (Taskbar.ExperienceToggleButton LaunchListButton with the AutomationId
 // StartButton), a handler on the button's own template root sees the press before the button does, and marks it handled only when
 // KosStart.exe's hook thread took it (its message-only window KosStart.Claim is there, belongs to the KosStart.exe next to this DLL and
-// isn't hung; that thread then hands the press to the menu, or to Windows' Start menu when the menu doesn't claim it within 250 ms). In
-// every other case the press goes on and Windows' own Start menu opens: it fails open by construction. (On Windows 11 the taskbar's pointer input
+// isn't hung; that thread then hands the press to the menu, or to Windows' Start menu when the menu doesn't claim it within 250 ms and
+// Windows' menu is in place). In every other case the press goes on to Windows' own Start menu: it fails open by construction, except
+// that choosing KOS Start in the toolbox renames Windows' menu away (user decision, 2026-12-06), and then such a press opens nothing. (On Windows 11 the taskbar's pointer input
 // doesn't pass through Explorer's message queues, so a message hook can't see it.) A Win32 (Windows 10-style) taskbar has no XAML: its
 // Start button is a window of class Start inside Shell_TrayWnd (or Shell_SecondaryTrayWnd) and its mouse input is posted to the taskbar's
 // thread, so KosStartClassic's message hook on that thread sees the press before the button and, taken the same way, turns it (and its

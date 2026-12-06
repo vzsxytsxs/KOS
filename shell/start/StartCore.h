@@ -14,6 +14,9 @@ namespace KosStart
 
     /// The quick buttons KOS Start knows, in the order the Toolbox lists them.
     inline const wchar_t* const QuickIds[] = { L"wifi", L"bluetooth", L"volume", L"kos", L"gamemode" };
+    /// B1's folders: Windows' own folders by these names (resolved by KosStart.exe), the default list in this order.
+    inline const wchar_t* const FolderNames[] = { L"documents", L"downloads", L"pictures", L"videos", L"music", L"desktop" };
+    constexpr size_t MaxFolders = 12;
 
     struct Config
     {
@@ -23,7 +26,18 @@ namespace KosStart
         std::vector<std::wstring> Pins;
         bool PinsFromFile = false;
         Motion Animations = Motion::Kos;
+        /// B1's folders: a name of FolderNames or a full path on a drive letter; the default list until the user changes it (then saved).
+        std::vector<std::wstring> Folders{ std::begin(FolderNames), std::end(FolderNames) };
+        bool FoldersFromFile = false;
     };
+
+    /// A folder B1 can show: one of FolderNames, or a full path on a drive letter (never relative, never a network path: the menu
+    /// never waits on a network to draw it), shorter than 1024.
+    bool UsableFolder(const std::wstring& folder);
+    /// Adds a folder at the end (from the right-click menu's "Add a folder"); false when it isn't usable, is there already (any case)
+    /// or the list has MaxFolders. Removes the one at index. Either way the list is the user's from then on (written to the file).
+    bool AddFolder(Config& config, const std::wstring& folder);
+    bool RemoveFolder(Config& config, size_t index);
 
     std::vector<std::wstring> DefaultPins();
     /// Reads the config's JSON. Anything it can't use (not JSON, another version, an unknown layout or button, a wrong type) falls back to
@@ -64,7 +78,7 @@ namespace KosStart
     /// The Windows key (from raw input) and Ctrl+Esc (from KosStart.exe's low-level keyboard hook). The Windows key is never swallowed: when Win
     /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
     /// and won't open its own Start menu on the up; the real up always goes on. A Win up with nothing pressed in between, after a mask
-    /// that was sent, asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Ctrl+Esc (Ctrl
+    /// that was sent, asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead when it is in place: ClaimStep). Ctrl+Esc (Ctrl
     /// really held, no Shift, Alt or Win) with the menu there asks it to open too, and its Esc down, repeats and up are swallowed
     /// (Windows can't be masked there). Injected keys change nothing. A taken Esc whose up never came is ended by the next Esc without
     /// Ctrl; another Ctrl+Esc before that counts as its repeat (swallowed, nothing opens): KosStart.exe resets the state when the menu
@@ -80,6 +94,12 @@ namespace KosStart
     /// it called the hook for it (and a hook call is handled before any posted message), so a raw key with no hook call in the 500 ms
     /// before it (RawMissed) is one the hook never saw. A miss counts as a call: the next one is reported 500 ms later at the earliest.
     struct HookWatch { unsigned long long Seen = 0; };
+    /// A Windows key press or Start click handed to the menu (the claim: 0 idle, 1 pending, 2 taken, 3 abandoned, as KosStart.exe's Claim).
+    /// A new press while one is still pending is dropped (Wait): a busy menu opens once, not open/close/open. At the claim timer a pending
+    /// press is given to Windows' Start menu (Abandon) only when it is there; with Windows' menu turned off (KOS Start renames it away) it
+    /// stays pending and the menu takes it late (Wait). Otherwise Post (a new press) or nothing to do (Wait).
+    enum class ClaimNext { Post, Wait, Abandon };
+    ClaimNext ClaimStep(bool timer, int claim, bool windowsStart);
     void HookSaw(HookWatch& watch, unsigned long long now);
     bool RawMissed(HookWatch& watch, unsigned long long now);
 
@@ -118,9 +138,14 @@ extern "C"
     __declspec(dllexport) int KosStartKosState(const wchar_t* json, const wchar_t* build, int* changed);
     /// Tests: the normalized config (WriteConfig of ParseConfig) of json; returns its length, or -1 when out is too small.
     __declspec(dllexport) int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength);
+    /// Tests: the config after AddFolder(folder) when index is -1, else RemoveFolder(index); returns the length, -1 when out is too
+    /// small, -2 when the change was refused (out still has the config).
+    __declspec(dllexport) int KosStartEditFolders(const wchar_t* json, const wchar_t* folder, int index, wchar_t* out, int outLength);
     /// Tests: Rank over count items; writes up to max indexes into out and returns how many.
     __declspec(dllexport) int KosStartRank(const wchar_t* query, const wchar_t* const* names, const wchar_t* const* keys, const int* kinds, int count, int* out, int max);
     /// Tests: the watchdog over count events (the time in ms << 1 | 1 for raw input, 0 for the hook); writes 1 for each raw event the hook missed.
+    /// Tests: ClaimStep; returns 0 Post, 1 Wait, 2 Abandon.
+    __declspec(dllexport) int KosStartClaimStep(int timer, int claim, int windowsStart);
     __declspec(dllexport) int KosStartHookWatch(const int* events, int count, int* missed);
     /// Tests: MenuSpot; writes x and y.
     __declspec(dllexport) void KosStartMenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, int* x, int* y);

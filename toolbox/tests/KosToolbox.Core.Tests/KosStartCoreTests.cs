@@ -22,6 +22,74 @@ public class KosStartCoreTests
     static extern int KosStartNormalizeConfig(string json, char[] output, int length);
 
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartEditFolders(string json, string? folder, int index, char[] output, int length);
+
+    static string[]? Folders(string json)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("folders", out var f) ? f.EnumerateArray().Select(e => e.GetString()!).ToArray() : null;
+    }
+
+    static (int Result, string Json) EditFolders(string json, string? folder, int index)
+    {
+        var buffer = new char[16384];
+        var n = KosStartEditFolders(json, folder, index, buffer, buffer.Length);
+        return (n, n == -1 ? "" : new string(buffer, 0, Array.IndexOf(buffer, '\0')));
+    }
+
+    const string NoFolders = "{\"version\":1,\"layout\":\"B1\"}";
+
+    [Fact]
+    public void Folders_TheDefaultListStaysUnwritten_UntilTheUserChangesIt()
+    {
+        var buffer = new char[16384];
+        var n = KosStartNormalizeConfig(NoFolders, buffer, buffer.Length);
+        Assert.Null(Folders(new string(buffer, 0, n))); // not written: a later default list reaches users who never changed it
+        // Removing the second default folder writes the whole list, without it.
+        var (r, json) = EditFolders(NoFolders, null, 1);
+        Assert.True(r > 0);
+        Assert.Equal(["documents", "pictures", "videos", "music", "desktop"], Folders(json)!);
+        // Removing them all is a choice that is kept: an empty list, not the defaults again.
+        var all = json;
+        for (var i = 0; i < 5; i++) all = EditFolders(all, null, 0).Json;
+        Assert.Empty(Folders(all)!);
+        var buffer2 = new char[16384];
+        Assert.Empty(Folders(new string(buffer2, 0, KosStartNormalizeConfig(all, buffer2, buffer2.Length)))!);
+    }
+
+    [Theory]
+    [InlineData(@"D:\Projects", true)]
+    [InlineData(@"d:/games/", true)]
+    [InlineData(@"C:\", true)]
+    [InlineData("music", true)]          // one of Windows' folders by name
+    [InlineData("Music", false)]         // names are exact
+    [InlineData(@"Projects", false)]     // relative
+    [InlineData(@"\\server\share", false)] // a network path: the menu never waits on a network to draw
+    [InlineData(@"C:relative", false)]
+    [InlineData("", false)]
+    public void Folders_AddTakesWindowsFoldersAndLocalFullPaths(string folder, bool added)
+    {
+        var (r, json) = EditFolders("{\"version\":1,\"folders\":[]}", folder, -1);
+        Assert.Equal(added, r > 0);
+        Assert.Equal(added ? [folder] : [], Folders(json));
+    }
+
+    [Fact]
+    public void Folders_NoDuplicates_AtMostTwelve_AndABrokenListIsCleaned()
+    {
+        var json = "{\"version\":1,\"folders\":[\"D:\\\\Projects\"]}";
+        Assert.Equal(-2, EditFolders(json, @"d:/projects\", -1).Result); // the same folder, other case and slashes
+        Assert.Equal(-2, EditFolders(json, null, 5).Result);              // no such index
+        var full = "{\"version\":1,\"folders\":[" + string.Join(",", Enumerable.Range(0, 12).Select(i => $"\"D:\\\\f{i}\"")) + "]}";
+        Assert.Equal(12, Folders(EditFolders(full, null, 99).Json)!.Length);
+        Assert.Equal(-2, EditFolders(full, @"D:\one-more", -1).Result);
+        // A hand-edited file: unusable entries, duplicates, other types and anything past 12 are dropped when it is read.
+        var buffer = new char[16384];
+        var n = KosStartNormalizeConfig("{\"version\":1,\"folders\":[\"music\",7,\"..\\\\x\",\"\\\\\\\\srv\\\\s\",\"MUSIC\",\"music\",\"E:\\\\a\"]}", buffer, buffer.Length);
+        Assert.Equal(["music", @"E:\a"], Folders(new string(buffer, 0, n))!);
+    }
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartRank(string query, [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] names,
         [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] keys, int[] kinds, int count, int[] output, int max);
 
@@ -30,6 +98,28 @@ public class KosStartCoreTests
 
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartKosState(string json, string build, out int changed);
+
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartClaimStep(int timer, int claim, int windowsStart);
+
+    const int Post = 0, Wait = 1, Abandon = 2, Idle = 0, Pending = 1, Taken = 2, Abandoned = 3;
+
+    [Theory]
+    // A new press: to the menu, unless one is still pending (a busy menu opens once, not open/close/open), whatever Windows' menu does.
+    [InlineData(0, Idle, 1, Post)]
+    [InlineData(0, Taken, 0, Post)]
+    [InlineData(0, Abandoned, 1, Post)]
+    [InlineData(0, Pending, 1, Wait)]
+    [InlineData(0, Pending, 0, Wait)]
+    // The claim timer: a pending press goes to Windows' menu only when it is there; with it renamed away (KOS Start chosen) the press
+    // stays for the menu, which opens late rather than never.
+    [InlineData(1, Pending, 1, Abandon)]
+    [InlineData(1, Pending, 0, Wait)]
+    [InlineData(1, Taken, 1, Wait)]
+    [InlineData(1, Taken, 0, Wait)]
+    [InlineData(1, Idle, 1, Wait)]
+    public void Claim_GoesToWindowsOnlyWhenItsMenuIsThere_AndQueuedPressesOpenOnce(int timer, int claim, int windowsStart, int next)
+        => Assert.Equal(next, KosStartClaimStep(timer, claim, windowsStart));
 
     [DllImport("KosStartCore.dll")]
     static extern int KosStartHookWatch(int[] events, int count, int[] missed);

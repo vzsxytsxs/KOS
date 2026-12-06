@@ -9,18 +9,22 @@ powershell.exe -NoProfile -Command "try { $a=@{}; if ($env:KOS_SCRIPT_ARGS) { $a
 exit /b %errorlevel%
 :KOS_ADMIN
 title Enable/Disable StartMenuExperienceHost.exe
-:: 1 = Windows Start menu on, Open-Shell off; 2 = Windows Start menu off, Open-Shell on. Without an argument it asks.
+:: 1 = Windows Start menu on, Open-Shell off; 2 = Windows Start menu off, Open-Shell on; 3 = both off (KOS Start is the menu).
+:: Without an argument it asks.
 set "SMEH=%SystemRoot%\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy"
 set "OPENSHELL=%ProgramFiles%\Open-Shell\StartMenu.exe"
 set "OSKEY=HKCU\Software\OpenShell\StartMenu\Settings"
 echo [1] Enable Start Menu
 echo [2] Disable Start Menu
+echo [3] Disable Start Menu and Open-Shell (KOS Start)
 set "input=%~1"
 if not defined input set /p input=":"
 if "%input%"=="1" (
     goto e
 ) else if "%input%"=="2" (
     goto d
+) else if "%input%"=="3" (
+    goto k
 ) else (
     exit /b 2
 )
@@ -64,6 +68,11 @@ reg delete "%OSKEY%" /v AutoStart /f >nul 2>&1
 :: Started through Explorer, so it doesn't inherit this script's elevation.
 call :running || explorer.exe "%OPENSHELL%"
 :d_off
+if not exist "%SystemRoot%\PowerRun.exe" (
+    echo PowerRun.exe is not in the Windows folder, so the Windows Start menu can't be turned off.
+    if "%~1"=="" pause
+    exit /b 1
+)
 PowerRun.exe /SW:0 taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
 PowerRun.exe /SW:0 powershell.exe Rename-Item -Path "%SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
 :: PowerRun returns before the rename is done: wait for it before reporting.
@@ -74,6 +83,15 @@ for /l %%i in (1,1,20) do (
 echo The Windows Start menu could not be turned off.
 if "%~1"=="" pause
 exit /b 1
+
+:k
+if "%~1"=="" cls
+cd /d %SystemRoot%
+if not exist "%OPENSHELL%" goto d_off
+:: Open-Shell stays installed but off, as with 1: KOS Start is the menu.
+reg add "%OSKEY%" /v AutoStart /t REG_DWORD /d 0 /f >nul
+"%OPENSHELL%" -exit
+goto d_off
 
 :d_done
 echo done

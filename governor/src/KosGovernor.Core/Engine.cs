@@ -74,6 +74,12 @@ public sealed class Engine
     public event Action? ConfigChanged;
     /// <summary>Gamemode turned on (true) or off, after Windows' own changes. Called on the loop thread.</summary>
     public event Action<bool>? GamemodeSwitched;
+    /// <summary>Gamemode just turned on: the text of the tray notice (which profile, and why when it was automatic).</summary>
+    public event Action<string>? GamemodeStarted;
+
+    /// <summary>The tray notice when gamemode turns on: the active profile, and the game that turned it on (automatic gamemode).</summary>
+    internal static string GamemodeOnText(string profile, string? automatic) =>
+        $"Profile: {profile}." + (automatic is null ? "" : $" Turned on automatically: {automatic}.");
     /// <summary>A gamemode session's report was saved (gamemode off or engine exiting). Called on the loop thread.</summary>
     public event Action<GamemodeSession>? SessionEnded;
 
@@ -428,6 +434,8 @@ public sealed class Engine
         Gamemode = on;
         var profile = Config.Active;
         Log.Info($"Gamemode {(Gamemode ? "on" : "off")} (profile \"{profile.Name}\"{(automatic is null ? "" : $", automatic: {automatic}")}).");
+        // The notice first: the changes below take a moment (about 2 s in a VM), and the press should answer at once.
+        if (Gamemode) GamemodeStarted?.Invoke(GamemodeOnText(profile.Name, automatic));
         if (Gamemode)
         {
             RefreshCompat(); // read again at each gamemode start (and at every configuration reload, a mid-session change included)

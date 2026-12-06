@@ -11,7 +11,9 @@ namespace KosGovernor.Core;
 /// more than Explorer has: what it opens runs as the user, unless the user asks for "Run as administrator", which is Windows' own elevation). Its keyboard hook takes the Windows key; the Start button's click comes through KosShell.dll in
 /// Explorer, which <see cref="ShellHost"/> loads for it even with no taskbar style.</item>
 /// <item>A KosStart.exe that ends is started again, at most <see cref="MaxStarts"/> times in <see cref="StartWindow"/>; then not until
-/// the choice is turned off and on again. Whatever goes wrong, Windows' own Start menu opens: it stays in place.</item>
+/// the choice is turned off and on again while Windows' own Start menu is there to open instead. Choosing KOS Start in the toolbox
+/// renames Windows' menu away (user decision, 2026-12-06: it never opens in KOS Start's place); then nothing else opens, so KosStart.exe
+/// is tried again whenever the window allows (at most <see cref="MaxStarts"/> starts in <see cref="StartWindow"/>), never given up.</item>
 /// <item>When another menu is chosen, KosStart.exe is asked to close (WM_CLOSE to its window), and ended if it doesn't.</item>
 /// </list>
 /// </summary>
@@ -26,7 +28,7 @@ internal sealed class StartHost
 
     readonly Action<string> _warn;
     readonly List<DateTime> _starts = new();
-    bool _gaveUp, _refusalLogged, _closeAsked;
+    bool _gaveUp, _refusalLogged, _closeAsked, _waitWarned;
 
     public StartHost(Action<string> warn) => _warn = warn;
 
@@ -45,13 +47,22 @@ internal sealed class StartHost
         return starts.Count < MaxStarts;
     }
 
+    /// <summary>What opens while KOS Start can't: Windows' menu when it is in place, else nothing (it is renamed away).</summary>
+    internal static string Fallback(bool windowsStart) => windowsStart ? "Windows' Start menu"
+        : "no Start menu (Windows' own is off: Win+R, KosToolbox, then Windows › Visuals › Start menu › Windows brings it back)";
+
+    /// <summary>After too many starts: given up until chosen again only when Windows' menu takes over; without it, tried again later.</summary>
+    internal static bool GivesUp(bool windowsStart) => windowsStart;
+
+    static bool WindowsStartThere() => File.Exists(KosToolbox.Core.Settings.StartMenus.HostExe);
+
     /// <summary>Every engine tick. Returns whether KosShell.dll is wanted in Explorer for the Start button.</summary>
     public bool Sync()
     {
         if (!Wanted())
         {
             State = null;
-            (_gaveUp, _refusalLogged) = (false, false);
+            (_gaveUp, _refusalLogged, _waitWarned) = (false, false, false);
             _starts.Clear();
             Close();
             return false;
@@ -59,22 +70,33 @@ internal sealed class StartHost
         _closeAsked = false;
         var running = Running();
         if (running.Count > 0) { State = "KOS Start"; return true; }
-        if (_gaveUp) { State = "KOS Start stopped (ended too often): Windows' Start menu"; return true; }
-        if (!File.Exists(ExePath)) { Refuse($"KOS Start: {ExePath} is missing; Windows' Start menu opens instead."); return true; }
+        if (_gaveUp) { State = "KOS Start stopped (ended too often): " + Fallback(true); return true; }
+        if (!File.Exists(ExePath)) { Refuse($"KOS Start: {ExePath} is missing; meanwhile: {Fallback(WindowsStartThere())}."); return true; }
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(ExePath) is { } owner) { Refuse($"KOS Start: {owner}"); return true; }
         var now = DateTime.UtcNow;
         if (!MayStart(_starts, now))
         {
-            _gaveUp = true;
-            Log.Warn($"KOS Start ended {MaxStarts} times within {StartWindow.TotalMinutes:0} minutes: not started again until KOS Start is chosen again in the toolbox. Windows' Start menu opens meanwhile.");
-            _warn("KOS Start kept closing, so Windows' Start menu is back. Choose KOS Start again in the toolbox (Windows › Visuals) to retry.");
-            State = "KOS Start stopped (ended too often): Windows' Start menu";
+            var windows = WindowsStartThere();
+            if (GivesUp(windows))
+            {
+                _gaveUp = true;
+                Log.Warn($"KOS Start ended {MaxStarts} times within {StartWindow.TotalMinutes:0} minutes: not started again until KOS Start is chosen again in the toolbox. Windows' Start menu opens meanwhile.");
+                _warn("KOS Start kept closing, so Windows' Start menu is back. Choose KOS Start again in the toolbox (Windows › Visuals) to retry.");
+            }
+            else if (!_waitWarned)
+            {
+                _waitWarned = true;
+                Log.Warn($"KOS Start ended {MaxStarts} times within {StartWindow.TotalMinutes:0} minutes: started again once the {StartWindow.TotalMinutes:0} minutes allow. Meanwhile: {Fallback(false)}.");
+                _warn("KOS Start kept closing; it is tried again in a few minutes. Windows' own Start menu is off: Win+R, KosToolbox, then Windows › Visuals › Start menu › Windows brings it back.");
+            }
+            State = "KOS Start stopped (ended too often): " + Fallback(windows);
             return true;
         }
         try
         {
             UserLaunch.StartProgram(ExePath); // with Explorer's token: no Explorer yet is an exception, tried again next tick
             _starts.Add(now);
+            _waitWarned = false;
             State = "KOS Start";
         }
         catch (Exception ex) when (ex is InvalidOperationException or FileNotFoundException)
@@ -87,7 +109,7 @@ internal sealed class StartHost
 
     void Refuse(string text)
     {
-        State = "KOS Start missing: Windows' Start menu";
+        State = "KOS Start missing: " + Fallback(WindowsStartThere());
         if (!_refusalLogged) { Log.Warn(text); _refusalLogged = true; }
     }
 

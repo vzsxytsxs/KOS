@@ -35,4 +35,17 @@ public class StartHostTests
         Assert.True(StartHost.MayStart(starts, t0 + StartHost.StartWindow + TimeSpan.FromSeconds(1)));
         Assert.Equal(StartHost.MaxStarts - 1, starts.Count);
     }
+
+    [Fact]
+    public void WithWindowsMenuOff_ItIsNeverGivenUp_AndTheTextSaysNoMenuOpens()
+    {
+        // Windows' menu in place: given up until chosen again (Windows' menu takes over), as before.
+        Assert.True(StartHost.GivesUp(windowsStart: true));
+        Assert.Equal("Windows' Start menu", StartHost.Fallback(true));
+        // Renamed away (KOS Start chosen, user decision 2026-12-06): nothing else would open, so it is tried again when the window allows,
+        // and the text never promises Windows' menu.
+        Assert.False(StartHost.GivesUp(windowsStart: false));
+        Assert.StartsWith("no Start menu", StartHost.Fallback(false));
+        Assert.Contains("Win+R", StartHost.Fallback(false));
+    }
 }
