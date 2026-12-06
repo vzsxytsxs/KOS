@@ -21,6 +21,7 @@
                 <ResourceDictionary Source="Views/PeripheralTemplates.xaml" />
                 <ResourceDictionary Source="Views/AudioTemplates.xaml" />
                 <ResourceDictionary Source="Views/FramesTemplates.xaml" />
+                <ResourceDictionary Source="Views/PhoneTemplates.xaml" />
 
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

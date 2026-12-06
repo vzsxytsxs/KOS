@@ -1,0 +1,77 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:KosToolbox.ViewModels"
+                    xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+
+    <!-- ===================== PHONE (KOS Engine's phone API) ===================== -->
+    <DataTemplate DataType="{x:Type vm:PhoneDeviceRow}">
+        <Grid MinHeight="44">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Line}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="{x:Static t:Txt.PhoneRevoke}" Command="{Binding RevokeCommand}" VerticalAlignment="Center"
+                    AutomationProperties.Name="{Binding Name, StringFormat='Revoke {0}'}" />
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PhonePageViewModel}">
+        <StackPanel>
+            <!-- On / off: the result of each change is read back (port, firewall rule) and goes to a toast. -->
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PhoneApiTitle}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding RuleText}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                   Visibility="{Binding RuleText, Converter={StaticResource NotEmptyToVis}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneNetworkNote}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- Pairing: the QR code (one phone, once, a few minutes), or a button for a new one. -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="{Binding IsOn, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Image Source="{Binding QrImage}" Width="232" Height="232" RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,20,0"
+                           Visibility="{Binding ShowsCode, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Static t:Txt.PhoneScanTitle}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PhoneScanTitle}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneScanHelp}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding CodeText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="{x:Static t:Txt.PhoneNewCode}" Command="{Binding NewCodeCommand}" Margin="0,0,8,0" />
+                            <Button Content="{x:Static t:Txt.PhoneCopyLink}" Command="{Binding CopyLinkCommand}"
+                                    Visibility="{Binding ShowsCode, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Paired phones, each revocable on its own (its connection closes at once). -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PhoneDevicesTitle}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneNoDevices}" Margin="0,6,0,0"
+                               Visibility="{Binding NoDevices, Converter={StaticResource BoolToVis}}" />
+                    <ItemsControl ItemsSource="{Binding Devices}" Focusable="False" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </DataTemplate>
+</ResourceDictionary>
