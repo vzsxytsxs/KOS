@@ -84,7 +84,7 @@
     "id": "kos-start-animations",
     "kind": "choice",
     "name": "KOS Start animations",
-    "description": "The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. Same as KOS Toolbox follows the Animations switch in the toolbox's Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens.",
+    "description": "The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. *Same as KOS Toolbox* follows the Animations switch in the toolbox's Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens.",
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",

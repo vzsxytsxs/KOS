@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
 using Microsoft.Win32;
 
@@ -68,6 +69,24 @@ public static class StartMenus
 
     /// <summary>KOS Start's settings file (written by KOS Start's pin and quick-button menus and by the layout setting here).</summary>
     public static string KosStartConfig => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KOS", "Start", "start.json");
+
+    /// <summary>
+    /// Rewrites KOS Start's settings file through a temporary file (KOS Start never reads half a file). The toolbox may run elevated and the
+    /// folder is the user's, so a link anywhere from %LocalAppData%\KOS down to the file is refused: nothing is written through it.
+    /// shortcut: checked before writing, not held open, so a link swapped in between the check and the write is not caught; upgrade to
+    /// handle-based writes if this file ever gets a more sensitive writer.
+    /// </summary>
+    public static void ChangeConfig(string path, Func<string?, string> change)
+    {
+        var start = Path.GetDirectoryName(path)!;
+        foreach (var part in new[] { Path.GetDirectoryName(start)!, start, path, path + ".tmp" })
+            if (AdminFolder.IsLink(part)) throw new InvalidOperationException(Txt.FolderIsLink(part));
+        Directory.CreateDirectory(start);
+        var text = change(File.Exists(path) ? File.ReadAllText(path) : null);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, text);
+        File.Move(temp, path, overwrite: true);
+    }
 
     internal static void SetKosStart(bool on)
     {
@@ -183,15 +202,7 @@ public sealed class KosStartLayoutSetting : ISetting
     public bool MachineWide => false;
     public string? Unavailable() => null;
     public string? Read() => StartMenus.ReadLayout(File.Exists(StartMenus.KosStartConfig) ? File.ReadAllText(StartMenus.KosStartConfig) : null);
-    public void Write(string? value)
-    {
-        var path = StartMenus.KosStartConfig;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var text = StartMenus.WithLayout(File.Exists(path) ? File.ReadAllText(path) : null, value ?? "B5c");
-        var temp = path + ".tmp";
-        File.WriteAllText(temp, text);
-        File.Move(temp, path, overwrite: true); // KOS Start never reads half a file
-    }
+    public void Write(string? value) => StartMenus.ChangeConfig(StartMenus.KosStartConfig, text => StartMenus.WithLayout(text, value ?? "B5c"));
 }
 
 /// <summary>KOS Start's animations in its settings file: as KOS Toolbox's own animations setting ("kos"), or always on or off.</summary>
@@ -202,15 +213,7 @@ public sealed class KosStartAnimationsSetting : ISetting
     public bool MachineWide => false;
     public string? Unavailable() => null;
     public string? Read() => StartMenus.ReadAnimations(File.Exists(StartMenus.KosStartConfig) ? File.ReadAllText(StartMenus.KosStartConfig) : null);
-    public void Write(string? value)
-    {
-        var path = StartMenus.KosStartConfig;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var text = StartMenus.WithAnimations(File.Exists(path) ? File.ReadAllText(path) : null, value ?? "kos");
-        var temp = path + ".tmp";
-        File.WriteAllText(temp, text);
-        File.Move(temp, path, overwrite: true); // KOS Start never reads half a file
-    }
+    public void Write(string? value) => StartMenus.ChangeConfig(StartMenus.KosStartConfig, text => StartMenus.WithAnimations(text, value ?? "kos"));
 }
 
 /// <summary>Open-Shell starting with Windows for this user ("on"/"off"); read-only, the KOS script does the switching.</summary>

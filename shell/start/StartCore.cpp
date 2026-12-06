@@ -146,6 +146,22 @@ namespace KosStart
         return path.size() >= 3 && ((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) && path[1] == L':' && (path[2] == L'\\' || path[2] == L'/');
     }
 
+    std::wstring FindCommand(const std::wstring& dirs, const std::wstring& name, const std::function<bool(const std::wstring&)>& isFile)
+    {
+        const auto files = CommandFiles(name);
+        for (size_t at = 0; at < dirs.size();)
+        {
+            auto end = dirs.find(L';', at);
+            if (end == std::wstring::npos) end = dirs.size();
+            std::wstring dir = dirs.substr(at, end - at);
+            at = end + 1;
+            if (dir.empty()) continue;
+            if (dir.back() != L'\\' && dir.back() != L'/') dir += L'\\';
+            for (const auto& file : files) if (isFile(dir + file)) return dir + file;
+        }
+        return {};
+    }
+
     std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path)
     {
         std::wstring dirs = system + L";" + windows;
@@ -321,6 +337,22 @@ extern "C" int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength
     if (static_cast<int>(text.size()) >= outLength) return -2;
     wcscpy_s(out, outLength, text.c_str());
     return static_cast<int>(text.size());
+}
+
+extern "C" int KosStartFindCommand(const wchar_t* dirs, const wchar_t* name, const wchar_t* files, wchar_t* out, int outLength)
+{
+    const std::wstring list = L"|" + std::wstring(files ? files : L"") + L"|";
+    const auto found = KosStart::FindCommand(dirs ? dirs : L"", name ? name : L"", [&](const std::wstring& path)
+    {
+        std::wstring lower = path;
+        for (auto& c : lower) c = towlower(c);
+        std::wstring l = list;
+        for (auto& c : l) c = towlower(c);
+        return l.find(L"|" + lower + L"|") != std::wstring::npos;
+    });
+    if (static_cast<int>(found.size()) >= outLength) return -2;
+    wcscpy_s(out, outLength, found.c_str());
+    return static_cast<int>(found.size());
 }
 
 extern "C" int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, wchar_t* out, int outLength)

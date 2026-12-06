@@ -96,16 +96,9 @@ namespace
     std::mutex g_logLock;
     std::vector<std::wstring> g_logQueue; // the hook thread's lines, for the menu's thread
 
-    void Log(const std::wstring& line)
+    /// A finished log line (with its time) appended to KosStart.log.
+    void WriteLogLine(const std::wstring& text)
     {
-        // Never a file write on the hook thread: under the 1 ms hook timeout it would get the keyboard hook dropped. The menu's thread
-        // writes the queued lines (WmLog carries nothing: another process could post it too).
-        if (GetCurrentThreadId() == g_hookThread && g_menu)
-        {
-            { std::lock_guard g(g_logLock); g_logQueue.push_back(line); }
-            PostMessageW(g_menu, WmLog, 0, 0);
-            return;
-        }
         const auto dir = Folder();
         if (dir.empty()) return;
         SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
@@ -114,14 +107,27 @@ namespace
         const bool big = GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) && a.nFileSizeLow > 256 * 1024;
         auto f = CreateFileW(path.c_str(), big ? GENERIC_WRITE : FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, big ? CREATE_ALWAYS : OPEN_ALWAYS, 0, nullptr);
         if (f == INVALID_HANDLE_VALUE) return;
-        SYSTEMTIME t; GetLocalTime(&t);
-        wchar_t stamp[32]; swprintf_s(stamp, L"%02d:%02d:%02d.%03d ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
-        const auto text = stamp + line + L"\r\n";
         const int n = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
         std::string utf8(n, '\0');
         WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, utf8.data(), n, nullptr, nullptr);
         DWORD w; WriteFile(f, utf8.data(), n - 1, &w, nullptr);
         CloseHandle(f);
+    }
+
+    void Log(const std::wstring& line)
+    {
+        SYSTEMTIME t; GetLocalTime(&t); // the time it happened, also for a line the hook thread queues
+        wchar_t stamp[32]; swprintf_s(stamp, L"%02d:%02d:%02d.%03d ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+        const auto text = stamp + line + L"\r\n";
+        // Never a file write on the hook thread: under the 1 ms hook timeout it would get the keyboard hook dropped. The menu's thread
+        // writes the queued lines (WmLog carries nothing: another process could post it too).
+        if (GetCurrentThreadId() == g_hookThread && g_menu)
+        {
+            { std::lock_guard g(g_logLock); g_logQueue.push_back(text); }
+            PostMessageW(g_menu, WmLog, 0, 0);
+            return;
+        }
+        WriteLogLine(text);
     }
 
     std::wstring ReadText(const std::wstring& path)
@@ -305,7 +311,7 @@ namespace
             auto end = dirs.find(L';', at);
             if (end == std::wstring::npos) end = dirs.size();
             const auto dir = dirs.substr(at, end - at);
-            if (GetDriveTypeW(dir.substr(0, 3).c_str()) != DRIVE_REMOTE) local += (local.empty() ? L"" : L";") + dir;
+            if (GetDriveTypeW((dir.substr(0, 2) + L"\\").c_str()) != DRIVE_REMOTE) // "Z:/bin" too: the root as "Z:\\" local += (local.empty() ? L"" : L";") + dir;
             at = end + 1;
         }
         g_commandDirs = local;
@@ -318,14 +324,13 @@ namespace
     {
         const auto& dirs = g_commandDirs;
         if (dirs.empty()) return {};
-        const auto files = CommandFiles(name);
-        for (const auto& file : files)
+        const auto found = FindCommand(dirs, name, [](const std::wstring& path)
         {
-            wchar_t found[MAX_PATH];
-            const DWORD n = SearchPathW(dirs.c_str(), file.c_str(), nullptr, MAX_PATH, found, nullptr);
-            if (n && n < MAX_PATH && !(GetFileAttributesW(found) & FILE_ATTRIBUTE_DIRECTORY)) return found;
-        }
-        for (const auto& file : files)
+            const DWORD a = GetFileAttributesW(path.c_str());
+            return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+        });
+        if (!found.empty()) return found;
+        for (const auto& file : CommandFiles(name))
             for (HKEY root : { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE })
             {
                 wchar_t value[MAX_PATH * 2]; DWORD size = sizeof value;
@@ -333,7 +338,7 @@ namespace
                 if (RegGetValueW(root, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, value, &size) != ERROR_SUCCESS) continue; // RRF_RT_REG_SZ also expands REG_EXPAND_SZ
                 std::wstring path = value;
                 if (path.size() > 1 && path.front() == L'"') path = path.substr(1, path.find(L'"', 1) - 1);
-                if (!DrivePath(path) || GetDriveTypeW(path.substr(0, 3).c_str()) == DRIVE_REMOTE) continue;
+                if (!DrivePath(path) || GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) continue;
                 const DWORD a = GetFileAttributesW(path.c_str());
                 if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) return path;
             }
@@ -1726,21 +1731,31 @@ namespace
     {
         if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
         g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1; g_hoverAt = g_focusAt = {};
+        LARGE_INTEGER from; QueryPerformanceCounter(&from);
+        const int queuedMs = reason == 1 && g_keyAt.QuadPart ? static_cast<int>(Since(g_keyAt)) : -1; // the key to this message
         Refresh();
+        const int refreshMs = static_cast<int>(Since(from));
         PlaceMenu();
+        const int placeMs = static_cast<int>(Since(from));
         CaretRestart();
         ListCommandDirs();
         GhostEnd(); // opening again while the last close still fades
         g_animate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
         g_view = 0;
         MotionStart(1);
+        const int preparedMs = static_cast<int>(Since(from));
         Paint(); // the layered window shows what was presented last: drawn before it is shown
+        const int paintedMs = static_cast<int>(Since(from));
         ShowWindow(g_menu, SW_SHOW);
+        const int visibleMs = static_cast<int>(Since(from));
         if (!SetForegroundWindow(g_menu)) Log(L"the menu didn't get the foreground: the keyboard stays with the window in front");
         if (g_perf)
         {
+            if (Since(from) > 40)
+                Log(L"perf: slow open (ms from the message): refresh " + std::to_wstring(refreshMs) + L", placed " + std::to_wstring(placeMs) + L", prepared " + std::to_wstring(preparedMs)
+                    + L", painted " + std::to_wstring(paintedMs) + L", visible " + std::to_wstring(visibleMs) + L", foreground " + std::to_wstring(static_cast<int>(Since(from))));
             LARGE_INTEGER now; QueryPerformanceCounter(&now);
-            if (reason == 1 && g_keyAt.QuadPart) Log(L"perf: key to menu drawn " + std::to_wstring((now.QuadPart - g_keyAt.QuadPart) * 1000 / g_freq.QuadPart) + L" ms, animations " + (g_animate ? L"on" : L"off"));
+            if (reason == 1 && g_keyAt.QuadPart) Log(L"perf: key to menu drawn " + std::to_wstring((now.QuadPart - g_keyAt.QuadPart) * 1000 / g_freq.QuadPart) + L" ms (the menu's thread got it after " + std::to_wstring(queuedMs) + L" ms), animations " + (g_animate ? L"on" : L"off"));
             PROCESS_MEMORY_COUNTERS_EX m{ sizeof m };
             if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m)) Log(L"perf: private " + std::to_wstring(m.PrivateUsage / 1024) + L" KB");
         }
@@ -1971,9 +1986,11 @@ namespace
             {
                 // Once, before the first press: everything an open needs (the pins' icons, the fonts, the states) is loaded, drawn hidden.
                 g_warm = true;
+                LARGE_INTEGER from; QueryPerformanceCounter(&from);
                 Refresh();
                 PlaceMenu();
                 Paint();
+                if (g_perf) Log(L"perf: apps listed, hidden draw with the pins' icons " + std::to_wstring(static_cast<int>(Since(from))) + L" ms");
                 return 0;
             }
             if (IsWindowVisible(hwnd))
@@ -2019,7 +2036,7 @@ namespace
         {
             std::vector<std::wstring> lines;
             { std::lock_guard g(g_logLock); lines.swap(g_logQueue); }
-            for (const auto& line : lines) Log(line);
+            for (const auto& line : lines) WriteLogLine(line);
             return 0;
         }
         case WM_PAINT:
@@ -2343,6 +2360,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     g_perf = commandLine && wcsstr(commandLine, L"--perf");
 #ifdef KOS_START_PROBE
+    g_perf = true; // probe builds always log their timings (the first use after logon has no command line of ours)
+#endif
+#ifdef KOS_START_PROBE
     g_testStall = commandLine && wcsstr(commandLine, L"--test-stall");
     g_testNoHook = commandLine && wcsstr(commandLine, L"--test-nohook");
     g_testDropHook = commandLine && wcsstr(commandLine, L"--test-drophook");
@@ -2372,7 +2392,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     std::thread(SearchThread).detach();
     if (auto t = CreateThread(nullptr, 0, HookThread, nullptr, 0, &g_hookThread)) CloseHandle(t);
     WTSRegisterSessionNotification(g_menu, NOTIFY_FOR_THIS_SESSION);
-    if (g_perf) Log(L"perf: started");
+    {
+        // Drawn once, hidden, right away: a first press that comes before the apps are listed still finds the render target, the
+        // fonts and the glyphs ready (WmAppsDone draws it again with the pins' icons).
+        LARGE_INTEGER from; QueryPerformanceCounter(&from);
+        Refresh();
+        PlaceMenu();
+        Paint();
+        if (g_perf) Log(L"perf: started, first hidden draw " + std::to_wstring(static_cast<int>(Since(from))) + L" ms");
+    }
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
     return 0;

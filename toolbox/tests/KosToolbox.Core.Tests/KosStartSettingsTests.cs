@@ -22,6 +22,30 @@ public class KosStartSettingsTests
     public void TheLayout_AsKosStartReadsIt(string? json, string layout) => Assert.Equal(layout, StartMenus.ReadLayout(json));
 
     [Fact]
+    public void WritingTheConfig_RefusesALinkAlongThePath_AndWritesNothingThroughIt()
+    {
+        var root = TestLinks.NewTemp("kosstart-");
+        try
+        {
+            var target = Path.Combine(root, "elsewhere");
+            Directory.CreateDirectory(target);
+            foreach (var linked in new[] { Path.Combine(root, "KOS"), Path.Combine(root, "KOS2", "Start") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(linked)!);
+                TestLinks.Junction(linked, target);
+                var path = linked.EndsWith("Start") ? Path.Combine(linked, "start.json") : Path.Combine(linked, "Start", "start.json");
+                Assert.Throws<InvalidOperationException>(() => StartMenus.ChangeConfig(path, _ => "{}"));
+                Assert.Empty(Directory.EnumerateFileSystemEntries(target)); // nothing created through the link
+            }
+
+            var plain = Path.Combine(root, "KOS3", "Start", "start.json");
+            StartMenus.ChangeConfig(plain, _ => "{\"version\":1}");
+            Assert.Equal("{\"version\":1}", File.ReadAllText(plain));
+        }
+        finally { TestLinks.Delete(root); }
+    }
+
+    [Fact]
     public void WritingALayout_KeepsTheQuickButtonsAndPins()
     {
         var json = StartMenus.WithLayout("{\"version\":1,\"layout\":\"B5c\",\"quick\":[\"gamemode\"],\"pins\":[\"A\",\"B\"]}", "B3");

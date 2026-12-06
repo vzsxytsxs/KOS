@@ -3,6 +3,7 @@
 // buttons. KosStart.exe links it; KosStartCore.dll (build.cmd) exports the C functions below so the xUnit tests can call them.
 #include <string>
 #include <vector>
+#include <functional>
 
 namespace KosStart
 {
@@ -49,6 +50,10 @@ namespace KosStart
     /// The file names to look for, in order: the name itself when it has a program's extension, else the name with each of them
     /// (.msc, .exe, .com, .bat, .cmd, .cpl: the console first, so "services" is services.msc and not the system's services.exe).
     std::vector<std::wstring> CommandFiles(const std::wstring& name);
+    /// The command's file: folder by folder in the order of dirs (CommandDirs: System32 first), each folder tried with every name of
+    /// CommandFiles before the next folder, so a file in a later folder (a PATH folder the user can write to) never wins over one in
+    /// System32, whatever its extension. isFile says whether a full path is a file. Empty when no folder has one.
+    std::wstring FindCommand(const std::wstring& dirs, const std::wstring& name, const std::function<bool(const std::wstring&)>& isFile);
     /// A full path on a drive letter ("C:\..."): not relative, not a network (UNC) path.
     bool DrivePath(const std::wstring& path);
     /// The folders a command is looked for in, joined with ';': System32, the Windows folder, then PATH's entries that are full
@@ -129,5 +134,7 @@ extern "C"
     /// command, -2 when out is too small.
     __declspec(dllexport) int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength);
     /// Tests: CommandDirs; returns the length, -2 when out is too small.
+    /// Tests: FindCommand with the files given as "path|path|..."; returns the length, -2 when out is too small.
+    __declspec(dllexport) int KosStartFindCommand(const wchar_t* dirs, const wchar_t* name, const wchar_t* files, wchar_t* out, int outLength);
     __declspec(dllexport) int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, wchar_t* out, int outLength);
 }

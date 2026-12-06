@@ -461,6 +461,29 @@ public class KosStartCoreTests
         Assert.Equal(expected, new string(buffer, 0, n));
     }
 
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartFindCommand(string dirs, string name, string files, char[] output, int outLength);
+
+    static string Find(string name, params string[] files)
+    {
+        var buffer = new char[1024];
+        var n = KosStartFindCommand(@"C:\Windows\System32;C:\Windows;C:\Users\u\AppData\Local\Microsoft\WindowsApps;D:\tools\", name, string.Join("|", files), buffer, buffer.Length);
+        return new string(buffer, 0, n);
+    }
+
+    [Fact]
+    public void FindCommand_GoesFolderByFolder_SoSystem32WinsOverAPlantedFile()
+    {
+        // A cmd.msc dropped into a PATH folder the user can write to must not beat System32's cmd.exe (it would get the admin row).
+        Assert.Equal(@"C:\Windows\System32\cmd.exe", Find("cmd", @"C:\Users\u\AppData\Local\Microsoft\WindowsApps\cmd.msc", @"C:\Windows\System32\cmd.exe"));
+        Assert.Equal(@"C:\Windows\regedit.exe", Find("regedit", @"D:\tools\regedit.msc", @"C:\Windows\regedit.exe"));
+        // Inside one folder the console comes first: services is the Services console, not the system's services.exe.
+        Assert.Equal(@"C:\Windows\System32\services.msc", Find("services", @"C:\Windows\System32\services.exe", @"C:\Windows\System32\services.msc"));
+        Assert.Equal(@"D:\tools\mytool.exe", Find("mytool", @"D:\tools\mytool.exe"));
+        Assert.Equal(@"D:\tools\x.cmd", Find("x.cmd", @"D:\tools\x.cmd", @"D:\tools\x.exe"));
+        Assert.Equal("", Find("nothing", @"C:\Windows\System32\cmd.exe"));
+    }
+
     [Theory]
     [InlineData("regedit", "regedit\n\nregedit.msc|regedit.exe|regedit.com|regedit.bat|regedit.cmd|regedit.cpl")]
     [InlineData("  Services.MSC ", "services.msc\n\nservices.msc")]
