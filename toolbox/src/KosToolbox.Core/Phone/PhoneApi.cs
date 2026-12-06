@@ -24,7 +24,7 @@ public sealed class PhoneDevice
     public DateTime ExpiresUtc { get; set; }
 }
 
-/// <summary>KOS Engine's phone API, in %ProgramData%\TheKOS\Phone\phone.json (admin-only folder): the toolbox and the engine both write it.</summary>
+/// <summary>KOS Engine's phone API, in %ProgramData%\TheKOS\Phone\phone.json (only administrators write that folder; users can read it, not the certificate): the toolbox and the engine both write it.</summary>
 public sealed class PhoneApiState
 {
     public bool Enabled { get; set; }
@@ -48,7 +48,6 @@ public static class PhoneApi
 {
     public const int DefaultPort = 47913, MaxDevices = 8, MaxPairFailures = 5;
     public static readonly TimeSpan TokenLifetime = TimeSpan.FromDays(30), PairCodeLifetime = TimeSpan.FromMinutes(5);
-    const string MutexName = @"Local\KosPhoneApi.Change";
 
     public static string Directory => Path.Combine(AppPaths.TheKosRoot, "Phone");
     public static string StatePath => Path.Combine(Directory, "phone.json");
@@ -73,23 +72,39 @@ public static class PhoneApi
         }
     }
 
-    /// <summary>Reads, changes and saves the state under one lock (the toolbox and the engine both write it); returns what <paramref name="change"/> returns.</summary>
+    /// <summary>
+    /// Reads, changes and saves the state under one lock (the toolbox and the engine both write it); returns what <paramref name="change"/>
+    /// returns. The file is written only when the state changed (a refused sign-in leaves it as it was).
+    /// </summary>
     public static T Change<T>(Func<PhoneApiState, T> change)
     {
-        using var mutex = new Mutex(false, MutexName);
-        try { if (!mutex.WaitOne(TimeSpan.FromSeconds(10))) throw new TimeoutException("Another change of the phone API is still running."); }
-        catch (AbandonedMutexException) { } // its holder died: taken over
-        try
-        {
-            var state = Load();
-            var result = change(state);
-            AdminFolder.Prepare(AppPaths.TheKosRoot, Directory);
-            File.Delete(StatePath + ".tmp"); // an old .tmp could be a hard link to another file
-            JsonFile.Save(StatePath, state, KosJson.Default.PhoneApiState);
-            return result;
-        }
-        finally { mutex.ReleaseMutex(); }
+        AdminFolder.Prepare(AppPaths.TheKosRoot, Directory);
+        using var gate = Lock();
+        var state = Load();
+        var before = JsonSerializer.Serialize(state, KosJson.Default.PhoneApiState);
+        var result = change(state);
+        if (JsonSerializer.Serialize(state, KosJson.Default.PhoneApiState) == before) return result;
+        File.Delete(StatePath + ".tmp"); // an old .tmp could be a hard link to another file
+        JsonFile.Save(StatePath, state, KosJson.Default.PhoneApiState);
+        return result;
     }
+
+    /// <summary>
+    /// The lock between the toolbox and the engine: a file in the admin-only folder, open with no sharing, that only SYSTEM and Administrators
+    /// can open (a named mutex in the session could be held by any program of the user and stall pairing).
+    /// </summary>
+    static FileStream Lock()
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (true)
+        {
+            try { return new FileInfo(LockPath).Create(FileMode.OpenOrCreate, FileSystemRights.ReadData | FileSystemRights.WriteData, FileShare.None, 1, FileOptions.None, PrivateFileSecurity()); }
+            catch (IOException) when (DateTime.UtcNow < until) { Thread.Sleep(25); } // the other side holds it
+            catch (IOException ex) { throw new TimeoutException("Another change of the phone API is still running.", ex); }
+        }
+    }
+
+    static string LockPath => Path.Combine(Directory, "phone.lock");
 
     // ---------- pairing and tokens (pure) ----------
 
@@ -168,12 +183,14 @@ public static class PhoneApi
     }
 
     /// <summary>The networks of this PC's connected adapters that are local (<see cref="IsLocal"/>): the only places a phone may connect from.</summary>
-    public static List<(IPAddress Network, int Prefix, IPAddress Address)> LocalSubnets()
+    /// <param name="skip">Interfaces (IPv4 index) to leave out: the toolbox's firewall rule leaves out networks Windows calls Public.</param>
+    public static List<(IPAddress Network, int Prefix, IPAddress Address)> LocalSubnets(Func<int, bool>? skip = null)
     {
         var list = new List<(IPAddress, int, IPAddress)>();
         foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+            if (skip is not null && (!nic.Supports(NetworkInterfaceComponent.IPv4) || skip(nic.GetIPProperties().GetIPv4Properties().Index))) continue;
             foreach (var u in nic.GetIPProperties().UnicastAddresses)
                 if (u.Address.AddressFamily == AddressFamily.InterNetwork && IsLocal(u.Address) && !IPAddress.IsLoopback(u.Address) && u.PrefixLength is >= 8 and <= 32)
                     list.Add((Network(u.Address, u.PrefixLength), u.PrefixLength, u.Address));

@@ -162,6 +162,55 @@ public sealed class PhoneApiTests
     }
 
     [Fact]
+    public void A_change_that_changes_nothing_leaves_the_file_and_the_lock_is_for_administrators_only()
+    {
+        PhoneApi.Change(s => { s.Enabled = true; return 0; });
+        var written = File.GetLastWriteTimeUtc(PhoneApi.StatePath);
+        File.SetLastWriteTimeUtc(PhoneApi.StatePath, written.AddMinutes(-5));
+        Assert.Equal(AuthResult.Unknown, PhoneApi.Change(s => PhoneApi.Authenticate(s, "nobody", "x", Now, out _))); // a refused sign-in
+        Assert.Equal(written.AddMinutes(-5), File.GetLastWriteTimeUtc(PhoneApi.StatePath));
+        PhoneApi.Change(s => { s.Enabled = false; return 0; });
+        Assert.NotEqual(written.AddMinutes(-5), File.GetLastWriteTimeUtc(PhoneApi.StatePath));
+        // A program of the user can't open (and hold) the lock: only SYSTEM and Administrators have an entry.
+        var rules = new FileInfo(Path.Combine(PhoneApi.Directory, "phone.lock")).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>();
+        Assert.Equal(["S-1-5-18", "S-1-5-32-544"], rules.Select(r => ((SecurityIdentifier)r.IdentityReference).Value).Distinct().OrderBy(s => s));
+    }
+
+    [Theory]
+    [InlineData(null, 2, 2, Text.Txt.PhoneNoEngine)] // never a rule for any program
+    [InlineData(@"C:\Program Files\KOS\engine\KosEngine.exe", 0, 0, Text.Txt.PhoneNoNetwork)]
+    [InlineData(@"C:\Program Files\KOS\engine\KosEngine.exe", 2, 0, Text.Txt.PhonePublicNetwork)] // only Public networks
+    [InlineData(@"C:\Program Files\KOS\engine\KosEngine.exe", 2, 1, null)]
+    public void The_API_turns_on_only_with_KOS_Engine_installed_and_a_network_that_isnt_Public(string? engine, int local, int notPublic, string? problem) =>
+        Assert.Equal(problem, PhoneControl.Problem(engine, local, notPublic));
+
+    [Fact]
+    public void The_network_categories_are_read_as_interface_indexes()
+    {
+        Assert.Equal([12, 7], PhoneControl.ParseIndexes("12\r\n7\r\n\r\nWARNING: x\r\n"));
+        Assert.Empty(PhoneControl.ParseIndexes(""));
+        Assert.Empty(PhoneApi.LocalSubnets(_ => true)); // every interface left out: no network at all
+    }
+
+    [Fact]
+    public void Windows_Firewall_s_rule_is_for_KOS_Engine_from_the_local_subnet_on_Private_and_Domain_networks_only()
+    {
+        var args = PhoneFirewall.WindowsRuleArgs(47913, @"C:\Program Files\KOS\engine\KosEngine.exe");
+        Assert.Contains("dir=in action=allow protocol=TCP localport=47913", args);
+        Assert.Contains("remoteip=localsubnet", args);
+        Assert.Contains("profile=private,domain", args);
+        Assert.Contains("program=\"C:\\Program Files\\KOS\\engine\\KosEngine.exe\"", args);
+    }
+
+    [Fact]
+    public void Uninstalling_KOS_removes_the_phone_API_s_Windows_Firewall_rule()
+    {
+        var iss = File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), "..", "installer", "KOS-Setup.iss"));
+        var uninstall = iss[iss.IndexOf("procedure CurUninstallStepChanged", StringComparison.Ordinal)..];
+        Assert.Contains($"'advfirewall firewall delete rule name=\"{PhoneFirewall.RuleName}\"'", uninstall);
+    }
+
+    [Fact]
     public void The_certificate_file_is_readable_by_SYSTEM_and_Administrators_only_and_made_once()
     {
         var fingerprint = PhoneApi.EnsureCertificate();

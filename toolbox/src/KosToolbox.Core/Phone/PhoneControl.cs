@@ -19,11 +19,12 @@ public static class PhoneControl
 {
     public static PhonePairing TurnOn(DateTime now)
     {
-        var subnets = PhoneApi.LocalSubnets();
-        if (subnets.Count == 0) throw new InvalidOperationException(Text.Txt.PhoneNoNetwork);
+        var engine = PhoneFirewall.EnginePath;
+        var subnets = Subnets();
+        if (Problem(engine, PhoneApi.LocalSubnets().Count, subnets.Count) is { } problem) throw new InvalidOperationException(problem);
         var fingerprint = PhoneApi.EnsureCertificate();
         var (code, port) = PhoneApi.Change(s => { s.Enabled = true; return (PhoneApi.StartPairing(s, now), s.Port); });
-        PhoneFirewall.Add(port, subnets);
+        PhoneFirewall.Add(port, subnets, engine!);
         GovernorFanCurve.WakeEngine();
         Log.Info($"Phone API turned on (TCP {port}, {subnets.Count} local network(s)).");
         return Pairing(code, port, fingerprint, subnets, now);
@@ -40,13 +41,46 @@ public static class PhoneControl
     /// <summary>A new one-time code (the old QR code stops working); the firewall rule follows this PC's networks of now.</summary>
     public static PhonePairing NewPairing(DateTime now)
     {
-        var subnets = PhoneApi.LocalSubnets();
-        if (subnets.Count == 0) throw new InvalidOperationException(Text.Txt.PhoneNoNetwork);
+        var engine = PhoneFirewall.EnginePath;
+        var subnets = Subnets();
+        if (Problem(engine, PhoneApi.LocalSubnets().Count, subnets.Count) is { } problem) throw new InvalidOperationException(problem);
         var (code, port, on) = PhoneApi.Change(s => (PhoneApi.StartPairing(s, now), s.Port, s.Enabled));
         if (!on) throw new InvalidOperationException(Text.Txt.PhoneIsOff);
-        if (PhoneFirewall.Saved()?.RemoteAddresses != PhoneFirewall.Rule(port, subnets, null).RemoteAddresses) PhoneFirewall.Add(port, subnets);
+        if (PhoneFirewall.Saved() is not { } saved || saved.RemoteAddresses != PhoneFirewall.Rule(port, subnets, engine!).RemoteAddresses || saved.Path != engine)
+            PhoneFirewall.Add(port, subnets, engine!);
         return Pairing(code, port, PhoneApi.Fingerprint(), subnets, now);
     }
+
+    /// <summary>
+    /// Why the API can't be turned on (null: it can): KOS Engine isn't installed where the rule can name it (a rule for any program is never
+    /// made), no local network, or only networks Windows calls Public (a café's or hotel's Wi-Fi).
+    /// </summary>
+    public static string? Problem(string? engine, int localNetworks, int privateNetworks) =>
+        engine is null ? Text.Txt.PhoneNoEngine
+        : localNetworks == 0 ? Text.Txt.PhoneNoNetwork
+        : privateNetworks == 0 ? Text.Txt.PhonePublicNetwork
+        : null;
+
+    /// <summary>This PC's local networks, without those Windows calls Public; unreadable categories count as Public (the rule stays closed).</summary>
+    static List<(IPAddress Network, int Prefix, IPAddress Address)> Subnets()
+    {
+        var notPublic = NotPublicInterfaces();
+        return PhoneApi.LocalSubnets(index => notPublic is null || !notPublic.Contains(index));
+    }
+
+    /// <summary>The interface indexes of networks Windows calls Private or Domain (Get-NetConnectionProfile); null when they can't be read.</summary>
+    static HashSet<int>? NotPublicInterfaces()
+    {
+        var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        var r = Execution.ProcessRunner.Run(powershell,
+            "-NoProfile -NonInteractive -Command \"Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -ne 'Public' } | ForEach-Object { $_.InterfaceIndex }\"",
+            TimeSpan.FromSeconds(30));
+        if (r.ExitCode != 0) { Log.Warn($"Phone API: the networks' categories can't be read ({r.ExitCode})."); return null; }
+        return ParseIndexes(r.Output);
+    }
+
+    internal static HashSet<int> ParseIndexes(string output) =>
+        output.Split('\n').Select(l => int.TryParse(l.Trim(), out var i) ? i : -1).Where(i => i > 0).ToHashSet();
 
     public static bool Revoke(string id)
     {
