@@ -363,6 +363,27 @@ public static class Rtss
     const int AppEntrySizeAt = 8, AppArrOffsetAt = 12, AppArrSizeAt = 16, AppFlagsAt = 4 + 260;
     const int ProfileUpdateRequested = 0x10000000;
 
+    // RTSS_SHARED_MEMORY_APP_ENTRY after dwFlags: dwTime0, dwTime1 (ms), dwFrames (frames between them).
+    const int AppTime0At = AppFlagsAt + 4, AppTime1At = AppFlagsAt + 8, AppFramesAt = AppFlagsAt + 12;
+
+    /// <summary>The frame rate RTSS measures for <paramref name="pid"/> (a hooked game); null when RTSS isn't running or doesn't show it.</summary>
+    public static int? Framerate(int pid) => pid == 0 ? null : WithView(m => Framerate(m, pid) ?? -1) is { } fps and >= 0 ? fps : null;
+
+    internal static int? Framerate(Span<byte> mem, int pid)
+    {
+        if (mem.Length < HeaderSize || U32(mem, 0) != Signature || U32(mem, VersionAt) < 0x00020000) return null;
+        var (s, o, c) = (U32(mem, AppEntrySizeAt), U32(mem, AppArrOffsetAt), U32(mem, AppArrSizeAt));
+        if (s < AppFramesAt + 4 || s % 4 != 0 || o < HeaderSize || o % 4 != 0 || c > 1024 || (ulong)o + (ulong)s * c > (ulong)mem.Length) return null;
+        for (var i = 0; i < (int)c; i++)
+        {
+            var entry = mem.Slice((int)o + i * (int)s, (int)s);
+            if (U32(entry, 0) != (uint)pid) continue;
+            var (t0, t1, frames) = (U32(entry, AppTime0At), U32(entry, AppTime1At), U32(entry, AppFramesAt));
+            return t1 > t0 && t1 - t0 <= 10_000 ? (int)Math.Round(1000.0 * frames / (t1 - t0)) : null;
+        }
+        return null;
+    }
+
     /// <summary>Flags every hooked game to reload its profile, as UpdateProfiles does, with the header checked against the view.</summary>
     internal static int RequestProfileUpdate(Span<byte> mem)
     {

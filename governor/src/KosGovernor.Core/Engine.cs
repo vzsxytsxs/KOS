@@ -89,10 +89,28 @@ public sealed class Engine
         Wake.Set();
     }
 
+    /// <summary>-1 none, 0 off, 1 on: set from another thread (the phone API), done at the next tick.</summary>
+    int _wanted = -1;
+
+    /// <summary>
+    /// Gamemode on or off (not a toggle: two presses that arrive before the loop runs can't cancel each other); nothing happens when it
+    /// already is. The loop wakes at once.
+    /// </summary>
+    public void RequestGamemode(bool on)
+    {
+        Interlocked.Exchange(ref _wanted, on ? 1 : 0);
+        Wake.Set();
+    }
+
+    /// <summary>The game list (any thread): whether a process name is a game, and its name to show.</summary>
+    public bool IsGame(string processName) => _games.IsGame(processName);
+    public string GameLabel(string processName) => _games.Label(processName);
+
     public void Tick()
     {
         ReloadIfChanged();
         if (_toggle) { _toggle = false; Toggle(); }
+        if (Interlocked.Exchange(ref _wanted, -1) is var wanted and >= 0 && (wanted == 1) != Gamemode) Toggle();
 
         var snapshot = Snapshot.Take();
         var nowMs = Environment.TickCount64;

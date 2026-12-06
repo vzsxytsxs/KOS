@@ -65,6 +65,25 @@ public static class ConfigStore
         Names.Signal(Names.Reload);
     }
 
+    /// <summary>Makes profile <paramref name="index"/> the active one (tray menu, phone API); null when done, otherwise why not.</summary>
+    public static string? SetActiveProfile(int index)
+    {
+        try
+        {
+            var config = Load();
+            if (index < 0 || index >= config.Profiles.Count) return $"there is no profile {index}.";
+            if (config.ActiveProfile == index) return null;
+            config.ActiveProfile = index;
+            Save(config);
+            return null;
+        }
+        catch (Exception ex) // the tray and the phone API go on whatever failed
+        {
+            Log.Error("Switching the profile failed", ex);
+            return ex.Message;
+        }
+    }
+
     internal static void PrepareDirectory() => AdminFolder.Prepare(Root, Directory);
 
     /// <summary>Null if the root and the folder are not links and the folder (when it exists) belongs to SYSTEM, Administrators or TrustedInstaller.</summary>

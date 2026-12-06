@@ -43,6 +43,9 @@ public sealed record EngineFacts
     public bool KillswitchBlocksLan { get; init; }
     /// <summary>KOS Shell's transparent taskbar: off, or what it's doing.</summary>
     public string? TransparentTaskbar { get; init; }
+    /// <summary>The phone API is on, and the phones connected to it now.</summary>
+    public bool PhoneApi { get; init; }
+    public int PhoneClients { get; init; }
 }
 
 public static class EngineStatus
@@ -69,6 +72,8 @@ public static class EngineStatus
             Line("KOS Firewall", Firewall(f), f.FirewallOn && f.FirewallFilters > 0, EngineTask.Firewall),
             Line("KOS Equalizer", Equalizer(f), f.EqualizerGamemode > 0 && !f.EqualizerBypassed, EngineTask.Equalizer),
             Line("Taskbar style", f.TransparentTaskbar ?? "Off", f.TransparentTaskbar is not null, EngineTask.Shell),
+            Line("Phone API", !f.PhoneApi ? "Off" : f.PhoneClients == 0 ? "On · no phone connected" : $"On · {f.PhoneClients} phone{(f.PhoneClients == 1 ? "" : "s")} connected",
+                f.PhoneApi, EngineTask.Phone),
             Line("Tray and this window", "Open", true, EngineTask.Tray),
         };
         // What no task accounts for: the runtime, the configuration in memory, threads waiting.

@@ -55,8 +55,9 @@ public static class EngineHost
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Equalizer)) SwitchEqualizer(on); };
         var recovery = new GpuRecovery();
         Tray? shown = null;
+        PhoneApiRunner? phoneApi = null; // made below; the status window reads it
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Balloon(title, text, warning: true));
-        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown), sample), firewall.Answer);
+        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi), sample), firewall.Answer);
         shown = tray;
         engine.ConfigChanged += tray.Refresh;
         using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), (title, text, warning) => tray.Balloon(title, text, warning));
@@ -71,6 +72,12 @@ public static class EngineHost
         var batteries = new PeripheralBatteryMonitor((title, text) => tray.Balloon(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
         batteries.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
+        using var phone = new PhoneApiRunner(engine);
+        phoneApi = phone;
+        phone.Sync(); // off (no state file, or turned off): nothing more is made
+        engine.GamemodeStarted += _ => phone.Poke(); // the phone sees gamemode on at once, then the rest when it is done
+        engine.GamemodeSwitched += _ => phone.Poke();
+        engine.ConfigChanged += phone.Poke;
 
         var worker = new Thread(() =>
         {
@@ -97,7 +104,7 @@ public static class EngineHost
                 int i;
                 while ((i = WaitHandle.WaitAny(handles, (int)Math.Max(0, due - Environment.TickCount64))) == 5) SyncFirewall();
                 if (i == 0) break;
-                if (i == 1) batteries.Poke(); // the toolbox saved: the dock battery option may have changed
+                if (i == 1) { batteries.Poke(); phone.Sync(); } // the toolbox saved: the dock battery option or the phone API may have changed
                 if (i == 2) engine.RequestToggle();
                 if (i == 4) tray.ShowStatus();
             }
@@ -106,6 +113,7 @@ public static class EngineHost
             if (engine.Gamemode) mice.Switch(false);
             if (engine.Gamemode) SwitchEqualizer(false);
             batteries.Stop();
+            phone.Dispose();
             fans.Shutdown();
             firewall.Dispose();
             tray.Close();
@@ -176,7 +184,7 @@ public static class EngineHost
     }
 
     /// <summary>What the status window's lines are built from; the files are read only while it is open.</summary>
-    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray)
+    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone)
     {
         static T? Try<T>(Func<T?> read) where T : class
         {
@@ -200,6 +208,7 @@ public static class EngineHost
             EqualizerBypassed = KosToolbox.Core.Audio.EqConfig.Bypassed,
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
+            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0,
         };
     }
 
@@ -629,17 +638,7 @@ internal sealed class Tray : IDisposable
         catch (EntryPointNotFoundException) { } // a Windows build without the undocumented dark-menu calls: menus stay light
     }
 
-    static void SwitchProfile(int index)
-    {
-        try
-        {
-            var config = ConfigStore.Load();
-            if (index < 0 || index >= config.Profiles.Count) return;
-            config.ActiveProfile = index;
-            ConfigStore.Save(config);
-        }
-        catch (Exception ex) { Log.Error("Switching the profile from the tray failed", ex); }
-    }
+    static void SwitchProfile(int index) => ConfigStore.SetActiveProfile(index);
 
     static void Open(string? exe)
     {

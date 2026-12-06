@@ -21,4 +21,5 @@ namespace KosToolbox.Core.Persistence;
 [JsonSerializable(typeof(KosToolbox.Core.Firewall.FirewallConfig))]
 [JsonSerializable(typeof(KosToolbox.Core.Audio.EqJournal))]
 [JsonSerializable(typeof(KosToolbox.Core.Audio.EqConfig))]
+[JsonSerializable(typeof(KosToolbox.Core.Phone.PhoneApiState))]
 internal sealed partial class KosJson : JsonSerializerContext { }
