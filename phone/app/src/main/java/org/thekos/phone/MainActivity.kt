@@ -96,6 +96,12 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
         session.message?.let { Text(it, color = Color(0xFFFFB74D), fontSize = 14.sp) }
         Spacer(Modifier.height(8.dp))
         Text(footer(openedMs, session), color = Color.Gray, fontSize = 12.sp)
+        // The libraries in the app and their license (assets/third-party.txt), read only when asked for.
+        var licences by remember { mutableStateOf<String?>(null) }
+        TextButton(onClick = { licences = if (licences == null) activity.assets.open("third-party.txt").bufferedReader().use { it.readText() } else null }) {
+            Text(if (licences == null) "Licences" else "Hide licences", fontSize = 12.sp)
+        }
+        licences?.let { Text(it, color = Color.Gray, fontSize = 11.sp) }
     }
 }
 
