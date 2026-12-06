@@ -63,7 +63,18 @@ public sealed class PhonePageViewModel : PageViewModel
         (_svc, _now) = (service, now);
         ToggleCommand = new AsyncCommand(ToggleAsync, () => !_busy);
         NewCodeCommand = new AsyncCommand(NewCodeAsync, () => !_busy && _state.Enabled);
-        CopyLinkCommand = new RelayCommand(() => { if (_pairing is { } p) try { Clipboard.SetText(p.Link); } catch (System.Runtime.InteropServices.ExternalException) { /* the clipboard is held by another program: nothing copied */ } });
+        CopyLinkCommand = new RelayCommand(() => { if (_pairing is { } p) try { Clipboard.SetDataObject(PrivateText(p.Link), copy: true); } catch (System.Runtime.InteropServices.ExternalException) { /* the clipboard is held by another program: nothing copied */ } });
+    }
+
+    /// <summary>Text that stays out of Windows' clipboard history and cloud clipboard (the link holds a live pairing code).</summary>
+    internal static DataObject PrivateText(string text)
+    {
+        var data = new DataObject();
+        data.SetText(text);
+        data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
+        data.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
+        data.SetData("CanUploadToCloudClipboard", new MemoryStream(BitConverter.GetBytes(0)));
+        return data;
     }
 
     public ICommand ToggleCommand { get; }

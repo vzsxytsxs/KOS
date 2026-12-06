@@ -129,4 +129,14 @@ public sealed class PhonePageTests : IDisposable
         Assert.Equal(255, pixels[0]); // quiet zone
         Assert.Equal(0, pixels[(4 * 8) * image.PixelWidth + 4 * 8]); // the top-left finder's corner
     }
+
+    [Fact]
+    public void The_copied_link_stays_out_of_the_clipboard_history_and_the_cloud_clipboard()
+    {
+        var data = PhonePageViewModel.PrivateText("kos://pair?c=x");
+        Assert.Equal("kos://pair?c=x", data.GetText());
+        foreach (var format in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
+            Assert.Equal(new byte[4], ((System.IO.MemoryStream)data.GetData(format)).ToArray()); // a DWORD 0: "no"
+        Assert.True(data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing"));
+    }
 }
