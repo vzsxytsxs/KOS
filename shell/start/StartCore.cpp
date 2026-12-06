@@ -6,6 +6,8 @@
 #include <winrt/Windows.Data.Json.h>
 #include <algorithm>
 #include <cwctype>
+#include <utility>
+#include <cmath>
 #include "StartCore.h"
 
 using namespace winrt::Windows::Data::Json;
@@ -38,6 +40,11 @@ namespace KosStart
                 const std::wstring l{ root.GetNamedString(L"layout") };
                 c.Layout = l == L"B1" ? LayoutKind::B1 : l == L"B3" ? LayoutKind::B3 : LayoutKind::B5c;
             }
+            if (root.HasKey(L"animations") && root.GetNamedValue(L"animations").ValueType() == JsonValueType::String)
+            {
+                const std::wstring a{ root.GetNamedString(L"animations") };
+                c.Animations = a == L"on" ? Motion::On : a == L"off" ? Motion::Off : Motion::Kos;
+            }
             if (root.HasKey(L"quick") && root.GetNamedValue(L"quick").ValueType() == JsonValueType::Array)
             {
                 std::vector<std::wstring> quick;
@@ -65,12 +72,21 @@ namespace KosStart
         JsonObject root;
         root.SetNamedValue(L"version", JsonValue::CreateNumberValue(1));
         root.SetNamedValue(L"layout", JsonValue::CreateStringValue(LayoutName(config.Layout)));
+        root.SetNamedValue(L"animations", JsonValue::CreateStringValue(config.Animations == Motion::On ? L"on" : config.Animations == Motion::Off ? L"off" : L"kos"));
         JsonArray quick, pins;
         for (auto& q : config.Quick) quick.Append(JsonValue::CreateStringValue(q));
         for (auto& p : config.Pins) pins.Append(JsonValue::CreateStringValue(p));
         root.SetNamedValue(L"quick", quick);
         root.SetNamedValue(L"pins", pins);
         return std::wstring(root.Stringify());
+    }
+
+    bool AnimationsOn(const Config& config, const std::wstring& toolboxSettings)
+    {
+        if (config.Animations != Motion::Kos) return config.Animations == Motion::On;
+        JsonObject root{ nullptr };
+        if (toolboxSettings.empty() || !JsonObject::TryParse(toolboxSettings, root)) return true;
+        return !root.HasKey(L"EnableAnimations") || root.GetNamedValue(L"EnableAnimations").ValueType() != JsonValueType::Boolean || root.GetNamedBoolean(L"EnableAnimations");
     }
 
     static std::wstring Lower(const std::wstring& s)
@@ -94,12 +110,24 @@ namespace KosStart
         q.erase(q.find_last_not_of(L' ') + 1);
         std::vector<std::pair<int, int>> hits; // score, index
         if (q.empty()) return {};
+        Command command;
+        const bool isCommand = ParseCommand(q, command);
         for (int i = 0; i < static_cast<int>(items.size()); i++)
         {
             const auto n = Lower(items[i].Name);
+            if (items[i].What == Kind::Command)
+            {
+                bool exact = false;
+                if (isCommand) for (const auto& file : CommandFiles(command.Name)) exact = exact || file == n;
+                if (exact) hits.emplace_back(command.Arguments.empty() ? -1 : -2, i); // -2: placed once the rest is known
+                continue;
+            }
             const int score = n.compare(0, q.size(), q) == 0 ? 0 : WordStarts(n, q) ? 1 : n.find(q) != std::wstring::npos ? 2 : Lower(items[i].Keys).find(q) != std::wstring::npos ? 3 : -1;
             if (score >= 0) hits.emplace_back(score, i);
         }
+        // A command with arguments: first when nothing else matches the whole query, else last.
+        const bool others = std::any_of(hits.begin(), hits.end(), [](auto& h) { return h.first >= 0; });
+        for (auto& h : hits) if (h.first == -2) h.first = others ? 4 : -1;
         std::stable_sort(hits.begin(), hits.end(), [&](auto& a, auto& b)
         {
             if (a.first != b.first) return a.first < b.first;
@@ -111,7 +139,74 @@ namespace KosStart
         return result;
     }
 
-    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent)
+    const wchar_t* const CommandExtensions[] = { L".msc", L".exe", L".com", L".bat", L".cmd", L".cpl" };
+
+    bool DrivePath(const std::wstring& path)
+    {
+        return path.size() >= 3 && ((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) && path[1] == L':' && (path[2] == L'\\' || path[2] == L'/');
+    }
+
+    std::wstring FindCommand(const std::wstring& dirs, const std::wstring& name, const std::function<bool(const std::wstring&)>& isFile)
+    {
+        const auto files = CommandFiles(name);
+        for (size_t at = 0; at < dirs.size();)
+        {
+            auto end = dirs.find(L';', at);
+            if (end == std::wstring::npos) end = dirs.size();
+            std::wstring dir = dirs.substr(at, end - at);
+            at = end + 1;
+            if (dir.empty()) continue;
+            if (dir.back() != L'\\' && dir.back() != L'/') dir += L'\\';
+            for (const auto& file : files) if (isFile(dir + file)) return dir + file;
+        }
+        return {};
+    }
+
+    std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path, const std::function<bool(wchar_t)>& remote)
+    {
+        std::wstring dirs = system + L";" + windows;
+        for (size_t at = 0; at <= path.size();)
+        {
+            auto end = path.find(L';', at);
+            if (end == std::wstring::npos) end = path.size();
+            std::wstring dir = path.substr(at, end - at);
+            dir.erase(0, dir.find_first_not_of(L" \""));
+            dir.erase(dir.find_last_not_of(L" \"") + 1);
+            if (DrivePath(dir) && !remote(dir[0])) dirs += L";" + dir;
+            at = end + 1;
+        }
+        return dirs;
+    }
+
+    bool ParseCommand(const std::wstring& query, Command& command)
+    {
+        std::wstring q = query;
+        q.erase(0, q.find_first_not_of(L' '));
+        q.erase(q.find_last_not_of(L' ') + 1);
+        const auto space = q.find(L' ');
+        const std::wstring name = Lower(q.substr(0, space));
+        if (name.size() < 2 || name.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos || name.front() == L'.' || name.back() == L'.') return false;
+        if (const auto dot = name.rfind(L'.'); dot != std::wstring::npos)
+        {
+            bool known = false;
+            for (auto e : CommandExtensions) known = known || name.compare(dot, std::wstring::npos, e) == 0;
+            if (!known) return false;
+        }
+        command.Name = name;
+        command.Arguments = space == std::wstring::npos ? L"" : q.substr(q.find_first_not_of(L' ', space));
+        return true;
+    }
+
+    std::vector<std::wstring> CommandFiles(const std::wstring& name)
+    {
+        const auto n = Lower(name);
+        if (n.rfind(L'.') != std::wstring::npos) return { n };
+        std::vector<std::wstring> files;
+        for (auto e : CommandExtensions) files.push_back(n + e);
+        return files;
+    }
+
+    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent, unsigned held)
     {
         if (injected) return KeyAction::Pass; // the mask, and the Win tap that opens Windows' menu when KOS Start can't
         if (vk == 0) { if (down && state.Down) state.Other = true; return KeyAction::Pass; } // a click while Win is held: a shortcut
@@ -119,17 +214,40 @@ namespace KosStart
         if (win && down)
         {
             if (state.Down) return KeyAction::Pass; // auto-repeat
-            state = { true, false };
+            state.Down = true; state.Other = false;
             return menuThere ? KeyAction::SendMask : KeyAction::Pass;
         }
         if (win)
         {
             const bool alone = state.Down && !state.Other;
-            state = {};
+            state.Down = state.Other = false;
             return alone && maskSent ? KeyAction::Open : KeyAction::Pass;
         }
         if (down && state.Down) state.Other = true;
+        if (vk == VK_ESCAPE)
+        {
+            const bool ctrlEsc = (held & 7) == 1;
+            if (state.Esc && (!down || ctrlEsc)) { state.Esc = down; return KeyAction::Swallow; } // the taken Ctrl+Esc's repeats and up
+            state.Esc = false; // a new press (the last one's up was missed)
+            if (down && ctrlEsc && !state.Down && menuThere) { state.Esc = true; return KeyAction::OpenSwallow; }
+        }
         return KeyAction::Pass;
+    }
+
+    void HookSaw(HookWatch& watch, unsigned long long now) { watch.Seen = now; }
+
+    bool RawMissed(HookWatch& watch, unsigned long long now)
+    {
+        if (now - watch.Seen <= 500) return false;
+        watch.Seen = now;
+        return true;
+    }
+
+    Spot MenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, bool centered, int gap)
+    {
+        const int x = edge == ABE_RIGHT ? right - width - gap : edge == ABE_LEFT || !centered ? left + gap : (left + right - width) / 2;
+        const int y = edge == ABE_BOTTOM ? (std::max)(top + gap, bottom - height - gap) : top + gap;
+        return { x, y };
     }
 
     KosLine KosStateLine(const std::wstring& json, const std::wstring& build, int& changed)
@@ -149,6 +267,102 @@ namespace KosStart
         }
         catch (...) { return KosLine::NotChecked; }
     }
+
+    int NextFocus(const std::vector<Box>& parts, int from, int dir)
+    {
+        if (parts.empty()) return -1;
+        if (from < 0 || from >= static_cast<int>(parts.size())) return 0;
+        const auto cx = [&](int i) { return (parts[i].Left + parts[i].Right) / 2; };
+        const auto cy = [&](int i) { return (parts[i].Top + parts[i].Bottom) / 2; };
+        const Box& f = parts[from];
+        int best = from;
+        float bestScore = 0;
+        for (int i = 0; i < static_cast<int>(parts.size()); i++)
+        {
+            const Box& c = parts[i];
+            // Only parts past this one's edge that way (1 px of overlap allowed): a wide part doesn't reach "right" of a narrow one above it.
+            const bool past = dir == 0 ? c.Right <= f.Left + 1 : dir == 2 ? c.Left >= f.Right - 1 : dir == 1 ? c.Bottom <= f.Top + 1 : c.Top >= f.Bottom - 1;
+            if (i == from || !past) continue;
+            const bool horizontal = dir == 0 || dir == 2;
+            const float along = horizontal ? std::abs(cx(i) - cx(from)) : std::abs(cy(i) - cy(from));
+            // Across: the gap between the two parts' ranges (0 when they overlap), then a little of the centers' distance to break ties.
+            const float gap = horizontal ? (std::max)({ 0.0f, c.Top - f.Bottom, f.Top - c.Bottom }) : (std::max)({ 0.0f, c.Left - f.Right, f.Left - c.Right });
+            const float centers = horizontal ? std::abs(cy(i) - cy(from)) : std::abs(cx(i) - cx(from));
+            if (const float score = along + 2 * gap + 0.1f * centers; best == from || score < bestScore) { best = i; bestScore = score; }
+        }
+        return best;
+    }
+}
+
+namespace KosStart
+{
+    float PopupTop(float pointY, float height, float menuHeight, bool bottomTaskbar)
+    {
+        return pointY + height <= menuHeight - 8 || !bottomTaskbar ? pointY : pointY - height;
+    }
+
+    int PopupNext(const std::vector<bool>& disabled, int from, int step)
+    {
+        const int n = static_cast<int>(disabled.size());
+        for (int k = 1, i = from; k <= n; k++)
+        {
+            i = ((i < 0 && step < 0 ? 0 : i) + step + n) % n;
+            if (!disabled[i]) return i;
+        }
+        return from;
+    }
+}
+
+extern "C" float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar) { return KosStart::PopupTop(pointY, height, menuHeight, bottomTaskbar != 0); }
+
+extern "C" int KosStartPopupNext(const int* disabled, int count, int from, int step)
+{
+    std::vector<bool> rows;
+    for (int i = 0; i < count; i++) rows.push_back(disabled[i] != 0);
+    return KosStart::PopupNext(rows, from, step);
+}
+
+extern "C" int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings)
+{
+    try { return KosStart::AnimationsOn(KosStart::ParseConfig(config ? config : L""), toolboxSettings ? toolboxSettings : L"") ? 1 : 0; }
+    catch (...) { return -1; }
+}
+
+extern "C" int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength)
+{
+    KosStart::Command command;
+    if (!KosStart::ParseCommand(query ? query : L"", command)) return -1;
+    std::wstring text = command.Name + L"\n" + command.Arguments + L"\n";
+    for (const auto& f : KosStart::CommandFiles(command.Name)) text += (text.back() == L'\n' ? L"" : L"|") + f;
+    if (static_cast<int>(text.size()) >= outLength) return -2;
+    wcscpy_s(out, outLength, text.c_str());
+    return static_cast<int>(text.size());
+}
+
+extern "C" int KosStartFindCommand(const wchar_t* dirs, const wchar_t* name, const wchar_t* files, wchar_t* out, int outLength)
+{
+    const std::wstring list = L"|" + std::wstring(files ? files : L"") + L"|";
+    const auto found = KosStart::FindCommand(dirs ? dirs : L"", name ? name : L"", [&](const std::wstring& path)
+    {
+        std::wstring lower = path;
+        for (auto& c : lower) c = towlower(c);
+        std::wstring l = list;
+        for (auto& c : l) c = towlower(c);
+        return l.find(L"|" + lower + L"|") != std::wstring::npos;
+    });
+    if (static_cast<int>(found.size()) >= outLength) return -2;
+    wcscpy_s(out, outLength, found.c_str());
+    return static_cast<int>(found.size());
+}
+
+extern "C" int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, const wchar_t* remoteDrives, wchar_t* out, int outLength)
+{
+    const std::wstring remote = remoteDrives ? remoteDrives : L"";
+    const auto text = KosStart::CommandDirs(system ? system : L"", windows ? windows : L"", path ? path : L"",
+        [&](wchar_t drive) { return remote.find(towupper(drive)) != std::wstring::npos; });
+    if (static_cast<int>(text.size()) >= outLength) return -2;
+    wcscpy_s(out, outLength, text.c_str());
+    return static_cast<int>(text.size());
 }
 
 extern "C" int KosStartWinKeys(const int* events, int count, int* actions)
@@ -157,7 +371,7 @@ extern "C" int KosStartWinKeys(const int* events, int count, int* actions)
     for (int i = 0; i < count; i++)
     {
         const int e = events[i];
-        actions[i] = static_cast<int>(KosStart::WinKeyStep(state, e & 0xFFFF, (e & 0x10000) != 0, (e & 0x20000) != 0, (e & 0x40000) != 0, (e & 0x80000) != 0));
+        actions[i] = static_cast<int>(KosStart::WinKeyStep(state, e & 0xFFFF, (e & 0x10000) != 0, (e & 0x20000) != 0, (e & 0x40000) != 0, (e & 0x80000) != 0, (e >> 20) & 7));
     }
     return count;
 }
@@ -193,4 +407,30 @@ extern "C" int KosStartRank(const wchar_t* query, const wchar_t* const* names, c
         return static_cast<int>(r.size());
     }
     catch (...) { return -1; }
+}
+
+extern "C" int KosStartHookWatch(const int* events, int count, int* missed)
+{
+    KosStart::HookWatch watch;
+    for (int i = 0; i < count; i++)
+    {
+        const bool raw = (events[i] & 1) != 0;
+        const unsigned long long now = static_cast<unsigned>(events[i]) >> 1;
+        missed[i] = raw && KosStart::RawMissed(watch, now) ? 1 : 0;
+        if (!raw) KosStart::HookSaw(watch, now);
+    }
+    return count;
+}
+
+extern "C" void KosStartMenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, int* x, int* y)
+{
+    const auto s = KosStart::MenuSpot(edge, left, top, right, bottom, width, height, centered != 0, gap);
+    *x = s.X; *y = s.Y;
+}
+
+extern "C" int KosStartNextFocus(const float* boxes, int count, int from, int dir)
+{
+    std::vector<KosStart::Box> parts;
+    for (int i = 0; i < count; i++) parts.push_back({ boxes[4 * i], boxes[4 * i + 1], boxes[4 * i + 2], boxes[4 * i + 3] });
+    return KosStart::NextFocus(parts, from, dir);
 }

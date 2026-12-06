@@ -3,11 +3,14 @@
 // buttons. KosStart.exe links it; KosStartCore.dll (build.cmd) exports the C functions below so the xUnit tests can call them.
 #include <string>
 #include <vector>
+#include <functional>
 
 namespace KosStart
 {
     enum class LayoutKind { B5c, B1, B3 };
-    enum class Kind { App = 0, Setting = 1, Folder = 2, File = 3 };
+    /// KOS Start's animations: as KOS Toolbox's own animations setting says (the default), or always on or off.
+    enum class Motion { Kos, On, Off };
+    enum class Kind { App = 0, Setting = 1, Folder = 2, File = 3, Command = 4 };
 
     /// The quick buttons KOS Start knows, in the order the Toolbox lists them.
     inline const wchar_t* const QuickIds[] = { L"wifi", L"bluetooth", L"volume", L"kos", L"gamemode" };
@@ -19,6 +22,7 @@ namespace KosStart
         /// App ids (an Apps folder parsing name, or a name matched against the apps' names); the KOS default list when the file has none.
         std::vector<std::wstring> Pins;
         bool PinsFromFile = false;
+        Motion Animations = Motion::Kos;
     };
 
     std::vector<std::wstring> DefaultPins();
@@ -27,29 +31,88 @@ namespace KosStart
     Config ParseConfig(const std::wstring& json);
     std::wstring WriteConfig(const Config& config);
     const wchar_t* LayoutName(LayoutKind layout);
+    /// Whether KOS Start animates: the config's choice, or for Motion::Kos the "EnableAnimations" of KOS Toolbox's settings.json
+    /// (on when that file is missing, unreadable or doesn't say).
+    bool AnimationsOn(const Config& config, const std::wstring& toolboxSettings);
 
     struct Item { std::wstring Name, Keys; Kind What; };
     /// The items matching the query, best first: name starts with it, then a word of the name does, then the name contains it, then a
-    /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing.
+    /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing. A Command
+    /// item (a file the query's command resolved to, "cmd.exe") comes before everything, and only when the query is exactly that
+    /// command (ParseCommand's name: "cmd", "cmd.exe", "cmd /k dir"), never for a part of its name. A command with arguments goes
+    /// last instead when something else matches the whole query ("control panel" is the Control Panel app, not control.exe).
     std::vector<int> Rank(const std::wstring& query, const std::vector<Item>& items, int max);
 
-    /// The Windows key, as KosStart.exe's low-level keyboard hook sees it. No real key is ever swallowed: when Win goes down and the
-    /// menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut and won't open
-    /// its own Start menu on the up; the real up always goes on. A Win up with nothing pressed in between, after a mask that was sent,
-    /// asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Injected keys change nothing.
-    struct WinKeys { bool Down = false, Other = false; };
-    enum class KeyAction { Pass = 0, SendMask = 1, Open = 2 };
-    /// vk 0 is a mouse button going down. menuThere: the menu's window exists and answers; maskSent: the last mask went out.
-    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent);
+    /// A query read the way the Run box reads one: a program's name ("regedit", "services.msc", no path) and what follows it as its
+    /// arguments. False when it can't be one: a path or wildcard character in the name, an extension that isn't a program's.
+    struct Command { std::wstring Name, Arguments; };
+    bool ParseCommand(const std::wstring& query, Command& command);
+    /// The file names to look for, in order: the name itself when it has a program's extension, else the name with each of them
+    /// (.msc, .exe, .com, .bat, .cmd, .cpl: the console first, so "services" is services.msc and not the system's services.exe).
+    std::vector<std::wstring> CommandFiles(const std::wstring& name);
+    /// The command's file: folder by folder in the order of dirs (CommandDirs: System32 first), each folder tried with every name of
+    /// CommandFiles before the next folder, so a file in a later folder (a PATH folder the user can write to) never wins over one in
+    /// System32, whatever its extension. isFile says whether a full path is a file. Empty when no folder has one.
+    std::wstring FindCommand(const std::wstring& dirs, const std::wstring& name, const std::function<bool(const std::wstring&)>& isFile);
+    /// A full path on a drive letter ("C:\..."): not relative, not a network (UNC) path.
+    bool DrivePath(const std::wstring& path);
+    /// The folders a command is looked for in, joined with ';': System32, the Windows folder, then PATH's entries that are full
+    /// paths on a drive letter (never a relative or empty entry, which would mean the current folder, nor a network path, nor a
+    /// mapped network drive: remote(letter) says whether a drive letter is one).
+    std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path, const std::function<bool(wchar_t)>& remote);
+
+    /// The Windows key (from raw input) and Ctrl+Esc (from KosStart.exe's low-level keyboard hook). The Windows key is never swallowed: when Win
+    /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
+    /// and won't open its own Start menu on the up; the real up always goes on. A Win up with nothing pressed in between, after a mask
+    /// that was sent, asks the menu to open (it must claim the press in time, or Windows' Start menu is opened instead). Ctrl+Esc (Ctrl
+    /// really held, no Shift, Alt or Win) with the menu there asks it to open too, and its Esc down, repeats and up are swallowed
+    /// (Windows can't be masked there). Injected keys change nothing. A taken Esc whose up never came is ended by the next Esc without
+    /// Ctrl; another Ctrl+Esc before that counts as its repeat (swallowed, nothing opens): KosStart.exe resets the state when the menu
+    /// closes, which is when such an up goes missing (the menu was in front).
+    struct WinKeys { bool Down = false, Other = false, Esc = false; };
+    enum class KeyAction { Pass = 0, SendMask = 1, Open = 2, OpenSwallow = 3, Swallow = 4 };
+    /// vk 0 is a mouse button going down. menuThere: the menu's window exists and answers; maskSent: the last mask went out. held: the
+    /// modifiers really down at an Esc down (1 Ctrl, 2 Shift, 4 Alt; read from the system, never tracked from the hook's events,
+    /// which can miss an up).
+    KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent, unsigned held = 0);
+
+    /// The watchdog for a dropped hook: the hook notes when it was last called (HookSaw, any key); Windows posts a key's raw input after
+    /// it called the hook for it (and a hook call is handled before any posted message), so a raw key with no hook call in the 500 ms
+    /// before it (RawMissed) is one the hook never saw. A miss counts as a call: the next one is reported 500 ms later at the earliest.
+    struct HookWatch { unsigned long long Seen = 0; };
+    void HookSaw(HookWatch& watch, unsigned long long now);
+    bool RawMissed(HookWatch& watch, unsigned long long now);
+
+    /// Where the menu goes, its top-left in pixels: by the taskbar's edge (0 left, 1 top, 2 right, 3 bottom: ABE_*) inside the work area,
+    /// gap away from the taskbar and the screen's edge; along a top or bottom taskbar at the left, or centered when the taskbar centers
+    /// its icons; along a left or right one at the top. A menu taller than the room starts at the top.
+    struct Spot { int X, Y; };
+    Spot MenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, bool centered, int gap);
 
     /// The KOS state line from kos-state.json (KOS Toolbox writes it after a KOS state check) for the Windows build now ("26300.9457").
     enum class KosLine { NotChecked = 0, AsSet = 1, WindowsChanged = 2, Changed = 3 };
     KosLine KosStateLine(const std::wstring& json, const std::wstring& build, int& changed);
+
+    /// Keyboard focus between the menu's clickable parts: from part `from`, the nearest part lying past its edge in direction dir (0
+    /// left, 1 up, 2 right, 3 down), by the centers' distance along that way plus twice the gap across (0 when the ranges overlap) plus
+    /// a tenth of the centers' distance across. From nowhere (-1): part 0.
+    /// Nothing in that direction: from itself. No parts: -1.
+    struct Box { float Left, Top, Right, Bottom; };
+    int NextFocus(const std::vector<Box>& parts, int from, int dir);
+
+    /// The right-click menu's top, in the menu's own coordinates: at the point when it fits inside the menu below it (8 from the
+    /// menu's bottom). Otherwise it reaches past the menu's edge, on the side away from the taskbar: above the point when the menu
+    /// stands on a bottom taskbar (MenuSpot puts it at the work area's bottom), below it for every other edge (the menu is at the top).
+    float PopupTop(float pointY, float height, float menuHeight, bool bottomTaskbar);
+    /// The row the keyboard focus goes to from row `from` (-1: none), one step up (-1) or down (1), round the ends, past the rows that
+    /// can't be chosen; `from` when no row can.
+    int PopupNext(const std::vector<bool>& disabled, int from, int step);
 }
 
 extern "C"
 {
-    /// Tests: WinKeyStep over count events (vk | down 0x10000 | injected 0x20000 | menu there 0x40000 | mask sent 0x80000); writes the actions.
+    /// Tests: WinKeyStep over count events (vk | down 0x10000 | injected 0x20000 | menu there 0x40000 | mask sent 0x80000 | held << 20);
+    /// writes the actions.
     __declspec(dllexport) int KosStartWinKeys(const int* events, int count, int* actions);
     /// Tests: KosStateLine; changed receives the count for Changed.
     __declspec(dllexport) int KosStartKosState(const wchar_t* json, const wchar_t* build, int* changed);
@@ -57,4 +120,22 @@ extern "C"
     __declspec(dllexport) int KosStartNormalizeConfig(const wchar_t* json, wchar_t* out, int outLength);
     /// Tests: Rank over count items; writes up to max indexes into out and returns how many.
     __declspec(dllexport) int KosStartRank(const wchar_t* query, const wchar_t* const* names, const wchar_t* const* keys, const int* kinds, int count, int* out, int max);
+    /// Tests: the watchdog over count events (the time in ms << 1 | 1 for raw input, 0 for the hook); writes 1 for each raw event the hook missed.
+    __declspec(dllexport) int KosStartHookWatch(const int* events, int count, int* missed);
+    /// Tests: MenuSpot; writes x and y.
+    __declspec(dllexport) void KosStartMenuSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, int* x, int* y);
+    /// Tests: NextFocus over count boxes (left, top, right, bottom each).
+    __declspec(dllexport) int KosStartNextFocus(const float* boxes, int count, int from, int dir);
+    /// Tests: PopupTop, and PopupNext over count rows (1: can't be chosen).
+    __declspec(dllexport) float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar);
+    __declspec(dllexport) int KosStartPopupNext(const int* disabled, int count, int from, int step);
+    /// Tests: AnimationsOn for a config's JSON and KOS Toolbox's settings JSON.
+    __declspec(dllexport) int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings);
+    /// Tests: ParseCommand and CommandFiles as "name\narguments\nfile|file|..."; returns the length, -1 when the query isn't a
+    /// command, -2 when out is too small.
+    __declspec(dllexport) int KosStartCommand(const wchar_t* query, wchar_t* out, int outLength);
+    /// Tests: CommandDirs with remoteDrives the letters that count as network drives ("Z" ...); returns the length, -2 when out is too small.
+    /// Tests: FindCommand with the files given as "path|path|..."; returns the length, -2 when out is too small.
+    __declspec(dllexport) int KosStartFindCommand(const wchar_t* dirs, const wchar_t* name, const wchar_t* files, wchar_t* out, int outLength);
+    __declspec(dllexport) int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, const wchar_t* remoteDrives, wchar_t* out, int outLength);
 }

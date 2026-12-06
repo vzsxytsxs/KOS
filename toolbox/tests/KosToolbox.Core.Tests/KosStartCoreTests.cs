@@ -31,11 +31,27 @@ public class KosStartCoreTests
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartKosState(string json, string build, out int changed);
 
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartHookWatch(int[] events, int count, int[] missed);
+
+    [DllImport("KosStartCore.dll")]
+    static extern void KosStartMenuSpot(uint edge, int left, int top, int right, int bottom, int width, int height, int centered, int gap, out int x, out int y);
+
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartNextFocus(float[] boxes, int count, int from, int dir);
+
+    [DllImport("KosStartCore.dll")]
+    static extern float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar);
+
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartPopupNext(int[] disabled, int count, int from, int step);
+
     sealed record Config(string Layout, string[] Quick, string[] Pins);
 
     // ---------- the Windows key ----------
     const int LWin = 0x5B, RWin = 0x5C, KeyE = 0x45, Mouse = 0, Down = 0x10000, Injected = 0x20000, MenuThere = 0x40000, MaskSent = 0x80000;
-    const int Pass = 0, SendMask = 1, Open = 2;
+    const int Pass = 0, SendMask = 1, Open = 2, OpenSwallow = 3, Swallow = 4;
+    const int LCtrl = 0xA2, Esc = 0x1B, CtrlHeld = 1 << 20, ShiftHeld = 2 << 20, AltHeld = 4 << 20;
 
     static int[] Keys(params int[] events)
     {
@@ -80,6 +96,169 @@ public class KosStartCoreTests
         Assert.Equal([SendMask, Pass, Pass, Open], Keys(LWin | Down | MenuThere, LWin | Down | MenuThere, LWin | Down | MenuThere, LWin | MaskSent));
         Assert.Equal([Pass], Keys(LWin | MaskSent)); // held across a lock and released after: not the menu
         Assert.Equal([Pass, Pass], Keys(KeyE | Down, KeyE));
+    }
+
+    [Fact]
+    public void CtrlEsc_OpensTheMenu_AndSwallowsOnlyItsEsc()
+    {
+        // Esc down with Ctrl really held asks the menu (swallowed: Windows would open its own menu on it); its repeats and up are swallowed too.
+        // A second Ctrl+Esc after a missed up looks exactly like a repeat (swallowed, nothing opens); KosStart.exe resets the state when the menu closes.
+        Assert.Equal([OpenSwallow, Swallow, Swallow], Keys(Esc | Down | MenuThere | CtrlHeld, Esc | Down | MenuThere | CtrlHeld, Esc));
+        // After it, a plain Esc is the app's again.
+        Assert.Equal([OpenSwallow, Swallow, Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld, Esc, Esc | Down | MenuThere, Esc));
+        // The taken Esc's up was missed (a dropped hook) and Ctrl was let go: the next Esc is a new press, not swallowed.
+        Assert.Equal([OpenSwallow, Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld, Esc | Down | MenuThere, Esc));
+    }
+
+    [Fact]
+    public void CtrlEsc_WithAnotherModifier_OrWithoutTheMenu_GoesOnToWindows()
+    {
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld | ShiftHeld, Esc)); // Ctrl+Shift+Esc: Task Manager
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld | AltHeld, Esc));
+        Assert.Equal([SendMask, Pass, Pass], Keys(LWin | Down | MenuThere, Esc | Down | MenuThere | CtrlHeld, Esc)); // Win held: a shortcut
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | CtrlHeld, Esc)); // no menu: Windows' Start menu
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere, Esc)); // Esc alone
+        Assert.Equal([Pass, Pass], Keys(Esc | Down | MenuThere | CtrlHeld | Injected, Esc | Injected)); // injected
+    }
+
+    [Fact]
+    public void CtrlEsc_FollowsTheRealModifiers_NotTheHooksEvents()
+    {
+        // A Ctrl down the hook saw, whose up it missed (it went to the secure desktop or an elevated window): Ctrl isn't held any more,
+        // so a plain Esc stays the app's.
+        Assert.Equal([Pass, Pass, Pass], Keys(LCtrl | Down, Esc | Down | MenuThere, Esc));
+    }
+
+    // ---------- the watchdog for a dropped hook ----------
+    static int Hook(int ms) => ms << 1;
+    static int Raw(int ms) => ms << 1 | 1;
+
+    static int[] Watch(params int[] events)
+    {
+        var missed = new int[events.Length];
+        Assert.Equal(events.Length, KosStartHookWatch(events, events.Length, missed));
+        return missed;
+    }
+
+    [Fact]
+    public void Watchdog_RawInputMatchesWhatTheHookSaw()
+    {
+        Assert.Equal([0, 0, 0, 0], Watch(Hook(10_000), Raw(10_000), Hook(10_080), Raw(10_081)));
+        Assert.Equal([0, 0, 0, 0], Watch(Hook(10_000), Hook(10_080), Raw(10_090), Raw(10_500))); // the hook ran ahead; 500 ms is still in time
+        Assert.Equal([0, 0, 0], Watch(Hook(10_000), Raw(10_001), Raw(10_200))); // a key only raw input got right after one the hook saw
+    }
+
+    [Fact]
+    public void Watchdog_FindsEveryEventTheHookNeverSaw()
+    {
+        Assert.Equal([1], Watch(Raw(10_000))); // the hook is gone
+        Assert.Equal([0, 0, 1], Watch(Hook(10_000), Raw(10_000), Raw(10_501))); // it went after that key
+        // A miss is reported once, then again only if the hook stays silent for another 500 ms (no reinstall on every key).
+        Assert.Equal([1, 0, 0, 1], Watch(Raw(10_000), Raw(10_100), Raw(10_500), Raw(10_501)));
+        Assert.Equal([1, 0, 0, 0], Watch(Raw(10_000), Hook(10_400), Raw(10_400), Raw(10_900))); // installed again: it answers
+    }
+
+    // ---------- where the menu goes ----------
+    const uint EdgeLeft = 0, EdgeTop = 1, EdgeRight = 2, EdgeBottom = 3;
+
+    static (int X, int Y) Spot(uint edge, bool centered, int height = 500) // a 1920x1080 screen's work area beside a 48 px taskbar
+    {
+        var (l, t, r, b) = edge switch { EdgeLeft => (48, 0, 1920, 1080), EdgeTop => (0, 48, 1920, 1080), EdgeRight => (0, 0, 1872, 1080), _ => (0, 0, 1920, 1032) };
+        KosStartMenuSpot(edge, l, t, r, b, 600, height, centered ? 1 : 0, 12, out var x, out var y);
+        return (x, y);
+    }
+
+    [Fact]
+    public void TheMenu_SitsByTheTaskbar()
+    {
+        Assert.Equal((12, 520), Spot(EdgeBottom, false));
+        Assert.Equal((660, 520), Spot(EdgeBottom, true)); // a Windows 11 taskbar with centered icons
+        Assert.Equal((12, 60), Spot(EdgeTop, false));
+        Assert.Equal((660, 60), Spot(EdgeTop, true));
+        Assert.Equal((60, 12), Spot(EdgeLeft, true)); // a side taskbar: at the top, by it (centering is for a bottom or top one)
+        Assert.Equal((1260, 12), Spot(EdgeRight, false));
+    }
+
+    [Fact]
+    public void ATallMenu_StartsAtTheTop()
+    {
+        Assert.Equal((12, 12), Spot(EdgeBottom, false, 1100));
+    }
+
+    // ---------- keyboard focus ----------
+    const int Left = 0, Up = 1, Right = 2, Down2 = 3;
+
+    // Two rows of three (0 1 2 / 3 4 5) and a wide part under them (6), like pins over the search box.
+    static readonly float[] Grid = [0, 0, 100, 50, 100, 0, 200, 50, 200, 0, 300, 50, 0, 50, 100, 100, 100, 50, 200, 100, 200, 50, 300, 100, 0, 120, 300, 160];
+
+    static int Next(int from, int dir) => KosStartNextFocus(Grid, Grid.Length / 4, from, dir);
+
+    [Fact]
+    public void Focus_MovesToTheNearestPartThatWay()
+    {
+        Assert.Equal(1, Next(0, Right));
+        Assert.Equal(3, Next(0, Down2));
+        Assert.Equal(3, Next(4, Left));
+        Assert.Equal(1, Next(4, Up));
+        Assert.Equal(6, Next(4, Down2));
+        Assert.Equal(4, Next(6, Up)); // straight above beats the corners, which are as far up
+    }
+
+    [Fact]
+    public void Focus_StaysAtAnEdge_StartsAtTheFirstPart_AndNeedsParts()
+    {
+        Assert.Equal(2, Next(2, Right));
+        Assert.Equal(0, Next(0, Up));
+        Assert.Equal(6, Next(6, Down2));
+        Assert.Equal(0, Next(-1, Right));
+        Assert.Equal(-1, KosStartNextFocus([], 0, -1, Down2));
+    }
+
+    [Fact]
+    public void Focus_FromTheAllAppsHeader_GoesDownToTheFirstRowShown()
+    {
+        // B1's All apps: the search box (0), the header's Back link at the right (1), then full-width rows of 40 (2, 3, 4).
+        float[] boxes = [24, 20, 396, 60, 330, 72, 396, 96, 24, 100, 396, 140, 24, 140, 396, 180, 24, 180, 396, 220];
+        Assert.Equal(2, KosStartNextFocus(boxes, 5, 1, Down2));
+        Assert.Equal(3, KosStartNextFocus(boxes, 5, 2, Down2));
+        Assert.Equal(1, KosStartNextFocus(boxes, 5, 2, Up)); // the Back link is above the row's right end
+        Assert.Equal(0, KosStartNextFocus(boxes, 5, 1, Up));
+    }
+
+    [Fact]
+    public void Focus_AWidePartBelow_IsReachedFirst_AndIsNotRightOfWhatIsAboveIt()
+    {
+        // B1 as drawn: pins File Explorer (0) and Settings (1); Quick blocks Wi-Fi (2) and Bluetooth (3); the Documents folder (4).
+        float[] boxes = [28, 260, 120, 330, 122, 260, 216, 330, 28, 380, 308, 428, 316, 380, 596, 428, 30, 535, 130, 565];
+        Assert.Equal(2, KosStartNextFocus(boxes, 5, 0, Down2)); // not past the Quick row to the folder in line with the pin
+        Assert.Equal(3, KosStartNextFocus(boxes, 5, 2, Right)); // not up to Settings, whose center is a pixel right of Wi-Fi's
+        Assert.Equal(1, KosStartNextFocus(boxes, 5, 2, Up)); // both pins are above it: the one nearest its center
+        // A part straight below wins over a nearer one off to the side.
+        Assert.Equal(2, KosStartNextFocus([0, 0, 100, 50, 150, 60, 250, 110, 0, 80, 100, 130], 3, 0, Down2));
+    }
+
+    // ---------- the right-click menu ----------
+    [Fact]
+    public void Popup_StaysInsideTheMenuWhenItFits_ElseGoesAwayFromTheTaskbar()
+    {
+        Assert.Equal(100, KosStartPopupTop(100, 188, 400, 1)); // fits below the point
+        Assert.Equal(204, KosStartPopupTop(204, 188, 400, 1)); // just fits (8 from the bottom)
+        Assert.Equal(205 - 188, KosStartPopupTop(205, 188, 400, 1)); // a bottom taskbar: above the point
+        Assert.Equal(60 - 188, KosStartPopupTop(60, 188, 110, 1)); // B5c on a bottom taskbar: past the menu's top
+        // Top, left and right taskbars: the menu is at the top of the work area, so the menu goes down, past its bottom.
+        Assert.Equal(60, KosStartPopupTop(60, 188, 110, 0));
+    }
+
+    [Fact]
+    public void Popup_KeyboardWalksTheRowsThatCanBeChosen_RoundTheEnds()
+    {
+        int[] rows = [0, 0, 1, 0]; // row 2 can't be chosen
+        Assert.Equal(0, KosStartPopupNext(rows, 4, -1, 1));
+        Assert.Equal(3, KosStartPopupNext(rows, 4, -1, -1));
+        Assert.Equal(3, KosStartPopupNext(rows, 4, 1, 1)); // past the one that can't
+        Assert.Equal(1, KosStartPopupNext(rows, 4, 3, -1));
+        Assert.Equal(0, KosStartPopupNext(rows, 4, 3, 1)); // round the end
+        Assert.Equal(-1, KosStartPopupNext([1, 1], 2, -1, 1)); // none can
     }
 
     // ---------- the KOS state line ----------
@@ -199,7 +378,142 @@ public class KosStartCoreTests
         return output.Take(n).Select(i => items[i].Name).ToArray();
     }
 
-    const int App = 0, Setting = 1, Folder = 2, File_ = 3;
+    const int App = 0, Setting = 1, Folder = 2, File_ = 3, Command = 4;
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartAnimations(string config, string toolboxSettings);
+
+    [Theory]
+    // KOS Start's own choice wins.
+    [InlineData("{\"version\":1,\"animations\":\"on\"}", "{\"EnableAnimations\":false}", 1)]
+    [InlineData("{\"version\":1,\"animations\":\"off\"}", "{\"EnableAnimations\":true}", 0)]
+    // "kos", nothing, or anything else: KOS Toolbox's animations setting.
+    [InlineData("{\"version\":1,\"animations\":\"kos\"}", "{\"EnableAnimations\":false}", 0)]
+    [InlineData("{\"version\":1}", "{\"EnableAnimations\":false,\"NavCollapsed\":true}", 0)]
+    [InlineData("{\"version\":1}", "{\"EnableAnimations\":true}", 1)]
+    [InlineData("{\"version\":1,\"animations\":\"sometimes\"}", "{\"EnableAnimations\":false}", 0)]
+    [InlineData("", "{\"EnableAnimations\":false}", 0)]
+    // No readable toolbox setting: on, as the toolbox's own default.
+    [InlineData("{\"version\":1}", "", 1)]
+    [InlineData("{\"version\":1}", "not json", 1)]
+    [InlineData("{\"version\":1}", "{\"NavCollapsed\":true}", 1)]
+    [InlineData("{\"version\":1}", "{\"EnableAnimations\":\"no\"}", 1)]
+    public void Animations_FollowKosToolbox_UnlessKosStartSaysOnOrOff(string config, string toolbox, int on) => Assert.Equal(on, KosStartAnimations(config, toolbox));
+
+    [Fact]
+    public void Animations_SurviveARewriteOfTheConfig()
+    {
+        var buffer = new char[4096];
+        var n = KosStartNormalizeConfig("{\"version\":1,\"animations\":\"off\",\"quick\":[\"wifi\"]}", buffer, buffer.Length);
+        Assert.Equal(0, KosStartAnimations(new string(buffer, 0, n), "{\"EnableAnimations\":true}"));
+    }
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartCommand(string query, char[] output, int outLength);
+
+    static string? AsCommand(string query)
+    {
+        var buffer = new char[512];
+        var n = KosStartCommand(query, buffer, buffer.Length);
+        return n < 0 ? null : new string(buffer, 0, n);
+    }
+
+    [Fact]
+    public void Ranking_AnExactCommandComesFirst_BeforeAppsWithASimilarName()
+    {
+        // KosStart.exe adds the Command item when the query's command resolved to a file (cmd.exe in System32).
+        (string, string, int)[] items = [("Command Prompt", "cmd", App), ("cmder", "", App), ("CMD Tools", "", App), ("cmd.exe", "", Command)];
+        Assert.Equal(["cmd.exe", "CMD Tools", "cmder", "Command Prompt"], Rank("cmd", items));
+        Assert.Equal("cmd.exe", Rank("CMD.EXE", items)[0]);
+        Assert.Equal(["cmd.exe"], Rank("cmd /k dir", items)); // with arguments: only the command
+        // A part of the command's name is not the command.
+        Assert.DoesNotContain("cmd.exe", Rank("cm", items));
+        Assert.DoesNotContain("cmd.exe", Rank("cmdx", items));
+        Assert.Equal(["services.msc"], Rank("services.msc", ("Services", "", App), ("services.msc", "", Command)).Take(1));
+        // "services" is the console: KosStart.exe looks for services.msc before the system's services.exe (the .msc first in the
+        // theory below), so that is the Command item it adds.
+        Assert.Equal("services.msc", Rank("services", ("Services", "", App), ("services.msc", "", Command))[0]);
+    }
+
+    [Fact]
+    public void Ranking_ACommandWithArguments_GivesWayToWhatMatchesTheWholeQuery()
+    {
+        (string, string, int)[] items = [("Control Panel", "", App), ("control.exe", "", Command), ("Sound", "control panel sound", Setting)];
+        Assert.Equal(["Control Panel", "Sound", "control.exe"], Rank("control panel", items));
+        Assert.Equal(["control.exe", "Control Panel", "Sound"], Rank("control", items)); // the bare command still first
+        Assert.Equal(["control.exe"], Rank("control /name Microsoft.Sound", items)); // nothing else matches: the command
+    }
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartCommandDirs(string system, string windows, string path, string remoteDrives, char[] output, int outLength);
+
+    [Theory]
+    [InlineData(@"C:\Tools;D:\bin\", @"C:\Windows\System32;C:\Windows;C:\Tools;D:\bin\")]
+    // Never the current folder (relative and empty entries), never a network path.
+    [InlineData(@".;bin;;C:\Tools;..\x; ;\\server\share\bin;\\?\C:\x", @"C:\Windows\System32;C:\Windows;C:\Tools")]
+    [InlineData(@"""C:\Program Files\Git\cmd"" ; c:/tools", @"C:\Windows\System32;C:\Windows;C:\Program Files\Git\cmd;c:/tools")]
+    [InlineData("", @"C:\Windows\System32;C:\Windows")]
+    [InlineData("C:relative;C:", @"C:\Windows\System32;C:\Windows")]
+    public void CommandFolders_AreSystem32_Windows_AndOnlyFullLocalPathEntries(string path, string expected)
+    {
+        var buffer = new char[2048];
+        var n = KosStartCommandDirs(@"C:\Windows\System32", @"C:\Windows", path, "", buffer, buffer.Length);
+        Assert.Equal(expected, new string(buffer, 0, n));
+    }
+
+    [Theory]
+    // Z: and Y: are mapped network drives here: their entries are dropped, either slash, either case; the others are kept in order.
+    [InlineData(@"Z:\bin;C:\Tools;z:/x;D:\bin;y:\a", @"C:\Windows\System32;C:\Windows;C:\Tools;D:\bin")]
+    [InlineData(@"Z:\only", @"C:\Windows\System32;C:\Windows")]
+    public void CommandFolders_LeaveOutMappedNetworkDrives(string path, string expected)
+    {
+        var buffer = new char[2048];
+        var n = KosStartCommandDirs(@"C:\Windows\System32", @"C:\Windows", path, "ZY", buffer, buffer.Length);
+        Assert.Equal(expected, new string(buffer, 0, n));
+    }
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartFindCommand(string dirs, string name, string files, char[] output, int outLength);
+
+    static string Find(string name, params string[] files)
+    {
+        var buffer = new char[1024];
+        var n = KosStartFindCommand(@"C:\Windows\System32;C:\Windows;C:\Users\u\AppData\Local\Microsoft\WindowsApps;D:\tools\", name, string.Join("|", files), buffer, buffer.Length);
+        return new string(buffer, 0, n);
+    }
+
+    [Fact]
+    public void FindCommand_GoesFolderByFolder_SoSystem32WinsOverAPlantedFile()
+    {
+        // A cmd.msc dropped into a PATH folder the user can write to must not beat System32's cmd.exe (it would get the admin row).
+        Assert.Equal(@"C:\Windows\System32\cmd.exe", Find("cmd", @"C:\Users\u\AppData\Local\Microsoft\WindowsApps\cmd.msc", @"C:\Windows\System32\cmd.exe"));
+        Assert.Equal(@"C:\Windows\regedit.exe", Find("regedit", @"D:\tools\regedit.msc", @"C:\Windows\regedit.exe"));
+        // Inside one folder the console comes first: services is the Services console, not the system's services.exe.
+        Assert.Equal(@"C:\Windows\System32\services.msc", Find("services", @"C:\Windows\System32\services.exe", @"C:\Windows\System32\services.msc"));
+        Assert.Equal(@"D:\tools\mytool.exe", Find("mytool", @"D:\tools\mytool.exe"));
+        Assert.Equal(@"D:\tools\x.cmd", Find("x.cmd", @"D:\tools\x.cmd", @"D:\tools\x.exe"));
+        Assert.Equal("", Find("nothing", @"C:\Windows\System32\cmd.exe"));
+    }
+
+    [Theory]
+    [InlineData("regedit", "regedit\n\nregedit.msc|regedit.exe|regedit.com|regedit.bat|regedit.cmd|regedit.cpl")]
+    [InlineData("  Services.MSC ", "services.msc\n\nservices.msc")]
+    [InlineData("cmd /k  dir c:\\", "cmd\n/k  dir c:\\\ncmd.msc|cmd.exe|cmd.com|cmd.bat|cmd.cmd|cmd.cpl")]
+    [InlineData("ncpa.cpl", "ncpa.cpl\n\nncpa.cpl")]
+    [InlineData("notepad.exe file.txt", "notepad.exe\nfile.txt\nnotepad.exe")]
+    public void Command_IsTheFirstWord_WithTheProgramExtensionsToTry(string query, string expected) => Assert.Equal(expected, AsCommand(query));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a")]               // too short to be meant as a command
+    [InlineData("c:\\windows\\notepad")] // a path: not looked up
+    [InlineData("..\\x")]
+    [InlineData("readme.txt")]      // not a program's extension
+    [InlineData("what?")]
+    [InlineData("a|b")]
+    [InlineData(".exe")]
+    [InlineData("cmd.")]
+    public void Command_IsNotOne(string query) => Assert.Null(AsCommand(query));
 
     [Fact]
     public void Ranking_NameStart_ThenWordStart_ThenInside_ThenKeyword()

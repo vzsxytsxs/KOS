@@ -8,7 +8,7 @@ namespace KosGovernor.Core;
 /// KOS Start, the KOS Start menu (shell\start, chosen in the toolbox: HKCU\Software\TheKOS\Start → Enabled = 1).
 /// <list type="bullet">
 /// <item>While it is chosen, KosStart.exe (beside the engine) runs in the user's session, started with Explorer's own token (never
-/// elevated: what it opens must not be). Its keyboard hook takes the Windows key; the Start button's click comes through KosShell.dll in
+/// more than Explorer has: what it opens runs as the user, unless the user asks for "Run as administrator", which is Windows' own elevation). Its keyboard hook takes the Windows key; the Start button's click comes through KosShell.dll in
 /// Explorer, which <see cref="ShellHost"/> loads for it even with no taskbar style.</item>
 /// <item>A KosStart.exe that ends is started again, at most <see cref="MaxStarts"/> times in <see cref="StartWindow"/>; then not until
 /// the choice is turned off and on again. Whatever goes wrong, Windows' own Start menu opens: it stays in place.</item>

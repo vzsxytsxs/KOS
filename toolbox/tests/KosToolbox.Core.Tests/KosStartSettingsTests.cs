@@ -22,6 +22,30 @@ public class KosStartSettingsTests
     public void TheLayout_AsKosStartReadsIt(string? json, string layout) => Assert.Equal(layout, StartMenus.ReadLayout(json));
 
     [Fact]
+    public void WritingTheConfig_RefusesALinkAlongThePath_AndWritesNothingThroughIt()
+    {
+        var root = TestLinks.NewTemp("kosstart-");
+        try
+        {
+            var target = Path.Combine(root, "elsewhere");
+            Directory.CreateDirectory(target);
+            foreach (var linked in new[] { Path.Combine(root, "KOS"), Path.Combine(root, "KOS2", "Start") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(linked)!);
+                TestLinks.Junction(linked, target);
+                var path = linked.EndsWith("Start") ? Path.Combine(linked, "start.json") : Path.Combine(linked, "Start", "start.json");
+                Assert.Throws<InvalidOperationException>(() => StartMenus.ChangeConfig(path, _ => "{}"));
+                Assert.Empty(Directory.EnumerateFileSystemEntries(target)); // nothing created through the link
+            }
+
+            var plain = Path.Combine(root, "KOS3", "Start", "start.json");
+            StartMenus.ChangeConfig(plain, _ => "{\"version\":1}");
+            Assert.Equal("{\"version\":1}", File.ReadAllText(plain));
+        }
+        finally { TestLinks.Delete(root); }
+    }
+
+    [Fact]
     public void WritingALayout_KeepsTheQuickButtonsAndPins()
     {
         var json = StartMenus.WithLayout("{\"version\":1,\"layout\":\"B5c\",\"quick\":[\"gamemode\"],\"pins\":[\"A\",\"B\"]}", "B3");
@@ -44,6 +68,33 @@ public class KosStartSettingsTests
         Assert.Equal(1, doc.RootElement.GetProperty("version").GetInt32());
         Assert.Equal("B1", doc.RootElement.GetProperty("layout").GetString());
         Assert.False(doc.RootElement.TryGetProperty("quick", out _)); // KOS Start's own defaults then
+    }
+
+    [Theory]
+    [InlineData(null, "kos")]
+    [InlineData("broken {", "kos")]
+    [InlineData("{\"version\":1}", "kos")]
+    [InlineData("{\"version\":1,\"animations\":\"on\"}", "on")]
+    [InlineData("{\"version\":1,\"animations\":\"off\"}", "off")]
+    [InlineData("{\"version\":1,\"animations\":\"fast\"}", "kos")]
+    [InlineData("{\"version\":1,\"animations\":false}", "kos")]
+    [InlineData("{\"version\":2,\"animations\":\"off\"}", "kos")]
+    public void TheAnimationsChoice_AsKosStartReadsIt(string? json, string animations) => Assert.Equal(animations, StartMenus.ReadAnimations(json));
+
+    [Fact]
+    public void WritingTheAnimationsChoice_KeepsTheRest_AndRefusesAnUnknownOne()
+    {
+        var json = StartMenus.WithAnimations("{\"version\":1,\"layout\":\"B3\",\"quick\":[\"gamemode\"],\"pins\":[\"A\"]}", "off");
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("off", doc.RootElement.GetProperty("animations").GetString());
+        Assert.Equal("B3", doc.RootElement.GetProperty("layout").GetString());
+        Assert.Equal(["gamemode"], doc.RootElement.GetProperty("quick").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["A"], doc.RootElement.GetProperty("pins").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("off", StartMenus.ReadAnimations(json));
+        Assert.Equal("B3", StartMenus.ReadLayout(StartMenus.WithLayout(json, "B3"))); // and a layout change keeps it
+        Assert.Equal("off", StartMenus.ReadAnimations(StartMenus.WithLayout(json, "B1")));
+        Assert.Equal("on", StartMenus.ReadAnimations(StartMenus.WithAnimations("broken {", "on")));
+        Assert.Throws<ArgumentException>(() => StartMenus.WithAnimations(null, "fast"));
     }
 
     [Fact]

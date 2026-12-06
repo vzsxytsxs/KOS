@@ -2346,6 +2346,59 @@ tweak kos-start-layout
   ]
   Tab = "Visuals"
   WindowsDefault = null
+tweak kos-start-animations
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. With \u0022Same as KOS Toolbox\u0022 it follows the Animations switch in the toolbox\u0027s Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "kos-start-animations"
+  Kind = Choice
+  KosDefault = "kos"
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Start animations"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = kos, Label = Same as KOS Toolbox }
+    TweakOption { Key = on, Label = On }
+    TweakOption { Key = off, Label = Off }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Start animations The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. With \u0022Same as KOS Toolbox\u0022 it follows the Animations switch in the toolbox\u0027s Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\start\\StartCore.cpp (start.json)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { KosStartAnimationsSetting
+            Display = "%LocalAppData%\\KOS\\Start\\start.json \u2192 animations"
+            Key = "kosstart:animations"
+            MachineWide = False
+          }
+        Targets = {
+          kos: Target { Ignore = False, Value = kos, AbsentAlsoMatches = False }
+          off: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
 tweak recent-files
   Compatibility = null
   ConfirmationNote = null
