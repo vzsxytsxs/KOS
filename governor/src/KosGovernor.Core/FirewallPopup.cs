@@ -30,6 +30,9 @@ internal sealed class FirewallPopup(Action<FirewallAsk, FirewallAnswer?> answer)
     int _hover = -1, _pressed = -1;
     long _shownAt;
 
+    /// <summary>Its window while a question is open, else zero (the notice stacks above it).</summary>
+    public IntPtr Window => _hwnd;
+
     /// <summary>Shows the question now, or after the ones before it (tray thread).</summary>
     public void Add(FirewallAsk ask)
     {

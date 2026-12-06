@@ -434,6 +434,8 @@ public sealed class Engine
         Gamemode = on;
         var profile = Config.Active;
         Log.Info($"Gamemode {(Gamemode ? "on" : "off")} (profile \"{profile.Name}\"{(automatic is null ? "" : $", automatic: {automatic}")}).");
+        // The notice first: the changes below take a moment (about 2 s in a VM), and the press should answer at once.
+        if (Gamemode) GamemodeStarted?.Invoke(GamemodeOnText(profile.Name, automatic));
         if (Gamemode)
         {
             RefreshCompat(); // read again at each gamemode start (and at every configuration reload, a mid-session change included)
@@ -477,7 +479,6 @@ public sealed class Engine
         SyncOsd();
         if (Gamemode) KeepRtss();
         GamemodeSwitched?.Invoke(Gamemode);
-        if (Gamemode) GamemodeStarted?.Invoke(GamemodeOnText(profile.Name, automatic));
         if (!Gamemode) EndSession(); // after everything is undone: the log read and the file write don't delay the restore
         // The session report and the OSD kept NVML open during gamemode: nothing reads it anymore (~20 MB back).
         if (!Gamemode) GpuTuner.ReleaseNvml();

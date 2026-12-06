@@ -12,6 +12,8 @@ namespace KosGovernor.Core;
 /// </summary>
 public static class EngineHost
 {
+    const string GamemodeOnTitle = "Gamemode on";
+
     public static int Run()
     {
         using var mutex = new Mutex(true, Names.EngineMutex, out var created);
@@ -59,11 +61,13 @@ public static class EngineHost
         engine.ConfigChanged += tray.Refresh;
         using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), (title, text, warning) => tray.Balloon(title, text, warning));
         engine.ConfigChanged += screenshots.Refresh;
-        engine.GamemodeStarted += text => tray.Balloon("Gamemode on", text, warning: false);
+        // The engine's own notice, not a balloon: Windows' notifications are off on a KOS install. Closed when gamemode turns off.
+        engine.GamemodeStarted += text => tray.Notice(GamemodeOnTitle, text, warning: false);
+        engine.GamemodeSwitched += on => { if (!on) tray.EndNotice(GamemodeOnTitle); };
         engine.SessionEnded += report => tray.Balloon("Gamemode session", $"{report.Summary}. Report on the toolbox's Stability page.",
             report.Sections.Any(s => s.Lines.Any(l => l.Warning)));
         var shell = new ShellHost(text => tray.Balloon("Taskbar style", text, warning: true));
-        var start = new StartHost(text => tray.Balloon("KOS Start", text, warning: true));
+        var start = new StartHost(text => tray.Notice("KOS Start", text, warning: true)); // its own notice: the way back when no Start menu opens
         var batteries = new PeripheralBatteryMonitor((title, text) => tray.Balloon(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
         batteries.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
@@ -237,7 +241,7 @@ public static class EngineHost
 internal sealed class Tray : IDisposable
 {
     const uint WmNull = 0, WmDestroy = 0x2, WmClose = 0x10, WmContextMenu = 0x7B, WmHotkey = 0x312, WmApp = 0x8000;
-    const uint WmTray = WmApp + 1, WmRefresh = WmApp + 2, WmStatus = WmApp + 3, WmFirewall = WmApp + 4, WmDark = WmApp + 5;
+    const uint WmTray = WmApp + 1, WmRefresh = WmApp + 2, WmStatus = WmApp + 3, WmFirewall = WmApp + 4, WmDark = WmApp + 5, WmNotice = WmApp + 6;
     const uint WmLButtonUp = 0x202, WmLButtonDblClk = 0x203, WmRButtonUp = 0x205, WmTimer = 0x113;
     /// <summary>WM_SETTINGCHANGE, WM_THEMECHANGED, WM_DWMCOLORIZATIONCOLORCHANGED, WM_DISPLAYCHANGE.</summary>
     static readonly uint[] ShellChanges = { 0x1A, 0x31A, 0x320, 0x7E };
@@ -253,6 +257,8 @@ internal sealed class Tray : IDisposable
     readonly uint _taskbarCreated;
     readonly StatusWindow _status;
     readonly FirewallPopup _popup;
+    readonly NoticePopup _notice;
+    readonly System.Collections.Concurrent.ConcurrentQueue<(string? Title, string Text, bool Warning)> _notices = new();
     readonly System.Collections.Concurrent.ConcurrentQueue<FirewallAsk> _asks = new();
     readonly DarkApps _dark = new(), _folders = new("FolderHook", "No blank between folders", "CabinetWClass"),
         _menus = new("MenuHook", "Context menu icons", "Shell_TrayWnd");
@@ -263,6 +269,7 @@ internal sealed class Tray : IDisposable
     public Tray(Engine engine, EventWaitHandle stop, Func<TaskMeter.Sample, StatusView> status, Action<FirewallAsk, FirewallAnswer?> firewallAnswer)
     {
         _popup = new FirewallPopup(firewallAnswer);
+        _notice = new NoticePopup(() => _popup.Window);
         _engine = engine;
         _stop = stop;
         _proc = Proc; // reference kept: Windows calls the delegate while the window exists
@@ -306,6 +313,20 @@ internal sealed class Tray : IDisposable
         if (dark.SequenceEqual(_darkWanted) && folders.SequenceEqual(_folderWanted) && menus.SequenceEqual(_menuWanted)) return;
         (_darkWanted, _folderWanted, _menuWanted) = (dark, folders, menus);
         PostMessage(_hwnd, WmDark, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>The engine's own notice (any thread): shown even where Windows' notifications are off, as on a KOS install.</summary>
+    public void Notice(string title, string text, bool warning)
+    {
+        _notices.Enqueue((title, text, warning));
+        PostMessage(_hwnd, WmNotice, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>Closes the notice if it is the one with this title (any thread): "Gamemode on" when gamemode turns off.</summary>
+    public void EndNotice(string title)
+    {
+        _notices.Enqueue((null, title, false));
+        PostMessage(_hwnd, WmNotice, IntPtr.Zero, IntPtr.Zero);
     }
 
     /// <summary>A KOS Firewall question for the popup (any thread).</summary>
@@ -395,6 +416,11 @@ internal sealed class Tray : IDisposable
             case WmFirewall:
                 while (_asks.TryDequeue(out var ask)) _popup.Add(ask);
                 return IntPtr.Zero;
+            case WmNotice:
+                while (_notices.TryDequeue(out var n))
+                    if (n.Title is { } title) _notice.Show(title, n.Text, n.Warning);
+                    else if (_notice.ShownTitle == n.Text) _notice.Close();
+                return IntPtr.Zero;
             case WmRefresh:
                 RegisterHotkey();
                 Notify(NimModify);
@@ -406,6 +432,7 @@ internal sealed class Tray : IDisposable
             case WmDestroy:
                 _status.Close();
                 _popup.Close();
+                _notice.Close();
                 Notify(NimDelete);
                 foreach (var d in _devices.Values) { DeviceIcon(NimDelete, d.Id, IntPtr.Zero, ""); DestroyIcon(d.Icon); }
                 _devices.Clear();
