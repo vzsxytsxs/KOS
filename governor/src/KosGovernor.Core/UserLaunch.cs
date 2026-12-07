@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using KosToolbox.Core.Phone;
 using Microsoft.Win32.SafeHandles;
 
 namespace KosGovernor.Core;
@@ -130,7 +131,7 @@ public static class UserLaunch
 
     /// <summary>
     /// A standard user's copy of <paramref name="token"/>: the administrator groups deny-only (Administrators and the other built-in
-    /// operator groups, and on a domain Domain/Schema/Enterprise Admins and Group Policy Creator Owners, as UAC's own filter does), no
+    /// operator groups, and on a domain Domain/Schema/Enterprise Admins and Group Policy Creator Owners: the main groups UAC's filter makes deny-only, not its whole list), no
     /// extra privileges, medium integrity.
     /// </summary>
     static SafeAccessTokenHandle Unelevated(SafeAccessTokenHandle token)
@@ -180,9 +181,9 @@ public static class UserLaunch
         return found;
     }
 
-    /// <summary>Administrators, Power Users, Account/Server/Print/Backup Operators, Access Control Assistance Operators; on a domain Domain, Schema and Enterprise Admins and Group Policy Creator Owners.</summary>
+    /// <summary>Administrators, Power Users, Account/Server/Print/Backup/Network Configuration/Cryptographic Operators, Access Control Assistance Operators; on a domain Domain, Schema and Enterprise Admins and Group Policy Creator Owners.</summary>
     internal static bool IsAdminGroup(string sid) =>
-        sid is "S-1-5-32-544" or "S-1-5-32-547" or "S-1-5-32-548" or "S-1-5-32-549" or "S-1-5-32-550" or "S-1-5-32-551" or "S-1-5-32-579"
+        sid is "S-1-5-32-544" or "S-1-5-32-547" or "S-1-5-32-548" or "S-1-5-32-549" or "S-1-5-32-550" or "S-1-5-32-551" or "S-1-5-32-556" or "S-1-5-32-569" or "S-1-5-32-579"
         || (sid.StartsWith("S-1-5-21-", StringComparison.Ordinal) && (sid.EndsWith("-512", StringComparison.Ordinal) || sid.EndsWith("-518", StringComparison.Ordinal)
             || sid.EndsWith("-519", StringComparison.Ordinal) || sid.EndsWith("-520", StringComparison.Ordinal)));
 
@@ -258,18 +259,11 @@ public static class UserLaunch
     }
 
     /// <summary>
-    /// Whether what runs as the logged-in user is really without administrator rights: UAC on (EnableLUA 1) and Explorer's own token not
-    /// elevated. With UAC off, a restricted copy of the token still runs as the same account, which can make something run as a full
-    /// administrator later (its Run key, a scheduled task, Explorer), so the phone's terminal refuses to open.
+    /// Whether what runs as the logged-in user is really without administrator rights (<see cref="PhoneTerminal.AccountProblem"/>): a
+    /// standard account with UAC on, or an administrator's at "Always notify". Otherwise a restricted copy of the token still runs as an
+    /// account that can get something run as administrator, so the phone's terminal refuses to open.
     /// </summary>
-    internal static bool UserIsStandard()
-    {
-        using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
-            if (key?.GetValue("EnableLUA") is not int lua || lua == 0) return false;
-        var shell = GetShellWindow();
-        if (shell == IntPtr.Zero || GetWindowThreadProcessId(shell, out var pid) == 0) return false;
-        return TokenOf(pid) is { Elevated: false };
-    }
+    internal static bool UserIsStandard() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount()) is null;
 
     /// <summary>The session of the logged-in user's Explorer; null when it doesn't run.</summary>
     internal static int? ShellSession()

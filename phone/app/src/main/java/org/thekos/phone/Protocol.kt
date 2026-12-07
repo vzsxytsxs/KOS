@@ -209,6 +209,7 @@ object Replies {
         "term-history" -> "The PC couldn't write its terminal history, so nothing ran."
         "term-failed" -> "The PC couldn't start the terminal (see KOS Engine's log)."
         "term-uac-off" -> "UAC is off on the PC: the terminal can't run there without administrator rights, so it stays closed."
+        "term-admin-account" -> "The PC is signed in with an administrator account: the terminal opens only for a standard account (or with UAC at \"Always notify\")."
         else -> "The PC refused: $error"
     }
 }

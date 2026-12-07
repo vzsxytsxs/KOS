@@ -120,15 +120,57 @@ public static class PhoneTerminal
         return lines.Select(Parse).OfType<HistoryLine>().ToList();
     }
 
+    /// <summary>What decides whether the terminal can run without administrator rights: UAC, and the logged-in user's (Explorer's) token.</summary>
+    /// <param name="ConsentPromptAdmin">ConsentPromptBehaviorAdmin: 2 is "Always notify"; -1 when missing.</param>
+    /// <param name="ElevationType">TokenElevationType of Explorer's token: 1 default (a standard user, or no UAC), 2 full, 3 limited (an administrator's filtered half).</param>
+    public readonly record struct ShellAccount(bool UacOn, int ConsentPromptAdmin, bool Found, bool Elevated, int ElevationType);
+
     /// <summary>
-    /// Whether UAC is on (EnableLUA 1). Off, the logged-in user's account is a full administrator's, so the terminal can't run without
-    /// administrator rights and KOS Engine refuses to open it (the toolbox says why).
+    /// Null when the terminal may open; otherwise the phone's error code. The terminal is a security boundary only for a standard account:
+    /// with UAC off (or Explorer elevated) the account is a full administrator's ("term-uac-off"); an administrator's filtered token with UAC
+    /// on still reaches the administrator half (a silent RunAs at "Never notify", auto-elevating programs at the default level), so only
+    /// "Always notify" is taken ("term-admin-account"). No user signed in: "term-failed".
     /// </summary>
-    public static bool UacOn()
+    public static string? AccountProblem(ShellAccount a) =>
+        !a.UacOn ? "term-uac-off"
+        : !a.Found ? "term-failed"
+        : a.Elevated || a.ElevationType == 2 ? "term-uac-off"
+        : a.ElevationType == 3 && a.ConsentPromptAdmin != 2 ? "term-admin-account"
+        : null;
+
+    /// <summary>Reads UAC's settings and the token of the shell's process (Explorer) as it is now.</summary>
+    public static ShellAccount ReadAccount()
     {
-        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System");
-        return key?.GetValue("EnableLUA") is int lua && lua != 0;
+        bool lua; int consent;
+        using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
+        {
+            lua = key?.GetValue("EnableLUA") is int l && l != 0;
+            consent = key?.GetValue("ConsentPromptBehaviorAdmin") is int c ? c : -1;
+        }
+        var shell = GetShellWindow();
+        if (shell == IntPtr.Zero || GetWindowThreadProcessId(shell, out var pid) == 0) return new(lua, consent, false, false, 0);
+        var process = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+        if (process == IntPtr.Zero) return new(lua, consent, false, false, 0);
+        try
+        {
+            if (!OpenProcessToken(process, 0x0008, out var token)) return new(lua, consent, false, false, 0); // TOKEN_QUERY
+            try
+            {
+                if (!GetTokenInformation(token, 20, out var elevated, 4, out _) || !GetTokenInformation(token, 18, out var type, 4, out _)) // TokenElevation, TokenElevationType
+                    return new(lua, consent, false, false, 0);
+                return new(lua, consent, true, elevated != 0, type);
+            }
+            finally { CloseHandle(token); }
+        }
+        finally { CloseHandle(process); }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [System.Runtime.InteropServices.DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [System.Runtime.InteropServices.DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token, int cls, out int value, int length, out int returned);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 
     public sealed record HistoryLine(DateTime Utc, string Device, string DeviceId, string What);
 

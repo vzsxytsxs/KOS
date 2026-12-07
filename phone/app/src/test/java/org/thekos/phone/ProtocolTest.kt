@@ -118,5 +118,6 @@ class ProtocolTest {
         assertEquals("cdefgh", TermScreen.append("abcd", "efgh", 6))
         assertEquals("pin" in Replies.text("term-pin").lowercase(), true)
         assertTrue("UAC" in Replies.text("term-uac-off"))
+        assertTrue("standard account" in Replies.text("term-admin-account"))
     }
 }

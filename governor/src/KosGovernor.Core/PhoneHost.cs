@@ -113,8 +113,8 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
 
     public IPhoneTerminal OpenTerminal(Action<string> output, Action<string> ended) => new PhoneTerminalProcess(output, ended);
 
-    /// <summary>With UAC off the logged-in user's account is a full administrator's: no terminal (docs/phone-api.md, Terminal).</summary>
-    public string? TerminalBlocked() => UserLaunch.UserIsStandard() ? null : "term-uac-off";
+    /// <summary>Only for a standard account (or an administrator's at UAC's "Always notify"): docs/phone-api.md, Terminal.</summary>
+    public string? TerminalBlocked() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
 
     public void Record(string deviceName, string deviceId, string what) => PhoneTerminal.Record(deviceName, deviceId, what, DateTime.UtcNow);
 

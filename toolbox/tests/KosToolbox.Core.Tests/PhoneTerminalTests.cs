@@ -126,4 +126,19 @@ public sealed class PhoneTerminalTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Theory]
+    [InlineData(false, 5, true, true, 1, "term-uac-off")]       // UAC off: the account is a full administrator's
+    [InlineData(true, 5, true, true, 2, "term-uac-off")]        // Explorer elevated (built-in Administrator, unfiltered)
+    [InlineData(true, 5, true, false, 3, "term-admin-account")] // an administrator at UAC's default
+    [InlineData(true, 0, true, false, 3, "term-admin-account")] // ... at "Never notify": RunAs elevates silently
+    [InlineData(true, -1, true, false, 3, "term-admin-account")]
+    [InlineData(true, 2, true, false, 3, null)]                  // ... at "Always notify"
+    [InlineData(true, 5, true, false, 1, null)]                  // a standard account
+    [InlineData(true, 5, false, false, 0, "term-failed")]        // nobody signed in
+    public void The_terminal_opens_only_for_a_standard_account_or_an_administrator_at_Always_notify(bool uac, int consent, bool found, bool elevated, int type, string? problem) =>
+        Assert.Equal(problem, PhoneTerminal.AccountProblem(new(uac, consent, found, elevated, type)));
+
+    [Fact]
+    public void This_PC_s_account_is_read() => Assert.True(PhoneTerminal.ReadAccount().Found || Environment.GetEnvironmentVariable("CI") is not null);
 }

@@ -44,8 +44,8 @@ public sealed class PhonePageTests : IDisposable
         public void AllowTerminal(string id, bool allow) { Calls.Add($"allow {id} {allow}"); State.Devices.Single(d => d.Id == id).Terminal = allow; }
         public List<PhoneTerminal.HistoryLine> Lines = new();
         public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => Lines;
-        public bool Uac = true;
-        public bool UacOn() => Uac;
+        public string? Account;
+        public string? TerminalAccountProblem() => Account;
     }
 
     [Fact]
@@ -242,9 +242,20 @@ public sealed class PhonePageTests : IDisposable
     [Fact]
     public async Task With_UAC_off_the_terminal_card_says_it_can_t_open()
     {
-        var svc = new FakeService { Uac = false };
+        var svc = new FakeService { Account = "term-uac-off" };
         svc.State.TerminalEnabled = true;
         var page = new PhonePageViewModel(svc, () => Now);
         await page.RefreshAsync();
         Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+    }
+
+    [Theory]
+    [InlineData("term-admin-account")]
+    [InlineData("term-failed")]
+    public async Task The_terminal_card_says_why_the_account_can_t_have_a_terminal(string problem)
+    {
+        var svc = new FakeService { Account = problem };
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.Equal(problem == "term-admin-account" ? Txt.TermAdminAccount : Txt.TermNoUser, page.TerminalStatus);
     }}

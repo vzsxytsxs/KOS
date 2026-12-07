@@ -233,7 +233,9 @@ public sealed class PhoneServer : IDisposable
     {
         _stopped = true;
         _listener.Stop(); // closes the port: the accept loop ends
-        lock (_lock) foreach (var c in _connections.ToList()) c.Close();
+        List<Connection> open;
+        lock (_lock) open = _connections.ToList();
+        foreach (var c in open) c.Close(); // outside _lock, as in Update
         _poke.Set();
         _accept.Join(2000);
         _sampler?.Join(2000);
@@ -419,25 +421,24 @@ public sealed class PhoneServer : IDisposable
         {
             var device = _device!;
             if (server._host.TerminalBlocked() is { } blocked) { Send(new PhoneMessage { T = "error", N = r.N, Error = blocked }); return true; }
-            var result = server._store.Change(s => PhoneTerminal.CheckPin(s, device, r.Pin, server._now()));
+            // the PIN hash the check accepted: a session lives only while that is still the PIN
+            var (result, pin) = server._store.Change(s => (PhoneTerminal.CheckPin(s, device, r.Pin, server._now()), s.TerminalPin));
             if (result != PinResult.Ok)
             {
                 Log.Warn($"Phone API: the terminal was refused to \"{DeviceName}\" from {remote} ({result}).");
-                if (result is PinResult.Wrong or PinResult.Locked)
-                {
-                    Recorded($"terminal refused: {result}");
-                    server.Failed(remote);
-                }
+                if (result is PinResult.Wrong or PinResult.Locked) server.Failed(remote); // counted against the address too
+                if (result is PinResult.Wrong) Recorded($"terminal refused: {result}"); // a locked-out phone's attempts aren't written: they could flood the history
                 Send(new PhoneMessage { T = "error", N = r.N, Error = result switch { PinResult.Off => "term-off", PinResult.NotAllowed => "term-not-allowed", PinResult.NoPin => "term-no-pin", PinResult.Locked => "term-locked", _ => "term-pin" } });
+                if (server.Blocked(remote)) Close(); // too many failures from this address: not only new connections are refused
                 return true;
             }
             lock (_term)
             {
-                if (_terminal is not null) { _pinAtOpen = server._state.TerminalPin; } // already open: nothing to start
+                if (_terminal is not null) { _pinAtOpen = pin; } // already open: nothing to start
                 else (_opening, _closeWhileOpening) = (true, false);
             }
             if (!_opening) { Send(new PhoneMessage { T = "ok", N = r.N }); return true; }
-            var error = Start();
+            var error = Start(pin!);
             lock (_term) _opening = false;
             if (error is not null) { Send(new PhoneMessage { T = "error", N = r.N, Error = error }); return true; }
             Log.Info($"Phone API: terminal opened for \"{DeviceName}\" from {remote}.");
@@ -446,7 +447,7 @@ public sealed class PhoneServer : IDisposable
         }
 
         /// <summary>Takes a terminal slot (at most <see cref="MaxTerminals"/> in all, reserved atomically), writes the history, starts cmd; an error code or null.</summary>
-        string? Start()
+        string? Start(string pin)
         {
             if (Interlocked.Increment(ref server._terminals) > MaxTerminals) { Interlocked.Decrement(ref server._terminals); return "term-busy"; }
             IPhoneTerminal? started = null;
@@ -460,10 +461,10 @@ public sealed class PhoneServer : IDisposable
                     Log.Warn($"Phone API: the terminal couldn't start: {ex.Message}");
                     return "term-failed";
                 }
-                var pin = server._state.TerminalPin;
                 lock (_term)
                 {
-                    if (!_closeWhileOpening && !_closed && PhoneTerminal.StillAllowed(server._state, _device!) && pin is not null)
+                    // closed, turned off, phone no longer allowed or a new PIN while cmd started (Update skips a connection whose terminal is starting)
+                    if (!_closeWhileOpening && !_closed && PhoneTerminal.StillAllowed(server._state, _device!) && server._state.TerminalPin == pin)
                     {
                         (_terminal, _pinAtOpen) = (started, pin);
                         _idle = new Timer(_ => CloseTerminal("idle"), null, TerminalIdle, Timeout.InfiniteTimeSpan);
