@@ -1824,7 +1824,6 @@ namespace
         return true;
     }
 
-
     /// A Win tap of our own (tagged, so KOS Start lets it through): Windows' own Start menu opens.
     void WindowsStart()
     {
