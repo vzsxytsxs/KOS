@@ -621,6 +621,23 @@ public class CatalogTests
     public void StartMenuHostWithBothFilesIsAReadError() => Assert.Throws<InvalidOperationException>(() => StartMenus.HostState(true, true));
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // Open-Shell not installed: its optional setting isn't read
+    public void Windows_Start_back_while_KOS_Start_is_chosen_reads_as_partly_KOS_Start(bool openShell)
+    {
+        // A Windows update or SFC puts StartMenuExperienceHost.exe back: the entry must not read as Windows, so Apply on KOS Start renames it again.
+        var tweak = KosCatalog.Find("start-menu")!;
+        var specs = tweak.Specs.Where(s => openShell || s.Setting is not OpenShellAutoStartSetting).ToList();
+        var current = specs.ToDictionary(s => s.Setting, s => (string?)(s.Setting switch
+        {
+            StartMenuHostSetting => "on", KosStartSetting => "on", _ => "off",
+        }));
+        var state = TweakEvaluator.Match(tweak, specs, current);
+        Assert.Equal(TweakStatus.Partial, state.Status);
+        Assert.Equal("kosstart", state.ClosestOption);
+    }
+
+    [Theory]
     [InlineData(null, "on")] // Open-Shell default
     [InlineData(1, "on")]
     [InlineData(0, "off")]

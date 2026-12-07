@@ -1824,11 +1824,16 @@ namespace
         return true;
     }
 
-    /// A Win tap, injected (KOS Start's hook lets injected keys through): Windows' own Start menu opens.
+    // KOS Start's own injected keys (the mask key, the Win tap for Windows' menu) carry this tag and are the only ones it lets through:
+    // keys injected by anything else (remote control such as TeamViewer, on-screen keyboards) are a press like a physical one.
+    const ULONG_PTR OwnInput = 0x4B4F5353; // "KOSS"
+
+    /// A Win tap of our own (tagged, so KOS Start lets it through): Windows' own Start menu opens.
     void WindowsStart()
     {
         INPUT in[2]{};
         in[0].type = in[1].type = INPUT_KEYBOARD;
+        in[0].ki.dwExtraInfo = in[1].ki.dwExtraInfo = OwnInput;
         in[0].ki.wVk = in[1].ki.wVk = VK_LWIN;
         in[0].ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
         in[1].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY;
@@ -2327,13 +2332,13 @@ namespace
         if (code == HC_ACTION && reinterpret_cast<KBDLLHOOKSTRUCT*>(l)->vkCode != VK_ESCAPE)
         {
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
-            if (g_keys.Down && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN) && !(k->flags & LLKHF_INJECTED) && k->vkCode != VK_LWIN && k->vkCode != VK_RWIN)
+            if (g_keys.Down && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN) && k->dwExtraInfo != OwnInput && k->vkCode != VK_LWIN && k->vkCode != VK_RWIN)
                 g_keys.Other = true;
         }
         else if (code == HC_ACTION)
         {
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
-            const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, injected = (k->flags & LLKHF_INJECTED) != 0;
+            const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, injected = (k->flags & LLKHF_INJECTED) && k->dwExtraInfo == OwnInput;
             // The modifiers as the system has them: tracking them from events would keep a Ctrl whose up went to the secure desktop or
             // an elevated window, and a plain Esc would then open the menu. Win held (from raw input): a shortcut, not Ctrl+Esc.
             const unsigned held = down && !injected
@@ -2376,16 +2381,17 @@ namespace
     LRESULT CALLBACK ClaimProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         if (msg == g_toggle) { PostThreadMessageW(g_hookThread, HookOpen, 2, 0); return 1; }
-        if (msg == WM_INPUT) // every real key (injected input has no device): the Windows key's steps, and the hook's watchdog
+        if (msg == WM_INPUT) // every key, physical or injected by another program (hDevice 0): the Windows key's steps, and the hook's watchdog
         {
             RAWINPUT r{};
             UINT size = sizeof r;
             if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &r, &size, sizeof(RAWINPUTHEADER)) != static_cast<UINT>(-1)
-                && r.header.dwType == RIM_TYPEKEYBOARD && r.header.hDevice && r.data.keyboard.VKey != 0 && r.data.keyboard.VKey != 0xFF) // 0xFF: part of an escaped sequence
+                && r.header.dwType == RIM_TYPEKEYBOARD && r.data.keyboard.VKey != 0 && r.data.keyboard.VKey != 0xFF) // 0xFF: part of an escaped sequence
             {
                 const unsigned vk = r.data.keyboard.VKey;
                 const bool down = !(r.data.keyboard.Flags & RI_KEY_BREAK), win = vk == VK_LWIN || vk == VK_RWIN, wasDown = g_keys.Down;
-                const auto action = WinKeyStep(g_keys, vk, down, false, win && down && MenuThere(), g_maskSent); // Ctrl+Esc never from here
+                const bool own = !r.header.hDevice && r.data.keyboard.ExtraInformation == OwnInput; // our mask key or Win tap: passes
+                const auto action = WinKeyStep(g_keys, vk, down, own, win && down && MenuThere(), g_maskSent); // Ctrl+Esc never from here
 #ifdef KOS_START_PROBE
                 if (win || wasDown) Log(L"raw key " + std::to_wstring(vk) + (down ? L" down" : L" up") + L" action " + std::to_wstring(static_cast<int>(action)) + L" mask sent " + std::to_wstring(g_maskSent.load()));
 #endif
@@ -2429,6 +2435,7 @@ namespace
                 INPUT in[2]{};
                 in[0].type = in[1].type = INPUT_KEYBOARD;
                 in[0].ki.wVk = in[1].ki.wVk = MaskKey;
+                in[0].ki.dwExtraInfo = in[1].ki.dwExtraInfo = OwnInput;
                 in[1].ki.dwFlags = KEYEVENTF_KEYUP;
                 const UINT sent = SendInput(2, in, sizeof(INPUT));
                 if (m.wParam == 1) continue; // Ctrl+Esc's: nothing waits for it

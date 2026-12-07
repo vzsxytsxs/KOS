@@ -130,7 +130,8 @@ public static class StartMenus
 
     /// <summary>
     /// Runs before the start-menu option's script. KOS Start: refused without KosStart.exe, else chosen (the engine starts it); the
-    /// script then brings Windows' own menu back, which stays behind KOS Start for when it can't open. Windows and Open-Shell: KOS Start
+    /// script then renames Windows' own menu to .old (when an update or SFC puts it back, the entry reads as partly KOS Start and
+    /// applying it again renames it again). Windows and Open-Shell: KOS Start
     /// is no longer the menu (the engine closes it). Open-Shell is installed first when it isn't (<see cref="OpenShellPackage"/>: the pinned setup only).
     /// </summary>
     public static string? Prepare(string option)
