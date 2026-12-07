@@ -145,10 +145,43 @@ public static class UserLaunch
                 restricted.Dispose();
                 throw error;
             }
+            try { OwnDefaults(restricted); }
+            catch { restricted.Dispose(); throw; }
             return restricted;
         }
         finally { Marshal.FreeHGlobal(admins); Marshal.FreeHGlobal(medium); }
     }
+
+    /// <summary>
+    /// The token's owner and default DACL become the user's own: with UAC off they are Administrators', which this token only has
+    /// deny-only, so a process started with it couldn't open its own process and thread objects and would hang at start.
+    /// </summary>
+    static void OwnDefaults(SafeAccessTokenHandle token)
+    {
+        var buffer = Marshal.AllocHGlobal(256);
+        try
+        {
+            if (!GetTokenInformation(token, 1, buffer, 256, out _)) throw Error("reading the token's user"); // TokenUser: SID_AND_ATTRIBUTES
+            var user = Marshal.ReadIntPtr(buffer);
+            var owner = user;
+            if (!SetTokenPointer(token, 4, ref owner, IntPtr.Size)) throw Error("setting the token's owner"); // TokenOwner
+            var sid = new System.Security.Principal.SecurityIdentifier(user);
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptor($"D:(A;;GA;;;{sid.Value})(A;;GA;;;SY)", 1, out var descriptor, out _)) throw Error("making the default DACL");
+            try
+            {
+                if (!GetSecurityDescriptorDacl(descriptor, out _, out var dacl, out _)) throw Error("reading the default DACL");
+                if (!SetTokenPointer(token, 6, ref dacl, IntPtr.Size)) throw Error("setting the token's default DACL"); // TokenDefaultDacl
+            }
+            finally { LocalFree(descriptor); }
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true, EntryPoint = "SetTokenInformation")] static extern bool SetTokenPointer(SafeAccessTokenHandle token, int cls, ref IntPtr value, int length);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string sddl, uint revision, out IntPtr descriptor, out uint size);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetSecurityDescriptorDacl(IntPtr descriptor, out bool present, out IntPtr dacl, out bool defaulted);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
 
     static IntPtr Sid(string sddl)
     {

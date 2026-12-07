@@ -39,5 +39,15 @@ public sealed class UserLaunchTests
         }
     }
 
+    [Fact]
+    public void A_program_started_unelevated_really_runs_to_its_end()
+    {
+        if (UserLaunch.ShellSession() is null) return; // covered by the refusal above
+        // With UAC off the token's owner and default DACL are Administrators'; left so, the restricted process can't open itself and hangs.
+        var pid = UserLaunch.StartUnelevated(Path.Combine(Environment.SystemDirectory, "whoami.exe"), "");
+        using var p = Process.GetProcessById(pid);
+        Assert.True(p.WaitForExit(10_000), "the program hung at start");
+    }
+
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 }
