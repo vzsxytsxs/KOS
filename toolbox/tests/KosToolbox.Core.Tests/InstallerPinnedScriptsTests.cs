@@ -85,6 +85,37 @@ public class InstallerPinnedScriptsTests
         Assert.Contains("Tmp := 'kos-pin-' + Section + ExtractFileExt(Path);", IssPowershell.Procedure("RefreshPinnedScripts"));
     }
 
+    /// <summary>build-release.ps1 (never run in tests) zips the staged folder as the scripts part, not image\src's Setup, which holds the pinned scripts.</summary>
+    [Fact]
+    public void TheReleaseBuildsTheScriptsPartFromTheStagedFolder()
+    {
+        var release = File.ReadAllText(Installer("build-release.ps1"));
+        Assert.Contains("& (Join-Path $PSScriptRoot 'Stage-ScriptsPart.ps1') -Out $stage", release);
+        Assert.Single(Regex.Matches(release, @"Key = 'scripts';[^\r\n]*"));
+        Assert.Contains("Src = Join-Path $stage 'Setup'; Zip = 'TheKOS-Setup.zip'", Regex.Match(release, @"Key = 'scripts';[^\r\n]*").Value);
+    }
+
+    /// <summary>What RefreshPinnedScripts decides (its behaviour was checked in the KOS-test VM; this keeps the decisions from changing unnoticed): a file with the
+    /// pin is left, one that isn't listed as an older version is left, a missing Setup one waits for the scripts part, and it runs after the folders are locked.</summary>
+    [Fact]
+    public void TheRefreshReplacesOnlyOlderVersions_AndRunsAfterTheFoldersAreLocked()
+    {
+        var refresh = IssPowershell.Procedure("RefreshPinnedScripts");
+        Assert.Contains("if Have = Pin then Continue;", refresh);
+        Assert.Contains("if GetIniString(Section, Have, '', Ini) <> 'old' then begin", refresh);
+        Assert.Contains("else if (Top = 'Setup') and not WizardIsComponentSelected('scripts') then Continue;", refresh);
+        Assert.Contains("if ((Top <> 'bin') and (Top <> 'Setup')) or (Pos('..', Path) > 0) or (Length(Pin) <> 64) then", refresh);
+        Assert.Contains("if not DirExists(Root + Top) then Continue;", refresh);
+        Assert.Contains("if Uppercase(GetSHA256OfFile(Tmp)) <> Pin then", refresh);
+        Assert.Contains("if Uppercase(GetSHA256OfFile(Target)) <> Pin then", refresh);
+        Assert.Contains("/setowner *S-1-5-32-544 /L", refresh);
+        var install = IssPowershell.Procedure("InstallParts");
+        var locked = install.IndexOf("LockTheKosFolders;", StringComparison.Ordinal);
+        var check = install.IndexOf("CheckTheKos;", locked, StringComparison.Ordinal);
+        var call = install.IndexOf("RefreshPinnedScripts;", StringComparison.Ordinal);
+        Assert.True(locked > 0 && check > locked && call > check, "RefreshPinnedScripts must run after LockTheKosFolders and the second CheckTheKos.");
+    }
+
     /// <summary>The scripts part (Stage-ScriptsPart.ps1, used by build-release.ps1) is the image's Setup folder without the pinned scripts, so extracting it never overwrites an edited one.</summary>
     [Fact]
     public void TheScriptsPartLeavesThePinnedScriptsOut()
@@ -96,6 +127,7 @@ public class InstallerPinnedScriptsTests
             var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
                 $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{Installer("Stage-ScriptsPart.ps1")}\" -Out \"{outDir}\"")
             { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
+            psi.Environment.Remove("PSModulePath"); // started from pwsh (CI), Windows PowerShell would load pwsh's modules and miss Get-FileHash
             using var p = Process.Start(psi)!;
             var err = p.StandardError.ReadToEnd() + p.StandardOutput.ReadToEnd();
             p.WaitForExit();

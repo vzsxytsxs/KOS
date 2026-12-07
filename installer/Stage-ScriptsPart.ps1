@@ -14,7 +14,9 @@ foreach ($line in [IO.File]::ReadAllLines($ini)) {
 }
 if ($pins.Count -eq 0) { throw "$ini lists no pinned script." }
 foreach ($p in $pins.Keys) {
-    if ((Get-FileHash -LiteralPath (Join-Path $theKos $p) -Algorithm SHA256).Hash -ne $pins[$p]) { throw "image\src\ProgramData\TheKOS\$p doesn't have its pin (run installer\Update-PinnedScripts.ps1, or check it out again: CRLF)." }
+    # .NET's SHA-256, not Get-FileHash: a Windows PowerShell started from pwsh (CI) may not find that module.
+    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes((Join-Path $theKos $p)))).Replace('-', '')
+    if ($hash -ne $pins[$p]) { throw "image\src\ProgramData\TheKOS\$p doesn't have its pin (run installer\Update-PinnedScripts.ps1, or check it out again: CRLF)." }
 }
 if (Test-Path -LiteralPath $Out) { throw "$Out exists: give a new folder." }
 New-Item -ItemType Directory -Path $Out | Out-Null
