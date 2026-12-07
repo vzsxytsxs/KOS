@@ -74,18 +74,24 @@ public sealed class PhonePeripheralsTests
     public void A_dock_showing_the_battery_says_so_and_offers_only_to_turn_it_off()
     {
         // the Peripherals page's option: lighting refused (the engine's), the phone may turn the option off, even with the dock asleep
-        var dock = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, Mouse(), All, dockBattery: true, dockBatteryOff: true);
+        var dock = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, Mouse(), All, dockBattery: true, dockBatteryOption: true);
         Assert.True(dock.DockBattery);
         Assert.DoesNotContain("lighting", dock.Settings);
         Assert.Contains("brightness", dock.Settings);
         Assert.Contains("dockBattery", dock.Settings);
         Assert.Null(PhonePeripherals.Problem(dock, "dockBattery", 0, null));
-        Assert.NotNull(PhonePeripherals.Problem(dock, "dockBattery", 1, null)); // turning it on stays the toolbox's
+        Assert.Null(PhonePeripherals.Problem(dock, "dockBattery", 1, null));
+        Assert.NotNull(PhonePeripherals.Problem(dock, "dockBattery", 2, null));
+        // a dock not showing the battery: the phone may turn it on, and still sets its light
+        var off = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, Mouse(), All, dockBattery: false, dockBatteryOption: true);
+        Assert.Contains("dockBattery", off.Settings);
+        Assert.Contains("lighting", off.Settings);
+        Assert.Null(PhonePeripherals.Problem(off, "dockBattery", 1, null));
         Assert.NotNull(PhonePeripherals.Problem(dock, "lighting", 1, 0xFF0000));
-        var asleep = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, null, All, dockBattery: true, dockBatteryOff: true);
+        var asleep = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, null, All, dockBattery: true, dockBatteryOption: true);
         Assert.Null(PhonePeripherals.Problem(asleep, "dockBattery", 0, null));
         // gamemode's profile for the dock: the phone says so, but turning it off is the toolbox's
-        var gamemode = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, Mouse(), All, dockBattery: true, dockBatteryOff: false);
+        var gamemode = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, Mouse(), All, dockBattery: true, dockBatteryOption: false);
         Assert.DoesNotContain("dockBattery", gamemode.Settings);
         Assert.NotNull(PhonePeripherals.Problem(gamemode, "dockBattery", 0, null));
         // not showing it: nothing to turn off

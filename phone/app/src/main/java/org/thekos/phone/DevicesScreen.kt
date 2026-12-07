@@ -71,12 +71,12 @@ private fun Device(d: Peripheral, expanded: Boolean, online: Boolean, onToggle: 
             else -> d.kind
         }, color = Kos.Muted)
     }
-    // before "asleep": turning the battery colours off writes the PC's option, not the dock, so it works with the dock asleep too
+    // before "asleep": the battery colours are the PC's option, not a write to the dock, so they work with the dock asleep too
     if (d.dockBattery) {
         Notice("The dock is showing the mouse battery.")
         if ("dockBattery" in d.settings) KButton("Turn off battery on the dock", enabled = online) { onSet(d.id, "dockBattery", 0, null) }
         else T("Turn it off in KOS Toolbox, Peripherals.", color = Kos.Muted)
-    }
+    } else if ("dockBattery" in d.settings) KButton("Show mouse battery on the dock", enabled = online) { onSet(d.id, "dockBattery", 1, null) }
     if (d.asleep) { T("Didn't answer (asleep or unplugged).", color = Kos.Muted); return@KCard }
     if (!expanded) return@KCard
     if ("dpi" in d.settings && d.dpi != null) {

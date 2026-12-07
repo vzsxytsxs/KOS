@@ -42,10 +42,10 @@ internal static class PhonePeripheralHost
             {
                 if (setting == "dockBattery")
                 {
-                    // the Peripherals page's option, saved as the toolbox saves it; Save wakes the engine, whose battery loop gives the
-                    // ring back the effect stored in the dock
-                    var config = GamemodePeripheral.Load() ?? throw new InvalidOperationException("no peripheral settings");
-                    config.DockBattery = false;
+                    // the Peripherals page's option, saved as the toolbox saves it; Save wakes the engine, whose battery loop shows the
+                    // battery on the ring, or gives it back the effect stored in the dock
+                    var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
+                    config.DockBattery = value == 1;
                     config.Save();
                 }
                 else PhonePeripherals.Write(d, setting, value, color, before);
@@ -68,7 +68,7 @@ internal static class PhonePeripheralHost
         try { s = d.Read() is { } read && read.Battery?.Asleep != true ? read : null; }
         catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or IOException or TimeoutException) { s = null; }
         return PhonePeripherals.View(PhonePeripherals.IdOf(d.Device), d.Model ?? s?.Name ?? d.Device.Product ?? "Device", d.Kind, s, d.Writable,
-            PhonePeripherals.DockBatteryOn(d, config, Gamemode), PhonePeripherals.DockBatteryFromOption(d, config, Gamemode));
+            PhonePeripherals.DockBatteryOn(d, config, Gamemode), PhonePeripherals.DockBatteryOption(d, config, Gamemode));
     }
 
     static GamemodePeripheral? DockConfig()
