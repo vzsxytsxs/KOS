@@ -1824,9 +1824,6 @@ namespace
         return true;
     }
 
-    // KOS Start's own injected keys (the mask key, the Win tap for Windows' menu) carry this tag and are the only ones it lets through:
-    // keys injected by anything else (remote control such as TeamViewer, on-screen keyboards) are a press like a physical one.
-    const ULONG_PTR OwnInput = 0x4B4F5353; // "KOSS"
 
     /// A Win tap of our own (tagged, so KOS Start lets it through): Windows' own Start menu opens.
     void WindowsStart()
@@ -2332,13 +2329,13 @@ namespace
         if (code == HC_ACTION && reinterpret_cast<KBDLLHOOKSTRUCT*>(l)->vkCode != VK_ESCAPE)
         {
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
-            if (g_keys.Down && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN) && k->dwExtraInfo != OwnInput && k->vkCode != VK_LWIN && k->vkCode != VK_RWIN)
+            if (g_keys.Down && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN) && !OwnKey((k->flags & LLKHF_INJECTED) != 0, k->dwExtraInfo) && k->vkCode != VK_LWIN && k->vkCode != VK_RWIN)
                 g_keys.Other = true;
         }
         else if (code == HC_ACTION)
         {
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
-            const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, injected = (k->flags & LLKHF_INJECTED) && k->dwExtraInfo == OwnInput;
+            const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, injected = OwnKey((k->flags & LLKHF_INJECTED) != 0, k->dwExtraInfo);
             // The modifiers as the system has them: tracking them from events would keep a Ctrl whose up went to the secure desktop or
             // an elevated window, and a plain Esc would then open the menu. Win held (from raw input): a shortcut, not Ctrl+Esc.
             const unsigned held = down && !injected
@@ -2390,7 +2387,7 @@ namespace
             {
                 const unsigned vk = r.data.keyboard.VKey;
                 const bool down = !(r.data.keyboard.Flags & RI_KEY_BREAK), win = vk == VK_LWIN || vk == VK_RWIN, wasDown = g_keys.Down;
-                const bool own = !r.header.hDevice && r.data.keyboard.ExtraInformation == OwnInput; // our mask key or Win tap: passes
+                const bool own = OwnKey(!r.header.hDevice, r.data.keyboard.ExtraInformation); // our mask key or Win tap: passes
                 const auto action = WinKeyStep(g_keys, vk, down, own, win && down && MenuThere(), g_maskSent); // Ctrl+Esc never from here
 #ifdef KOS_START_PROBE
                 if (win || wasDown) Log(L"raw key " + std::to_wstring(vk) + (down ? L" down" : L" up") + L" action " + std::to_wstring(static_cast<int>(action)) + L" mask sent " + std::to_wstring(g_maskSent.load()));

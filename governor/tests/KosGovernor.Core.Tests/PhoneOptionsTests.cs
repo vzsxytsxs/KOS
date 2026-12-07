@@ -101,6 +101,8 @@ public sealed class PhoneOptionsTests
     {
         Assert.Equal(PhoneOptions.Keys.Order(), PhoneOptions.Texts.Select(t => t.Key).Order()); // each option once, none without text
         Assert.All(PhoneOptions.Texts, t => Assert.False(string.IsNullOrWhiteSpace(t.Name) || string.IsNullOrWhiteSpace(t.Help) || string.IsNullOrWhiteSpace(t.Group)));
+        // the app cuts what is longer (Protocol.kt: group 40, name 80, help 400): a longer text would reach the phone cut
+        Assert.All(PhoneOptions.Texts, t => Assert.True(t.Group.Length <= 40 && t.Name.Length <= 80 && t.Help.Length <= 400, t.Key));
         Assert.Equal("Wi-Fi without background scans", PhoneOptions.Texts.Single(t => t.Key == "wifiLowLatency").Name); // the key stays, the text is the PC's
         Assert.Equal("Disable processor idle states", PhoneOptions.Texts.Single(t => t.Key == "cStatesOff").Name);
     }

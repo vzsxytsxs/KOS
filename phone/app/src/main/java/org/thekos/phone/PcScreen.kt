@@ -30,7 +30,7 @@ fun PcScreen(s: PcState, online: Boolean, pending: Boolean?, onGamemode: (Boolea
         Alert.CpuHot -> "CPU at ${s.cpuTemp} °C: it's running hot."
         Alert.GameHung -> "${s.game.ifEmpty { "The game" }} isn't responding."
     })
-    KCard(radius = 20.dp, padding = 16.dp, gap = 14.dp) {
+    KCard(padding = 16.dp, gap = 14.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 T(s.game.ifEmpty { "No game in front" }, color = Kos.Muted, maxLines = 1)
@@ -45,7 +45,7 @@ fun PcScreen(s: PcState, online: Boolean, pending: Boolean?, onGamemode: (Boolea
         val label = when (pending) { true -> "Turning gamemode on…"; false -> "Turning gamemode off…"; null -> if (s.gamemode) "Gamemode on" else "Gamemode off" }
         val on = s.gamemode
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Kos.Go else Kos.S2)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) Kos.Go else Kos.S2)
                 .clickable(enabled = online && pending == null, role = Role.Switch) { onGamemode(!on) }
                 .semantics { contentDescription = label }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -96,6 +96,9 @@ public class KosStartCoreTests
     [DllImport("KosStartCore.dll")]
     static extern int KosStartWinKeys(int[] events, int count, int[] actions);
 
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartOwnKey(int injected, ulong extraInfo);
+
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartKosState(string json, string build, out int changed);
 
@@ -142,6 +145,17 @@ public class KosStartCoreTests
     const int LWin = 0x5B, RWin = 0x5C, KeyE = 0x45, Mouse = 0, Down = 0x10000, Injected = 0x20000, MenuThere = 0x40000, MaskSent = 0x80000;
     const int Pass = 0, SendMask = 1, Open = 2, OpenSwallow = 3, Swallow = 4;
     const int LCtrl = 0xA2, Esc = 0x1B, CtrlHeld = 1 << 20, ShiftHeld = 2 << 20, AltHeld = 4 << 20;
+
+    /// Only KOS Start's own tagged keys pass: a Win key injected by remote control (TeamViewer's SendInput, no tag) or an on-screen
+    /// keyboard is a press like a physical one, and a physical key never passes, whatever its extra info.
+    [Theory]
+    [InlineData(1, 0x4B4F5353UL, 1)]
+    [InlineData(1, 0UL, 0)]
+    [InlineData(1, 0x12345678UL, 0)]
+    [InlineData(0, 0x4B4F5353UL, 0)]
+    [InlineData(0, 0UL, 0)]
+    public void Only_KOS_Start_s_own_tagged_injected_keys_pass(int injected, ulong extraInfo, int own) =>
+        Assert.Equal(own, KosStartOwnKey(injected, extraInfo));
 
     static int[] Keys(params int[] events)
     {

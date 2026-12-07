@@ -59,7 +59,7 @@ fun TerminalPin(online: Boolean, onOpen: (String) -> Unit, initialPin: String = 
             for (row in keys.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (k in row) {
                     val enabled = when (k) { "Open" -> online && pin.length >= 6; "⌫" -> pin.isNotEmpty(); else -> pin.length < 12 }
-                    T(k, Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(Kos.S1)
+                    T(k, Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(Kos.S1)
                         .clickable(enabled = enabled, role = Role.Button) {
                             when (k) {
                                 "Open" -> { onOpen(pin); pin = "" }

@@ -45,7 +45,7 @@ fun DeckScreen(deck: List<DeckItem>, running: List<String>, online: Boolean, onP
         Section("Running")
         for (pair in open.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (b in pair) Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Kos.S1)
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Kos.S1)
                     .combinedClickable(enabled = online, role = Role.Button, onClick = { onPress(b.id, false) }, onLongClick = { onPress(b.id, true) })
                     .semantics { contentDescription = "${b.name}, running: tap to close, hold to force close" }.padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),

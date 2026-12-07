@@ -75,7 +75,7 @@ private fun Device(d: Peripheral, expanded: Boolean, online: Boolean, onToggle: 
     if (d.dockBattery) {
         Notice("The dock is showing the mouse battery.")
         if ("dockBattery" in d.settings) KButton("Turn off battery on the dock", enabled = online) { onSet(d.id, "dockBattery", 0, null) }
-        else T("Gamemode's profile shows it there: change it in KOS Toolbox, Peripherals.", color = Kos.Muted)
+        else T("Turn it off in KOS Toolbox, Peripherals.", color = Kos.Muted)
     }
     if (d.asleep) { T("Didn't answer (asleep or unplugged).", color = Kos.Muted); return@KCard }
     if (!expanded) return@KCard
