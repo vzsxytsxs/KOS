@@ -16,13 +16,14 @@ function Check([string]$name, [bool]$ok, [string]$detail = '') {
 $tracked = @(& git -c core.quotepath=off ls-files)
 
 # 1
-$binRe = '\.(exe|dll|sys|cab|msi|zip|pfs|skin7|pdb|lng|chm|cpl|7z|rar|pyc)$'
+# jar/apk/aab: the phone app (phone/) has no Gradle wrapper jar in Git, and its builds stay out too.
+$binRe = '\.(exe|dll|sys|cab|msi|zip|pfs|skin7|pdb|lng|chm|cpl|7z|rar|pyc|jar|apk|aab)$'
 # PawnIO.Modules .bin files are LGPL-2.1 and embedded on purpose (toolbox/src/KosToolbox.Core/SystemInfo/PawnIO/COPYING): not matched here.
 $bins = @($tracked | Where-Object { $_ -match $binRe })
 Check 'no third-party binary is tracked' ($bins.Count -eq 0) ("-> " + ($bins | Select-Object -First 5) -join ', ')
 
 # 1b: no key, certificate or token file is tracked
-$secrets = @($tracked | Where-Object { $_ -match '\.(isprivatekey|pfx|p12|pem|key|snk)$' -or $_ -match '(^|/)token\.txt$' })
+$secrets = @($tracked | Where-Object { $_ -match '\.(isprivatekey|pfx|p12|pem|key|snk|jks|keystore)$' -or $_ -match '(^|/)token\.txt$' })
 Check 'no key, certificate or token file is tracked' ($secrets.Count -eq 0) ("-> " + ($secrets | Select-Object -First 5) -join ', ')
 
 # 1c: shortcuts carry nothing about the PC they were made on (the repository is public): no TrackerDataBlock (machine name),

@@ -1,0 +1,39 @@
+namespace KosToolbox.Core.Text;
+
+public static partial class Txt
+{
+    // ---------- Phone page (KOS Engine's phone API) ----------
+    public const string PagePhone = "Phone";
+    public const string PagePhoneSubtitle = "See this PC's temperatures, FPS and load on your phone, and turn gamemode on or change the Governor profile from it. Local network only.";
+    public const string PhoneApiTitle = "Phone API";
+    public const string PhoneTurnOn = "Turn on", PhoneTurnOff = "Turn off", PhoneNewCode = "New QR code", PhoneRevoke = "Revoke", PhoneCopyLink = "Copy link";
+    public const string PhoneOffText = "Off: KOS Engine has no open port and does nothing for it.";
+    public static string PhoneOnText(int port, bool listening, bool engine) =>
+        !engine ? $"On, but KOS Engine isn't running: start it and the API opens TCP {port}."
+        : listening ? $"On · KOS Engine listens on TCP {port}, for this PC's local network only." : $"On · KOS Engine doesn't listen on TCP {port} (see its log).";
+    public static string PhoneRuleText(bool saved, bool firewallOn, bool inFilters) =>
+        !saved ? "KOS Firewall: no rule for it."
+        : !firewallOn ? "KOS Firewall is off: its rule waits there for when it's on."
+        : inFilters ? "KOS Firewall: TCP in from the local network only, to KOS Engine." : "KOS Firewall: the rule is saved but not in its filters.";
+    public const string PhoneScanTitle = "Pair a phone";
+    public const string PhoneScanHelp = "Open the KOS app on your phone and scan this code. It works once, for one phone, and only on this network.";
+    public static string PhoneCodeValid(DateTime expiresLocal) => $"Valid until {expiresLocal:t}.";
+    public const string PhoneCodeExpired = "This code has expired or was used: make a new one.";
+    public const string PhoneDevicesTitle = "Paired phones";
+    public const string PhoneNoDevices = "No phone is paired.";
+    public static string PhoneDeviceLine(DateTime pairedLocal, DateTime lastSeenLocal, DateTime expiresLocal, bool expired) =>
+        $"Paired {pairedLocal:d} · last seen {lastSeenLocal:g} · " + (expired ? "token expired: pair it again" : $"token valid until {expiresLocal:d}");
+    public const string PhoneNetworkNote = "Nothing leaves your network: the phone talks to KOS Engine directly over TLS (pinned certificate), with a token that expires 30 days after its last use.";
+    public const string PhoneNoNetwork = "This PC has no local network connection (an address like 192.168.x.x or 10.x.x.x): the phone couldn't reach it.";
+    public const string PhoneNoEngine = "KOS Engine isn't installed (or its folder isn't protected): the firewall rule could only be for any program, so the phone API stays off. Install KOS Engine with KOS Setup.";
+    public const string PhonePublicNetwork = "This PC is only on networks Windows calls Public (such as a coffee shop's Wi-Fi): the phone API opens only on a Private network. In Windows' network settings, set your home network to Private.";
+    public const string PhoneNeedsAdmin = "The phone API's settings and its firewall rule are for administrators: restart KOS Toolbox as administrator to see or change them.";
+    public const string PhoneIsOff = "The phone API is off: turn it on first.";
+    public static string PhoneTurnedOn(int port, bool listening, bool rule) =>
+        listening ? $"Phone API on: KOS Engine listens on TCP {port}{(rule ? "; the KOS Firewall rule is in place" : "")}. Scan the code with the KOS app."
+                  : $"Phone API saved as on, but nothing listens on TCP {port} yet: is KOS Engine running?";
+    public static string PhoneTurnedOff(bool closed, bool ruleGone) =>
+        closed && ruleGone ? "Phone API off: the port is closed and the KOS Firewall rule removed." : $"Phone API saved as off, but {(closed ? "the KOS Firewall rule is still there" : "the port is still open")}.";
+    public static string PhoneRevoked(string name) => $"{name} can no longer connect.";
+    public static string PhoneFailed(string message) => $"Phone API: {message}";
+}

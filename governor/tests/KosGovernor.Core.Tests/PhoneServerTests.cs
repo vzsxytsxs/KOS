@@ -1,0 +1,356 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using KosGovernor.Core;
+using KosToolbox.Core.Phone;
+using Xunit;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>
+/// The phone API end to end on loopback: a real TLS server (a test certificate), a test client that pins it, the state in memory and a
+/// fake engine. Pairing, tokens, the closed list of actions, the attempt limit and the "local network only" gate.
+/// </summary>
+[Collection("PhoneServer")] // the server's time limits are static: shortened here, one test at a time
+public sealed class PhoneServerTests : IDisposable
+{
+    sealed class FakeHost : IPhoneHost
+    {
+        public volatile PhoneSnapshot Now = new(12, 55, 40, 61, 8000, 16000, 144, false, 0, ["Default", "Gaming"], "", false);
+        public readonly List<bool> Gamemode = new();
+        public readonly List<int> Profiles = new();
+        public PhoneSnapshot Read() => Now;
+        public void Sampling(bool on) { }
+        public void SetGamemode(bool on) { lock (Gamemode) Gamemode.Add(on); }
+        public string? SetProfile(int index) { lock (Profiles) Profiles.Add(index); return index is 0 or 1 ? null : "no such profile"; }
+    }
+
+    sealed class MemoryStore : IPhoneStore
+    {
+        public readonly PhoneApiState State = new() { Enabled = true };
+        public T Change<T>(Func<PhoneApiState, T> change) { lock (State) return change(State); }
+    }
+
+    static readonly X509Certificate2 Cert = MakeCert();
+    readonly FakeHost _host = new();
+    readonly MemoryStore _store = new();
+    DateTime _now = new(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
+    bool _allowed = true;
+    readonly PhoneServer _server;
+
+    public PhoneServerTests()
+    {
+        PhoneServer.HandshakeTimeout = PhoneServer.FirstLineTimeout = TimeSpan.FromSeconds(4);
+        PhoneServer.IdleTimeout = TimeSpan.FromSeconds(10);
+        PhoneServer.SignInTimeout = TimeSpan.FromSeconds(6);
+        PhoneServer.SampleMs = 100;
+        _server = new PhoneServer(_host, _store, Cert, 0, _ => _allowed, () => _now, IPAddress.Loopback);
+    }
+
+    public void Dispose() => _server.Dispose();
+
+    static X509Certificate2 MakeCert()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var made = new CertificateRequest("CN=KOS test", key, HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        return new X509Certificate2(made.Export(X509ContentType.Pfx)); // SChannel needs a key in a key store, not an ephemeral one
+    }
+
+    /// <summary>A phone: TLS that accepts only the pinned certificate, one JSON object per line.</summary>
+    sealed class Client : IDisposable
+    {
+        readonly TcpClient _tcp;
+        readonly SslStream _ssl;
+        readonly StreamReader _reader;
+
+        public Client(int port, string? pin = null)
+        {
+            _tcp = new TcpClient();
+            _tcp.Connect(IPAddress.Loopback, port);
+            _tcp.ReceiveTimeout = 2000; // shorter than the server's time limits below: a connection the server keeps open shows as a timeout
+            pin ??= PhoneApi.Fingerprint(Cert);
+            _ssl = new SslStream(_tcp.GetStream(), false, (_, cert, _, _) => cert is not null && Convert.ToHexString(SHA256.HashData(cert.GetRawCertData())) == pin);
+            _ssl.AuthenticateAsClient("kos");
+            _reader = new StreamReader(_ssl, Encoding.UTF8);
+        }
+
+        public void Send(string json) { _ssl.Write(Encoding.UTF8.GetBytes(json + "\n")); _ssl.Flush(); }
+        public void SendRaw(byte[] bytes) { _ssl.Write(bytes); _ssl.Flush(); }
+
+        /// <summary>The next line as JSON; null when the server closed the connection. A server that stays silent (no line, not closed) throws.</summary>
+        public JsonElement? Next()
+        {
+            try { return _reader.ReadLine() is { } line ? JsonDocument.Parse(line).RootElement : null; }
+            catch (IOException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.TimedOut }) { throw new TimeoutException("the server neither answered nor closed", ex); }
+            catch (IOException) { return null; } // closed (reset) by the server
+        }
+
+        /// <summary>The next line of type <paramref name="t"/> (state lines in between are skipped).</summary>
+        public JsonElement Expect(string t)
+        {
+            while (Next() is { } m)
+                if (m.GetProperty("t").GetString() == t) return m;
+                else if (m.GetProperty("t").GetString() != "state") Assert.Fail($"expected {t}, got {m}");
+            Assert.Fail($"expected {t}, the connection closed");
+            return default;
+        }
+
+        public bool Closed() { while (Next() is not null) { } return true; }
+
+        public void Dispose() { _ssl.Dispose(); _tcp.Dispose(); }
+    }
+
+    string OpenPairing() => _store.Change(s => PhoneApi.StartPairing(s, _now));
+
+    (string Id, string Token) Pair(Client c, string code)
+    {
+        c.Send($$"""{"t":"pair","n":1,"code":"{{code}}","name":"Pixel <8>"}""");
+        var paired = c.Expect("paired");
+        Assert.Equal(1, paired.GetProperty("n").GetInt32());
+        c.Expect("hello");
+        return (paired.GetProperty("id").GetString()!, paired.GetProperty("token").GetString()!);
+    }
+
+    [Fact]
+    public void A_phone_pairs_with_the_code_then_signs_in_with_its_token_and_gets_the_readings()
+    {
+        var code = OpenPairing();
+        string id, token;
+        using (var c = new Client(_server.Port))
+        {
+            (id, token) = Pair(c, code);
+            var state = c.Expect("state");
+            Assert.Equal(12, state.GetProperty("cpu").GetInt32());
+            Assert.Equal(61, state.GetProperty("gpuTemp").GetInt32());
+            Assert.Equal(144, state.GetProperty("fps").GetInt32());
+            Assert.Equal("Gaming", state.GetProperty("profiles")[1].GetString());
+        }
+        var device = Assert.Single(_store.State.Devices);
+        Assert.Equal("Pixel 8", device.Name); // cleaned
+        Assert.NotEqual(token, device.TokenHash); // only the hash is kept
+        Assert.Null(_store.State.PairCodeHash); // the code is used up
+
+        using var again = new Client(_server.Port);
+        again.Send($$"""{"t":"auth","n":2,"id":"{{id}}","token":"{{token}}"}""");
+        Assert.Equal(PhoneServer.Version, again.Expect("hello").GetProperty("v").GetInt32());
+        again.Expect("state");
+        // Only what changed is sent: the CPU moves, the rest stays.
+        _host.Now = _host.Now with { Cpu = 50 };
+        var delta = again.Expect("state");
+        Assert.Equal(50, delta.GetProperty("cpu").GetInt32());
+        Assert.False(delta.TryGetProperty("gpuTemp", out _));
+    }
+
+    [Fact]
+    public void A_used_code_and_a_wrong_code_are_refused()
+    {
+        var code = OpenPairing();
+        using (var c = new Client(_server.Port)) Pair(c, code);
+        using (var c = new Client(_server.Port))
+        {
+            c.Send($$"""{"t":"pair","code":"{{code}}"}""");
+            Assert.Equal("pair-closed", c.Expect("error").GetProperty("error").GetString());
+            Assert.True(c.Closed());
+        }
+        OpenPairing();
+        using (var c = new Client(_server.Port))
+        {
+            c.Send("""{"t":"pair","code":"guess"}""");
+            Assert.Equal("pair-code", c.Expect("error").GetProperty("error").GetString());
+            Assert.True(c.Closed());
+        }
+        Assert.Single(_store.State.Devices);
+    }
+
+    [Fact]
+    public void An_expired_token_and_a_wrong_token_are_refused()
+    {
+        var code = OpenPairing();
+        string id, token;
+        using (var c = new Client(_server.Port)) (id, token) = Pair(c, code);
+        using (var c = new Client(_server.Port))
+        {
+            c.Send($$"""{"t":"auth","id":"{{id}}","token":"{{token}}x"}""");
+            Assert.Equal("auth", c.Expect("error").GetProperty("error").GetString());
+        }
+        _now += PhoneApi.TokenLifetime + TimeSpan.FromMinutes(1);
+        using (var c = new Client(_server.Port))
+        {
+            c.Send($$"""{"t":"auth","id":"{{id}}","token":"{{token}}"}""");
+            Assert.Equal("expired", c.Expect("error").GetProperty("error").GetString());
+            Assert.True(c.Closed());
+        }
+    }
+
+    [Fact]
+    public void Nothing_but_pair_or_auth_is_taken_before_signing_in()
+    {
+        using var c = new Client(_server.Port);
+        c.Send("""{"t":"gamemode","on":true}""");
+        Assert.Equal("not-signed-in", c.Expect("error").GetProperty("error").GetString());
+        Assert.True(c.Closed());
+        Assert.Empty(_host.Gamemode);
+    }
+
+    [Fact]
+    public void Gamemode_and_profile_are_done_and_an_action_off_the_list_is_refused()
+    {
+        var code = OpenPairing();
+        using var c = new Client(_server.Port);
+        Pair(c, code);
+        c.Send("""{"t":"gamemode","n":7,"on":true}""");
+        Assert.Equal(7, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Send("""{"t":"profile","n":8,"index":1}""");
+        Assert.Equal(8, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Send("""{"t":"profile","n":9,"index":5}""");
+        Assert.Equal("profile", c.Expect("error").GetProperty("error").GetString());
+        c.Send("""{"t":"ping","n":10}""");
+        Assert.Equal(10, c.Expect("pong").GetProperty("n").GetInt32());
+        c.Send("""{"t":"run","n":11,"name":"cmd.exe"}""");
+        Assert.Equal("unknown-action", c.Expect("error").GetProperty("error").GetString());
+        Assert.True(c.Closed());
+        Assert.Equal([true], _host.Gamemode);
+        Assert.Equal([1, 5], _host.Profiles);
+    }
+
+    [Fact]
+    public void An_address_that_fails_five_times_is_refused_for_a_while()
+    {
+        for (var i = 0; i < PhoneServer.MaxFailures; i++)
+        {
+            using var c = new Client(_server.Port);
+            c.Send("""{"t":"auth","id":"nobody","token":"x"}""");
+            c.Expect("error");
+        }
+        Assert.ThrowsAny<IOException>(() => { using var c = new Client(_server.Port); c.Send("""{"t":"ping"}"""); c.Next(); });
+        _now += PhoneServer.BlockTime + TimeSpan.FromSeconds(1);
+        using var after = new Client(_server.Port); // allowed again
+        after.Send("""{"t":"auth","id":"nobody","token":"x"}""");
+        Assert.Equal("auth", after.Expect("error").GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public void A_connection_that_drips_bytes_without_signing_in_is_closed_at_the_sign_in_deadline()
+    {
+        using var c = new Client(_server.Port);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var closed = false;
+        while (!closed && clock.Elapsed < TimeSpan.FromSeconds(14)) // each byte comes well within the per-read limit (4 s)
+        {
+            try { c.SendRaw("a"u8.ToArray()); Thread.Sleep(1000); }
+            catch (IOException) { closed = true; }
+        }
+        Assert.True(closed, "still open after 14 s");
+        Assert.InRange(clock.Elapsed.TotalSeconds, PhoneServer.SignInTimeout.TotalSeconds - 0.5, PhoneServer.SignInTimeout.TotalSeconds + 4);
+    }
+
+    [Fact]
+    public void One_address_holds_at_most_two_connections_that_are_not_signed_in()
+    {
+        using var first = new TcpClient();
+        using var second = new TcpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0)); // another loopback address is the same address
+        first.Connect(IPAddress.Loopback, _server.Port);
+        second.Connect(IPAddress.Loopback, _server.Port);
+        Thread.Sleep(300); // both taken by the server
+        Assert.ThrowsAny<Exception>(() => { using var c = new Client(_server.Port); });
+        // Signed-in phones don't count: a paired one still gets in once a slot is free.
+        first.Dispose();
+        second.Dispose();
+        Thread.Sleep(300);
+        var code = OpenPairing();
+        using var phone = new Client(_server.Port);
+        Pair(phone, code);
+    }
+
+    [Fact]
+    public void An_address_outside_the_local_network_is_closed_before_TLS()
+    {
+        _allowed = false;
+        Assert.ThrowsAny<Exception>(() => { using var c = new Client(_server.Port); });
+    }
+
+    [Fact]
+    public void A_line_longer_than_the_limit_and_bad_JSON_close_the_connection()
+    {
+        using (var c = new Client(_server.Port))
+        {
+            c.SendRaw(Encoding.UTF8.GetBytes(new string('a', PhoneServer.MaxLine + 10)));
+            Assert.True(c.Closed());
+        }
+        using (var c = new Client(_server.Port))
+        {
+            c.Send("{not json");
+            Assert.Equal("bad-request", c.Expect("error").GetProperty("error").GetString());
+            Assert.True(c.Closed());
+        }
+    }
+
+    [Fact]
+    public void A_revoked_phone_is_disconnected()
+    {
+        var code = OpenPairing();
+        using var c = new Client(_server.Port);
+        var (id, _) = Pair(c, code);
+        _store.Change(s => PhoneApi.Revoke(s, id));
+        _server.Revoked(_store.State);
+        Assert.True(c.Closed());
+    }
+
+    [Fact]
+    public void A_client_pinning_another_certificate_refuses_the_server()
+    {
+        Assert.ThrowsAny<Exception>(() => { using var c = new Client(_server.Port, pin: new string('0', 64)); });
+    }
+
+    [Fact]
+    public void The_state_line_holds_only_what_changed()
+    {
+        var a = PhoneSnapshot.Empty with { Cpu = 10, Profiles = ["A"] };
+        Assert.Null(a.Delta(a));
+        Assert.Null(a.Delta(a with { Profiles = ["A"] })); // equal lists, not the same array
+        var m = (a with { Cpu = 11, Game = "Portal 2" }).Delta(a)!;
+        Assert.Equal(11, m.Cpu);
+        Assert.Equal("Portal 2", m.Game);
+        Assert.Null(m.Gpu);
+        Assert.Null(m.Profiles);
+        Assert.Equal("""{"t":"state","cpu":11,"game":"Portal 2"}""", PhoneJson.Write(m));
+        var full = a.Delta(null)!;
+        Assert.Equal(-1, full.Gpu);
+        Assert.Equal(["A"], full.Profiles!);
+    }
+
+    [Fact]
+    public void Requests_are_read_with_their_own_names_and_bad_ones_are_null()
+    {
+        var r = PhoneJson.Parse("""{"t":"gamemode","n":3,"on":false}""")!;
+        Assert.Equal(("gamemode", 3, false), (r.T, r.N, r.On));
+        Assert.Null(PhoneJson.Parse("""{"t":"profile","index":"one"}"""));
+        Assert.Null(PhoneJson.Parse("nope"));
+    }
+
+    [Fact]
+    public void The_frame_rate_is_read_from_the_game_s_RTSS_entry_and_bad_memory_gives_none()
+    {
+        const int Offset = 64, Size = 0x3080;
+        var mem = new byte[Offset + Size * 2];
+        BinaryPrimitives.WriteUInt32LittleEndian(mem, 0x52545353);
+        BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(4), 0x0002000E);
+        BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(8), Size);
+        BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(12), Offset);
+        BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(16), 2);
+        var entry = mem.AsSpan(Offset + Size); // the second entry is the game
+        BinaryPrimitives.WriteUInt32LittleEndian(entry, 4321);
+        BinaryPrimitives.WriteUInt32LittleEndian(entry[268..], 10_000);
+        BinaryPrimitives.WriteUInt32LittleEndian(entry[272..], 11_000);
+        BinaryPrimitives.WriteUInt32LittleEndian(entry[276..], 165);
+        Assert.Equal(165, Rtss.Framerate(mem, 4321));
+        Assert.Null(Rtss.Framerate(mem, 99));
+        BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(16), 3); // an array past the end of the view
+        Assert.Null(Rtss.Framerate(mem, 4321));
+    }
+}

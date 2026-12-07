@@ -66,7 +66,8 @@ public sealed class MainViewModel : ObservableObject
                 new AudioPageViewModel()), // playback and recording devices: default, volume, format, exclusive mode, enhancements
             new NavListViewModel(select, Txt.NavSystem, new StartupPageViewModel(), new ServicesPageViewModel(ItemsOf(Core.Catalog.Pages.Services).Concat(diagnostics is null ? [] : [diagnostics])), new DevicesPageViewModel(), // the diagnostic services are also here, shared with What's slow
                 new PartitionsPageViewModel(), // partitioner v1 and Windows install (DISM apply, USB stick)
-                new BiosPageViewModel()), // BIOS settings through SCEWIN, with a backup on every write
+                new BiosPageViewModel(), // BIOS settings through SCEWIN, with a backup on every write
+                new PhonePageViewModel()), // KOS Engine's phone API: on/off, pairing QR code, paired phones
             new NavListViewModel(select, Txt.NavSoftware, setup,
                 new WindowsUpdatePageViewModel(), // search, install and hide updates while Windows Update stays off
                 new DebloatPageViewModel(),

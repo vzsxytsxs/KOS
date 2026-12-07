@@ -1,0 +1,156 @@
+using System.Diagnostics;
+using KosToolbox.Core.Phone;
+using KosToolbox.Core.Text;
+using KosToolbox.ViewModels;
+using Xunit;
+
+namespace KosToolbox.App.Tests;
+
+/// <summary>The Phone page with a fake service: turning on shows a QR code, off hides it, each result is a toast; nothing is turned on.</summary>
+[Collection("AppPaths.DataRoot")] // statics (the toasts' observer): one class at a time
+public sealed class PhonePageTests : IDisposable
+{
+    readonly List<(string Message, ToastKind Kind)> _toasts = new();
+    static readonly DateTime Now = new(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
+
+    public PhonePageTests() => Toasts.Observer = (m, k) => { lock (_toasts) _toasts.Add((m, k)); };
+    public void Dispose() => Toasts.Observer = null;
+
+    sealed class FakeService : IPhoneService
+    {
+        public PhoneApiState State = new();
+        public bool Listening, Fail;
+        public readonly List<string> Calls = new();
+        public int Loads;
+        public PhoneApiState Load() { Interlocked.Increment(ref Loads); return State; }
+        public PhonePairing TurnOn(DateTime now)
+        {
+            Calls.Add("on");
+            if (Fail) throw new InvalidOperationException("no network");
+            State.Enabled = true;
+            State.PairCodeHash = "hash";
+            Listening = true;
+            return new PhonePairing("kos://pair?h=192.168.1.20&p=47913&f=AB&c=code", now + PhoneApi.PairCodeLifetime);
+        }
+        public void TurnOff() { Calls.Add("off"); State.Enabled = false; State.PairCodeHash = null; Listening = false; }
+        public PhonePairing NewPairing(DateTime now) { Calls.Add("new"); State.PairCodeHash = "hash2"; return new PhonePairing("kos://pair?c=2", now + PhoneApi.PairCodeLifetime); }
+        public bool Revoke(string id) { Calls.Add("revoke " + id); return State.Devices.RemoveAll(d => d.Id == id) > 0; }
+        public Task<PhoneCheck> CheckAsync(int port, bool on, TimeSpan wait) => Task.FromResult(new PhoneCheck(Listening, Listening, Listening, true, true));
+    }
+
+    static async Task WaitUntil(Func<bool> condition)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition()) { if (clock.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException(); await Task.Delay(10); }
+    }
+
+    List<(string Message, ToastKind Kind)> Toasted() { lock (_toasts) return _toasts.ToList(); }
+
+    [Fact]
+    public async Task Turning_on_shows_a_QR_code_and_turning_off_hides_it()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.False(page.IsOn);
+        Assert.Equal(Txt.PhoneOffText, page.StatusText);
+
+        page.ToggleCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count == 1);
+        Assert.True(page.IsOn);
+        Assert.True(page.ShowsCode);
+        Assert.NotNull(page.QrImage);
+        Assert.Equal(Txt.PhoneTurnedOn(PhoneApi.DefaultPort, true, true), Toasted()[0].Message);
+        Assert.Equal(ToastKind.Success, Toasted()[0].Kind);
+
+        page.ToggleCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count == 2);
+        Assert.False(page.IsOn);
+        Assert.False(page.ShowsCode);
+        Assert.Null(page.QrImage);
+        Assert.Equal(Txt.PhoneTurnedOff(true, true), Toasted()[1].Message);
+        Assert.Equal(["on", "off"], svc.Calls);
+    }
+
+    [Fact]
+    public async Task A_used_or_expired_code_is_hidden_and_a_new_one_can_be_made()
+    {
+        var svc = new FakeService();
+        var now = Now;
+        var page = new PhonePageViewModel(svc, () => now);
+        page.ToggleCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count == 1);
+        Assert.True(page.ShowsCode);
+        svc.State.PairCodeHash = null; // a phone paired
+        await page.RefreshAsync();
+        Assert.False(page.ShowsCode);
+        Assert.True(page.ShowsNewCode);
+        page.NewCodeCommand.Execute(null);
+        await WaitUntil(() => page.ShowsCode);
+        now += PhoneApi.PairCodeLifetime + TimeSpan.FromSeconds(1);
+        await page.RefreshAsync();
+        Assert.False(page.ShowsCode);
+        Assert.Equal(Txt.PhoneCodeExpired, page.CodeText);
+    }
+
+    [Fact]
+    public async Task A_failure_is_an_error_toast_and_nothing_is_on()
+    {
+        var svc = new FakeService { Fail = true };
+        var page = new PhonePageViewModel(svc, () => Now);
+        page.ToggleCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count == 1);
+        Assert.Equal((Txt.PhoneFailed("no network"), ToastKind.Error), Toasted()[0]);
+        Assert.False(page.IsOn);
+    }
+
+    [Fact]
+    public async Task A_paired_phone_is_listed_and_revoked()
+    {
+        var svc = new FakeService();
+        svc.State.Devices.Add(new PhoneDevice { Id = "abc", Name = "Pixel 8", PairedUtc = Now, LastSeenUtc = Now, ExpiresUtc = Now.AddDays(30) });
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        var row = Assert.Single(page.Devices);
+        Assert.Equal("Pixel 8", row.Name);
+        row.RevokeCommand.Execute(null);
+        await WaitUntil(() => page.Devices.Count == 0);
+        Assert.Equal(["revoke abc"], svc.Calls);
+        Assert.Equal(Txt.PhoneRevoked("Pixel 8"), Toasted().Single().Message);
+    }
+
+    [Fact]
+    public void The_QR_image_has_a_light_quiet_zone_and_eight_pixels_a_module()
+    {
+        var qr = QrCode.Encode("kos://pair?c=x");
+        var image = PhonePageViewModel.Render(qr);
+        Assert.Equal((qr.Size + 8) * 8, image.PixelWidth);
+        var pixels = new byte[image.PixelWidth * image.PixelHeight];
+        image.CopyPixels(pixels, image.PixelWidth, 0);
+        Assert.Equal(255, pixels[0]); // quiet zone
+        Assert.Equal(0, pixels[(4 * 8) * image.PixelWidth + 4 * 8]); // the top-left finder's corner
+    }
+
+    [Fact]
+    public async Task Without_administrator_the_page_reads_nothing_and_offers_a_restart()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now, admin: false);
+        await page.RefreshAsync();
+        Assert.True(page.NeedsAdmin);
+        Assert.Equal(0, svc.Loads); // the state is admin-only
+        Assert.False(page.ToggleCommand.CanExecute(null));
+        Assert.NotNull(page.RestartAsAdminCommand);
+        Assert.Null(page.Problem);
+    }
+
+    [Fact]
+    public void The_copied_link_stays_out_of_the_clipboard_history_and_the_cloud_clipboard()
+    {
+        var data = PhonePageViewModel.PrivateText("kos://pair?c=x");
+        Assert.Equal("kos://pair?c=x", data.GetText());
+        foreach (var format in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
+            Assert.Equal(new byte[4], ((System.IO.MemoryStream)data.GetData(format)).ToArray()); // a DWORD 0: "no"
+        Assert.True(data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing"));
+    }
+}

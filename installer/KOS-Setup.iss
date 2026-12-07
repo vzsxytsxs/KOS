@@ -976,15 +976,17 @@ begin
   if KeepEqualizer then Log('KOS Equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
+  // The phone API's Windows Firewall rule (KOS Firewall's own rule goes with its config); exit 1 when there is none.
+  Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="KOS Phone API"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   DelIf(Kos + '\toolbox'); DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder');
   if not KeepEqualizer then DelIf(Kos + '\equalizer');
   RemoveDir(Kos);
   // KOS's data goes too. On a KOS Windows install, what its setup put in TheKOS (scripts, tools, bin, the baseline) stays.
   if RegValueExists(HKLM64, 'SOFTWARE\TheKOS', 'Profile') or DirExists(Data + '\bin') then begin
     if not KeepEqualizer then DelIf(Data + '\Audio');
-    DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelLogs(Data); DelIf(Data + '\Toolbox');
+    DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelIf(Data + '\Phone'); DelLogs(Data); DelIf(Data + '\Toolbox');
   end else if KeepEqualizer then begin
-    DelIf(Data + '\Setup'); DelIf(Data + '\tools'); DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelLogs(Data); DelIf(Data + '\Toolbox');
+    DelIf(Data + '\Setup'); DelIf(Data + '\tools'); DelIf(Data + '\Firewall'); DelIf(Data + '\Governor'); DelIf(Data + '\Phone'); DelLogs(Data); DelIf(Data + '\Toolbox');
   end else
     DelDataGuarded(Data);
   DelIf(ExpandConstant('{localappdata}\KOS'));

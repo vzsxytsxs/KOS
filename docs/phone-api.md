@@ -1,0 +1,74 @@
+# Phone API (KOS Engine)
+
+KOS Engine can answer the KOS phone app ([phone-app.md](phone-app.md)) on the local network: the PC's readings, gamemode on and off, and the Governor profile. It is **off by default** and turned on in KOS Toolbox, **System › Phone**. Off, the engine has no socket, no thread and no timer for it: it only looks at the API's state file when it starts and when the toolbox signals a change.
+
+## Turning it on and off
+
+**Turn on** (KOS Toolbox, as administrator) refuses, with the reason, when KOS Engine isn't installed in Program Files (owned by SYSTEM or Administrators: the rule must name it; a rule for any program is never made), when the PC has no local network, or when its only networks are ones Windows calls **Public** (a café's or hotel's Wi-Fi; set the home network to Private in Windows' settings). Otherwise it:
+
+1. makes the engine's certificate once (ECDSA P-256, self-signed, ten years) in `%ProgramData%\TheKOS\Phone\engine-cert.pfx`, created readable by SYSTEM and Administrators only (only administrators write the folder and users can read it; the certificate file they can't);
+2. saves `Enabled` in `%ProgramData%\TheKOS\Phone\phone.json` with a new pairing code (it holds only hashes of the code and tokens; written readable by SYSTEM and Administrators only, so KOS Toolbox shows the page only when it runs as administrator);
+3. adds a **KOS Firewall rule** `KOS Phone API`: inbound TCP on the API's port (47913), from this PC's local networks that Windows calls Private or Domain (their addresses at that moment, e.g. `192.168.1.0/24`; Public ones and adapters with no network category, such as a VM's host-only adapter, are left out), to `KosEngine.exe` in Program Files; when the Windows Firewall service runs, the same opening as a Windows Firewall rule with `remoteip=localsubnet profile=private,domain program=<KosEngine.exe>` (netsh);
+4. wakes KOS Engine, which opens the port; the page reads back that the port listens and the rule is in KOS Firewall's filters, and says so in a toast.
+
+**Turn off** saves `Enabled = false`, drops the pairing code, removes both firewall rules (even when the state can't be saved, and Windows Firewall's even when KOS Firewall's config can't be changed) and wakes the engine, which closes the port and every connection; the page reads back that the port is closed and the rule gone. Paired phones are kept (revoke them one by one on the page); they can't connect while it is off. Uninstalling KOS removes Windows Firewall's rule and the `Phone` folder too.
+
+Moving the PC to another network: make a new QR code (the KOS Firewall rule follows the networks of that moment) or turn the API off and on.
+
+The toolbox and the engine take turns on `phone.json` through `phone.lock`, a file in the same folder; both files can be opened by SYSTEM and Administrators only (a program of the user can't hold either open to stall pairing or turning off).
+
+## Pairing and tokens
+
+- The QR code holds `kos://pair?h=<PC addresses>&p=<port>&f=<certificate SHA-256>&c=<code>`. The code is 128 random bits, **works once**, for **five minutes**, and is dropped after five wrong answers; only its SHA-256 is saved.
+- The phone pins the certificate's SHA-256 from the QR code: a TLS server with any other certificate is refused, so nobody on the network can stand in for the PC.
+- A paired phone gets its own token (256 random bits). The PC keeps only its SHA-256. The token **expires 30 days after its last use** (each connection moves the date); an expired token is refused and the phone has to pair again. At most 8 phones.
+- **Revoke** on the page deletes the phone and closes its connection at once.
+
+## The connection
+
+TLS 1.2 or 1.3 over TCP, port 47913, one JSON object per line (UTF-8). One connection stays open while the app is in front: once signed in, the app pings every 15 s so a quiet connection isn't closed at the 45 s limit.
+
+| From the phone | Meaning |
+|---|---|
+| `{"t":"pair","n":1,"code":"…","name":"Pixel 8"}` | Pair with the QR code's code (the name is cleaned: letters, digits, a few signs, 40 characters) |
+| `{"t":"auth","n":1,"id":"…","token":"…"}` | Sign in with the phone's token |
+| `{"t":"gamemode","n":2,"on":true}` | Gamemode on or off (not a toggle: two presses can't cancel each other) |
+| `{"t":"profile","n":3,"index":1}` | Make Governor profile 1 the active one (checked against the profiles there are) |
+| `{"t":"ping","n":4}` | Keep the connection (answered `pong`) |
+
+The list is **closed**: nothing else is taken (no command, no file, no setting), and every field is checked as untrusted input. Before signing in, only `pair` and `auth`; anything else is refused and the connection closed. A signed-in phone that sends anything else gets `unknown-action` and is disconnected.
+
+| From the PC | Meaning |
+|---|---|
+| `paired` (`id`, `token`) | Paired: the phone saves them |
+| `hello` (`v`: protocol version, `pc`: the PC's name) | Signed in |
+| `state` | The readings: **only what changed** since the last line on that connection. `cpu`, `gpu` (%), `cpuTemp`, `gpuTemp` (°C), `ramUsedMb`, `ramTotalMb`, `fps`, `gamemode`, `profile`, `profiles`, `game`, `hung`; -1 or "" = unknown |
+| `ok` / `error` (`n` echoed) | The answer to a request; `error` holds a code (`pair-code`, `pair-expired`, `pair-closed`, `full`, `auth`, `expired`, `not-signed-in`, `bad-request`, `unknown-action`, `profile`) |
+
+The readings are taken once a second, and only while a phone is connected: CPU and memory from Windows, the GPU load from Windows' GPU engine counter (any NVIDIA, AMD or Intel card, the number Task Manager shows: the busiest engine, its processes added up), the GPU temperature of the first NVIDIA card through NVAPI (not NVML; NVAPI's load is used only when Windows has no GPU counter), the CPU temperature through PawnIO when it is installed, the frame rate of the game in front from RTSS's shared memory when RTSS runs, and whether that game's window stopped responding (Windows' own "not responding"). A gamemode or profile change is sent at once, not at the next second.
+
+## Limits
+
+- Only this PC (loopback) and addresses inside one of its local networks may connect; others are closed before TLS (checked by the engine whatever the firewall says). The firewall rules narrow that to the address ranges of the Private or Domain networks of the moment the API was turned on (or the last new QR code). **Limit:** the network's category is read only then. A Public network joined later that uses the same address range (many routers use `192.168.1.0/24`) is let in by the KOS Firewall rule and the engine; with KOS Firewall on, Windows Firewall's profiles are off, so its `profile=private,domain` doesn't help either. The pairing code, the tokens and the attempt limits still apply; turn the API off before joining a network you don't trust.
+- What "local network" means: any private IPv4 network an adapter of this PC is on (10.x, 172.16–31.x, 192.168.x, 169.254.x), whatever its size, except adapters Windows reports as tunnels. A VPN or virtual adapter that Windows doesn't report as a tunnel (some VPN clients, Hyper-V switches) counts as local; on a VPN whose other users can reach yours, turn the API off. Any program or user on this PC can reach it through loopback; pairing still needs the code of the QR code.
+- At most 4 connections, and at most 2 from one address that haven't signed in (every loopback address counts as one; a device with several addresses on the network counts as several); 5 s for the TLS handshake, 10 s for the first line, **15 s in all from the connection to signed in** (however slowly the bytes come), 45 s of silence after that; a line longer than 1024 bytes closes the connection.
+- An address that fails 5 times (wrong code or token, a refused request, a failed handshake, a silent connection or one not signed in within 15 s) within 5 minutes is refused for 5 minutes.
+- The engine's status window shows the API's own CPU and memory (line *Phone API*).
+
+## Network
+
+The phone API is the only place KOS Engine **listens**; it makes no request. Nothing goes outside the local network: see [network.md](network.md#kos-engines-phone-api-opt-in-local-network-only).
+
+## Cost
+
+Measured on the development PC (6 cores, NVIDIA card, KOS Firewall on), KOS Engine's Native AOT build, CPU over 60–120 s windows, the client on the same PC through its LAN address:
+
+| State | Engine CPU | Private memory | Threads |
+|---|---|---|---|
+| Off (never turned on) | 0.35 % of one core (the engine's own loop) | 24 MB | 7 |
+| On, no phone | 0.34 % of one core | 25 MB | 10 |
+| On, one phone connected (readings once a second) | 1.1 % of one core (0.18 % of the PC) | 33–39 MB | 16–18 |
+| On, after 30 more connections | 0.21 % of one core | 32.5 MB (flat: no leak) | 13 |
+| Off again | 0.26 % of one core | 32 MB until the engine restarts (TLS and NVAPI libraries stay loaded) | 12 |
+
+Answers on the same PC: a gamemode or profile request is answered (`ok`) in about 0.2 ms and the new state is sent in about 1 ms. The engine then does gamemode's Windows changes in its own loop (a few seconds on this PC); a second request sent meanwhile waits for them.

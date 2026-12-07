@@ -104,6 +104,21 @@ Unversioned vendor links: PowerRun, DevManView and DeviceCleanupCmd are publishe
 | nvidiaProfileInspector_UNLOCKED | GPU: *hidden settings* button | Unknown author, no official page or license | Gone; the button stays disabled (NVIDIA Profile Inspector itself stays in the image) |
 | aria2c, headsetcontrol | Install page downloads; headset battery | They were never in the image: the Toolbox uses them only when the user puts them in the tools folder | Unchanged |
 
+## In the KOS phone app (APK)
+
+The Android app in `phone/` is built by Gradle (CI, or `docs/phone-app.md`), which fetches these libraries from Google's Maven repository and Maven Central at the versions pinned in `phone/app/build.gradle.kts` and `phone/build.gradle.kts`; none is in Git. The APK carries them; it holds the list and the Apache License 2.0 text in `assets/third-party.txt`, shown under *Licences* in the app (`LicencesTest` checks that every shipped library's version is listed). None of them has a NOTICE file.
+
+| Library | Version | License | Official page | Clause that allows shipping it | Checked |
+|---|---|---|---|---|---|
+| AndroidX Activity Compose | 1.9.3 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/activity | Apache-2.0 section 4: "You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium ... provided that You meet the following conditions: (a) You must give any other recipients of the Work or Derivative Works a copy of this License" | 2026-12-06 |
+| Jetpack Compose (UI, Foundation, Material 3) | BOM 2024.12.01 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/compose | Same (Apache-2.0 section 4) | 2026-12-06 |
+| CameraX (camera2, lifecycle, view) | 1.4.1 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/camera | Same (Apache-2.0 section 4) | 2026-12-06 |
+| ZXing core | 3.5.3 | Apache-2.0 | https://github.com/zxing/zxing | Same (Apache-2.0 section 4) | 2026-12-06 |
+| Kotlin standard library | 2.0.21 | Apache-2.0 | https://kotlinlang.org | Same (Apache-2.0 section 4) | 2026-12-06 |
+| Brought along by those (Gradle's `releaseRuntimeClasspath`): the other AndroidX libraries they use, kotlinx.coroutines 1.7.3, Kotlin stdlib jdk7/jdk8 1.8.20, JetBrains annotations 23.0.0, Guava ListenableFuture 1.0, AutoValue annotations 1.6.3 | as listed | Apache-2.0 | https://developer.android.com/jetpack/androidx · https://github.com/Kotlin/kotlinx.coroutines · https://github.com/JetBrains/java-annotations · https://github.com/google/guava · https://github.com/google/auto | Same (Apache-2.0 section 4) | 2026-12-06 |
+
+Only used to build or test, not in the APK: the Android Gradle plugin 8.7.3, the Kotlin compiler 2.0.21, Gradle 8.11.1 (Apache-2.0), JUnit 4.13.2 (EPL-1.0) and org.json 20240303 (public domain) for the JVM tests.
+
 ## Windows itself
 
 KOS is a set of scripts and apps that change a Windows image the user downloads from Microsoft. The Windows 11 license terms (the copy Windows ships, `C:\Windows\System32\en-US\Licenses\...\license.rtf`, section *Restrictions*; read 2026-12-05) say you may not "publish, copy (other than the permitted backup copy), rent, lease, or lend the software". So KOS does not publish a ready-made ISO, and never did: each user builds theirs from Microsoft's official media with KOS Builder or `image\building\build.cmd`, and activates Windows with their own license.

@@ -1,0 +1,158 @@
+package org.thekos.phone
+
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509TrustManager
+
+/**
+ * Trusts exactly one certificate: the PC's, whose SHA-256 came in the QR code. Anything else (another PC, a machine in the middle)
+ * fails the TLS handshake. No certificate authority and no host name are involved.
+ */
+class PinnedTrust(private val fingerprint: String) : X509TrustManager {
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+        val leaf = chain?.firstOrNull() ?: throw CertificateException("No certificate")
+        val seen = sha256Hex(leaf.encoded)
+        if (!MessageDigest.isEqual(seen.toByteArray(), fingerprint.uppercase().toByteArray())) throw CertificateException("Not the paired PC's certificate")
+    }
+
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = throw CertificateException("Not a server")
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+
+    companion object {
+        fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02X".format(it) }
+    }
+}
+
+/** Why the connection ended: [Refused] = the PC said no (the error tells why); [Lost] = the network or the PC went away. */
+enum class Ended { Refused, Lost, Closed }
+
+/**
+ * One TLS connection to KOS Engine (docs/phone-api.md): one JSON object per line, kept open while the app is in front. Pure JVM (tested
+ * against a fake server); its listener is called on the reading thread.
+ */
+class KosClient(
+    private val fingerprint: String, private val listener: Listener, private val connectTimeoutMs: Int = 3000,
+    /** Once signed in, a ping this often: the PC closes a connection silent for 45 s. */
+    private val pingMs: Long = 15_000,
+) {
+    interface Listener {
+        fun onPaired(id: String, token: String) {}
+        fun onHello(pcName: String) {}
+        fun onState(state: PcState) {}
+        /** The answer to request [n] ("gamemode", "profile", "ping") after [ms] milliseconds (sent to answered). */
+        fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) {}
+        fun onEnded(how: Ended, error: String?) {}
+    }
+
+    private var socket: SSLSocket? = null
+    private val next = AtomicInteger(1)
+    private val sent = ConcurrentHashMap<Int, Pair<Long, String>>()
+    private val closed = AtomicBoolean(false)
+    private var signedIn = false
+    @Volatile var state = PcState(); private set
+
+    /** Connects to the first of [hosts] that answers on [port], with the pinned certificate; returns that host. Blocking. */
+    fun connect(hosts: List<String>, port: Int): String {
+        var last: Exception? = null
+        for (host in hosts) {
+            if (!PairLink.isPrivateIpv4(host) && host != "127.0.0.1") continue // the local network only, whatever is saved
+            try {
+                val plain = Socket()
+                plain.tcpNoDelay = true // a press answers in one round trip
+                plain.connect(InetSocketAddress(host, port), connectTimeoutMs)
+                val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(PinnedTrust(fingerprint)), SecureRandom()) }
+                val ssl = context.socketFactory.createSocket(plain, host, port, true) as SSLSocket
+                ssl.enabledProtocols = ssl.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray()
+                ssl.soTimeout = 45_000 // the PC sends a line at least once per ping (pong) and the readings every second while they change
+                ssl.startHandshake()
+                socket = ssl
+                return host
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last ?: IllegalArgumentException("No local address to connect to")
+    }
+
+    fun pair(code: String, name: String) = start(Requests.pair(take(), code, name))
+    fun auth(id: String, token: String) = start(Requests.auth(take(), id, token))
+
+    /** Gamemode on or off; returns the request's number (its answer comes to [Listener.onReply]). */
+    fun gamemode(on: Boolean): Int = take().also { send(Requests.gamemode(it, on)) }
+    fun profile(index: Int): Int = take().also { send(Requests.profile(it, index)) }
+    fun ping(): Int = take().also { send(Requests.ping(it)) }
+
+    fun close() {
+        if (closed.getAndSet(true)) return
+        try { socket?.close() } catch (_: Exception) { } // already closed by the PC
+        listener.onEnded(Ended.Closed, null)
+    }
+
+    private fun take() = next.getAndIncrement()
+
+    private fun start(first: JSONObject) {
+        send(first)
+        Thread({ read() }, "kos-read").apply { isDaemon = true }.start()
+    }
+
+    @Synchronized private fun send(m: JSONObject) {
+        val s = socket ?: throw IllegalStateException("Not connected")
+        if (m.has("n")) sent[m.getInt("n")] = System.nanoTime() to m.getString("t")
+        s.outputStream.write((m.toString() + "\n").toByteArray(Charsets.UTF_8))
+        s.outputStream.flush()
+    }
+
+    /** One connection the whole time the app is in front: a ping keeps it open while nothing else is sent; ends with the connection. */
+    private fun keepAlive() = Thread({
+        try {
+            while (!closed.get()) {
+                Thread.sleep(pingMs)
+                if (!closed.get()) ping()
+            }
+        } catch (_: Exception) {
+            // closed meanwhile: the reading thread reports it
+        }
+    }, "kos-ping").apply { isDaemon = true }.start()
+
+    private fun read() {
+        var refusal: String? = null
+        try {
+            val reader = BufferedReader(InputStreamReader(socket!!.inputStream, Charsets.UTF_8))
+            while (!closed.get()) {
+                val line = reader.readLine() ?: break
+                if (line.length > 64 * 1024) break
+                val m = try { JSONObject(line) } catch (_: JSONException) { break } // not the PC's protocol
+                val n = if (m.has("n")) m.optInt("n") else -1
+                val request = sent.remove(n)
+                val ms = request?.let { (System.nanoTime() - it.first) / 1_000_000 } ?: -1
+                val what = request?.second ?: ""
+                when (m.optString("t")) {
+                    "paired" -> listener.onPaired(m.optString("id"), m.optString("token"))
+                    "hello" -> { if (!signedIn) keepAlive(); signedIn = true; listener.onHello(m.optString("pc").take(64)) }
+                    "state" -> { state = state.apply(m); listener.onState(state) }
+                    "ok" -> listener.onReply(n, what, true, null, ms)
+                    "error" -> if (signedIn) listener.onReply(n, what, false, m.optString("error"), ms) else refusal = m.optString("error")
+                    "pong" -> {}
+                }
+            }
+        } catch (_: Exception) {
+            // the network or the PC went away: reported below as Lost
+        }
+        if (closed.getAndSet(true)) return
+        try { socket?.close() } catch (_: Exception) { } // already closed
+        listener.onEnded(if (refusal != null) Ended.Refused else Ended.Lost, refusal)
+    }
+}

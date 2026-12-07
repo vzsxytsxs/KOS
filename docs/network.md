@@ -2,7 +2,16 @@
 
 KOS has no telemetry. This page lists every host the KOS programs and the image scripts can contact, why, what is sent and how what comes back is checked. A test (`NetworkDocTests`) fails when a host appears in the source and is missing here, so the list cannot drift; a new call is documented in the same change.
 
-Nothing runs by itself in the background: the Toolbox contacts a host only when its page is opened or a button is pressed, KOS Governor, KOS Engine, KOS Firewall, KOS Equalizer and KOS Shell make no requests, and the update check is opt-in (see below).
+Nothing runs by itself in the background: the Toolbox contacts a host only when its page is opened or a button is pressed, KOS Governor, KOS Engine, KOS Firewall, KOS Equalizer and KOS Shell make no requests, and the update check is opt-in (see below). KOS Engine **listens** on the local network only when its phone API is turned on (below).
+
+## KOS Engine's phone API (opt-in, local network only)
+
+Off by default; turned on in KOS Toolbox › System › Phone ([phone-api.md](phone-api.md)). Then KOS Engine listens on **TCP 47913** for the KOS phone app ([phone-app.md](phone-app.md)): no host on the internet is involved in either direction.
+
+| Who | Direction | What is sent | How it is protected |
+|---|---|---|---|
+| KOS Engine | Listens on TCP 47913; answers only this PC and addresses inside its local networks (others are closed before TLS); a KOS Firewall rule lets in TCP on that port, to KosEngine.exe only, from the address ranges of the networks Windows called Private or Domain when it was turned on (a Public network joined later with the same range is let in: see the limit in phone-api.md) (and, with Windows Firewall on, a Windows Firewall rule with `remoteip=localsubnet profile=private,domain`); it can't be turned on without KOS Engine installed or on Public networks only; both rules are removed when the API is turned off and when KOS is uninstalled | To a paired phone: CPU, GPU and memory load, CPU and GPU temperature, FPS, gamemode, the Governor profiles' names, the game in front, whether it stopped responding, and the PC's name | TLS 1.2/1.3 with the engine's own certificate, pinned by the phone at pairing; a one-time pairing code (QR code, five minutes); a token per phone that expires 30 days after its last use; a closed list of actions; attempt limits |
+| KOS phone app | Connects to the PC's local address from the QR code (private IPv4 only, never a name) | The pairing code once, then its token; the actions (gamemode, profile) and pings | Refuses any certificate but the pinned one; makes no other connection (no analytics, push or Google services) |
 
 ## What the Toolbox downloads and runs: the download manifest
 
