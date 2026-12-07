@@ -73,10 +73,15 @@ if ($TestBuild) {
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found.' }
 
+# The scripts part leaves out the scripts KOS Toolbox pins: KOS-Setup.exe carries them (pinned-scripts.iss) and replaces only an older KOS version, never an
+# edited one (Stage-ScriptsPart.ps1 also stops when one doesn't have its pin).
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('kos-scripts-' + [Guid]::NewGuid().ToString('N'))
+& (Join-Path $PSScriptRoot 'Stage-ScriptsPart.ps1') -Out $stage
+
 # Key, display name, source folder, zip name; Base = the folder itself goes in the zip (ProgramData\TheKOS\<folder>).
 $parts = @(
     @{ Key = 'toolbox'; Name = 'KOS Toolbox'; Src = Join-Path $root 'toolbox\publish\win-x64'; Zip = 'KosToolbox.zip' },
-    @{ Key = 'scripts'; Name = 'KOS scripts'; Src = Join-Path $theKos 'Setup'; Zip = 'TheKOS-Setup.zip'; Base = $true },
+    @{ Key = 'scripts'; Name = 'KOS scripts'; Src = Join-Path $stage 'Setup'; Zip = 'TheKOS-Setup.zip'; Base = $true },
     @{ Key = 'tools'; Name = 'KOS tools'; Src = Join-Path $theKos 'tools'; Zip = 'TheKOS-tools.zip'; Base = $true },
     @{ Key = 'governor'; Name = 'KOS Governor'; Src = Join-Path $root 'governor\publish\win-x64'; Zip = 'KosGovernor.zip' },
     @{ Key = 'engine'; Name = 'KOS Engine'; Src = Join-Path $root 'engine\publish\win-x64'; Zip = 'KosEngine.zip' },
@@ -135,4 +140,5 @@ Set-Content -Path (Join-Path $out 'kos-release.ini') -Value $ini -Encoding ASCII
 # The installer and the Toolbox take only a manifest signed with this key (its public half: installer\kos-release.ispublickey).
 & (Join-Path (Split-Path $iscc) 'ISSigTool.exe') "--key-file=$SigningKey" sign (Join-Path $out 'kos-release.ini')
 if ($LASTEXITCODE -ne 0) { throw "Signing kos-release.ini failed ($LASTEXITCODE)." }
+Remove-Item -LiteralPath $stage -Recurse -Force
 Get-ChildItem $out | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Output
