@@ -61,6 +61,10 @@ public sealed class Engine
     /// </summary>
     readonly AntiCheatState _anti = new();
     GamemodeSystemSettings Sys => _anti.Effective(Config.Active.System);
+    /// <summary>The gamemode settings the engine acts on (the profile's, less what anti-cheat compatibility holds off): the phone shows which.</summary>
+    internal GamemodeSystemSettings EffectiveSystem => Sys;
+    /// <summary>The thread director's last snapshot (the phone's live view); null before the first.</summary>
+    internal DirectorSnapshot? LastDirector { get; private set; }
     public bool Gamemode { get; private set; }
     public string Tooltip { get; private set; } = "KOS Engine";
     // For the status window (read from the tray's thread: plain values, a stale one is fine)
@@ -222,6 +226,7 @@ public sealed class Engine
         try
         {
             var snap = _director.Snapshot(_system);
+            LastDirector = snap;
             if (Gamemode) _directorSummary.Observe(snap, seconds);
             DirectorChannel.Publish(snap);
             _directorIdlePublished = !snap.Active;

@@ -55,7 +55,8 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
             Gpu: GpuPercent(ReadGpuCounter(), gpu?.GpuLoad), GpuTemp: gpu?.TemperatureC is { } gt ? (int)gt : -1,
             RamUsedMb: memory ? (int)((m.TotalPhys - m.AvailPhys) >> 20) : -1, RamTotalMb: memory ? (int)(m.TotalPhys >> 20) : -1,
             Fps: fps, Gamemode: engine.Gamemode, Profile: config.ActiveProfile,
-            Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung);
+            Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung, Running: [],
+            Director: PhoneDirector.From(engine.Gamemode ? engine.LastDirector : null), Options: PhoneOptions.Read(config), Held: PhoneOptions.Held(config, engine.EffectiveSystem));
     }
 
     int? ReadGpuCounter()
@@ -100,6 +101,23 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
 
     public string? SetProfile(int index) => ConfigStore.SetActiveProfile(index);
 
+    public string[] Running(IReadOnlyList<DeckButton> deck) => PhoneDeckHost.Running(deck);
+
+    public string? Press(DeckButton button, bool hold) => PhoneDeckHost.Press(button, hold);
+
+    public string? SetOption(string key, int value) => PhoneOptions.Set(key, value);
+
+    public PhonePeripheral[] Peripherals() => PhonePeripheralHost.List();
+
+    public string? SetPeripheral(string id, string setting, int value, int? color, out PhonePeripheral? now) => PhonePeripheralHost.Set(id, setting, value, color, out now);
+
+    public IPhoneTerminal OpenTerminal(Action<string> output, Action<string> ended) => new PhoneTerminalProcess(output, ended);
+
+    /// <summary>Only for a standard account (or an administrator's at UAC's "Always notify"): docs/phone-api.md, Terminal.</summary>
+    public string? TerminalBlocked() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
+
+    public void Record(string deviceName, string deviceId, string what) => PhoneTerminal.Record(deviceName, deviceId, what, DateTime.UtcNow);
+
     /// <summary>Who may connect: this PC (loopback) and its local networks as they are now.</summary>
     public static bool Allowed(IPAddress remote) => PhoneApi.Allowed(remote, PhoneApi.LocalSubnets());
 
@@ -135,7 +153,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
             Log.Info("Phone API off.");
             return;
         }
-        if (_server is not null && _port == state.Port) { _server.Revoked(state); return; }
+        if (_server is not null && _port == state.Port) { _server.Update(state); return; }
         Stop();
         try
         {
@@ -143,6 +161,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
             try { _server = new PhoneServer(new EnginePhoneHost(engine, Poke), new PhoneFileStore(), cert, state.Port, EnginePhoneHost.Allowed); }
             catch { cert.Dispose(); throw; }
             (_port, _cert) = (state.Port, cert);
+            _server.Update(state);
             Log.Info($"Phone API on: TCP {state.Port}, {state.Devices.Count} paired phone(s).");
         }
         catch (Exception ex) { Log.Error($"Phone API: it couldn't start on TCP {state.Port}", ex); }

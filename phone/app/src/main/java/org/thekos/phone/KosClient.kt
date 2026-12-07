@@ -36,6 +36,9 @@ class PinnedTrust(private val fingerprint: String) : X509TrustManager {
     }
 }
 
+/** The longest line the app reads: a Stream Deck of 24 buttons with 16 KB icons (base64) fits. */
+const val MAX_LINE = 1024 * 1024
+
 /** Why the connection ended: [Refused] = the PC said no (the error tells why); [Lost] = the network or the PC went away. */
 enum class Ended { Refused, Lost, Closed }
 
@@ -52,6 +55,13 @@ class KosClient(
         fun onPaired(id: String, token: String) {}
         fun onHello(pcName: String) {}
         fun onState(state: PcState) {}
+        /** The Stream Deck's buttons (on sign-in and when the PC's toolbox changes them). */
+        fun onDeck(deck: List<DeckItem>) {}
+        /** The peripherals: all of them ([partial] false, the answer to [devices]) or the one just changed. */
+        fun onDevices(devices: List<Peripheral>, partial: Boolean) {}
+        /** Terminal output as it comes, and the terminal's end ("closed", "idle", "off", "exited", "disconnected"). */
+        fun onTermOut(text: String) {}
+        fun onTermEnd(why: String) {}
         /** The answer to request [n] ("gamemode", "profile", "ping") after [ms] milliseconds (sent to answered). */
         fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) {}
         fun onEnded(how: Ended, error: String?) {}
@@ -94,6 +104,14 @@ class KosClient(
     fun gamemode(on: Boolean): Int = take().also { send(Requests.gamemode(it, on)) }
     fun profile(index: Int): Int = take().also { send(Requests.profile(it, index)) }
     fun ping(): Int = take().also { send(Requests.ping(it)) }
+    fun deck(id: String, hold: Boolean): Int = take().also { send(Requests.deck(it, id, hold)) }
+    fun option(key: String, value: Int): Int = take().also { send(Requests.option(it, key, value)) }
+    fun devices(): Int = take().also { send(Requests.devices(it)) }
+    fun device(id: String, key: String, value: Int, color: Int? = null): Int = take().also { send(Requests.device(it, id, key, value, color)) }
+    fun termOpen(pin: String): Int = take().also { send(Requests.termOpen(it, pin)) }
+    /** -1 when the line is too long to send. */
+    fun termIn(text: String): Int { val n = take(); val m = Requests.termIn(n, text) ?: return -1; send(m); return n }
+    fun termClose(): Int = take().also { send(Requests.termClose(it)) }
 
     fun close() {
         if (closed.getAndSet(true)) return
@@ -133,7 +151,7 @@ class KosClient(
             val reader = BufferedReader(InputStreamReader(socket!!.inputStream, Charsets.UTF_8))
             while (!closed.get()) {
                 val line = reader.readLine() ?: break
-                if (line.length > 64 * 1024) break
+                if (line.length > MAX_LINE) break
                 val m = try { JSONObject(line) } catch (_: JSONException) { break } // not the PC's protocol
                 val n = if (m.has("n")) m.optInt("n") else -1
                 val request = sent.remove(n)
@@ -143,6 +161,11 @@ class KosClient(
                     "paired" -> listener.onPaired(m.optString("id"), m.optString("token"))
                     "hello" -> { if (!signedIn) keepAlive(); signedIn = true; listener.onHello(m.optString("pc").take(64)) }
                     "state" -> { state = state.apply(m); listener.onState(state) }
+                    "deck" -> listener.onDeck(Deck.parse(m))
+                    "devices" -> listener.onDevices(Peripheral.parse(m), false)
+                    "device" -> listener.onDevices(Peripheral.parse(m), true)
+                    "term-out" -> listener.onTermOut(m.optString("text"))
+                    "term-end" -> listener.onTermEnd(m.optString("error"))
                     "ok" -> listener.onReply(n, what, true, null, ms)
                     "error" -> if (signedIn) listener.onReply(n, what, false, m.optString("error"), ms) else refusal = m.optString("error")
                     "pong" -> {}
@@ -154,5 +177,10 @@ class KosClient(
         if (closed.getAndSet(true)) return
         try { socket?.close() } catch (_: Exception) { } // already closed
         listener.onEnded(if (refusal != null) Ended.Refused else Ended.Lost, refusal)
+    }
+
+    companion object {
+        /** The longest line read: a Stream Deck of 24 buttons with 16 KB icons (base64) fits. */
+        const val MAX_LINE = 1024 * 1024
     }
 }

@@ -77,4 +77,47 @@ class ProtocolTest {
         assertEquals(link, result.text)
         assertNotNull(PairLink.parse(result.text))
     }
+
+    @Test fun the_director_and_the_options_are_read_and_unknown_option_names_dropped() {
+        val s = PcState().apply(JSONObject("""{"director":{"active":true,"game":"cs2.exe","cores":"2-7","load":46,"threads":[{"tid":12,"name":"Render","busy":60,"cpu":4,"decision":"own core"}],"moved":["discord.exe"]},"options":{"threadDirector":1,"heavyThreads":3,"evilKey":1},"held":["cleanMemory"]}"""))
+        assertTrue(s.director.active)
+        assertEquals("cs2.exe", s.director.game)
+        assertEquals(46, s.director.load)
+        assertEquals(DirectorThread(12, "Render", 60, 4, "own core"), s.director.threads.single())
+        assertEquals(listOf("discord.exe"), s.director.moved)
+        assertEquals(mapOf("threadDirector" to 1, "heavyThreads" to 3), s.options)
+        assertEquals(listOf("cleanMemory"), s.held)
+        val later = s.apply(JSONObject("""{"cpu":5}"""))
+        assertEquals(s.director, later.director) // kept when a line doesn't hold it
+        assertTrue(JSONObject("""{"t":"option","n":3,"key":"heavyThreads","value":2}""").similar(Requests.option(3, "heavyThreads", 2)))
+    }
+
+    @Test fun peripherals_are_read_with_their_settings_and_bad_ids_left_out() {
+        val list = Peripheral.parse(JSONObject("""{"t":"devices","devices":[{"id":"ABC123ABC123","name":"Viper","kind":"mouse","dpi":800,"dpiMin":100,"dpiMax":26000,"dpiStep":50,"pollingHz":1000,"pollingRates":[125,1000],"effect":"static","color":65280,"settings":["dpi","polling","lighting"]},{"id":"../etc","name":"x"},{"id":"DEF456DEF456","name":"Dock","asleep":true}]}"""))
+        assertEquals(listOf("ABC123ABC123", "DEF456DEF456"), list.map { it.id })
+        val mouse = list[0]
+        assertEquals(800, mouse.dpi)
+        assertEquals(listOf(125, 1000), mouse.pollingRates)
+        assertEquals(listOf("dpi", "polling", "lighting"), mouse.settings)
+        assertNull(mouse.profile)
+        assertTrue(list[1].asleep)
+        assertTrue(JSONObject("""{"t":"device","n":4,"id":"ABC123ABC123","key":"lighting","value":1,"color":255}""").similar(Requests.device(4, "ABC123ABC123", "lighting", 1, 255)))
+        assertFalse(Requests.device(5, "ABC123ABC123", "dpi", 1600).has("color"))
+    }
+
+    @Test fun a_terminal_line_is_sent_only_within_the_pc_s_limits() {
+        assertTrue(JSONObject("""{"t":"term-in","n":7,"text":"dir C:\\"}""").similar(Requests.termIn(7, "dir C:\\")))
+        assertNotNull(Requests.termIn(8, "a".repeat(900)))
+        assertNull(Requests.termIn(9, "a".repeat(901)))
+        assertNull(Requests.termIn(10, "\"".repeat(500))) // 500 characters, but over 1024 bytes once escaped
+        assertTrue(JSONObject("""{"t":"term-open","n":1,"pin":"482916"}""").similar(Requests.termOpen(1, "482916")))
+    }
+
+    @Test fun the_terminal_screen_keeps_the_newest_output() {
+        assertEquals("abcdef", TermScreen.append("abc", "def", 10))
+        assertEquals("cdefgh", TermScreen.append("abcd", "efgh", 6))
+        assertEquals("pin" in Replies.text("term-pin").lowercase(), true)
+        assertTrue("UAC" in Replies.text("term-uac-off"))
+        assertTrue("standard account" in Replies.text("term-admin-account"))
+    }
 }

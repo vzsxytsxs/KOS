@@ -14,8 +14,35 @@
                 <TextBlock Text="{Binding Name}" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding Line}" TextWrapping="Wrap" Margin="0,2,0,0" />
             </StackPanel>
-            <Button Grid.Column="1" Content="{x:Static t:Txt.PhoneRevoke}" Command="{Binding RevokeCommand}" VerticalAlignment="Center"
-                    AutomationProperties.Name="{Binding Name, StringFormat='Revoke {0}'}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{Binding TerminalText}" Command="{Binding TerminalCommand}" Margin="0,0,8,0"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Terminal for {0}'}" />
+                <Button Content="{x:Static t:Txt.PhoneRevoke}" Command="{Binding RevokeCommand}"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Revoke {0}'}" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:DeckRow}">
+        <Grid MinHeight="52">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center" CornerRadius="6" Background="{StaticResource ControlBrush}">
+                <Image Source="{Binding Icon}" Width="32" Height="32" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Line}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding Line}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{x:Static t:Txt.DeckUp}" Command="{Binding UpCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat='Move {0} up'}" />
+                <Button Content="{x:Static t:Txt.DeckDown}" Command="{Binding DownCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat='Move {0} down'}" />
+                <Button Content="{x:Static t:Txt.DeckEdit}" Command="{Binding EditCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}" />
+                <Button Content="{x:Static t:Txt.DeckRemove}" Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" />
+            </StackPanel>
         </Grid>
     </DataTemplate>
 
@@ -77,6 +104,94 @@
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneNoDevices}" Margin="0,6,0,0"
                                Visibility="{Binding NoDevices, Converter={StaticResource BoolToVis}}" />
                     <ItemsControl ItemsSource="{Binding Devices}" Focusable="False" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Stream Deck: set up only here; the phone gets each button's id, name and icon. -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" IsEnabled="{Binding NeedsAdmin, Converter={StaticResource InvertBool}}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.DeckTitle}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DeckHelp}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DeckEmpty}" Margin="0,8,0,0"
+                               Visibility="{Binding DeckIsEmpty, Converter={StaticResource BoolToVis}}" />
+                    <ItemsControl ItemsSource="{Binding Deck}" Focusable="False" Margin="0,6,0,0" />
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{x:Static t:Txt.DeckName}" VerticalAlignment="Center" Margin="0,0,12,8" />
+                        <TextBox Grid.Column="1" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MaxLength="32" Margin="0,0,0,8"
+                                 AutomationProperties.Name="{x:Static t:Txt.DeckName}" />
+                        <TextBlock Grid.Row="1" Text="{x:Static t:Txt.DeckProgram}" VerticalAlignment="Center" Margin="0,0,12,8" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding EditPath, UpdateSourceTrigger=PropertyChanged, Delay=300}" Margin="0,0,0,8"
+                                 AutomationProperties.Name="{x:Static t:Txt.DeckProgram}" />
+                        <Button Grid.Row="1" Grid.Column="2" Content="{x:Static t:Txt.DeckBrowse}" Command="{Binding BrowseProgramCommand}" Margin="8,0,0,8" />
+                        <TextBlock Grid.Row="2" Text="{x:Static t:Txt.DeckArguments}" VerticalAlignment="Center" Margin="0,0,12,8" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding EditArguments, UpdateSourceTrigger=PropertyChanged}" MaxLength="512" Margin="0,0,0,8"
+                                 AutomationProperties.Name="{x:Static t:Txt.DeckArguments}" />
+                        <TextBlock Grid.Row="3" Text="{x:Static t:Txt.DeckIcon}" VerticalAlignment="Center" Margin="0,0,12,8" />
+                        <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
+                            <Border Width="40" Height="40" Margin="0,0,12,0" CornerRadius="6" Background="{StaticResource ControlBrush}">
+                                <Image Source="{Binding EditIconImage}" Width="32" Height="32" />
+                            </Border>
+                            <Button Content="{x:Static t:Txt.DeckChooseIcon}" Command="{Binding ChooseIconCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Button Content="{x:Static t:Txt.DeckProgramIcon}" Command="{Binding ProgramIconCommand}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,4,0,0">
+                            <Button Style="{StaticResource PrimaryButton}" Content="{Binding SaveDeckText}" Command="{Binding SaveDeckCommand}" Margin="0,0,8,0" />
+                            <Button Content="{x:Static t:Txt.DeckCancel}" Command="{Binding CancelEditCommand}"
+                                    Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Terminal: its own switch, the PIN typed only here, the history of what phones ran. -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" IsEnabled="{Binding NeedsAdmin, Converter={StaticResource InvertBool}}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.TermTitle}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding TerminalStatus}" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding TerminalToggleText}" Command="{Binding TerminalToggleCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.TermHelp}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="{x:Static t:Txt.TermPin}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <PasswordBox x:Name="TerminalPin" Width="160" MaxLength="12" VerticalAlignment="Center" Margin="0,0,8,0"
+                                     AutomationProperties.Name="{x:Static t:Txt.TermPin}" />
+                        <Button Content="{x:Static t:Txt.TermSetPin}" Command="{Binding SetPinCommand}" CommandParameter="{Binding ElementName=TerminalPin}" />
+                    </StackPanel>
+                    <Grid Margin="0,12,0,0">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.TermHistory}" VerticalAlignment="Center" />
+                        <Button Content="{x:Static t:Txt.TermRefresh}" Command="{Binding RefreshHistoryCommand}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.TermNoHistory}" Margin="0,6,0,0"
+                               Visibility="{Binding HistoryIsEmpty, Converter={StaticResource BoolToVis}}" />
+                    <ItemsControl ItemsSource="{Binding History}" Focusable="False" Margin="0,6,0,0" MaxHeight="300">
+                        <ItemsControl.Template>
+                            <ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter /></ScrollViewer>
+                            </ControlTemplate>
+                        </ItemsControl.Template>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </Border>
         </StackPanel>

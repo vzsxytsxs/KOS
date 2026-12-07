@@ -19,6 +19,15 @@ public interface IPhoneService
     PhonePairing NewPairing(DateTime now);
     bool Revoke(string id);
     Task<PhoneCheck> CheckAsync(int port, bool on, TimeSpan wait);
+    string? SaveDeck(DeckButton button);
+    void RemoveDeck(string id);
+    void MoveDeck(string id, int by);
+    void SetTerminal(bool on);
+    string? SetTerminalPin(string pin);
+    void AllowTerminal(string id, bool allow);
+    IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory();
+    /// <summary>Why the terminal can't open on this PC (an error code), or null.</summary>
+    string? TerminalAccountProblem();
 }
 
 sealed class RealPhoneService : IPhoneService
@@ -29,10 +38,21 @@ sealed class RealPhoneService : IPhoneService
     public PhonePairing NewPairing(DateTime now) => PhoneControl.NewPairing(now);
     public bool Revoke(string id) => PhoneControl.Revoke(id);
     public Task<PhoneCheck> CheckAsync(int port, bool on, TimeSpan wait) => PhoneControl.CheckAsync(port, on, wait);
+    public string? SaveDeck(DeckButton button) => PhoneControl.SaveDeck(button);
+    public void RemoveDeck(string id) => PhoneControl.RemoveDeck(id);
+    public void MoveDeck(string id, int by) => PhoneControl.MoveDeck(id, by);
+    public void SetTerminal(bool on) => PhoneControl.SetTerminal(on);
+    public string? SetTerminalPin(string pin) => PhoneControl.SetTerminalPin(pin);
+    public void AllowTerminal(string id, bool allow) => PhoneControl.AllowTerminal(id, allow);
+    public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => PhoneTerminal.History();
+    public string? TerminalAccountProblem() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
 }
 
-public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand revoke)
+public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand revoke, ICommand terminal)
 {
+    public bool Terminal { get; } = device.Terminal;
+    public string TerminalText { get; } = device.Terminal ? Txt.TermDisallow : Txt.TermAllow;
+    public ICommand TerminalCommand { get; } = terminal;
     public string Id { get; } = device.Id;
     public string Name { get; } = device.Name;
     public string Line { get; } = Txt.PhoneDeviceLine(device.PairedUtc.ToLocalTime(), device.LastSeenUtc.ToLocalTime(), device.ExpiresUtc.ToLocalTime(), now > device.ExpiresUtc);
@@ -43,7 +63,7 @@ public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand re
 /// System › Phone: KOS Engine's phone API (docs/phone-api.md). Turn it on (firewall rule, certificate, a QR code to pair), see and revoke
 /// the paired phones, turn it off. Each change is read back (the port, the rule) and the result goes to a toast.
 /// </summary>
-public sealed class PhonePageViewModel : PageViewModel
+public sealed partial class PhonePageViewModel : PageViewModel
 {
     readonly IPhoneService _svc;
     readonly Func<DateTime> _now;
@@ -107,6 +127,7 @@ public sealed class PhonePageViewModel : PageViewModel
             _state = await Task.Run(_svc.Load);
             Problem = null;
             _check = await _svc.CheckAsync(_state.Port, _state.Enabled, TimeSpan.Zero);
+            if (!_historyRead) await LoadHistoryAsync(); // once; then its own Refresh button (the 3 s refresh doesn't reread it)
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -126,7 +147,9 @@ public sealed class PhonePageViewModel : PageViewModel
     void Show()
     {
         var now = _now();
-        Devices = _state.Devices.OrderByDescending(d => d.LastSeenUtc).Select(d => new PhoneDeviceRow(d, now, new AsyncCommand(() => RevokeAsync(d)))).ToList();
+        Devices = _state.Devices.OrderByDescending(d => d.LastSeenUtc).Select(d => new PhoneDeviceRow(d, now, new AsyncCommand(() => RevokeAsync(d)), new AsyncCommand(() => AllowTerminalAsync(d)))).ToList();
+        ShowDeck();
+        ShowTerminal();
         foreach (var name in new[] { nameof(IsOn), nameof(ToggleText), nameof(StatusText), nameof(RuleText), nameof(ShowsCode), nameof(ShowsNewCode), nameof(Link), nameof(CodeText) }) Raise(name);
         CommandManager.InvalidateRequerySuggested();
     }

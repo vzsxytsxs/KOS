@@ -86,6 +86,8 @@ class KosClientTest {
         override fun onHello(pcName: String) { events.add("hello $pcName") }
         override fun onState(state: PcState) { lastState = state; events.add("state") }
         override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) { events.add("reply $what $ok ${error ?: ""} ${if (ms >= 0) "timed" else "untimed"}") }
+        @Volatile var deck: List<DeckItem> = emptyList()
+        override fun onDeck(deck: List<DeckItem>) { this.deck = deck; events.add("deck ${deck.size}") }
         override fun onEnded(how: Ended, error: String?) { ended = how to error; done.countDown() }
         fun next(): String = events.poll(5, TimeUnit.SECONDS) ?: fail("no event").let { "" }
     }
@@ -192,6 +194,79 @@ class KosClientTest {
             fail("connected outside the local network")
         } catch (e: IllegalArgumentException) {
             assertFalse(e.message.isNullOrEmpty())
+        }
+    }
+
+    @Test fun gets_the_deck_and_presses_a_button_by_its_id_only() {
+        val icon = java.util.Base64.getEncoder().encodeToString(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2))
+        FakePc { m ->
+            when (m.getString("t")) {
+                "auth" -> listOf("""{"t":"hello","n":${m.getInt("n")},"v":1,"pc":"PC"}""",
+                    """{"t":"deck","deck":[{"id":"aB_3","name":"Discord","icon":"$icon"},{"id":"bad id!","name":"X"},{"id":"zz","name":"Notes","icon":"R0lGODlh"}]}""",
+                    """{"t":"state","running":["aB_3","../x"]}""")
+                "deck" -> listOf("""{"t":"error","n":${m.getInt("n")},"error":"deck-needs-admin"}""")
+                else -> null
+            }
+        }.use { pc ->
+            val r = Recorder()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("hello PC", r.next())
+            assertEquals("deck 2", r.next()) // the button with a bad id is left out
+            assertEquals(listOf("aB_3", "zz"), r.deck.map { it.id })
+            assertEquals(10, r.deck[0].icon!!.size)
+            assertEquals(null, r.deck[1].icon) // not a PNG: no icon, the name shows
+            assertEquals("state", r.next())
+            assertEquals(listOf("aB_3"), r.lastState.running)
+            pc.received.poll(5, TimeUnit.SECONDS) // auth
+            client.deck("aB_3", hold = true)
+            assertEquals("reply deck false deck-needs-admin timed", r.next())
+            val sent = pc.received.poll(5, TimeUnit.SECONDS)!!
+            assertEquals(setOf("t", "n", "id", "hold"), sent.keys().asSequence().toSet())
+            assertEquals("aB_3", sent.getString("id"))
+            assertTrue(sent.getBoolean("hold"))
+            client.close()
+        }
+    }
+
+    @Test fun the_terminal_opens_with_the_pin_streams_its_output_and_ends() {
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf("""{"t":"hello","n":$n,"v":1,"pc":"PC"}""")
+                "term-open" -> if (m.getString("pin") == "482916") listOf("""{"t":"ok","n":$n}""") else listOf("""{"t":"error","n":$n,"error":"term-pin"}""")
+                "term-in" -> listOf("""{"t":"term-out","text":"out: ${m.getString("text")}\r\n"}""", """{"t":"ok","n":$n}""")
+                "term-close" -> listOf("""{"t":"term-end","error":"closed"}""", """{"t":"ok","n":$n}""")
+                else -> null
+            }
+        }.use { pc ->
+            val r = object : KosClient.Listener {
+                val events = LinkedBlockingQueue<String>()
+                override fun onHello(pcName: String) { events.add("hello") }
+                override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) { events.add("reply $what $ok ${error ?: ""}") }
+                override fun onTermOut(text: String) { events.add("out $text") }
+                override fun onTermEnd(why: String) { events.add("end $why") }
+            }
+            fun next() = r.events.poll(5, TimeUnit.SECONDS) ?: "none"
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("hello", next())
+            client.termOpen("000000")
+            assertEquals("reply term-open false term-pin", next())
+            client.termOpen("482916")
+            assertEquals("reply term-open true ", next())
+            assertTrue(client.termIn("dir") > 0)
+            assertEquals("out out: dir\r\n", next())
+            assertEquals("reply term-in true ", next())
+            assertEquals(-1, client.termIn("x".repeat(901))) // never sent
+            client.termClose()
+            assertEquals("end closed", next())
+            assertEquals("reply term-close true ", next())
+            client.close()
+            val sent = generateSequence { pc.received.poll() }.map { it.getString("t") }.toList()
+            assertEquals(listOf("auth", "term-open", "term-open", "term-in", "term-close"), sent)
         }
     }
 }

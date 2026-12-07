@@ -21,13 +21,60 @@ public sealed class PhoneServerTests : IDisposable
 {
     sealed class FakeHost : IPhoneHost
     {
-        public volatile PhoneSnapshot Now = new(12, 55, 40, 61, 8000, 16000, 144, false, 0, ["Default", "Gaming"], "", false);
+        public volatile PhoneSnapshot Now = new(12, 55, 40, 61, 8000, 16000, 144, false, 0, ["Default", "Gaming"], "", false, [], new PhoneDirector(), new() { ["threadDirector"] = 1 }, []);
         public readonly List<bool> Gamemode = new();
         public readonly List<int> Profiles = new();
+        public readonly List<(string Path, string Arguments, bool Hold)> Pressed = new();
+        public volatile string[] RunningIds = [];
         public PhoneSnapshot Read() => Now;
         public void Sampling(bool on) { }
         public void SetGamemode(bool on) { lock (Gamemode) Gamemode.Add(on); }
         public string? SetProfile(int index) { lock (Profiles) Profiles.Add(index); return index is 0 or 1 ? null : "no such profile"; }
+        public string[] Running(IReadOnlyList<DeckButton> deck) => RunningIds.Where(id => deck.Any(b => b.Id == id)).ToArray();
+        public readonly List<(string Key, int Value)> Options = new();
+        public string? SetOption(string key, int value) { lock (Options) Options.Add((key, value)); return key == "threadDirector" ? null : "not an option"; }
+        public readonly List<string> PeripheralCalls = new();
+        public PhonePeripheral[] Peripherals() { lock (PeripheralCalls) PeripheralCalls.Add("list"); return [new PhonePeripheral { Id = "ABC123ABC123", Name = "Viper", Dpi = 800, Settings = ["dpi"] }]; }
+        public string? SetPeripheral(string id, string setting, int value, int? color, out PhonePeripheral? now)
+        {
+            lock (PeripheralCalls) PeripheralCalls.Add($"{id} {setting} {value} {color}");
+            now = id == "ABC123ABC123" && setting == "dpi" ? new PhonePeripheral { Id = id, Name = "Viper", Dpi = value, Settings = ["dpi"] } : null;
+            return now is null ? "device-refused" : null;
+        }
+        /// <summary>History lines and terminal input, in the order they happened.</summary>
+        public readonly List<string> Events = new();
+        public volatile bool HistoryFails;
+        public FakeTerminal? Terminal;
+        /// <summary>Set: OpenTerminal waits on it (cmd starting), after setting Entered.</summary>
+        public volatile ManualResetEventSlim? Gate;
+        public readonly ManualResetEventSlim Entered = new();
+        public volatile bool OpenFails;
+        public readonly List<FakeTerminal> Opened = new();
+        public IPhoneTerminal OpenTerminal(Action<string> output, Action<string> ended)
+        {
+            Entered.Set();
+            Gate?.Wait(10_000);
+            if (OpenFails) throw new InvalidOperationException("cmd didn't start");
+            var t = new FakeTerminal(this, output, ended);
+            lock (Opened) Opened.Add(t);
+            return Terminal = t;
+        }
+        public volatile string? Blocked;
+        public string? TerminalBlocked() => Blocked;
+        public void Record(string deviceName, string deviceId, string what)
+        {
+            if (HistoryFails) throw new IOException("disk full");
+            lock (Events) Events.Add($"history {deviceName}: {what}");
+        }
+        public string? Press(DeckButton button, bool hold) { lock (Pressed) Pressed.Add((button.Path, button.Arguments, hold)); return button.Name == "Broken" ? "deck-failed" : null; }
+    }
+
+    sealed class FakeTerminal(FakeHost host, Action<string> output, Action<string> ended) : IPhoneTerminal
+    {
+        public volatile bool Disposed;
+        public void Send(string line) { lock (host.Events) host.Events.Add("run " + line); output("out: " + line + "\r\n"); }
+        public void Exit() => ended("exited");
+        public void Dispose() { Disposed = true; ended("closed"); }
     }
 
     sealed class MemoryStore : IPhoneStore
@@ -90,12 +137,12 @@ public sealed class PhoneServerTests : IDisposable
             catch (IOException) { return null; } // closed (reset) by the server
         }
 
-        /// <summary>The next line of type <paramref name="t"/> (state lines in between are skipped).</summary>
+        /// <summary>The next line of type <paramref name="t"/> (state and deck lines in between are skipped).</summary>
         public JsonElement Expect(string t)
         {
             while (Next() is { } m)
                 if (m.GetProperty("t").GetString() == t) return m;
-                else if (m.GetProperty("t").GetString() != "state") Assert.Fail($"expected {t}, got {m}");
+                else if (m.GetProperty("t").GetString() is not ("state" or "deck")) Assert.Fail($"expected {t}, got {m}");
             Assert.Fail($"expected {t}, the connection closed");
             return default;
         }
@@ -297,8 +344,83 @@ public sealed class PhoneServerTests : IDisposable
         using var c = new Client(_server.Port);
         var (id, _) = Pair(c, code);
         _store.Change(s => PhoneApi.Revoke(s, id));
-        _server.Revoked(_store.State);
+        _server.Update(_store.State);
         Assert.True(c.Closed());
+    }
+
+    void SaveDeck()
+    {
+        _store.Change(s =>
+        {
+            s.Deck.Add(new DeckButton { Id = "notepad1", Name = "Notes", Path = @"C:\Windows\notepad.exe", Arguments = "/A", Icon = "iVBORw0KGgo=" });
+            s.Deck.Add(new DeckButton { Id = "broken01", Name = "Broken", Path = @"C:\Nope\broken.exe" });
+            return 0;
+        });
+        _server.Update(_store.State);
+    }
+
+    [Fact]
+    public void The_Stream_Deck_is_sent_on_sign_in_with_ids_names_and_icons_never_the_programs()
+    {
+        SaveDeck();
+        using var c = new Client(_server.Port);
+        c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"P"}""");
+        c.Expect("paired");
+        c.Expect("hello");
+        JsonElement deck;
+        while ((deck = c.Next()!.Value).GetProperty("t").GetString() != "deck") { }
+        var buttons = deck.GetProperty("deck").EnumerateArray().ToList();
+        Assert.Equal(["notepad1", "broken01"], buttons.Select(b => b.GetProperty("id").GetString()));
+        Assert.Equal("Notes", buttons[0].GetProperty("name").GetString());
+        Assert.Equal("iVBORw0KGgo=", buttons[0].GetProperty("icon").GetString());
+        Assert.DoesNotContain("notepad.exe", deck.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("/A", deck.GetRawText());
+    }
+
+    [Fact]
+    public void A_deck_press_runs_only_the_saved_button_whatever_path_the_phone_sends()
+    {
+        SaveDeck();
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        c.Send("""{"t":"deck","n":5,"id":"notepad1","path":"C:\\evil.exe","arguments":"/c del *","hold":false}""");
+        Assert.Equal(5, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Send("""{"t":"deck","n":6,"id":"notepad1","hold":true}""");
+        c.Expect("ok");
+        lock (_host.Pressed) Assert.Equal([(@"C:\Windows\notepad.exe", "/A", false), (@"C:\Windows\notepad.exe", "/A", true)], _host.Pressed);
+    }
+
+    [Fact]
+    public void An_unknown_deck_id_is_refused_and_nothing_runs()
+    {
+        SaveDeck();
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        foreach (var id in new[] { "nope", "NOTEPAD1", "", @"C:\\Windows\\notepad.exe", new string('a', 40) })
+        {
+            c.Send($$"""{"t":"deck","n":7,"id":"{{id}}"}""");
+            Assert.Equal("deck-unknown", c.Expect("error").GetProperty("error").GetString());
+        }
+        c.Send("""{"t":"deck","n":8,"id":"broken01"}""");
+        Assert.Equal("deck-failed", c.Expect("error").GetProperty("error").GetString());
+        lock (_host.Pressed) Assert.Equal([(@"C:\Nope\broken.exe", "", false)], _host.Pressed);
+    }
+
+    [Fact]
+    public void The_running_buttons_are_in_the_state_and_a_changed_deck_is_sent_again()
+    {
+        SaveDeck();
+        _host.RunningIds = ["notepad1"];
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        JsonElement state;
+        while (!(state = c.Expect("state")).TryGetProperty("running", out _)) { }
+        Assert.Equal(["notepad1"], state.GetProperty("running").EnumerateArray().Select(e => e.GetString()));
+        _store.Change(s => { s.Deck.RemoveAt(1); return 0; });
+        _server.Update(_store.State);
+        JsonElement deck;
+        while ((deck = c.Next()!.Value).GetProperty("t").GetString() != "deck") { }
+        Assert.Single(deck.GetProperty("deck").EnumerateArray());
     }
 
     [Fact]
@@ -353,4 +475,385 @@ public sealed class PhoneServerTests : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(16), 3); // an array past the end of the view
         Assert.Null(Rtss.Framerate(mem, 4321));
     }
-}
+
+    [Fact]
+    public void An_option_goes_to_the_engine_and_a_refused_one_is_an_error_not_a_disconnection()
+    {
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        c.Send("""{"t":"option","n":11,"key":"threadDirector","value":0}""");
+        Assert.Equal(11, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Send("""{"t":"option","n":12,"key":"powerPlanId","value":1}""");
+        Assert.Equal("option", c.Expect("error").GetProperty("error").GetString());
+        c.Send("""{"t":"option","n":13,"key":"threadDirector"}"""); // no value: not an action the phone may ask for
+        Assert.Equal("unknown-action", c.Expect("error").GetProperty("error").GetString());
+        lock (_host.Options) Assert.Equal([("threadDirector", 0), ("powerPlanId", 1)], _host.Options);
+    }
+
+    [Fact]
+    public void The_options_and_the_director_are_in_the_state_only_when_they_change()
+    {
+        var a = PhoneSnapshot.Empty with { Options = new() { ["threadDirector"] = 1 } };
+        Assert.Null(a.Delta(a with { Options = new() { ["threadDirector"] = 1 } }));
+        var m = (a with { Options = new() { ["threadDirector"] = 0 }, Held = ["cleanMemory"] }).Delta(a)!;
+        Assert.Equal(0, m.Options!["threadDirector"]);
+        Assert.Equal(["cleanMemory"], m.Held!);
+        Assert.Null(m.Director);
+        var directing = a with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 40 } };
+        Assert.Null(directing.Delta(directing with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 40 } }));
+        Assert.Equal(41, (directing with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 41 } }).Delta(directing)!.Director!.Load);
+    }
+
+    [Fact]
+    public void Peripherals_are_read_only_when_asked_and_a_change_is_answered_with_the_device_read_back()
+    {
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        Thread.Sleep(300); // a few readings go by: no peripheral is read for them
+        lock (_host.PeripheralCalls) Assert.Empty(_host.PeripheralCalls);
+        c.Send("""{"t":"devices","n":20}""");
+        var list = c.Expect("devices");
+        Assert.Equal(20, list.GetProperty("n").GetInt32());
+        Assert.Equal("Viper", list.GetProperty("devices")[0].GetProperty("name").GetString());
+        c.Send("""{"t":"device","n":21,"id":"ABC123ABC123","key":"dpi","value":1600}""");
+        c.Expect("ok");
+        Assert.Equal(1600, c.Expect("device").GetProperty("devices")[0].GetProperty("dpi").GetInt32());
+        c.Send("""{"t":"device","n":22,"id":"ABC123ABC123","key":"sleep","value":60,"color":255}""");
+        Assert.Equal("device-refused", c.Expect("error").GetProperty("error").GetString());
+        c.Send("""{"t":"device","n":23,"id":"ABC123ABC123","key":"dpi"}"""); // no value
+        Assert.Equal("unknown-action", c.Expect("error").GetProperty("error").GetString());
+        lock (_host.PeripheralCalls) Assert.Equal(["list", "ABC123ABC123 dpi 1600 ", "ABC123ABC123 sleep 60 255"], _host.PeripheralCalls);
+    }
+
+    (Client C, string Id) TerminalPhone(bool allowed = true)
+    {
+        var c = new Client(_server.Port);
+        var (id, _) = Pair(c, OpenPairing());
+        _store.Change(s =>
+        {
+            s.TerminalEnabled = true;
+            s.Devices.Single(d => d.Id == id).Terminal = allowed;
+            return PhoneTerminal.SetPin(s, "482916");
+        });
+        _server.Update(_store.State);
+        return (c, id);
+    }
+
+    List<string> Events() { lock (_host.Events) return _host.Events.ToList(); }
+
+    [Fact]
+    public void The_terminal_opens_with_the_right_PIN_records_each_line_before_running_it_and_streams_the_output()
+    {
+        var (c, _) = TerminalPhone();
+        using (c)
+        {
+            c.Send("""{"t":"term-in","n":30,"text":"dir"}""");
+            Assert.Equal("term-closed", c.Expect("error").GetProperty("error").GetString()); // not open yet
+            c.Send("""{"t":"term-open","n":31,"pin":"482916"}""");
+            c.Expect("ok");
+            c.Send("""{"t":"term-in","n":32,"text":"whoami"}""");
+            Assert.Equal("out: whoami\r\n", c.Expect("term-out").GetProperty("text").GetString());
+            c.Expect("ok");
+            c.Send("""{"t":"term-in","n":33,"text":"dir\r\ndel *"}""");
+            Assert.Equal("term-bad", c.Expect("error").GetProperty("error").GetString());
+            c.Send("""{"t":"term-close","n":34}""");
+            Assert.Equal("closed", c.Expect("term-end").GetProperty("error").GetString());
+            c.Expect("ok");
+        }
+        Assert.Equal(["history Pixel 8: terminal opened", "history Pixel 8: whoami", "run whoami", "history Pixel 8: terminal closed (closed)"], Events());
+        Assert.True(_host.Terminal!.Disposed);
+    }
+
+    [Fact]
+    public void A_wrong_PIN_is_refused_counted_in_the_state_and_recorded()
+    {
+        var (c, id) = TerminalPhone();
+        using (c)
+        {
+            c.Send("""{"t":"term-open","n":40,"pin":"000000"}""");
+            Assert.Equal("term-pin", c.Expect("error").GetProperty("error").GetString());
+            Assert.Equal(1, _store.State.Devices.Single(d => d.Id == id).PinFailures);
+            Assert.Null(_host.Terminal);
+        }
+        Assert.Equal(["history Pixel 8: terminal refused: Wrong"], Events());
+    }
+
+    [Fact]
+    public void A_paired_phone_not_allowed_for_the_terminal_is_refused()
+    {
+        var (c, _) = TerminalPhone(allowed: false);
+        using (c)
+        {
+            c.Send("""{"t":"term-open","n":41,"pin":"482916"}""");
+            Assert.Equal("term-not-allowed", c.Expect("error").GetProperty("error").GetString());
+        }
+        Assert.Null(_host.Terminal);
+    }
+
+    [Fact]
+    public void Nothing_runs_when_the_history_can_t_be_written()
+    {
+        var (c, _) = TerminalPhone();
+        using (c)
+        {
+            c.Send("""{"t":"term-open","n":50,"pin":"482916"}""");
+            c.Expect("ok");
+            _host.HistoryFails = true;
+            c.Send("""{"t":"term-in","n":51,"text":"del *"}""");
+            Assert.Equal("term-history", c.Expect("error").GetProperty("error").GetString());
+        }
+        Assert.DoesNotContain(Events(), e => e.StartsWith("run ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_terminal_closes_when_idle_and_when_it_is_turned_off_in_the_toolbox()
+    {
+        var idle = PhoneServer.TerminalIdle;
+        PhoneServer.TerminalIdle = TimeSpan.FromMilliseconds(600);
+        try
+        {
+            var (c, _) = TerminalPhone();
+            using (c)
+            {
+                c.Send("""{"t":"term-open","n":60,"pin":"482916"}""");
+                c.Expect("ok");
+                Assert.Equal("idle", c.Expect("term-end").GetProperty("error").GetString());
+                Assert.True(_host.Terminal!.Disposed);
+                PhoneServer.TerminalIdle = TimeSpan.FromMinutes(5);
+                c.Send("""{"t":"term-open","n":61,"pin":"482916"}""");
+                c.Expect("ok");
+                var second = _host.Terminal!;
+                _store.Change(s => s.TerminalEnabled = false);
+                _server.Update(_store.State);
+                Assert.Equal("off", c.Expect("term-end").GetProperty("error").GetString());
+                Assert.True(second.Disposed);
+                c.Send("""{"t":"term-in","n":62,"text":"dir"}""");
+                Assert.Equal("term-closed", c.Expect("error").GetProperty("error").GetString());
+            }
+        }
+        finally { PhoneServer.TerminalIdle = idle; }
+    }
+
+    [Fact]
+    public void A_revoked_phone_s_terminal_ends_with_its_connection()
+    {
+        var (c, id) = TerminalPhone();
+        using (c)
+        {
+            c.Send("""{"t":"term-open","n":70,"pin":"482916"}""");
+            c.Expect("ok");
+            _store.Change(s => PhoneApi.Revoke(s, id));
+            _server.Update(_store.State);
+            Assert.True(c.Closed());
+        }
+        Assert.True(_host.Terminal!.Disposed);
+    }
+
+    [Fact]
+    public void Each_line_typed_keeps_the_terminal_open_past_the_idle_time()
+    {
+        var idle = PhoneServer.TerminalIdle;
+        PhoneServer.TerminalIdle = TimeSpan.FromMilliseconds(1500);
+        try
+        {
+            var (c, _) = TerminalPhone();
+            using (c)
+            {
+                c.Send("""{"t":"term-open","n":80,"pin":"482916"}""");
+                c.Expect("ok");
+                for (var i = 0; i < 4; i++) // 4 × 600 ms: well past 1.5 s in all
+                {
+                    Thread.Sleep(600);
+                    c.Send($$"""{"t":"term-in","n":{{81 + i}},"text":"echo {{i}}"}""");
+                    c.Expect("term-out");
+                    c.Expect("ok");
+                }
+                Assert.False(_host.Terminal!.Disposed);
+            }
+        }
+        finally { PhoneServer.TerminalIdle = idle; }
+    }
+
+    [Fact]
+    public void With_UAC_off_the_terminal_never_opens_and_no_PIN_is_tried()
+    {
+        var (c, id) = TerminalPhone();
+        _host.Blocked = "term-uac-off";
+        using (c)
+        {
+            c.Send("""{"t":"term-open","n":90,"pin":"000000"}""");
+            Assert.Equal("term-uac-off", c.Expect("error").GetProperty("error").GetString());
+            c.Send("""{"t":"term-open","n":91,"pin":"482916"}""");
+            Assert.Equal("term-uac-off", c.Expect("error").GetProperty("error").GetString());
+        }
+        Assert.Null(_host.Terminal);
+        Assert.Equal(0, _store.State.Devices.Single(d => d.Id == id).PinFailures);
+    }
+
+    [Fact]
+    public void Refusals_that_aren_t_PIN_attempts_aren_t_written_to_the_history()
+    {
+        var (c, _) = TerminalPhone(allowed: false);
+        using (c)
+            for (var i = 0; i < 3; i++)
+            {
+                c.Send($$"""{"t":"term-open","n":{{100 + i}},"pin":"482916"}""");
+                Assert.Equal("term-not-allowed", c.Expect("error").GetProperty("error").GetString());
+            }
+        Assert.Empty(Events());
+    }
+
+    [Fact]
+    public void A_new_PIN_closes_the_terminals_opened_with_the_old_one()
+    {
+        var (c, _) = TerminalPhone();
+        using (c)
+        {
+            c.Send("""{"t":"term-open","n":110,"pin":"482916"}""");
+            c.Expect("ok");
+            _store.Change(s => PhoneTerminal.SetPin(s, "135790"));
+            _server.Update(_store.State);
+            Assert.Equal("off", c.Expect("term-end").GetProperty("error").GetString());
+            c.Send("""{"t":"term-open","n":111,"pin":"482916"}""");
+            Assert.Equal("term-pin", c.Expect("error").GetProperty("error").GetString());
+            c.Send("""{"t":"term-open","n":112,"pin":"135790"}""");
+            c.Expect("ok");
+        }
+    }
+
+    [Fact]
+    public void At_most_two_terminals_are_open_at_once_and_a_closed_one_frees_its_place()
+    {
+        var phones = new List<(Client C, string Id)>();
+        for (var i = 0; i < 3; i++) { var c = new Client(_server.Port); phones.Add((c, Pair(c, OpenPairing()).Id)); }
+        _store.Change(s =>
+        {
+            s.TerminalEnabled = true;
+            foreach (var d in s.Devices) d.Terminal = true;
+            return PhoneTerminal.SetPin(s, "482916");
+        });
+        _server.Update(_store.State);
+        try
+        {
+            phones[0].C.Send("""{"t":"term-open","n":120,"pin":"482916"}""");
+            phones[0].C.Expect("ok");
+            phones[1].C.Send("""{"t":"term-open","n":121,"pin":"482916"}""");
+            phones[1].C.Expect("ok");
+            phones[2].C.Send("""{"t":"term-open","n":122,"pin":"482916"}""");
+            Assert.Equal("term-busy", phones[2].C.Expect("error").GetProperty("error").GetString());
+            phones[0].C.Send("""{"t":"term-close","n":123}""");
+            phones[0].C.Expect("term-end");
+            phones[0].C.Expect("ok");
+            phones[2].C.Send("""{"t":"term-open","n":124,"pin":"482916"}""");
+            phones[2].C.Expect("ok");
+        }
+        finally { foreach (var p in phones) p.C.Dispose(); }
+    }
+
+    /// <summary>Two fresh phones can both open a terminal: no slot was kept by what came before.</summary>
+    void BothSlotsAreFree()
+    {
+        var phones = new List<Client>();
+        try
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var c = new Client(_server.Port);
+                phones.Add(c);
+                var id = Pair(c, OpenPairing()).Id;
+                _store.Change(s => { s.Devices.Single(d => d.Id == id).Terminal = true; return 0; });
+            }
+            _server.Update(_store.State);
+            foreach (var c in phones)
+            {
+                c.Send("""{"t":"term-open","n":200,"pin":"482916"}""");
+                Assert.Equal("ok", c.Expect("ok").GetProperty("t").GetString());
+            }
+        }
+        finally { foreach (var c in phones) c.Dispose(); }
+    }
+
+    [Theory]
+    [InlineData("close")]
+    [InlineData("off")]
+    [InlineData("pin")]
+    public void A_terminal_closed_turned_off_or_re_PINned_while_cmd_starts_is_ended_and_its_place_given_back(string what)
+    {
+        var (c, _) = TerminalPhone();
+        using (c)
+        {
+            _host.Gate = new ManualResetEventSlim();
+            c.Send("""{"t":"term-open","n":130,"pin":"482916"}""");
+            Assert.True(_host.Entered.Wait(5000));
+            if (what == "close") c.Send("""{"t":"term-close","n":131}"""); // queued behind the open on this connection
+            if (what == "off") { _store.Change(s => s.TerminalEnabled = false); _server.Update(_store.State); }
+            if (what == "pin") { _store.Change(s => PhoneTerminal.SetPin(s, "482916")); _server.Update(_store.State); } // same digits, a new hash
+            _host.Gate.Set();
+            if (what == "close")
+            {
+                c.Expect("ok"); // opened, then the close that waited for it
+                Assert.Equal("closed", c.Expect("term-end").GetProperty("error").GetString());
+            }
+            else Assert.Equal("term-closed", c.Expect("error").GetProperty("error").GetString());
+        }
+        _host.Gate = null;
+        lock (_host.Opened) Assert.All(_host.Opened, t => Assert.True(t.Disposed));
+        _store.Change(s => { s.TerminalEnabled = true; return PhoneTerminal.SetPin(s, "482916"); });
+        Thread.Sleep(300); // the closed connection leaves the server
+        BothSlotsAreFree();
+    }
+
+    [Fact]
+    public void A_phone_that_disconnects_while_cmd_starts_leaves_no_terminal_and_no_slot()
+    {
+        var (c, _) = TerminalPhone();
+        _host.Gate = new ManualResetEventSlim();
+        c.Send("""{"t":"term-open","n":140,"pin":"482916"}""");
+        Assert.True(_host.Entered.Wait(5000));
+        c.Dispose();
+        Thread.Sleep(300);
+        _host.Gate.Set();
+        _host.Gate = null;
+        Thread.Sleep(300);
+        lock (_host.Opened) Assert.All(_host.Opened, t => Assert.True(t.Disposed));
+        BothSlotsAreFree();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_terminal_that_can_t_start_or_be_recorded_gives_its_place_back(bool startFails)
+    {
+        var (c, _) = TerminalPhone();
+        using (c)
+        {
+            if (startFails) _host.OpenFails = true; else _host.HistoryFails = true;
+            for (var i = 0; i < 3; i++) // three times: a leaked place would leave none
+            {
+                c.Send($$"""{"t":"term-open","n":{{150 + i}},"pin":"482916"}""");
+                Assert.Equal(startFails ? "term-failed" : "term-history", c.Expect("error").GetProperty("error").GetString());
+            }
+            (_host.OpenFails, _host.HistoryFails) = (false, false);
+        }
+        Thread.Sleep(300);
+        BothSlotsAreFree();
+    }
+
+    [Fact]
+    public void A_locked_out_phone_s_attempts_aren_t_written_and_too_many_failures_end_the_connection()
+    {
+        var (c, id) = TerminalPhone();
+        using (c)
+        {
+            _store.Change(s => s.Devices.Single(d => d.Id == id).PinLockedUntilUtc = _now.AddMinutes(10));
+            for (var i = 0; i < PhoneServer.MaxFailures - 1; i++)
+            {
+                c.Send($$"""{"t":"term-open","n":{{160 + i}},"pin":"482916"}""");
+                Assert.Equal("term-locked", c.Expect("error").GetProperty("error").GetString());
+            }
+            Assert.Empty(Events());
+            c.Send("""{"t":"term-open","n":170,"pin":"482916"}""");
+            Assert.Equal("term-locked", c.Expect("error").GetProperty("error").GetString());
+            Assert.True(c.Closed()); // the address is now refused: this connection ends too
+        }
+    }}

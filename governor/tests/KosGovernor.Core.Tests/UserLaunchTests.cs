@@ -1,0 +1,115 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using KosGovernor.Core;
+using Xunit;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>
+/// What the phone opens (Stream Deck, terminal) runs as the logged-in user and never as administrator, even when this test runs elevated
+/// and UAC is off (Explorer's own token is then a full administrator's). Without Explorer (a CI runner's service session) there is no user
+/// to run as: it must refuse, not fall back to the caller's token.
+/// </summary>
+public sealed class UserLaunchTests
+{
+    [Fact]
+    public void A_program_started_for_the_phone_is_never_elevated_and_runs_at_medium_integrity()
+    {
+        if (UserLaunch.ShellSession() is null)
+        {
+            Assert.Throws<InvalidOperationException>(() => UserLaunch.StartUnelevated(@"C:\Windows\System32\cmd.exe", "/c exit"));
+            return;
+        }
+        var si = new UserLaunch.StartupInfoEx { Flags = 0x1, ShowWindow = 0 }; // STARTF_USESHOWWINDOW, SW_HIDE
+        var (process, thread, pid) = UserLaunch.CreateUnelevated(@"C:\Windows\System32\cmd.exe", "cmd.exe /d /c ping -n 3 127.0.0.1 >nul", 0x08000000, null, ref si); // CREATE_NO_WINDOW
+        try
+        {
+            var token = UserLaunch.TokenOf(pid);
+            Assert.NotNull(token);
+            Assert.False(token.Value.Elevated);
+            Assert.Equal(8192, token.Value.Integrity); // medium
+            using var self = Process.GetCurrentProcess();
+            Assert.Equal(UserLaunch.ShellSession(), Process.GetProcessById(pid).SessionId);
+        }
+        finally
+        {
+            try { Process.GetProcessById(pid).Kill(); } catch (ArgumentException) { } // already ended
+            CloseHandle(process);
+            CloseHandle(thread);
+        }
+    }
+
+    [Fact]
+    public void A_program_started_unelevated_really_runs_to_its_end()
+    {
+        if (UserLaunch.ShellSession() is null) return; // covered by the refusal above
+        // With UAC off the token's owner and default DACL are Administrators'; left so, the restricted process can't open itself and hangs.
+        var pid = UserLaunch.StartUnelevated(Path.Combine(Environment.SystemDirectory, "whoami.exe"), "");
+        using var p = Process.GetProcessById(pid);
+        Assert.True(p.WaitForExit(10_000), "the program hung at start");
+    }
+
+    [Fact]
+    public void The_phone_s_terminal_is_cmd_in_its_own_process_unelevated_and_ended_with_everything_it_started()
+    {
+        var output = new System.Text.StringBuilder();
+        var ended = new ManualResetEventSlim();
+        if (UserLaunch.ShellSession() is null)
+        {
+            Assert.Throws<InvalidOperationException>(() => new PhoneTerminalProcess(_ => { }, _ => { }, allowFullAdminUser: true));
+            return;
+        }
+        string? why = null;
+        int child;
+        using (var t = new PhoneTerminalProcess(s => { lock (output) output.Append(s); }, w => { why = w; ended.Set(); }, allowFullAdminUser: true)) // the token itself is what this checks
+        {
+            Assert.NotEqual(Environment.ProcessId, t.Pid);
+            Assert.Equal((false, 8192), UserLaunch.TokenOf(t.Pid));
+            t.Send("whoami /groups /fo csv /nh");
+            t.Send("start /b ping -n 60 127.0.0.1 >nul");
+            t.Send("echo done-%COMSPEC:~0,1%");
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed < TimeSpan.FromSeconds(15)) { lock (output) if (output.ToString().Contains("done-")) break; Thread.Sleep(50); }
+            string text;
+            lock (output) text = output.ToString();
+            Assert.Contains("S-1-16-8192", text);     // medium mandatory level
+            Assert.DoesNotContain("S-1-16-12288", text); // never high
+            Thread.Sleep(500);
+            child = Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == t.Pid);
+            Assert.NotEqual(0, child); // the ping it started runs, under the terminal (outer cmd, inner cmd, ping)
+        }
+        Assert.True(ended.Wait(5000));
+        Assert.Equal("closed", why);
+        Thread.Sleep(500);
+        Assert.Throws<ArgumentException>(() => Process.GetProcessById(child)); // the job ended it too
+    }
+
+    [Fact]
+    public void The_terminal_refuses_to_start_while_the_user_is_a_full_administrator()
+    {
+        if (UserLaunch.UserIsStandard()) return; // UAC on: covered by the test above (it runs, unelevated)
+        var ex = Assert.Throws<InvalidOperationException>(() => new PhoneTerminalProcess(_ => { }, _ => { }));
+        Assert.Contains("UAC is off", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("S-1-5-32-544", true)]
+    [InlineData("S-1-5-32-551", true)]   // Backup Operators
+    [InlineData("S-1-5-21-1-2-3-512", true)] // Domain Admins
+    [InlineData("S-1-5-21-1-2-3-519", true)] // Enterprise Admins
+    [InlineData("S-1-5-21-1-2-3-513", false)] // Domain Users
+    [InlineData("S-1-5-32-545", false)]  // Users
+    [InlineData("S-1-5-11", false)]
+    public void Administrator_groups_are_made_deny_only(string sid, bool admin) => Assert.Equal(admin, UserLaunch.IsAdminGroup(sid));
+
+    static int ParentOf(int pid)
+    {
+        var info = new long[6];
+        if (pid == 0) return 0;
+        using var p = Process.GetProcessById(pid);
+        return NtQueryInformationProcess(p.Handle, 0, info, info.Length * 8, out _) == 0 ? (int)info[5] : 0; // PROCESS_BASIC_INFORMATION.InheritedFromUniqueProcessId
+    }
+
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int cls, long[] info, int length, out int returned);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+}

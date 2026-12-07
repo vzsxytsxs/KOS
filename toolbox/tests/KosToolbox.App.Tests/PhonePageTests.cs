@@ -36,6 +36,91 @@ public sealed class PhonePageTests : IDisposable
         public PhonePairing NewPairing(DateTime now) { Calls.Add("new"); State.PairCodeHash = "hash2"; return new PhonePairing("kos://pair?c=2", now + PhoneApi.PairCodeLifetime); }
         public bool Revoke(string id) { Calls.Add("revoke " + id); return State.Devices.RemoveAll(d => d.Id == id) > 0; }
         public Task<PhoneCheck> CheckAsync(int port, bool on, TimeSpan wait) => Task.FromResult(new PhoneCheck(Listening, Listening, Listening, true, true));
+        public string? SaveDeck(DeckButton button) { Calls.Add("deck " + button.Name); return PhoneDeck.Save(State, button); }
+        public void RemoveDeck(string id) { Calls.Add("remove " + id); PhoneDeck.Remove(State, id); }
+        public void MoveDeck(string id, int by) { Calls.Add($"move {id} {by}"); PhoneDeck.Move(State, id, by); }
+        public void SetTerminal(bool on) { Calls.Add("terminal " + on); State.TerminalEnabled = on; }
+        public string? SetTerminalPin(string pin) { Calls.Add("pin"); return PhoneTerminal.SetPin(State, pin); }
+        public void AllowTerminal(string id, bool allow) { Calls.Add($"allow {id} {allow}"); State.Devices.Single(d => d.Id == id).Terminal = allow; }
+        public List<PhoneTerminal.HistoryLine> Lines = new();
+        public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => Lines;
+        public string? Account;
+        public string? TerminalAccountProblem() => Account;
+    }
+
+    [Fact]
+    public async Task The_terminal_is_turned_on_given_a_PIN_allowed_per_phone_and_its_history_shown_newest_first()
+    {
+        var svc = new FakeService();
+        svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30) });
+        svc.Lines.Add(new(Now.AddMinutes(-2), "Pixel", "dev1", "terminal opened"));
+        svc.Lines.Add(new(Now.AddMinutes(-1), "Pixel", "dev1", "dir"));
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.False(page.TerminalOn); // off by default
+        Assert.EndsWith("dir", page.History[0]);
+
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => page.TerminalOn);
+        Assert.Contains("no PIN", page.TerminalStatus);
+
+        page.SetPinCommand.Execute("12345"); // too short: refused before the service
+        await WaitUntil(() => Toasted().Count > 0 && Toasted()[^1].Message == PhoneTerminal.PinProblem("12345"));
+        Assert.Null(svc.State.TerminalPin);
+        page.SetPinCommand.Execute("482916");
+        await WaitUntil(() => svc.State.TerminalPin is not null);
+        Assert.DoesNotContain("482916", svc.State.TerminalPin);
+
+        page.Devices[0].TerminalCommand.Execute(null);
+        await WaitUntil(() => page.Devices[0].Terminal);
+        Assert.Equal("On for 1 phone.", page.TerminalStatus);
+        Assert.Equal(["terminal True", "pin", "allow dev1 True"], svc.Calls);
+    }
+
+    [Fact]
+    public async Task A_deck_button_is_saved_with_the_program_s_own_icon_edited_and_removed()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.True(page.DeckIsEmpty);
+        page.EditName = "Notepad";
+        page.EditPath = @"C:\Windows\notepad.exe";
+        Assert.NotNull(page.EditIconImage); // no icon chosen: the program's own
+        page.SaveDeckCommand.Execute(null);
+        await WaitUntil(() => page.Deck.Count == 1);
+        var saved = svc.State.Deck[0];
+        Assert.Equal(("Notepad", @"C:\Windows\notepad.exe"), (saved.Name, saved.Path));
+        Assert.NotNull(PhoneDeck.IconBytes(saved.Icon!));
+        Assert.Equal("", page.EditName); // the editor is cleared for the next one
+        Assert.Equal(Txt.DeckSaved("Notepad"), Toasted()[^1].Message);
+
+        page.Deck[0].EditCommand.Execute(null);
+        Assert.True(page.IsEditing);
+        page.EditName = "Notes";
+        page.SaveDeckCommand.Execute(null);
+        await WaitUntil(() => page.Deck is [{ Name: "Notes" }]);
+        Assert.Single(svc.State.Deck);
+        Assert.Equal(saved.Id, svc.State.Deck[0].Id);
+
+        page.Deck[0].RemoveCommand.Execute(null);
+        await WaitUntil(() => page.DeckIsEmpty);
+        Assert.Empty(svc.State.Deck);
+    }
+
+    [Fact]
+    public async Task A_deck_button_that_isn_t_valid_is_refused_with_a_warning()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        page.EditName = "Bad";
+        page.EditPath = @"notepad.exe";
+        Assert.Null(page.EditIconImage);
+        page.SaveDeckCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count == 1);
+        Assert.Equal(ToastKind.Warning, Toasted()[0].Kind);
+        Assert.Empty(svc.State.Deck);
+        Assert.Equal("Bad", page.EditName); // kept, to fix it
     }
 
     static async Task WaitUntil(Func<bool> condition)
@@ -153,4 +238,24 @@ public sealed class PhonePageTests : IDisposable
             Assert.Equal(new byte[4], ((System.IO.MemoryStream)data.GetData(format)).ToArray()); // a DWORD 0: "no"
         Assert.True(data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing"));
     }
-}
+
+    [Fact]
+    public async Task With_UAC_off_the_terminal_card_says_it_can_t_open()
+    {
+        var svc = new FakeService { Account = "term-uac-off" };
+        svc.State.TerminalEnabled = true;
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+    }
+
+    [Theory]
+    [InlineData("term-admin-account")]
+    [InlineData("term-failed")]
+    public async Task The_terminal_card_says_why_the_account_can_t_have_a_terminal(string problem)
+    {
+        var svc = new FakeService { Account = problem };
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.Equal(problem == "term-admin-account" ? Txt.TermAdminAccount : Txt.TermNoUser, page.TerminalStatus);
+    }}

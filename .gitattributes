@@ -26,3 +26,6 @@
 
 # Signature fixtures made with Inno Setup's ISSigTool and a throwaway test key (test.ispublickey: its private half is not in the repository): the bytes are what was signed.
 /toolbox/tests/KosToolbox.Core.Tests/Fixtures/issig/* -text
+
+# The phone app's notice is read in tests and shipped in the APK as is: LF on every checkout.
+/phone/app/src/main/assets/*.txt text eol=lf

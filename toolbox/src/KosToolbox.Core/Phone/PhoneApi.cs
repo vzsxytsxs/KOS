@@ -22,9 +22,14 @@ public sealed class PhoneDevice
     public DateTime LastSeenUtc { get; set; }
     /// <summary>The token stops working after this; each connection moves it <see cref="PhoneApi.TokenLifetime"/> ahead.</summary>
     public DateTime ExpiresUtc { get; set; }
+    /// <summary>Allowed to open the terminal (set in the toolbox; a new phone never is).</summary>
+    public bool Terminal { get; set; }
+    /// <summary>Wrong terminal PINs in a row, and until when the phone is locked out of the terminal (<see cref="PhoneTerminal"/>).</summary>
+    public int PinFailures { get; set; }
+    public DateTime PinLockedUntilUtc { get; set; }
 }
 
-/// <summary>KOS Engine's phone API, in %ProgramData%\TheKOS\Phone\phone.json (only administrators write that folder; users can read it, not the certificate): the toolbox and the engine both write it.</summary>
+/// <summary>KOS Engine's phone API, in %ProgramData%\TheKOS\Phone\phone.json (only administrators write that folder; the file itself is SYSTEM and Administrators only, as is the certificate): the toolbox and the engine both write it.</summary>
 public sealed class PhoneApiState
 {
     public bool Enabled { get; set; }
@@ -34,6 +39,12 @@ public sealed class PhoneApiState
     public DateTime PairCodeExpiresUtc { get; set; }
     public int PairCodeFailures { get; set; }
     public List<PhoneDevice> Devices { get; set; } = new();
+    /// <summary>The Stream Deck's buttons, in order (<see cref="PhoneDeck"/>).</summary>
+    public List<DeckButton> Deck { get; set; } = new();
+    /// <summary>The terminal's own switch (off by default; the API being on isn't enough).</summary>
+    public bool TerminalEnabled { get; set; }
+    /// <summary>The terminal PIN as PBKDF2-SHA256 with its salt (<see cref="PhoneTerminal.SetPin"/>); null = none set, the terminal can't open.</summary>
+    public string? TerminalPin { get; set; }
 }
 
 public enum PairResult { Paired, NoCode, Expired, Wrong, Full }
