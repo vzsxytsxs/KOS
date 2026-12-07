@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "option", "devices", "device", "ping".
+/// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "option", "devices", "device", "term-open", "term-in", "term-close", "ping".
 /// Every field is checked by <see cref="PhoneServer"/> as untrusted input; anything else is refused and the connection closed.
 /// </summary>
 public sealed class PhoneRequest
@@ -25,6 +25,10 @@ public sealed class PhoneRequest
     public int? Value { get; set; }
     /// <summary>"device" lighting: the colour, 0xRRGGBB.</summary>
     public int? Color { get; set; }
+    /// <summary>"term-open": the terminal PIN set on the PC.</summary>
+    public string? Pin { get; set; }
+    /// <summary>"term-in": one line for the terminal.</summary>
+    public string? Text { get; set; }
 }
 
 /// <summary>
@@ -64,6 +68,8 @@ public sealed class PhoneMessage
     public string[]? Held { get; set; }
     /// <summary>"devices" (all, the answer to "devices") or "device" (one, after a change): the supported peripherals.</summary>
     public PhonePeripheral[]? Devices { get; set; }
+    /// <summary>"term-out": the terminal's output.</summary>
+    public string? Text { get; set; }
 }
 
 /// <summary>The thread director for the phone: the game, its cores, its busiest threads and where they run, and what it moved.</summary>

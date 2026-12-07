@@ -49,5 +49,49 @@ public sealed class UserLaunchTests
         Assert.True(p.WaitForExit(10_000), "the program hung at start");
     }
 
+    [Fact]
+    public void The_phone_s_terminal_is_cmd_in_its_own_process_unelevated_and_ended_with_everything_it_started()
+    {
+        var output = new System.Text.StringBuilder();
+        var ended = new ManualResetEventSlim();
+        if (UserLaunch.ShellSession() is null)
+        {
+            Assert.Throws<InvalidOperationException>(() => new PhoneTerminalProcess(_ => { }, _ => { }));
+            return;
+        }
+        string? why = null;
+        int child;
+        using (var t = new PhoneTerminalProcess(s => { lock (output) output.Append(s); }, w => { why = w; ended.Set(); }))
+        {
+            Assert.NotEqual(Environment.ProcessId, t.Pid);
+            Assert.Equal((false, 8192), UserLaunch.TokenOf(t.Pid));
+            t.Send("whoami /groups /fo csv /nh");
+            t.Send("start /b ping -n 60 127.0.0.1 >nul");
+            t.Send("echo done-%COMSPEC:~0,1%");
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed < TimeSpan.FromSeconds(15)) { lock (output) if (output.ToString().Contains("done-")) break; Thread.Sleep(50); }
+            string text;
+            lock (output) text = output.ToString();
+            Assert.Contains("S-1-16-8192", text);     // medium mandatory level
+            Assert.DoesNotContain("S-1-16-12288", text); // never high
+            Thread.Sleep(500);
+            child = Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == t.Pid);
+            Assert.NotEqual(0, child); // the ping it started runs, under the terminal (outer cmd, inner cmd, ping)
+        }
+        Assert.True(ended.Wait(5000));
+        Assert.Equal("closed", why);
+        Thread.Sleep(500);
+        Assert.Throws<ArgumentException>(() => Process.GetProcessById(child)); // the job ended it too
+    }
+
+    static int ParentOf(int pid)
+    {
+        var info = new long[6];
+        if (pid == 0) return 0;
+        using var p = Process.GetProcessById(pid);
+        return NtQueryInformationProcess(p.Handle, 0, info, info.Length * 8, out _) == 0 ? (int)info[5] : 0; // PROCESS_BASIC_INFORMATION.InheritedFromUniqueProcessId
+    }
+
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int cls, long[] info, int length, out int returned);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 }

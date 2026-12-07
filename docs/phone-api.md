@@ -38,9 +38,12 @@ TLS 1.2 or 1.3 over TCP, port 47913, one JSON object per line (UTF-8). One conne
 | `{"t":"option","n":6,"key":"threadDirector","value":0}` | Change one gamemode or thread director option of the active profile (see [Gamemode options](#gamemode-options)) |
 | `{"t":"devices","n":7}` | Read the supported peripherals now (answered `devices`) |
 | `{"t":"device","n":8,"id":"1A2B3C4D5E6F","key":"dpi","value":1600}` | Change one peripheral setting (`dpi`, `polling`, `profile`, `lighting` with the effect 0–3 and `color`, `brightness`); see [Peripherals and lighting](#peripherals-and-lighting) |
+| `{"t":"term-open","n":9,"pin":"…"}` | Open the terminal with the PIN set in the toolbox (see [Terminal](#terminal)) |
+| `{"t":"term-in","n":10,"text":"dir"}` | One line typed in the terminal (at most 900 characters, no control characters but tab) |
+| `{"t":"term-close","n":11}` | Close the terminal |
 | `{"t":"ping","n":4}` | Keep the connection (answered `pong`) |
 
-The list is **closed**: nothing else is taken (no path, no file), and the phone never names a program, and every field is checked as untrusted input. Before signing in, only `pair` and `auth`; anything else is refused and the connection closed. A signed-in phone that sends anything else gets `unknown-action` and is disconnected.
+The list is **closed**: nothing else is taken (no path, no file), and the phone never names a program, and every field is checked as untrusted input. The one exception is the [terminal](#terminal), off by default: a line typed there is run by `cmd.exe` as the logged-in user, without administrator rights, and only after the toolbox turned it on, allowed that phone and set a PIN. Before signing in, only `pair` and `auth`; anything else is refused and the connection closed. A signed-in phone that sends anything else gets `unknown-action` and is disconnected.
 
 | From the PC | Meaning |
 |---|---|
@@ -49,7 +52,9 @@ The list is **closed**: nothing else is taken (no path, no file), and the phone 
 | `state` | The readings: **only what changed** since the last line on that connection. `cpu`, `gpu` (%), `cpuTemp`, `gpuTemp` (°C), `ramUsedMb`, `ramTotalMb`, `fps`, `gamemode`, `profile`, `profiles`, `game`, `hung`, `running` (the ids of the Stream Deck buttons whose program runs), `director` (what the thread director does now: `active`, `game`, `cores`, `widened`, `load` %, the 8 busiest `threads` with `busy` %, their own core `cpu` or -1 and the `decision`, `moved`, `lowered`, the last 5 `history` lines), `options` (name → value) and `held` (options on but held off by anti-cheat compatibility); -1 or "" = unknown |
 | `deck` (`deck`: `id`, `name`, `icon`) | The Stream Deck's buttons, right after `hello` and again when the toolbox changes them. `icon` is a PNG (base64, at most 16 KB); never the program or its arguments |
 | `devices` / `device` (`devices`) | The supported peripherals (the answer to `devices`), or the one just changed, read back |
-| `ok` / `error` (`n` echoed) | The answer to a request; `error` holds a code (`pair-code`, `pair-expired`, `pair-closed`, `full`, `auth`, `expired`, `not-signed-in`, `bad-request`, `unknown-action`, `profile`, `deck-unknown`, `deck-missing`, `deck-needs-admin`, `deck-no-window`, `deck-not-running`, `deck-invalid`, `deck-failed`, `option`, `device-unknown`, `device-refused`, `device-failed`) |
+| `term-out` (`text`) | The terminal's output as it comes (UTF-8) |
+| `term-end` (`error`: `closed`, `idle`, `off`, `exited`, `disconnected`) | The terminal ended, and why |
+| `ok` / `error` (`n` echoed) | The answer to a request; `error` holds a code (`pair-code`, `pair-expired`, `pair-closed`, `full`, `auth`, `expired`, `not-signed-in`, `bad-request`, `unknown-action`, `profile`, `deck-unknown`, `deck-missing`, `deck-needs-admin`, `deck-no-window`, `deck-not-running`, `deck-invalid`, `deck-failed`, `option`, `device-unknown`, `device-refused`, `device-failed`, `term-off`, `term-not-allowed`, `term-no-pin`, `term-pin`, `term-locked`, `term-busy`, `term-closed`, `term-bad`, `term-history`, `term-failed`) |
 
 The readings are taken once a second, and only while a phone is connected: CPU and memory from Windows, the GPU load from Windows' GPU engine counter (any NVIDIA, AMD or Intel card, the number Task Manager shows: the busiest engine, its processes added up), the GPU temperature of the first NVIDIA card through NVAPI (not NVML; NVAPI's load is used only when Windows has no GPU counter), the CPU temperature through PawnIO when it is installed, the frame rate of the game in front from RTSS's shared memory when RTSS runs, and whether that game's window stopped responding (Windows' own "not responding"). A gamemode or profile change is sent at once, not at the next second.
 
@@ -74,6 +79,16 @@ The mice, keyboards and docks the toolbox's Peripherals page supports, through t
 - A Razer dock showing the mouse's battery (Peripherals page) keeps that light: the phone can't change it.
 - Gamemode's own peripheral changes stay journaled: gamemode off puts back only what is still as gamemode left it, so a value changed from the phone during gamemode stays (as one changed in the toolbox does).
 - The toolbox's Peripherals page and the engine may talk to the same device at once; a change that collides fails (`device-failed`) and can be tried again.
+
+## Terminal
+
+A command prompt on the phone. **Off by default**, with its own switch in KOS Toolbox (System › Phone › Terminal), apart from the API's.
+
+- **Who**: only phones allowed one by one on their row in the toolbox (pairing alone isn't enough), with a PIN of 6 to 12 digits set in the toolbox. Only a salted hash is saved (PBKDF2-SHA256, 210 000 iterations, compared in constant time) in `phone.json` (SYSTEM and Administrators only). 5 wrong PINs lock that phone out of the terminal for 15 minutes; the count is saved, so reconnecting doesn't reset it, and a new PIN clears it. A wrong PIN also counts as a failure of the address (the limits below).
+- **How it runs**: `cmd.exe /d` in a process of its own, never inside the engine, started as the logged-in user **without administrator rights** (the Stream Deck's restricted token: Administrators deny-only, a standard user's privileges, medium integrity), with no window, from the user's profile folder. Its input and output go through two named pipes with random names, openable only by that user, SYSTEM and Administrators; the engine checks the process at the other end is the one it started. Everything runs in a job object: closing the terminal ends cmd and everything it started.
+- **How long**: it closes after 5 minutes without a line typed, when the phone closes it or disconnects, when the terminal is turned off or that phone is no longer allowed (at once, at the engine's wake), and when cmd exits. At most 2 terminals open at once.
+- **History**: every opening (or refused PIN), every line and every close is written to `%ProgramData%\TheKOS\Phone\terminal-history.log` (time, phone, what; SYSTEM and Administrators only; past 1 MB it moves to `.1`) **before** it runs. If it can't be written, nothing runs (`term-history`). The toolbox shows the last 200 lines.
+- Output is UTF-8 (`chcp 65001`). A program waiting for a key or showing a full-screen view (`more`, `edit`) waits until the terminal is closed: it is a line-by-line prompt, not a console.
 
 ## Limits
 

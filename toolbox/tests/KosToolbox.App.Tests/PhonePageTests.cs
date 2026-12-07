@@ -39,6 +39,40 @@ public sealed class PhonePageTests : IDisposable
         public string? SaveDeck(DeckButton button) { Calls.Add("deck " + button.Name); return PhoneDeck.Save(State, button); }
         public void RemoveDeck(string id) { Calls.Add("remove " + id); PhoneDeck.Remove(State, id); }
         public void MoveDeck(string id, int by) { Calls.Add($"move {id} {by}"); PhoneDeck.Move(State, id, by); }
+        public void SetTerminal(bool on) { Calls.Add("terminal " + on); State.TerminalEnabled = on; }
+        public string? SetTerminalPin(string pin) { Calls.Add("pin"); return PhoneTerminal.SetPin(State, pin); }
+        public void AllowTerminal(string id, bool allow) { Calls.Add($"allow {id} {allow}"); State.Devices.Single(d => d.Id == id).Terminal = allow; }
+        public List<PhoneTerminal.HistoryLine> Lines = new();
+        public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => Lines;
+    }
+
+    [Fact]
+    public async Task The_terminal_is_turned_on_given_a_PIN_allowed_per_phone_and_its_history_shown_newest_first()
+    {
+        var svc = new FakeService();
+        svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30) });
+        svc.Lines.Add(new(Now.AddMinutes(-2), "Pixel", "dev1", "terminal opened"));
+        svc.Lines.Add(new(Now.AddMinutes(-1), "Pixel", "dev1", "dir"));
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.False(page.TerminalOn); // off by default
+        Assert.EndsWith("dir", page.History[0]);
+
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => page.TerminalOn);
+        Assert.Contains("no PIN", page.TerminalStatus);
+
+        page.SetPinCommand.Execute("12345"); // too short: refused before the service
+        await WaitUntil(() => Toasted().Count > 0 && Toasted()[^1].Message == PhoneTerminal.PinProblem("12345"));
+        Assert.Null(svc.State.TerminalPin);
+        page.SetPinCommand.Execute("482916");
+        await WaitUntil(() => svc.State.TerminalPin is not null);
+        Assert.DoesNotContain("482916", svc.State.TerminalPin);
+
+        page.Devices[0].TerminalCommand.Execute(null);
+        await WaitUntil(() => page.Devices[0].Terminal);
+        Assert.Equal("On for 1 phone.", page.TerminalStatus);
+        Assert.Equal(["terminal True", "pin", "allow dev1 True"], svc.Calls);
     }
 
     [Fact]

@@ -22,6 +22,10 @@ public interface IPhoneService
     string? SaveDeck(DeckButton button);
     void RemoveDeck(string id);
     void MoveDeck(string id, int by);
+    void SetTerminal(bool on);
+    string? SetTerminalPin(string pin);
+    void AllowTerminal(string id, bool allow);
+    IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory();
 }
 
 sealed class RealPhoneService : IPhoneService
@@ -35,10 +39,17 @@ sealed class RealPhoneService : IPhoneService
     public string? SaveDeck(DeckButton button) => PhoneControl.SaveDeck(button);
     public void RemoveDeck(string id) => PhoneControl.RemoveDeck(id);
     public void MoveDeck(string id, int by) => PhoneControl.MoveDeck(id, by);
+    public void SetTerminal(bool on) => PhoneControl.SetTerminal(on);
+    public string? SetTerminalPin(string pin) => PhoneControl.SetTerminalPin(pin);
+    public void AllowTerminal(string id, bool allow) => PhoneControl.AllowTerminal(id, allow);
+    public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => PhoneTerminal.History();
 }
 
-public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand revoke)
+public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand revoke, ICommand terminal)
 {
+    public bool Terminal { get; } = device.Terminal;
+    public string TerminalText { get; } = device.Terminal ? Txt.TermDisallow : Txt.TermAllow;
+    public ICommand TerminalCommand { get; } = terminal;
     public string Id { get; } = device.Id;
     public string Name { get; } = device.Name;
     public string Line { get; } = Txt.PhoneDeviceLine(device.PairedUtc.ToLocalTime(), device.LastSeenUtc.ToLocalTime(), device.ExpiresUtc.ToLocalTime(), now > device.ExpiresUtc);
@@ -113,6 +124,7 @@ public sealed partial class PhonePageViewModel : PageViewModel
             _state = await Task.Run(_svc.Load);
             Problem = null;
             _check = await _svc.CheckAsync(_state.Port, _state.Enabled, TimeSpan.Zero);
+            if (!_historyRead) await LoadHistoryAsync(); // once; then its own Refresh button (the 3 s refresh doesn't reread it)
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -132,8 +144,9 @@ public sealed partial class PhonePageViewModel : PageViewModel
     void Show()
     {
         var now = _now();
-        Devices = _state.Devices.OrderByDescending(d => d.LastSeenUtc).Select(d => new PhoneDeviceRow(d, now, new AsyncCommand(() => RevokeAsync(d)))).ToList();
+        Devices = _state.Devices.OrderByDescending(d => d.LastSeenUtc).Select(d => new PhoneDeviceRow(d, now, new AsyncCommand(() => RevokeAsync(d)), new AsyncCommand(() => AllowTerminalAsync(d)))).ToList();
         ShowDeck();
+        ShowTerminal();
         foreach (var name in new[] { nameof(IsOn), nameof(ToggleText), nameof(StatusText), nameof(RuleText), nameof(ShowsCode), nameof(ShowsNewCode), nameof(Link), nameof(CodeText) }) Raise(name);
         CommandManager.InvalidateRequerySuggested();
     }

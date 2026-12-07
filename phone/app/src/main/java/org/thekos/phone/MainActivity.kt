@@ -63,6 +63,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import android.graphics.BitmapFactory
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -115,7 +119,8 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
                 0 -> Dashboard(session)
                 1 -> GamemodeScreen(session)
                 2 -> DeckScreen(session)
-                else -> DevicesScreen(session)
+                3 -> DevicesScreen(session)
+                else -> TerminalScreen(session)
             }
         }
         session.message?.let { Text(it, color = Color(0xFFFFB74D), fontSize = 14.sp) }
@@ -130,7 +135,36 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     }
 }
 
-private val TABS = listOf("PC", "Gamemode", "Deck", "Devices")
+private val TABS = listOf("PC", "Gamemode", "Deck", "Devices", "Terminal")
+
+/**
+ * The PC's command prompt, as the logged-in user without administrator rights: opened with the PIN set in KOS Toolbox (only for phones
+ * allowed there; it closes after 5 idle minutes). The PIN field is cleared once sent; the output stays only in memory.
+ */
+@Composable
+private fun TerminalScreen(session: PcSession) {
+    val online = session.link == Link.Online
+    if (!session.terminalOpen) {
+        var pin by remember { mutableStateOf("") }
+        Text("The terminal must be on in KOS Toolbox (System › Phone › Terminal), with this phone allowed there.", color = Color.Gray, fontSize = 13.sp)
+        OutlinedTextField(
+            value = pin, onValueChange = { v -> pin = v.filter { it.isDigit() }.take(12) }, label = { Text("PIN") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        )
+        Button(enabled = online && pin.length >= 6, onClick = { session.termOpen(pin); pin = "" }) { Text("Open terminal") }
+    } else {
+        var line by remember { mutableStateOf("") }
+        Text(
+            session.terminal.ifEmpty { " " }, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color(0xFFE0E0E0),
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF101010), RoundedCornerShape(8.dp)).padding(8.dp),
+        )
+        OutlinedTextField(value = line, onValueChange = { line = it.replace("\n", "") }, label = { Text("Command") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = online, onClick = { session.termIn(line); line = "" }) { Text("Run") }
+            OutlinedButton(enabled = online, onClick = { session.termClose() }) { Text("Close") }
+        }
+    }
+}
 
 private fun footer(openedMs: Long?, s: PcSession) = buildList {
     openedMs?.let { add("Opened in $it ms") }

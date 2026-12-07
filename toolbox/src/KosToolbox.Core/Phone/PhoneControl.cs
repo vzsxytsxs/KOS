@@ -66,6 +66,29 @@ public static class PhoneControl
         GovernorFanCurve.WakeEngine();
     }
 
+    /// <summary>Turns the phone's terminal on or off (its own switch, off by default); off ends every open session at the engine's wake.</summary>
+    public static void SetTerminal(bool on)
+    {
+        PhoneApi.Change(s => { s.TerminalEnabled = on; return 0; });
+        GovernorFanCurve.WakeEngine();
+        Log.Info($"Phone API: terminal turned {(on ? "on" : "off")}.");
+    }
+
+    /// <summary>Sets the terminal's PIN (only a salted hash is saved; every phone's wrong attempts are cleared); why not, or null.</summary>
+    public static string? SetTerminalPin(string pin)
+    {
+        var problem = PhoneApi.Change(s => PhoneTerminal.SetPin(s, pin));
+        if (problem is null) Log.Info("Phone API: terminal PIN changed.");
+        return problem;
+    }
+
+    /// <summary>Allows a paired phone to open the terminal, or not (not ends its open session at the engine's wake).</summary>
+    public static void AllowTerminal(string id, bool allow)
+    {
+        PhoneApi.Change(s => { foreach (var d in s.Devices.Where(d => d.Id == id)) d.Terminal = allow; return 0; });
+        GovernorFanCurve.WakeEngine();
+    }
+
     /// <summary>A new one-time code (the old QR code stops working); the firewall rule follows this PC's networks of now.</summary>
     public static PhonePairing NewPairing(DateTime now)
     {

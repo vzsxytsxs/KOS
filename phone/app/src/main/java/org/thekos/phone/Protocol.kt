@@ -198,6 +198,16 @@ object Replies {
         "device-unknown" -> "That device isn't connected to the PC any more: refresh."
         "device-refused" -> "The device doesn't take that value (see KOS Engine's log)."
         "device-failed" -> "The device didn't take the change (asleep or busy?): try again."
+        "term-off" -> "The terminal is off in KOS Toolbox (System › Phone › Terminal)."
+        "term-not-allowed" -> "This phone isn't allowed to open the terminal: allow it in KOS Toolbox."
+        "term-no-pin" -> "No terminal PIN is set yet: set one in KOS Toolbox."
+        "term-pin" -> "Wrong PIN."
+        "term-locked" -> "Too many wrong PINs: this phone is locked out of the terminal for 15 minutes."
+        "term-busy" -> "The PC already has as many terminals open as it allows."
+        "term-closed" -> "The terminal is closed: open it again."
+        "term-bad" -> "That line can't be sent (one line, no control characters, at most 900 characters)."
+        "term-history" -> "The PC couldn't write its terminal history, so nothing ran."
+        "term-failed" -> "The PC couldn't start the terminal (see KOS Engine's log)."
         else -> "The PC refused: $error"
     }
 }
@@ -214,4 +224,18 @@ object Requests {
     fun devices(n: Int) = JSONObject().put("t", "devices").put("n", n)
     fun device(n: Int, id: String, key: String, value: Int, color: Int? = null) = JSONObject().put("t", "device").put("n", n).put("id", id).put("key", key).put("value", value).also { if (color != null) it.put("color", color) }
     fun deck(n: Int, id: String, hold: Boolean) = JSONObject().put("t", "deck").put("n", n).put("id", id).put("hold", hold)
+    fun termOpen(n: Int, pin: String) = JSONObject().put("t", "term-open").put("n", n).put("pin", pin)
+    /** A line for the terminal; null when the PC wouldn't take it (its line limit, 1024 bytes, or the command's, 900 characters). */
+    fun termIn(n: Int, text: String): JSONObject? =
+        JSONObject().put("t", "term-in").put("n", n).put("text", text).takeIf { text.length <= 900 && it.toString().toByteArray(Charsets.UTF_8).size < 1024 }
+    fun termClose(n: Int) = JSONObject().put("t", "term-close").put("n", n)
+}
+
+/** What the terminal shows: the PC's output as it comes, the oldest dropped past [max] characters. */
+object TermScreen {
+    const val MAX = 64 * 1024
+    fun append(screen: String, text: String, max: Int = MAX): String {
+        val all = screen + text
+        return if (all.length <= max) all else all.substring(all.length - max)
+    }
 }

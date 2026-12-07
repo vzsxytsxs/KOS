@@ -1,0 +1,82 @@
+using System.IO;
+using System.Windows.Controls;
+using System.Windows.Input;
+using KosToolbox.Core.Phone;
+using KosToolbox.Core.Text;
+
+namespace KosToolbox.ViewModels;
+
+/// <summary>
+/// The Phone page's Terminal card: its own switch (off by default), the PIN (typed here only; a salted hash is saved), which phones may open
+/// it (on each paired phone's row) and the history of what was run from the phone.
+/// </summary>
+public sealed partial class PhonePageViewModel
+{
+    IReadOnlyList<string> _history = [];
+    bool _historyRead;
+
+    public bool TerminalOn => _state.TerminalEnabled;
+    public string TerminalToggleText => TerminalOn ? Txt.TermTurnOff : Txt.TermTurnOn;
+    public string TerminalStatus => Txt.TermStatus(TerminalOn, _state.TerminalPin is not null, _state.Devices.Count(d => d.Terminal));
+    public IReadOnlyList<string> History { get => _history; private set { Set(ref _history, value); Raise(nameof(HistoryIsEmpty)); } }
+    public bool HistoryIsEmpty => _history.Count == 0;
+
+    public ICommand TerminalToggleCommand => _termToggle ??= new AsyncCommand(ToggleTerminalAsync, () => !_busy && !NeedsAdmin);
+    /// <summary>The parameter is the PasswordBox (its password can't be bound); it is cleared once read.</summary>
+    public ICommand SetPinCommand => _setPin ??= new AsyncCommand(SetPinAsync, _ => !_busy && !NeedsAdmin);
+    public ICommand RefreshHistoryCommand => _refreshHistory ??= new AsyncCommand(LoadHistoryAsync, () => !NeedsAdmin);
+    ICommand? _termToggle, _setPin, _refreshHistory;
+
+    void ShowTerminal()
+    {
+        foreach (var name in new[] { nameof(TerminalOn), nameof(TerminalToggleText), nameof(TerminalStatus) }) Raise(name);
+    }
+
+    async Task ToggleTerminalAsync() => await Change(() => _svc.SetTerminal(!TerminalOn), () => TerminalOn ? Txt.TermTurnedOn : Txt.TermTurnedOff);
+
+    async Task SetPinAsync(object? box)
+    {
+        var pin = box is PasswordBox p ? p.Password : box as string ?? "";
+        if (box is PasswordBox clear) clear.Clear();
+        if (PhoneTerminal.PinProblem(pin) is { } problem) { Toasts.Show(problem, ToastKind.Warning); return; }
+        await Change(() => { if (_svc.SetTerminalPin(pin) is { } why) throw new InvalidOperationException(why); }, () => Txt.TermPinSet);
+    }
+
+    Task AllowTerminalAsync(PhoneDevice device) =>
+        Change(() => _svc.AllowTerminal(device.Id, !device.Terminal), () => Txt.TermAllowed(device.Name, _state.Devices.Any(d => d.Id == device.Id && d.Terminal)));
+
+    /// <summary>Applies a change, reads the state back and toasts what was read.</summary>
+    async Task Change(Action change, Func<string> done)
+    {
+        _busy = true;
+        try
+        {
+            await Task.Run(change);
+            _state = await Task.Run(_svc.Load);
+            Toasts.Show(done());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            Toasts.Show(Txt.PhoneFailed(ex.Message), ToastKind.Error);
+        }
+        finally
+        {
+            _busy = false;
+            Show();
+        }
+    }
+
+    async Task LoadHistoryAsync()
+    {
+        _historyRead = true;
+        try
+        {
+            var lines = await Task.Run(_svc.TerminalHistory);
+            History = lines.Reverse().Select(l => Txt.TermHistoryLine(l.Utc.ToLocalTime(), l.Device, l.What)).ToList(); // newest first
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            History = [Txt.PhoneFailed(ex.Message)];
+        }
+    }
+}

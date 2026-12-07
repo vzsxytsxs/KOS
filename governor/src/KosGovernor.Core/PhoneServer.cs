@@ -28,6 +28,10 @@ public interface IPhoneHost
     PhonePeripheral[] Peripherals();
     /// <summary>One peripheral setting, checked against the device's own report and read back: null when done (<paramref name="now"/>), else the error for the phone.</summary>
     string? SetPeripheral(string id, string setting, int value, int? color, out PhonePeripheral? now);
+    /// <summary>Starts a terminal (cmd in a process of its own, unelevated): <paramref name="output"/> as it comes, <paramref name="ended"/> once.</summary>
+    IPhoneTerminal OpenTerminal(Action<string> output, Action<string> ended);
+    /// <summary>One line in the terminal's history (written before what it describes runs).</summary>
+    void Record(string deviceName, string deviceId, string what);
 }
 
 /// <summary>Where pairing and tokens are read and saved: the phone API's state file (a store in memory in the tests).</summary>
@@ -50,12 +54,14 @@ public sealed class PhoneFileStore : IPhoneStore
 /// </summary>
 public sealed class PhoneServer : IDisposable
 {
-    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, Version = 1;
+    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 1;
     public static readonly TimeSpan BlockTime = TimeSpan.FromMinutes(5), FailureWindow = TimeSpan.FromMinutes(5);
     /// <summary>Per read; <see cref="SignInTimeout"/> bounds the whole way from the connection to signed in (a byte every few seconds can't hold a slot).</summary>
     internal static TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(5), FirstLineTimeout = TimeSpan.FromSeconds(10), IdleTimeout = TimeSpan.FromSeconds(45),
         SignInTimeout = TimeSpan.FromSeconds(15);
     internal static int SampleMs = 1000;
+    /// <summary>A terminal with no line typed this long closes (<see cref="PhoneTerminal.IdleTime"/>).</summary>
+    internal static TimeSpan TerminalIdle = PhoneTerminal.IdleTime;
 
     readonly IPhoneHost _host;
     readonly IPhoneStore _store;
@@ -70,6 +76,7 @@ public sealed class PhoneServer : IDisposable
     readonly AutoResetEvent _poke = new(false);
     Thread? _sampler;
     volatile IReadOnlyList<DeckButton> _deck = [];
+    volatile PhoneApiState _state = new();
     volatile bool _stopped;
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -96,6 +103,7 @@ public sealed class PhoneServer : IDisposable
     /// </summary>
     public void Update(PhoneApiState state)
     {
+        _state = state;
         var deck = state.Deck.Select(Copy).ToList();
         var changed = !SameDeck(_deck, deck);
         if (changed) _deck = deck;
@@ -105,6 +113,7 @@ public sealed class PhoneServer : IDisposable
             foreach (var c in _connections.Where(c => c.Device is { } d && !state.Devices.Any(x => x.Id == d)).ToList()) c.Close();
             signedIn = _connections.Where(c => c.Device is not null).ToList();
         }
+        foreach (var c in signedIn) if (!PhoneTerminal.StillAllowed(state, c.Device!)) c.CloseTerminal("off"); // turned off, or this phone no longer allowed
         if (changed) foreach (var c in signedIn) c.SendDeck();
         _poke.Set();
     }
@@ -319,6 +328,14 @@ public sealed class PhoneServer : IDisposable
                         if (now is not null) Send(new PhoneMessage { T = "device", Devices = [now] });
                     }
                     return true;
+                case "term-open":
+                    return OpenTerminal(r);
+                case "term-in" when r.Text is { } text:
+                    return TerminalLine(r, text);
+                case "term-close":
+                    CloseTerminal("closed");
+                    Send(new PhoneMessage { T = "ok", N = r.N });
+                    return true;
                 case "deck" when r.Id is { } id:
                     // only an id: what runs is the button the toolbox saved, never a path or argument from the phone
                     if (PhoneDeck.Find(server._deck, id) is not { } button) { Send(new PhoneMessage { T = "error", N = r.N, Error = "deck-unknown" }); return true; }
@@ -378,6 +395,91 @@ public sealed class PhoneServer : IDisposable
 
         public void SendDeck() => Send(server.DeckMessage());
 
+        // ---------- the terminal ----------
+        readonly object _term = new();
+        IPhoneTerminal? _terminal;
+        Timer? _idle;
+
+        string DeviceName => server._state.Devices.FirstOrDefault(d => d.Id == _device)?.Name ?? "Phone";
+
+        /// <summary>The PIN checks (on, this phone allowed, a PIN set, not locked, right) go through the saved state: wrong PINs are counted there.</summary>
+        bool OpenTerminal(PhoneRequest r)
+        {
+            var device = _device!;
+            var result = server._store.Change(s => PhoneTerminal.CheckPin(s, device, r.Pin, server._now()));
+            if (result != PinResult.Ok)
+            {
+                Recorded($"terminal refused: {result}");
+                Log.Warn($"Phone API: the terminal was refused to \"{DeviceName}\" from {remote} ({result}).");
+                if (result == PinResult.Wrong) server.Failed(remote);
+                Send(new PhoneMessage { T = "error", N = r.N, Error = result switch { PinResult.Off => "term-off", PinResult.NotAllowed => "term-not-allowed", PinResult.NoPin => "term-no-pin", PinResult.Locked => "term-locked", _ => "term-pin" } });
+                return true;
+            }
+            lock (server._lock)
+                if (_terminal is null && server._connections.Count(c => c.HasTerminal) >= MaxTerminals) { Send(new PhoneMessage { T = "error", N = r.N, Error = "term-busy" }); return true; }
+            lock (_term)
+            {
+                if (_terminal is not null) { Send(new PhoneMessage { T = "ok", N = r.N }); return true; } // already open
+                if (!Recorded("terminal opened")) { Send(new PhoneMessage { T = "error", N = r.N, Error = "term-history" }); return true; }
+                try { _terminal = server._host.OpenTerminal(text => Send(new PhoneMessage { T = "term-out", Text = text }), why => TerminalEnded(why)); }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    Log.Warn($"Phone API: the terminal couldn't start: {ex.Message}");
+                    Send(new PhoneMessage { T = "error", N = r.N, Error = "term-failed" });
+                    return true;
+                }
+                _idle = new Timer(_ => CloseTerminal("idle"), null, TerminalIdle, Timeout.InfiniteTimeSpan);
+            }
+            Log.Info($"Phone API: terminal opened for \"{DeviceName}\" from {remote}.");
+            Send(new PhoneMessage { T = "ok", N = r.N });
+            return true;
+        }
+
+        /// <summary>A line for the terminal: checked, still allowed, written to the history, then typed.</summary>
+        bool TerminalLine(PhoneRequest r, string text)
+        {
+            IPhoneTerminal? terminal;
+            lock (_term) terminal = _terminal;
+            if (terminal is null) { Send(new PhoneMessage { T = "error", N = r.N, Error = "term-closed" }); return true; }
+            if (!PhoneTerminal.StillAllowed(server._state, _device!)) { CloseTerminal("off"); Send(new PhoneMessage { T = "error", N = r.N, Error = "term-closed" }); return true; }
+            if (PhoneTerminal.CleanCommand(text) is not { } line) { Send(new PhoneMessage { T = "error", N = r.N, Error = "term-bad" }); return true; }
+            if (!Recorded(line)) { Send(new PhoneMessage { T = "error", N = r.N, Error = "term-history" }); return true; } // nothing runs that the history doesn't hold
+            lock (_term) _idle?.Change(TerminalIdle, Timeout.InfiniteTimeSpan);
+            terminal.Send(line);
+            Send(new PhoneMessage { T = "ok", N = r.N });
+            return true;
+        }
+
+        public bool HasTerminal { get { lock (_term) return _terminal is not null; } }
+
+        /// <summary>Ends the terminal (any thread, any number of times): its process and all it started end; the phone gets "term-end".</summary>
+        public void CloseTerminal(string why)
+        {
+            IPhoneTerminal? terminal;
+            lock (_term) { (terminal, _terminal) = (_terminal, null); _idle?.Dispose(); _idle = null; }
+            if (terminal is null) return;
+            terminal.Dispose();
+            Recorded($"terminal closed ({why})");
+            Send(new PhoneMessage { T = "term-end", Error = why });
+        }
+
+        /// <summary>One line in the history for this phone; false (logged) when it can't be written.</summary>
+        bool Recorded(string what)
+        {
+            if (_device is not { } device) return false;
+            try { server._host.Record(DeviceName, device, what); return true; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Log.Error("Phone API: the terminal's history can't be written", ex);
+                return false;
+            }
+        }
+
+        void TerminalEnded(string why)
+        {
+            if (why != "closed") CloseTerminal(why); // cmd exited by itself ("exit")
+        }
+
         /// <summary>What changed since the last line this phone got (from the sampler thread).</summary>
         public void Push(PhoneSnapshot now)
         {
@@ -405,6 +507,7 @@ public sealed class PhoneServer : IDisposable
         /// <summary>Any thread, any number of times: only the first call closes.</summary>
         public void Close()
         {
+            CloseTerminal("disconnected");
             _closed = true;
             if (Interlocked.Exchange(ref _closing, 1) == 1) return;
             try { _socket.Shutdown(SocketShutdown.Both); }

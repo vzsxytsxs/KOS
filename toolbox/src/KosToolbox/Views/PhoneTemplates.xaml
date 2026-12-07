@@ -14,8 +14,12 @@
                 <TextBlock Text="{Binding Name}" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding Line}" TextWrapping="Wrap" Margin="0,2,0,0" />
             </StackPanel>
-            <Button Grid.Column="1" Content="{x:Static t:Txt.PhoneRevoke}" Command="{Binding RevokeCommand}" VerticalAlignment="Center"
-                    AutomationProperties.Name="{Binding Name, StringFormat='Revoke {0}'}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{Binding TerminalText}" Command="{Binding TerminalCommand}" Margin="0,0,8,0"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Terminal for {0}'}" />
+                <Button Content="{x:Static t:Txt.PhoneRevoke}" Command="{Binding RevokeCommand}"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Revoke {0}'}" />
+            </StackPanel>
         </Grid>
     </DataTemplate>
 
@@ -148,6 +152,46 @@
                                     Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                     </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Terminal: its own switch, the PIN typed only here, the history of what phones ran. -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" IsEnabled="{Binding NeedsAdmin, Converter={StaticResource InvertBool}}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.TermTitle}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding TerminalStatus}" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding TerminalToggleText}" Command="{Binding TerminalToggleCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.TermHelp}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="{x:Static t:Txt.TermPin}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <PasswordBox x:Name="TerminalPin" Width="160" MaxLength="12" VerticalAlignment="Center" Margin="0,0,8,0"
+                                     AutomationProperties.Name="{x:Static t:Txt.TermPin}" />
+                        <Button Content="{x:Static t:Txt.TermSetPin}" Command="{Binding SetPinCommand}" CommandParameter="{Binding ElementName=TerminalPin}" />
+                    </StackPanel>
+                    <Grid Margin="0,12,0,0">
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.TermHistory}" VerticalAlignment="Center" />
+                        <Button Content="{x:Static t:Txt.TermRefresh}" Command="{Binding RefreshHistoryCommand}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.TermNoHistory}" Margin="0,6,0,0"
+                               Visibility="{Binding HistoryIsEmpty, Converter={StaticResource BoolToVis}}" />
+                    <ItemsControl ItemsSource="{Binding History}" Focusable="False" Margin="0,6,0,0" MaxHeight="300">
+                        <ItemsControl.Template>
+                            <ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter /></ScrollViewer>
+                            </ControlTemplate>
+                        </ItemsControl.Template>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </Border>
         </StackPanel>

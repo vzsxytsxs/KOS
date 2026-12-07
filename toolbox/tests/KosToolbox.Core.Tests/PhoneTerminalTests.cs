@@ -1,0 +1,108 @@
+using KosToolbox.Core.Phone;
+using Xunit;
+
+namespace KosToolbox.Core.Tests;
+
+/// <summary>The terminal's gate: its own switch, phones allowed one by one, a PIN kept only as a salted hash, wrong PINs counted and locked out.</summary>
+public sealed class PhoneTerminalTests
+{
+    static readonly DateTime Now = new(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
+
+    static PhoneApiState State(bool on = true, bool allowed = true, string? pin = "482916")
+    {
+        var s = new PhoneApiState { TerminalEnabled = on, Devices = [new PhoneDevice { Id = "dev1", Name = "Pixel", Terminal = allowed }, new PhoneDevice { Id = "dev2", Name = "Other" }] };
+        if (pin is not null) Assert.Null(PhoneTerminal.SetPin(s, pin));
+        return s;
+    }
+
+    [Theory]
+    [InlineData("12345")]          // too short
+    [InlineData("1234567890123")]  // too long
+    [InlineData("12345a")]
+    [InlineData("１２３４５６")]      // full-width digits aren't ASCII digits
+    [InlineData("")]
+    [InlineData(null)]
+    public void A_PIN_is_6_to_12_ASCII_digits(string? pin) => Assert.NotNull(PhoneTerminal.SetPin(new PhoneApiState(), pin));
+
+    [Fact]
+    public void Only_a_salted_hash_of_the_PIN_is_kept()
+    {
+        var a = State();
+        var b = State();
+        Assert.DoesNotContain("482916", a.TerminalPin);
+        Assert.StartsWith($"pbkdf2-sha256${PhoneTerminal.Iterations}$", a.TerminalPin);
+        Assert.NotEqual(a.TerminalPin, b.TerminalPin); // a new salt each time
+    }
+
+    [Fact]
+    public void The_terminal_opens_only_when_on_for_an_allowed_phone_with_a_PIN_set()
+    {
+        Assert.Equal(PinResult.Ok, PhoneTerminal.CheckPin(State(), "dev1", "482916", Now));
+        Assert.Equal(PinResult.Off, PhoneTerminal.CheckPin(State(on: false), "dev1", "482916", Now));
+        Assert.Equal(PinResult.NotAllowed, PhoneTerminal.CheckPin(State(), "dev2", "482916", Now)); // paired, not allowed
+        Assert.Equal(PinResult.NotAllowed, PhoneTerminal.CheckPin(State(), "nope", "482916", Now));
+        Assert.Equal(PinResult.NoPin, PhoneTerminal.CheckPin(State(pin: null), "dev1", "", Now));
+        Assert.Equal(PinResult.Wrong, PhoneTerminal.CheckPin(State(), "dev1", "482917", Now));
+        Assert.Equal(PinResult.Wrong, PhoneTerminal.CheckPin(State(), "dev1", null, Now));
+    }
+
+    [Fact]
+    public void Wrong_PINs_are_counted_and_lock_the_phone_out_even_with_the_right_one()
+    {
+        var s = State();
+        for (var i = 0; i < PhoneTerminal.MaxPinFailures - 1; i++) Assert.Equal(PinResult.Wrong, PhoneTerminal.CheckPin(s, "dev1", "000000", Now));
+        Assert.Equal(PhoneTerminal.MaxPinFailures - 1, s.Devices[0].PinFailures); // kept in the state: a reconnection doesn't reset it
+        Assert.Equal(PinResult.Wrong, PhoneTerminal.CheckPin(s, "dev1", "000000", Now));
+        Assert.Equal(PinResult.Locked, PhoneTerminal.CheckPin(s, "dev1", "482916", Now));
+        Assert.Equal(PinResult.Locked, PhoneTerminal.CheckPin(s, "dev1", "482916", Now + PhoneTerminal.LockTime - TimeSpan.FromSeconds(1)));
+        Assert.Equal(PinResult.Ok, PhoneTerminal.CheckPin(s, "dev1", "482916", Now + PhoneTerminal.LockTime));
+    }
+
+    [Fact]
+    public void A_right_PIN_clears_the_count_and_a_new_PIN_clears_every_lock()
+    {
+        var s = State();
+        PhoneTerminal.CheckPin(s, "dev1", "000000", Now);
+        Assert.Equal(PinResult.Ok, PhoneTerminal.CheckPin(s, "dev1", "482916", Now));
+        Assert.Equal(0, s.Devices[0].PinFailures);
+        for (var i = 0; i < PhoneTerminal.MaxPinFailures; i++) PhoneTerminal.CheckPin(s, "dev1", "000000", Now);
+        Assert.Equal(PinResult.Locked, PhoneTerminal.CheckPin(s, "dev1", "482916", Now));
+        Assert.Null(PhoneTerminal.SetPin(s, "7777777"));
+        Assert.Equal(PinResult.Ok, PhoneTerminal.CheckPin(s, "dev1", "7777777", Now));
+    }
+
+    [Fact]
+    public void A_session_stays_only_while_on_and_allowed_and_revoking_the_phone_ends_it()
+    {
+        var s = State();
+        Assert.True(PhoneTerminal.StillAllowed(s, "dev1"));
+        s.Devices[0].Terminal = false;
+        Assert.False(PhoneTerminal.StillAllowed(s, "dev1"));
+        s = State();
+        s.TerminalEnabled = false;
+        Assert.False(PhoneTerminal.StillAllowed(s, "dev1"));
+        s = State();
+        PhoneApi.Revoke(s, "dev1");
+        Assert.False(PhoneTerminal.StillAllowed(s, "dev1"));
+    }
+
+    [Theory]
+    [InlineData("dir", true)]
+    [InlineData("echo\thi", true)]
+    [InlineData("", true)]                  // Enter
+    [InlineData("dir\r\ndel *", false)]     // one line only
+    [InlineData("a\u001b[2J", false)]
+    [InlineData("a\0b", false)]
+    public void A_terminal_line_is_one_line_without_control_characters(string text, bool ok) => Assert.Equal(ok, PhoneTerminal.CleanCommand(text) is not null);
+
+    [Fact]
+    public void A_terminal_line_is_bounded() => Assert.Null(PhoneTerminal.CleanCommand(new string('a', PhoneTerminal.MaxCommand + 1)));
+
+    [Fact]
+    public void History_lines_are_read_back_with_their_fields()
+    {
+        var line = PhoneTerminal.Parse("2026-12-06T12:00:00Z\tPixel\tdev1\tdir C:\\");
+        Assert.Equal(new PhoneTerminal.HistoryLine(Now, "Pixel", "dev1", "dir C:\\"), line);
+        Assert.Null(PhoneTerminal.Parse("not a line"));
+    }
+}

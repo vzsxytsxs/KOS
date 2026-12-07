@@ -228,4 +228,45 @@ class KosClientTest {
             assertTrue(sent.getBoolean("hold"))
             client.close()
         }
-    }}
+    }
+
+    @Test fun the_terminal_opens_with_the_pin_streams_its_output_and_ends() {
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf("""{"t":"hello","n":$n,"v":1,"pc":"PC"}""")
+                "term-open" -> if (m.getString("pin") == "482916") listOf("""{"t":"ok","n":$n}""") else listOf("""{"t":"error","n":$n,"error":"term-pin"}""")
+                "term-in" -> listOf("""{"t":"term-out","text":"out: ${m.getString("text")}\r\n"}""", """{"t":"ok","n":$n}""")
+                "term-close" -> listOf("""{"t":"term-end","error":"closed"}""", """{"t":"ok","n":$n}""")
+                else -> null
+            }
+        }.use { pc ->
+            val r = object : KosClient.Listener {
+                val events = LinkedBlockingQueue<String>()
+                override fun onHello(pcName: String) { events.add("hello") }
+                override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) { events.add("reply $what $ok ${error ?: ""}") }
+                override fun onTermOut(text: String) { events.add("out $text") }
+                override fun onTermEnd(why: String) { events.add("end $why") }
+            }
+            fun next() = r.events.poll(5, TimeUnit.SECONDS) ?: "none"
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("hello", next())
+            client.termOpen("000000")
+            assertEquals("reply term-open false term-pin", next())
+            client.termOpen("482916")
+            assertEquals("reply term-open true ", next())
+            assertTrue(client.termIn("dir") > 0)
+            assertEquals("out out: dir\r\n", next())
+            assertEquals("reply term-in true ", next())
+            assertEquals(-1, client.termIn("x".repeat(901))) // never sent
+            client.termClose()
+            assertEquals("end closed", next())
+            assertEquals("reply term-close true ", next())
+            client.close()
+            val sent = generateSequence { pc.received.poll() }.map { it.getString("t") }.toList()
+            assertEquals(listOf("auth", "term-open", "term-open", "term-in", "term-close"), sent)
+        }
+    }
+}

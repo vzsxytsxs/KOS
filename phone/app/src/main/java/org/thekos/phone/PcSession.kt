@@ -50,6 +50,9 @@ class PcSession(private val context: Context) {
     var deck by mutableStateOf<List<DeckItem>>(emptyList()); private set
     /** The PC's peripherals, read when the Devices tab asks (null: not asked yet). */
     var devices by mutableStateOf<List<Peripheral>?>(null); private set
+    /** The terminal: open or not, and what it showed (kept only in memory, for this run of the app). */
+    var terminalOpen by mutableStateOf(false); private set
+    var terminal by mutableStateOf(""); private set
     var pcName by mutableStateOf(saved?.name ?: "")
     var message by mutableStateOf<String?>(null); private set
     /** The last gamemode press: answered (ok) and confirmed (the state flipped), in milliseconds. */
@@ -68,6 +71,7 @@ class PcSession(private val context: Context) {
         main.removeCallbacksAndMessages(null)
         client?.close()
         client = null
+        terminalOpen = false
         link = Link.Off
     }
 
@@ -128,10 +132,28 @@ class PcSession(private val context: Context) {
         io { c.deck(id, hold) }
     }
 
+    /** Opens the PC's terminal with the PIN set in its toolbox (the PIN isn't kept on the phone). */
+    fun termOpen(pin: String) {
+        val c = client ?: return
+        io { c.termOpen(pin) }
+    }
+
+    fun termIn(text: String) {
+        val c = client ?: return
+        terminal = TermScreen.append(terminal, "> $text\n")
+        io { if (c.termIn(text) < 0) main.post { message = Replies.text("term-bad") } }
+    }
+
+    fun termClose() {
+        val c = client ?: return
+        io { c.termClose() }
+    }
+
     private fun io(work: () -> Unit) = Thread({ try { work() } catch (_: Exception) { } }, "kos-send").start() // a failed send shows as a dropped connection
 
     private fun connect(hosts: List<String>, port: Int, fingerprint: String, pairing: PairLink?) {
         client?.close()
+        terminalOpen = false // the PC ends the terminal with its connection
         link = if (link == Link.Off) Link.Connecting else Link.Retrying
         val c = KosClient(fingerprint, Events(hosts, port, fingerprint, pairing))
         client = c
@@ -149,6 +171,7 @@ class PcSession(private val context: Context) {
 
     private fun dropped(text: String?) {
         client = null
+        terminalOpen = false
         link = Link.Off
         if (text != null) { message = text; return }
         val pc = saved ?: return
@@ -190,8 +213,16 @@ class PcSession(private val context: Context) {
             this@PcSession.devices = if (!partial) devices else this@PcSession.devices?.map { d -> devices.firstOrNull { it.id == d.id } ?: d }
         }.let {}
 
+        override fun onTermOut(text: String) = main.post { terminal = TermScreen.append(terminal, text) }.let {}
+
+        override fun onTermEnd(why: String) = main.post {
+            terminalOpen = false
+            terminal = TermScreen.append(terminal, "\n[terminal closed: $why]\n")
+        }.let {}
+
         override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) = main.post {
             if (what == "gamemode") if (ok) gamemodeAckMs = ms else pendingGamemode = null
+            if (what == "term-open" && ok) { terminalOpen = true; message = null }
             if (!ok) message = Replies.text(error)
         }.let {}
 
