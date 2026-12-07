@@ -90,4 +90,17 @@ class ProtocolTest {
         val later = s.apply(JSONObject("""{"cpu":5}"""))
         assertEquals(s.director, later.director) // kept when a line doesn't hold it
         assertTrue(JSONObject("""{"t":"option","n":3,"key":"heavyThreads","value":2}""").similar(Requests.option(3, "heavyThreads", 2)))
+    }
+
+    @Test fun peripherals_are_read_with_their_settings_and_bad_ids_left_out() {
+        val list = Peripheral.parse(JSONObject("""{"t":"devices","devices":[{"id":"ABC123ABC123","name":"Viper","kind":"mouse","dpi":800,"dpiMin":100,"dpiMax":26000,"dpiStep":50,"pollingHz":1000,"pollingRates":[125,1000],"effect":"static","color":65280,"settings":["dpi","polling","lighting"]},{"id":"../etc","name":"x"},{"id":"DEF456DEF456","name":"Dock","asleep":true}]}"""))
+        assertEquals(listOf("ABC123ABC123", "DEF456DEF456"), list.map { it.id })
+        val mouse = list[0]
+        assertEquals(800, mouse.dpi)
+        assertEquals(listOf(125, 1000), mouse.pollingRates)
+        assertEquals(listOf("dpi", "polling", "lighting"), mouse.settings)
+        assertNull(mouse.profile)
+        assertTrue(list[1].asleep)
+        assertTrue(JSONObject("""{"t":"device","n":4,"id":"ABC123ABC123","key":"lighting","value":1,"color":255}""").similar(Requests.device(4, "ABC123ABC123", "lighting", 1, 255)))
+        assertFalse(Requests.device(5, "ABC123ABC123", "dpi", 1600).has("color"))
     }}

@@ -116,6 +116,32 @@ object Options {
     )
 }
 
+/** A mouse, keyboard or dock the PC supports: its values now and the settings ("dpi", "polling", "profile", "lighting", "brightness") the phone may change. */
+data class Peripheral(
+    val id: String, val name: String, val kind: String, val dpi: Int?, val dpiMin: Int?, val dpiMax: Int?, val dpiStep: Int?,
+    val pollingHz: Int?, val pollingRates: List<Int>, val profile: Int?, val profiles: Int?, val effect: String?, val color: Int?,
+    val brightness: Int?, val settings: List<String>, val dockBattery: Boolean, val asleep: Boolean,
+) {
+    companion object {
+        private val idRe = Regex("^[0-9A-F]{12}$")
+        private fun int(m: JSONObject, name: String) = if (m.has(name) && !m.isNull(name)) m.optInt(name) else null
+
+        /** The devices of a "devices" or "device" line; ones with a bad id are left out. */
+        fun parse(m: JSONObject): List<Peripheral> {
+            val a = m.optJSONArray("devices") ?: return emptyList()
+            return (0 until minOf(a.length(), 32)).mapNotNull { a.optJSONObject(it) }.filter { idRe.matches(it.optString("id")) }.map { d ->
+                Peripheral(
+                    d.optString("id"), d.optString("name").take(48), d.optString("kind").take(16), int(d, "dpi"), int(d, "dpiMin"), int(d, "dpiMax"), int(d, "dpiStep"),
+                    int(d, "pollingHz"), d.optJSONArray("pollingRates")?.let { r -> (0 until minOf(r.length(), 16)).map { r.optInt(it) } } ?: emptyList(),
+                    int(d, "profile"), int(d, "profiles"), d.optString("effect", "").ifEmpty { null }, int(d, "color"), int(d, "brightness"),
+                    d.optJSONArray("settings")?.let { s -> (0 until minOf(s.length(), 8)).map { s.optString(it) } } ?: emptyList(),
+                    d.optBoolean("dockBattery"), d.optBoolean("asleep"),
+                )
+            }
+        }
+    }
+}
+
 /** A Stream Deck button as the PC sends it: an id to press, a name and a small PNG icon (never the program behind it). */
 class DeckItem(val id: String, val name: String, val icon: ByteArray?)
 
@@ -169,6 +195,9 @@ object Replies {
         "deck-not-running" -> "That program isn't running."
         "deck-invalid", "deck-failed" -> "The PC couldn't run that button (see KOS Engine's log)."
         "option" -> "The PC refused that setting (see KOS Engine's log)."
+        "device-unknown" -> "That device isn't connected to the PC any more: refresh."
+        "device-refused" -> "The device doesn't take that value (see KOS Engine's log)."
+        "device-failed" -> "The device didn't take the change (asleep or busy?): try again."
         else -> "The PC refused: $error"
     }
 }
@@ -182,5 +211,7 @@ object Requests {
     fun ping(n: Int) = JSONObject().put("t", "ping").put("n", n)
     /** Only the button's id: the PC runs what its toolbox saved for it. */
     fun option(n: Int, key: String, value: Int) = JSONObject().put("t", "option").put("n", n).put("key", key).put("value", value)
+    fun devices(n: Int) = JSONObject().put("t", "devices").put("n", n)
+    fun device(n: Int, id: String, key: String, value: Int, color: Int? = null) = JSONObject().put("t", "device").put("n", n).put("id", id).put("key", key).put("value", value).also { if (color != null) it.put("color", color) }
     fun deck(n: Int, id: String, hold: Boolean) = JSONObject().put("t", "deck").put("n", n).put("id", id).put("hold", hold)
 }

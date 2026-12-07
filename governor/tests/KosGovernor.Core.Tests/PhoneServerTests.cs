@@ -33,6 +33,14 @@ public sealed class PhoneServerTests : IDisposable
         public string[] Running(IReadOnlyList<DeckButton> deck) => RunningIds.Where(id => deck.Any(b => b.Id == id)).ToArray();
         public readonly List<(string Key, int Value)> Options = new();
         public string? SetOption(string key, int value) { lock (Options) Options.Add((key, value)); return key == "threadDirector" ? null : "not an option"; }
+        public readonly List<string> PeripheralCalls = new();
+        public PhonePeripheral[] Peripherals() { lock (PeripheralCalls) PeripheralCalls.Add("list"); return [new PhonePeripheral { Id = "ABC123ABC123", Name = "Viper", Dpi = 800, Settings = ["dpi"] }]; }
+        public string? SetPeripheral(string id, string setting, int value, int? color, out PhonePeripheral? now)
+        {
+            lock (PeripheralCalls) PeripheralCalls.Add($"{id} {setting} {value} {color}");
+            now = id == "ABC123ABC123" && setting == "dpi" ? new PhonePeripheral { Id = id, Name = "Viper", Dpi = value, Settings = ["dpi"] } : null;
+            return now is null ? "device-refused" : null;
+        }
         public string? Press(DeckButton button, bool hold) { lock (Pressed) Pressed.Add((button.Path, button.Arguments, hold)); return button.Name == "Broken" ? "deck-failed" : null; }
     }
 
@@ -461,4 +469,25 @@ public sealed class PhoneServerTests : IDisposable
         var directing = a with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 40 } };
         Assert.Null(directing.Delta(directing with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 40 } }));
         Assert.Equal(41, (directing with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 41 } }).Delta(directing)!.Director!.Load);
+    }
+
+    [Fact]
+    public void Peripherals_are_read_only_when_asked_and_a_change_is_answered_with_the_device_read_back()
+    {
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        Thread.Sleep(300); // a few readings go by: no peripheral is read for them
+        lock (_host.PeripheralCalls) Assert.Empty(_host.PeripheralCalls);
+        c.Send("""{"t":"devices","n":20}""");
+        var list = c.Expect("devices");
+        Assert.Equal(20, list.GetProperty("n").GetInt32());
+        Assert.Equal("Viper", list.GetProperty("devices")[0].GetProperty("name").GetString());
+        c.Send("""{"t":"device","n":21,"id":"ABC123ABC123","key":"dpi","value":1600}""");
+        c.Expect("ok");
+        Assert.Equal(1600, c.Expect("device").GetProperty("devices")[0].GetProperty("dpi").GetInt32());
+        c.Send("""{"t":"device","n":22,"id":"ABC123ABC123","key":"sleep","value":60,"color":255}""");
+        Assert.Equal("device-refused", c.Expect("error").GetProperty("error").GetString());
+        c.Send("""{"t":"device","n":23,"id":"ABC123ABC123","key":"dpi"}"""); // no value
+        Assert.Equal("unknown-action", c.Expect("error").GetProperty("error").GetString());
+        lock (_host.PeripheralCalls) Assert.Equal(["list", "ABC123ABC123 dpi 1600 ", "ABC123ABC123 sleep 60 255"], _host.PeripheralCalls);
     }}

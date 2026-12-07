@@ -57,6 +57,8 @@ class KosClient(
         fun onState(state: PcState) {}
         /** The Stream Deck's buttons (on sign-in and when the PC's toolbox changes them). */
         fun onDeck(deck: List<DeckItem>) {}
+        /** The peripherals: all of them ([partial] false, the answer to [devices]) or the one just changed. */
+        fun onDevices(devices: List<Peripheral>, partial: Boolean) {}
         /** The answer to request [n] ("gamemode", "profile", "ping") after [ms] milliseconds (sent to answered). */
         fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) {}
         fun onEnded(how: Ended, error: String?) {}
@@ -101,6 +103,8 @@ class KosClient(
     fun ping(): Int = take().also { send(Requests.ping(it)) }
     fun deck(id: String, hold: Boolean): Int = take().also { send(Requests.deck(it, id, hold)) }
     fun option(key: String, value: Int): Int = take().also { send(Requests.option(it, key, value)) }
+    fun devices(): Int = take().also { send(Requests.devices(it)) }
+    fun device(id: String, key: String, value: Int, color: Int? = null): Int = take().also { send(Requests.device(it, id, key, value, color)) }
 
     fun close() {
         if (closed.getAndSet(true)) return
@@ -151,6 +155,8 @@ class KosClient(
                     "hello" -> { if (!signedIn) keepAlive(); signedIn = true; listener.onHello(m.optString("pc").take(64)) }
                     "state" -> { state = state.apply(m); listener.onState(state) }
                     "deck" -> listener.onDeck(Deck.parse(m))
+                    "devices" -> listener.onDevices(Peripheral.parse(m), false)
+                    "device" -> listener.onDevices(Peripheral.parse(m), true)
                     "ok" -> listener.onReply(n, what, true, null, ms)
                     "error" -> if (signedIn) listener.onReply(n, what, false, m.optString("error"), ms) else refusal = m.optString("error")
                     "pong" -> {}

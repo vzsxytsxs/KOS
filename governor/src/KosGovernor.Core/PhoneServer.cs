@@ -24,6 +24,10 @@ public interface IPhoneHost
     string? Press(DeckButton button, bool hold);
     /// <summary>One gamemode or thread director option (<see cref="PhoneOptions"/>), saved as KOS Governor saves it: null when done, else why not (English).</summary>
     string? SetOption(string key, int value);
+    /// <summary>The supported peripherals, read now (only when the phone asks).</summary>
+    PhonePeripheral[] Peripherals();
+    /// <summary>One peripheral setting, checked against the device's own report and read back: null when done (<paramref name="now"/>), else the error for the phone.</summary>
+    string? SetPeripheral(string id, string setting, int value, int? color, out PhonePeripheral? now);
 }
 
 /// <summary>Where pairing and tokens are read and saved: the phone API's state file (a store in memory in the tests).</summary>
@@ -302,6 +306,18 @@ public sealed class PhoneServer : IDisposable
                         if (server._host.SetOption(key, value) is { } refused) { Send(new PhoneMessage { T = "error", N = r.N, Error = "option" }); Log.Warn($"Phone API: option {Shown(key)} = {value} refused: {refused}"); }
                         else { Send(new PhoneMessage { T = "ok", N = r.N }); Log.Info($"Phone API: option {key} set to {value}."); }
                     server.Poke();
+                    return true;
+                case "devices":
+                    using (TaskMeter.Measure(EngineTask.Phone))
+                        Send(new PhoneMessage { T = "devices", N = r.N, Devices = server._host.Peripherals() });
+                    return true;
+                case "device" when r.Id is { Length: <= 32 } device && r.Key is { Length: <= 16 } setting && r.Value is { } v:
+                    using (TaskMeter.Measure(EngineTask.Phone))
+                    {
+                        if (server._host.SetPeripheral(device, setting, v, r.Color, out var now) is { } failed) { Send(new PhoneMessage { T = "error", N = r.N, Error = failed }); return true; }
+                        Send(new PhoneMessage { T = "ok", N = r.N });
+                        if (now is not null) Send(new PhoneMessage { T = "device", Devices = [now] });
+                    }
                     return true;
                 case "deck" when r.Id is { } id:
                     // only an id: what runs is the button the toolbox saved, never a path or argument from the phone

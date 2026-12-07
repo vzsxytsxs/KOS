@@ -40,6 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -112,7 +114,8 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
             when (tab) {
                 0 -> Dashboard(session)
                 1 -> GamemodeScreen(session)
-                else -> DeckScreen(session)
+                2 -> DeckScreen(session)
+                else -> DevicesScreen(session)
             }
         }
         session.message?.let { Text(it, color = Color(0xFFFFB74D), fontSize = 14.sp) }
@@ -127,7 +130,7 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     }
 }
 
-private val TABS = listOf("PC", "Gamemode", "Deck")
+private val TABS = listOf("PC", "Gamemode", "Deck", "Devices")
 
 private fun footer(openedMs: Long?, s: PcSession) = buildList {
     openedMs?.let { add("Opened in $it ms") }
@@ -285,3 +288,73 @@ private fun GamemodeScreen(session: PcSession) {
         }
     }
 }
+/** The PC's peripherals (the ones KOS supports): DPI, polling rate, onboard profile, lighting and brightness, as the PC allows for each. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DevicesScreen(session: PcSession) {
+    val online = session.link == Link.Online
+    LaunchedEffect(online) { if (online && session.devices == null) session.refreshDevices() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Mice, keyboards and docks KOS supports.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = { session.refreshDevices() }, enabled = online) { Text("Refresh") }
+    }
+    val list = session.devices
+    if (list == null) { Text("Reading…", color = Color.LightGray); return }
+    if (list.isEmpty()) { Text("No supported device is connected to the PC.", color = Color.LightGray); return }
+    for (d in list) Column(Modifier.fillMaxWidth().background(Color(0xFF1E1E1E), RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(d.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        if (d.asleep) { Text("Didn't answer (asleep or unplugged).", color = Color.LightGray, fontSize = 13.sp); return@Column }
+        if ("dpi" in d.settings && d.dpi != null) {
+            var text by remember(d.id, d.dpi) { mutableStateOf(d.dpi.toString()) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = text, onValueChange = { text = it.filter(Char::isDigit).take(5) }, label = { Text("DPI (${d.dpiMin}–${d.dpiMax})") }, singleLine = true, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { text.toIntOrNull()?.let { session.device(d.id, "dpi", it) } }, enabled = online && text.toIntOrNull() != d.dpi) { Text("Set") }
+            }
+        }
+        if ("polling" in d.settings) {
+            Text("Polling rate", color = Color.Gray, fontSize = 13.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (hz in d.pollingRates) FilterChip(selected = hz == d.pollingHz, onClick = { if (hz != d.pollingHz) session.device(d.id, "polling", hz) }, enabled = online, label = { Text("$hz Hz") })
+            }
+        }
+        if ("profile" in d.settings && d.profiles != null) {
+            Text("Onboard profile", color = Color.Gray, fontSize = 13.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (n in 1..d.profiles) FilterChip(selected = n == d.profile, onClick = { if (n != d.profile) session.device(d.id, "profile", n) }, enabled = online, label = { Text("$n") })
+            }
+        }
+        if ("lighting" in d.settings) Lighting(session, d, online)
+        else if (d.dockBattery) Text("Its light shows the mouse's battery (KOS Toolbox, Peripherals).", color = Color.Gray, fontSize = 12.sp)
+        if ("brightness" in d.settings && d.brightness != null) {
+            var level by remember(d.id, d.brightness) { mutableStateOf(d.brightness.toFloat()) }
+            Text("Brightness ${level.toInt()} %", color = Color.Gray, fontSize = 13.sp)
+            Slider(value = level, onValueChange = { level = it }, valueRange = 0f..100f, enabled = online,
+                onValueChangeFinished = { if (level.toInt() != d.brightness) session.device(d.id, "brightness", level.toInt()) })
+        }
+    }
+}
+
+private val EFFECTS = listOf("off", "static", "breathing", "spectrum")
+private val SWATCHES = listOf(0xFFFFFF, 0xFF0000, 0xFF8000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF)
+
+/** The light: an effect, and for static or breathing a colour (applied to the device at once). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Lighting(session: PcSession, d: Peripheral, online: Boolean) {
+    Text("Lighting", color = Color.Gray, fontSize = 13.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        EFFECTS.forEachIndexed { i, name -> FilterChip(selected = d.effect == name, onClick = { session.device(d.id, "lighting", i, d.color) }, enabled = online, label = { Text(name.replaceFirstChar { it.uppercase() }) }) }
+    }
+    if (d.effect == "static" || d.effect == "breathing") FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (c in SWATCHES) Box(
+            Modifier.size(32.dp).background(Color(0xFF000000 or c.toLong()), CircleShape)
+                .border(2.dp, if (c == d.color) Color.White else Color.Transparent, CircleShape)
+                .combinedClickableColor(online) { session.device(d.id, "lighting", EFFECTS.indexOf(d.effect), c) }
+                .semantics { contentDescription = "Colour #%06X".format(c) }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableColor(enabled: Boolean, onClick: () -> Unit) = combinedClickable(enabled = enabled, onClick = onClick)

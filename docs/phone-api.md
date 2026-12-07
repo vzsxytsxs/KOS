@@ -36,6 +36,8 @@ TLS 1.2 or 1.3 over TCP, port 47913, one JSON object per line (UTF-8). One conne
 | `{"t":"profile","n":3,"index":1}` | Make Governor profile 1 the active one (checked against the profiles there are) |
 | `{"t":"deck","n":5,"id":"aB3xY9_k","hold":false}` | Press a Stream Deck button: only its **id** (see [Stream Deck](#stream-deck)) |
 | `{"t":"option","n":6,"key":"threadDirector","value":0}` | Change one gamemode or thread director option of the active profile (see [Gamemode options](#gamemode-options)) |
+| `{"t":"devices","n":7}` | Read the supported peripherals now (answered `devices`) |
+| `{"t":"device","n":8,"id":"1A2B3C4D5E6F","key":"dpi","value":1600}` | Change one peripheral setting (`dpi`, `polling`, `profile`, `lighting` with the effect 0–3 and `color`, `brightness`); see [Peripherals and lighting](#peripherals-and-lighting) |
 | `{"t":"ping","n":4}` | Keep the connection (answered `pong`) |
 
 The list is **closed**: nothing else is taken (no path, no file), and the phone never names a program, and every field is checked as untrusted input. Before signing in, only `pair` and `auth`; anything else is refused and the connection closed. A signed-in phone that sends anything else gets `unknown-action` and is disconnected.
@@ -46,7 +48,8 @@ The list is **closed**: nothing else is taken (no path, no file), and the phone 
 | `hello` (`v`: protocol version, `pc`: the PC's name) | Signed in |
 | `state` | The readings: **only what changed** since the last line on that connection. `cpu`, `gpu` (%), `cpuTemp`, `gpuTemp` (°C), `ramUsedMb`, `ramTotalMb`, `fps`, `gamemode`, `profile`, `profiles`, `game`, `hung`, `running` (the ids of the Stream Deck buttons whose program runs), `director` (what the thread director does now: `active`, `game`, `cores`, `widened`, `load` %, the 8 busiest `threads` with `busy` %, their own core `cpu` or -1 and the `decision`, `moved`, `lowered`, the last 5 `history` lines), `options` (name → value) and `held` (options on but held off by anti-cheat compatibility); -1 or "" = unknown |
 | `deck` (`deck`: `id`, `name`, `icon`) | The Stream Deck's buttons, right after `hello` and again when the toolbox changes them. `icon` is a PNG (base64, at most 16 KB); never the program or its arguments |
-| `ok` / `error` (`n` echoed) | The answer to a request; `error` holds a code (`pair-code`, `pair-expired`, `pair-closed`, `full`, `auth`, `expired`, `not-signed-in`, `bad-request`, `unknown-action`, `profile`, `deck-unknown`, `deck-missing`, `deck-needs-admin`, `deck-no-window`, `deck-not-running`, `deck-invalid`, `deck-failed`, `option`) |
+| `devices` / `device` (`devices`) | The supported peripherals (the answer to `devices`), or the one just changed, read back |
+| `ok` / `error` (`n` echoed) | The answer to a request; `error` holds a code (`pair-code`, `pair-expired`, `pair-closed`, `full`, `auth`, `expired`, `not-signed-in`, `bad-request`, `unknown-action`, `profile`, `deck-unknown`, `deck-missing`, `deck-needs-admin`, `deck-no-window`, `deck-not-running`, `deck-invalid`, `deck-failed`, `option`, `device-unknown`, `device-refused`, `device-failed`) |
 
 The readings are taken once a second, and only while a phone is connected: CPU and memory from Windows, the GPU load from Windows' GPU engine counter (any NVIDIA, AMD or Intel card, the number Task Manager shows: the busiest engine, its processes added up), the GPU temperature of the first NVIDIA card through NVAPI (not NVML; NVAPI's load is used only when Windows has no GPU counter), the CPU temperature through PawnIO when it is installed, the frame rate of the game in front from RTSS's shared memory when RTSS runs, and whether that game's window stopped responding (Windows' own "not responding"). A gamemode or profile change is sent at once, not at the next second.
 
@@ -62,6 +65,15 @@ Buttons set up only in KOS Toolbox (System › Phone › Stream Deck): a name, a
 ## Gamemode options
 
 The phone may change these options of the active Governor profile, and only these (a closed list of names, each with its own setter; values 0 or 1, `heavyThreads` 1 to 4): `autoGamemode`, `stopWindowsUpdate`, `stopSearch`, `transparencyOff`, `cStatesOff`, `cleanMemory`, `keepAwake`, `wifiLowLatency`, `restrainBackground`, `lowLatencyAudio`, `dwmMmcss`, `backgroundEfficiency`, `threadDirector`, `heavyThreads`, `moveBackground`, `normalizePriorities`, `avoidInterrupts`. A change goes the way KOS Governor's own does: the config is read, changed, validated and saved by `ConfigStore.Save`, and the engine reloads it; what gamemode then changes on the system is journaled and undone only where it is still as gamemode left it. Anti-cheat compatibility still holds the thread director and the memory clean off (`held`). The power plan, the game cores, RTSS and rules stay in KOS Governor.
+
+## Peripherals and lighting
+
+The mice, keyboards and docks the toolbox's Peripherals page supports, through the same drivers and the same writes: DPI, polling rate, onboard profile, lighting (off, static, breathing, spectrum and a colour) and brightness, each only where the device's driver writes it and the device reported it. Nothing is read until the phone asks (its Devices tab, or Refresh): no HID access in the readings loop. A device's id for the phone is the first 12 hex digits of the SHA-256 of its HID path (the path itself never leaves the PC).
+
+- A value is taken only within what the device just reported: DPI between its minimum and maximum in its steps, a polling rate it lists, a profile it has, an effect it can set (not "other"), a colour 0x000000–0xFFFFFF, brightness 0–100 %. Then it is written as the Peripherals page writes it and read back (`device`).
+- A Razer dock showing the mouse's battery (Peripherals page) keeps that light: the phone can't change it.
+- Gamemode's own peripheral changes stay journaled: gamemode off puts back only what is still as gamemode left it, so a value changed from the phone during gamemode stays (as one changed in the toolbox does).
+- The toolbox's Peripherals page and the engine may talk to the same device at once; a change that collides fails (`device-failed`) and can be tried again.
 
 ## Limits
 

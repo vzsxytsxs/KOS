@@ -107,6 +107,10 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
 
     public string? SetOption(string key, int value) => PhoneOptions.Set(key, value);
 
+    public PhonePeripheral[] Peripherals() => PhonePeripheralHost.List();
+
+    public string? SetPeripheral(string id, string setting, int value, int? color, out PhonePeripheral? now) => PhonePeripheralHost.Set(id, setting, value, color, out now);
+
     /// <summary>Who may connect: this PC (loopback) and its local networks as they are now.</summary>
     public static bool Allowed(IPAddress remote) => PhoneApi.Allowed(remote, PhoneApi.LocalSubnets());
 
