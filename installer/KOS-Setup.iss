@@ -763,7 +763,7 @@ begin
         Have := Uppercase(GetSHA256OfFile(Target));
         if Have = Pin then Continue;
         if GetIniString(Section, Have, '', Ini) <> 'old' then begin
-          Log(Target + ' is left as it is: it is not a KOS version (SHA-256 ' + Have + '), someone may have edited it. KOS Toolbox doesn''t run it; to get the reviewed version, delete it and run KOS Setup again with the KOS scripts.');
+          Log(Target + ' is left as it is: it is not a KOS version (SHA-256 ' + Have + '), someone may have edited it. KOS Toolbox doesn''t run it; to get the reviewed version, delete it and run KOS Setup again (with the KOS scripts for one in Setup).');
           Continue;
         end;
       end

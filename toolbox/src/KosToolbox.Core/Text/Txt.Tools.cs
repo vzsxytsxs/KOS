@@ -4,7 +4,7 @@ public static partial class Txt
 {
     public static string ToolMissing(string path) => $"The program no longer exists: {path}";
     public static string ScriptChanged(string path, string hash) =>
-        $"The script {path} changed since the version reviewed for the toolbox (SHA-256 {hash}…), so it won't run. Run KOS Setup with the KOS scripts: it puts the reviewed version back over an older KOS version. A file it doesn't recognise as a KOS version is kept (someone may have edited it): delete it first.";
+        $"The script {path} changed since the version reviewed for the toolbox (SHA-256 {hash}…), so it won't run. Run KOS Setup (with the KOS scripts for one in Setup): it puts the reviewed version back over an older KOS version. A file it doesn't recognise as a KOS version is kept (someone may have edited it): delete it first.";
     public static string WritableByOthers(string sid) => $"{sid} can write in it, so it is not trusted to hold a program that runs elevated.";
     public static string ToolOwnerProblem(string path, string? owner) =>
         $"{path} is owned by {owner ?? "an unknown account"}, not by SYSTEM, Administrators or TrustedInstaller. A standard user could have replaced it, and it would open with the toolbox's administrator rights.";

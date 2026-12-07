@@ -63,6 +63,19 @@ public class InstallerPinnedScriptsTests
         }
     }
 
+    /// <summary>KOS Setup adds a missing pinned bin script on every run (bin is there only on a KOS install), so no pinned script may be one the image build
+    /// leaves out on purpose (robocopy /XF in the image's copy steps, as Defender Enable-Disable.cmd).</summary>
+    [Fact]
+    public void NoPinnedScriptIsOneTheImageLeavesOut()
+    {
+        var steps = Directory.GetFiles(Path.Combine(ImageImportTests.ImageRoot(), "building", "steps"), "*.ps1", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();
+        var excluded = steps.SelectMany(s => Regex.Matches(s, @"/XF((?:\s+(?:""[^""]+""|[^\s/""]+))+)").SelectMany(m => Regex.Matches(m.Groups[1].Value, @"""([^""]+)""|(\S+)")
+            .Select(x => x.Groups[1].Success ? x.Groups[1].Value : x.Groups[2].Value))).ToList();
+        Assert.Contains("Defender Enable-Disable.cmd", excluded); // the parse finds the known one
+        foreach (var e in Ini().Where(e => e.Path.StartsWith(@"bin\")))
+            Assert.DoesNotContain(excluded, x => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(x, Path.GetFileName(e.Path)));
+    }
+
     /// <summary>The versions an older install had (the 2026-11-15 scripts, copied from an older install on 2026-12-07; the XHCI one is in no commit): KOS Setup must recognise them as older KOS versions.</summary>
     [Theory]
     [InlineData(@"Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd", "4F922AF38E974A0DCBC375509E8D4326A435983FADD59E9743061A394F5F29F6")]
