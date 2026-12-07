@@ -31,7 +31,7 @@ public sealed record ScriptRef(string RelativePath, string Sha256)
         try { using var f = File.OpenRead(FullPath); hash = Convert.ToHexString(SHA256.HashData(f)); }
         catch (Exception ex) { return $"Couldn't read {FullPath}: {ex.Message}"; }
         if (!string.Equals(hash, Sha256, StringComparison.OrdinalIgnoreCase))
-            return $"The script {RelativePath} changed since the version reviewed for the toolbox (SHA-256 {hash[..12]}…). It won't run: KOS Setup puts the reviewed version back over an older KOS version (an edited file is kept: delete it first).";
+            return $"The script {RelativePath} changed since the version reviewed for the toolbox (SHA-256 {hash[..12]}…). It won't run: KOS Setup with the KOS scripts puts the reviewed version back over an older KOS version (an edited file is kept: delete it first).";
         return RequiresAdmin ? OwnerProblem() : null;
     }
 

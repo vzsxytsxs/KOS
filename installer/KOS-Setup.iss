@@ -738,7 +738,7 @@ begin
 end;
 
 { The scripts KOS Toolbox runs only with their exact SHA-256 (pinned-scripts.ini), from this setup's own copy into bin and Setup: a pinned script that is an
-  older KOS version is replaced and a missing one is added, so an older install gets the reviewed versions; any other file there (one someone edited) is left
+  older KOS version is replaced (whatever parts are picked) and a missing one in Setup is added when the KOS scripts are picked, so an older install gets the reviewed versions; any other file there (one someone edited) is left
   as it is and named in the log. The scripts part leaves them out, so extracting it never overwrites an edited one either. Runs after LockTheKosFolders: bin and
   Setup belong to the Administrators, nothing in them is a link or a hard link and users can't write there; a folder that isn't there is not made. }
 procedure RefreshPinnedScripts;
@@ -763,10 +763,12 @@ begin
         Have := Uppercase(GetSHA256OfFile(Target));
         if Have = Pin then Continue;
         if GetIniString(Section, Have, '', Ini) <> 'old' then begin
-          Log(Target + ' is left as it is: it is not a KOS version (SHA-256 ' + Have + '), someone may have edited it. KOS Toolbox doesn''t run it; to get the reviewed version, delete it and run KOS Setup again.');
+          Log(Target + ' is left as it is: it is not a KOS version (SHA-256 ' + Have + '), someone may have edited it. KOS Toolbox doesn''t run it; to get the reviewed version, delete it and run KOS Setup again with the KOS scripts.');
           Continue;
         end;
-      end;
+      end
+      // A missing one is the scripts part's to add (as when the part carried them): bin comes with the image, and the image leaves some Setup scripts out on purpose.
+      else if (Top <> 'Setup') or not WizardIsComponentSelected('scripts') then Continue;
       Tmp := 'kos-pin-' + Section + ExtractFileExt(Path);
       ExtractTemporaryFile(Tmp);
       Tmp := ExpandConstant('{tmp}\') + Tmp;
