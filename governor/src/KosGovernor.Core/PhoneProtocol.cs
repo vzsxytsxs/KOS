@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "ping".
+/// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "ping".
 /// Every field is checked by <see cref="PhoneServer"/> as untrusted input; anything else is refused and the connection closed.
 /// </summary>
 public sealed class PhoneRequest
@@ -18,6 +18,8 @@ public sealed class PhoneRequest
     public string? Token { get; set; }
     public bool? On { get; set; }
     public int? Index { get; set; }
+    /// <summary>"deck": held, not tapped (ends the program instead of closing it politely).</summary>
+    public bool? Hold { get; set; }
 }
 
 /// <summary>
@@ -45,13 +47,24 @@ public sealed class PhoneMessage
     public string[]? Profiles { get; set; }
     public string? Game { get; set; }
     public bool? Hung { get; set; }
+    /// <summary>"deck": the Stream Deck's buttons (id, name, icon; never the program or its arguments).</summary>
+    public PhoneDeckItem[]? Deck { get; set; }
+    /// <summary>The ids of the Stream Deck buttons whose program runs.</summary>
+    public string[]? Running { get; set; }
+}
+
+public sealed class PhoneDeckItem
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Icon { get; set; }
 }
 
 /// <summary>What the engine reads for the phone once a second while a phone is connected.</summary>
 public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, int RamUsedMb, int RamTotalMb, int Fps, bool Gamemode,
-    int Profile, string[] Profiles, string Game, bool Hung)
+    int Profile, string[] Profiles, string Game, bool Hung, string[] Running)
 {
-    public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false);
+    public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false, []);
 
     /// <summary>The "state" line from <paramref name="last"/> (null = everything) to this; null when nothing changed.</summary>
     public PhoneMessage? Delta(PhoneSnapshot? last)
@@ -71,6 +84,7 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
         m.Hung = D(Hung, last?.Hung);
         if (last is null || !Profiles.SequenceEqual(last.Profiles)) { m.Profiles = Profiles; changed = true; }
         if (last is null || Game != last.Game) { m.Game = Game; changed = true; }
+        if (last is null || !Running.SequenceEqual(last.Running)) { m.Running = Running; changed = true; }
         return changed ? m : null;
     }
 }

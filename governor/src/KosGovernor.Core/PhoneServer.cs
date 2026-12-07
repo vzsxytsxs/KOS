@@ -18,6 +18,10 @@ public interface IPhoneHost
     void SetGamemode(bool on);
     /// <summary>Null when done; otherwise why not (English).</summary>
     string? SetProfile(int index);
+    /// <summary>The ids of the Stream Deck buttons whose program runs now.</summary>
+    string[] Running(IReadOnlyList<DeckButton> deck);
+    /// <summary>A Stream Deck button the toolbox saved (never what the phone sent): null when done, else the error for the phone.</summary>
+    string? Press(DeckButton button, bool hold);
 }
 
 /// <summary>Where pairing and tokens are read and saved: the phone API's state file (a store in memory in the tests).</summary>
@@ -59,6 +63,7 @@ public sealed class PhoneServer : IDisposable
     readonly Dictionary<IPAddress, (int Count, DateTime First, DateTime Until)> _failures = new();
     readonly AutoResetEvent _poke = new(false);
     Thread? _sampler;
+    volatile IReadOnlyList<DeckButton> _deck = [];
     volatile bool _stopped;
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -79,12 +84,32 @@ public sealed class PhoneServer : IDisposable
     /// <summary>Sends the readings now (gamemode or the profile just changed), not at the next second.</summary>
     public void Poke() => _poke.Set();
 
-    /// <summary>Closes the connections of phones no longer in <paramref name="state"/> (revoked in the toolbox).</summary>
-    public void Revoked(PhoneApiState state)
+    /// <summary>
+    /// The saved state changed (or the server just started): closes the connections of phones no longer in <paramref name="state"/> (revoked
+    /// in the toolbox) and sends the Stream Deck to the phones when it changed.
+    /// </summary>
+    public void Update(PhoneApiState state)
     {
+        var deck = state.Deck.Select(Copy).ToList();
+        var changed = !SameDeck(_deck, deck);
+        if (changed) _deck = deck;
+        List<Connection> signedIn;
         lock (_lock)
+        {
             foreach (var c in _connections.Where(c => c.Device is { } d && !state.Devices.Any(x => x.Id == d)).ToList()) c.Close();
+            signedIn = _connections.Where(c => c.Device is not null).ToList();
+        }
+        if (changed) foreach (var c in signedIn) c.SendDeck();
+        _poke.Set();
     }
+
+    static DeckButton Copy(DeckButton b) => new() { Id = b.Id, Name = b.Name, Path = b.Path, Arguments = b.Arguments, Icon = b.Icon };
+
+    static bool SameDeck(IReadOnlyList<DeckButton> a, IReadOnlyList<DeckButton> b) =>
+        a.Count == b.Count && a.Zip(b).All(p => p.First.Id == p.Second.Id && p.First.Name == p.Second.Name && p.First.Path == p.Second.Path
+            && p.First.Arguments == p.Second.Arguments && p.First.Icon == p.Second.Icon);
+
+    PhoneMessage DeckMessage() => new() { T = "deck", Deck = _deck.Select(b => new PhoneDeckItem { Id = b.Id, Name = b.Name, Icon = b.Icon }).ToArray() };
 
     void AcceptLoop()
     {
@@ -170,7 +195,7 @@ public sealed class PhoneServer : IDisposable
                 using (TaskMeter.Measure(EngineTask.Phone))
                 {
                     PhoneSnapshot now;
-                    try { now = _host.Read(); }
+                    try { now = _host.Read() with { Running = _host.Running(_deck) }; }
                     catch (Exception ex) { Log.Warn($"Phone API: reading the PC failed: {ex.Message}"); now = PhoneSnapshot.Empty; }
                     foreach (var c in signedIn) c.Push(now);
                 }
@@ -270,6 +295,13 @@ public sealed class PhoneServer : IDisposable
                         else Send(new PhoneMessage { T = "ok", N = r.N });
                     server.Poke();
                     return true;
+                case "deck" when r.Id is { } id:
+                    // only an id: what runs is the button the toolbox saved, never a path or argument from the phone
+                    if (PhoneDeck.Find(server._deck, id) is not { } button) { Send(new PhoneMessage { T = "error", N = r.N, Error = "deck-unknown" }); return true; }
+                    using (TaskMeter.Measure(EngineTask.Phone))
+                        Send(server._host.Press(button, r.Hold == true) is { } error ? new PhoneMessage { T = "error", N = r.N, Error = error } : new PhoneMessage { T = "ok", N = r.N });
+                    server.Poke();
+                    return true;
                 default:
                     Log.Warn($"Phone API: {Shown(t)} refused (not an action the phone may ask for).");
                     Send(new PhoneMessage { T = "error", N = r.N, Error = "unknown-action" });
@@ -315,9 +347,12 @@ public sealed class PhoneServer : IDisposable
         {
             _device = id;
             Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName });
+            SendDeck();
             server.SignedIn();
             return true;
         }
+
+        public void SendDeck() => Send(server.DeckMessage());
 
         /// <summary>What changed since the last line this phone got (from the sampler thread).</summary>
         public void Push(PhoneSnapshot now)

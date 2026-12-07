@@ -34,6 +34,8 @@ public sealed class PhoneApiState
     public DateTime PairCodeExpiresUtc { get; set; }
     public int PairCodeFailures { get; set; }
     public List<PhoneDevice> Devices { get; set; } = new();
+    /// <summary>The Stream Deck's buttons, in order (<see cref="PhoneDeck"/>).</summary>
+    public List<DeckButton> Deck { get; set; } = new();
 }
 
 public enum PairResult { Paired, NoCode, Expired, Wrong, Full }

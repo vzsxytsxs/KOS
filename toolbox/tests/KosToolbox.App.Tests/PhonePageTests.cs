@@ -36,6 +36,55 @@ public sealed class PhonePageTests : IDisposable
         public PhonePairing NewPairing(DateTime now) { Calls.Add("new"); State.PairCodeHash = "hash2"; return new PhonePairing("kos://pair?c=2", now + PhoneApi.PairCodeLifetime); }
         public bool Revoke(string id) { Calls.Add("revoke " + id); return State.Devices.RemoveAll(d => d.Id == id) > 0; }
         public Task<PhoneCheck> CheckAsync(int port, bool on, TimeSpan wait) => Task.FromResult(new PhoneCheck(Listening, Listening, Listening, true, true));
+        public string? SaveDeck(DeckButton button) { Calls.Add("deck " + button.Name); return PhoneDeck.Save(State, button); }
+        public void RemoveDeck(string id) { Calls.Add("remove " + id); PhoneDeck.Remove(State, id); }
+        public void MoveDeck(string id, int by) { Calls.Add($"move {id} {by}"); PhoneDeck.Move(State, id, by); }
+    }
+
+    [Fact]
+    public async Task A_deck_button_is_saved_with_the_program_s_own_icon_edited_and_removed()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.True(page.DeckIsEmpty);
+        page.EditName = "Notepad";
+        page.EditPath = @"C:\Windows\notepad.exe";
+        Assert.NotNull(page.EditIconImage); // no icon chosen: the program's own
+        page.SaveDeckCommand.Execute(null);
+        await WaitUntil(() => page.Deck.Count == 1);
+        var saved = svc.State.Deck[0];
+        Assert.Equal(("Notepad", @"C:\Windows\notepad.exe"), (saved.Name, saved.Path));
+        Assert.NotNull(PhoneDeck.IconBytes(saved.Icon!));
+        Assert.Equal("", page.EditName); // the editor is cleared for the next one
+        Assert.Equal(Txt.DeckSaved("Notepad"), Toasted()[^1].Message);
+
+        page.Deck[0].EditCommand.Execute(null);
+        Assert.True(page.IsEditing);
+        page.EditName = "Notes";
+        page.SaveDeckCommand.Execute(null);
+        await WaitUntil(() => page.Deck is [{ Name: "Notes" }]);
+        Assert.Single(svc.State.Deck);
+        Assert.Equal(saved.Id, svc.State.Deck[0].Id);
+
+        page.Deck[0].RemoveCommand.Execute(null);
+        await WaitUntil(() => page.DeckIsEmpty);
+        Assert.Empty(svc.State.Deck);
+    }
+
+    [Fact]
+    public async Task A_deck_button_that_isn_t_valid_is_refused_with_a_warning()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        page.EditName = "Bad";
+        page.EditPath = @"notepad.exe";
+        Assert.Null(page.EditIconImage);
+        page.SaveDeckCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count == 1);
+        Assert.Equal(ToastKind.Warning, Toasted()[0].Kind);
+        Assert.Empty(svc.State.Deck);
+        Assert.Equal("Bad", page.EditName); // kept, to fix it
     }
 
     static async Task WaitUntil(Func<bool> condition)

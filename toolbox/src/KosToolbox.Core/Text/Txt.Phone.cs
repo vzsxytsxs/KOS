@@ -36,4 +36,15 @@ public static partial class Txt
         closed && ruleGone ? "Phone API off: the port is closed and the KOS Firewall rule removed." : $"Phone API saved as off, but {(closed ? "the KOS Firewall rule is still there" : "the port is still open")}.";
     public static string PhoneRevoked(string name) => $"{name} can no longer connect.";
     public static string PhoneFailed(string message) => $"Phone API: {message}";
+
+    // Stream Deck
+    public const string DeckTitle = "Stream Deck";
+    public const string DeckHelp = "Buttons for the phone. Tap opens the program as you, without administrator rights, or closes it politely when it runs; hold ends it. The phone only sees the name and icon: the program and its arguments stay on this PC.";
+    public const string DeckEmpty = "No buttons yet.";
+    public const string DeckName = "Name", DeckProgram = "Program", DeckArguments = "Arguments (optional)", DeckIcon = "Icon";
+    public const string DeckBrowse = "Browse…", DeckChooseIcon = "Choose image…", DeckProgramIcon = "Program's icon", DeckAdd = "Add button", DeckSave = "Save button",
+        DeckCancel = "Cancel", DeckEdit = "Edit", DeckRemove = "Remove", DeckUp = "Up", DeckDown = "Down";
+    public const string DeckNoIcon = "This image can't be used as an icon (PNG, JPEG, BMP, ICO or a program; at most 16 KB once made 64 px).";
+    public static string DeckSaved(string name) => $"Stream Deck: \"{name}\" saved; the phone shows it now.";
+    public static string DeckRemoved(string name) => $"Stream Deck: \"{name}\" removed.";
 }

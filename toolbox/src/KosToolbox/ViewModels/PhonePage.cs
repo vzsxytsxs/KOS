@@ -19,6 +19,9 @@ public interface IPhoneService
     PhonePairing NewPairing(DateTime now);
     bool Revoke(string id);
     Task<PhoneCheck> CheckAsync(int port, bool on, TimeSpan wait);
+    string? SaveDeck(DeckButton button);
+    void RemoveDeck(string id);
+    void MoveDeck(string id, int by);
 }
 
 sealed class RealPhoneService : IPhoneService
@@ -29,6 +32,9 @@ sealed class RealPhoneService : IPhoneService
     public PhonePairing NewPairing(DateTime now) => PhoneControl.NewPairing(now);
     public bool Revoke(string id) => PhoneControl.Revoke(id);
     public Task<PhoneCheck> CheckAsync(int port, bool on, TimeSpan wait) => PhoneControl.CheckAsync(port, on, wait);
+    public string? SaveDeck(DeckButton button) => PhoneControl.SaveDeck(button);
+    public void RemoveDeck(string id) => PhoneControl.RemoveDeck(id);
+    public void MoveDeck(string id, int by) => PhoneControl.MoveDeck(id, by);
 }
 
 public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand revoke)
@@ -43,7 +49,7 @@ public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand re
 /// System › Phone: KOS Engine's phone API (docs/phone-api.md). Turn it on (firewall rule, certificate, a QR code to pair), see and revoke
 /// the paired phones, turn it off. Each change is read back (the port, the rule) and the result goes to a toast.
 /// </summary>
-public sealed class PhonePageViewModel : PageViewModel
+public sealed partial class PhonePageViewModel : PageViewModel
 {
     readonly IPhoneService _svc;
     readonly Func<DateTime> _now;
@@ -127,6 +133,7 @@ public sealed class PhonePageViewModel : PageViewModel
     {
         var now = _now();
         Devices = _state.Devices.OrderByDescending(d => d.LastSeenUtc).Select(d => new PhoneDeviceRow(d, now, new AsyncCommand(() => RevokeAsync(d)))).ToList();
+        ShowDeck();
         foreach (var name in new[] { nameof(IsOn), nameof(ToggleText), nameof(StatusText), nameof(RuleText), nameof(ShowsCode), nameof(ShowsNewCode), nameof(Link), nameof(CodeText) }) Raise(name);
         CommandManager.InvalidateRequerySuggested();
     }

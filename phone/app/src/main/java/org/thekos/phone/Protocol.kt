@@ -44,6 +44,8 @@ data class PcState(
     val ramUsedMb: Int = -1, val ramTotalMb: Int = -1, val fps: Int = -1,
     val gamemode: Boolean = false, val profile: Int = -1, val profiles: List<String> = emptyList(),
     val game: String = "", val hung: Boolean = false,
+    /** The ids of the Stream Deck buttons whose program runs on the PC. */
+    val running: List<String> = emptyList(),
 ) {
     /** This state with the values of a "state" line applied (fields it doesn't hold stay). */
     fun apply(m: JSONObject): PcState = copy(
@@ -54,7 +56,36 @@ data class PcState(
         profiles = m.optJSONArray("profiles")?.let { a -> (0 until minOf(a.length(), 32)).map { a.optString(it).take(64) } } ?: profiles,
         game = if (m.has("game")) m.optString("game").take(80) else game,
         hung = m.optBoolean("hung", hung),
+        running = m.optJSONArray("running")?.let { a -> (0 until minOf(a.length(), Deck.MAX)).map { a.optString(it) }.filter { Deck.isId(it) } } ?: running,
     )
+}
+
+/** A Stream Deck button as the PC sends it: an id to press, a name and a small PNG icon (never the program behind it). */
+class DeckItem(val id: String, val name: String, val icon: ByteArray?)
+
+object Deck {
+    const val MAX = 24
+    const val MAX_ICON = 16 * 1024
+    private val idRe = Regex("^[A-Za-z0-9_-]{1,32}$")
+
+    fun isId(id: String) = idRe.matches(id)
+
+    /** The buttons of a "deck" line; ones with a bad id are left out, a bad icon is dropped (the name shows instead). */
+    fun parse(m: JSONObject): List<DeckItem> {
+        val a = m.optJSONArray("deck") ?: return emptyList()
+        return (0 until minOf(a.length(), MAX)).mapNotNull { i ->
+            val b = a.optJSONObject(i) ?: return@mapNotNull null
+            val id = b.optString("id").takeIf { isId(it) } ?: return@mapNotNull null
+            DeckItem(id, b.optString("name").take(32), icon(b.optString("icon", "")))
+        }
+    }
+
+    private fun icon(text: String): ByteArray? {
+        if (text.isEmpty() || text.length > (MAX_ICON + 2) / 3 * 4) return null
+        val bytes = try { java.util.Base64.getDecoder().decode(text) } catch (_: IllegalArgumentException) { return null }
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        return if (bytes.size in 8..MAX_ICON && bytes.copyOfRange(0, 8).contentEquals(png)) bytes else null
+    }
 }
 
 /** In-app warnings while the app is open (no notifications): a hot CPU or GPU, a game that stopped responding. */
@@ -71,6 +102,20 @@ object Alerts {
     }
 }
 
+/** What the app says when the PC refuses a request (the "error" of docs/phone-api.md). */
+object Replies {
+    fun text(error: String?): String = when (error) {
+        "profile" -> "The PC couldn't switch to that profile."
+        "deck-unknown" -> "That button is no longer on the PC's Stream Deck."
+        "deck-missing" -> "The program of that button isn't on the PC any more."
+        "deck-needs-admin" -> "That program needs administrator rights: the Stream Deck never opens a program as administrator."
+        "deck-no-window" -> "That program runs without a window to close: hold the button to end it."
+        "deck-not-running" -> "That program isn't running."
+        "deck-invalid", "deck-failed" -> "The PC couldn't run that button (see KOS Engine's log)."
+        else -> "The PC refused: $error"
+    }
+}
+
 /** The lines the app sends (the closed list KOS Engine takes). */
 object Requests {
     fun pair(n: Int, code: String, name: String) = JSONObject().put("t", "pair").put("n", n).put("code", code).put("name", name.take(40))
@@ -78,4 +123,6 @@ object Requests {
     fun gamemode(n: Int, on: Boolean) = JSONObject().put("t", "gamemode").put("n", n).put("on", on)
     fun profile(n: Int, index: Int) = JSONObject().put("t", "profile").put("n", n).put("index", index)
     fun ping(n: Int) = JSONObject().put("t", "ping").put("n", n)
+    /** Only the button's id: the PC runs what its toolbox saved for it. */
+    fun deck(n: Int, id: String, hold: Boolean) = JSONObject().put("t", "deck").put("n", n).put("id", id).put("hold", hold)
 }

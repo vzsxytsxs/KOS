@@ -47,6 +47,7 @@ class PcSession(private val context: Context) {
     var saved by mutableStateOf(Saved.load(context)); private set
     var link by mutableStateOf(Link.Off); private set
     var state by mutableStateOf(PcState()); private set
+    var deck by mutableStateOf<List<DeckItem>>(emptyList()); private set
     var pcName by mutableStateOf(saved?.name ?: "")
     var message by mutableStateOf<String?>(null); private set
     /** The last gamemode press: answered (ok) and confirmed (the state flipped), in milliseconds. */
@@ -81,6 +82,7 @@ class PcSession(private val context: Context) {
         Saved.forget(context)
         saved = null
         state = PcState()
+        deck = emptyList()
         started = true
     }
 
@@ -97,6 +99,12 @@ class PcSession(private val context: Context) {
     fun profile(index: Int) {
         val c = client ?: return
         io { c.profile(index) }
+    }
+
+    /** A Stream Deck button: tap opens or closes its program on the PC, hold ends it. */
+    fun press(id: String, hold: Boolean) {
+        val c = client ?: return
+        io { c.deck(id, hold) }
     }
 
     private fun io(work: () -> Unit) = Thread({ try { work() } catch (_: Exception) { } }, "kos-send").start() // a failed send shows as a dropped connection
@@ -155,9 +163,11 @@ class PcSession(private val context: Context) {
             }
         }.let {}
 
+        override fun onDeck(deck: List<DeckItem>) = main.post { this@PcSession.deck = deck }.let {}
+
         override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) = main.post {
             if (what == "gamemode") if (ok) gamemodeAckMs = ms else pendingGamemode = null
-            if (!ok) message = if (error == "profile") "The PC couldn't switch to that profile." else "The PC refused: $error"
+            if (!ok) message = Replies.text(error)
         }.let {}
 
         override fun onEnded(how: Ended, error: String?) = main.post {

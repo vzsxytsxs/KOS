@@ -79,6 +79,108 @@ public static class UserLaunch
         return System.Security.Principal.WindowsIdentity.RunImpersonated(token, work);
     }
 
+    [DllImport("advapi32.dll", SetLastError = true)]
+    static extern bool CreateRestrictedToken(SafeAccessTokenHandle existing, uint flags, int disableCount, SidAndAttributes[] disable,
+        int deleteCount, IntPtr delete, int restrictCount, IntPtr restrict, out SafeAccessTokenHandle restricted);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(SafeAccessTokenHandle token, int cls, ref SidAndAttributes label, int length);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(SafeAccessTokenHandle token, int cls, IntPtr info, int length, out int returned);
+    [DllImport("kernel32.dll", SetLastError = true)] internal static extern uint ResumeThread(IntPtr thread);
+
+    [StructLayout(LayoutKind.Sequential)] struct SidAndAttributes { public IntPtr Sid; public uint Attributes; }
+
+    /// <summary>
+    /// Starts a program as the logged-in user and never with administrator rights (the phone's Stream Deck): Explorer's token with the
+    /// Administrators group made deny-only, the privileges cut to a standard user's and the integrity level set to medium. With UAC on,
+    /// Explorer's token is already that; with UAC off (KOS's Advanced profile) it is a full administrator's, so it is always restricted.
+    /// A program that requires administrator is refused by Windows (error 740), never elevated. Returns the pid.
+    /// </summary>
+    internal static int StartUnelevated(string path, string arguments)
+    {
+        var commandLine = $"\"{path}\"{(string.IsNullOrWhiteSpace(arguments) ? "" : " " + arguments)}";
+        var si = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>() };
+        var pi = CreateUnelevated(path, commandLine, 0, Path.GetDirectoryName(path), ref si);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return pi.dwProcessId;
+    }
+
+    /// <summary>Like <see cref="StartUnelevated"/>, with the caller's flags (CREATE_SUSPENDED, ...) and startup info (pipes); the caller closes the handles.</summary>
+    internal static (IntPtr Process, IntPtr Thread, int Pid) CreateUnelevated(string path, string commandLine, uint flags, string? directory, ref StartupInfoEx startup)
+    {
+        var si = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>(), dwFlags = startup.Flags, wShowWindow = startup.ShowWindow,
+            hStdInput = startup.StdInput, hStdOutput = startup.StdOutput, hStdError = startup.StdError };
+        var pi = CreateUnelevated(path, commandLine, flags, directory, ref si);
+        return (pi.hProcess, pi.hThread, pi.dwProcessId);
+    }
+
+    /// <summary>The parts of STARTUPINFO a caller of <see cref="CreateUnelevated(string,string,uint,string?,ref StartupInfoEx)"/> may set.</summary>
+    internal struct StartupInfoEx { public int Flags; public short ShowWindow; public IntPtr StdInput, StdOutput, StdError; }
+
+    static ProcessInformation CreateUnelevated(string path, string commandLine, uint flags, string? directory, ref StartupInfo si)
+    {
+        using var shell = ShellToken(impersonation: false);
+        using var token = Unelevated(shell);
+        if (!CreateProcessWithTokenW(token, 0, path, commandLine, flags, IntPtr.Zero, directory, ref si, out var pi))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new InvalidOperationException($"starting {path} failed: {Native.Win32Message(error)}") { HResult = error }; // 740: it requires administrator
+        }
+        return pi;
+    }
+
+    /// <summary>A standard user's copy of <paramref name="token"/>: Administrators deny-only, no extra privileges, medium integrity.</summary>
+    static SafeAccessTokenHandle Unelevated(SafeAccessTokenHandle token)
+    {
+        var admins = Sid("S-1-5-32-544");
+        var medium = Sid("S-1-16-8192");
+        try
+        {
+            // DISABLE_MAX_PRIVILEGE | LUA_TOKEN: only SeChangeNotifyPrivilege is left, and Windows treats it as a filtered (standard) token
+            if (!CreateRestrictedToken(token, 0x1 | 0x4, 1, [new SidAndAttributes { Sid = admins }], 0, IntPtr.Zero, 0, IntPtr.Zero, out var restricted))
+                throw Error("restricting Explorer's token");
+            var label = new SidAndAttributes { Sid = medium, Attributes = 0x20 }; // SE_GROUP_INTEGRITY
+            if (!SetTokenInformation(restricted, 25, ref label, Marshal.SizeOf<SidAndAttributes>() + 12)) // TokenIntegrityLevel: the label and its 12-byte SID
+            {
+                var error = Error("lowering the token to medium integrity");
+                restricted.Dispose();
+                throw error;
+            }
+            return restricted;
+        }
+        finally { Marshal.FreeHGlobal(admins); Marshal.FreeHGlobal(medium); }
+    }
+
+    static IntPtr Sid(string sddl)
+    {
+        var sid = new System.Security.Principal.SecurityIdentifier(sddl);
+        var bytes = new byte[sid.BinaryLength];
+        sid.GetBinaryForm(bytes, 0);
+        var p = Marshal.AllocHGlobal(bytes.Length);
+        Marshal.Copy(bytes, 0, p, bytes.Length);
+        return p;
+    }
+
+    /// <summary>A process's token as the checks see it: elevated (TokenElevation) and its integrity level's RID (8192 medium, 12288 high); null if unreadable.</summary>
+    internal static (bool Elevated, int Integrity)? TokenOf(int pid)
+    {
+        using var process = ProcessControl.Open(pid, Native.ProcessQueryLimited);
+        if (process is null || !OpenProcessToken(process, 0x0008, out var token)) return null; // TOKEN_QUERY
+        using (token)
+        {
+            var buffer = Marshal.AllocHGlobal(64);
+            try
+            {
+                if (!GetTokenInformation(token, 20, buffer, 4, out _)) return null; // TokenElevation
+                var elevated = Marshal.ReadInt32(buffer) != 0;
+                if (!GetTokenInformation(token, 25, buffer, 64, out _)) return null; // TokenIntegrityLevel: TOKEN_MANDATORY_LABEL
+                var sid = Marshal.ReadIntPtr(buffer);
+                var count = Marshal.ReadByte(sid, 1); // SubAuthorityCount; the RID is the last sub-authority
+                return (elevated, Marshal.ReadInt32(sid, 8 + 4 * (count - 1)));
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+    }
+
     static ProcessInformation Create(string path, string commandLine)
     {
         using var primary = ShellToken(impersonation: false);
@@ -86,6 +188,14 @@ public static class UserLaunch
         if (!CreateProcessWithTokenW(primary, 0, path, commandLine, 0, IntPtr.Zero, Path.GetDirectoryName(path), ref si, out var pi))
             throw Error($"starting {path}");
         return pi;
+    }
+
+    /// <summary>The session of the logged-in user's Explorer; null when it doesn't run.</summary>
+    internal static int? ShellSession()
+    {
+        if (GetWindowThreadProcessId(GetShellWindow(), out var pid) == 0 || pid == 0) return null;
+        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.SessionId; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return null; }
     }
 
     /// <summary>A copy of Explorer's token: primary, to start a process with it, or for impersonation.</summary>

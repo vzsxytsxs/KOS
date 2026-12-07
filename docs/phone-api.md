@@ -34,18 +34,29 @@ TLS 1.2 or 1.3 over TCP, port 47913, one JSON object per line (UTF-8). One conne
 | `{"t":"auth","n":1,"id":"…","token":"…"}` | Sign in with the phone's token |
 | `{"t":"gamemode","n":2,"on":true}` | Gamemode on or off (not a toggle: two presses can't cancel each other) |
 | `{"t":"profile","n":3,"index":1}` | Make Governor profile 1 the active one (checked against the profiles there are) |
+| `{"t":"deck","n":5,"id":"aB3xY9_k","hold":false}` | Press a Stream Deck button: only its **id** (see [Stream Deck](#stream-deck)) |
 | `{"t":"ping","n":4}` | Keep the connection (answered `pong`) |
 
-The list is **closed**: nothing else is taken (no command, no file, no setting), and every field is checked as untrusted input. Before signing in, only `pair` and `auth`; anything else is refused and the connection closed. A signed-in phone that sends anything else gets `unknown-action` and is disconnected.
+The list is **closed**: nothing else is taken (no path, no file), and the phone never names a program, and every field is checked as untrusted input. Before signing in, only `pair` and `auth`; anything else is refused and the connection closed. A signed-in phone that sends anything else gets `unknown-action` and is disconnected.
 
 | From the PC | Meaning |
 |---|---|
 | `paired` (`id`, `token`) | Paired: the phone saves them |
 | `hello` (`v`: protocol version, `pc`: the PC's name) | Signed in |
-| `state` | The readings: **only what changed** since the last line on that connection. `cpu`, `gpu` (%), `cpuTemp`, `gpuTemp` (°C), `ramUsedMb`, `ramTotalMb`, `fps`, `gamemode`, `profile`, `profiles`, `game`, `hung`; -1 or "" = unknown |
-| `ok` / `error` (`n` echoed) | The answer to a request; `error` holds a code (`pair-code`, `pair-expired`, `pair-closed`, `full`, `auth`, `expired`, `not-signed-in`, `bad-request`, `unknown-action`, `profile`) |
+| `state` | The readings: **only what changed** since the last line on that connection. `cpu`, `gpu` (%), `cpuTemp`, `gpuTemp` (°C), `ramUsedMb`, `ramTotalMb`, `fps`, `gamemode`, `profile`, `profiles`, `game`, `hung`, `running` (the ids of the Stream Deck buttons whose program runs); -1 or "" = unknown |
+| `deck` (`deck`: `id`, `name`, `icon`) | The Stream Deck's buttons, right after `hello` and again when the toolbox changes them. `icon` is a PNG (base64, at most 16 KB); never the program or its arguments |
+| `ok` / `error` (`n` echoed) | The answer to a request; `error` holds a code (`pair-code`, `pair-expired`, `pair-closed`, `full`, `auth`, `expired`, `not-signed-in`, `bad-request`, `unknown-action`, `profile`, `deck-unknown`, `deck-missing`, `deck-needs-admin`, `deck-no-window`, `deck-not-running`, `deck-invalid`, `deck-failed`) |
 
 The readings are taken once a second, and only while a phone is connected: CPU and memory from Windows, the GPU load from Windows' GPU engine counter (any NVIDIA, AMD or Intel card, the number Task Manager shows: the busiest engine, its processes added up), the GPU temperature of the first NVIDIA card through NVAPI (not NVML; NVAPI's load is used only when Windows has no GPU counter), the CPU temperature through PawnIO when it is installed, the frame rate of the game in front from RTSS's shared memory when RTSS runs, and whether that game's window stopped responding (Windows' own "not responding"). A gamemode or profile change is sent at once, not at the next second.
+
+## Stream Deck
+
+Buttons set up only in KOS Toolbox (System › Phone › Stream Deck): a name, a program (a full path to an `.exe` on this PC; no network share), optional arguments and an icon (the chosen image or, by default, the program's own, made into a 64 px PNG). At most 24, saved with the API's state in `phone.json` (SYSTEM and Administrators only). The phone gets each button's id, name and icon; it sends back only the id, and the engine runs the button it has saved under that id (any other field the phone sends is ignored).
+
+- **Tap**: when the program doesn't run, KOS Engine opens it as the logged-in user and **never with administrator rights**: a copy of Explorer's token with the Administrators group made deny-only, the privileges cut to a standard user's and the integrity level set to medium. With UAC off (KOS's Advanced profile), Explorer's own token is a full administrator's, so it is always restricted. A program that requires administrator is refused by Windows (`deck-needs-admin`), never elevated. When it runs, its visible top-level windows get `WM_CLOSE`, as clicking X does (it may ask to save).
+- **Hold**: ends the program's processes (`TerminateProcess`).
+- Only processes whose image is exactly that path, in the logged-in user's session, count as the program (opened, closed or ended); the phone shows a button lit while one runs.
+- Each button is checked again before it runs (full local `.exe` path, no quotes or control characters, the file exists).
 
 ## Limits
 

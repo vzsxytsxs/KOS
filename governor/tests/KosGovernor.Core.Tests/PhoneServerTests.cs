@@ -21,13 +21,17 @@ public sealed class PhoneServerTests : IDisposable
 {
     sealed class FakeHost : IPhoneHost
     {
-        public volatile PhoneSnapshot Now = new(12, 55, 40, 61, 8000, 16000, 144, false, 0, ["Default", "Gaming"], "", false);
+        public volatile PhoneSnapshot Now = new(12, 55, 40, 61, 8000, 16000, 144, false, 0, ["Default", "Gaming"], "", false, []);
         public readonly List<bool> Gamemode = new();
         public readonly List<int> Profiles = new();
+        public readonly List<(string Path, string Arguments, bool Hold)> Pressed = new();
+        public volatile string[] RunningIds = [];
         public PhoneSnapshot Read() => Now;
         public void Sampling(bool on) { }
         public void SetGamemode(bool on) { lock (Gamemode) Gamemode.Add(on); }
         public string? SetProfile(int index) { lock (Profiles) Profiles.Add(index); return index is 0 or 1 ? null : "no such profile"; }
+        public string[] Running(IReadOnlyList<DeckButton> deck) => RunningIds.Where(id => deck.Any(b => b.Id == id)).ToArray();
+        public string? Press(DeckButton button, bool hold) { lock (Pressed) Pressed.Add((button.Path, button.Arguments, hold)); return button.Name == "Broken" ? "deck-failed" : null; }
     }
 
     sealed class MemoryStore : IPhoneStore
@@ -90,12 +94,12 @@ public sealed class PhoneServerTests : IDisposable
             catch (IOException) { return null; } // closed (reset) by the server
         }
 
-        /// <summary>The next line of type <paramref name="t"/> (state lines in between are skipped).</summary>
+        /// <summary>The next line of type <paramref name="t"/> (state and deck lines in between are skipped).</summary>
         public JsonElement Expect(string t)
         {
             while (Next() is { } m)
                 if (m.GetProperty("t").GetString() == t) return m;
-                else if (m.GetProperty("t").GetString() != "state") Assert.Fail($"expected {t}, got {m}");
+                else if (m.GetProperty("t").GetString() is not ("state" or "deck")) Assert.Fail($"expected {t}, got {m}");
             Assert.Fail($"expected {t}, the connection closed");
             return default;
         }
@@ -297,8 +301,83 @@ public sealed class PhoneServerTests : IDisposable
         using var c = new Client(_server.Port);
         var (id, _) = Pair(c, code);
         _store.Change(s => PhoneApi.Revoke(s, id));
-        _server.Revoked(_store.State);
+        _server.Update(_store.State);
         Assert.True(c.Closed());
+    }
+
+    void SaveDeck()
+    {
+        _store.Change(s =>
+        {
+            s.Deck.Add(new DeckButton { Id = "notepad1", Name = "Notes", Path = @"C:\Windows\notepad.exe", Arguments = "/A", Icon = "iVBORw0KGgo=" });
+            s.Deck.Add(new DeckButton { Id = "broken01", Name = "Broken", Path = @"C:\Nope\broken.exe" });
+            return 0;
+        });
+        _server.Update(_store.State);
+    }
+
+    [Fact]
+    public void The_Stream_Deck_is_sent_on_sign_in_with_ids_names_and_icons_never_the_programs()
+    {
+        SaveDeck();
+        using var c = new Client(_server.Port);
+        c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"P"}""");
+        c.Expect("paired");
+        c.Expect("hello");
+        JsonElement deck;
+        while ((deck = c.Next()!.Value).GetProperty("t").GetString() != "deck") { }
+        var buttons = deck.GetProperty("deck").EnumerateArray().ToList();
+        Assert.Equal(["notepad1", "broken01"], buttons.Select(b => b.GetProperty("id").GetString()));
+        Assert.Equal("Notes", buttons[0].GetProperty("name").GetString());
+        Assert.Equal("iVBORw0KGgo=", buttons[0].GetProperty("icon").GetString());
+        Assert.DoesNotContain("notepad.exe", deck.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("/A", deck.GetRawText());
+    }
+
+    [Fact]
+    public void A_deck_press_runs_only_the_saved_button_whatever_path_the_phone_sends()
+    {
+        SaveDeck();
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        c.Send("""{"t":"deck","n":5,"id":"notepad1","path":"C:\\evil.exe","arguments":"/c del *","hold":false}""");
+        Assert.Equal(5, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Send("""{"t":"deck","n":6,"id":"notepad1","hold":true}""");
+        c.Expect("ok");
+        lock (_host.Pressed) Assert.Equal([(@"C:\Windows\notepad.exe", "/A", false), (@"C:\Windows\notepad.exe", "/A", true)], _host.Pressed);
+    }
+
+    [Fact]
+    public void An_unknown_deck_id_is_refused_and_nothing_runs()
+    {
+        SaveDeck();
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        foreach (var id in new[] { "nope", "NOTEPAD1", "", @"C:\\Windows\\notepad.exe", new string('a', 40) })
+        {
+            c.Send($$"""{"t":"deck","n":7,"id":"{{id}}"}""");
+            Assert.Equal("deck-unknown", c.Expect("error").GetProperty("error").GetString());
+        }
+        c.Send("""{"t":"deck","n":8,"id":"broken01"}""");
+        Assert.Equal("deck-failed", c.Expect("error").GetProperty("error").GetString());
+        lock (_host.Pressed) Assert.Equal([(@"C:\Nope\broken.exe", "", false)], _host.Pressed);
+    }
+
+    [Fact]
+    public void The_running_buttons_are_in_the_state_and_a_changed_deck_is_sent_again()
+    {
+        SaveDeck();
+        _host.RunningIds = ["notepad1"];
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        JsonElement state;
+        while (!(state = c.Expect("state")).TryGetProperty("running", out _)) { }
+        Assert.Equal(["notepad1"], state.GetProperty("running").EnumerateArray().Select(e => e.GetString()));
+        _store.Change(s => { s.Deck.RemoveAt(1); return 0; });
+        _server.Update(_store.State);
+        JsonElement deck;
+        while ((deck = c.Next()!.Value).GetProperty("t").GetString() != "deck") { }
+        Assert.Single(deck.GetProperty("deck").EnumerateArray());
     }
 
     [Fact]

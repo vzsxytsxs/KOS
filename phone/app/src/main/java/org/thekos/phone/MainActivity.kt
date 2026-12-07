@@ -9,7 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +39,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -48,6 +54,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import android.graphics.BitmapFactory
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,7 +103,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (session.saved == null) PairScreen(session, activity) else Dashboard(session)
+        if (session.saved == null) PairScreen(session, activity) else {
+            var tab by remember { mutableStateOf(0) }
+            TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
+                TABS.forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
+            }
+            when (tab) {
+                0 -> Dashboard(session)
+                else -> DeckScreen(session)
+            }
+        }
         session.message?.let { Text(it, color = Color(0xFFFFB74D), fontSize = 14.sp) }
         Spacer(Modifier.height(8.dp))
         Text(footer(openedMs, session), color = Color.Gray, fontSize = 12.sp)
@@ -104,6 +124,8 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
         licences?.let { Text(it, color = Color.Gray, fontSize = 11.sp) }
     }
 }
+
+private val TABS = listOf("PC", "Deck")
 
 private fun footer(openedMs: Long?, s: PcSession) = buildList {
     openedMs?.let { add("Opened in $it ms") }
@@ -191,3 +213,34 @@ private fun Tile(label: String, value: String, detail: String = "") {
 private fun n(v: Int) = if (v < 0) "–" else v.toString()
 private fun pct(v: Int) = if (v < 0) "–" else "$v %"
 private fun deg(v: Int) = if (v < 0) "" else "$v °C"
+
+/** The Stream Deck: the buttons set up in the PC's toolbox; lit while their program runs. Tap opens or closes politely, hold ends it. */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun DeckScreen(session: PcSession) {
+    val online = session.link == Link.Online
+    if (session.deck.isEmpty()) {
+        Text("No buttons yet. Add them in KOS Toolbox, System › Phone › Stream Deck.", color = Color.LightGray, fontSize = 14.sp)
+        return
+    }
+    Text("Tap: open, or close if it runs. Hold: end it.", color = Color.Gray, fontSize = 13.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (b in session.deck) {
+            val running = b.id in session.state.running
+            val icon = remember(b.id, b.icon) { b.icon?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+            Column(
+                Modifier.width(96.dp).background(Color(0xFF1E1E1E), RoundedCornerShape(12.dp))
+                    .border(2.dp, if (running) Color(0xFF66BB6A) else Color.Transparent, RoundedCornerShape(12.dp))
+                    .combinedClickable(enabled = online, onClick = { session.press(b.id, false) }, onLongClick = { session.press(b.id, true) })
+                    .semantics { contentDescription = b.name + if (running) ", running" else "" }
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(48.dp))
+                else Box(Modifier.size(48.dp).background(Color(0xFF2A2A2A), RoundedCornerShape(8.dp)))
+                Spacer(Modifier.height(6.dp))
+                Text(b.name, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
