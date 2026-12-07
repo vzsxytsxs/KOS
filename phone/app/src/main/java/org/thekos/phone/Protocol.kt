@@ -197,6 +197,7 @@ object Replies {
         "option" -> "The PC refused that setting (see KOS Engine's log)."
         "device-unknown" -> "That device isn't connected to the PC any more: refresh."
         "device-refused" -> "The device doesn't take that value (see KOS Engine's log)."
+        "device-dock-battery" -> "The dock is showing the mouse battery: turn that off first."
         "device-failed" -> "The device didn't take the change (asleep or busy?): try again."
         "term-off" -> "The terminal is off in KOS Toolbox (System › Phone › Terminal)."
         "term-not-allowed" -> "This phone isn't allowed to open the terminal: allow it in KOS Toolbox."

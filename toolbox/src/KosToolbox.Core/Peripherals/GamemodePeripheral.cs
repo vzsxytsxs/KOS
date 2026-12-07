@@ -22,6 +22,14 @@ public sealed class GamemodePeripheral
     public static string FilePath => Path.Combine(GovernorFanCurve.Directory, "gamemode-peripheral.json");
     public static string StatePath => Path.Combine(GovernorFanCurve.Directory, "gamemode-peripheral-state.json");
 
+    /// <summary>Whether the engine shows the mouse battery on this dock now: gamemode's choice for the dock while gamemode is on, else <see cref="DockBattery"/>.</summary>
+    public bool DockBatteryShown(ushort vendorId, ushort productId, bool gamemode) =>
+        gamemode && Devices.FirstOrDefault(e => e.VendorId == vendorId && e.ProductId == productId)?.DockBattery is { } g ? g : DockBattery;
+
+    /// <summary>Gamemode is on and its profile for this dock decides the battery colors (not <see cref="DockBattery"/>).</summary>
+    public bool DockBatteryFromGamemode(ushort vendorId, ushort productId, bool gamemode) =>
+        gamemode && Devices.Any(e => e.VendorId == vendorId && e.ProductId == productId && e.DockBattery is not null);
+
     public static GamemodePeripheral? Load() =>
         File.Exists(FilePath) && GovernorFanCurve.Problem(FilePath) is null ? JsonFile.Load(FilePath, KosJson.Default.GamemodePeripheral) : null;
 

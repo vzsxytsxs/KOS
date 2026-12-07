@@ -412,10 +412,8 @@ internal sealed class PeripheralBatteryMonitor
         bool on;
         try
         {
-            var config = GamemodePeripheral.Load();
-            on = config?.DockBattery == true;
             // gamemode: the dock's profile can turn the battery colors on or off for the session
-            if (Gamemode && config?.Devices.FirstOrDefault(e => e.VendorId == dock.Device.VendorId && e.ProductId == dock.Device.ProductId)?.DockBattery is { } g) on = g;
+            on = GamemodePeripheral.Load()?.DockBatteryShown(dock.Device.VendorId, dock.Device.ProductId, Gamemode) == true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return false; }
         if (!on)

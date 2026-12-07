@@ -25,9 +25,10 @@ public sealed class PhonePeripheral
     public string? Effect { get; set; }
     public int? Color { get; set; }
     public int? Brightness { get; set; }
-    /// <summary>The settings the phone may change on it: "dpi", "polling", "profile", "lighting", "brightness".</summary>
+    /// <summary>The settings the phone may change on it: "dpi", "polling", "profile", "lighting", "brightness", and "dockBattery" (only
+    /// to turn the battery colors off, when it is the Peripherals page's option that shows them, not gamemode's profile).</summary>
     public string[] Settings { get; set; } = [];
-    /// <summary>A dock showing the mouse's battery: its light is the engine's, not the phone's.</summary>
+    /// <summary>A dock showing the mouse's battery: its light is the engine's, not the phone's, until that is turned off.</summary>
     public bool DockBattery { get; set; }
     /// <summary>It didn't answer (asleep, unplugged): nothing else is known.</summary>
     public bool Asleep { get; set; }
@@ -46,10 +47,13 @@ public static class PhonePeripherals
     /// <summary>A stable id for the phone that names no path: the first 12 hex digits of the SHA-256 of the device's HID key.</summary>
     public static string IdOf(HidDevice device) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(device.Key)))[..12];
 
-    /// <summary>The phone's view of a device after a read (null state: it didn't answer).</summary>
-    public static PhonePeripheral View(string id, string name, PeripheralKind kind, PeripheralState? s, IReadOnlySet<PeripheralSetting> writable, bool dockBattery)
+    /// <summary>The phone's view of a device after a read (null state: it didn't answer). <paramref name="dockBatteryOff"/>: the battery colors
+    /// come from the Peripherals page's option, which the phone may turn off (gamemode's profile for the dock is the toolbox's).</summary>
+    public static PhonePeripheral View(string id, string name, PeripheralKind kind, PeripheralState? s, IReadOnlySet<PeripheralSetting> writable, bool dockBattery,
+        bool dockBatteryOff = false)
     {
         var p = new PhonePeripheral { Id = id, Name = name, Kind = kind.ToString().ToLowerInvariant(), DockBattery = dockBattery };
+        if (dockBattery && dockBatteryOff) p.Settings = ["dockBattery"]; // even asleep: turning it off writes the option, not the dock
         if (s is null) { p.Asleep = true; return p; }
         if (s.Dpi is { } dpi) (p.Dpi, p.DpiMin, p.DpiMax, p.DpiStep) = (dpi.X, dpi.Min, dpi.Max, dpi.Step);
         if (s.Polling is { } polling) (p.PollingHz, p.PollingRates) = (polling.Hz, polling.Supported.ToArray());
@@ -61,7 +65,7 @@ public static class PhonePeripherals
         if (writable.Contains(PeripheralSetting.Profile) && s is { Profile: not null, Profiles: > 1 }) settings.Add("profile");
         if (writable.Contains(PeripheralSetting.Lighting) && !dockBattery) settings.Add("lighting");
         if (writable.Contains(PeripheralSetting.Brightness) && s.Brightness is not null) settings.Add("brightness");
-        p.Settings = settings.ToArray();
+        p.Settings = [.. settings, .. p.Settings];
         return p;
     }
 
@@ -72,6 +76,8 @@ public static class PhonePeripherals
     /// </summary>
     public static string? Problem(PhonePeripheral now, string? setting, int? value, int? color)
     {
+        if (setting == "dockBattery")
+            return !now.Settings.Contains(setting) ? $"{now.Name} doesn't show the battery through the Peripherals page's option" : value != 0 ? "the phone only turns the battery colors off" : null;
         if (now.Asleep) return "the device didn't answer";
         if (setting is null || !now.Settings.Contains(setting)) return $"{setting ?? "(none)"} can't be changed on {now.Name} from the phone";
         if (value is not { } v) return "no value";
@@ -104,6 +110,12 @@ public static class PhonePeripherals
         }
     }
 
-    /// <summary>Whether this device is a dock whose light shows the mouse's battery (the engine's, set in the Peripherals page).</summary>
-    public static bool DockBatteryOn(PeripheralDriver d, GamemodePeripheral? config) => d is RazerDriver { IsDock: true } && config?.DockBattery == true;
+    /// <summary>Whether this device is a dock whose light shows the mouse's battery now (the engine's: the Peripherals page's option, or
+    /// gamemode's profile for the dock while gamemode is on), as the engine's battery loop decides it.</summary>
+    public static bool DockBatteryOn(PeripheralDriver d, GamemodePeripheral? config, bool gamemode) =>
+        d is RazerDriver { IsDock: true } && config?.DockBatteryShown(d.Device.VendorId, d.Device.ProductId, gamemode) == true;
+
+    /// <summary>The battery colors on this dock come from the option the phone may turn off: on outside gamemode's own choice for the dock.</summary>
+    public static bool DockBatteryFromOption(PeripheralDriver d, GamemodePeripheral? config, bool gamemode) =>
+        DockBatteryOn(d, config, gamemode) && !config!.DockBatteryFromGamemode(d.Device.VendorId, d.Device.ProductId, gamemode);
 }

@@ -359,7 +359,11 @@ private fun DevicesScreen(session: PcSession) {
             }
         }
         if ("lighting" in d.settings) Lighting(session, d, online)
-        else if (d.dockBattery) Text("Its light shows the mouse's battery (KOS Toolbox, Peripherals).", color = Color.Gray, fontSize = 12.sp)
+        else if (d.dockBattery) {
+            Text("The dock is showing the mouse battery, so its light can't be changed.", color = Color(0xFFF0B24A), fontSize = 13.sp)
+            if ("dockBattery" in d.settings) OutlinedButton(onClick = { session.device(d.id, "dockBattery", 0) }, enabled = online) { Text("Turn off battery on the dock") }
+            else Text("Gamemode's profile shows it (KOS Toolbox, Peripherals).", color = Color.Gray, fontSize = 12.sp)
+        }
         if ("brightness" in d.settings && d.brightness != null) {
             var level by remember(d.id, d.brightness) { mutableStateOf(d.brightness.toFloat()) }
             Text("Brightness ${level.toInt()} %", color = Color.Gray, fontSize = 13.sp)
