@@ -33,6 +33,9 @@ public sealed class PhonePeripheralsTests
         Assert.True(asleep.Asleep);
         Assert.Empty(asleep.Settings);
         Assert.Equal("other", View(Mouse() with { Lighting = new PeripheralLighting(LightingEffect.Other, null) }).Effect);
+        Assert.Null(View().Battery); // none reported
+        var wireless = View(Mouse() with { Battery = new PeripheralBattery(72, true) });
+        Assert.Equal((72, true), (wireless.Battery, wireless.Charging));
     }
 
     [Theory]

@@ -75,6 +75,25 @@ public sealed class PhoneOptionsTests
         Assert.Equal(["obs64.exe"], d.Lowered);
         Assert.Equal(PhoneDirector.MaxHistory, d.History.Length);
         Assert.EndsWith("e8", d.History[^1]);
+        // the grid as the Director page shows it, in CPU order; the widen rule and how far along it is
+        Assert.Equal([(4, "Own", 0, ""), (5, "Game", 0, "")], d.Grid.Select(c => (c.Cpu, c.Role, c.Busy, c.Thread)));
+        Assert.Equal((85, 10, 0), (d.WidenAt, d.WidenSeconds, d.HotSeconds));
+    }
+
+    [Fact]
+    public void The_director_grid_is_bounded_and_shows_each_core_s_role_and_load()
+    {
+        var s = new DirectorSnapshot
+        {
+            Active = true, Game = "g.exe", HotSeconds = 40, // more than the widen time: shown full, not past it
+            Cores = Enumerable.Range(0, 200).Reverse().Select(i => new DirectorCore { Cpu = i, Role = i == 3 ? "Own" : i == 0 ? "Avoided" : "Game", Busy = i == 3 ? 0.744 : 0, Thread = i == 3 ? "RenderThread" : null }).ToList(),
+        };
+        var d = PhoneDirector.From(s);
+        Assert.Equal(PhoneDirector.MaxCores, d.Grid.Length);
+        Assert.Equal(Enumerable.Range(0, PhoneDirector.MaxCores), d.Grid.Select(c => c.Cpu));
+        Assert.Equal(("Avoided", 0), (d.Grid[0].Role, d.Grid[0].Busy));
+        Assert.Equal(("Own", 74, "RenderThread"), (d.Grid[3].Role, d.Grid[3].Busy, d.Grid[3].Thread));
+        Assert.Equal(d.WidenSeconds, d.HotSeconds);
     }
 
     [Fact]

@@ -32,6 +32,9 @@ public sealed class PhonePeripheral
     public bool DockBattery { get; set; }
     /// <summary>It didn't answer (asleep, unplugged): nothing else is known.</summary>
     public bool Asleep { get; set; }
+    /// <summary>Its battery in % and whether it charges (wireless devices that report one).</summary>
+    public int? Battery { get; set; }
+    public bool? Charging { get; set; }
 }
 
 /// <summary>
@@ -58,6 +61,7 @@ public static class PhonePeripherals
         if (s.Dpi is { } dpi) (p.Dpi, p.DpiMin, p.DpiMax, p.DpiStep) = (dpi.X, dpi.Min, dpi.Max, dpi.Step);
         if (s.Polling is { } polling) (p.PollingHz, p.PollingRates) = (polling.Hz, polling.Supported.ToArray());
         (p.Profile, p.Profiles, p.Brightness) = (s.Profile, s.Profiles, s.Brightness);
+        if (s.Battery is { Percent: { } percent }) (p.Battery, p.Charging) = (Math.Clamp(percent, 0, 100), s.Battery.Charging);
         if (s.Lighting is { } l) (p.Effect, p.Color) = (l.Effect == LightingEffect.Other ? "other" : Effects[(int)l.Effect], l.Color);
         var settings = new List<string>();
         if (writable.Contains(PeripheralSetting.Dpi) && s.Dpi is not null) settings.Add("dpi");

@@ -42,6 +42,8 @@ data class PairLink(val hosts: List<String>, val port: Int, val fingerprint: Str
 data class PcState(
     val cpu: Int = -1, val cpuTemp: Int = -1, val gpu: Int = -1, val gpuTemp: Int = -1,
     val ramUsedMb: Int = -1, val ramTotalMb: Int = -1, val fps: Int = -1,
+    /** The game's last frame time (RTSS), µs; the GPU's memory and clock. */
+    val frameTimeUs: Int = -1, val vramUsedMb: Int = -1, val vramTotalMb: Int = -1, val gpuClockMhz: Int = -1,
     val gamemode: Boolean = false, val profile: Int = -1, val profiles: List<String> = emptyList(),
     val game: String = "", val hung: Boolean = false,
     /** The ids of the Stream Deck buttons whose program runs on the PC. */
@@ -57,7 +59,8 @@ data class PcState(
         cpu = m.optInt("cpu", cpu), cpuTemp = m.optInt("cpuTemp", cpuTemp),
         gpu = m.optInt("gpu", gpu), gpuTemp = m.optInt("gpuTemp", gpuTemp),
         ramUsedMb = m.optInt("ramUsedMb", ramUsedMb), ramTotalMb = m.optInt("ramTotalMb", ramTotalMb),
-        fps = m.optInt("fps", fps), gamemode = m.optBoolean("gamemode", gamemode), profile = m.optInt("profile", profile),
+        fps = m.optInt("fps", fps), frameTimeUs = m.optInt("frameTimeUs", frameTimeUs), vramUsedMb = m.optInt("vramUsedMb", vramUsedMb),
+        vramTotalMb = m.optInt("vramTotalMb", vramTotalMb), gpuClockMhz = m.optInt("gpuClockMhz", gpuClockMhz), gamemode = m.optBoolean("gamemode", gamemode), profile = m.optInt("profile", profile),
         profiles = m.optJSONArray("profiles")?.let { a -> (0 until minOf(a.length(), 32)).map { a.optString(it).take(64) } } ?: profiles,
         game = if (m.has("game")) m.optString("game").take(80) else game,
         hung = m.optBoolean("hung", hung),
@@ -73,6 +76,10 @@ data class Director(
     val active: Boolean = false, val game: String = "", val cores: String = "", val widened: Boolean = false, val load: Int = 0,
     val threads: List<DirectorThread> = emptyList(), val moved: List<String> = emptyList(), val lowered: List<String> = emptyList(),
     val history: List<String> = emptyList(),
+    /** It widens to every core at [widenAt] % for [widenSeconds] s ([hotSeconds] counted so far). */
+    val widenAt: Int = 0, val widenSeconds: Int = 0, val hotSeconds: Int = 0,
+    /** Each logical processor as the PC's Director page shows it. */
+    val grid: List<DirectorCore> = emptyList(),
 ) {
     companion object {
         private fun strings(m: JSONObject, name: String, max: Int) =
@@ -87,11 +94,20 @@ data class Director(
                 }
             } ?: emptyList(),
             moved = strings(m, "moved", 16), lowered = strings(m, "lowered", 16), history = strings(m, "history", 8),
+            widenAt = m.optInt("widenAt").coerceIn(0, 100), widenSeconds = m.optInt("widenSeconds").coerceIn(0, 3600), hotSeconds = m.optInt("hotSeconds").coerceIn(0, 3600),
+            grid = m.optJSONArray("grid")?.let { a ->
+                (0 until minOf(a.length(), 128)).mapNotNull { a.optJSONObject(it) }.map {
+                    DirectorCore(it.optInt("cpu"), it.optString("role").take(16), it.optInt("busy").coerceIn(0, 100), it.optString("thread").take(40))
+                }
+            } ?: emptyList(),
         )
     }
 }
 
 data class DirectorThread(val tid: Int, val name: String, val busy: Int, val cpu: Int, val decision: String)
+
+/** A logical processor: "Game", "Own" (a thread's core of its own: [thread], [busy] %), "Free", "Avoided" or "Other". */
+data class DirectorCore(val cpu: Int, val role: String, val busy: Int, val thread: String)
 
 /** One gamemode option as the PC's Gamemode page shows it: its group, name and explanation (the "i" sheet). */
 data class OptionText(val key: String, val group: String, val name: String, val help: String)
@@ -136,6 +152,8 @@ data class Peripheral(
     val id: String, val name: String, val kind: String, val dpi: Int?, val dpiMin: Int?, val dpiMax: Int?, val dpiStep: Int?,
     val pollingHz: Int?, val pollingRates: List<Int>, val profile: Int?, val profiles: Int?, val effect: String?, val color: Int?,
     val brightness: Int?, val settings: List<String>, val dockBattery: Boolean, val asleep: Boolean,
+    /** Its battery in % (null: none reported) and whether it charges. */
+    val battery: Int? = null, val charging: Boolean = false,
 ) {
     companion object {
         private val idRe = Regex("^[0-9A-F]{12}$")
@@ -151,6 +169,7 @@ data class Peripheral(
                     int(d, "profile"), int(d, "profiles"), d.optString("effect", "").ifEmpty { null }, int(d, "color"), int(d, "brightness"),
                     d.optJSONArray("settings")?.let { s -> (0 until minOf(s.length(), 8)).map { s.optString(it) } } ?: emptyList(),
                     d.optBoolean("dockBattery"), d.optBoolean("asleep"),
+                    int(d, "battery")?.coerceIn(0, 100), d.optBoolean("charging"),
                 )
             }
         }

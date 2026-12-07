@@ -473,10 +473,13 @@ public sealed class PhoneServerTests : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(entry[268..], 10_000);
         BinaryPrimitives.WriteUInt32LittleEndian(entry[272..], 11_000);
         BinaryPrimitives.WriteUInt32LittleEndian(entry[276..], 165);
-        Assert.Equal(165, Rtss.Framerate(mem, 4321));
-        Assert.Null(Rtss.Framerate(mem, 99));
+        BinaryPrimitives.WriteUInt32LittleEndian(entry[280..], 6_061); // dwFrameTime, µs
+        Assert.Equal((165, 6_061), Rtss.Frames(mem, 4321));
+        Assert.Equal((-1, -1), Rtss.Frames(mem, 99));
+        BinaryPrimitives.WriteUInt32LittleEndian(entry[280..], 0); // no frame yet
+        Assert.Equal((165, -1), Rtss.Frames(mem, 4321));
         BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(16), 3); // an array past the end of the view
-        Assert.Null(Rtss.Framerate(mem, 4321));
+        Assert.Equal((-1, -1), Rtss.Frames(mem, 4321));
     }
 
     [Fact]
