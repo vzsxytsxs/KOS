@@ -45,7 +45,7 @@ The list is **closed**: nothing else is taken (no command, no file, no setting),
 | `state` | The readings: **only what changed** since the last line on that connection. `cpu`, `gpu` (%), `cpuTemp`, `gpuTemp` (°C), `ramUsedMb`, `ramTotalMb`, `fps`, `gamemode`, `profile`, `profiles`, `game`, `hung`; -1 or "" = unknown |
 | `ok` / `error` (`n` echoed) | The answer to a request; `error` holds a code (`pair-code`, `pair-expired`, `pair-closed`, `full`, `auth`, `expired`, `not-signed-in`, `bad-request`, `unknown-action`, `profile`) |
 
-The readings are taken once a second, and only while a phone is connected: CPU and memory from Windows, the first NVIDIA card through NVAPI (not NVML), the CPU temperature through PawnIO when it is installed, the frame rate of the game in front from RTSS's shared memory when RTSS runs, and whether that game's window stopped responding (Windows' own "not responding"). A gamemode or profile change is sent at once, not at the next second.
+The readings are taken once a second, and only while a phone is connected: CPU and memory from Windows, the GPU load from Windows' GPU engine counter (any NVIDIA, AMD or Intel card, the number Task Manager shows: the busiest engine, its processes added up), the GPU temperature of the first NVIDIA card through NVAPI (not NVML; NVAPI's load is used only when Windows has no GPU counter), the CPU temperature through PawnIO when it is installed, the frame rate of the game in front from RTSS's shared memory when RTSS runs, and whether that game's window stopped responding (Windows' own "not responding"). A gamemode or profile change is sent at once, not at the next second.
 
 ## Limits
 

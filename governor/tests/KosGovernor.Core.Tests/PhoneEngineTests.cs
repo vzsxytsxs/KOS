@@ -79,6 +79,55 @@ public sealed class PhoneEngineTests : IDisposable
         Assert.False(Engine.Switches(-1, gamemode: true));
     }
 
+    static KeyValuePair<string, double> E(string name, double value) => new(name, value);
+
+    [Fact]
+    public void The_GPU_load_is_the_busiest_engine_summed_over_processes_as_in_Task_Manager()
+    {
+        const string Nv = "luid_0x00000000_0x0000C3A1_phys_0";
+        Assert.Equal(55, GpuEngineLoad.Busiest([
+            E($"pid_100_{Nv}_eng_0_engtype_3D", 30.2), E($"pid_200_{Nv}_eng_0_engtype_3D", 25.1), // one engine, two processes: 55.3
+            E($"pid_100_{Nv}_eng_3_engtype_VideoDecode", 40), // another engine, less busy
+            E($"pid_300_{Nv}_eng_1_engtype_Copy", 2),
+        ]));
+        // Two GPUs (an Intel or AMD iGPU and a card): the busiest; the same engine index on another adapter is another engine.
+        Assert.Equal(70, GpuEngineLoad.Busiest([
+            E("pid_10_luid_0x00000000_0x00001111_phys_0_eng_0_engtype_3D", 40), E("pid_11_luid_0x00000000_0x00001111_phys_0_eng_0_engtype_3D", 30),
+            E("pid_12_luid_0x00000000_0x00002222_phys_0_eng_0_engtype_3D", 60),
+        ]));
+        Assert.Equal(100, GpuEngineLoad.Busiest([E($"pid_1_{Nv}_eng_0_engtype_3D", 80), E($"pid_2_{Nv}_eng_0_engtype_3D", 45)])); // never over 100
+        Assert.Equal(0, GpuEngineLoad.Busiest([E($"pid_1_{Nv}_eng_0_engtype_3D", 0)]));
+        Assert.Null(GpuEngineLoad.Busiest([]));
+        Assert.Null(GpuEngineLoad.Busiest([E("_Total", 50)])); // not an engine instance
+    }
+
+    [Fact]
+    public void The_GPU_load_comes_from_Windows_counter_else_NVIDIA_else_unknown()
+    {
+        Assert.Equal(42, EnginePhoneHost.GpuPercent(42, 90));
+        Assert.Equal(90, EnginePhoneHost.GpuPercent(null, 90));
+        Assert.Equal(-1, EnginePhoneHost.GpuPercent(null, null));
+        Assert.Equal(0, EnginePhoneHost.GpuPercent(0, 90)); // an idle GPU is 0, not "unknown"
+    }
+
+    [Fact]
+    public void The_NVIDIA_card_is_looked_for_at_once_then_once_a_minute()
+    {
+        Assert.True(EnginePhoneHost.LookAgain(null, 5_000)); // the first time, whatever the clock (long.MinValue overflowed here)
+        Assert.True(EnginePhoneHost.LookAgain(null, long.MaxValue));
+        Assert.False(EnginePhoneHost.LookAgain(1_000, 30_000));
+        Assert.True(EnginePhoneHost.LookAgain(1_000, 61_000));
+    }
+
+    [Fact]
+    public void Windows_GPU_counter_reads_a_percentage_on_this_PC()
+    {
+        using var load = new GpuEngineLoad();
+        Thread.Sleep(300);
+        var value = load.Read();
+        Assert.True(value is null or (>= 0 and <= 100), $"{value}"); // null only where Windows has no GPU engine counter (some CI machines)
+    }
+
     [Fact]
     public void The_status_window_shows_the_phone_API()
     {

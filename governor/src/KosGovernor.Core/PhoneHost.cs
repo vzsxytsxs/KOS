@@ -7,15 +7,17 @@ using KosToolbox.Core.SystemInfo;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// The engine side of the phone API: the readings (CPU, memory, the first NVIDIA card through NVAPI, the CPU temperature through PawnIO
+/// The engine side of the phone API: the readings (CPU, memory, the GPU load from Windows' GPU engine counter on any card, the first
+/// NVIDIA card's temperature through NVAPI, the CPU temperature through PawnIO
 /// when installed, the game's frame rate from RTSS when it runs) and the two actions. Sensors are opened only while a phone is connected.
 /// </summary>
 internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
 {
     readonly SystemLoad _load = new();
     string? _gpuBus;
-    long _gpuLookedMs = long.MinValue;
+    long? _gpuLookedMs; // null: never looked (a long.MinValue start overflowed and the card was never looked for)
     CpuSensors? _cpu;
+    GpuEngineLoad? _gpuLoad;
 
     public void Sampling(bool on)
     {
@@ -25,11 +27,18 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
             if (PawnIo.InstallFolder is not null)
                 try { _cpu = CpuSensors.Open(); }
                 catch (Exception ex) { Log.Warn($"Phone API: no CPU temperature ({ex.Message})."); }
+            try { _gpuLoad = new GpuEngineLoad(); }
+            catch (Exception ex) { Log.Warn($"Phone API: no GPU load from Windows' counter ({ex.Message})."); }
             return;
         }
         _cpu?.Dispose();
         _cpu = null;
+        _gpuLoad?.Dispose();
+        _gpuLoad = null;
     }
+
+    /// <summary>The GPU's load: Windows' GPU engine counter (any vendor, Task Manager's number), else NVAPI's on an NVIDIA card; -1 unknown.</summary>
+    internal static int GpuPercent(int? counter, uint? nvidia) => counter ?? (nvidia is { } n ? (int)Math.Min(n, 100) : -1);
 
     public PhoneSnapshot Read()
     {
@@ -43,17 +52,24 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
         var config = engine.Config;
         return new PhoneSnapshot(
             Cpu: (int)Math.Round(_load.CpuPercent()), CpuTemp: cpuTemp,
-            Gpu: gpu?.GpuLoad is { } load ? (int)load : -1, GpuTemp: gpu?.TemperatureC is { } gt ? (int)gt : -1,
+            Gpu: GpuPercent(ReadGpuCounter(), gpu?.GpuLoad), GpuTemp: gpu?.TemperatureC is { } gt ? (int)gt : -1,
             RamUsedMb: memory ? (int)((m.TotalPhys - m.AvailPhys) >> 20) : -1, RamTotalMb: memory ? (int)(m.TotalPhys >> 20) : -1,
             Fps: fps, Gamemode: engine.Gamemode, Profile: config.ActiveProfile,
             Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung);
     }
 
+    int? ReadGpuCounter()
+    {
+        try { return _gpuLoad?.Read(); }
+        catch (Exception ex) { Log.Warn($"Phone API: reading the GPU engine counter failed ({ex.Message})."); _gpuLoad?.Dispose(); _gpuLoad = null; return null; }
+    }
+
+    /// <summary>The first NVIDIA card's sensors through NVAPI (temperature; the load when Windows' counter has none); null on other cards.</summary>
     GpuSensors? Gpu()
     {
         if (_gpuBus is null)
         {
-            if (Environment.TickCount64 - _gpuLookedMs < 60_000) return null; // no NVIDIA card: looked again once a minute
+            if (!LookAgain(_gpuLookedMs, Environment.TickCount64)) return null; // no NVIDIA card: looked again once a minute
             _gpuLookedMs = Environment.TickCount64;
             try { _gpuBus = GpuTuner.FirstLight()?.BusId; }
             catch (Exception ex) { Log.Warn($"Phone API: no GPU readings ({ex.Message})."); }
@@ -62,6 +78,9 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
         try { return GpuTuner.ReadSensorsLight(_gpuBus); }
         catch (Exception ex) { Log.Warn($"Phone API: reading the GPU failed ({ex.Message})."); _gpuBus = null; return null; }
     }
+
+    /// <summary>Whether to look for the NVIDIA card now: never looked, or the last look was a minute ago or more.</summary>
+    internal static bool LookAgain(long? lastMs, long nowMs) => lastMs is not { } last || nowMs - last >= 60_000;
 
     /// <summary>The game in front (a listed game), its frame rate from RTSS (-1 unknown), and whether Windows says its window stopped responding.</summary>
     (string Game, int Fps, bool Hung) Foreground()

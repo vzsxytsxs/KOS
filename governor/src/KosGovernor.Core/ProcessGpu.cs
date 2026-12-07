@@ -41,3 +41,41 @@ public sealed partial class ProcessGpu : IDisposable
 
     public void Dispose() => _pdh.Dispose();
 }
+
+/// <summary>
+/// The GPU's load as Task Manager shows it, for any vendor (NVIDIA, AMD, Intel): from Windows' "GPU Engine" counter, each engine's use is
+/// the sum over the processes using it, and the GPU's load is its busiest engine. With several GPUs, the busiest one.
+/// </summary>
+public sealed partial class GpuEngineLoad : IDisposable
+{
+    readonly Pdh _pdh = new();
+    readonly IntPtr _engine;
+
+    public GpuEngineLoad()
+    {
+        _engine = _pdh.Add(@"\GPU Engine(*)\Utilization Percentage");
+        _pdh.Collect(); // a rate: the first value comes with the next collect
+    }
+
+    /// <summary>Percent 0-100; null when Windows has no GPU engine counter (no WDDM 2 driver, counters off).</summary>
+    public int? Read()
+    {
+        if (_engine == IntPtr.Zero) return null;
+        _pdh.Collect();
+        return Busiest(_pdh.Values(_engine));
+    }
+
+    /// <summary>The busiest engine's use (summed over processes), rounded and kept within 0-100; null with no engine instance.</summary>
+    internal static int? Busiest(IEnumerable<KeyValuePair<string, double>> instances)
+    {
+        var engines = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in instances)
+            if (Engine().Match(name) is { Success: true } m) engines[m.Value] = engines.GetValueOrDefault(m.Value) + value;
+        return engines.Count == 0 ? null : (int)Math.Round(Math.Clamp(engines.Values.Max(), 0, 100));
+    }
+
+    // pid_1234_luid_0x00000000_0x0000C3A1_phys_0_eng_3_engtype_3D: one engine is luid + phys + eng, whatever the process
+    [GeneratedRegex(@"luid_0x[0-9a-f]+_0x[0-9a-f]+_phys_\d+_eng_\d+", RegexOptions.IgnoreCase)] private static partial Regex Engine();
+
+    public void Dispose() => _pdh.Dispose();
+}
