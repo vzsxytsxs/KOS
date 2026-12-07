@@ -31,7 +31,7 @@ public class ImageImportTests
 
     static string Rel(string path) => Path.GetRelativePath(ImageRoot(), path).Replace('\\', '/');
 
-    static IEnumerable<ScriptRef> PinnedScripts() =>
+    internal static IEnumerable<ScriptRef> PinnedScripts() =>
         KosCatalog.Tweaks.SelectMany(t => t.Scripts.Values).Concat(KosCatalog.Actions.Where(a => a.Script is not null).Select(a => a.Script!))
             .DistinctBy(s => (s.RelativePath.ToLowerInvariant(), s.Sha256.ToUpperInvariant()));
 

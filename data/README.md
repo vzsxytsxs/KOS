@@ -14,6 +14,7 @@ The one place KOS data is written. The code and scripts that use it are **genera
 1. Edit the JSON.
 2. `powershell -NoProfile -File data\Generate-Catalog.ps1` writes the generated files (commit them with the JSON).
 3. `powershell -NoProfile -File data\Generate-Catalog.ps1 -Check` exits 1 when a generated file is out of date, missing or has no JSON.
+4. When a script's pin (`"sha256"`) changed: `powershell -NoProfile -File installer\Update-PinnedScripts.ps1` too, so KOS Setup replaces the older version on installed PCs (the old pin stays listed as an older KOS version; [docs/toolbox.md](../docs/toolbox.md), *The pinned scripts*).
 
 The build of `KosToolbox.Core` runs the check and **fails** with the command above if a generated file is stale: it never writes. CI builds, so a commit with a stale generated file is red.
 
