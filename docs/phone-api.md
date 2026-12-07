@@ -48,7 +48,7 @@ The list is **closed**: nothing else is taken (no path, no file), and the phone 
 | From the PC | Meaning |
 |---|---|
 | `paired` (`id`, `token`) | Paired: the phone saves them |
-| `hello` (`v`: protocol version, `pc`: the PC's name) | Signed in |
+| `hello` (`v`: protocol version, `pc`: the PC's name, `optionTexts`: each gamemode option's `key`, `group`, `name` and `help` as KOS Governor's Gamemode page shows them, from Txt) | Signed in. The app shows the PC's option texts and keeps its own copy only for a PC that doesn't send them; the keys never change with the texts |
 | `state` | The readings: **only what changed** since the last line on that connection. `cpu`, `gpu` (%), `cpuTemp`, `gpuTemp` (°C), `ramUsedMb`, `ramTotalMb`, `fps`, `gamemode`, `profile`, `profiles`, `game`, `hung`, `running` (the ids of the Stream Deck buttons whose program runs), `director` (what the thread director does now: `active`, `game`, `cores`, `widened`, `load` %, the 8 busiest `threads` with `busy` %, their own core `cpu` or -1 and the `decision`, `moved`, `lowered`, the last 5 `history` lines), `options` (name → value) and `held` (options on but held off by anti-cheat compatibility); -1 or "" = unknown |
 | `deck` (`deck`: `id`, `name`, `icon`) | The Stream Deck's buttons, right after `hello` and again when the toolbox changes them. `icon` is a PNG (base64, at most 16 KB); never the program or its arguments |
 | `devices` / `device` (`devices`) | The supported peripherals (the answer to `devices`), or the one just changed, read back |

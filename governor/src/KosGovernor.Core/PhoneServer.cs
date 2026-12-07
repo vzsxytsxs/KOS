@@ -393,7 +393,7 @@ public sealed class PhoneServer : IDisposable
         bool Welcome(string id, PhoneRequest r)
         {
             _device = id;
-            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName });
+            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts });
             SendDeck();
             server.SignedIn();
             return true;

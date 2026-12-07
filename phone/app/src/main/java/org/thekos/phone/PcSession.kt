@@ -48,6 +48,8 @@ class PcSession(private val context: Context) {
     var link by mutableStateOf(Link.Off); private set
     var state by mutableStateOf(PcState()); private set
     var deck by mutableStateOf<List<DeckItem>>(emptyList()); private set
+    /** The gamemode options' names and explanations, as the PC's Gamemode page shows them (the app's copy until the PC sends them). */
+    var optionTexts by mutableStateOf(Options.FALLBACK); private set
     /** The PC's peripherals, read when the Devices tab asks (null: not asked yet). */
     var devices by mutableStateOf<List<Peripheral>?>(null); private set
     /** The terminal: open or not, and what it showed (kept only in memory, for this run of the app). */
@@ -197,6 +199,8 @@ class PcSession(private val context: Context) {
             this@PcSession.pcName = pcName
             saved?.let { if (it.name != pcName) { val renamed = it.copy(name = pcName); Saved.save(context, renamed); saved = renamed } }
         }.let {}
+
+        override fun onOptionTexts(texts: List<OptionText>) = main.post { optionTexts = texts }.let {}
 
         override fun onState(state: PcState) = main.post {
             val before = this@PcSession.state

@@ -307,7 +307,9 @@ private fun GamemodeScreen(session: PcSession) {
     if (s.options.isNotEmpty()) {
         Text("Options of this profile", color = Color.LightGray)
         Text("Saved on the PC as KOS Governor saves them; what gamemode changes is put back when it turns off.", color = Color.Gray, fontSize = 12.sp)
-        for ((key, label) in Options.LABELS) {
+        for (o in session.optionTexts) {
+            val key = o.key
+            val label = o.name
             val value = s.options[key] ?: continue
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

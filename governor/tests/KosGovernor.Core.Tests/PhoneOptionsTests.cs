@@ -76,4 +76,25 @@ public sealed class PhoneOptionsTests
         Assert.Equal(PhoneDirector.MaxHistory, d.History.Length);
         Assert.EndsWith("e8", d.History[^1]);
     }
+
+    [Fact]
+    public void Every_option_has_the_Governor_page_s_name_and_explanation()
+    {
+        Assert.Equal(PhoneOptions.Keys.Order(), PhoneOptions.Texts.Select(t => t.Key).Order()); // each option once, none without text
+        Assert.All(PhoneOptions.Texts, t => Assert.False(string.IsNullOrWhiteSpace(t.Name) || string.IsNullOrWhiteSpace(t.Help) || string.IsNullOrWhiteSpace(t.Group)));
+        Assert.Equal("Wi-Fi without background scans", PhoneOptions.Texts.Single(t => t.Key == "wifiLowLatency").Name); // the key stays, the text is the PC's
+        Assert.Equal("Disable processor idle states", PhoneOptions.Texts.Single(t => t.Key == "cStatesOff").Name);
+    }
+
+    [Fact]
+    public void The_phone_app_s_fallback_texts_are_the_Governor_s()
+    {
+        // the app shows its own copy only for a PC too old to send the texts; it must still say what the PC says
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "phone"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var kotlin = File.ReadAllText(Path.Combine(dir!.FullName, "phone", "app", "src", "main", "java", "org", "thekos", "phone", "Protocol.kt"));
+        foreach (var t in KosToolbox.Core.Text.Txt.GamemodeOptions)
+            Assert.True(kotlin.Contains($"OptionText(\"{t.Key}\", \"{t.Group}\", \"{t.Name}\", \"{t.Help}\")"), $"Protocol.kt's fallback for {t.Key} differs from Txt.GamemodeOptions");
+    }
 }

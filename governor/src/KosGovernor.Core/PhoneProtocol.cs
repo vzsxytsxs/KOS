@@ -66,6 +66,8 @@ public sealed class PhoneMessage
     public Dictionary<string, int>? Options { get; set; }
     /// <summary>The options on in the profile that the engine holds off now (anti-cheat compatibility).</summary>
     public string[]? Held { get; set; }
+    /// <summary>"hello": each option's group, name and explanation as KOS Governor's Gamemode page shows them (Txt), so the two never differ.</summary>
+    public PhoneOptionText[]? OptionTexts { get; set; }
     /// <summary>"devices" (all, the answer to "devices") or "device" (one, after a change): the supported peripherals.</summary>
     public PhonePeripheral[]? Devices { get; set; }
     /// <summary>"term-out": the terminal's output.</summary>
@@ -115,6 +117,14 @@ public sealed class PhoneDirectorThread
     public int Busy { get; set; }
     public int Cpu { get; set; } = -1;
     public string Decision { get; set; } = "";
+}
+
+public sealed class PhoneOptionText
+{
+    public string Key { get; set; } = "";
+    public string Group { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Help { get; set; } = "";
 }
 
 public sealed class PhoneDeckItem

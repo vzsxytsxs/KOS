@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:KosGovernor.Views"
         xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf"
+        xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
         Title="KOS Governor" Icon="/Assets/kos-governor.ico"
         Width="1440" Height="880" MinWidth="1180" MinHeight="640" WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
@@ -494,8 +495,8 @@
                                             <Border Style="{StaticResource GmCard}">
                                                 <StackPanel>
                                                     <TextBlock Style="{StaticResource PanelLabel}" Text="TURNING ON" />
-                                                    <CheckBox Content="When a game starts" IsChecked="{Binding AutoGamemode}"
-                                                              ToolTip="Turned on by hand stays on until you turn it off; turned off by hand while a game runs stays off until that game closes." />
+                                                    <CheckBox Content="{x:Static t:Txt.GmAutoName}" IsChecked="{Binding AutoGamemode}"
+                                                              ToolTip="{x:Static t:Txt.GmAutoHelp}" />
                                                     <TextBlock Text="{Binding Value, ElementName=OffDelaySlider, StringFormat=Turn off {0} s after the last game closes}" Margin="0,10,0,4"
                                                                Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" IsEnabled="{Binding AutoGamemode}" />
                                                     <Slider x:Name="OffDelaySlider" Minimum="0" Maximum="120" TickFrequency="5" SmallChange="5" LargeChange="15" IsSnapToTickEnabled="True"
@@ -616,35 +617,35 @@
                                             <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,6,14,4">
                                                 <StackPanel>
                                                 <TextBlock Text="CPU" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="The game's busiest threads (by CPU cycles) get a core of their own that the rest of the game stays off; worker and pool threads, threads the game pinned and threads with a rule are left alone. Undone when the game closes.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmDirectorHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <Grid DockPanel.Dock="Right"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding HeavyThreadOptions}" SelectedItem="{Binding SysHeavyThreads}" ItemStringFormat="{}{0} busiest thread(s)" IsEnabled="{Binding SysDirector}" AutomationProperties.Name="Busiest threads" /></Grid>
+                                                        <Grid DockPanel.Dock="Right"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding HeavyThreadOptions}" SelectedItem="{Binding SysHeavyThreads}" ItemStringFormat="{}{0} busiest thread(s)" IsEnabled="{Binding SysDirector}" AutomationProperties.Name="{x:Static t:Txt.GmHeavyName}" ToolTip="{x:Static t:Txt.GmHeavyHelp}" /></Grid>
                                                         <Button DockPanel.Dock="Right" Content="Open Director" Margin="0,0,8,0" Padding="10,2" VerticalAlignment="Center" Command="{Binding DataContext.OpenDirectorCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysDirector}" AutomationProperties.HelpText="The game's busiest threads (by CPU cycles) get a core of their own that the rest of the game stays off; worker and pool threads, threads the game pinned and threads with a rule are left alone. Undone when the game closes.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysDirector}" AutomationProperties.HelpText="{x:Static t:Txt.GmDirectorHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Thread director" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="The game's busiest threads get a core of their own." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmDirectorName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmDirectorShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
                                                     <Border Margin="46,2,0,8" Padding="12,8" Background="{StaticResource RaisedBrush}" CornerRadius="6" IsEnabled="{Binding SysDirector}"
                                                             Visibility="{Binding SysDirector, Converter={StaticResource BoolToVis}}">
                                                         <StackPanel>
-                                                            <CheckBox IsChecked="{Binding SysMoveBackground}" Margin="0,2" Content="Move other programs off the game's cores" />
-                                                            <CheckBox IsChecked="{Binding SysNormalizePriorities}" Margin="0,2" Content="Lower other programs' Realtime and time-critical threads" />
-                                                            <CheckBox IsChecked="{Binding SysAvoidInterrupts}" Margin="0,2" Content="Avoid the cores with the most interrupt work" ToolTip="A short trace once a minute outside gamemode finds them." />
+                                                            <CheckBox IsChecked="{Binding SysMoveBackground}" Margin="0,2" Content="{x:Static t:Txt.GmMoveName}" ToolTip="{x:Static t:Txt.GmMoveHelp}" />
+                                                            <CheckBox IsChecked="{Binding SysNormalizePriorities}" Margin="0,2" Content="{x:Static t:Txt.GmNormalizeName}" ToolTip="{x:Static t:Txt.GmNormalizeHelp}" />
+                                                            <CheckBox IsChecked="{Binding SysAvoidInterrupts}" Margin="0,2" Content="{x:Static t:Txt.GmInterruptsName}" ToolTip="{x:Static t:Txt.GmInterruptsHelp}" />
                                                         </StackPanel>
                                                     </Border>
                                                     </StackPanel>
                                                 </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="On the active power plan. Lower latency; higher power use and temperature, even when idle.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmCStatesHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysCStates}" AutomationProperties.HelpText="On the active power plan. Lower latency; higher power use and temperature, even when idle.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysCStates}" AutomationProperties.HelpText="{x:Static t:Txt.GmCStatesHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Disable processor idle states" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="Lower latency; more power and heat, even idle." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmCStatesName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmCStatesShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
@@ -665,25 +666,25 @@
                                                     </DockPanel>
                                                     </StackPanel>
                                                 </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="Programs behind the game run in efficiency mode (EcoQoS), back to automatic when gamemode turns off. Left alone: games, the program in front, Windows' own, voice and capture programs (Discord, OBS, Voicemeeter) and programs with a rule: add a rule to keep one out.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmEfficiencyHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysBackgroundEfficiency}" AutomationProperties.HelpText="Programs behind the game run in efficiency mode (EcoQoS), back to automatic when gamemode turns off. Left alone: games, the program in front, Windows' own, voice and capture programs (Discord, OBS, Voicemeeter) and programs with a rule: add a rule to keep one out.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysBackgroundEfficiency}" AutomationProperties.HelpText="{x:Static t:Txt.GmEfficiencyHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Efficiency mode for background programs" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="Programs behind the game run in EcoQoS." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmEfficiencyName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmEfficiencyShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
                                                     </StackPanel>
                                                 </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="A background program that keeps using more than 15 % of the CPU for 6 s drops to Below normal priority until it has been quiet for 15 s. The same programs are left alone as for efficiency mode.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmRestrainHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysRestrain}" AutomationProperties.HelpText="A background program that keeps using more than 15 % of the CPU for 6 s drops to Below normal priority until it has been quiet for 15 s. The same programs are left alone as for efficiency mode.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysRestrain}" AutomationProperties.HelpText="{x:Static t:Txt.GmRestrainHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Lower busy background programs" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="Over 15 % CPU for 6 s drops to Below normal." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmRestrainName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmRestrainShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
@@ -694,25 +695,25 @@
                                             <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,6,14,4">
                                                 <StackPanel>
                                                 <TextBlock Text="Windows" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="Stops Windows Update, Update Orchestrator and Delivery Optimization (startup type unchanged); stopped again if Windows restarts them.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmUpdateHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysStopUpdate}" AutomationProperties.HelpText="Stops Windows Update, Update Orchestrator and Delivery Optimization (startup type unchanged); stopped again if Windows restarts them.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysStopUpdate}" AutomationProperties.HelpText="{x:Static t:Txt.GmUpdateHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Stop Windows Update" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="Update, Orchestrator and Delivery Optimization." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmUpdateName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmUpdateShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
                                                     </StackPanel>
                                                 </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="Stops the indexer (WSearch); searching files still works, without the index.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmSearchHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysStopSearch}" AutomationProperties.HelpText="Stops the indexer (WSearch); searching files still works, without the index.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysStopSearch}" AutomationProperties.HelpText="{x:Static t:Txt.GmSearchHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Stop Windows Search indexing" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="Search still works, without the index." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmSearchName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmSearchShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
@@ -738,14 +739,14 @@
                                             <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,6,14,4">
                                                 <StackPanel>
                                                 <TextBlock Text="Memory" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="Once: trims the memory of open programs and purges the standby list. Left alone: Windows processes like Explorer, the games, what they opened, their launcher and anti-cheats.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmCleanHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
                                                         <Grid DockPanel.Dock="Right"><ComboBox Style="{StaticResource CompactCombo}" Width="110" ItemsSource="{Binding CleanDelayOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SysCleanDelay}" IsEnabled="{Binding SysCleanMemory}" ToolTip="Wait after gamemode turns on, so the clean doesn't run while the game is loading." AutomationProperties.Name="Wait after gamemode turns on" /></Grid>
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysCleanMemory}" AutomationProperties.HelpText="Once: trims the memory of open programs and purges the standby list. Left alone: Windows processes like Explorer, the games, what they opened, their launcher and anti-cheats.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysCleanMemory}" AutomationProperties.HelpText="{x:Static t:Txt.GmCleanHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Clean memory when it turns on" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="Trims open programs and purges the standby list." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmCleanName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmCleanShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
@@ -772,62 +773,62 @@
                                             <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,6,14,4">
                                                 <StackPanel>
                                                 <TextBlock Text="Display, audio and network" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="DWM (the desktop compositor) runs in the multimedia scheduling class while gamemode is on, for steadier frame pacing in windowed and borderless games.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmDwmHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysDwmMmcss}" AutomationProperties.HelpText="DWM (the desktop compositor) runs in the multimedia scheduling class while gamemode is on, for steadier frame pacing in windowed and borderless games.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysDwmMmcss}" AutomationProperties.HelpText="{x:Static t:Txt.GmDwmHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Desktop compositor in MMCSS" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="DWM runs in the multimedia scheduling class." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmDwmName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmDwmShort}" />
                                                                 <TextBlock Text="{Binding DwmMmcssProblem}" Style="{StaticResource ActionDesc}" TextWrapping="Wrap" TextTrimming="None" Foreground="{StaticResource WarningBrush}" Visibility="{Binding DwmMmcssProblem, Converter={StaticResource VisibleIf}, ConverterParameter=text}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
                                                     </StackPanel>
                                                 </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="Same as Personalization › Colors › Transparency effects.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmTransparencyHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysTransparency}" AutomationProperties.HelpText="Same as Personalization › Colors › Transparency effects.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysTransparency}" AutomationProperties.HelpText="{x:Static t:Txt.GmTransparencyHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Turn off transparency effects" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="Same as Personalization › Colors." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmTransparencyName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmTransparencyShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
                                                     </StackPanel>
                                                 </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="For controller play and long loading screens, where nothing resets the idle timer.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmAwakeHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysKeepAwake}" AutomationProperties.HelpText="For controller play and long loading screens, where nothing resets the idle timer.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysKeepAwake}" AutomationProperties.HelpText="{x:Static t:Txt.GmAwakeHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Keep the PC and the screen awake" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="For controller play and long loading screens." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmAwakeName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmAwakeShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
                                                     </StackPanel>
                                                 </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="The default playback device runs at the driver's smallest buffer instead of 10 ms. Only if the driver supports it; can crackle under heavy CPU load.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmAudioHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysAudio}" AutomationProperties.HelpText="The default playback device runs at the driver's smallest buffer instead of 10 ms. Only if the driver supports it; can crackle under heavy CPU load.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysAudio}" AutomationProperties.HelpText="{x:Static t:Txt.GmAudioHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Low-latency audio" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="Smallest driver buffer instead of 10 ms." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmAudioName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmAudioShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>
                                                     </StackPanel>
                                                 </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="Connected Wi-Fi adapters stop scanning for other networks (ping spikes) and use the driver's streaming mode. No effect on wired connections.">
+                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmWifiHelp}">
                                                     <StackPanel>
                                                     <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysWifi}" AutomationProperties.HelpText="Connected Wi-Fi adapters stop scanning for other networks (ping spikes) and use the driver's streaming mode. No effect on wired connections.">
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysWifi}" AutomationProperties.HelpText="{x:Static t:Txt.GmWifiHelp}">
                                                             <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="Wi-Fi without background scans" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="No scans for other networks (ping spikes)." />
+                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmWifiName}" />
+                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmWifiShort}" />
                                                             </StackPanel>
                                                         </CheckBox>
                                                     </DockPanel>

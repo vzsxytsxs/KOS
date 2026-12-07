@@ -120,4 +120,19 @@ class ProtocolTest {
         assertTrue("UAC" in Replies.text("term-uac-off"))
         assertTrue("standard account" in Replies.text("term-admin-account"))
     }
+
+    @Test fun the_options_take_the_pc_s_names_and_keep_the_app_s_copy_only_for_what_it_didn_t_send() {
+        assertNull(Options.parse(JSONObject("""{"t":"hello","pc":"PC"}"""))) // an older PC: the app's copy stays
+        val texts = Options.parse(JSONObject("""{"t":"hello","optionTexts":[
+            {"key":"wifiLowLatency","group":"Network and audio","name":"Wi-Fi without scans (PC)","help":"From the PC."},
+            {"key":"notAnOption","group":"X","name":"Injected","help":"No."},
+            {"key":"cStatesOff","group":"CPU","name":"","help":"empty name"}]}"""))!!
+        assertEquals(Options.FALLBACK.map { it.key }, texts.map { it.key }) // the app's keys and order, nothing added
+        assertEquals("Wi-Fi without scans (PC)", texts.single { it.key == "wifiLowLatency" }.name)
+        assertEquals("From the PC.", texts.single { it.key == "wifiLowLatency" }.help)
+        assertEquals("Disable processor idle states", texts.single { it.key == "cStatesOff" }.name) // an empty name keeps the app's
+        assertEquals("Stop Windows Update", texts.single { it.key == "stopWindowsUpdate" }.name) // not sent: the app's
+        assertFalse(texts.any { it.name == "Injected" })
+        assertEquals("device-dock-battery".let(Replies::text).contains("battery"), true)
+    }
 }

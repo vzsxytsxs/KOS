@@ -184,7 +184,10 @@ public sealed class PhoneServerTests : IDisposable
 
         using var again = new Client(_server.Port);
         again.Send($$"""{"t":"auth","n":2,"id":"{{id}}","token":"{{token}}"}""");
-        Assert.Equal(PhoneServer.Version, again.Expect("hello").GetProperty("v").GetInt32());
+        var hello = again.Expect("hello");
+        Assert.Equal(PhoneServer.Version, hello.GetProperty("v").GetInt32());
+        // the options' texts as KOS Governor shows them, so the app never says something else
+        Assert.Contains(hello.GetProperty("optionTexts").EnumerateArray(), o => o.GetProperty("key").GetString() == "wifiLowLatency" && o.GetProperty("name").GetString() == KosToolbox.Core.Text.Txt.GmWifiName);
         again.Expect("state");
         // Only what changed is sent: the CPU moves, the rest stays.
         _host.Now = _host.Now with { Cpu = 50 };
