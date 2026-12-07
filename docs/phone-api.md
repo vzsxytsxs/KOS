@@ -114,4 +114,6 @@ Measured on the development PC (6 cores, NVIDIA card, KOS Firewall on), KOS Engi
 | On, after 30 more connections | 0.21 % of one core | 32.5 MB (flat: no leak) | 13 |
 | Off again | 0.26 % of one core | 32 MB until the engine restarts (TLS and NVAPI libraries stay loaded) | 12 |
 
+Again with the Stream Deck, gamemode options, peripherals and terminal in the build (two 60 s runs each): off 0.23–0.34 % of one core, 21 MB, 8 threads; on with no phone 0.23–0.31 %, 27 MB, 10–11 threads; one phone connected 0.63–0.65 %, 33–34 MB, 12 threads. The Stream Deck, options and terminal cost nothing until used; the peripherals are read only when the phone asks (about 2 s for three devices here; a write and its read-back 0.5–4 s, the device's own time).
+
 Answers on the same PC: a gamemode or profile request is answered (`ok`) in about 0.2 ms and the new state is sent in about 1 ms. The engine then does gamemode's Windows changes in its own loop (a few seconds on this PC); a second request sent meanwhile waits for them.
