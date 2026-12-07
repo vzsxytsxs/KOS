@@ -75,5 +75,47 @@ public sealed class PhoneOptionsTests
         Assert.Equal(["obs64.exe"], d.Lowered);
         Assert.Equal(PhoneDirector.MaxHistory, d.History.Length);
         Assert.EndsWith("e8", d.History[^1]);
+        // the grid as the Director page shows it, in CPU order; the widen rule and how far along it is
+        Assert.Equal([(4, "Own", 0, ""), (5, "Game", 0, "")], d.Grid.Select(c => (c.Cpu, c.Role, c.Busy, c.Thread)));
+        Assert.Equal((85, 10, 0), (d.WidenAt, d.WidenSeconds, d.HotSeconds));
+    }
+
+    [Fact]
+    public void The_director_grid_is_bounded_and_shows_each_core_s_role_and_load()
+    {
+        var s = new DirectorSnapshot
+        {
+            Active = true, Game = "g.exe", HotSeconds = 40, // more than the widen time: shown full, not past it
+            Cores = Enumerable.Range(0, 200).Reverse().Select(i => new DirectorCore { Cpu = i, Role = i == 3 ? "Own" : i == 0 ? "Avoided" : "Game", Busy = i == 3 ? 0.744 : 0, Thread = i == 3 ? "RenderThread" : null }).ToList(),
+        };
+        var d = PhoneDirector.From(s);
+        Assert.Equal(PhoneDirector.MaxCores, d.Grid.Length);
+        Assert.Equal(Enumerable.Range(0, PhoneDirector.MaxCores), d.Grid.Select(c => c.Cpu));
+        Assert.Equal(("Avoided", 0), (d.Grid[0].Role, d.Grid[0].Busy));
+        Assert.Equal(("Own", 74, "RenderThread"), (d.Grid[3].Role, d.Grid[3].Busy, d.Grid[3].Thread));
+        Assert.Equal(d.WidenSeconds, d.HotSeconds);
+    }
+
+    [Fact]
+    public void Every_option_has_the_Governor_page_s_name_and_explanation()
+    {
+        Assert.Equal(PhoneOptions.Keys.Order(), PhoneOptions.Texts.Select(t => t.Key).Order()); // each option once, none without text
+        Assert.All(PhoneOptions.Texts, t => Assert.False(string.IsNullOrWhiteSpace(t.Name) || string.IsNullOrWhiteSpace(t.Help) || string.IsNullOrWhiteSpace(t.Group)));
+        // the app cuts what is longer (Protocol.kt: group 40, name 80, help 400): a longer text would reach the phone cut
+        Assert.All(PhoneOptions.Texts, t => Assert.True(t.Group.Length <= 40 && t.Name.Length <= 80 && t.Help.Length <= 400, t.Key));
+        Assert.Equal("Wi-Fi without background scans", PhoneOptions.Texts.Single(t => t.Key == "wifiLowLatency").Name); // the key stays, the text is the PC's
+        Assert.Equal("Disable processor idle states", PhoneOptions.Texts.Single(t => t.Key == "cStatesOff").Name);
+    }
+
+    [Fact]
+    public void The_phone_app_s_fallback_texts_are_the_Governor_s()
+    {
+        // the app shows its own copy only for a PC too old to send the texts; it must still say what the PC says
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "phone"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var kotlin = File.ReadAllText(Path.Combine(dir!.FullName, "phone", "app", "src", "main", "java", "org", "thekos", "phone", "Protocol.kt"));
+        foreach (var t in KosToolbox.Core.Text.Txt.GamemodeOptions)
+            Assert.True(kotlin.Contains($"OptionText(\"{t.Key}\", \"{t.Group}\", \"{t.Name}\", \"{t.Help}\")"), $"Protocol.kt's fallback for {t.Key} differs from Txt.GamemodeOptions");
     }
 }

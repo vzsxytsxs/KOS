@@ -363,25 +363,26 @@ public static class Rtss
     const int AppEntrySizeAt = 8, AppArrOffsetAt = 12, AppArrSizeAt = 16, AppFlagsAt = 4 + 260;
     const int ProfileUpdateRequested = 0x10000000;
 
-    // RTSS_SHARED_MEMORY_APP_ENTRY after dwFlags: dwTime0, dwTime1 (ms), dwFrames (frames between them).
-    const int AppTime0At = AppFlagsAt + 4, AppTime1At = AppFlagsAt + 8, AppFramesAt = AppFlagsAt + 12;
+    // RTSS_SHARED_MEMORY_APP_ENTRY after dwFlags: dwTime0, dwTime1 (ms), dwFrames (frames between them), dwFrameTime (the last frame, µs).
+    const int AppTime0At = AppFlagsAt + 4, AppTime1At = AppFlagsAt + 8, AppFramesAt = AppFlagsAt + 12, AppFrameTimeAt = AppFlagsAt + 16;
 
-    /// <summary>The frame rate RTSS measures for <paramref name="pid"/> (a hooked game); null when RTSS isn't running or doesn't show it.</summary>
-    public static int? Framerate(int pid) => pid == 0 ? null : WithView(m => Framerate(m, pid) ?? -1) is { } fps and >= 0 ? fps : null;
+    /// <summary>The frame rate RTSS measures for <paramref name="pid"/> (a hooked game) and its last frame's time in µs; -1 each when RTSS
+    /// isn't running or doesn't show it.</summary>
+    public static (int Fps, int FrameTimeUs) Frames(int pid) => pid == 0 ? (-1, -1) : WithView(m => Frames(m, pid)) ?? (-1, -1);
 
-    internal static int? Framerate(Span<byte> mem, int pid)
+    internal static (int Fps, int FrameTimeUs) Frames(Span<byte> mem, int pid)
     {
-        if (mem.Length < HeaderSize || U32(mem, 0) != Signature || U32(mem, VersionAt) < 0x00020000) return null;
+        if (mem.Length < HeaderSize || U32(mem, 0) != Signature || U32(mem, VersionAt) < 0x00020000) return (-1, -1);
         var (s, o, c) = (U32(mem, AppEntrySizeAt), U32(mem, AppArrOffsetAt), U32(mem, AppArrSizeAt));
-        if (s < AppFramesAt + 4 || s % 4 != 0 || o < HeaderSize || o % 4 != 0 || c > 1024 || (ulong)o + (ulong)s * c > (ulong)mem.Length) return null;
+        if (s < AppFrameTimeAt + 4 || s % 4 != 0 || o < HeaderSize || o % 4 != 0 || c > 1024 || (ulong)o + (ulong)s * c > (ulong)mem.Length) return (-1, -1);
         for (var i = 0; i < (int)c; i++)
         {
             var entry = mem.Slice((int)o + i * (int)s, (int)s);
             if (U32(entry, 0) != (uint)pid) continue;
-            var (t0, t1, frames) = (U32(entry, AppTime0At), U32(entry, AppTime1At), U32(entry, AppFramesAt));
-            return t1 > t0 && t1 - t0 <= 10_000 ? (int)Math.Round(1000.0 * frames / (t1 - t0)) : null;
+            var (t0, t1, frames, us) = (U32(entry, AppTime0At), U32(entry, AppTime1At), U32(entry, AppFramesAt), U32(entry, AppFrameTimeAt));
+            return (t1 > t0 && t1 - t0 <= 10_000 ? (int)Math.Round(1000.0 * frames / (t1 - t0)) : -1, us is > 0 and <= 10_000_000 ? (int)us : -1);
         }
-        return null;
+        return (-1, -1);
     }
 
     /// <summary>Flags every hooked game to reload its profile, as UpdateProfiles does, with the header checked against the view.</summary>

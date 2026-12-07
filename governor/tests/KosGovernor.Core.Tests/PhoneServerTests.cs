@@ -184,7 +184,10 @@ public sealed class PhoneServerTests : IDisposable
 
         using var again = new Client(_server.Port);
         again.Send($$"""{"t":"auth","n":2,"id":"{{id}}","token":"{{token}}"}""");
-        Assert.Equal(PhoneServer.Version, again.Expect("hello").GetProperty("v").GetInt32());
+        var hello = again.Expect("hello");
+        Assert.Equal(PhoneServer.Version, hello.GetProperty("v").GetInt32());
+        // the options' texts as KOS Governor shows them, so the app never says something else
+        Assert.Contains(hello.GetProperty("optionTexts").EnumerateArray(), o => o.GetProperty("key").GetString() == "wifiLowLatency" && o.GetProperty("name").GetString() == KosToolbox.Core.Text.Txt.GmWifiName);
         again.Expect("state");
         // Only what changed is sent: the CPU moves, the rest stays.
         _host.Now = _host.Now with { Cpu = 50 };
@@ -470,10 +473,13 @@ public sealed class PhoneServerTests : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(entry[268..], 10_000);
         BinaryPrimitives.WriteUInt32LittleEndian(entry[272..], 11_000);
         BinaryPrimitives.WriteUInt32LittleEndian(entry[276..], 165);
-        Assert.Equal(165, Rtss.Framerate(mem, 4321));
-        Assert.Null(Rtss.Framerate(mem, 99));
+        BinaryPrimitives.WriteUInt32LittleEndian(entry[280..], 6_061); // dwFrameTime, µs
+        Assert.Equal((165, 6_061), Rtss.Frames(mem, 4321));
+        Assert.Equal((-1, -1), Rtss.Frames(mem, 99));
+        BinaryPrimitives.WriteUInt32LittleEndian(entry[280..], 0); // no frame yet
+        Assert.Equal((165, -1), Rtss.Frames(mem, 4321));
         BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(16), 3); // an array past the end of the view
-        Assert.Null(Rtss.Framerate(mem, 4321));
+        Assert.Equal((-1, -1), Rtss.Frames(mem, 4321));
     }
 
     [Fact]

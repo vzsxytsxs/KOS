@@ -33,6 +33,9 @@ public sealed class PhonePeripheralsTests
         Assert.True(asleep.Asleep);
         Assert.Empty(asleep.Settings);
         Assert.Equal("other", View(Mouse() with { Lighting = new PeripheralLighting(LightingEffect.Other, null) }).Effect);
+        Assert.Null(View().Battery); // none reported
+        var wireless = View(Mouse() with { Battery = new PeripheralBattery(72, true) });
+        Assert.Equal((72, true), (wireless.Battery, wireless.Charging));
     }
 
     [Theory]
@@ -65,6 +68,42 @@ public sealed class PhonePeripheralsTests
         Assert.NotNull(PhonePeripherals.Problem(View(writable: new HashSet<PeripheralSetting>()), "dpi", 800, null));
         Assert.NotNull(PhonePeripherals.Problem(View(dock: true), "lighting", 1, 0xFF0000));
         Assert.NotNull(PhonePeripherals.Problem(View(), "dpi", null, null));
+    }
+
+    [Fact]
+    public void A_dock_showing_the_battery_says_so_and_offers_only_to_turn_it_off()
+    {
+        // the Peripherals page's option: lighting refused (the engine's), the phone may turn the option off, even with the dock asleep
+        var dock = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, Mouse(), All, dockBattery: true, dockBatteryOff: true);
+        Assert.True(dock.DockBattery);
+        Assert.DoesNotContain("lighting", dock.Settings);
+        Assert.Contains("brightness", dock.Settings);
+        Assert.Contains("dockBattery", dock.Settings);
+        Assert.Null(PhonePeripherals.Problem(dock, "dockBattery", 0, null));
+        Assert.NotNull(PhonePeripherals.Problem(dock, "dockBattery", 1, null)); // turning it on stays the toolbox's
+        Assert.NotNull(PhonePeripherals.Problem(dock, "lighting", 1, 0xFF0000));
+        var asleep = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, null, All, dockBattery: true, dockBatteryOff: true);
+        Assert.Null(PhonePeripherals.Problem(asleep, "dockBattery", 0, null));
+        // gamemode's profile for the dock: the phone says so, but turning it off is the toolbox's
+        var gamemode = PhonePeripherals.View("d", "Dock", PeripheralKind.Mouse, Mouse(), All, dockBattery: true, dockBatteryOff: false);
+        Assert.DoesNotContain("dockBattery", gamemode.Settings);
+        Assert.NotNull(PhonePeripherals.Problem(gamemode, "dockBattery", 0, null));
+        // not showing it: nothing to turn off
+        Assert.NotNull(PhonePeripherals.Problem(View(), "dockBattery", 0, null));
+    }
+
+    [Theory]
+    [InlineData(true, false, null, true, false)]
+    [InlineData(true, true, null, true, false)]   // gamemode, no choice for the dock: the option
+    [InlineData(true, true, false, false, true)]  // gamemode turns it off for the session
+    [InlineData(false, true, true, true, true)]   // gamemode turns it on for the session
+    [InlineData(false, false, true, false, false)] // the gamemode choice counts only in gamemode
+    public void The_dock_shows_the_battery_by_the_option_or_gamemode_s_choice(bool option, bool gamemode, bool? forDock, bool shown, bool fromGamemode)
+    {
+        var config = new GamemodePeripheral { DockBattery = option, Devices = [new GamemodePeripheralEntry { VendorId = 0x1532, ProductId = 0x7E, DockBattery = forDock }] };
+        Assert.Equal(shown, config.DockBatteryShown(0x1532, 0x7E, gamemode));
+        Assert.Equal(fromGamemode, config.DockBatteryFromGamemode(0x1532, 0x7E, gamemode));
+        Assert.Equal(option, config.DockBatteryShown(0x1532, 0x7F, gamemode)); // another dock: the option
     }
 
     [Fact]

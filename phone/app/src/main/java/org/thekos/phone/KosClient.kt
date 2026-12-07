@@ -54,6 +54,8 @@ class KosClient(
     interface Listener {
         fun onPaired(id: String, token: String) {}
         fun onHello(pcName: String) {}
+        /** The options' texts the PC sent with "hello" (before [onHello]); not called by a PC too old to send them. */
+        fun onOptionTexts(texts: List<OptionText>) {}
         fun onState(state: PcState) {}
         /** The Stream Deck's buttons (on sign-in and when the PC's toolbox changes them). */
         fun onDeck(deck: List<DeckItem>) {}
@@ -159,7 +161,12 @@ class KosClient(
                 val what = request?.second ?: ""
                 when (m.optString("t")) {
                     "paired" -> listener.onPaired(m.optString("id"), m.optString("token"))
-                    "hello" -> { if (!signedIn) keepAlive(); signedIn = true; listener.onHello(m.optString("pc").take(64)) }
+                    "hello" -> {
+                        if (!signedIn) keepAlive()
+                        signedIn = true
+                        Options.parse(m)?.let { listener.onOptionTexts(it) }
+                        listener.onHello(m.optString("pc").take(64))
+                    }
                     "state" -> { state = state.apply(m); listener.onState(state) }
                     "deck" -> listener.onDeck(Deck.parse(m))
                     "devices" -> listener.onDevices(Peripheral.parse(m), false)

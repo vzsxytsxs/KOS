@@ -34,6 +34,9 @@ object Saved {
 
 enum class Link { Off, Connecting, Online, Retrying }
 
+/** The PC closes a terminal with no line typed for this long (PhoneTerminal.IdleTime on the PC). */
+const val TERMINAL_IDLE_MS = 5 * 60_000L
+
 /**
  * The connection while the app is in front: connects on start (pairing with a QR link, or signing in with the saved token), reconnects
  * after a drop, closes on stop. No background work: nothing runs when the app isn't open.
@@ -48,11 +51,16 @@ class PcSession(private val context: Context) {
     var link by mutableStateOf(Link.Off); private set
     var state by mutableStateOf(PcState()); private set
     var deck by mutableStateOf<List<DeckItem>>(emptyList()); private set
+    /** The gamemode options' names and explanations, as the PC's Gamemode page shows them (the app's copy until the PC sends them). */
+    var optionTexts by mutableStateOf(Options.FALLBACK); private set
     /** The PC's peripherals, read when the Devices tab asks (null: not asked yet). */
     var devices by mutableStateOf<List<Peripheral>?>(null); private set
     /** The terminal: open or not, and what it showed (kept only in memory, for this run of the app). */
     var terminalOpen by mutableStateOf(false); private set
     var terminal by mutableStateOf(""); private set
+    /** When the PC's idle timer for the terminal last started (elapsedRealtime): it opened, or a line was taken. The PC closes it
+     *  [TERMINAL_IDLE_MS] after that, as the app shows. */
+    var terminalActiveAt by mutableStateOf(0L); private set
     var pcName by mutableStateOf(saved?.name ?: "")
     var message by mutableStateOf<String?>(null); private set
     /** The last gamemode press: answered (ok) and confirmed (the state flipped), in milliseconds. */
@@ -144,6 +152,8 @@ class PcSession(private val context: Context) {
         io { if (c.termIn(text) < 0) main.post { message = Replies.text("term-bad") } }
     }
 
+    fun dismissMessage() { message = null }
+
     fun termClose() {
         val c = client ?: return
         io { c.termClose() }
@@ -198,6 +208,8 @@ class PcSession(private val context: Context) {
             saved?.let { if (it.name != pcName) { val renamed = it.copy(name = pcName); Saved.save(context, renamed); saved = renamed } }
         }.let {}
 
+        override fun onOptionTexts(texts: List<OptionText>) = main.post { optionTexts = texts }.let {}
+
         override fun onState(state: PcState) = main.post {
             val before = this@PcSession.state
             this@PcSession.state = state
@@ -222,7 +234,8 @@ class PcSession(private val context: Context) {
 
         override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) = main.post {
             if (what == "gamemode") if (ok) gamemodeAckMs = ms else pendingGamemode = null
-            if (what == "term-open" && ok) { terminalOpen = true; message = null }
+            if (what == "term-open" && ok) { terminalOpen = true; terminalActiveAt = SystemClock.elapsedRealtime(); message = null }
+            if (what == "term-in" && ok) terminalActiveAt = SystemClock.elapsedRealtime() // the PC restarted its idle timer for this line
             if (!ok) message = Replies.text(error)
         }.let {}
 

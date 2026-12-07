@@ -422,6 +422,8 @@ extern "C" int KosStartWinKeys(const int* events, int count, int* actions)
     return count;
 }
 
+extern "C" int KosStartOwnKey(int injected, unsigned long long extraInfo) { return KosStart::OwnKey(injected != 0, extraInfo) ? 1 : 0; }
+
 extern "C" int KosStartKosState(const wchar_t* json, const wchar_t* build, int* changed)
 {
     int n = 0;

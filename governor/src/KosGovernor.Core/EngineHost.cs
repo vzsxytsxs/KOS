@@ -71,7 +71,7 @@ public static class EngineHost
         var start = new StartHost(text => tray.Notice("KOS Start", text, warning: true)); // its own notice: the way back when no Start menu opens
         var batteries = new PeripheralBatteryMonitor((title, text) => tray.Balloon(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
         batteries.Start();
-        engine.GamemodeSwitched += on => { batteries.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
+        engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
         using var phone = new PhoneApiRunner(engine);
         phoneApi = phone;
         phone.Sync(); // off (no state file, or turned off): nothing more is made

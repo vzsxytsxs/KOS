@@ -1,0 +1,116 @@
+package org.thekos.phone
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+
+/**
+ * Every screen drawn on the JVM (Paparazzi, no emulator), with made-up data like the design sketch's, on a 360 dp wide phone and on a
+ * tablet. `gradle :app:recordPaparazziDebug` writes them to src/test/snapshots/images (not in git); a plain test run only draws them,
+ * which fails on a layout that throws.
+ */
+@RunWith(Parameterized::class)
+class ScreenShots(private val device: String) {
+    companion object {
+        @JvmStatic @Parameterized.Parameters(name = "{0}") fun devices() = listOf("phone360", "tablet")
+    }
+
+    @get:Rule val paparazzi = Paparazzi(
+        deviceConfig = if (device == "phone360") DeviceConfig.PIXEL_5.copy(density = Density.XXHIGH, screenHeight = 2340) // 1080 px / 3 = 360 dp
+        else DeviceConfig.PIXEL_C,
+        maxPercentDifference = 0.0,
+    )
+
+    private val state = PcState(
+        cpu = 34, cpuTemp = 57, gpu = 68, gpuTemp = 46, ramUsedMb = 6042, ramTotalMb = 16303, fps = 292, frameTimeUs = 3424,
+        vramUsedMb = 1331, vramTotalMb = 8192, gpuClockMhz = 1920, gamemode = true, profile = 0, profiles = listOf("Profile 1", "Profile 2"),
+        game = "Portal 2", running = listOf("steam", "discord"),
+        director = Director(
+            active = true, game = "portal2.exe", cores = "0-5", load = 72, widenAt = 85, widenSeconds = 10, hotSeconds = 0,
+            threads = listOf(
+                DirectorThread(1, "RenderThread", 74, 3, "own core"), DirectorThread(2, "GameThread", 66, 4, "own core"),
+                DirectorThread(3, "AudioMixer", 31, -1, "waits"), DirectorThread(4, "TaskGraphWorker 3", 28, -1, "pool"),
+            ),
+            moved = listOf("discord.exe"), history = listOf("11:02:10 RenderThread got CPU 3", "11:12:40 Narrowed back to CPU 0 to 2, 5", "11:13:05 GameThread got CPU 4"),
+            grid = listOf(
+                DirectorCore(0, "Avoided", 0, ""), DirectorCore(1, "Game", 0, ""), DirectorCore(2, "Game", 0, ""),
+                DirectorCore(3, "Own", 74, "RenderThread"), DirectorCore(4, "Own", 66, "GameThread"), DirectorCore(5, "Game", 0, ""),
+            ),
+        ),
+        options = Options.FALLBACK.associate { it.key to if (it.key == "heavyThreads") 2 else if (it.key in setOf("wifiLowLatency", "lowLatencyAudio")) 0 else 1 },
+        held = listOf("cleanMemory"),
+    )
+
+    private val deck = listOf("steam" to "Steam", "discord" to "Discord", "spotify" to "Spotify", "obs" to "OBS", "medal" to "Medal",
+        "toolbox" to "Toolbox", "valorant" to "Valorant", "cs2" to "CS2").map { (id, name) -> DeckItem(id, name, null) }
+
+    private val devices = listOf(
+        Peripheral("A1B2C3D4E5F6", "Viper Ultimate", "mouse", 800, 100, 20000, 50, 1000, listOf(500, 1000, 2000, 4000), null, null, "static", 0x3DDC84, 70,
+            listOf("dpi", "polling", "lighting", "brightness"), dockBattery = false, asleep = false, battery = 72),
+        Peripheral("0A1B2C3D4E5F", "Mouse Dock", "mouse", null, null, null, null, null, emptyList(), null, null, "static", 0xFFFF00, 100,
+            listOf("brightness", "dockBattery"), dockBattery = true, asleep = false),
+    )
+
+    private fun shot(tab: Int?, title: String, right: String, scroll: Boolean = true, message: String? = null, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+        paparazzi.snapshot {
+            KosTheme { Frame(tab, {}, title, { T(right, color = Kos.Muted) }, message, {}, scroll, content) }
+        }
+
+    @Test fun pc() = paparazzi.snapshot {
+        KosTheme { Frame(0, {}, "SKZ", { LinkLabel(Link.Online) }, null, {}) { PcScreen(state, true, null, {}, {}) } }
+    }
+
+    @Test fun pc_off_and_hot() = shot(0, "SKZ", "Connected") { PcScreen(state.copy(gamemode = false, gpuTemp = 88, game = "", fps = -1, frameTimeUs = -1), true, null, {}, {}) }
+
+    @Test fun gamemode_director() = shot(1, "Gamemode", "Profile 1") { GamemodeScreen(state, Options.FALLBACK, true, 0, {}, { _, _ -> }) }
+
+    @Test fun gamemode_options() = shot(1, "Gamemode", "Profile 1") { GamemodeScreen(state, Options.FALLBACK, true, 1, {}, { _, _ -> }) }
+
+    @Test fun gamemode_info_sheet() = paparazzi.snapshot {
+        KosTheme {
+            Box(Modifier.fillMaxSize()) {
+                Frame(1, {}, "Gamemode", { T("Profile 1", color = Kos.Muted) }, null, {}) { GamemodeScreen(state, Options.FALLBACK, true, 1, {}, { _, _ -> }) }
+                Box(Modifier.fillMaxSize().background(Kos.Bg.copy(alpha = 0.6f)))
+                Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Kos.S1)) {
+                    Column { InfoContent(Options.FALLBACK.first { it.key == "wifiLowLatency" }.name, Options.FALLBACK.first { it.key == "wifiLowLatency" }.help) }
+                }
+            }
+        }
+    }
+
+    @Test fun deck() = shot(2, "Deck", "Hold to force close") { DeckScreen(deck, state.running, true) { _, _ -> } }
+
+    @Test fun devices() = shot(3, "Devices", "2 connected") { DevicesScreen(devices, true, { _, _, _, _ -> }, {}) }
+
+    /** A dock that didn't answer still says it shows the battery and offers to turn that off (the PC's option, not a write to the dock). */
+    @Test fun devices_asleep_dock() = shot(3, "Devices", "0 connected") {
+        DevicesScreen(listOf(devices[1].copy(asleep = true, settings = listOf("dockBattery"))), true, { _, _, _, _ -> }, {})
+    }
+
+    @Test fun terminal_pin() = shot(4, "Terminal", "Not elevated") { TerminalPin(true, {}, initialPin = "48") }
+
+    @Test fun terminal_session() = shot(4, "Terminal", terminalLabel(true, 4 * 60_000L - 1), scroll = false) {
+        TerminalSession("C:\\Users\\hos>ipconfig\n\nEthernet adapter Ethernet:\n   IPv4 Address. . . : 192.168.0.12\n   Default Gateway . : 192.168.0.1\n\nC:\\Users\\hos>",
+            true, {}, {}, Modifier.weight(1f))
+    }
+
+    @Test fun pairing() = shot(null, "KOS", "Not connected", message = "That code was used or has expired: make a new QR code in the toolbox.") {
+        PairContent(false, {}, {}, {}) {}
+    }
+}
+

@@ -120,4 +120,47 @@ class ProtocolTest {
         assertTrue("UAC" in Replies.text("term-uac-off"))
         assertTrue("standard account" in Replies.text("term-admin-account"))
     }
+
+    @Test fun the_new_readings_the_grid_and_the_battery_are_read_within_bounds() {
+        val s = PcState().apply(JSONObject("""{"t":"state","frameTimeUs":3424,"vramUsedMb":1331,"vramTotalMb":8192,"gpuClockMhz":1920,
+            "director":{"active":true,"game":"g.exe","widenAt":85,"widenSeconds":10,"hotSeconds":4,"grid":[{"cpu":0,"role":"Avoided","busy":0,"thread":""},{"cpu":3,"role":"Own","busy":250,"thread":"RenderThread"}]}}"""))
+        assertEquals(listOf(3424, 1331, 8192, 1920), listOf(s.frameTimeUs, s.vramUsedMb, s.vramTotalMb, s.gpuClockMhz))
+        assertEquals(Triple(85, 10, 4), Triple(s.director.widenAt, s.director.widenSeconds, s.director.hotSeconds))
+        assertEquals(listOf(DirectorCore(0, "Avoided", 0, ""), DirectorCore(3, "Own", 100, "RenderThread")), s.director.grid) // a load over 100 % is cut
+        assertEquals(-1, PcState().apply(JSONObject("""{"t":"state","cpu":5}""")).frameTimeUs) // not sent: unknown
+        val dev = Peripheral.parse(JSONObject("""{"devices":[{"id":"ABC123ABC123","name":"M","kind":"mouse","settings":[],"battery":72,"charging":true},{"id":"ABC123ABC124","name":"K","kind":"keyboard","settings":[]}]}"""))
+        assertEquals(72 to true, dev[0].battery to dev[0].charging)
+        assertNull(dev[1].battery)
+    }
+
+    @Test fun dpi_steps_are_only_values_the_device_takes_plus_its_own() {
+        fun mouse(dpi: Int, min: Int, max: Int, step: Int) = Peripheral("ABC123ABC123", "M", "mouse", dpi, min, max, step, null, emptyList(), null, null, null, null, null, listOf("dpi"), false, false)
+        assertEquals(listOf(400, 800, 1600, 3200), dpiStages(mouse(800, 100, 26000, 50)))
+        assertEquals(listOf(400, 800, 1250, 1600), dpiStages(mouse(1250, 400, 1600, 50))) // 3200 is over its maximum; its own value added
+        assertEquals(listOf(400, 800, 1600), dpiStages(mouse(800, 100, 26000, 300))) // 800 and 3200 aren't steps of 300 from 100: only its own 800
+    }
+
+    @Test fun the_terminal_shows_the_time_left_before_the_pc_closes_it() {
+        assertEquals("Not elevated", terminalLabel(false, 0))
+        assertEquals("Ends in 5 min", terminalLabel(true, TERMINAL_IDLE_MS))
+        assertEquals("Ends in 4 min", terminalLabel(true, 4 * 60_000L)) // exactly 4 min
+        assertEquals("Ends in 2 min", terminalLabel(true, 60_001))
+        assertEquals("Ends in 59 s", terminalLabel(true, 59_000))
+        assertEquals("Ends in 0 s", terminalLabel(true, -5_000))
+    }
+
+    @Test fun the_options_take_the_pc_s_names_and_keep_the_app_s_copy_only_for_what_it_didn_t_send() {
+        assertNull(Options.parse(JSONObject("""{"t":"hello","pc":"PC"}"""))) // an older PC: the app's copy stays
+        val texts = Options.parse(JSONObject("""{"t":"hello","optionTexts":[
+            {"key":"wifiLowLatency","group":"Network and audio","name":"Wi-Fi without scans (PC)","help":"From the PC."},
+            {"key":"notAnOption","group":"X","name":"Injected","help":"No."},
+            {"key":"cStatesOff","group":"CPU","name":"","help":"empty name"}]}"""))!!
+        assertEquals(Options.FALLBACK.map { it.key }, texts.map { it.key }) // the app's keys and order, nothing added
+        assertEquals("Wi-Fi without scans (PC)", texts.single { it.key == "wifiLowLatency" }.name)
+        assertEquals("From the PC.", texts.single { it.key == "wifiLowLatency" }.help)
+        assertEquals("Disable processor idle states", texts.single { it.key == "cStatesOff" }.name) // an empty name keeps the app's
+        assertEquals("Stop Windows Update", texts.single { it.key == "stopWindowsUpdate" }.name) // not sent: the app's
+        assertFalse(texts.any { it.name == "Injected" })
+        assertEquals("device-dock-battery".let(Replies::text).contains("battery"), true)
+    }
 }

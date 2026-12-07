@@ -89,6 +89,12 @@ namespace KosStart
     /// modifiers really down at an Esc down (1 Ctrl, 2 Shift, 4 Alt; read from the system, never tracked from the hook's events,
     /// which can miss an up).
     KeyAction WinKeyStep(WinKeys& state, unsigned vk, bool down, bool injected, bool menuThere, bool maskSent, unsigned held = 0);
+    /// KOS Start's own injected keys (the mask key, the Win tap for Windows' menu) carry this tag in dwExtraInfo and are the only ones
+    /// it lets through: keys injected by anything else (remote control such as TeamViewer, on-screen keyboards) are a press like a
+    /// physical one.
+    constexpr unsigned long long OwnInput = 0x4B4F5353; // "KOSS"
+    /// Whether a key is one of KOS Start's own: injected (LLKHF_INJECTED in the hook, no device in raw input) and tagged.
+    inline bool OwnKey(bool injected, unsigned long long extraInfo) { return injected && extraInfo == OwnInput; }
 
     /// The watchdog for a dropped hook: the hook notes when it was last called (HookSaw, any key); Windows posts a key's raw input after
     /// it called the hook for it (and a hook call is handled before any posted message), so a raw key with no hook call in the 500 ms
@@ -134,6 +140,8 @@ extern "C"
     /// Tests: WinKeyStep over count events (vk | down 0x10000 | injected 0x20000 | menu there 0x40000 | mask sent 0x80000 | held << 20);
     /// writes the actions.
     __declspec(dllexport) int KosStartWinKeys(const int* events, int count, int* actions);
+    /// Tests: OwnKey (1 own, 0 not).
+    __declspec(dllexport) int KosStartOwnKey(int injected, unsigned long long extraInfo);
     /// Tests: KosStateLine; changed receives the count for Changed.
     __declspec(dllexport) int KosStartKosState(const wchar_t* json, const wchar_t* build, int* changed);
     /// Tests: the normalized config (WriteConfig of ParseConfig) of json; returns its length, or -1 when out is too small.

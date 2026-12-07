@@ -51,6 +51,11 @@ public sealed class PhoneMessage
     public int? RamUsedMb { get; set; }
     public int? RamTotalMb { get; set; }
     public int? Fps { get; set; }
+    /// <summary>The game's last frame time from RTSS, in µs.</summary>
+    public int? FrameTimeUs { get; set; }
+    public int? VramUsedMb { get; set; }
+    public int? VramTotalMb { get; set; }
+    public int? GpuClockMhz { get; set; }
     public bool? Gamemode { get; set; }
     public int? Profile { get; set; }
     public string[]? Profiles { get; set; }
@@ -66,6 +71,8 @@ public sealed class PhoneMessage
     public Dictionary<string, int>? Options { get; set; }
     /// <summary>The options on in the profile that the engine holds off now (anti-cheat compatibility).</summary>
     public string[]? Held { get; set; }
+    /// <summary>"hello": each option's group, name and explanation as KOS Governor's Gamemode page shows them (Txt), so the two never differ.</summary>
+    public PhoneOptionText[]? OptionTexts { get; set; }
     /// <summary>"devices" (all, the answer to "devices") or "device" (one, after a change): the supported peripherals.</summary>
     public PhonePeripheral[]? Devices { get; set; }
     /// <summary>"term-out": the terminal's output.</summary>
@@ -75,7 +82,7 @@ public sealed class PhoneMessage
 /// <summary>The thread director for the phone: the game, its cores, its busiest threads and where they run, and what it moved.</summary>
 public sealed class PhoneDirector
 {
-    public const int MaxThreads = 8, MaxMoved = 12, MaxHistory = 5;
+    public const int MaxThreads = 8, MaxMoved = 12, MaxHistory = 5, MaxCores = 128;
     public bool Active { get; set; }
     public string Game { get; set; } = "";
     /// <summary>The game's cores (CPU list text) and whether it is widened to the others now.</summary>
@@ -83,6 +90,12 @@ public sealed class PhoneDirector
     public bool Widened { get; set; }
     /// <summary>The game's load on its cores, in %.</summary>
     public int Load { get; set; }
+    /// <summary>It widens to every core at <see cref="WidenAt"/> % for <see cref="WidenSeconds"/> s; <see cref="HotSeconds"/> counted so far.</summary>
+    public int WidenAt { get; set; }
+    public int WidenSeconds { get; set; }
+    public int HotSeconds { get; set; }
+    /// <summary>Each logical processor as KOS Governor's Director page shows it (Game, Own, Free, Avoided, Other).</summary>
+    public PhoneDirectorCore[] Grid { get; set; } = [];
     public PhoneDirectorThread[] Threads { get; set; } = [];
     /// <summary>Programs moved off the game's cores, and programs whose realtime priority was lowered.</summary>
     public string[] Moved { get; set; } = [];
@@ -97,6 +110,11 @@ public sealed class PhoneDirector
         return new PhoneDirector
         {
             Active = true, Game = s.Game, Cores = s.GameCores, Widened = s.Widened, Load = (int)Math.Round(Math.Clamp(s.Load, 0, 1) * 100),
+            WidenAt = (int)Math.Round(Math.Clamp(s.WidenAt, 0, 1) * 100), WidenSeconds = (int)Math.Round(Math.Max(0, s.WidenSeconds)),
+            HotSeconds = (int)Math.Round(Math.Clamp(s.HotSeconds, 0, Math.Max(0, s.WidenSeconds))),
+            Grid = s.Cores.OrderBy(c => c.Cpu).Take(MaxCores)
+                .Select(c => new PhoneDirectorCore { Cpu = c.Cpu, Role = c.Role, Busy = (int)Math.Round(Math.Clamp(c.Busy, 0, 1) * 100), Thread = c.Thread ?? "" })
+                .ToArray(),
             Threads = s.Threads.OrderByDescending(t => t.Busy).Take(MaxThreads)
                 .Select(t => new PhoneDirectorThread { Tid = t.Tid, Name = t.Name ?? "", Busy = (int)Math.Round(Math.Clamp(t.Busy, 0, 1) * 100), Cpu = own.TryGetValue(t.Tid, out var cpu) ? cpu : -1, Decision = t.Decision })
                 .ToArray(),
@@ -117,6 +135,23 @@ public sealed class PhoneDirectorThread
     public string Decision { get; set; } = "";
 }
 
+/// <summary>One logical processor of the director's grid: its role, its load (%) and, for a core of its own, the thread's name.</summary>
+public sealed class PhoneDirectorCore
+{
+    public int Cpu { get; set; }
+    public string Role { get; set; } = "";
+    public int Busy { get; set; }
+    public string Thread { get; set; } = "";
+}
+
+public sealed class PhoneOptionText
+{
+    public string Key { get; set; } = "";
+    public string Group { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Help { get; set; } = "";
+}
+
 public sealed class PhoneDeckItem
 {
     public string Id { get; set; } = "";
@@ -126,7 +161,8 @@ public sealed class PhoneDeckItem
 
 /// <summary>What the engine reads for the phone once a second while a phone is connected.</summary>
 public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, int RamUsedMb, int RamTotalMb, int Fps, bool Gamemode,
-    int Profile, string[] Profiles, string Game, bool Hung, string[] Running, PhoneDirector Director, Dictionary<string, int> Options, string[] Held)
+    int Profile, string[] Profiles, string Game, bool Hung, string[] Running, PhoneDirector Director, Dictionary<string, int> Options, string[] Held,
+    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1)
 {
     public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false, [], new PhoneDirector(), new(), []);
 
@@ -143,6 +179,10 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
         m.RamUsedMb = D(RamUsedMb, last?.RamUsedMb);
         m.RamTotalMb = D(RamTotalMb, last?.RamTotalMb);
         m.Fps = D(Fps, last?.Fps);
+        m.FrameTimeUs = D(FrameTimeUs, last?.FrameTimeUs);
+        m.VramUsedMb = D(VramUsedMb, last?.VramUsedMb);
+        m.VramTotalMb = D(VramTotalMb, last?.VramTotalMb);
+        m.GpuClockMhz = D(GpuClockMhz, last?.GpuClockMhz);
         m.Gamemode = D(Gamemode, last?.Gamemode);
         m.Profile = D(Profile, last?.Profile);
         m.Hung = D(Hung, last?.Hung);

@@ -48,15 +48,17 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
         int cpuTemp = -1;
         try { if (_cpu?.Read().TemperatureC is { } t) cpuTemp = (int)Math.Round(t); }
         catch (Exception ex) { Log.Warn($"Phone API: reading the CPU temperature failed ({ex.Message})."); _cpu?.Dispose(); _cpu = null; }
-        var (game, fps, hung) = Foreground();
+        var (game, (fps, frameTimeUs), hung) = Foreground();
         var config = engine.Config;
+        static int Mb(ulong? bytes) => bytes is { } b ? (int)Math.Min(b >> 20, int.MaxValue) : -1;
         return new PhoneSnapshot(
             Cpu: (int)Math.Round(_load.CpuPercent()), CpuTemp: cpuTemp,
             Gpu: GpuPercent(ReadGpuCounter(), gpu?.GpuLoad), GpuTemp: gpu?.TemperatureC is { } gt ? (int)gt : -1,
             RamUsedMb: memory ? (int)((m.TotalPhys - m.AvailPhys) >> 20) : -1, RamTotalMb: memory ? (int)(m.TotalPhys >> 20) : -1,
             Fps: fps, Gamemode: engine.Gamemode, Profile: config.ActiveProfile,
             Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung, Running: [],
-            Director: PhoneDirector.From(engine.Gamemode ? engine.LastDirector : null), Options: PhoneOptions.Read(config), Held: PhoneOptions.Held(config, engine.EffectiveSystem));
+            Director: PhoneDirector.From(engine.Gamemode ? engine.LastDirector : null), Options: PhoneOptions.Read(config), Held: PhoneOptions.Held(config, engine.EffectiveSystem),
+            FrameTimeUs: frameTimeUs, VramUsedMb: Mb(gpu?.VramUsed), VramTotalMb: Mb(gpu?.VramTotal), GpuClockMhz: gpu?.GraphicsMhz is { } mhz ? (int)mhz : -1);
     }
 
     int? ReadGpuCounter()
@@ -83,14 +85,15 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
     /// <summary>Whether to look for the NVIDIA card now: never looked, or the last look was a minute ago or more.</summary>
     internal static bool LookAgain(long? lastMs, long nowMs) => lastMs is not { } last || nowMs - last >= 60_000;
 
-    /// <summary>The game in front (a listed game), its frame rate from RTSS (-1 unknown), and whether Windows says its window stopped responding.</summary>
-    (string Game, int Fps, bool Hung) Foreground()
+    /// <summary>The game in front (a listed game), its frame rate and last frame time from RTSS (-1 unknown), and whether Windows says its
+    /// window stopped responding.</summary>
+    (string Game, (int Fps, int FrameTimeUs) Frames, bool Hung) Foreground()
     {
         var window = GetForegroundWindow();
-        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out var pid) == 0 || pid == 0) return ("", -1, false);
+        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out var pid) == 0 || pid == 0) return ("", (-1, -1), false);
         var name = ProcessControl.ImagePath(pid) is { } path ? Path.GetFileName(path) : null;
-        if (name is null || !engine.IsGame(name)) return ("", -1, false);
-        return (engine.GameLabel(name), Rtss.Framerate(pid) ?? -1, IsHungAppWindow(window));
+        if (name is null || !engine.IsGame(name)) return ("", (-1, -1), false);
+        return (engine.GameLabel(name), Rtss.Frames(pid), IsHungAppWindow(window));
     }
 
     public void SetGamemode(bool on)

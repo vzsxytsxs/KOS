@@ -42,6 +42,8 @@ data class PairLink(val hosts: List<String>, val port: Int, val fingerprint: Str
 data class PcState(
     val cpu: Int = -1, val cpuTemp: Int = -1, val gpu: Int = -1, val gpuTemp: Int = -1,
     val ramUsedMb: Int = -1, val ramTotalMb: Int = -1, val fps: Int = -1,
+    /** The game's last frame time (RTSS), µs; the GPU's memory and clock. */
+    val frameTimeUs: Int = -1, val vramUsedMb: Int = -1, val vramTotalMb: Int = -1, val gpuClockMhz: Int = -1,
     val gamemode: Boolean = false, val profile: Int = -1, val profiles: List<String> = emptyList(),
     val game: String = "", val hung: Boolean = false,
     /** The ids of the Stream Deck buttons whose program runs on the PC. */
@@ -57,13 +59,14 @@ data class PcState(
         cpu = m.optInt("cpu", cpu), cpuTemp = m.optInt("cpuTemp", cpuTemp),
         gpu = m.optInt("gpu", gpu), gpuTemp = m.optInt("gpuTemp", gpuTemp),
         ramUsedMb = m.optInt("ramUsedMb", ramUsedMb), ramTotalMb = m.optInt("ramTotalMb", ramTotalMb),
-        fps = m.optInt("fps", fps), gamemode = m.optBoolean("gamemode", gamemode), profile = m.optInt("profile", profile),
+        fps = m.optInt("fps", fps), frameTimeUs = m.optInt("frameTimeUs", frameTimeUs), vramUsedMb = m.optInt("vramUsedMb", vramUsedMb),
+        vramTotalMb = m.optInt("vramTotalMb", vramTotalMb), gpuClockMhz = m.optInt("gpuClockMhz", gpuClockMhz), gamemode = m.optBoolean("gamemode", gamemode), profile = m.optInt("profile", profile),
         profiles = m.optJSONArray("profiles")?.let { a -> (0 until minOf(a.length(), 32)).map { a.optString(it).take(64) } } ?: profiles,
         game = if (m.has("game")) m.optString("game").take(80) else game,
         hung = m.optBoolean("hung", hung),
         running = m.optJSONArray("running")?.let { a -> (0 until minOf(a.length(), Deck.MAX)).map { a.optString(it) }.filter { Deck.isId(it) } } ?: running,
         director = m.optJSONObject("director")?.let { Director.parse(it) } ?: director,
-        options = m.optJSONObject("options")?.let { o -> o.keys().asSequence().filter { it in Options.LABELS }.associateWith { o.optInt(it) } } ?: options,
+        options = m.optJSONObject("options")?.let { o -> o.keys().asSequence().filter { it in Options.KEYS }.associateWith { o.optInt(it) } } ?: options,
         held = m.optJSONArray("held")?.let { a -> (0 until minOf(a.length(), 32)).map { a.optString(it) } } ?: held,
     )
 }
@@ -73,6 +76,10 @@ data class Director(
     val active: Boolean = false, val game: String = "", val cores: String = "", val widened: Boolean = false, val load: Int = 0,
     val threads: List<DirectorThread> = emptyList(), val moved: List<String> = emptyList(), val lowered: List<String> = emptyList(),
     val history: List<String> = emptyList(),
+    /** It widens to every core at [widenAt] % for [widenSeconds] s ([hotSeconds] counted so far). */
+    val widenAt: Int = 0, val widenSeconds: Int = 0, val hotSeconds: Int = 0,
+    /** Each logical processor as the PC's Director page shows it. */
+    val grid: List<DirectorCore> = emptyList(),
 ) {
     companion object {
         private fun strings(m: JSONObject, name: String, max: Int) =
@@ -87,33 +94,57 @@ data class Director(
                 }
             } ?: emptyList(),
             moved = strings(m, "moved", 16), lowered = strings(m, "lowered", 16), history = strings(m, "history", 8),
+            widenAt = m.optInt("widenAt").coerceIn(0, 100), widenSeconds = m.optInt("widenSeconds").coerceIn(0, 3600), hotSeconds = m.optInt("hotSeconds").coerceIn(0, 3600),
+            grid = m.optJSONArray("grid")?.let { a ->
+                (0 until minOf(a.length(), 128)).mapNotNull { a.optJSONObject(it) }.map {
+                    DirectorCore(it.optInt("cpu"), it.optString("role").take(16), it.optInt("busy").coerceIn(0, 100), it.optString("thread").take(40))
+                }
+            } ?: emptyList(),
         )
     }
 }
 
 data class DirectorThread(val tid: Int, val name: String, val busy: Int, val cpu: Int, val decision: String)
 
-/** The options the phone may change on the PC (the PC takes exactly these names), with their labels in the app. */
+/** A logical processor: "Game", "Own" (a thread's core of its own: [thread], [busy] %), "Free", "Avoided" or "Other". */
+data class DirectorCore(val cpu: Int, val role: String, val busy: Int, val thread: String)
+
+/** One gamemode option as the PC's Gamemode page shows it: its group, name and explanation (the "i" sheet). */
+data class OptionText(val key: String, val group: String, val name: String, val help: String)
+
+/**
+ * The options the phone may change on the PC (the PC takes exactly these keys). Their texts come from the PC ("hello", the same ones KOS
+ * Governor shows); [FALLBACK] is only for a PC too old to send them, and a test on the PC side keeps it equal to the PC's (Txt.GamemodeOptions).
+ */
 object Options {
-    val LABELS = linkedMapOf(
-        "autoGamemode" to "Automatic gamemode (when a game starts)",
-        "threadDirector" to "Thread director",
-        "heavyThreads" to "Threads with a core of their own",
-        "moveBackground" to "Move other programs off the game's cores",
-        "normalizePriorities" to "Lower other programs' realtime priority",
-        "avoidInterrupts" to "Keep the game off interrupt cores",
-        "stopWindowsUpdate" to "Pause Windows Update",
-        "stopSearch" to "Pause Windows Search",
-        "transparencyOff" to "Transparency off",
-        "cStatesOff" to "CPU idle states off",
-        "cleanMemory" to "Clean memory",
-        "keepAwake" to "Keep the PC awake",
-        "wifiLowLatency" to "Wi-Fi low latency",
-        "restrainBackground" to "Restrain background programs",
-        "lowLatencyAudio" to "Low-latency audio",
-        "dwmMmcss" to "Desktop compositor priority",
-        "backgroundEfficiency" to "Background programs in efficiency mode",
+    val FALLBACK = listOf(
+        OptionText("autoGamemode", "Turning on", "Turn on when a game starts", "Gamemode turns on by itself when a listed game opens, and off after the last one closes. Turned on by hand stays on until you turn it off; turned off by hand while a game runs stays off until that game closes."),
+        OptionText("threadDirector", "CPU", "Thread director", "The game's busiest threads (by CPU cycles) get a core of their own that the rest of the game stays off; worker and pool threads, threads the game pinned and threads with a rule are left alone. Undone when the game closes."),
+        OptionText("heavyThreads", "CPU", "Threads with their own core", "How many of the game's busiest threads (1 to 4) get a core of their own."),
+        OptionText("moveBackground", "CPU", "Move other programs off the game's cores", "While the thread director runs, other programs leave the cores the game uses."),
+        OptionText("normalizePriorities", "CPU", "Lower other programs' Realtime and time-critical threads", "While the thread director runs, other programs' Realtime priority drops to High and their time-critical threads to Highest, so none can push the game's threads aside."),
+        OptionText("avoidInterrupts", "CPU", "Avoid the cores with the most interrupt work", "The game's busiest threads stay off the cores busiest with driver work (DPC/ISR). A short trace once a minute outside gamemode finds them."),
+        OptionText("cStatesOff", "CPU", "Disable processor idle states", "On the active power plan. Lower latency; higher power use and temperature, even when idle."),
+        OptionText("stopWindowsUpdate", "Windows", "Stop Windows Update", "Stops Windows Update, Update Orchestrator and Delivery Optimization (startup type unchanged); stopped again if Windows restarts them."),
+        OptionText("stopSearch", "Windows", "Stop Windows Search indexing", "Stops the indexer (WSearch); searching files still works, without the index."),
+        OptionText("transparencyOff", "Windows", "Turn off transparency effects", "Windows' transparency effects are off while gamemode is on. Same as Personalization › Colors › Transparency effects."),
+        OptionText("keepAwake", "Windows", "Keep the PC and the screen awake", "For controller play and long loading screens, where nothing resets the idle timer: the PC and the screen don't sleep while gamemode is on."),
+        OptionText("dwmMmcss", "Windows", "Desktop compositor in MMCSS", "DWM (the desktop compositor) runs in the multimedia scheduling class while gamemode is on, for steadier frame pacing in windowed and borderless games."),
+        OptionText("cleanMemory", "Memory", "Clean memory when gamemode turns on", "Once, after the wait you choose: trims the memory of open programs and purges the standby list. Left alone: Windows processes like Explorer, the games, what they opened, their launcher and anti-cheats."),
+        OptionText("wifiLowLatency", "Network and audio", "Wi-Fi without background scans", "Connected Wi-Fi adapters stop scanning for other networks (ping spikes) and use the driver's streaming mode. No effect on wired connections."),
+        OptionText("lowLatencyAudio", "Network and audio", "Low-latency audio", "The default playback device runs at the driver's smallest buffer instead of 10 ms. Only if the driver supports it; can crackle under heavy CPU load."),
+        OptionText("backgroundEfficiency", "Background programs", "Efficiency mode for background programs", "Programs behind the game run in efficiency mode (EcoQoS), back to automatic when gamemode turns off. Left alone: games, the program in front, Windows' own, voice and capture programs (Discord, OBS, Voicemeeter) and programs with a rule: add a rule to keep one out."),
+        OptionText("restrainBackground", "Background programs", "Lower busy background programs", "A background program that keeps using more than 15 % of the CPU for 6 s drops to Below normal priority until it has been quiet for 15 s. The same programs are left alone as for efficiency mode."),
     )
+    val KEYS = FALLBACK.map { it.key }.toSet()
+
+    /** The PC's texts from a "hello" line: only keys the app knows, bounded; a key the PC didn't send keeps its fallback. Null: none sent. */
+    fun parse(m: JSONObject): List<OptionText>? {
+        val a = m.optJSONArray("optionTexts") ?: return null
+        val sent = (0 until minOf(a.length(), 64)).mapNotNull { a.optJSONObject(it) }.filter { it.optString("key") in KEYS }
+            .associate { it.optString("key") to OptionText(it.optString("key"), it.optString("group").take(40), it.optString("name").take(80), it.optString("help").take(400)) }
+        return FALLBACK.map { f -> sent[f.key]?.takeIf { it.name.isNotBlank() } ?: f }
+    }
 }
 
 /** A mouse, keyboard or dock the PC supports: its values now and the settings ("dpi", "polling", "profile", "lighting", "brightness") the phone may change. */
@@ -121,6 +152,8 @@ data class Peripheral(
     val id: String, val name: String, val kind: String, val dpi: Int?, val dpiMin: Int?, val dpiMax: Int?, val dpiStep: Int?,
     val pollingHz: Int?, val pollingRates: List<Int>, val profile: Int?, val profiles: Int?, val effect: String?, val color: Int?,
     val brightness: Int?, val settings: List<String>, val dockBattery: Boolean, val asleep: Boolean,
+    /** Its battery in % (null: none reported) and whether it charges. */
+    val battery: Int? = null, val charging: Boolean = false,
 ) {
     companion object {
         private val idRe = Regex("^[0-9A-F]{12}$")
@@ -136,6 +169,7 @@ data class Peripheral(
                     int(d, "profile"), int(d, "profiles"), d.optString("effect", "").ifEmpty { null }, int(d, "color"), int(d, "brightness"),
                     d.optJSONArray("settings")?.let { s -> (0 until minOf(s.length(), 8)).map { s.optString(it) } } ?: emptyList(),
                     d.optBoolean("dockBattery"), d.optBoolean("asleep"),
+                    int(d, "battery")?.coerceIn(0, 100), d.optBoolean("charging"),
                 )
             }
         }
@@ -197,6 +231,7 @@ object Replies {
         "option" -> "The PC refused that setting (see KOS Engine's log)."
         "device-unknown" -> "That device isn't connected to the PC any more: refresh."
         "device-refused" -> "The device doesn't take that value (see KOS Engine's log)."
+        "device-dock-battery" -> "The dock is showing the mouse battery: turn that off first."
         "device-failed" -> "The device didn't take the change (asleep or busy?): try again."
         "term-off" -> "The terminal is off in KOS Toolbox (System › Phone › Terminal)."
         "term-not-allowed" -> "This phone isn't allowed to open the terminal: allow it in KOS Toolbox."
