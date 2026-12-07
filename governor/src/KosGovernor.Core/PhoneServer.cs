@@ -22,6 +22,8 @@ public interface IPhoneHost
     string[] Running(IReadOnlyList<DeckButton> deck);
     /// <summary>A Stream Deck button the toolbox saved (never what the phone sent): null when done, else the error for the phone.</summary>
     string? Press(DeckButton button, bool hold);
+    /// <summary>One gamemode or thread director option (<see cref="PhoneOptions"/>), saved as KOS Governor saves it: null when done, else why not (English).</summary>
+    string? SetOption(string key, int value);
 }
 
 /// <summary>Where pairing and tokens are read and saved: the phone API's state file (a store in memory in the tests).</summary>
@@ -293,6 +295,12 @@ public sealed class PhoneServer : IDisposable
                     using (TaskMeter.Measure(EngineTask.Phone))
                         if (server._host.SetProfile(index) is { } problem) { Send(new PhoneMessage { T = "error", N = r.N, Error = "profile" }); Log.Warn($"Phone API: profile {index} refused: {problem}"); }
                         else Send(new PhoneMessage { T = "ok", N = r.N });
+                    server.Poke();
+                    return true;
+                case "option" when r.Key is { Length: <= 32 } key && r.Value is { } value:
+                    using (TaskMeter.Measure(EngineTask.Phone))
+                        if (server._host.SetOption(key, value) is { } refused) { Send(new PhoneMessage { T = "error", N = r.N, Error = "option" }); Log.Warn($"Phone API: option {Shown(key)} = {value} refused: {refused}"); }
+                        else { Send(new PhoneMessage { T = "ok", N = r.N }); Log.Info($"Phone API: option {key} set to {value}."); }
                     server.Poke();
                     return true;
                 case "deck" when r.Id is { } id:

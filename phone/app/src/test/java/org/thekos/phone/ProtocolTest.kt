@@ -77,4 +77,17 @@ class ProtocolTest {
         assertEquals(link, result.text)
         assertNotNull(PairLink.parse(result.text))
     }
-}
+
+    @Test fun the_director_and_the_options_are_read_and_unknown_option_names_dropped() {
+        val s = PcState().apply(JSONObject("""{"director":{"active":true,"game":"cs2.exe","cores":"2-7","load":46,"threads":[{"tid":12,"name":"Render","busy":60,"cpu":4,"decision":"own core"}],"moved":["discord.exe"]},"options":{"threadDirector":1,"heavyThreads":3,"evilKey":1},"held":["cleanMemory"]}"""))
+        assertTrue(s.director.active)
+        assertEquals("cs2.exe", s.director.game)
+        assertEquals(46, s.director.load)
+        assertEquals(DirectorThread(12, "Render", 60, 4, "own core"), s.director.threads.single())
+        assertEquals(listOf("discord.exe"), s.director.moved)
+        assertEquals(mapOf("threadDirector" to 1, "heavyThreads" to 3), s.options)
+        assertEquals(listOf("cleanMemory"), s.held)
+        val later = s.apply(JSONObject("""{"cpu":5}"""))
+        assertEquals(s.director, later.director) // kept when a line doesn't hold it
+        assertTrue(JSONObject("""{"t":"option","n":3,"key":"heavyThreads","value":2}""").similar(Requests.option(3, "heavyThreads", 2)))
+    }}

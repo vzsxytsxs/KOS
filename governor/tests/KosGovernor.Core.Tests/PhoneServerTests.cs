@@ -21,7 +21,7 @@ public sealed class PhoneServerTests : IDisposable
 {
     sealed class FakeHost : IPhoneHost
     {
-        public volatile PhoneSnapshot Now = new(12, 55, 40, 61, 8000, 16000, 144, false, 0, ["Default", "Gaming"], "", false, []);
+        public volatile PhoneSnapshot Now = new(12, 55, 40, 61, 8000, 16000, 144, false, 0, ["Default", "Gaming"], "", false, [], new PhoneDirector(), new() { ["threadDirector"] = 1 }, []);
         public readonly List<bool> Gamemode = new();
         public readonly List<int> Profiles = new();
         public readonly List<(string Path, string Arguments, bool Hold)> Pressed = new();
@@ -31,6 +31,8 @@ public sealed class PhoneServerTests : IDisposable
         public void SetGamemode(bool on) { lock (Gamemode) Gamemode.Add(on); }
         public string? SetProfile(int index) { lock (Profiles) Profiles.Add(index); return index is 0 or 1 ? null : "no such profile"; }
         public string[] Running(IReadOnlyList<DeckButton> deck) => RunningIds.Where(id => deck.Any(b => b.Id == id)).ToArray();
+        public readonly List<(string Key, int Value)> Options = new();
+        public string? SetOption(string key, int value) { lock (Options) Options.Add((key, value)); return key == "threadDirector" ? null : "not an option"; }
         public string? Press(DeckButton button, bool hold) { lock (Pressed) Pressed.Add((button.Path, button.Arguments, hold)); return button.Name == "Broken" ? "deck-failed" : null; }
     }
 
@@ -432,4 +434,31 @@ public sealed class PhoneServerTests : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(16), 3); // an array past the end of the view
         Assert.Null(Rtss.Framerate(mem, 4321));
     }
-}
+
+    [Fact]
+    public void An_option_goes_to_the_engine_and_a_refused_one_is_an_error_not_a_disconnection()
+    {
+        using var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        c.Send("""{"t":"option","n":11,"key":"threadDirector","value":0}""");
+        Assert.Equal(11, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Send("""{"t":"option","n":12,"key":"powerPlanId","value":1}""");
+        Assert.Equal("option", c.Expect("error").GetProperty("error").GetString());
+        c.Send("""{"t":"option","n":13,"key":"threadDirector"}"""); // no value: not an action the phone may ask for
+        Assert.Equal("unknown-action", c.Expect("error").GetProperty("error").GetString());
+        lock (_host.Options) Assert.Equal([("threadDirector", 0), ("powerPlanId", 1)], _host.Options);
+    }
+
+    [Fact]
+    public void The_options_and_the_director_are_in_the_state_only_when_they_change()
+    {
+        var a = PhoneSnapshot.Empty with { Options = new() { ["threadDirector"] = 1 } };
+        Assert.Null(a.Delta(a with { Options = new() { ["threadDirector"] = 1 } }));
+        var m = (a with { Options = new() { ["threadDirector"] = 0 }, Held = ["cleanMemory"] }).Delta(a)!;
+        Assert.Equal(0, m.Options!["threadDirector"]);
+        Assert.Equal(["cleanMemory"], m.Held!);
+        Assert.Null(m.Director);
+        var directing = a with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 40 } };
+        Assert.Null(directing.Delta(directing with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 40 } }));
+        Assert.Equal(41, (directing with { Director = new PhoneDirector { Active = true, Game = "cs2.exe", Load = 41 } }).Delta(directing)!.Director!.Load);
+    }}

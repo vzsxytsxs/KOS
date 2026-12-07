@@ -55,7 +55,8 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
             Gpu: GpuPercent(ReadGpuCounter(), gpu?.GpuLoad), GpuTemp: gpu?.TemperatureC is { } gt ? (int)gt : -1,
             RamUsedMb: memory ? (int)((m.TotalPhys - m.AvailPhys) >> 20) : -1, RamTotalMb: memory ? (int)(m.TotalPhys >> 20) : -1,
             Fps: fps, Gamemode: engine.Gamemode, Profile: config.ActiveProfile,
-            Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung, Running: []);
+            Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung, Running: [],
+            Director: PhoneDirector.From(engine.Gamemode ? engine.LastDirector : null), Options: PhoneOptions.Read(config), Held: PhoneOptions.Held(config, engine.EffectiveSystem));
     }
 
     int? ReadGpuCounter()
@@ -103,6 +104,8 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
     public string[] Running(IReadOnlyList<DeckButton> deck) => PhoneDeckHost.Running(deck);
 
     public string? Press(DeckButton button, bool hold) => PhoneDeckHost.Press(button, hold);
+
+    public string? SetOption(string key, int value) => PhoneOptions.Set(key, value);
 
     /// <summary>Who may connect: this PC (loopback) and its local networks as they are now.</summary>
     public static bool Allowed(IPAddress remote) => PhoneApi.Allowed(remote, PhoneApi.LocalSubnets());

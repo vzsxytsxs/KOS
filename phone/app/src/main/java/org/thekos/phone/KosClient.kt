@@ -100,6 +100,7 @@ class KosClient(
     fun profile(index: Int): Int = take().also { send(Requests.profile(it, index)) }
     fun ping(): Int = take().also { send(Requests.ping(it)) }
     fun deck(id: String, hold: Boolean): Int = take().also { send(Requests.deck(it, id, hold)) }
+    fun option(key: String, value: Int): Int = take().also { send(Requests.option(it, key, value)) }
 
     fun close() {
         if (closed.getAndSet(true)) return

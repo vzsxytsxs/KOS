@@ -101,6 +101,12 @@ class PcSession(private val context: Context) {
         io { c.profile(index) }
     }
 
+    /** A gamemode or thread director option on the PC's active profile (saved and checked by the PC as KOS Governor does). */
+    fun option(key: String, value: Int) {
+        val c = client ?: return
+        io { c.option(key, value) }
+    }
+
     /** A Stream Deck button: tap opens or closes its program on the PC, hold ends it. */
     fun press(id: String, hold: Boolean) {
         val c = client ?: return

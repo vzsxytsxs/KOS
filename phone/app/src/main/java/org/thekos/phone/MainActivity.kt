@@ -39,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -110,6 +111,7 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
             }
             when (tab) {
                 0 -> Dashboard(session)
+                1 -> GamemodeScreen(session)
                 else -> DeckScreen(session)
             }
         }
@@ -125,7 +127,7 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     }
 }
 
-private val TABS = listOf("PC", "Deck")
+private val TABS = listOf("PC", "Gamemode", "Deck")
 
 private fun footer(openedMs: Long?, s: PcSession) = buildList {
     openedMs?.let { add("Opened in $it ms") }
@@ -240,6 +242,45 @@ private fun DeckScreen(session: PcSession) {
                 else Box(Modifier.size(48.dp).background(Color(0xFF2A2A2A), RoundedCornerShape(8.dp)))
                 Spacer(Modifier.height(6.dp))
                 Text(b.name, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+/** Gamemode live: on or off, the game, the profile, what the thread director does now, and the options the PC lets the phone change. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GamemodeScreen(session: PcSession) {
+    val s = session.state
+    val online = session.link == Link.Online
+    Text(if (s.gamemode) "Gamemode on" + (if (s.game.isNotEmpty()) " · " else "") else "Gamemode off", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    s.profiles.getOrNull(s.profile)?.let { Text("Profile: $it", color = Color.LightGray) }
+    val d = s.director
+    Column(Modifier.fillMaxWidth().background(Color(0xFF1E1E1E), RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Thread director", color = Color.Gray, fontSize = 13.sp)
+        if (!d.active) Text(if (s.gamemode) "Not directing a game now." else "Directs the game while gamemode is on.", color = Color.LightGray, fontSize = 14.sp)
+        else {
+            Text("${d.game} · cores ${d.cores}" + if (d.widened) " (widened)" else "", fontSize = 15.sp)
+            Text("Load on its cores: ${d.load} %", color = Color.LightGray, fontSize = 14.sp)
+            for (t in d.threads) Text("${t.name.ifEmpty { "thread ${t.tid}" }} · ${t.busy} %" + (if (t.cpu >= 0) " · own core CPU ${t.cpu}" else "") + (if (t.decision.isNotEmpty()) " · ${t.decision}" else ""), fontSize = 13.sp)
+            if (d.moved.isNotEmpty()) Text("Moved off its cores: " + d.moved.joinToString(", "), color = Color.LightGray, fontSize = 13.sp)
+            if (d.lowered.isNotEmpty()) Text("Realtime lowered: " + d.lowered.joinToString(", "), color = Color.LightGray, fontSize = 13.sp)
+            for (h in d.history) Text(h, color = Color.Gray, fontSize = 12.sp)
+        }
+    }
+    if (s.options.isNotEmpty()) {
+        Text("Options of this profile", color = Color.LightGray)
+        Text("Saved on the PC as KOS Governor saves them; what gamemode changes is put back when it turns off.", color = Color.Gray, fontSize = 12.sp)
+        for ((key, label) in Options.LABELS) {
+            val value = s.options[key] ?: continue
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontSize = 14.sp)
+                    if (key in s.held) Text("Held off by anti-cheat compatibility", color = Color(0xFFFFB74D), fontSize = 12.sp)
+                }
+                if (key == "heavyThreads") FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (n in 1..4) FilterChip(selected = value == n, onClick = { session.option(key, n) }, enabled = online, label = { Text("$n") })
+                }
+                else Switch(checked = value == 1, onCheckedChange = { session.option(key, if (it) 1 else 0) }, enabled = online)
             }
         }
     }

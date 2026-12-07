@@ -46,6 +46,11 @@ data class PcState(
     val game: String = "", val hung: Boolean = false,
     /** The ids of the Stream Deck buttons whose program runs on the PC. */
     val running: List<String> = emptyList(),
+    val director: Director = Director(),
+    /** The gamemode and thread director options of the PC's active profile (name to 0/1 or a number). */
+    val options: Map<String, Int> = emptyMap(),
+    /** Options on in the profile that the PC holds off now (anti-cheat compatibility). */
+    val held: List<String> = emptyList(),
 ) {
     /** This state with the values of a "state" line applied (fields it doesn't hold stay). */
     fun apply(m: JSONObject): PcState = copy(
@@ -57,6 +62,57 @@ data class PcState(
         game = if (m.has("game")) m.optString("game").take(80) else game,
         hung = m.optBoolean("hung", hung),
         running = m.optJSONArray("running")?.let { a -> (0 until minOf(a.length(), Deck.MAX)).map { a.optString(it) }.filter { Deck.isId(it) } } ?: running,
+        director = m.optJSONObject("director")?.let { Director.parse(it) } ?: director,
+        options = m.optJSONObject("options")?.let { o -> o.keys().asSequence().filter { it in Options.LABELS }.associateWith { o.optInt(it) } } ?: options,
+        held = m.optJSONArray("held")?.let { a -> (0 until minOf(a.length(), 32)).map { a.optString(it) } } ?: held,
+    )
+}
+
+/** What the PC's thread director does now: the game, its cores and load, its busiest threads (a core of their own, or -1) and what it moved. */
+data class Director(
+    val active: Boolean = false, val game: String = "", val cores: String = "", val widened: Boolean = false, val load: Int = 0,
+    val threads: List<DirectorThread> = emptyList(), val moved: List<String> = emptyList(), val lowered: List<String> = emptyList(),
+    val history: List<String> = emptyList(),
+) {
+    companion object {
+        private fun strings(m: JSONObject, name: String, max: Int) =
+            m.optJSONArray(name)?.let { a -> (0 until minOf(a.length(), max)).map { a.optString(it).take(80) } } ?: emptyList()
+
+        fun parse(m: JSONObject) = Director(
+            active = m.optBoolean("active"), game = m.optString("game").take(80), cores = m.optString("cores").take(40),
+            widened = m.optBoolean("widened"), load = m.optInt("load"),
+            threads = m.optJSONArray("threads")?.let { a ->
+                (0 until minOf(a.length(), 16)).mapNotNull { a.optJSONObject(it) }.map {
+                    DirectorThread(it.optInt("tid"), it.optString("name").take(40), it.optInt("busy"), it.optInt("cpu", -1), it.optString("decision").take(80))
+                }
+            } ?: emptyList(),
+            moved = strings(m, "moved", 16), lowered = strings(m, "lowered", 16), history = strings(m, "history", 8),
+        )
+    }
+}
+
+data class DirectorThread(val tid: Int, val name: String, val busy: Int, val cpu: Int, val decision: String)
+
+/** The options the phone may change on the PC (the PC takes exactly these names), with their labels in the app. */
+object Options {
+    val LABELS = linkedMapOf(
+        "autoGamemode" to "Automatic gamemode (when a game starts)",
+        "threadDirector" to "Thread director",
+        "heavyThreads" to "Threads with a core of their own",
+        "moveBackground" to "Move other programs off the game's cores",
+        "normalizePriorities" to "Lower other programs' realtime priority",
+        "avoidInterrupts" to "Keep the game off interrupt cores",
+        "stopWindowsUpdate" to "Pause Windows Update",
+        "stopSearch" to "Pause Windows Search",
+        "transparencyOff" to "Transparency off",
+        "cStatesOff" to "CPU idle states off",
+        "cleanMemory" to "Clean memory",
+        "keepAwake" to "Keep the PC awake",
+        "wifiLowLatency" to "Wi-Fi low latency",
+        "restrainBackground" to "Restrain background programs",
+        "lowLatencyAudio" to "Low-latency audio",
+        "dwmMmcss" to "Desktop compositor priority",
+        "backgroundEfficiency" to "Background programs in efficiency mode",
     )
 }
 
@@ -112,6 +168,7 @@ object Replies {
         "deck-no-window" -> "That program runs without a window to close: hold the button to end it."
         "deck-not-running" -> "That program isn't running."
         "deck-invalid", "deck-failed" -> "The PC couldn't run that button (see KOS Engine's log)."
+        "option" -> "The PC refused that setting (see KOS Engine's log)."
         else -> "The PC refused: $error"
     }
 }
@@ -124,5 +181,6 @@ object Requests {
     fun profile(n: Int, index: Int) = JSONObject().put("t", "profile").put("n", n).put("index", index)
     fun ping(n: Int) = JSONObject().put("t", "ping").put("n", n)
     /** Only the button's id: the PC runs what its toolbox saved for it. */
+    fun option(n: Int, key: String, value: Int) = JSONObject().put("t", "option").put("n", n).put("key", key).put("value", value)
     fun deck(n: Int, id: String, hold: Boolean) = JSONObject().put("t", "deck").put("n", n).put("id", id).put("hold", hold)
 }

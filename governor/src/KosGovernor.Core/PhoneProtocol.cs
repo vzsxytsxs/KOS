@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "ping".
+/// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "option", "ping".
 /// Every field is checked by <see cref="PhoneServer"/> as untrusted input; anything else is refused and the connection closed.
 /// </summary>
 public sealed class PhoneRequest
@@ -20,6 +20,9 @@ public sealed class PhoneRequest
     public int? Index { get; set; }
     /// <summary>"deck": held, not tapped (ends the program instead of closing it politely).</summary>
     public bool? Hold { get; set; }
+    /// <summary>"option": one of <see cref="PhoneOptions"/>'s names and its new value.</summary>
+    public string? Key { get; set; }
+    public int? Value { get; set; }
 }
 
 /// <summary>
@@ -51,6 +54,57 @@ public sealed class PhoneMessage
     public PhoneDeckItem[]? Deck { get; set; }
     /// <summary>The ids of the Stream Deck buttons whose program runs.</summary>
     public string[]? Running { get; set; }
+    /// <summary>What the thread director does now (gamemode with a game it directs; inactive otherwise).</summary>
+    public PhoneDirector? Director { get; set; }
+    /// <summary>The gamemode and thread director options of the active profile (<see cref="PhoneOptions"/>): name → 0/1 or the number.</summary>
+    public Dictionary<string, int>? Options { get; set; }
+    /// <summary>The options on in the profile that the engine holds off now (anti-cheat compatibility).</summary>
+    public string[]? Held { get; set; }
+}
+
+/// <summary>The thread director for the phone: the game, its cores, its busiest threads and where they run, and what it moved.</summary>
+public sealed class PhoneDirector
+{
+    public const int MaxThreads = 8, MaxMoved = 12, MaxHistory = 5;
+    public bool Active { get; set; }
+    public string Game { get; set; } = "";
+    /// <summary>The game's cores (CPU list text) and whether it is widened to the others now.</summary>
+    public string Cores { get; set; } = "";
+    public bool Widened { get; set; }
+    /// <summary>The game's load on its cores, in %.</summary>
+    public int Load { get; set; }
+    public PhoneDirectorThread[] Threads { get; set; } = [];
+    /// <summary>Programs moved off the game's cores, and programs whose realtime priority was lowered.</summary>
+    public string[] Moved { get; set; } = [];
+    public string[] Lowered { get; set; } = [];
+    public string[] History { get; set; } = [];
+
+    /// <summary>The phone's view of the engine's snapshot (null or inactive: an inactive director).</summary>
+    public static PhoneDirector From(DirectorSnapshot? s)
+    {
+        if (s is not { Active: true }) return new PhoneDirector();
+        var own = s.Cores.Where(c => c.Role == "Own" && c.Tid is not null).ToDictionary(c => c.Tid!.Value, c => c.Cpu);
+        return new PhoneDirector
+        {
+            Active = true, Game = s.Game, Cores = s.GameCores, Widened = s.Widened, Load = (int)Math.Round(Math.Clamp(s.Load, 0, 1) * 100),
+            Threads = s.Threads.OrderByDescending(t => t.Busy).Take(MaxThreads)
+                .Select(t => new PhoneDirectorThread { Tid = t.Tid, Name = t.Name ?? "", Busy = (int)Math.Round(Math.Clamp(t.Busy, 0, 1) * 100), Cpu = own.TryGetValue(t.Tid, out var cpu) ? cpu : -1, Decision = t.Decision })
+                .ToArray(),
+            Moved = s.Moved.Take(MaxMoved).ToArray(),
+            Lowered = s.Lowered.Take(MaxMoved).ToArray(),
+            History = s.History.TakeLast(MaxHistory).Select(e => $"{e.Time.ToLocalTime():HH:mm:ss} {e.Text}").ToArray(),
+        };
+    }
+}
+
+/// <summary>One of the game's busiest threads: its share of a core (%), the core of its own (-1: none) and what the director decided.</summary>
+public sealed class PhoneDirectorThread
+{
+    public int Tid { get; set; }
+    public string Name { get; set; } = "";
+    public int Busy { get; set; }
+    public int Cpu { get; set; } = -1;
+    public string Decision { get; set; } = "";
 }
 
 public sealed class PhoneDeckItem
@@ -62,9 +116,9 @@ public sealed class PhoneDeckItem
 
 /// <summary>What the engine reads for the phone once a second while a phone is connected.</summary>
 public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, int RamUsedMb, int RamTotalMb, int Fps, bool Gamemode,
-    int Profile, string[] Profiles, string Game, bool Hung, string[] Running)
+    int Profile, string[] Profiles, string Game, bool Hung, string[] Running, PhoneDirector Director, Dictionary<string, int> Options, string[] Held)
 {
-    public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false, []);
+    public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false, [], new PhoneDirector(), new(), []);
 
     /// <summary>The "state" line from <paramref name="last"/> (null = everything) to this; null when nothing changed.</summary>
     public PhoneMessage? Delta(PhoneSnapshot? last)
@@ -85,6 +139,9 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
         if (last is null || !Profiles.SequenceEqual(last.Profiles)) { m.Profiles = Profiles; changed = true; }
         if (last is null || Game != last.Game) { m.Game = Game; changed = true; }
         if (last is null || !Running.SequenceEqual(last.Running)) { m.Running = Running; changed = true; }
+        if (last is null || PhoneJson.Write(Director) != PhoneJson.Write(last.Director)) { m.Director = Director; changed = true; }
+        if (last is null || !Options.OrderBy(o => o.Key).SequenceEqual(last.Options.OrderBy(o => o.Key))) { m.Options = Options; changed = true; }
+        if (last is null || !Held.SequenceEqual(last.Held)) { m.Held = Held; changed = true; }
         return changed ? m : null;
     }
 }
@@ -93,6 +150,7 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(PhoneRequest))]
 [JsonSerializable(typeof(PhoneMessage))]
+[JsonSerializable(typeof(PhoneDirector))]
 public sealed partial class PhoneJson : JsonSerializerContext
 {
     /// <summary>A line as a request; null when it isn't one (bad JSON, wrong types).</summary>
@@ -103,4 +161,5 @@ public sealed partial class PhoneJson : JsonSerializerContext
     }
 
     public static string Write(PhoneMessage message) => JsonSerializer.Serialize(message, Default.PhoneMessage);
+    public static string Write(PhoneDirector director) => JsonSerializer.Serialize(director, Default.PhoneDirector);
 }
