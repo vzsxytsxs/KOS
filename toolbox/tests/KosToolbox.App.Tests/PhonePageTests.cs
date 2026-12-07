@@ -44,6 +44,8 @@ public sealed class PhonePageTests : IDisposable
         public void AllowTerminal(string id, bool allow) { Calls.Add($"allow {id} {allow}"); State.Devices.Single(d => d.Id == id).Terminal = allow; }
         public List<PhoneTerminal.HistoryLine> Lines = new();
         public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => Lines;
+        public bool Uac = true;
+        public bool UacOn() => Uac;
     }
 
     [Fact]
@@ -236,4 +238,13 @@ public sealed class PhonePageTests : IDisposable
             Assert.Equal(new byte[4], ((System.IO.MemoryStream)data.GetData(format)).ToArray()); // a DWORD 0: "no"
         Assert.True(data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing"));
     }
-}
+
+    [Fact]
+    public async Task With_UAC_off_the_terminal_card_says_it_can_t_open()
+    {
+        var svc = new FakeService { Uac = false };
+        svc.State.TerminalEnabled = true;
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+    }}

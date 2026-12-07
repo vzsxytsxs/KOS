@@ -56,12 +56,12 @@ public sealed class UserLaunchTests
         var ended = new ManualResetEventSlim();
         if (UserLaunch.ShellSession() is null)
         {
-            Assert.Throws<InvalidOperationException>(() => new PhoneTerminalProcess(_ => { }, _ => { }));
+            Assert.Throws<InvalidOperationException>(() => new PhoneTerminalProcess(_ => { }, _ => { }, allowFullAdminUser: true));
             return;
         }
         string? why = null;
         int child;
-        using (var t = new PhoneTerminalProcess(s => { lock (output) output.Append(s); }, w => { why = w; ended.Set(); }))
+        using (var t = new PhoneTerminalProcess(s => { lock (output) output.Append(s); }, w => { why = w; ended.Set(); }, allowFullAdminUser: true)) // the token itself is what this checks
         {
             Assert.NotEqual(Environment.ProcessId, t.Pid);
             Assert.Equal((false, 8192), UserLaunch.TokenOf(t.Pid));
@@ -83,6 +83,24 @@ public sealed class UserLaunchTests
         Thread.Sleep(500);
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(child)); // the job ended it too
     }
+
+    [Fact]
+    public void The_terminal_refuses_to_start_while_the_user_is_a_full_administrator()
+    {
+        if (UserLaunch.UserIsStandard()) return; // UAC on: covered by the test above (it runs, unelevated)
+        var ex = Assert.Throws<InvalidOperationException>(() => new PhoneTerminalProcess(_ => { }, _ => { }));
+        Assert.Contains("UAC is off", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("S-1-5-32-544", true)]
+    [InlineData("S-1-5-32-551", true)]   // Backup Operators
+    [InlineData("S-1-5-21-1-2-3-512", true)] // Domain Admins
+    [InlineData("S-1-5-21-1-2-3-519", true)] // Enterprise Admins
+    [InlineData("S-1-5-21-1-2-3-513", false)] // Domain Users
+    [InlineData("S-1-5-32-545", false)]  // Users
+    [InlineData("S-1-5-11", false)]
+    public void Administrator_groups_are_made_deny_only(string sid, bool admin) => Assert.Equal(admin, UserLaunch.IsAdminGroup(sid));
 
     static int ParentOf(int pid)
     {

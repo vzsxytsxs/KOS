@@ -47,18 +47,24 @@ public static partial class Txt
     public const string DeckNoIcon = "This image can't be used as an icon (PNG, JPEG, BMP, ICO or a program; at most 16 KB once made 64 px).";
     public static string DeckSaved(string name) => $"Stream Deck: \"{name}\" saved; the phone shows it now.";
     public static string DeckRemoved(string name) => $"Stream Deck: \"{name}\" removed.";
+    public static string DeckBadName(int max) => $"The name must be 1 to {max} characters.";
+    public static string DeckBadArguments(int max) => $"The arguments must be at most {max} characters, on one line.";
+    public const string DeckBadIcon = "The icon isn't a PNG image of at most 16 KB.", DeckBadPath = "The program must be a full path to an .exe on this PC.";
 
     // Terminal
     public const string TermTitle = "Terminal";
-    public const string TermHelp = "A command prompt on the phone, run as you without administrator rights, in a process of its own. Only the phones you allow in the list above can open it, with this PIN; it closes after 5 idle minutes, and 5 wrong PINs lock a phone out for 15 minutes. Everything typed is written to the history first.";
+    public const string TermHelp = "A command prompt on the phone, run as you without administrator rights, in a process of its own. Only the phones you allow in the list above can open it, with this PIN; it closes after 5 idle minutes, and 5 wrong PINs lock a phone out for 15 minutes. Everything typed is written to the history first. It needs UAC on: with UAC off your account is an administrator's, and the terminal stays closed.";
     public const string TermTurnOn = "Turn terminal on", TermTurnOff = "Turn terminal off";
     public const string TermPin = "PIN (6 to 12 digits)", TermSetPin = "Set PIN", TermHistory = "History", TermRefresh = "Refresh", TermNoHistory = "Nothing run from a phone yet.";
     public const string TermAllow = "Allow terminal", TermDisallow = "No terminal";
     public const string TermTurnedOn = "Terminal on: the phones you allowed can open it with the PIN.";
     public const string TermTurnedOff = "Terminal off: any open session was ended.";
     public const string TermPinSet = "Terminal PIN set; every phone's wrong attempts were cleared.";
-    public static string TermStatus(bool on, bool pin, int allowed) =>
-        !on ? "Off." : !pin ? "On, but no PIN is set yet: no phone can open it." : allowed == 0 ? "On, but no phone is allowed yet." : $"On for {allowed} phone{(allowed == 1 ? "" : "s")}.";
+    public static string TermStatus(bool on, bool pin, int allowed, bool uacOn) =>
+        !uacOn ? TermUacOff
+        : !on ? "Off." : !pin ? "On, but no PIN is set yet: no phone can open it." : allowed == 0 ? "On, but no phone is allowed yet." : $"On for {allowed} phone{(allowed == 1 ? "" : "s")}.";
     public static string TermAllowed(string name, bool allowed) => allowed ? $"{name} can open the terminal (with the PIN)." : $"{name} can no longer open the terminal.";
+    public static string TermPinProblem(int min, int max) => $"The PIN must be {min} to {max} digits.";
+    public const string TermUacOff = "UAC is off on this PC: your account is a full administrator's, so a terminal can't run without administrator rights. The phone can't open it while UAC is off.";
     public static string TermHistoryLine(DateTime local, string device, string what) => $"{local:yyyy-MM-dd HH:mm:ss}  {device}  {what}";
 }

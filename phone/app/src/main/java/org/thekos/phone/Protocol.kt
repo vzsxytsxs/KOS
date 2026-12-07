@@ -208,6 +208,7 @@ object Replies {
         "term-bad" -> "That line can't be sent (one line, no control characters, at most 900 characters)."
         "term-history" -> "The PC couldn't write its terminal history, so nothing ran."
         "term-failed" -> "The PC couldn't start the terminal (see KOS Engine's log)."
+        "term-uac-off" -> "UAC is off on the PC: the terminal can't run there without administrator rights, so it stays closed."
         else -> "The PC refused: $error"
     }
 }

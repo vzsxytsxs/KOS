@@ -29,7 +29,7 @@ public sealed class PhoneDevice
     public DateTime PinLockedUntilUtc { get; set; }
 }
 
-/// <summary>KOS Engine's phone API, in %ProgramData%\TheKOS\Phone\phone.json (only administrators write that folder; users can read it, not the certificate): the toolbox and the engine both write it.</summary>
+/// <summary>KOS Engine's phone API, in %ProgramData%\TheKOS\Phone\phone.json (only administrators write that folder; the file itself is SYSTEM and Administrators only, as is the certificate): the toolbox and the engine both write it.</summary>
 public sealed class PhoneApiState
 {
     public bool Enabled { get; set; }

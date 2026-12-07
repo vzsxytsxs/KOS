@@ -17,7 +17,7 @@ public sealed partial class PhonePageViewModel
 
     public bool TerminalOn => _state.TerminalEnabled;
     public string TerminalToggleText => TerminalOn ? Txt.TermTurnOff : Txt.TermTurnOn;
-    public string TerminalStatus => Txt.TermStatus(TerminalOn, _state.TerminalPin is not null, _state.Devices.Count(d => d.Terminal));
+    public string TerminalStatus => Txt.TermStatus(TerminalOn, _state.TerminalPin is not null, _state.Devices.Count(d => d.Terminal), _svc.UacOn());
     public IReadOnlyList<string> History { get => _history; private set { Set(ref _history, value); Raise(nameof(HistoryIsEmpty)); } }
     public bool HistoryIsEmpty => _history.Count == 0;
 

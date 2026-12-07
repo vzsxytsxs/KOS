@@ -34,9 +34,12 @@ internal sealed class PhoneTerminalProcess : IPhoneTerminal
 
     /// <param name="onOutput">The output as it comes (UTF-8 text; called on the reading thread).</param>
     /// <param name="onEnded">Once, when the session ends: "exited" (cmd closed) or "closed" (disposed).</param>
-    public PhoneTerminalProcess(Action<string> onOutput, Action<string> onEnded)
+    /// <param name="allowFullAdminUser">Tests only: run even with UAC off (the restricted token itself is what they check).</param>
+    public PhoneTerminalProcess(Action<string> onOutput, Action<string> onEnded, bool allowFullAdminUser = false)
     {
         (_onOutput, _onEnded) = (onOutput, onEnded);
+        if (!allowFullAdminUser && !UserLaunch.UserIsStandard())
+            throw new InvalidOperationException("UAC is off: the logged-in user is a full administrator, so a terminal can't run without administrator rights.");
         var name = "KOS-terminal-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!; // the engine runs as the logged-in user (its task's interactive token)
         _input = Pipe(name + "-in", PipeDirection.Out, user);

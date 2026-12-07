@@ -113,6 +113,9 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
 
     public IPhoneTerminal OpenTerminal(Action<string> output, Action<string> ended) => new PhoneTerminalProcess(output, ended);
 
+    /// <summary>With UAC off the logged-in user's account is a full administrator's: no terminal (docs/phone-api.md, Terminal).</summary>
+    public string? TerminalBlocked() => UserLaunch.UserIsStandard() ? null : "term-uac-off";
+
     public void Record(string deviceName, string deviceId, string what) => PhoneTerminal.Record(deviceName, deviceId, what, DateTime.UtcNow);
 
     /// <summary>Who may connect: this PC (loopback) and its local networks as they are now.</summary>

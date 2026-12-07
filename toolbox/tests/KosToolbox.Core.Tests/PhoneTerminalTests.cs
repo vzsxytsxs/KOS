@@ -105,4 +105,25 @@ public sealed class PhoneTerminalTests
         Assert.Equal(new PhoneTerminal.HistoryLine(Now, "Pixel", "dev1", "dir C:\\"), line);
         Assert.Null(PhoneTerminal.Parse("not a line"));
     }
+
+    [Fact]
+    public void The_history_keeps_ten_files_and_is_read_while_it_is_written()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kos-history-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "h.log");
+            for (var i = 0; i < 40; i++) PhoneTerminal.Append(path, "Pixel", "dev1", $"line {i}\twith a tab", Now, fileBytes: 100);
+            Assert.Equal(PhoneTerminal.HistoryFiles, Directory.GetFiles(dir).Length); // h.log and h.log.1 to .9
+            using (new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) // the engine writing it
+                Assert.Equal("line 39\twith a tab", PhoneTerminal.ReadLast(path, 1).Single().What);
+            var kept = Enumerable.Range(1, PhoneTerminal.HistoryFiles - 1).Reverse().SelectMany(n => PhoneTerminal.ReadLast($"{path}.{n}", 100))
+                .Concat(PhoneTerminal.ReadLast(path, 100)).Select(l => l.What).ToList();
+            Assert.Equal(kept.Distinct().Count(), kept.Count);            // nothing written twice
+            Assert.Equal("line 39\twith a tab", kept[^1]);                  // in order, oldest file first
+            Assert.True(kept.Count >= PhoneTerminal.HistoryFiles);          // ten files' worth kept
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

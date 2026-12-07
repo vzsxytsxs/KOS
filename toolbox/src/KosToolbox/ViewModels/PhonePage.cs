@@ -26,6 +26,7 @@ public interface IPhoneService
     string? SetTerminalPin(string pin);
     void AllowTerminal(string id, bool allow);
     IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory();
+    bool UacOn();
 }
 
 sealed class RealPhoneService : IPhoneService
@@ -43,6 +44,7 @@ sealed class RealPhoneService : IPhoneService
     public string? SetTerminalPin(string pin) => PhoneControl.SetTerminalPin(pin);
     public void AllowTerminal(string id, bool allow) => PhoneControl.AllowTerminal(id, allow);
     public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => PhoneTerminal.History();
+    public bool UacOn() => PhoneTerminal.UacOn();
 }
 
 public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand revoke, ICommand terminal)

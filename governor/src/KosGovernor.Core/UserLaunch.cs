@@ -128,15 +128,19 @@ public static class UserLaunch
         return pi;
     }
 
-    /// <summary>A standard user's copy of <paramref name="token"/>: Administrators deny-only, no extra privileges, medium integrity.</summary>
+    /// <summary>
+    /// A standard user's copy of <paramref name="token"/>: the administrator groups deny-only (Administrators and the other built-in
+    /// operator groups, and on a domain Domain/Schema/Enterprise Admins and Group Policy Creator Owners, as UAC's own filter does), no
+    /// extra privileges, medium integrity.
+    /// </summary>
     static SafeAccessTokenHandle Unelevated(SafeAccessTokenHandle token)
     {
-        var admins = Sid("S-1-5-32-544");
+        var groups = AdminGroups(token).Select(Sid).ToArray();
         var medium = Sid("S-1-16-8192");
         try
         {
             // DISABLE_MAX_PRIVILEGE | LUA_TOKEN: only SeChangeNotifyPrivilege is left, and Windows treats it as a filtered (standard) token
-            if (!CreateRestrictedToken(token, 0x1 | 0x4, 1, [new SidAndAttributes { Sid = admins }], 0, IntPtr.Zero, 0, IntPtr.Zero, out var restricted))
+            if (!CreateRestrictedToken(token, 0x1 | 0x4, groups.Length, groups.Select(g => new SidAndAttributes { Sid = g }).ToArray(), 0, IntPtr.Zero, 0, IntPtr.Zero, out var restricted))
                 throw Error("restricting Explorer's token");
             var label = new SidAndAttributes { Sid = medium, Attributes = 0x20 }; // SE_GROUP_INTEGRITY
             if (!SetTokenInformation(restricted, 25, ref label, Marshal.SizeOf<SidAndAttributes>() + 12)) // TokenIntegrityLevel: the label and its 12-byte SID
@@ -149,8 +153,38 @@ public static class UserLaunch
             catch { restricted.Dispose(); throw; }
             return restricted;
         }
-        finally { Marshal.FreeHGlobal(admins); Marshal.FreeHGlobal(medium); }
+        finally
+        {
+            foreach (var g in groups) Marshal.FreeHGlobal(g);
+            Marshal.FreeHGlobal(medium);
+        }
     }
+
+    /// <summary>The administrator groups in <paramref name="token"/>; always Administrators (deny-only already in a filtered token).</summary>
+    internal static List<string> AdminGroups(SafeAccessTokenHandle token)
+    {
+        var found = new List<string> { "S-1-5-32-544" };
+        GetTokenInformation(token, 2, IntPtr.Zero, 0, out var size); // TokenGroups: the size first
+        var buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (!GetTokenInformation(token, 2, buffer, size, out _)) throw Error("reading the token's groups");
+            var count = Marshal.ReadInt32(buffer);
+            for (var i = 0; i < count; i++) // TOKEN_GROUPS: a count, then SID_AND_ATTRIBUTES (a pointer and a DWORD, padded to two pointers)
+            {
+                var sid = new System.Security.Principal.SecurityIdentifier(Marshal.ReadIntPtr(buffer, IntPtr.Size + i * 2 * IntPtr.Size)).Value;
+                if (IsAdminGroup(sid) && !found.Contains(sid)) found.Add(sid);
+            }
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+        return found;
+    }
+
+    /// <summary>Administrators, Power Users, Account/Server/Print/Backup Operators, Access Control Assistance Operators; on a domain Domain, Schema and Enterprise Admins and Group Policy Creator Owners.</summary>
+    internal static bool IsAdminGroup(string sid) =>
+        sid is "S-1-5-32-544" or "S-1-5-32-547" or "S-1-5-32-548" or "S-1-5-32-549" or "S-1-5-32-550" or "S-1-5-32-551" or "S-1-5-32-579"
+        || (sid.StartsWith("S-1-5-21-", StringComparison.Ordinal) && (sid.EndsWith("-512", StringComparison.Ordinal) || sid.EndsWith("-518", StringComparison.Ordinal)
+            || sid.EndsWith("-519", StringComparison.Ordinal) || sid.EndsWith("-520", StringComparison.Ordinal)));
 
     /// <summary>
     /// The token's owner and default DACL become the user's own: with UAC off they are Administrators', which this token only has
@@ -221,6 +255,20 @@ public static class UserLaunch
         if (!CreateProcessWithTokenW(primary, 0, path, commandLine, 0, IntPtr.Zero, Path.GetDirectoryName(path), ref si, out var pi))
             throw Error($"starting {path}");
         return pi;
+    }
+
+    /// <summary>
+    /// Whether what runs as the logged-in user is really without administrator rights: UAC on (EnableLUA 1) and Explorer's own token not
+    /// elevated. With UAC off, a restricted copy of the token still runs as the same account, which can make something run as a full
+    /// administrator later (its Run key, a scheduled task, Explorer), so the phone's terminal refuses to open.
+    /// </summary>
+    internal static bool UserIsStandard()
+    {
+        using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
+            if (key?.GetValue("EnableLUA") is not int lua || lua == 0) return false;
+        var shell = GetShellWindow();
+        if (shell == IntPtr.Zero || GetWindowThreadProcessId(shell, out var pid) == 0) return false;
+        return TokenOf(pid) is { Elevated: false };
     }
 
     /// <summary>The session of the logged-in user's Explorer; null when it doesn't run.</summary>

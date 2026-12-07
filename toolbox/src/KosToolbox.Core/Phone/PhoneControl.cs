@@ -78,7 +78,11 @@ public static class PhoneControl
     public static string? SetTerminalPin(string pin)
     {
         var problem = PhoneApi.Change(s => PhoneTerminal.SetPin(s, pin));
-        if (problem is null) Log.Info("Phone API: terminal PIN changed.");
+        if (problem is null)
+        {
+            Log.Info("Phone API: terminal PIN changed.");
+            GovernorFanCurve.WakeEngine(); // terminals opened with the old PIN close
+        }
         return problem;
     }
 

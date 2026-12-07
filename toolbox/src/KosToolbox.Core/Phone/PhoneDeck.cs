@@ -21,15 +21,15 @@ public static class PhoneDeck
 {
     public const int MaxButtons = 24, MaxName = 32, MaxArguments = 512, MaxIconBytes = 16 * 1024;
 
-    /// <summary>Null when the button can be saved; otherwise why not (English).</summary>
+    /// <summary>Null when the button can be saved; otherwise why not (Txt).</summary>
     public static string? Problem(DeckButton button)
     {
         if (string.IsNullOrWhiteSpace(button.Name) || button.Name.Length > MaxName || button.Name.Any(char.IsControl))
-            return $"The name must be 1 to {MaxName} characters.";
+            return Text.Txt.DeckBadName(MaxName);
         if (PathProblem(button.Path) is { } path) return path;
         if (button.Arguments.Length > MaxArguments || button.Arguments.Any(char.IsControl))
-            return $"The arguments must be at most {MaxArguments} characters, on one line.";
-        if (button.Icon is { } icon && IconBytes(icon) is null) return "The icon isn't a PNG image of at most 16 KB.";
+            return Text.Txt.DeckBadArguments(MaxArguments);
+        if (button.Icon is { } icon && IconBytes(icon) is null) return Text.Txt.DeckBadIcon;
         return null;
     }
 
@@ -39,7 +39,7 @@ public static class PhoneDeck
         if (string.IsNullOrWhiteSpace(path) || path.Length > 260 || path.Any(c => char.IsControl(c) || c == '"')
             || !System.IO.Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)
             || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            return "The program must be a full path to an .exe on this PC.";
+            return Text.Txt.DeckBadPath;
         return null;
     }
 
