@@ -223,6 +223,18 @@ public sealed class GamesPageTests : IDisposable
     }
 
     [Fact]
+    public async Task TurningVibranceOnTellsTheSliderItCanMove()
+    {
+        var (page, _) = await Open();
+        page.Selected = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
+        var panel = page.Panel!;
+        var raised = new List<string?>();
+        panel.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        panel.VibranceOn = true;                                     // the slider's IsEnabled is bound to it: without the notice it stays disabled
+        Assert.Contains(nameof(GamePanel.VibranceOn), raised);
+    }
+
+    [Fact]
     public async Task ACardWithoutSavedProfilesSaysWhereToMakeOne()
     {
         var (page, _) = await Open(new FakeHost { NoProfiles = true });

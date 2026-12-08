@@ -275,7 +275,9 @@ public sealed class GamePanel : ObservableObject
     public GameChoice? GpuProfile { get; set; }
     public string? GpuUnavailable { get; private set; }
     public bool GpuAvailable => GpuUnavailable is null;
-    public bool VibranceOn { get; set; }
+    bool _vibranceOn;
+    /// <summary>The slider's IsEnabled follows it, so it has to notify (a plain property left the slider stuck).</summary>
+    public bool VibranceOn { get => _vibranceOn; set => Set(ref _vibranceOn, value); }
     public int Vibrance { get; set; } = 50;
     public string? VibranceUnavailable { get; private set; }
     public bool VibranceAvailable => VibranceUnavailable is null;
