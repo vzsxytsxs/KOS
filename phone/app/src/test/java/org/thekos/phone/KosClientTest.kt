@@ -406,7 +406,7 @@ class KosClientTest {
         val escaped = java.util.Base64.getEncoder().encodeToString(image).replace("+", "\\u002B")
         val line = """{"t":"shot","n":2,"image":"$escaped","w":1600,"h":900,"file":"KOS 1.jpg"}"""
         assertTrue("the test line must be over the old 1 MB cap: ${line.length}", line.length > 1024 * 1024)
-        assertTrue(line.length < KosClient.MAX_LINE)
+        assertTrue(line.length < 1536 * 1024) // the cap the app keeps (a literal: the test doesn't follow a change to the constant)
         FakePc { m ->
             val n = m.getInt("n")
             when (m.getString("t")) {
