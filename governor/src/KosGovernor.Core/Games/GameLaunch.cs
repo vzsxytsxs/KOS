@@ -31,7 +31,8 @@ public static partial class GameLaunch
             if (game.LaunchData is not { } client || SteamLibrary.LocalFolder(client) != client
                 || !Path.GetFileName(client).Equals("RiotClientServices.exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(client))
             { problem = "The Riot Client wasn't found."; return null; }
-            return new(client, $"--launch-product={r.Groups[1].Value} --launch-patchline={r.Groups[2].Value}");
+            if (NotAdmins(client) is { } owner) { problem = owner; return null; }
+            return new(client,$"--launch-product={r.Groups[1].Value} --launch-patchline={r.Groups[2].Value}");
         }
         if (game.Id.StartsWith("epic:", StringComparison.Ordinal))
         {
@@ -47,7 +48,11 @@ public static partial class GameLaunch
         {
             // GOG games carry no DRM: the program the game's own .info names, inside the game's folder
             if (game.Exe is { } exe && GameLibrary.InFolder(exe, game.Folder) && SteamLibrary.LocalFolder(exe) == exe
-                && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(exe)) return new(exe, "");
+                && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(exe))
+            {
+                if (NotAdmins(exe) is { } owner) { problem = owner; return null; }
+                return new(exe, "");
+            }
             problem = "The game's program wasn't found in its folder.";
             return null;
         }
@@ -56,6 +61,14 @@ public static partial class GameLaunch
         problem = "KOS doesn't know how to start this launcher's games.";
         return null;
     }
+
+    /// <summary>
+    /// A launcher's program named by its own files (Riot's client, a GOG game's program): those files can be written by any account, so
+    /// the program must belong to SYSTEM, Administrators or TrustedInstaller, as an installer that ran elevated leaves it. Null = it does.
+    /// </summary>
+    static string? NotAdmins(string program) =>
+        KosToolbox.Core.Persistence.AdminFolder.OwnerProblem(program) is null ? null
+            : $"{program} isn't owned by an administrator (another account could have put it there), so KOS doesn't start it.";
 
     /// <summary>A program started directly: the cached path must still be the one the id names, local, an .exe, and exist.</summary>
     static LaunchCommand? Program(string? exe, string id, out string? problem)

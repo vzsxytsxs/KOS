@@ -24,4 +24,4 @@ cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WAR
 if not exist "%OUT%\start" mkdir "%OUT%\start"
 if not exist "%OUT%\core" mkdir "%OUT%\core"
 cl /nologo %DEFS% /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib || exit /b 1
-cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStartCore.dll" /Fo"%OUT%\core\\" /guard:cf /link /guard:cf windowsapp.lib user32.lib || exit /b 1
+cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStartCore.dll" /Fo"%OUT%\core\\" /guard:cf /link /guard:cf windowsapp.lib user32.lib advapi32.lib || exit /b 1

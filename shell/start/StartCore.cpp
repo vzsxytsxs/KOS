@@ -1,4 +1,6 @@
 #include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
 #undef GetCurrentTime
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -459,6 +461,22 @@ namespace KosStart
     static bool Letter(wchar_t c) { return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z'); }
     static bool ExeName(const std::wstring& p) { return p.size() > 4 && _wcsicmp(p.c_str() + p.size() - 4, L".exe") == 0; }
 
+    bool AdminOwned(const std::wstring& path)
+    {
+        PSID owner = nullptr;
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr, &sd) != ERROR_SUCCESS) return false;
+        bool ok = owner && (IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid));
+        PSID trustedInstaller = nullptr;
+        if (!ok && owner && ConvertStringSidToSidW(L"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464", &trustedInstaller))
+        {
+            ok = EqualSid(owner, trustedInstaller) != FALSE;
+            LocalFree(trustedInstaller);
+        }
+        LocalFree(sd);
+        return ok;
+    }
+
     bool GameLaunch(const Game& game, GameStart& start, const std::function<bool(const std::wstring&)>& isFile)
     {
         start = {};
@@ -474,7 +492,7 @@ namespace KosStart
             {
                 const auto& client = game.LaunchData;
                 const auto name = client.substr(client.find_last_of(L'\\') + 1);
-                if (client.empty() || LocalPath(client) != client || _wcsicmp(name.c_str(), L"RiotClientServices.exe") != 0 || !isFile(client)) return false;
+                if (client.empty() || LocalPath(client) != client || _wcsicmp(name.c_str(), L"RiotClientServices.exe") != 0 || !isFile(client) || !AdminOwned(client)) return false;
                 start = { false, client, L"--launch-product=" + r.substr(0, dot) + L" --launch-patchline=" + r.substr(dot + 1) };
                 return true;
             }
@@ -495,7 +513,7 @@ namespace KosStart
         {
             // GOG games carry no DRM: the program the game's own .info names, inside the game's folder.
             const auto& exe = game.Exe;
-            if (!InFolder(exe, game.Folder) || LocalPath(exe) != exe || !ExeName(exe) || !isFile(exe)) return false;
+            if (!InFolder(exe, game.Folder) || LocalPath(exe) != exe || !ExeName(exe) || !isFile(exe) || !AdminOwned(exe)) return false;
             start = { false, exe };
             return true;
         }

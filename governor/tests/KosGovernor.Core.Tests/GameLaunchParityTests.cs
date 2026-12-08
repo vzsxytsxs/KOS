@@ -59,6 +59,15 @@ public sealed class GameLaunchParityTests : IDisposable
         return path;
     }
 
+    /// <summary>The file's owner set to the signed-in account itself (not the Administrators group), as a file another account made.</summary>
+    static string UserOwned(string path)
+    {
+        var acl = new FileInfo(path).GetAccessControl();
+        acl.SetOwner(System.Security.Principal.WindowsIdentity.GetCurrent().User!);
+        new FileInfo(path).SetAccessControl(acl);
+        return path;
+    }
+
     [Fact]
     public void KosStartAndTheEngineBuildTheSamePlay()
     {
@@ -66,7 +75,11 @@ public sealed class GameLaunchParityTests : IDisposable
         var gog = File_(@"GOG Games\Witcher 3\bin\x64\witcher3.exe");
         var added = File_(@"Games\Ünï\Game.exe");
         var outside = File_(@"Elsewhere\game.exe");
-        var files = new[] { riot, gog, added, outside };
+        var userRiot = UserOwned(File_(@"Planted\Riot Client\RiotClientServices.exe"));
+        var userGog = UserOwned(File_(@"GOG Games\Witcher 3\bin\x64\planted.exe"));
+        var files = new[] { riot, gog, added, outside, userRiot, userGog };
+        Assert.Null(KosToolbox.Core.Persistence.AdminFolder.OwnerProblem(riot));   // made by the elevated test: the Administrators group owns it
+        Assert.NotNull(KosToolbox.Core.Persistence.AdminFolder.OwnerProblem(userRiot));
         LibraryGame G(string id, string? exe = null, string? data = null, string folder = @"C:\Games\A") => new() { Id = id, Name = "A game", Launcher = "X", Folder = folder, Exe = exe, LaunchData = data };
         var cases = new List<LibraryGame>
         {
@@ -81,6 +94,8 @@ public sealed class GameLaunchParityTests : IDisposable
             G("gog:12a", exe: gog, folder: Path.Combine(_dir, @"GOG Games\Witcher 3")), G("gog:1207664663", exe: Path.Combine(_dir, @"GOG Games\Witcher 3\missing.exe"), folder: Path.Combine(_dir, @"GOG Games\Witcher 3")),
             G(GameLibrary.AddedId(added), exe: added), G(GameLibrary.AddedId(added), exe: outside), G(GameLibrary.AddedId(outside) + "x", exe: outside),
             G("battlenet:wow"), G("xbox:halo"), G(""),
+            G("riot:valorant.live", data: userRiot),                                                          // another account's program: refused by both
+            G("gog:1207664663", exe: userGog, folder: Path.Combine(_dir, @"GOG Games\Witcher 3")),
         };
         var offered = 0;
         foreach (var game in cases)

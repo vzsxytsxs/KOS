@@ -289,7 +289,8 @@ namespace
         if (CompareFileTime(&time, &g_gamesTime) == 0) return;
         g_gamesTime = time;
         LARGE_INTEGER from; QueryPerformanceCounter(&from);
-        try { g_games = exists ? ParseGames(ReadText(path, static_cast<long long>(MaxGamesBytes))) : std::vector<Game>{}; }
+        // KOS Engine (elevated) writes it: a games.json another account owns is not read (as GameLibrary.Problem refuses it in C#)
+        try { g_games = exists && AdminOwned(path) ? ParseGames(ReadText(path, static_cast<long long>(MaxGamesBytes))) : std::vector<Game>{}; }
         catch (...) { g_games.clear(); }
         for (auto it = g_icons.begin(); it != g_icons.end();) it = it->first.rfind(GamePrefix, 0) == 0 ? g_icons.erase(it) : std::next(it); // a cover may have changed
         if (g_perf)

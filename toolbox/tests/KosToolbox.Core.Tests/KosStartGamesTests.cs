@@ -137,8 +137,6 @@ public partial class KosStartCoreTests
         return n < 0 ? null : new string(buffer, 0, n);
     }
 
-    const string Riot = @"C:\Riot Games\Riot Client\RiotClientServices.exe";
-
     [Fact]
     public void Play_EachLaunchersOwnWay()
     {
@@ -146,9 +144,21 @@ public partial class KosStartCoreTests
         Assert.Equal("uri\ncom.epicgames.launcher://apps/fn%3A4fe75bbc%3AFortnite?action=launch&silent=true", Play(G("epic:Fortnite", launchData: "fn:4fe75bbc:Fortnite")));
         Assert.Equal("uri\norigin2://game/launch?offerIds=Origin.OFR.50.0001&autoDownload=1", Play(G("ea:Origin.OFR.50.0001")));
         Assert.Equal("uri\nuplay://launch/635", Play(G("ubisoft:635")));
-        Assert.Equal($"run\n{Riot}\n--launch-product=valorant --launch-patchline=live", Play(G("riot:valorant.live", launchData: Riot), Riot));
-        const string gog = @"C:\GOG Games\Witcher 3\bin\x64\witcher3.exe";
-        Assert.Equal($"run\n{gog}\n", Play(G("gog:1207664663", folder: @"C:\GOG Games\Witcher 3", exe: gog), gog));
+        // Riot's client and a GOG program run directly: real files, owned by the Administrators group (the elevated test made them)
+        var dir = Directory.CreateTempSubdirectory("kos-play-").FullName;
+        try
+        {
+            string Make(string relative) { var p = Path.Combine(dir, relative); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllBytes(p, []); return p; }
+            var riot = Make(@"Riot Client\RiotClientServices.exe");
+            Assert.Equal($"run\n{riot}\n--launch-product=valorant --launch-patchline=live", Play(G("riot:valorant.live", launchData: riot), riot));
+            var gog = Make(@"GOG Games\Witcher 3\bin\x64\witcher3.exe");
+            Assert.Equal($"run\n{gog}\n", Play(G("gog:1207664663", folder: Path.Combine(dir, @"GOG Games\Witcher 3"), exe: gog), gog));
+            var acl = new FileInfo(riot).GetAccessControl();                     // the same file owned by the account itself: another account's
+            acl.SetOwner(System.Security.Principal.WindowsIdentity.GetCurrent().User!);
+            new FileInfo(riot).SetAccessControl(acl);
+            Assert.Null(Play(G("riot:valorant.live", launchData: riot), riot));
+        }
+        finally { Directory.Delete(dir, true); }
         Assert.Equal("run\nD:\\Games\\Ünï\\Game.exe\n", Play(G("added:d:\\games\\ünï\\game.exe", exe: @"D:\Games\Ünï\Game.exe"), @"D:\Games\Ünï\Game.exe"));
     }
 
@@ -164,32 +174,55 @@ public partial class KosStartCoreTests
         Assert.Null(Play(G("ea:a&b")));
         Assert.Null(Play(G("ea:" + new string('a', 65))));
         Assert.Null(Play(G("battlenet:1")));
-        Assert.Null(Play(G("gog:1234567890123456", folder: @"C:\G", exe: @"C:\G\a.exe"), @"C:\G\a.exe"));
-        // Epic: the launch data must be namespace:item:app, each plain, and its app the id's.
-        Assert.Null(Play(G("epic:Fortnite", launchData: "fn:4fe75bbc:Other")));
-        Assert.Null(Play(G("epic:Fortnite", launchData: "fn:4fe75bbc:x:Fortnite")));
-        Assert.Null(Play(G("epic:Fortnite", launchData: "fn%26x:4fe75bbc:Fortnite")));
-        Assert.Null(Play(G("epic:Fortnite")));
-        // Riot: the client is RiotClientServices.exe itself, a local full path as written, and it exists.
-        Assert.Null(Play(G("riot:valorant.live", launchData: Riot)));
-        Assert.Null(Play(G("riot:valorant.live", launchData: @"C:\Riot Games\Evil.exe"), @"C:\Riot Games\Evil.exe"));
-        Assert.Null(Play(G("riot:valorant.live", launchData: @"\\server\share\RiotClientServices.exe"), @"\\server\share\RiotClientServices.exe"));
-        Assert.Null(Play(G("riot:valorant.live", launchData: "C:/Riot/RiotClientServices.exe"), "C:/Riot/RiotClientServices.exe"));
-        Assert.Null(Play(G("riot:valorant.live", launchData: @"C:\Riot\..\RiotClientServices.exe"), @"C:\Riot\..\RiotClientServices.exe"));
-        Assert.Null(Play(G("riot:Valorant.live", launchData: Riot), Riot));
-        Assert.Null(Play(G("riot:valorant.live.x", launchData: Riot), Riot));
-        // GOG: the program is inside the game's folder (a whole folder name), local, an .exe, and exists.
-        Assert.Null(Play(G("gog:1", folder: @"C:\GOG Games\Witcher", exe: @"C:\GOG Games\WitcherX\w.exe"), @"C:\GOG Games\WitcherX\w.exe"));
-        Assert.Null(Play(G("gog:1", folder: @"C:\GOG Games\Witcher", exe: @"C:\GOG Games\Witcher\..\evil.exe"), @"C:\GOG Games\Witcher\..\evil.exe"));
-        Assert.Null(Play(G("gog:1", folder: @"C:\GOG Games\Witcher", exe: @"C:\GOG Games\Witcher\run.bat"), @"C:\GOG Games\Witcher\run.bat"));
-        Assert.Null(Play(G("gog:1", folder: @"C:\GOG Games\Witcher", exe: @"C:\GOG Games\Witcher\w.exe")));
-        Assert.Null(Play(G("gog:1", folder: @"C:\", exe: @"C:\w.exe"), @"C:\w.exe"));
+        // Riot's client and GOG programs below are real files the Administrators group owns (made by the elevated test), so each case
+        // is refused by the rule it names, not by the owner check
+        var dir = Directory.CreateTempSubdirectory("kos-noplay-").FullName;
+        try { Refused(dir); }
+        finally { Directory.Delete(dir, true); }
         // Added: the program is the one the id names, local, an .exe, and exists.
         Assert.Null(Play(G(@"added:c:\games\x\other.exe", exe: @"C:\Games\X\game.exe"), @"C:\Games\X\game.exe"));
         Assert.Null(Play(G(@"added:c:\games\x\game.bat", exe: @"C:\Games\X\game.bat"), @"C:\Games\X\game.bat"));
         Assert.Null(Play(G(@"added:\\srv\s\game.exe", exe: @"\\srv\s\game.exe"), @"\\srv\s\game.exe"));
         Assert.Null(Play(G(@"added:c:\games\x\game.exe", exe: @"C:\Games\X\game.exe")));
         Assert.Null(Play(G(@"added:c:\games\x\game.exe")));
+    }
+
+    static void Refused(string dir)
+    {
+        string Make(string relative) { var p = Path.Combine(dir, relative); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllBytes(p, []); return p; }
+        var riot = Make(@"Riot Games\Riot Client\RiotClientServices.exe");
+        var evil = Make(@"Riot Games\Evil.exe");
+        var witcher = Path.Combine(dir, @"GOG Games\Witcher");
+        var inWitcher = Make(@"GOG Games\Witcher\w.exe");
+        var inWitcherX = Make(@"GOG Games\WitcherX\w.exe");
+        var bat = Make(@"GOG Games\Witcher\run.bat");
+        var outside = Make("evil.exe");
+        Assert.Equal($"run\n{inWitcher}\n", Play(G("gog:1", folder: witcher, exe: inWitcher), inWitcher)); // the control: these files pass
+        Assert.NotNull(Play(G("riot:valorant.live", launchData: riot), riot));
+        Assert.Null(Play(G("gog:1234567890123456", folder: witcher, exe: inWitcher), inWitcher));
+        // Epic: the launch data must be namespace:item:app, each plain, and its app the id's.
+        Assert.Null(Play(G("epic:Fortnite", launchData: "fn:4fe75bbc:Other")));
+        Assert.Null(Play(G("epic:Fortnite", launchData: "fn:4fe75bbc:x:Fortnite")));
+        Assert.Null(Play(G("epic:Fortnite", launchData: "fn%26x:4fe75bbc:Fortnite")));
+        Assert.Null(Play(G("epic:Fortnite")));
+        // Riot: the client is RiotClientServices.exe itself, a local full path as written, and it exists.
+        Assert.Null(Play(G("riot:valorant.live", launchData: riot)));                                             // not a file KOS Start was told exists
+        Assert.Null(Play(G("riot:valorant.live", launchData: evil), evil));
+        Assert.Null(Play(G("riot:valorant.live", launchData: @"\\server\share\RiotClientServices.exe"), @"\\server\share\RiotClientServices.exe"));
+        var slashes = riot.Replace('\\', '/');                                                                     // the same file, written with /
+        Assert.Null(Play(G("riot:valorant.live", launchData: slashes), slashes));
+        var dots = Path.Combine(dir, @"Riot Games\Riot Client\..\Riot Client\RiotClientServices.exe");             // the same file, through ".."
+        Assert.Null(Play(G("riot:valorant.live", launchData: dots), dots));
+        Assert.Null(Play(G("riot:Valorant.live", launchData: riot), riot));
+        Assert.Null(Play(G("riot:valorant.live.x", launchData: riot), riot));
+        // GOG: the program is inside the game's folder (a whole folder name), local, an .exe, and exists.
+        Assert.Null(Play(G("gog:1", folder: witcher, exe: inWitcherX), inWitcherX));
+        var up = Path.Combine(witcher, @"..\..\evil.exe");
+        Assert.Null(Play(G("gog:1", folder: witcher, exe: up), up));
+        Assert.Null(Play(G("gog:1", folder: witcher, exe: bat), bat));
+        Assert.Null(Play(G("gog:1", folder: witcher, exe: inWitcher)));
+        Assert.Null(Play(G("gog:1", folder: @"C:\", exe: @"C:\w.exe"), @"C:\w.exe"));                              // a drive root is never a game's folder
+        Assert.Equal($"run\n{outside}\n", Play(G("gog:1", folder: dir, exe: outside), outside));                     // (the same shape one folder down passes)
     }
 
     [Fact]

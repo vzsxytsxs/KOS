@@ -88,9 +88,12 @@ namespace KosStart
     std::vector<Game> ParseGames(const std::wstring& json);
     /// GameLaunch's GameLaunch.For (governor\src\KosGovernor.Core\Games\GameLaunch.cs) with the same id patterns and checks: a URI
     /// opened as the user (Steam, Epic, EA, Ubisoft), or a program and its arguments (Riot's client, a GOG game's program, a program
-    /// the user added). isFile says whether a full local path is a file. False: Play isn't offered.
+    /// the user added). isFile says whether a full local path is a file. Riot's client and a GOG program must also be AdminOwned (named
+    /// by files any account can write: another account's program is never started). False: Play isn't offered.
     struct GameStart { bool Uri = false; std::wstring Program, Arguments; };
     bool GameLaunch(const Game& game, GameStart& start, const std::function<bool(const std::wstring&)>& isFile);
+    /// AdminFolder.OwnerProblem's rule: the file's owner is SYSTEM, the Administrators group or TrustedInstaller. False when it can't be read.
+    bool AdminOwned(const std::wstring& path);
     /// KosGovernor's SteamLibrary.LocalFolder: a full path on a drive letter, trimmed, '\' only, no "..", no second ':', no control or
     /// path-invalid character, at most 260, without a trailing '\'. Empty when it isn't one.
     std::wstring LocalPath(const std::wstring& path);
