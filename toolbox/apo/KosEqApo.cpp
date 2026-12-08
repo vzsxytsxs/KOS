@@ -585,7 +585,7 @@ public:
                 ZeroMemory(dst, sizeof(float) * frames * channels);
                 m_level = {};
             }
-            else if (chain->leveler.on) kos::Level(chain->leveler, m_level, dst, frames, channels); // after the equalizer, in place // after the equalizer, in place
+            else if (chain->leveler.on) kos::Level(chain->leveler, m_level, dst, frames, channels); // after the equalizer, in place
         }
         output->u32ValidFrameCount = frames;
         output->u32BufferFlags = BUFFER_VALID;

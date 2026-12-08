@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using KosToolbox.Core.Persistence;
 using KosToolbox.Core.SystemInfo;
 using Microsoft.Win32;
 
@@ -29,8 +30,9 @@ public sealed class Redactor
     };
 
     static readonly Regex EmailRule = new(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", RegexOptions.Compiled);
-    // Any profile folder, the current user's or another's; Public and Default hold nothing personal and stay.
-    static readonly Regex ProfileRule = new(@"(?i)\b([a-z]:[\\/](?:Users|Documents and Settings)[\\/])(?!(?:Public|Default|Default User|All Users)(?:[\\/\s""']|$))([^\\/\s""'<>|:*?]+)", RegexOptions.Compiled);
+    // Any profile folder, the current user's or another's; Public and Default hold nothing personal and stay. A name with spaces
+    // ("John Smith") is taken whole when a path separator follows it; with none after it, the name ends at the first space.
+    static readonly Regex ProfileRule = new(@"(?i)\b([a-z]:[\\/](?:Users|Documents and Settings)[\\/])(?!(?:Public|Default|Default User|All Users)(?:[\\/\s""']|$))([^\\/\s""'<>|:*?]+(?:[ ]+[^\\/\s""'<>|:*?]+)*(?=[\\/])|[^\\/\s""'<>|:*?]+)", RegexOptions.Compiled);
     static readonly Regex SerialRule = new(@"(?i)\b(serial[ _-]?(?:number|no\.?)?|s/n|sn)(\s*[:=#]\s*""?)([^\s,;""]+)", RegexOptions.Compiled);
     static readonly Regex MacRule = new(@"(?i)(?<![\w:-])[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}(?![\w:-])", RegexOptions.Compiled);
     static readonly Regex BareMacRule = new(@"(?i)(?<![\w-])[0-9a-f]{12}(?![\w-])", RegexOptions.Compiled);
@@ -99,13 +101,17 @@ public sealed class Redactor
                 profiles.Add(path);
             }
         }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            Log.Warn($"Redactor: the profile list wasn't read, other users' profile names are matched by path only ({ex.Message})");
+        }
         foreach (var p in profiles.ToList())
             if (Short(p) is { } s && !s.Equals(p, StringComparison.OrdinalIgnoreCase)) profiles.Add(s);
         names.AddRange(profiles.Select(p => Path.GetFileName(p.TrimEnd('\\'))).Where(n => n.Length > 0));
 
         var computers = new List<string> { Environment.MachineName };
-        try { computers.Add(Dns.GetHostName()); } catch (SocketException) { }
+        try { computers.Add(Dns.GetHostName()); }
+        catch (SocketException ex) { Log.Warn($"Redactor: the DNS host name wasn't read, only the NetBIOS name is replaced ({ex.Message})"); }
 
         // System, board, chassis (0x07), processor (0x20) and memory module (0x18) serials.
         var serials = new List<string>();

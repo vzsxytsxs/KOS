@@ -77,26 +77,34 @@ public sealed class SystemReader : ISystemReader
 
     public byte[]? UefiVariable(string name, string guid)
     {
-        EnablePrivilege("SeSystemEnvironmentPrivilege"); // an administrator holds it disabled; a standard user doesn't, and the read fails
-        var buffer = new byte[256 * 1024];
-        var size = GetFirmwareEnvironmentVariableEx(name, guid, buffer, (uint)buffer.Length, out _);
-        if (size == 0)
+        const string Privilege = "SeSystemEnvironmentPrivilege";
+        var previous = SetPrivilege(Privilege, 2); // SE_PRIVILEGE_ENABLED: an administrator holds it disabled; a standard user doesn't, and the read fails
+        try
         {
-            var error = Marshal.GetLastWin32Error();
-            return error == 203 ? null : throw new Win32Exception(error); // ERROR_ENVVAR_NOT_FOUND
+            var buffer = new byte[256 * 1024];
+            var size = GetFirmwareEnvironmentVariableEx(name, guid, buffer, (uint)buffer.Length, out _);
+            if (size == 0)
+            {
+                var error = Marshal.GetLastWin32Error();
+                return error == 203 ? null : throw new Win32Exception(error); // ERROR_ENVVAR_NOT_FOUND
+            }
+            return buffer[..(int)size];
         }
-        return buffer[..(int)size];
+        finally { if (previous is { } p) SetPrivilege(Privilege, p); } // back to disabled
     }
 
-    static void EnablePrivilege(string name)
+    /// <summary>Sets a privilege's attributes in this process's token; returns the ones it had when this changed them, else null.</summary>
+    static int? SetPrivilege(string name, int attributes)
     {
-        if (!OpenProcessToken(GetCurrentProcess(), 0x0020 | 0x0008, out var token)) return; // ADJUST_PRIVILEGES | QUERY
+        if (!OpenProcessToken(GetCurrentProcess(), 0x0020 | 0x0008, out var token)) return null; // ADJUST_PRIVILEGES | QUERY
         using (token)
-            if (LookupPrivilegeValue(null, name, out var luid))
-            {
-                var tp = new TokenPrivilege { Count = 1, Luid = luid, Attributes = 2 }; // SE_PRIVILEGE_ENABLED
-                AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
-            }
+        {
+            if (!LookupPrivilegeValue(null, name, out var luid)) return null;
+            var tp = new TokenPrivilege { Count = 1, Luid = luid, Attributes = attributes };
+            // PreviousState lists only the privileges this call changed (none when it was already as asked, or not held: ERROR_NOT_ALL_ASSIGNED)
+            if (!AdjustTokenPrivileges(token, false, ref tp, Marshal.SizeOf<TokenPrivilege>(), out var previous, out _)) return null;
+            return previous.Count == 1 ? previous.Attributes : null;
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)] struct TpmDeviceInfo { public uint StructVersion, TpmVersion, TpmInterfaceType, TpmImpRevision; }
@@ -109,7 +117,7 @@ public sealed class SystemReader : ISystemReader
     [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out SafeAccessTokenHandle token);
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool LookupPrivilegeValue(string? system, string name, out long luid);
     [DllImport("advapi32.dll", SetLastError = true)]
-    static extern bool AdjustTokenPrivileges(SafeAccessTokenHandle token, bool disableAll, ref TokenPrivilege state, int length, IntPtr previous, IntPtr returned);
+    static extern bool AdjustTokenPrivileges(SafeAccessTokenHandle token, bool disableAll, ref TokenPrivilege state, int length, out TokenPrivilege previous, out int returned);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
 
     public GovernorUse? Governor()

@@ -66,6 +66,14 @@ public class StutterReportTests
         Assert.Contains("MAC <mac>, <mac>, <mac>", output);
     }
 
+    [Theory]
+    [InlineData(@"C:\Users\John Smith\AppData\x.exe", @"C:\Users\<user>\AppData\x.exe")]
+    [InlineData(@"open c:/users/Mary  Ann Lee/Desktop/a.txt now", "open c:/users/<user>/Desktop/a.txt now")]
+    [InlineData(@"C:\Users\John.Smith\AppData\x.exe", @"C:\Users\<user>\AppData\x.exe")]
+    [InlineData(@"folder C:\Users\John Smith is gone", @"folder C:\Users\<user> Smith is gone")] // no separator after it: the name ends at the space
+    public void AProfileNameNeverGiven_IsTakenWholeUpToTheNextSeparator(string text, string expected) =>
+        Assert.Equal(expected, new Redactor([], [], [], null, []).Redact(text));
+
     [Fact]
     public void UsefulContentStays()
     {
