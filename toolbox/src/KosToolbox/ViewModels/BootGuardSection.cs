@@ -50,7 +50,7 @@ public sealed class BootGuardViewModel : ObservableObject
 
     /// <summary>The last undo, only while this user hasn't dismissed it.</summary>
     public bool ShowUndone => _last is not null && (_settings.BootGuardSeenAt is not { } seen || _last.At > seen);
-    public string UndoneText => _last is null ? "" : Txt.BootGuardUndone(_last.Reason, _last.Changes.Select(c => Name(c.Tweak)), _last.At);
+    public string UndoneText => _last is null ? "" : Txt.BootGuardUndone(_last.Reason, _last.Changes.Select(c => Name(c.Tweak)).ToList(), _last.Held.Select(c => Name(c.Tweak)).ToList(), _last.At);
     public ICommand DismissCommand { get; }
 
     static string Name(string id) => KosCatalog.Find(id)?.Name ?? id;

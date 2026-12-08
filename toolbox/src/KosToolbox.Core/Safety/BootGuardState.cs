@@ -21,6 +21,8 @@ public sealed record GuardState(int Boots, int ConfirmSeconds, string? Entry, IR
     /// <summary>Boots without a confirmation that are allowed: the next one undoes (the user's "2 boots pass without the Engine confirming").</summary>
     public const int Limit = 2;
     public const int MinConfirm = 30, MaxConfirm = 1800, DefaultConfirm = 120;
+    /// <summary>Changes one pending state holds: <see cref="Parse"/> refuses more, so <see cref="BootGuard.Arm"/> doesn't arm past it.</summary>
+    public const int MaxChanges = 32;
 
     public string Format() => string.Join("\r\n", new[] { $"boots={Boots}", $"confirm={ConfirmSeconds}" }
         .Concat(Entry is null ? Array.Empty<string>() : new[] { $"entry={Entry}" })
@@ -46,7 +48,7 @@ public sealed record GuardState(int Boots, int ConfirmSeconds, string? Entry, IR
                 case "entry" when entry is null && IsGuid(value): entry = value; break;
                 case "change":
                     var parts = value.Split(' ');
-                    if (parts.Length != 3 || !parts.All(IsId) || changes.Count >= 32) return null;
+                    if (parts.Length != 3 || !parts.All(IsId) || changes.Count >= MaxChanges) return null;
                     changes.Add(new GuardChange(parts[0], parts[1], parts[2]));
                     break;
                 default: return null;

@@ -17,13 +17,19 @@ public sealed class BootGuardTests : IDisposable
 {
     const string Entry = "{d7efe375-e884-11f1-83eb-ce508b4280a6}";
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-bootguard-" + Guid.NewGuid().ToString("N"));
-    readonly string _oldData = AppPaths.DataRoot;
+    readonly string _oldData = AppPaths.DataRoot, _oldRoot = AppPaths.TheKosRoot;
 
-    public BootGuardTests() { Directory.CreateDirectory(_dir); AppPaths.DataRoot = _dir; }
+    public BootGuardTests()
+    {
+        Directory.CreateDirectory(_dir);
+        AppPaths.DataRoot = _dir;
+        AppPaths.TheKosRoot = Path.Combine(_dir, "TheKOS"); // undone.txt and the pending state: never the real ProgramData
+    }
 
     public void Dispose()
     {
         AppPaths.DataRoot = _oldData;
+        AppPaths.TheKosRoot = _oldRoot;
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
@@ -109,7 +115,7 @@ public sealed class BootGuardTests : IDisposable
         var undone = new List<string>();
         var restarts = 0;
         var fail = "";
-        int Boot() => BootGuard.RunAtBoot(() => saved, s => saved = s, c => { undone.Add(c.Tweak); return c.Tweak != fail; }, () => restarts++);
+        int Boot() => BootGuard.RunAtBoot(() => saved, s => saved = s, c => { undone.Add(c.Tweak); return c.Tweak != fail; }, _ => false, () => restarts++);
 
         Assert.Equal(0, Boot());
         Assert.Equal(1, saved!.Boots);
@@ -132,8 +138,61 @@ public sealed class BootGuardTests : IDisposable
 
         // an undo that throws counts as failed
         saved = State(2, new GuardChange("hvci", "on", "off"));
-        Assert.Equal(1, BootGuard.RunAtBoot(() => saved, s => saved = s, _ => throw new InvalidOperationException("bcdedit"), () => restarts++));
+        Assert.Equal(1, BootGuard.RunAtBoot(() => saved, s => saved = s, _ => throw new InvalidOperationException("bcdedit"), _ => false, () => restarts++));
         Assert.Equal(1, restarts);
+    }
+
+    [Fact]
+    public void ALessSecureOptionBeforeIsHeldNotPutBackByTheBootTask()
+    {
+        Assert.True(BootGuard.LowersSecurity(new GuardChange("hvci", "on", "off")));   // memory integrity off asks to confirm: never from power cycles
+        Assert.False(BootGuard.LowersSecurity(new GuardChange("hvci", "off", "on")));
+        Assert.False(BootGuard.LowersSecurity(new GuardChange("disable-dynamic-tick", "Yes", "unset")));
+        Assert.True(BootGuard.LowersSecurity(new GuardChange("no-such-tweak", "on", "off"))); // unknown: never automatic
+
+        GuardState? saved = State(2, new GuardChange("disable-dynamic-tick", "Yes", "unset"), new GuardChange("hvci", "on", "off"));
+        var undone = new List<string>();
+        var restarts = 0;
+        int Boot() => BootGuard.RunAtBoot(() => saved, s => saved = s, c => { undone.Add(c.Tweak); return true; }, c => c.Tweak == "hvci", () => restarts++);
+        Assert.Equal(0, Boot());
+        Assert.Equal(new[] { "disable-dynamic-tick" }, undone); // hvci stays as it is
+        Assert.Null(saved);
+        Assert.Equal(1, restarts);
+        var u = BootGuard.ParseUndone(File.ReadAllText(GuardFiles.Undone), DateTime.Now)!;
+        Assert.Equal(new[] { "disable-dynamic-tick" }, u.Changes.Select(c => c.Tweak));
+        Assert.Equal(new[] { "hvci" }, u.Held.Select(c => c.Tweak));
+
+        // only held changes: nothing written, no restart, and Home still has something to say
+        saved = State(2, new GuardChange("hvci", "on", "off"));
+        undone.Clear();
+        Assert.Equal(0, Boot());
+        Assert.Empty(undone);
+        Assert.Equal(1, restarts);
+        u = BootGuard.ParseUndone(File.ReadAllText(GuardFiles.Undone), DateTime.Now)!;
+        Assert.Empty(u.Changes);
+        Assert.Equal("hvci", u.Held.Single().Tweak);
+    }
+
+    [Fact]
+    public void ArmingWritesNothingWhenTheBootTaskCantBeRegistered()
+    {
+        var steps = new List<string>();
+        var state = State(0, new GuardChange("hvci", "on", "off"));
+        Assert.Throws<InvalidOperationException>(() => BootGuard.Commit(state, "script", () => throw new InvalidOperationException("schtasks"), _ => steps.Add("script"), _ => steps.Add("save")));
+        Assert.Empty(steps);
+        BootGuard.Commit(state, "script", () => steps.Add("task"), _ => steps.Add("script"), _ => steps.Add("save"));
+        Assert.Equal(new[] { "task", "script", "save" }, steps);
+        steps.Clear();
+        BootGuard.Commit(null, null, () => steps.Add("task"), _ => steps.Add("script"), _ => steps.Add("save")); // nothing left pending: no task needed
+        Assert.Equal(new[] { "script", "save" }, steps);
+    }
+
+    [Fact]
+    public void ThePendingStateHoldsAtMostMaxChanges()
+    {
+        var many = Enumerable.Range(0, GuardState.MaxChanges).Select(i => new GuardChange($"t{i}", "on", "off")).ToArray();
+        Assert.NotNull(GuardState.Parse(State(0, many).Format()));
+        Assert.Null(GuardState.Parse(State(0, many.Append(new GuardChange("one-more", "on", "off")).ToArray()).Format()));
     }
 
     [Fact]
@@ -172,7 +231,8 @@ public sealed class BootGuardTests : IDisposable
         Assert.Contains("reg add \"%SYS%\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity\" /v \"Enabled\" /t REG_DWORD /d \"0\" /f >nul || set FAIL=1", lines);
         Assert.Contains("reg delete \"%SOFT%\\Policies\\Microsoft\\Windows\\DeviceGuard\" /v \"HypervisorEnforcedCodeIntegrity\" /f >nul 2>&1", lines);
         Assert.Contains("reg load HKLM\\KOS_SYS \"%D%\\Windows\\System32\\config\\SYSTEM\" >nul || (echo Could not open the Windows on %D%. & exit /b 2)", lines);
-        Assert.Contains("set \"SYS=HKLM\\KOS_SYS\\ControlSet00%CS%\"", lines);
+        Assert.Contains("set \"N=00%CS%\"", lines);
+        Assert.Contains("set \"SYS=HKLM\\KOS_SYS\\ControlSet%N:~-3%\"", lines); // ControlSet001, and ControlSet010 past 9
         Assert.Contains("set \"SYS=HKLM\\SYSTEM\\CurrentControlSet\"", lines); // from Windows itself: the live hive
         // newest first, then the pending state goes and undone.txt says what
         Assert.True(Array.FindIndex(lines, l => l.Contains("HypervisorEnforcedCodeIntegrity")) < Array.FindIndex(lines, l => l.Contains("disabledynamictick")));
@@ -231,6 +291,10 @@ public sealed class BootGuardTests : IDisposable
         Assert.Equal("recovery", BootGuard.ParseUndone("reason=recovery \r\nchange=hvci on off\r\n", at)!.Reason); // cmd's echo leaves a space
         Assert.Null(BootGuard.ParseUndone("reason=whatever\r\nchange=hvci on off\r\n", at));
         Assert.Null(BootGuard.ParseUndone("reason=boots\r\n", at));
+        var held = BootGuard.ParseUndone("reason=boots\r\nheld=hvci on off\r\n", at)!;
+        Assert.Empty(held.Changes);
+        Assert.Equal("hvci", held.Held.Single().Tweak);
+        Assert.Null(BootGuard.ParseUndone("reason=boots\r\nkept=hvci on off\r\n", at));
         Assert.DoesNotContain(BootGuard.ParseUndone("reason=boots\r\nchange=hvci on off\r\nchange=x y C:\\z\r\n", at)!.Changes, c => c.Tweak == "x");
     }
 }

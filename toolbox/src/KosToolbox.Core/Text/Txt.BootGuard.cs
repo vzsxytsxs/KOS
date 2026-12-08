@@ -14,13 +14,21 @@ public static partial class Txt
     public const string BootGuardRecovery =
         "Open a command prompt from Windows' recovery screen (Troubleshoot › Advanced options › Command Prompt) or from the KOS USB or ISO (Repair your computer › Troubleshoot › Command Prompt) and type the line below. If the drive isn't C: there, try D: or E: (the one that has a ProgramData folder). It puts back what KOS changed before the restart; then restart.";
     public const string BootGuardRecoveryCommand = @"C:\ProgramData\TheKOS\BootGuard\kos-undo";
-    public const string BootGuardHomeTitle = "KOS put a change back";
-    public static string BootGuardUndone(string reason, IEnumerable<string> names, DateTime at) => reason switch
+    public const string BootGuardHomeTitle = "A restart didn't go well";
+    public static string BootGuardUndone(string reason, IReadOnlyList<string> names, IReadOnlyList<string> held, DateTime at)
     {
-        "boots" => $"On {at:g}, Windows started twice without the KOS Engine confirming it came up well, so KOS put back: {string.Join(", ", names)}.",
-        "recovery" => $"On {at:g}, kos-undo put back from the recovery prompt: {string.Join(", ", names)}.",
-        _ => $"On {at:g}, Windows started twice without the KOS Engine confirming, and putting back {string.Join(", ", names)} failed. Use kos-undo from the recovery prompt or set it on its page.",
-    };
-    public const string BootGuardUndoneNote = "The setting is back to the option it had before the change. Check its page before trying it again.";
+        var put = string.Join(", ", names);
+        var text = reason switch
+        {
+            "recovery" => $"On {at:g}, kos-undo put back from the recovery prompt: {put}.",
+            "failed" => $"On {at:g}, Windows started twice without the KOS Engine confirming, and putting back {put} failed. Use kos-undo from the recovery prompt or set it on its page.",
+            _ when names.Count == 0 => $"On {at:g}, Windows started twice without the KOS Engine confirming it came up well.",
+            _ => $"On {at:g}, Windows started twice without the KOS Engine confirming it came up well, so KOS put back: {put}.",
+        };
+        return held.Count == 0 ? text
+            : text + $" Not put back on its own, because the option it had before is less secure: {string.Join(", ", held)}. If Windows still doesn't start well, use kos-undo from the recovery prompt or set it on its page.";
+    }
+    public const string BootGuardUndoneNote = "Check the setting's page before trying the change again.";
+    public static string BootGuardNotProtected(string why) => $"Not covered by the boot safety net: {why}.";
     public const string BootGuardDismiss = "Got it";
 }

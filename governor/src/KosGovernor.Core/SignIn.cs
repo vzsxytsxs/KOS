@@ -109,6 +109,21 @@ public static class SignIn
         var r = Run($"/Delete /TN \"{TaskName}\" /F");
         if (r.ExitCode != 0 && Enabled()) throw new InvalidOperationException($"schtasks /Delete failed ({r.ExitCode}): {r.Output.Trim()}");
         Log.Info("Sign-in task removed.");
+        DropBootGuard();
+    }
+
+    /// <summary>Without the KOS Engine nothing confirms a good boot: a change waiting for one is kept as it is, not put back after two boots.</summary>
+    internal static void DropBootGuard()
+    {
+        var pending = KosToolbox.Core.Safety.GuardFiles.Pending;
+        if (!File.Exists(pending)) return;
+        try
+        {
+            File.Delete(pending);
+            File.Delete(KosToolbox.Core.Safety.GuardFiles.UndoScript);
+            Log.Info("Boot safety net: the change waiting for a good boot is kept (the KOS Engine no longer starts to confirm it).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Boot safety net: {pending} couldn't be cleared ({ex.Message})."); }
     }
 
     static (int ExitCode, string Output) Run(string args)

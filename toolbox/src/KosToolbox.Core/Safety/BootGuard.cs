@@ -10,8 +10,11 @@ using Microsoft.Win32;
 
 namespace KosToolbox.Core.Safety;
 
-/// <summary>What the last undo did: automatic after boots without a confirmation, from the recovery prompt, or an undo that failed.</summary>
-public sealed record GuardUndone(string Reason, IReadOnlyList<GuardChange> Changes, DateTime At);
+/// <summary>
+/// What the last undo did: automatic after boots without a confirmation, from the recovery prompt, or an undo that failed; and what
+/// the boot task held instead of putting back (its option before is the less secure one).
+/// </summary>
+public sealed record GuardUndone(string Reason, IReadOnlyList<GuardChange> Changes, IReadOnlyList<GuardChange> Held, DateTime At);
 
 /// <summary>
 /// Boot safety net for catalog changes that need a restart (BCD, memory integrity, VBS…). Before such a change KOS records it and the
@@ -92,7 +95,7 @@ public static class BootGuard
             "reg load HKLM\\KOS_SOFT \"%D%\\Windows\\System32\\config\\SOFTWARE\" >nul || (reg unload HKLM\\KOS_SYS >nul & echo Could not open the Windows on %D%. & exit /b 2)",
             "set CS=1",
             "for /f \"tokens=3\" %%a in ('reg query HKLM\\KOS_SYS\\Select /v Current 2^>nul') do set /a CS=%%a",
-            "set \"SYS=HKLM\\KOS_SYS\\ControlSet00%CS%\"", "set \"SOFT=HKLM\\KOS_SOFT\"", "goto undo",
+            "set \"N=00%CS%\"", "set \"SYS=HKLM\\KOS_SYS\\ControlSet%N:~-3%\"", "set \"SOFT=HKLM\\KOS_SOFT\"", "goto undo",
             ":live", "set \"SYS=HKLM\\SYSTEM\\CurrentControlSet\"", "set \"SOFT=HKLM\\SOFTWARE\"",
             ":undo",
         }.Concat(body).Concat(new[]
@@ -144,18 +147,26 @@ public static class BootGuard
             var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar;
             if (exe is null || !exe.StartsWith(programFiles, StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(exe).Equals("KosToolbox.exe", StringComparison.OrdinalIgnoreCase))
                 return NotArmed(tweak, "the Toolbox isn't running from its Program Files folder");
+            // the SYSTEM task will run this file at every boot: only one only SYSTEM and the Administrators can change, in such a folder
+            if ((AdminFolder.TrustProblem(exe) ?? AdminFolder.TrustProblem(Path.GetDirectoryName(exe)!)) is { } untrusted) return NotArmed(tweak, untrusted);
             if (!TaskExists(EngineTaskName)) return NotArmed(tweak, "the KOS Engine doesn't start at sign-in, so nothing could confirm a good boot");
             var state = GuardState.Add(GuardFiles.Load(), new GuardChange(tweak.Id, option, undo), ConfirmSeconds(), CurrentEntry());
+            if (state?.Changes.Count > GuardState.MaxChanges) return NotArmed(tweak, $"{GuardState.MaxChanges} changes are already waiting for a restart");
             var script = state is null ? null : Script(state);
             if (state is not null && script is null) return NotArmed(tweak, "its undo can't be written for the recovery prompt");
-            if (state is not null) RegisterTask(exe); // first: no pending state is left behind without the task that counts the boots
-            if (script is not null) GuardFiles.Write(GuardFiles.UndoScript, script);
-            else File.Delete(GuardFiles.UndoScript);
-            GuardFiles.Save(state);
+            Commit(state, script, () => RegisterTask(exe), s => { if (s is null) File.Delete(GuardFiles.UndoScript); else GuardFiles.Write(GuardFiles.UndoScript, s); }, GuardFiles.Save);
             Log.Info($"Boot safety net: {tweak.Id} {undo} -> {option} armed ({state?.Changes.Count ?? 0} change(s) pending).");
             return null;
         }
         catch (Exception ex) { return NotArmed(tweak, ex.Message); }
+    }
+
+    /// <summary>The task first: when it can't be registered nothing is written, so no pending state is left without the task that counts the boots.</summary>
+    internal static void Commit(GuardState? state, string? script, Action register, Action<string?> writeScript, Action<GuardState?> save)
+    {
+        if (state is not null) register();
+        writeScript(script);
+        save(state);
     }
 
     static string NotArmed(Tweak tweak, string why)
@@ -211,17 +222,28 @@ public static class BootGuard
 
     /// <summary>
     /// <c>--boot-guard</c>: one more boot; past the limit, every pending change goes back to its option before (newest first), undone.txt
-    /// says what and why, the pending state goes and Windows restarts once. A failed undo never restarts (kos-undo.cmd stays for the user).
+    /// says what and why, the pending state goes and Windows restarts once. A change whose option before is less secure (one the catalog
+    /// asks to confirm) is never put back from here: power cycles at the sign-in screen must not turn memory integrity or DEP off; it is
+    /// held, kos-undo.cmd stays and Home says so. A failed undo never restarts (kos-undo.cmd stays for the user).
     /// </summary>
     public static int RunAtBoot()
     {
+        if (!Directory.Exists(GuardFiles.Folder)) return 0;
+        if (Gpu.GpuTuner.FolderProblem(AppPaths.TheKosRoot, GuardFiles.Folder) is { } problem)
+        {
+            Log.Warn($"Boot safety net: {GuardFiles.Folder} ignored ({problem})");
+            return 2;
+        }
         // kos-undo.cmd run from a recovery prompt clears the pending state but can't delete itself while it runs: gone at the next start
-        if (!File.Exists(GuardFiles.Pending) && File.Exists(GuardFiles.UndoScript))
+        if (!File.Exists(GuardFiles.Pending) && File.Exists(GuardFiles.UndoScript) && LastUndone() is { Reason: "recovery" })
             try { File.Delete(GuardFiles.UndoScript); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return RunAtBoot(GuardFiles.Load, GuardFiles.Save, UndoOne, Restart);
+        return RunAtBoot(GuardFiles.Load, GuardFiles.Save, UndoOne, LowersSecurity, Restart);
     }
 
-    internal static int RunAtBoot(Func<GuardState?> load, Action<GuardState?> save, Func<GuardChange, bool> undo, Action restart)
+    /// <summary>Putting <paramref name="c"/>'s option before back would need the High-risk confirmation (it is the less secure one).</summary>
+    internal static bool LowersSecurity(GuardChange c) => KosCatalog.Find(c.Tweak) is not { } t || t.ConfirmationFor(c.Undo) is not null;
+
+    internal static int RunAtBoot(Func<GuardState?> load, Action<GuardState?> save, Func<GuardChange, bool> undo, Func<GuardChange, bool> lowersSecurity, Action restart)
     {
         var (step, next) = GuardState.OnBoot(load());
         switch (step)
@@ -232,18 +254,22 @@ public static class BootGuard
                 Log.Info($"Boot safety net: boot {next!.Boots} of {GuardState.Limit} since the change, waiting for the KOS Engine.");
                 return 0;
         }
-        Log.Warn($"Boot safety net: {next!.Boots - 1} boots without the KOS Engine confirming: putting back {string.Join(", ", next.Changes.Select(c => $"{c.Tweak}={c.Undo}"))}.");
-        var ok = next.Changes.Reverse().Select(c => (c, done: SafeUndo(undo, c))).ToList();
+        var held = next!.Changes.Where(lowersSecurity).ToList();
+        var auto = next.Changes.Except(held).ToList();
+        Log.Warn($"Boot safety net: {next.Boots - 1} boots without the KOS Engine confirming: putting back {string.Join(", ", auto.Select(c => $"{c.Tweak}={c.Undo}"))}"
+                 + (held.Count > 0 ? $"; held (less secure, only kos-undo or its page): {string.Join(", ", held.Select(c => $"{c.Tweak}={c.Undo}"))}." : "."));
+        var ok = auto.AsEnumerable().Reverse().Select(c => (c, done: SafeUndo(undo, c))).ToList();
         var allOk = ok.All(x => x.done);
-        WriteUndone(allOk ? "boots" : "failed", next.Changes);
+        WriteUndone(allOk ? "boots" : "failed", auto, held);
         save(null);
         if (!allOk)
         {
             Log.Error($"Boot safety net: the undo failed for {string.Join(", ", ok.Where(x => !x.done).Select(x => x.c.Tweak))}; no restart (kos-undo.cmd stays).", null);
             return 1;
         }
-        try { File.Delete(GuardFiles.UndoScript); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        restart();
+        if (held.Count == 0)
+            try { File.Delete(GuardFiles.UndoScript); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (auto.Count > 0) restart();
         return 0;
     }
 
@@ -266,9 +292,13 @@ public static class BootGuard
         return writes.All(w => w.Setting.ValueEquals(w.Setting.Read(), w.Value));
     }
 
-    static void WriteUndone(string reason, IEnumerable<GuardChange> changes)
+    static void WriteUndone(string reason, IEnumerable<GuardChange> changes, IEnumerable<GuardChange> held)
     {
-        try { GuardFiles.Write(GuardFiles.Undone, $"reason={reason}\r\n" + string.Concat(changes.Select(c => $"change={c.Tweak} {c.Option} {c.Undo}\r\n"))); }
+        try
+        {
+            GuardFiles.Write(GuardFiles.Undone, $"reason={reason}\r\n" + string.Concat(changes.Select(c => $"change={c.Tweak} {c.Option} {c.Undo}\r\n"))
+                                                 + string.Concat(held.Select(c => $"held={c.Tweak} {c.Option} {c.Undo}\r\n")));
+        }
         catch (Exception ex) { Log.Error("Boot safety net: undone.txt couldn't be written", ex); }
     }
 
@@ -294,12 +324,14 @@ public static class BootGuard
     {
         string? reason = null;
         var changes = new List<GuardChange>();
+        var held = new List<GuardChange>();
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.Trim();
             if (line.StartsWith("reason=") && line[7..] is "boots" or "recovery" or "failed") reason = line[7..];
-            else if (line.StartsWith("change=") && line[7..].Split(' ') is [var t, var o, var u] && new[] { t, o, u }.All(GuardState.IsId)) changes.Add(new(t, o, u));
+            else if (line.Split('=', 2) is [var key and ("change" or "held"), var rest] && rest.Split(' ') is [var t, var o, var u] && new[] { t, o, u }.All(GuardState.IsId))
+                (key == "held" ? held : changes).Add(new(t, o, u));
         }
-        return reason is null || changes.Count == 0 ? null : new GuardUndone(reason, changes, at);
+        return reason is null || changes.Count + held.Count == 0 ? null : new GuardUndone(reason, changes, held, at);
     }
 }

@@ -25,7 +25,7 @@ public sealed class BootGuardViewModelTests : IDisposable
     public void TheLastUndoShowsUntilDismissedAndANewerOneShowsAgain()
     {
         var settings = new AppSettings();
-        GuardUndone? undone = new("boots", new[] { new GuardChange("disable-dynamic-tick", "Yes", "unset") }, new DateTime(2026, 12, 8, 10, 0, 0));
+        GuardUndone? undone = new("boots", new[] { new GuardChange("disable-dynamic-tick", "Yes", "unset") }, Array.Empty<GuardChange>(), new DateTime(2026, 12, 8, 10, 0, 0));
         var vm = new BootGuardViewModel(() => null, () => undone, settings);
         vm.Refresh();
         Assert.True(vm.ShowUndone);
@@ -45,6 +45,14 @@ public sealed class BootGuardViewModelTests : IDisposable
         vm.Refresh();
         Assert.True(vm.ShowUndone);
         Assert.Contains("kos-undo", vm.UndoneText);
+
+        // held by the boot task (its option before is the less secure one): said, and how to put it back by hand
+        undone = undone with { Reason = "boots", Changes = Array.Empty<GuardChange>(), Held = new[] { new GuardChange("hvci", "on", "off") }, At = undone.At.AddHours(1) };
+        vm.Refresh();
+        Assert.True(vm.ShowUndone);
+        Assert.Contains("Memory integrity", vm.UndoneText);
+        Assert.Contains("less secure", vm.UndoneText);
+        Assert.DoesNotContain("put back:", vm.UndoneText);
 
         undone = null;
         vm.Refresh();
