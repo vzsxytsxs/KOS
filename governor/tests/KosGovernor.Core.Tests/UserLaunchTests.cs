@@ -75,7 +75,7 @@ public sealed class UserLaunchTests
             Assert.Contains("S-1-16-8192", text);     // medium mandatory level
             Assert.DoesNotContain("S-1-16-12288", text); // never high
             Thread.Sleep(500);
-            child = Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == t.Pid);
+            child =Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == t.Pid);
             Assert.NotEqual(0, child); // the ping it started runs, under the terminal (outer cmd, inner cmd, ping)
         }
         Assert.True(ended.Wait(5000));
@@ -102,12 +102,28 @@ public sealed class UserLaunchTests
     [InlineData("S-1-5-11", false)]
     public void Administrator_groups_are_made_deny_only(string sid, bool admin) => Assert.Equal(admin, UserLaunch.IsAdminGroup(sid));
 
+    [Fact]
+    public void Looking_for_the_terminal_s_ping_skips_a_ping_whose_parent_has_ended()
+    {
+        // CI run 47914618639: an unrelated ping's parent had exited, so walking every PING threw instead of skipping it.
+        Process.Start(new ProcessStartInfo("cmd.exe", "/d /c start \"\" /b ping -n 4 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!.WaitForExit();
+        var orphans = Process.GetProcessesByName("PING").Select(p => p.Id).ToList();
+        Assert.Contains(orphans, id => ParentOf(id) != 0 && ParentOf(ParentOf(id)) == 0); // its parent is gone, and that is not an error
+    }
+
     static int ParentOf(int pid)
     {
         var info = new long[6];
         if (pid == 0) return 0;
-        using var p = Process.GetProcessById(pid);
-        return NtQueryInformationProcess(p.Handle, 0, info, info.Length * 8, out _) == 0 ? (int)info[5] : 0; // PROCESS_BASIC_INFORMATION.InheritedFromUniqueProcessId
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return NtQueryInformationProcess(p.Handle, 0, info, info.Length * 8, out _) == 0 ? (int)info[5] : 0; // PROCESS_BASIC_INFORMATION.InheritedFromUniqueProcessId
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return 0; // another program's ping (or its parent) ended or can't be opened: it isn't under the terminal, whose chain is still running
+        }
     }
 
     [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int cls, long[] info, int length, out int returned);
