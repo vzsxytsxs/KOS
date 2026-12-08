@@ -269,7 +269,7 @@ begin
   until not Retry;
   // Read from the signed manifest (verified above on https): an expired list or an older release than this PC has stops here, with its own message.
   if Result then begin
-    Problem := ReleaseProblem(Info('release', 'version'), Info('release', 'expires'), InstalledRelease, GetDateTimeString('yyyy/mm/dd', '-', #0));
+    Problem := ReleaseProblem(Info('release', 'version'), Info('release', 'expires'), InstalledRelease, TodayText);
     Result := Problem = '';
     if not Result then begin
       Log('Refused: ' + Problem);

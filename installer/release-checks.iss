@@ -1,5 +1,5 @@
 // The checks KOS Setup makes on the signed kos-release.ini before using it (included in KOS-Setup.iss's [Code]). Plain string logic with no
-// Inno call, so a test harness can include this file alone and run it (installer\tests\Test-ReleaseChecks.ps1).
+// Inno call but the date, so a test harness can include this file alone and run it (installer\tests\Test-ReleaseChecks.ps1).
 
 { Two to four numbers of one to four digits separated by dots, as build-release.ps1 writes (the Toolbox's ReleaseManifest.IsVersion). }
 function IsReleaseVersion(V: String): Boolean;
@@ -66,6 +66,12 @@ begin
         Result := Result and (D[I] >= '0') and (D[I] <= '9');
   if Result then
     Result := (Copy(D, 6, 2) >= '01') and (Copy(D, 6, 2) <= '12') and (Copy(D, 9, 2) >= '01') and (Copy(D, 9, 2) <= '31');
+end;
+
+{ Today's local date as yyyy-mm-dd, what ReleaseProblem compares the expiry with ('/' is the date separator Inno replaces). }
+function TodayText: String;
+begin
+  Result := GetDateTimeString('yyyy/mm/dd', '-', #0);
 end;
 
 { Why the manifest must not be used, or '' when it may. Offered and Expires come from its [release] section, Installed is the release this PC

@@ -25,6 +25,8 @@ begin
 end;
 
 function InitializeSetup: Boolean;
+var
+  N: Integer;
 begin
   Check('fresh', '2026.12.7', '2027-12-07', '', '2026-12-07');
   Check('same', '2026.12.7', '2027-12-07', '2026.12.7', '2026-12-07');
@@ -47,6 +49,9 @@ begin
   Check('five-parts', '1.2.3.4.5', '2027-12-07', '', '2026-12-07');
   Check('long-part', '20261.1', '2027-12-07', '', '2026-12-07');
   Check('trailing-dot', '2026.12.', '2027-12-07', '', '2026-12-07');
+  N := GetArrayLength(Lines);
+  SetArrayLength(Lines, N + 1);
+  Lines[N] := 'today=' + TodayText;
   SaveStringsToUTF8File(ExpandConstant('{param:OUT}'), Lines, False);
   Result := False;
 end;

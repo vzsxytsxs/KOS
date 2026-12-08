@@ -25,6 +25,11 @@ try {
         'five-parts' = 'no valid release version'; 'long-part' = 'no valid release version'; 'trailing-dot' = 'no valid release version'
     }
     $failed = 0
+    $today = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $okToday = $answers['today'] -eq $today
+    if (-not $okToday) { $failed++ }
+    '{0} {1,-18} {2}' -f $(if ($okToday) { 'ok  ' } else { 'FAIL' }), 'today', "$($answers['today']) (expected $today)"
+    $answers.Remove('today')
     foreach ($k in $expected.Keys) {
         $got = $answers[$k]
         $ok = if ($expected[$k] -eq '') { $got -eq '' } else { $got -and $got.Contains($expected[$k]) }
