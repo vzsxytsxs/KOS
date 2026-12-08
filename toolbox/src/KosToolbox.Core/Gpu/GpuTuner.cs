@@ -320,11 +320,17 @@ public static class GpuTuner
 
     /// <summary>
     /// The mean of the clock samples newer than <paramref name="since"/> (µs timestamps), or null with none. The driver samples at a fixed
-    /// rate, so the plain mean is the time average; 0 MHz samples (clock gated) count, which is what makes it the effective clock.
+    /// rate, so the plain mean is the time average; 0 MHz samples (clock gated) count, which is what makes it the effective clock. Only the last
+    /// second before the newest sample counts: after a pause (the page hidden for minutes) the driver's buffer holds much more than that.
     /// </summary>
+    const ulong OneSecondUs = 1_000_000;
+
     internal static uint? AverageMhz(IReadOnlyList<(ulong TimeStamp, uint Mhz)> samples, ulong since)
     {
-        var fresh = samples.Where(s => s.TimeStamp > since && s.Mhz < 100_000).ToList(); // a value over 100 GHz isn't a clock
+        if (samples.Count == 0) return null;
+        var newest = samples.Max(s => s.TimeStamp);
+        var from = Math.Max(since, newest > OneSecondUs ? newest - OneSecondUs : 0);
+        var fresh = samples.Where(s => s.TimeStamp > from && s.Mhz < 100_000).ToList(); // a value over 100 GHz isn't a clock
         return fresh.Count == 0 ? null : (uint)Math.Round(fresh.Average(s => (double)s.Mhz));
     }
 

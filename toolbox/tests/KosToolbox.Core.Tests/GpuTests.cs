@@ -287,7 +287,7 @@ public class GpuTests
         var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
         var callers = new[] { "toolbox", "governor" }.SelectMany(d => Directory.EnumerateFiles(Path.Combine(repo, d), "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}"))
-            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"ReadSensors\([^;]*effective:\s*true"))
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"ReadSensors\([^;]*(effective:\s*true|,\s*\w+\s*,\s*true\s*\))"))
             .Select(Path.GetFileName).ToList();
         Assert.Equal(["GpuPage.cs"], callers);
     }
@@ -304,5 +304,8 @@ public class GpuTests
         Assert.Equal(1750u, GpuTuner.AverageMhz(samples, 300));    // only what came after the last reading
         Assert.Null(GpuTuner.AverageMhz(samples, 600));
         Assert.Null(GpuTuner.AverageMhz([], 0));
+        // Back after minutes away: only the second before the newest sample, not everything since the last reading.
+        var later = new List<(ulong, uint)> { (1_000_000, 300), (60_000_000, 300), (61_500_000, 1900), (62_000_000, 1700) };
+        Assert.Equal(1800u, GpuTuner.AverageMhz(later, 500));
     }
 }
