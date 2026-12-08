@@ -266,6 +266,8 @@
                             <Button Content="{x:Static t:Txt.GameCompress}" Command="{Binding CompressCommand}" Margin="0,0,8,8" />
                             <Button Content="{x:Static t:Txt.GameUncompress}" Command="{Binding UncompressCommand}" Margin="0,0,8,8" />
                             <Button Content="{x:Static t:Txt.GameChooseProgram}" Command="{Binding ChooseProgramCommand}" Margin="0,0,8,8" />
+                            <Button Content="{x:Static t:Txt.GameChooseImage}" Command="{Binding ChooseImageCommand}" Margin="0,0,8,8" ToolTip="{x:Static t:Txt.GameChooseImageTip}" />
+                            <Button Content="{x:Static t:Txt.GameRemoveImage}" Command="{Binding RemoveImageCommand}" Margin="0,0,8,8" />
                             <Button Content="{x:Static t:Txt.GameRemoveAdded}" Command="{Binding RemoveCommand}" Margin="0,0,8,8" Visibility="{Binding IsAdded, Converter={StaticResource BoolToVis}}" />
                         </WrapPanel>
                         <TextBlock Style="{StaticResource Secondary}" Text="{Binding ProgramText}" TextWrapping="Wrap" />

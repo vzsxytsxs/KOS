@@ -39,6 +39,11 @@ internal interface IGamesHost
     /// <summary>Asks KOS Engine to read its files again (and the launchers with them).</summary>
     void WakeEngine();
     Task<ImageSource?> Image(LibraryGame game);
+    /// <summary>An image file chosen in a file dialog; null = cancelled.</summary>
+    string? PickImage();
+    /// <summary>Makes <paramref name="path"/> the game's own image (a reduced copy in KOS's data folder), or with null removes it; null = done, else why not.</summary>
+    string? SetOwnImage(LibraryGame game, string? path);
+    bool HasOwnImage(LibraryGame game);
     /// <summary>A program chosen in a file dialog that opens in <paramref name="folder"/>; null = cancelled.</summary>
     string? PickProgram(string? folder);
     /// <summary>KOS Engine's per-game session history.</summary>
@@ -75,8 +80,10 @@ public sealed class GameTile : ObservableObject
     public string Initial => Game.Name.Length > 0 ? char.ToUpperInvariant(Game.Name[0]).ToString() : "?";
     public ImageSource? Image { get => _image; set { if (Set(ref _image, value)) { Raise(nameof(HasImage)); Raise(nameof(Cover)); Raise(nameof(Icon)); } } }
     public bool HasImage => _image is not null;
-    /// <summary>A launcher's cover fills the tile; a program's icon stays its own size in the middle.</summary>
-    public bool IsCover => Game.Cover is not null;
+    /// <summary>The user's own image (Choose image), shown instead of the launcher's cover or the icon.</summary>
+    public bool OwnImage { get; set; }
+    /// <summary>A launcher's cover (or the user's image) fills the tile; a program's icon stays its own size in the middle.</summary>
+    public bool IsCover => OwnImage || Game.Cover is not null;
     public ImageSource? Cover => IsCover ? _image : null;
     public ImageSource? Icon => IsCover ? null : _image;
     public string Tooltip => $"{Game.Name} · {Game.Launcher}\n{Txt.GameLastPlayed(Game.LastPlayed)}";
@@ -248,9 +255,14 @@ public sealed class GamesPageViewModel : PageViewModel
     static string? Chosen(List<GameEntry> list, LibraryGame g) =>
         list.FirstOrDefault(e => !e.IsBlacklisted && string.Equals(e.DisplayName, g.Name, StringComparison.OrdinalIgnoreCase))?.Name;
 
-    async Task LoadImage(GameTile t)
+    internal async Task LoadImage(GameTile t)
     {
-        try { t.Image = await _host.Image(t.Game); }
+        try
+        {
+            t.OwnImage = _host.HasOwnImage(t.Game);
+            t.Image = null; // the cover or the icon may change places (Raise)
+            t.Image = await _host.Image(t.Game);
+        }
         catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { } // a cover that can't be read: the tile shows the name instead
     }
 
@@ -393,6 +405,7 @@ internal sealed class GamesHost : IGamesHost
     /// <summary>The launcher's cached cover (decoded small, off the UI thread), else the program's icon, else the launcher's .ico.</summary>
     public async Task<ImageSource?> Image(LibraryGame game)
     {
+        if (OwnImagePath(game.Id) is var own && File.Exists(own) && await Task.Run(() => Cover(own)) is { } mine) return mine;
         if (game.Cover is { } cover && File.Exists(cover) && await Task.Run(() => Cover(cover)) is { } image) return image;
         if (game.Exe is null && game.Icon is { } ico && ico.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) && File.Exists(ico))
             return await Task.Run(() => LauncherIcon(ico));
@@ -555,6 +568,77 @@ internal sealed class GamesHost : IGamesHost
     public string? StartRtss() => KosGovernor.Core.Rtss.EnsureRunning();
     public bool IsAdmin => Core.Execution.Elevation.IsAdmin;
     public void OpenGovernor() => Core.Execution.KosApps.Start("governor", "KosGovernor.exe");
+
+    public string? PickImage()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Txt.GameImageFilter, Title = Txt.GameChooseImage, RestoreDirectory = true };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    public bool HasOwnImage(LibraryGame game) => File.Exists(OwnImagePath(game.Id));
+
+    public string? SetOwnImage(LibraryGame game, string? path)
+    {
+        // The folder is the user's own: as administrator a link planted in it could send the write or the delete anywhere
+        if (Core.Execution.Elevation.IsAdmin) return Txt.GameImageNotAsAdmin;
+        var target = OwnImagePath(game.Id);
+        try
+        {
+            if (path is null) { File.Delete(target); return null; }
+            return SaveOwnImage(path, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
+    }
+
+    /// <summary>Where a game's own image is kept: KOS's data folder, named by a hash of the library id (an id can hold any character).</summary>
+    internal static string OwnImagePath(string gameId) =>
+        Path.Combine(AppPaths.DataRoot, "Covers", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(gameId)))[..32].ToLowerInvariant() + ".png");
+
+    internal const int OwnImageMaxBytes = 20 * 1024 * 1024, OwnImageMaxSide = 10_000, OwnImageWidth = 600, OwnImageHeight = 900;
+
+    /// <summary>
+    /// A file the user chose, as a game's image: only PNG, JPEG, BMP or GIF (by their first bytes, each through its own decoder: no other
+    /// installed image codec is ever loaded), at most 20 MB and 10,000 px a side, read through one handle; the first frame is reduced to fit
+    /// 600 × 900 and saved again as a PNG (nothing of the file but its pixels is kept). Null = saved, else why not.
+    /// </summary>
+    internal static string? SaveOwnImage(string source, string target)
+    {
+        byte[] bytes;
+        using (var f = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (f.Length > OwnImageMaxBytes) return Txt.GameImageTooBig(OwnImageMaxBytes / 1024 / 1024);
+            if (f.Length < 8) return Txt.GameImageNotImage;
+            bytes = new byte[f.Length];
+            f.ReadExactly(bytes);
+        }
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            BitmapDecoder? decoder =
+                bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? new PngBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.None)
+                : bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF ? new JpegBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.None)
+                : bytes[0] == 'B' && bytes[1] == 'M' ? new BmpBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.None)
+                : bytes.AsSpan(0, 4).SequenceEqual("GIF8"u8) ? new GifBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.None)
+                : null;
+            if (decoder is null || decoder.Frames.Count == 0) return Txt.GameImageNotImage;
+            var frame = decoder.Frames[0]; // its size comes from the header; the pixels are decoded only below, once it's checked
+            if (frame.PixelWidth <= 0 || frame.PixelHeight <= 0) return Txt.GameImageNotImage;
+            if (frame.PixelWidth > OwnImageMaxSide || frame.PixelHeight > OwnImageMaxSide) return Txt.GameImageTooManyPixels(OwnImageMaxSide);
+            var scale = Math.Min(1, Math.Min((double)OwnImageWidth / frame.PixelWidth, (double)OwnImageHeight / frame.PixelHeight));
+            BitmapSource image = scale < 1 ? new TransformedBitmap(frame, new ScaleTransform(scale, scale)) : frame;
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0)));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var temp = target + ".tmp";
+            using (var f = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)) encoder.Save(f);
+            File.Move(temp, target, overwrite: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is FileFormatException or NotSupportedException or ArgumentException or InvalidOperationException or OverflowException or System.Runtime.InteropServices.COMException)
+        {
+            return Txt.GameImageNotImage;
+        }
+    }
 
     public string? PickProgram(string? folder)
     {

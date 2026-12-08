@@ -65,6 +65,8 @@ public sealed class GameSettingsPage : ObservableObject
         CompressCommand = new AsyncCommand(() => Compress("XPRESS8K"), () => tile is not null && !_busy && FolderCompression.Problem(Game!.Folder) is null);
         UncompressCommand = new AsyncCommand(() => Compress(null), () => tile is not null && !_busy && FolderCompression.Problem(Game!.Folder) is null);
         ChooseProgramCommand = new RelayCommand(ChooseProgram);
+        ChooseImageCommand = new AsyncCommand(() => SetImage(pick: true), () => tile is not null);
+        RemoveImageCommand = new AsyncCommand(() => SetImage(pick: false), () => tile is not null && _host.HasOwnImage(tile.Game));
         SaveCommand = new RelayCommand(Save, () => tile is null || Program is not null);
         ResetAllCommand = new RelayCommand(ResetAll, () => tile is not null && Program is not null);
         RemoveCommand = new RelayCommand(Remove, () => tile is not null && Game!.Launcher == "Added");
@@ -97,6 +99,8 @@ public sealed class GameSettingsPage : ObservableObject
     public ICommand CompressCommand { get; }
     public ICommand UncompressCommand { get; }
     public ICommand ChooseProgramCommand { get; }
+    public ICommand ChooseImageCommand { get; }
+    public ICommand RemoveImageCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand ResetAllCommand { get; }
     public ICommand RemoveCommand { get; }
@@ -474,6 +478,20 @@ public sealed class GameSettingsPage : ObservableObject
     }
 
     void Report(string? failed) { if (failed is not null) Toasts.Show(failed, ToastKind.Error); }
+
+    /// <summary>Choose image (a file the user picks, saved as a reduced copy) or Remove image (back to the launcher's cover or the icon).</summary>
+    internal async Task SetImage(bool pick)
+    {
+        if (_tile is null) return;
+        string? path = null;
+        if (pick && (path = _host.PickImage()) is null) return;
+        var game = _tile.Game;
+        if (await Task.Run(() => _host.SetOwnImage(game, path)) is { } why) { Toasts.Show(Txt.GameImageNotSaved(why), ToastKind.Error); return; }
+        await _page.LoadImage(_tile);
+        Raise(nameof(Cover)); Raise(nameof(Icon));
+        CommandManager.InvalidateRequerySuggested();
+        Toasts.Show(pick ? Txt.GameImageSet(Title) : Txt.GameImageRemoved(Title), ToastKind.Success);
+    }
 
     void ChooseProgram()
     {

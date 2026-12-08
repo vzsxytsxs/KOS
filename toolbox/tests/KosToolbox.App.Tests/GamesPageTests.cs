@@ -61,7 +61,19 @@ public sealed class GamesPageTests : IDisposable
         public string? Start(LaunchCommand command) { Calls.Add($"start {command.Program} {command.Arguments}"); return null; }
         public void OpenFolder(string folder) => Calls.Add("open " + folder);
         public void WakeEngine() => Calls.Add("wake");
-        public Task<ImageSource?> Image(LibraryGame game) => Task.FromResult<ImageSource?>(null);
+        public List<string> Images = [];
+        public Task<ImageSource?> Image(LibraryGame game) { lock (Images) Images.Add(game.Id); return Task.FromResult<ImageSource?>(null); }
+        public string? PickedImage, ImageWhy;
+        public HashSet<string> OwnImages = [];
+        public string? PickImage() => PickedImage;
+        public string? SetOwnImage(LibraryGame game, string? path)
+        {
+            Calls.Add($"set image {game.Id} {path ?? "-"}");
+            if (ImageWhy is not null) return ImageWhy;
+            if (path is null) OwnImages.Remove(game.Id); else OwnImages.Add(game.Id);
+            return null;
+        }
+        public bool HasOwnImage(LibraryGame game) => OwnImages.Contains(game.Id);
         public string? Picked;
         public string? PickProgram(string? folder) => Picked;
         public GameHistoryFile HistoryFile = new();
@@ -481,10 +493,98 @@ public sealed class GamesPageTests : IDisposable
     }
 
     [Fact]
+    public async Task ChooseImageKeepsTheGamesOwnImageAndRemoveImageGoesBackToTheLaunchers()
+    {
+        var (page, host) = await Open();
+        var game = await Game(page, "VALORANT");
+        var tile = page.Tiles.Single(t => t.Name == "VALORANT");
+        Assert.False(tile.IsCover);                                       // no launcher cover: the icon
+        Assert.False(game.RemoveImageCommand.CanExecute(null));
+        await game.SetImage(pick: true);                                  // cancelled: nothing
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("set image"));
+
+        host.PickedImage = @"C:\pictures\valorant.png";
+        lock (host.Images) host.Images.Clear();
+        await game.SetImage(pick: true);
+        Assert.Equal(["set image riot:valorant.live C:\\pictures\\valorant.png"], host.Calls);
+        Assert.Equal(["riot:valorant.live"], host.Images);                // the tile reads its image again
+        Assert.True(tile.IsCover);                                        // the user's image fills the tile like a cover
+        Assert.True(game.RemoveImageCommand.CanExecute(null));
+        Assert.Contains((Txt.GameImageSet("VALORANT"), ToastKind.Success), _toasts);
+
+        host.ImageWhy = Txt.GameImageNotImage;                            // refused: the reason, nothing changes
+        await game.SetImage(pick: true);
+        Assert.Contains((Txt.GameImageNotSaved(Txt.GameImageNotImage), ToastKind.Error), _toasts);
+        Assert.True(tile.IsCover);
+
+        host.ImageWhy = null;
+        await game.SetImage(pick: false);
+        Assert.Contains("set image riot:valorant.live -", host.Calls);
+        Assert.False(tile.IsCover);
+        Assert.Contains((Txt.GameImageRemoved("VALORANT"), ToastKind.Success), _toasts);
+    }
+
+    [Fact]
+    public void A_chosen_image_is_only_png_jpeg_bmp_or_gif_under_20_MB_and_10000_px_and_is_saved_again_reduced_as_a_png()
+    {
+        var dir = Directory.CreateTempSubdirectory("kos-own-images-").FullName;
+        try
+        {
+            string Save(string name, System.Windows.Media.Imaging.BitmapEncoder encoder, int w, int h)
+            {
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                    System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, new byte[w * h * 4], w * 4)));
+                var path = Path.Combine(dir, name);
+                using (var f = File.Create(path)) encoder.Save(f);
+                return path;
+            }
+            var target = Path.Combine(dir, "out", "cover.png");
+            (int, int) Saved()
+            {
+                var bytes = File.ReadAllBytes(target);
+                Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, bytes[..4]);       // always a PNG, whatever came in
+                var frame = new System.Windows.Media.Imaging.PngBitmapDecoder(new MemoryStream(bytes), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
+                return (frame.PixelWidth, frame.PixelHeight);
+            }
+            Assert.Null(GamesHost.SaveOwnImage(Save("wide.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), 2000, 1000), target));
+            Assert.Equal((600, 300), Saved());                                          // reduced to fit 600 × 900, its shape kept
+            Assert.Null(GamesHost.SaveOwnImage(Save("tall.jpg", new System.Windows.Media.Imaging.JpegBitmapEncoder(), 300, 1800), target));
+            Assert.Equal((150, 900), Saved());
+            Assert.Null(GamesHost.SaveOwnImage(Save("small.bmp", new System.Windows.Media.Imaging.BmpBitmapEncoder(), 100, 150), target));
+            Assert.Equal((100, 150), Saved());                                          // never enlarged
+            Assert.Null(GamesHost.SaveOwnImage(Save("a.gif", new System.Windows.Media.Imaging.GifBitmapEncoder(), 40, 60), target));
+            Assert.Equal((40, 60), Saved());
+
+            File.Delete(target);
+            Assert.Equal(Txt.GameImageNotImage, GamesHost.SaveOwnImage(Save("b.tif", new System.Windows.Media.Imaging.TiffBitmapEncoder(), 40, 60), target)); // a format not taken
+            var text = Path.Combine(dir, "notes.png");
+            File.WriteAllText(text, "this is not a picture at all");
+            Assert.Equal(Txt.GameImageNotImage, GamesHost.SaveOwnImage(text, target));
+            var broken = Path.Combine(dir, "broken.jpg");
+            File.WriteAllBytes(broken, [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8]);                 // starts like a JPEG, isn't one
+            Assert.Equal(Txt.GameImageNotImage, GamesHost.SaveOwnImage(broken, target));
+            Assert.Equal(Txt.GameImageTooManyPixels(GamesHost.OwnImageMaxSide), GamesHost.SaveOwnImage(Save("line.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), GamesHost.OwnImageMaxSide + 1, 1), target));
+            var big = Path.Combine(dir, "big.png");
+            using (var f = File.Create(big)) { f.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]); f.SetLength(GamesHost.OwnImageMaxBytes + 1L); }
+            Assert.Equal(Txt.GameImageTooBig(20), GamesHost.SaveOwnImage(big, target));
+            Assert.False(File.Exists(target));                                          // nothing written for a refused file
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(target)!, "*.tmp"));
+
+            var a = GamesHost.OwnImagePath("steam:730");                                 // by a hash of the id, inside KOS's data folder
+            Assert.Equal(a, GamesHost.OwnImagePath("steam:730"));
+            Assert.NotEqual(a, GamesHost.OwnImagePath("steam:731"));
+            Assert.Equal(Path.Combine(AppPaths.DataRoot, "Covers"), Path.GetDirectoryName(a));
+            Assert.Matches("^[0-9a-f]{32}\\.png$", Path.GetFileName(a));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public async Task PlayStartsTheLaunchersCommand()
     {
         var (page, host) = await Open();
         (await Game(page, "Counter-Strike 2")).PlayCommand.Execute(null);
+        host.Calls.RemoveAll(c => c.StartsWith("image "));
         Assert.Equal([$"start {Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")} steam://rungameid/730"], host.Calls);
         Assert.Contains((Txt.GameStarted("Counter-Strike 2"), ToastKind.Success), _toasts);
     }
