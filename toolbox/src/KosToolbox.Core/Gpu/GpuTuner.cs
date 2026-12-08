@@ -21,6 +21,9 @@ public sealed class GpuSensors
     public uint? GraphicsMhz { get; init; }
     public uint? MemoryMhz { get; init; }
     public uint? SmMhz { get; init; }
+    /// <summary>The graphics clock averaged over the driver's samples since the last reading (the clock the card really ran at, idle
+    /// moments included), where <see cref="GraphicsMhz"/> is the clock at this instant; null when the driver gives no samples.</summary>
+    public uint? EffectiveMhz { get; init; }
     public uint? GpuLoad { get; init; }
     public uint? MemoryLoad { get; init; }
     public uint? PowerMw { get; init; }
@@ -295,8 +298,37 @@ public static class GpuTuner
     static ulong? U64(IntPtr d, string fn) => Nvml.Fn<Nvml.DevULong>(fn) is { } f && f(d, out var v) == Nvml.Success ? v : null;
     static uint? U(IntPtr d, string fn, uint arg) => Nvml.Fn<Nvml.DevArgUInt>(fn) is { } f && f(d, arg, out var v) == Nvml.Success ? v : null;
 
+    // The newest sample seen per card: each reading averages only what the driver sampled since the one before.
+    static readonly Dictionary<string, ulong> LastClockSample = new();
+
+    /// <summary>The graphics clock samples the driver kept since the last reading of this card, averaged (see <see cref="AverageMhz"/>).</summary>
+    static uint? EffectiveClock(IntPtr d, string busId)
+    {
+        if (Nvml.Fn<Nvml.DevSamples>("nvmlDeviceGetSamples") is not { } f) return null;
+        var since = LastClockSample.GetValueOrDefault(busId);
+        uint count = 0;
+        if (f(d, Nvml.ProcessorClockSamples, since, out _, ref count, null) != Nvml.Success || count == 0) return null;
+        var samples = new Nvml.Sample[Math.Min(count, 1024u)];
+        count = (uint)samples.Length;
+        if (f(d, Nvml.ProcessorClockSamples, since, out var type, ref count, samples) != Nvml.Success || type != 1 /* NVML_VALUE_TYPE_UNSIGNED_INT */) return null;
+        var got = samples.AsSpan(0, (int)Math.Min(count, (uint)samples.Length)).ToArray();
+        if (got.Length > 0) LastClockSample[busId] = got.Max(s => s.TimeStamp);
+        return AverageMhz(got.Select(s => (s.TimeStamp, (uint)s.Value)).ToList(), since);
+    }
+
+    /// <summary>
+    /// The mean of the clock samples newer than <paramref name="since"/> (µs timestamps), or null with none. The driver samples at a fixed
+    /// rate, so the plain mean is the time average; 0 MHz samples (clock gated) count, which is what makes it the effective clock.
+    /// </summary>
+    internal static uint? AverageMhz(IReadOnlyList<(ulong TimeStamp, uint Mhz)> samples, ulong since)
+    {
+        var fresh = samples.Where(s => s.TimeStamp > since && s.Mhz < 100_000).ToList(); // a value over 100 GHz isn't a clock
+        return fresh.Count == 0 ? null : (uint)Math.Round(fresh.Average(s => (double)s.Mhz));
+    }
+
     /// <param name="throughput">Also the PCIe throughput, which NVML measures over 20 ms per direction (blocks meanwhile).</param>
-    public static GpuSensors ReadSensors(string busId, bool throughput = true)
+    /// <param name="effective">Also the effective clock (the driver's clock samples); off for KOS Engine, which never shows it.</param>
+    public static GpuSensors ReadSensors(string busId, bool throughput = true, bool effective = true)
     {
         lock (Gate)
         {
@@ -311,6 +343,7 @@ public static class GpuTuner
                 GraphicsMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockGraphics),
                 MemoryMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockMem),
                 SmMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockSm),
+                EffectiveMhz = effective ? EffectiveClock(d, busId) : null,
                 GpuLoad = util?.Gpu,
                 MemoryLoad = util?.Memory,
                 PowerMw = U(d, "nvmlDeviceGetPowerUsage"),
@@ -338,7 +371,7 @@ public static class GpuTuner
     /// the full NVML reading (power and power limit only come from NVML).
     /// </summary>
     public static GpuSensors ReadSensorsLight(string busId, bool power = false) =>
-        power || Nvml.Loaded ? ReadSensors(busId, throughput: false) : Nvapi.ReadLight(busId);
+        power || Nvml.Loaded ? ReadSensors(busId, throughput: false, effective: false) : Nvapi.ReadLight(busId);
 
     /// <summary>The first NVIDIA card through NVAPI, NVML only when it's already open; null when there's none.</summary>
     public static GpuDevice? FirstLight() => Nvml.Loaded ? List().FirstOrDefault() : Nvapi.List().FirstOrDefault();

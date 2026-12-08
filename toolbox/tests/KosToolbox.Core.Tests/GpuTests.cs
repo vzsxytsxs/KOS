@@ -274,4 +274,18 @@ public class GpuTests
         }
         catch (NotSupportedException) { } // no NVIDIA driver here
     }
+
+    /// <summary>
+    /// The effective clock: the mean of the driver's clock samples newer than the last reading, 0 MHz (clock gated) included; nothing new
+    /// gives null (the page then shows only the instant clock), and a value no clock can be is left out.
+    /// </summary>
+    [Fact]
+    public void The_effective_clock_averages_only_the_new_samples()
+    {
+        var samples = new List<(ulong, uint)> { (100, 1900), (200, 1900), (300, 0), (400, 1800), (500, 1700), (600, uint.MaxValue) };
+        Assert.Equal(1460u, GpuTuner.AverageMhz(samples, 0));      // (1900 + 1900 + 0 + 1800 + 1700) / 5, the impossible one left out
+        Assert.Equal(1750u, GpuTuner.AverageMhz(samples, 300));    // only what came after the last reading
+        Assert.Null(GpuTuner.AverageMhz(samples, 600));
+        Assert.Null(GpuTuner.AverageMhz([], 0));
+    }
 }
