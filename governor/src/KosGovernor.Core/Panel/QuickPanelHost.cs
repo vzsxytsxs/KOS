@@ -60,13 +60,13 @@ internal sealed class QuickPanelHost : IDisposable
         if (QuickPanelModel.Blocked(NotificationState(), label.Length > 0 ? label : name, path is not null && FullscreenOptimizationsOff(path)) is { } why)
         {
             Log.Info($"Quick panel: not opened over {name} (exclusive full screen).");
-            _notice("Quick panel", why, true);
+            _notice(KosToolbox.Core.Text.Txt.PanelNoticeTitle, why, true);
             return;
         }
         _game = game;
         var p = _engine.Config.Panel;
         _last = Quick(_last);
-        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? "Gamemode on" : "", _last, p.Items, Animations(), p.ShowInCaptures, since);
+        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? KosToolbox.Core.Text.Txt.PanelGamemodeOnTitle : "", _last, p.Items, Animations(), p.ShowInCaptures, since);
         Log.Info($"Quick panel: open in {_window.LastOpenMs:0.0} ms from the key{(label.Length > 0 ? $", over {label}" : "")}.");
         Refresh();
     }
@@ -98,7 +98,7 @@ internal sealed class QuickPanelHost : IDisposable
         {
             Gamemode = _engine.Gamemode, Profiles = config.Profiles.Select(p => p.Name).ToArray(), Profile = config.ActiveProfile,
             FpsLimit = _engine.Current.System.RtssFrameLimit,
-            FpsHeld = _engine.AntiCheatOn ? "Held off (anti-cheat mode)" : game?.FpsLimit is { } own ? $"{own} FPS (this game's own)" : null,
+            FpsHeld = _engine.AntiCheatOn ? KosToolbox.Core.Text.Txt.PanelFpsHeld : game?.FpsLimit is { } own ? KosToolbox.Core.Text.Txt.PanelGameFps(own) : null,
             Recording = ReplayHost.Current?.Recording == true, ReplayState = ReplayHost.Current?.State ?? "Off",
         };
     }
@@ -147,7 +147,7 @@ internal sealed class QuickPanelHost : IDisposable
             {
                 Thread.Sleep(150);
                 var path = _phone.Screenshot();
-                _notice(path is null ? "Screenshot failed" : "Screenshot saved", path is null ? "See the engine's log." : Path.GetFileName(path), path is null);
+                _notice(path is null ? KosToolbox.Core.Text.Txt.PanelScreenshotFailed : KosToolbox.Core.Text.Txt.PanelScreenshotSaved, path is null ? KosToolbox.Core.Text.Txt.PanelSeeLog : Path.GetFileName(path), path is null);
             });
             return;
         }
@@ -155,9 +155,9 @@ internal sealed class QuickPanelHost : IDisposable
         {
             try
             {
-                if (Execute(c) is { } problem) _notice("Quick panel", problem, true);
+                if (Execute(c) is { } problem) _notice(KosToolbox.Core.Text.Txt.PanelNoticeTitle, problem, true);
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error($"Quick panel: {c.Action} failed", ex); _notice("Quick panel", $"That didn't work: {ex.Message}", true); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error($"Quick panel: {c.Action} failed", ex); _notice(KosToolbox.Core.Text.Txt.PanelNoticeTitle, KosToolbox.Core.Text.Txt.PanelFailed(ex.Message), true); }
             Refresh();
         });
     }
@@ -176,17 +176,17 @@ internal sealed class QuickPanelHost : IDisposable
             case PanelAction.AppVolume: return Sound(_phone.SetVolume(c.Id, c.Value));
             case PanelAction.AppMute: return Sound(_phone.SetMute(c.Id, c.Value == 1));
             case PanelAction.Output when c.Id is not null: return Sound(_phone.SetOutput(c.Id));
-            case PanelAction.Clip: ReplayHost.Current?.Save(fromKey: true); return ReplayHost.Current is null ? "Instant replay isn't running in this engine." : null; // its own notices
+            case PanelAction.Clip: ReplayHost.Current?.Save(fromKey: true); return ReplayHost.Current is null ? KosToolbox.Core.Text.Txt.PanelNoReplay : null; // its own notices
             case PanelAction.Deck:
                 var button = File.Exists(PhoneApi.StatePath) ? PhoneApi.Load().Deck.FirstOrDefault(b => b.Id == c.Id && !b.Unconfirmed) : null;
-                if (button is null) return "That Stream Deck button is gone (KOS Toolbox › Phone).";
-                return _phone.Press(button, hold: false) is { } deck ? $"The button \"{button.Name}\" didn't work ({deck})." : null;
+                if (button is null) return KosToolbox.Core.Text.Txt.PanelDeckGone;
+                return _phone.Press(button, hold: false) is { } deck ? KosToolbox.Core.Text.Txt.PanelDeckFailed(button.Name, deck) : null;
             case PanelAction.Gpu: _gpu(c.Value == 1); return null;
         }
         return null;
     }
 
-    static string? Sound(string? error) => error is null ? null : error == "audio-unknown" ? "That program or output isn't playing any more." : "Windows refused the sound change (see the engine's log).";
+    static string? Sound(string? error) => error is null ? null : error == "audio-unknown" ? KosToolbox.Core.Text.Txt.PanelSoundGone : KosToolbox.Core.Text.Txt.PanelSoundRefused;
 
     /// <summary>The gamemode frame limit of the profile gamemode uses now, saved like a change in KOS Governor (the engine applies it).</summary>
     string? SetFpsLimit(int fps)

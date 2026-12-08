@@ -10,7 +10,7 @@ public sealed class QuickPanelSettings
     public static readonly string[] AllItems = ["gamemode", "profile", "fps-limit", "volume", "apps", "output", "readings", "clip", "screenshot", "deck", "gpu"];
 
     public bool Enabled { get; set; } = true;
-    public Hotkey Hotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x50 }; // Ctrl+Alt+P
+    public Hotkey Hotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x7B }; // Ctrl+Shift+F12 (no Ctrl+Alt: that is AltGr, a character on many layouts)
     /// <summary>What the panel shows, in order (ids of <see cref="AllItems"/>).</summary>
     public List<string> Items { get; set; } = [.. AllItems];
     /// <summary>Whether screenshots and the instant replay see the panel (off: Windows leaves it out of every capture).</summary>
@@ -32,7 +32,7 @@ public sealed class QuickPanelSettings
         c.Panel ??= d;
         c.Panel.Items ??= [.. AllItems];
         c.Panel.Hotkey ??= d.Hotkey;
-        var keys = new[] { d.Hotkey, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x51 }, new Hotkey { Modifiers = Hotkey.Win | Hotkey.Alt, Key = 0x50 }, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x50 } };
+        var keys = new[] { d.Hotkey, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x7A }, new Hotkey { Modifiers = Hotkey.Alt | Hotkey.Shift, Key = 0x7B }, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x77 } }; // F11, Alt+Shift+F12, F8
         if (Hotkeys.TakenElsewhere(c, c.Panel.Hotkey, "panel")) c.Panel.Hotkey = Hotkeys.FirstFree(c, keys, "panel") ?? c.Panel.Hotkey;
     }
 }

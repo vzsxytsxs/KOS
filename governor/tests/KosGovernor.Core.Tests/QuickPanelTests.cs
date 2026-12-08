@@ -164,13 +164,47 @@ public sealed class QuickPanelTests
         c.Panel.Items = ["volume", "weather"];
         Assert.Contains(QuickPanelSettings.Problems(c), p => p.Contains("from its list"));
         c.Panel = null!;
-        c.Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x50 }; // the user's gamemode key is Ctrl+Alt+P
+        c.Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x7B }; // the user's gamemode key is Ctrl+Shift+F12
         QuickPanelSettings.Migrate(c);
         Assert.NotNull(c.Panel);
         Assert.False(Hotkeys.TakenElsewhere(c, c.Panel.Hotkey, "panel"));
-        Assert.Equal(0x51u, c.Panel.Hotkey.Key); // the next candidate, Ctrl+Alt+Q
-        c.Panel.Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x52 }; // the save-clip key
+        Assert.Equal((Hotkey.Ctrl | Hotkey.Shift, 0x7Au), (c.Panel.Hotkey.Modifiers, c.Panel.Hotkey.Key)); // the next candidate, Ctrl+Shift+F11
+        c.Panel.Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x79 }; // the save-clip key
         Assert.Contains(Hotkeys.Problems(c), p => p == "The quick panel hotkey is the same as the save clip hotkey.");
+    }
+
+    [Fact]
+    public void NoNewDefaultKeyIsCtrlAltOrWinAndASavedKeyStaysTheUsers()
+    {
+        // Ctrl+Alt is AltGr on many layouts (US-International: AltGr+P is ö), so a Ctrl+Alt+letter hotkey eats a character in every
+        // program; gaming keyboards often turn the Win key off. The replay's and the panel's keys, and the keys they move to, avoid both.
+        var c = new GovernorConfig();
+        var fresh = Hotkeys.All(c).Where(h => h.Id.StartsWith("replay", StringComparison.Ordinal) || h.Id == "panel").ToList();
+        Assert.Equal(3, fresh.Count);
+        var moved = new GovernorConfig { Replay = null!, Panel = null! };
+        moved.Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x7B };        // taken: the panel moves
+        moved.KillswitchHotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x79 }; // taken: save clip moves
+        ReplaySettings.Migrate(moved);
+        QuickPanelSettings.Migrate(moved);
+        foreach (var (id, _, key) in fresh.Concat(Hotkeys.All(moved).Where(h => h.Id.StartsWith("replay", StringComparison.Ordinal) || h.Id == "panel")))
+        {
+            Assert.NotNull(key);
+            Assert.False((key!.Modifiers & (Hotkey.Ctrl | Hotkey.Alt)) == (Hotkey.Ctrl | Hotkey.Alt), $"{id}: Ctrl+Alt");
+            Assert.False((key.Modifiers & Hotkey.Win) != 0, $"{id}: Win");
+            Assert.Null(ScreenshotSettings.HotkeyProblem(key));
+        }
+        Assert.Empty(Hotkeys.Problems(moved));
+        // A configuration saved with Ctrl+Alt+P and Ctrl+Alt+R keeps them: only missing keys get the defaults.
+        var json = System.Text.Json.JsonSerializer.Serialize(new GovernorConfig
+        {
+            Panel = new QuickPanelSettings { Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x50 } },
+            Replay = new ReplaySettings { SaveHotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x52 } },
+        }, GovernorJson.Default.GovernorConfig);
+        var saved = System.Text.Json.JsonSerializer.Deserialize(json, GovernorJson.Default.GovernorConfig)!;
+        ReplaySettings.Migrate(saved);
+        QuickPanelSettings.Migrate(saved);
+        Assert.Equal((Hotkey.Ctrl | Hotkey.Alt, 0x50u), (saved.Panel.Hotkey.Modifiers, saved.Panel.Hotkey.Key));
+        Assert.Equal((Hotkey.Ctrl | Hotkey.Alt, 0x52u), (saved.Replay.SaveHotkey.Modifiers, saved.Replay.SaveHotkey.Key));
     }
 
     sealed class Rtss

@@ -88,12 +88,12 @@ internal fun flag(m: JSONObject, name: String, default: Boolean = false): Boolea
     else -> default
 }
 
-/** What "hello" says besides the PC's name: the protocol version, the MAC for Wake-on-LAN ("" unknown) and whether power actions and screenshots are on. */
-data class PcInfo(val version: Int = 1, val mac: String = "", val power: Boolean = false, val shot: Boolean = false) {
+/** What "hello" says besides the PC's name: the protocol version, the MAC for Wake-on-LAN ("" unknown) and whether power actions, screenshots and saving clips are on. */
+data class PcInfo(val version: Int = 1, val mac: String = "", val power: Boolean = false, val shot: Boolean = false, val clip: Boolean = false) {
     companion object {
         fun parse(m: JSONObject) = PcInfo(
             version = m.optInt("v", 1), mac = m.optString("mac").takeIf { WakeOnLan.parseMac(it) != null }?.uppercase() ?: "", power = flag(m, "power"),
-            shot = flag(m, "shot"),
+            shot = flag(m, "shot"), clip = flag(m, "clip"),
         )
     }
 }
@@ -393,7 +393,9 @@ object Replies {
         "shot-off" -> "Turn on Screenshots in KOS Toolbox (System › Phone)."
         "shot-busy" -> "One screenshot every 3 seconds: try again in a moment."
         "shot-failed" -> "The PC couldn't take the screenshot."
-        "clip-busy" -> "One clip every 3 seconds: try again in a moment."
+        "clip-off" -> "Turn on Save clip in KOS Toolbox (System › Phone)."
+        "clip-busy" -> "One clip per clip length: try again when this one is over."
+        "clip-limit" -> "12 clips an hour from phones: try again later."
         "replay-off" -> "Instant replay is off on the PC (KOS Governor › Instant replay)."
         "replay-not-recording" -> "Instant replay isn't recording right now (it records while gamemode is on)."
         "replay-unavailable" -> "Instant replay can't record on this PC (see KOS Governor › Instant replay)."

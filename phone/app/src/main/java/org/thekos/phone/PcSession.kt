@@ -82,6 +82,7 @@ class PcSession(private val context: Context) {
     var pcVersion by mutableStateOf(1); private set
     var power by mutableStateOf(false); private set
     var shotAllowed by mutableStateOf(false); private set
+    var clipAllowed by mutableStateOf(false); private set
     /** The library (null: not asked yet) and the covers answered so far (null: none), decoded once, kept for this run of the app. */
     var games by mutableStateOf<List<Game>?>(null); private set
     val covers = mutableStateMapOf<String, ImageBitmap?>()
@@ -340,6 +341,7 @@ class PcSession(private val context: Context) {
             pcVersion = info.version
             power = info.power
             shotAllowed = info.shot
+            clipAllowed = info.clip
             woke = null
             // kept with the pairing, for waking the PC when it doesn't answer; a PC that doesn't know it leaves the last one
             saved?.let { if (info.mac.isNotEmpty() && it.mac != info.mac) { val withMac = it.copy(mac = info.mac); Saved.save(context, withMac); saved = withMac } }

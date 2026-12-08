@@ -91,6 +91,8 @@ public sealed class PhoneMessage
     public string? Mac { get; set; }
     public bool? Power { get; set; }
     public bool? Shot { get; set; }
+    /// <summary>"hello": whether saving a clip from the phone is on.</summary>
+    public bool? Clip { get; set; }
     /// <summary>"state": the library id of the game that turned gamemode on ("" none).</summary>
     public string? GameId { get; set; }
     /// <summary>"state": whether KOS Engine's instant replay is recording now (the phone's "Save clip" button).</summary>

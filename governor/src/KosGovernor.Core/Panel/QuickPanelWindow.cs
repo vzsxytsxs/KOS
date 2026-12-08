@@ -293,10 +293,10 @@ internal sealed class QuickPanelWindow : IDisposable
         Fill(hdc, all, Dark);
         SetBkMode(hdc, 1); // TRANSPARENT
         var old = SelectObject(hdc, head);
-        Text(hdc, "KOS", new Rect { Left = S(QuickPanelModel.Pad + 4), Top = 0, Right = S(80), Bottom = S(QuickPanelModel.HeaderHeight) }, Light, 0x0020 | 0x0004);
+        Text(hdc, KosToolbox.Core.Text.Txt.PanelHeader, new Rect { Left = S(QuickPanelModel.Pad + 4), Top = 0, Right = S(80), Bottom = S(QuickPanelModel.HeaderHeight) }, Light, 0x0020 | 0x0004);
         SelectObject(hdc, small);
         Text(hdc, title, new Rect { Left = S(64), Top = 0, Right = width - S(56), Bottom = S(QuickPanelModel.HeaderHeight) }, S3, 0x0020 | 0x0004 | 0x8000);
-        Text(hdc, "Esc", new Rect { Left = width - S(56), Top = 0, Right = width - S(QuickPanelModel.Pad + 4), Bottom = S(QuickPanelModel.HeaderHeight) }, S3, 0x0020 | 0x0004 | 0x0002);
+        Text(hdc, KosToolbox.Core.Text.Txt.PanelEscHint, new Rect { Left = width - S(56), Top = 0, Right = width - S(QuickPanelModel.Pad + 4), Bottom = S(QuickPanelModel.HeaderHeight) }, S3, 0x0020 | 0x0004 | 0x0002);
         var top = QuickPanelModel.HeaderHeight + QuickPanelModel.Pad;
         for (var i = first; i < first + count && i < rows.Count; i++)
         {

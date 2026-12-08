@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.Text;
-
 namespace KosGovernor.Core;
 
 /// <summary>What "KosReplay.exe --probe" found: the GPU's hardware encoders, the microphones and the programs playing sound now.</summary>
@@ -31,24 +28,39 @@ public sealed record ReplayProbe(IReadOnlyList<(string Codec, string Name)> Enco
         return new(encoders, mics, apps, error);
     }
 
-    /// <summary>Runs the probe (KOS Governor's Replay page; a few hundred ms). A missing or untrusted program is an error, not a throw.</summary>
+    const int MaxLines = 512;
+
+    /// <summary>
+    /// Runs the probe (KOS Governor's Replay page; a few hundred ms) as the engine runs KosReplay.exe: as the logged-in user without
+    /// administrator rights, in a job that ends it, answering over a pipe only that user may open (<see cref="PhoneTerminalProcess"/>),
+    /// at most <see cref="MaxLines"/> lines of at most <see cref="ReplayHost.MaxLine"/> bytes, 15 s. A missing or untrusted program is an
+    /// error, not a throw.
+    /// </summary>
     public static ReplayProbe Run(string? exe)
     {
         if (exe is null || !File.Exists(exe)) return new([], [], [], "KosReplay.exe isn't installed with KOS Engine.");
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return new([], [], [], owner);
         try
         {
-            using var p = Process.Start(new ProcessStartInfo(exe, "--probe")
+            var name = "KOS-replay-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            using var output = PhoneTerminalProcess.Pipe(name, System.IO.Pipes.PipeDirection.In, System.Security.Principal.WindowsIdentity.GetCurrent().User!);
+            var (job, pid) = PhoneTerminalProcess.StartInJob(exe, $"\"{exe}\" --probe --pipe-out {name}", Path.GetDirectoryName(exe)!, "KOS Replay's probe");
+            using (job) // closed: the probe ends with it, answered or not
             {
-                UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8,
-            })!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            if (!p.WaitForExit(15_000)) { p.Kill(); return new([], [], [], "KosReplay.exe didn't answer."); }
-            return Parse(output.Result.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+                PhoneTerminalProcess.Accept(output, pid);
+                var lines = new List<string>();
+                var read = Task.Run(() => ReplayHost.ReadLines(output, l => { if (lines.Count < MaxLines) lines.Add(l); }));
+                if (!read.Wait(15_000)) return new([], [], [], "KosReplay.exe didn't answer.");
+                return Parse(lines);
+            }
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             return new([], [], [], $"KosReplay.exe couldn't run: {ex.Message}");
+        }
+        catch (AggregateException ex) when (ex.InnerException is IOException or ObjectDisposedException)
+        {
+            return new([], [], [], $"KosReplay.exe couldn't run: {ex.InnerException.Message}");
         }
     }
 }

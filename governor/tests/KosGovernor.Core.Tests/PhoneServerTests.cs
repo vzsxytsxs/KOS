@@ -1088,8 +1088,72 @@ public sealed class PhoneServerTests : IDisposable
     }
 
     [Fact]
+    public void Save_clip_needs_the_toolboxs_switch_and_hello_says_whether_it_is_on()
+    {
+        using (var c = new Client(_server.Port))
+        {
+            c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
+            c.Expect("paired");
+            Assert.False(c.Expect("hello").GetProperty("clip").GetBoolean()); // off by default: the phone hides its Save clip card
+            c.Send("""{"t":"clip","n":2}""");
+            Assert.Equal("clip-off", Error(c));
+            c.Send("""{"t":"ping","n":3}""");
+            c.Expect("pong");
+            lock (_host.Asked) Assert.Empty(_host.Asked); // the replay was never asked
+        }
+        _store.State.ClipEnabled = true;
+        _server.Update(_store.State);
+        using var on = new Client(_server.Port);
+        on.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
+        on.Expect("paired");
+        var hello = on.Expect("hello");
+        Assert.True(hello.GetProperty("clip").GetBoolean());
+        Assert.False(hello.GetProperty("shot").GetBoolean()); // a switch of its own
+    }
+
+    [Fact]
+    public void A_phone_saves_one_clip_per_clip_length_and_all_phones_at_most_12_an_hour()
+    {
+        _store.State.ClipEnabled = true;
+        _server.Update(_store.State);
+        var seconds = PhoneServer.ClipSeconds;
+        try
+        {
+            PhoneServer.ClipSeconds = () => 60; // a 60 s clip: the 15 s floor doesn't count
+            using var c = SignedIn();
+            c.Send("""{"t":"clip","n":1}""");
+            c.Expect("ok");
+            _now += TimeSpan.FromSeconds(59);
+            c.Send("""{"t":"clip","n":2}""");
+            Assert.Equal("clip-busy", Error(c));
+            _now += TimeSpan.FromSeconds(1);
+            for (var i = 0; i < PhoneServer.MaxClipsPerHour - 1; i++)
+            {
+                c.Send($$"""{"t":"clip","n":{{10 + i}}}""");
+                c.Expect("ok");
+                _now += TimeSpan.FromSeconds(60);
+            }
+            // 12 clips in the last hour (at 0, 60, ..., 660 s; now 720 s): the 13th waits until the first is an hour old.
+            c.Send("""{"t":"clip","n":30}""");
+            Assert.Equal("clip-limit", Error(c));
+            using (var other = SignedIn()) // the cap is for all phones together
+            {
+                other.Send("""{"t":"clip","n":1}""");
+                Assert.Equal("clip-limit", Error(other));
+            }
+            _now += TimeSpan.FromHours(1) - TimeSpan.FromSeconds(720);
+            c.Send("""{"t":"clip","n":31}""");
+            c.Expect("ok");
+            lock (_host.Asked) Assert.Equal(PhoneServer.MaxClipsPerHour + 1, _host.Asked.Count(a => a == "clip"));
+        }
+        finally { PhoneServer.ClipSeconds = seconds; }
+    }
+
+    [Fact]
     public void Save_clip_asks_the_replay_and_says_why_not()
     {
+        _store.State.ClipEnabled = true;
+        _server.Update(_store.State);
         using var c = SignedIn();
         c.Send("""{"t":"clip","n":2}""");
         Assert.Equal(2, c.Expect("ok").GetProperty("n").GetInt32());

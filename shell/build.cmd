@@ -29,5 +29,5 @@ rem KOS Replay (replay\): the engine's instant replay process (Windows' capture,
 rem KosReplayCore.dll, its ring buffers, timeline and command line for the xUnit tests. No network library is linked.
 if not exist "%OUT%\replay" mkdir "%OUT%\replay"
 if not exist "%OUT%\replaycore" mkdir "%OUT%\replaycore"
-cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0replay\KosReplay.cpp" "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplay.exe" /Fo"%OUT%\replay\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS windowsapp.lib d3d11.lib dxgi.lib mfplat.lib mfuuid.lib mfreadwrite.lib mmdevapi.lib ole32.lib user32.lib shell32.lib propsys.lib || exit /b 1
+cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0replay\KosReplay.cpp" "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplay.exe" /Fo"%OUT%\replay\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /DELAYLOAD:d3d11.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:mmdevapi.dll windowsapp.lib d3d11.lib dxgi.lib mfplat.lib mfuuid.lib mfreadwrite.lib mmdevapi.lib ole32.lib user32.lib shell32.lib propsys.lib delayimp.lib || exit /b 1
 cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplayCore.dll" /Fo"%OUT%\replaycore\\" /guard:cf /link /guard:cf || exit /b 1

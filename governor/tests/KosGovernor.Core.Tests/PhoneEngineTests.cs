@@ -130,6 +130,13 @@ public sealed class PhoneEngineTests : IDisposable
     }
 
     [Fact]
+    public void Save_clip_without_an_instant_replay_in_the_engine_says_replay_off()
+    {
+        Assert.Null(ReplayHost.Current); // tests never start one
+        Assert.Equal("replay-off", new EnginePhoneHost(null!, () => { }, () => new()).SaveClip()); // never "saved"
+    }
+
+    [Fact]
     public void Windows_GPU_counter_reads_a_percentage_on_this_PC()
     {
         using var load = new GpuEngineLoad();

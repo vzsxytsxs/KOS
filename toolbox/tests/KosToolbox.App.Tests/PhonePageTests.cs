@@ -48,6 +48,7 @@ public sealed class PhonePageTests : IDisposable
         public string? TerminalAccountProblem() => Account;
         public void SetPower(bool on) { Calls.Add("power " + on); State.PowerEnabled = on; }
         public void SetShot(bool on) { Calls.Add("shot " + on); State.ShotEnabled = on; }
+        public void SetClip(bool on) { Calls.Add("clip " + on); State.ClipEnabled = on; }
         public List<WakeStatus> Adapters = [new("nic-1", "Ethernet", false, true), new("nic-2", "Wi-Fi", null, false)];
         public bool WakeReboot;
         public IReadOnlyList<WakeStatus> Wake() => Adapters;
@@ -305,6 +306,25 @@ public sealed class PhonePageTests : IDisposable
         await WaitUntil(() => !page.ShotOn);
         Assert.Equal(["shot True", "shot False"], svc.Calls);
         Assert.False(page.PowerOn);
+    }
+
+    [Fact]
+    public async Task Saving_clips_from_the_phone_is_off_by_default_and_turned_on_and_off_with_a_toast()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.False(page.ClipOn);
+        Assert.Equal(Txt.PhoneClipOffText, page.ClipStatus);
+        Assert.Equal(Txt.PhoneClipTurnOn, page.ClipToggleText);
+        page.ClipToggleCommand.Execute(null);
+        await WaitUntil(() => page.ClipOn);
+        Assert.Equal(Txt.PhoneClipOnText, page.ClipStatus);
+        Assert.Contains((Txt.PhoneClipTurnedOn, ToastKind.Success), Toasted());
+        page.ClipToggleCommand.Execute(null);
+        await WaitUntil(() => !page.ClipOn);
+        Assert.Equal(["clip True", "clip False"], svc.Calls);
+        Assert.False(page.ShotOn); // a switch of its own
     }
 
     [Fact]

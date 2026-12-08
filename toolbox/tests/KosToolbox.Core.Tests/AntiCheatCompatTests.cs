@@ -334,6 +334,7 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
         f.Use = new GovernorUse(false, false, false, Replay: true);
         var replay = Assert.Single(AntiCheatCompat.Check(f).Findings, x => x.Id == "kos-replay");
         Assert.Equal(AntiCheatSeverity.Info, replay.Severity);
+        Assert.Empty(replay.AppliesTo); // no anti-cheat is documented against it: not a caution for "any kernel anti-cheat" either
         Assert.Null(replay.Fix);
         Assert.Contains("Information only", replay.Text);
         f.Use = new GovernorUse(false, false, false);

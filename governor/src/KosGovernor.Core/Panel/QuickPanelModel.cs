@@ -1,3 +1,5 @@
+using KosToolbox.Core.Text;
+
 namespace KosGovernor.Core;
 
 /// <summary>What the quick panel shows, read when it opens and once a second while it is open (unknown numbers are -1).</summary>
@@ -67,35 +69,35 @@ public static class QuickPanelModel
         foreach (var item in items)
             switch (item)
             {
-                case "gamemode": rows.Add(new(item, PanelRowKind.Toggle, "Gamemode", d.Gamemode ? "On" : "Off", d.Gamemode ? 1 : 0)); break;
+                case "gamemode": rows.Add(new(item, PanelRowKind.Toggle, Txt.PanelGamemode, d.Gamemode ? Txt.PanelOn : Txt.PanelOff, d.Gamemode ? 1 : 0)); break;
                 case "profile":
-                    rows.Add(new(item, PanelRowKind.Choice, "Profile", d.Profiles.Length == 0 ? "—" : d.Profiles[Math.Clamp(d.Profile, 0, d.Profiles.Length - 1)], Enabled: d.Profiles.Length > 1));
+                    rows.Add(new(item, PanelRowKind.Choice, Txt.PanelProfile, d.Profiles.Length == 0 ? Txt.PanelNone : d.Profiles[Math.Clamp(d.Profile, 0, d.Profiles.Length - 1)], Enabled: d.Profiles.Length > 1));
                     break;
                 case "fps-limit":
-                    rows.Add(new(item, PanelRowKind.Choice, "FPS limit", !d.Rtss ? "RTSS isn't installed" : d.FpsHeld ?? (d.FpsLimit > 0 ? $"{d.FpsLimit} FPS" : "Off"),
+                    rows.Add(new(item, PanelRowKind.Choice, Txt.PanelFpsLimit, !d.Rtss ? Txt.PanelNoRtss : d.FpsHeld ?? (d.FpsLimit > 0 ? Txt.PanelFps(d.FpsLimit) : Txt.PanelOff),
                         Enabled: d.Rtss && d.FpsHeld is null));
                     break;
                 case "volume":
-                    rows.Add(new(item, PanelRowKind.Slider, "Volume", d.Volume < 0 ? "—" : d.Muted ? "Muted" : $"{d.Volume} %", d.Muted ? 0 : d.Volume, Enabled: d.Volume >= 0));
+                    rows.Add(new(item, PanelRowKind.Slider, Txt.PanelVolume, d.Volume < 0 ? Txt.PanelNone : d.Muted ? Txt.PanelMuted : Txt.PanelPercent(d.Volume), d.Muted ? 0 : d.Volume, Enabled: d.Volume >= 0));
                     break;
                 case "apps":
                     foreach (var a in d.Apps.Take(MaxApps))
-                        rows.Add(new(item, PanelRowKind.Slider, a.Name, a.Muted ? "Muted" : $"{a.Volume} %", a.Muted ? 0 : a.Volume, a.Id));
+                        rows.Add(new(item, PanelRowKind.Slider, a.Name, a.Muted ? Txt.PanelMuted : Txt.PanelPercent(a.Volume), a.Muted ? 0 : a.Volume, a.Id));
                     break;
                 case "output":
                     var current = d.Outputs.FirstOrDefault(o => o.Default);
-                    rows.Add(new(item, PanelRowKind.Choice, "Output", current?.Name ?? "—", Id: current?.Id, Enabled: d.Outputs.Length > 1));
+                    rows.Add(new(item, PanelRowKind.Choice, Txt.PanelOutput, current?.Name ?? Txt.PanelNone, Id: current?.Id, Enabled: d.Outputs.Length > 1));
                     break;
                 case "readings": rows.Add(new(item, PanelRowKind.Info, "", Readings(d))); break;
                 case "clip":
-                    rows.Add(new(item, PanelRowKind.Button, "Save clip", d.Recording ? "" : d.ReplayState, Enabled: d.Recording));
+                    rows.Add(new(item, PanelRowKind.Button, Txt.PanelSaveClip, d.Recording ? "" : d.ReplayState, Enabled: d.Recording));
                     break;
-                case "screenshot": rows.Add(new(item, PanelRowKind.Button, "Screenshot", "")); break;
+                case "screenshot": rows.Add(new(item, PanelRowKind.Button, Txt.PanelScreenshot, "")); break;
                 case "deck":
                     foreach (var b in d.Deck.Take(MaxDeck)) rows.Add(new(item, PanelRowKind.Button, b.Name, "", Id: b.Id));
                     break;
                 case "gpu":
-                    rows.Add(new(item, PanelRowKind.Toggle, "GPU profile", d.GpuOn is null ? "None chosen" : d.GpuApplied ? d.GpuOn : d.GpuOff ?? "As before gamemode",
+                    rows.Add(new(item, PanelRowKind.Toggle, Txt.PanelGpuProfile, d.GpuOn is null ? Txt.PanelGpuNone : d.GpuApplied ? d.GpuOn : d.GpuOff ?? Txt.PanelGpuBefore,
                         d.GpuApplied ? 1 : 0, Enabled: d.GpuOn is not null));
                     break;
             }
@@ -109,7 +111,7 @@ public static class QuickPanelModel
             load < 0 && temp < 0 ? "" : $"{name}{(load >= 0 ? $" {load} %" : "")}{(temp >= 0 ? $" {temp} °C" : "")}";
         var parts = new[] { d.Fps >= 0 ? $"FPS {d.Fps}" : "", Part("CPU", d.Cpu, d.CpuTemp), Part("GPU", d.Gpu, d.GpuTemp) }.Where(p => p.Length > 0);
         var text = string.Join(" · ", parts);
-        return text.Length == 0 ? "No readings" : text;
+        return text.Length == 0 ? Txt.PanelNoReadings : text;
     }
 
     /// <summary>The command for a key on a row, or null (nothing to do: Up/Down move the selection instead).</summary>
@@ -236,9 +238,6 @@ public static class QuickPanelModel
     public static string? Blocked(int notificationState, string game, bool fullscreenOptimizationsOff)
     {
         if (notificationState != 3) return null;
-        var name = game.Length == 0 ? "The game in front" : game;
-        return fullscreenOptimizationsOff
-            ? $"{name} runs in exclusive full screen because fullscreen optimizations are off for it (KOS's per-game setting), so the panel can't open over it without taking it out of full screen. To use the panel, untick \"Fullscreen opt. off\" for it in KOS Governor › Gamemode › Windows settings and restart the game, or play it borderless."
-            : $"{name} runs in exclusive full screen, so the panel can't open over it without taking it out of full screen. Play it borderless or windowed (its own video settings) to use the panel.";
+        return Txt.PanelExclusiveFullScreen(game, fullscreenOptimizationsOff);
     }
 }

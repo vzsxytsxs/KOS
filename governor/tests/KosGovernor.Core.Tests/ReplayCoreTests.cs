@@ -76,6 +76,9 @@ public sealed class ReplayCoreTests
             Parse(ReplayHost.Arguments(d, 1080, 1234, "KOS-replay-aa-in", "KOS-replay-aa-out")));
         // Only the game, but no game window in front: the monitor.
         Assert.StartsWith("ok;monitor;", Parse(ReplayHost.Arguments(d, 1080, IntPtr.Zero, "KOS-replay-aa-in", "KOS-replay-aa-out")));
+        // Trailing backslashes, one or more, come back as they are and leave the closing quote (and what follows) alone.
+        foreach (var folder in new[] { @"D:\", @"D:\Clips\", @"D:\Clips\\", @"D:\Clips\\\" })
+            Assert.EndsWith($";folder={folder};maxmb=10240", Parse(ReplayHost.Arguments(new ReplaySettings { Folder = folder }, 1080, IntPtr.Zero, "KOS-replay-aa-in", "KOS-replay-aa-out")));
     }
 
     [Theory]

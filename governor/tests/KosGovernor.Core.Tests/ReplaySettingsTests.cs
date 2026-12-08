@@ -109,7 +109,7 @@ public sealed class ReplaySettingsTests
     [Fact]
     public void AnOlderConfigGetsTheReplayAndItsKeysMoveAsideFromTakenOnes()
     {
-        var c = new GovernorConfig { Replay = null!, Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x52 } }; // gamemode on Ctrl+Alt+R
+        var c = new GovernorConfig { Replay = null!, Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x79 } }; // gamemode on Ctrl+Shift+F10
         ReplaySettings.Migrate(c);
         Assert.NotNull(c.Replay);
         Assert.False(c.Replay.Enabled);
@@ -142,6 +142,61 @@ public sealed class ReplaySettingsTests
     [InlineData("end", "end", "", "")]
     [InlineData("app My Game.exe", "app", "My Game.exe", "")]
     public void KosReplaysLinesAreRead(string line, string kind, string code, string text) => Assert.Equal((kind, code, text), ReplayHost.ParseLine(line));
+
+    /// <summary>A pipe nobody reads: a write waits until the pipe breaks (here: until the stuck callback breaks it).</summary>
+    sealed class UnreadPipe : Stream
+    {
+        readonly ManualResetEventSlim _broken = new();
+        public void Break() => _broken.Set();
+        public override void Write(byte[] buffer, int offset, int count) { _broken.Wait(); throw new IOException("Pipe is broken."); }
+        public override void Flush() { }
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => 0;
+        public override long Position { get => 0; set { } }
+        public override int Read(byte[] buffer, int offset, int count) => 0;
+        public override long Seek(long offset, SeekOrigin origin) => 0;
+        public override void SetLength(long value) { }
+    }
+
+    [Fact]
+    public void AKosReplayThatStopsReadingIsEndedInsteadOfWaitedOn()
+    {
+        var pipe = new UnreadPipe();
+        var stuck = 0;
+        var send = Task.Run(() => ReplayHost.Send(pipe, "save", TimeSpan.FromMilliseconds(300), () => { stuck++; pipe.Break(); }));
+        var returned = send.Wait(TimeSpan.FromSeconds(2)); // the engine's loop never waits longer
+        if (!returned) pipe.Break(); // a Send that waits forever fails here instead of hanging the run
+        Assert.True(returned, "Send waited on a pipe nobody reads");
+        Assert.False(send.Result);
+        Assert.Equal(1, stuck); // its job is closed
+
+        var ok = new MemoryStream();
+        Assert.True(ReplayHost.Send(ok, "save", TimeSpan.FromSeconds(5), () => stuck++));
+        Assert.Equal("save\n", System.Text.Encoding.UTF8.GetString(ok.ToArray()));
+        Assert.Equal(1, stuck);
+    }
+
+    [Fact]
+    public void KosReplaysLinesAreBoundedAndALongerOneEndsTheReading()
+    {
+        static (bool Fits, List<string> Lines) Read(string text)
+        {
+            var lines = new List<string>();
+            var fits = ReplayHost.ReadLines(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)), lines.Add);
+            return (fits, lines);
+        }
+        var (fits, lines) = Read("ready h264 1920x1080 60\tNVIDIA\r\nsaved 15.0\tD:\\Clips\\é.mp4\n" + new string('x', ReplayHost.MaxLine) + "\n");
+        Assert.True(fits);
+        Assert.Equal(["ready h264 1920x1080 60\tNVIDIA", "saved 15.0\tD:\\Clips\\é.mp4", new string('x', ReplayHost.MaxLine)], lines);
+        (fits, lines) = Read("ready x\n" + new string('x', ReplayHost.MaxLine + 1) + "\nsaved 1\tD:\\a.mp4\n");
+        Assert.False(fits);
+        Assert.Equal(["ready x"], lines); // nothing after the long line is read
+        (fits, lines) = Read(new string('y', 100_000)); // no newline at all: stops at the limit, not at the end
+        Assert.False(fits);
+        Assert.Empty(lines);
+    }
 
     [Fact]
     public void TheProbeListsOnlyWhatItCanUse()

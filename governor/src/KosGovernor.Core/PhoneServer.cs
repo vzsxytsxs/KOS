@@ -83,8 +83,14 @@ public sealed class PhoneServer : IDisposable
     public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 2, MaxGames = 300;
     /// <summary>A phone may ask for a screenshot at most this often.</summary>
     internal static TimeSpan ShotInterval = TimeSpan.FromSeconds(3);
-    /// <summary>A phone may save a clip at most this often.</summary>
-    internal static TimeSpan ClipInterval = TimeSpan.FromSeconds(3);
+    /// <summary>
+    /// A phone may save a clip at most this often, or once per clip length when that is longer (two clips never overlap), and all phones
+    /// together at most <see cref="MaxClipsPerHour"/> an hour: each clip is up to ~1.5 GB on disk and, over the folder's limit, the oldest go.
+    /// </summary>
+    internal static TimeSpan ClipInterval = TimeSpan.FromSeconds(15);
+    internal const int MaxClipsPerHour = 12;
+    /// <summary>The replay's clip length in seconds (the engine's settings; 0 in the tests).</summary>
+    internal static Func<int> ClipSeconds = () => ReplayHost.Current?.ClipSeconds ?? 0;
     internal static readonly string[] PowerActions = ["shutdown", "restart", "sleep", "lock"], MediaKeys = ["playpause", "next", "previous"];
     public static readonly TimeSpan BlockTime = TimeSpan.FromMinutes(5), FailureWindow = TimeSpan.FromMinutes(5);
     /// <summary>Per read; <see cref="SignInTimeout"/> bounds the whole way from the connection to signed in (a byte every few seconds can't hold a slot).</summary>
@@ -107,6 +113,8 @@ public sealed class PhoneServer : IDisposable
     readonly Dictionary<IPAddress, (int Count, DateTime First, DateTime Until)> _failures = new();
     /// <summary>Each phone's last screenshot (by device id, under _lock): the interval holds across its connections.</summary>
     readonly Dictionary<string, DateTime> _lastShot = new(), _lastClip = new();
+    /// <summary>The clips phones saved in the last hour (under _lock).</summary>
+    readonly List<DateTime> _clips = new();
     readonly AutoResetEvent _poke = new(false);
     Thread? _sampler;
     volatile IReadOnlyList<DeckButton> _deck = [];
@@ -418,11 +426,7 @@ public sealed class PhoneServer : IDisposable
                 case "shot":
                     return TakeShot(r);
                 case "clip":
-                    // At most one every ClipInterval per phone, like a screenshot: each clip is up to ~1.5 GB on disk and can prune older ones.
-                    if (TooSoon(server._lastClip, ClipInterval)) { Send(new PhoneMessage { T = "error", N = r.N, Error = "clip-busy" }); return true; }
-                    using (TaskMeter.Measure(EngineTask.Phone))
-                        Send(server._host.SaveClip() is { } noClip ? new PhoneMessage { T = "error", N = r.N, Error = noClip } : new PhoneMessage { T = "ok", N = r.N });
-                    return true;
+                    return SaveClip(r);
                 case "deck" when r.Id is { } id:
                     // only an id: what runs is the button the toolbox saved, never a path or argument from the phone
                     if (PhoneDeck.Find(server._deck, id) is not { } button) { Send(new PhoneMessage { T = "error", N = r.N, Error = "deck-unknown" }); return true; }
@@ -470,6 +474,27 @@ public sealed class PhoneServer : IDisposable
                 last[_device!] = now;
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Only while the toolbox's "Save clip from the phone" switch is on (off by default: a clip can push older ones out of the folder);
+        /// <see cref="ClipInterval"/> (or the clip length) per phone, <see cref="MaxClipsPerHour"/> for all phones.
+        /// </summary>
+        bool SaveClip(PhoneRequest r)
+        {
+            if (!server._state.ClipEnabled) { Send(new PhoneMessage { T = "error", N = r.N, Error = "clip-off" }); return true; }
+            var interval = TimeSpan.FromSeconds(Math.Max(ClipInterval.TotalSeconds, ClipSeconds()));
+            if (TooSoon(server._lastClip, interval)) { Send(new PhoneMessage { T = "error", N = r.N, Error = "clip-busy" }); return true; }
+            lock (server._lock)
+            {
+                var now = server._now();
+                server._clips.RemoveAll(at => now - at >= TimeSpan.FromHours(1));
+                if (server._clips.Count >= MaxClipsPerHour) { Send(new PhoneMessage { T = "error", N = r.N, Error = "clip-limit" }); return true; }
+                server._clips.Add(now);
+            }
+            using (TaskMeter.Measure(EngineTask.Phone))
+                Send(server._host.SaveClip() is { } noClip ? new PhoneMessage { T = "error", N = r.N, Error = noClip } : new PhoneMessage { T = "ok", N = r.N });
+            return true;
         }
 
         bool TakeShot(PhoneRequest r)
@@ -527,7 +552,7 @@ public sealed class PhoneServer : IDisposable
             string mac;
             try { mac = client.Client.LocalEndPoint is IPEndPoint local ? server._host.Mac(local.Address) : ""; }
             catch (Exception ex) when (ex is ObjectDisposedException or SocketException or System.Net.NetworkInformation.NetworkInformationException) { mac = ""; }
-            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts, Mac = mac, Power = server._state.PowerEnabled, Shot = server._state.ShotEnabled });
+            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts, Mac = mac, Power = server._state.PowerEnabled, Shot = server._state.ShotEnabled, Clip = server._state.ClipEnabled });
             SendDeck();
             server.SignedIn();
             return true;

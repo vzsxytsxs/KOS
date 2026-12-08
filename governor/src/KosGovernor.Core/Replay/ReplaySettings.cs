@@ -42,8 +42,9 @@ public sealed class ReplaySettings
     public string? Folder { get; set; }
     /// <summary>Space the clips may take in the folder, in GB; the oldest go first. 0 = no limit.</summary>
     public int FolderLimitGb { get; set; } = 10;
-    public Hotkey SaveHotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x52 };                 // Ctrl+Alt+R
-    public Hotkey ToggleHotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Key = 0x52 }; // Ctrl+Alt+Shift+R
+    // Ctrl+Shift and an F key: no Ctrl+Alt (that is AltGr, a character on many layouts) and no Win (gaming keyboards often turn it off).
+    public Hotkey SaveHotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x79 };   // Ctrl+Shift+F10
+    public Hotkey ToggleHotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x78 }; // Ctrl+Shift+F9
 
     /// <summary>The folder clips go to.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string FolderPath => Folder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "KOS Replays");
@@ -110,8 +111,8 @@ public sealed class ReplaySettings
         r.Codec ??= d.Codec;
         r.SaveHotkey ??= d.SaveHotkey;
         r.ToggleHotkey ??= d.ToggleHotkey;
-        var save = new[] { d.SaveHotkey, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt, Key = 0x43 }, new Hotkey { Modifiers = Hotkey.Win | Hotkey.Alt, Key = 0x52 }, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x52 } };
-        var toggle = new[] { d.ToggleHotkey, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Key = 0x43 }, new Hotkey { Modifiers = Hotkey.Win | Hotkey.Alt | Hotkey.Shift, Key = 0x52 }, new Hotkey { Modifiers = Hotkey.Win | Hotkey.Ctrl | Hotkey.Shift, Key = 0x52 } };
+        var save = new[] { d.SaveHotkey, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x76 }, new Hotkey { Modifiers = Hotkey.Alt | Hotkey.Shift, Key = 0x79 } };     // F7, Alt+Shift+F10
+        var toggle = new[] { d.ToggleHotkey, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x75 }, new Hotkey { Modifiers = Hotkey.Alt | Hotkey.Shift, Key = 0x78 } }; // F6, Alt+Shift+F9
         if (Hotkeys.TakenElsewhere(c, r.SaveHotkey, "replay-save")) r.SaveHotkey = Hotkeys.FirstFree(c, save, "replay-save") ?? r.SaveHotkey;
         if (Hotkeys.TakenElsewhere(c, r.ToggleHotkey, "replay-toggle")) r.ToggleHotkey = Hotkeys.FirstFree(c, toggle, "replay-toggle") ?? r.ToggleHotkey;
     }

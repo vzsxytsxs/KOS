@@ -43,6 +43,8 @@ internal sealed class ReplayHost : IDisposable
     /// <summary>The status window's and the panel's line.</summary>
     public string State => _state;
     public bool Recording => _running is { Ready: true };
+    /// <summary>The clip length in seconds (the phone saves at most one clip per length).</summary>
+    public int ClipSeconds => _config().Replay.Seconds;
 
     /// <summary>Whether KosReplay.exe should run now (pure: the tests drive it). A game's own choice counts only while it holds gamemode.</summary>
     internal static bool Wanted(ReplaySettings s, bool gamemode, PerGameSettings? game) =>
@@ -64,8 +66,9 @@ internal sealed class ReplayHost : IDisposable
         if (s.Mic is { } mic) b.Append(" --mic \"").Append(mic).Append('"');
         b.Append(CultureInfo.InvariantCulture, $" --out-volume {s.OutVolume} --mic-volume {s.MicVolume}");
         if (s.SeparateTracks) b.Append(" --split");
-        // A trailing backslash (D:\) is doubled: before a closing quote it would escape it.
-        b.Append(" --folder \"").Append(s.FolderPath.EndsWith('\\') ? s.FolderPath + "\\" : s.FolderPath).Append('"');
+        // Trailing backslashes (D:\, D:\Clips\\) are doubled: before a closing quote they would escape it (CommandLineToArgvW's rule).
+        var folder = s.FolderPath;
+        b.Append(" --folder \"").Append(folder).Append('\\', folder.Length - folder.TrimEnd('\\').Length).Append('"');
         b.Append(CultureInfo.InvariantCulture, $" --max-mb {(long)s.FolderLimitGb * 1024} --pipe-in {pipeIn} --pipe-out {pipeOut}");
         return b.ToString();
     }
@@ -95,8 +98,8 @@ internal sealed class ReplayHost : IDisposable
             if (_unavailable is not null && _unavailableFor != signature) _unavailable = null; // the settings changed: tried again
             if (_running is { } r && (!wanted || r.Signature != signature || r.Ended))
             {
-                Stop(r);
                 _running = null;
+                ThreadPool.QueueUserWorkItem(_ => Stop(r)); // its quit and wait (a clip being written) never hold the engine's loop
             }
             if (!wanted) { _state = s.Enabled ? "On: waits for gamemode" : "Off"; _waitingForWindow = null; return; }
             if (_running is not null) return;
@@ -163,7 +166,7 @@ internal sealed class ReplayHost : IDisposable
         }
     }
 
-    void Stop(Running r)
+    static void Stop(Running r)
     {
         r.Stopping = true;
         Send(r, "quit");
@@ -171,29 +174,68 @@ internal sealed class ReplayHost : IDisposable
         r.Job.Dispose(); // KILL_ON_JOB_CLOSE
         try { r.Input.Dispose(); } catch (IOException) { } // the pipe broke already
         r.Output.Dispose();
-        _state = "Off";
     }
 
-    static bool Send(Running r, string command)
+    static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>A command to KosReplay.exe; one that stops reading its pipe is ended (its job closed) rather than waited on.</summary>
+    static bool Send(Running r, string command) => Send(r.Input, command, SendTimeout, () =>
     {
+        Log.Warn($"Instant replay: KosReplay.exe didn't take \"{command}\" within {SendTimeout.TotalSeconds:0} s; ended.");
+        r.Job.Dispose();
+    });
+
+    /// <summary>Writes one line, waiting at most <paramref name="timeout"/>; past it <paramref name="stuck"/> runs (it should break the pipe).</summary>
+    internal static bool Send(Stream input, string command, TimeSpan timeout, Action stuck)
+    {
+        var bytes = Encoding.UTF8.GetBytes(command + "\n");
+        var write = Task.Run(() => { input.Write(bytes); input.Flush(); });
         try
         {
-            var bytes = Encoding.UTF8.GetBytes(command + "\n");
-            r.Input.Write(bytes);
-            r.Input.Flush();
-            return true;
+            if (write.Wait(timeout)) return true;
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { return false; }
+        catch (AggregateException ex) when (ex.InnerException is IOException or ObjectDisposedException or InvalidOperationException) { return false; }
+        _ = write.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted); // the write fails once the pipe breaks: observed here
+        stuck();
+        return false;
+    }
+
+    internal const int MaxLine = 2048;
+
+    /// <summary>
+    /// Reads <paramref name="input"/>'s lines (UTF-8, \n or \r\n) into <paramref name="line"/> until it ends; false when one ran past
+    /// <see cref="MaxLine"/> bytes (the reading stops there: only a process that isn't KosReplay as built writes that).
+    /// </summary>
+    internal static bool ReadLines(Stream input, Action<string> line)
+    {
+        var buffer = new byte[MaxLine];
+        var chunk = new byte[512];
+        var used = 0;
+        int n;
+        while ((n = input.Read(chunk, 0, chunk.Length)) > 0)
+            for (var i = 0; i < n; i++)
+            {
+                if (chunk[i] == (byte)'\n')
+                {
+                    line(Encoding.UTF8.GetString(buffer, 0, used > 0 && buffer[used - 1] == (byte)'\r' ? used - 1 : used));
+                    used = 0;
+                }
+                else if (used == MaxLine) return false;
+                else buffer[used++] = chunk[i];
+            }
+        return true;
     }
 
     void Read(Running r)
     {
         try
         {
-            using var reader = new StreamReader(r.Output, new UTF8Encoding(false), false, 1024, leaveOpen: true);
-            while (reader.ReadLine() is { } line)
-                try { Handle(r, line.Length > 2048 ? line[..2048] : line); }
+            var fits = ReadLines(r.Output, line =>
+            {
+                try { Handle(r, line); }
                 catch (Exception ex) { Log.Error("Instant replay: a line from KosReplay.exe failed", ex); }
+            });
+            if (!fits) { Log.Warn($"Instant replay: a line from KosReplay.exe ran past {MaxLine} bytes; ended."); r.Job.Dispose(); }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { } // the pipe closed
         r.Ended = true;
@@ -241,13 +283,16 @@ internal sealed class ReplayHost : IDisposable
     {
         var s = _config().Replay;
         string? why;
+        Running? running;
         lock (_lock)
         {
-            why = !s.Enabled && _running is null ? "replay-off" // a game's own "on" records with the replay off
+            running = _running;
+            why = !s.Enabled && running is null ? "replay-off" // a game's own "on" records with the replay off
                 : _unavailable is not null ? "replay-unavailable"
-                : _running is not { Ready: true } r ? "replay-not-recording"
-                : Send(r, "save") ? null : "replay-not-recording";
+                : running is not { Ready: true } ? "replay-not-recording"
+                : null;
         }
+        if (why is null && !Send(running!, "save")) why = "replay-not-recording"; // outside the lock: the engine's loop never waits on the pipe
         if (why is not null && fromKey)
             _notice("Clip not saved", why switch
             {

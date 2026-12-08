@@ -84,7 +84,7 @@ namespace
     {
         std::lock_guard lock(g_sendLock);
         const auto text = line + "\n";
-        const HANDLE h = g_probe ? GetStdHandle(STD_OUTPUT_HANDLE) : g_out;
+        const HANDLE h = g_out != INVALID_HANDLE_VALUE || !g_probe ? g_out : GetStdHandle(STD_OUTPUT_HANDLE); // the probe: its pipe, or stdout by hand
         DWORD written = 0;
         if (h != INVALID_HANDLE_VALUE && h) WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
     }
@@ -1091,11 +1091,17 @@ namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 {
+    // DLLs only from System32: never one planted beside the exe or in the current folder. Media Foundation and D3D are delay-loaded
+    // (shell\build.cmd), so they load after this line; the rest of the static imports follow /DEPENDENTLOADFLAG.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     auto args = SplitCommandLine(GetCommandLineW());
     if (!args.empty()) args.erase(args.begin());
     const auto problem = Parse(args, g_options);
     g_probe = g_options.Probe;
+    if (g_probe && !g_options.PipeOut.empty()) // KOS Governor's probe reads it there
+        try { g_out = OpenPipe(g_options.PipeOut, GENERIC_WRITE); }
+        catch (const Failure&) { return 5; } // nobody to tell
     if (!problem.empty()) { Send("error arguments\t" + Utf8(problem)); return 2; }
     if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) { Send("unavailable media\tWindows' Media Foundation isn't there."); return 3; }
     if (g_probe) { Probe(); return 0; }

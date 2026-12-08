@@ -98,6 +98,14 @@ public static class PhoneControl
         Log.Info($"Phone API: screenshots from the phone turned {(on ? "on" : "off")}.");
     }
 
+    /// <summary>Save clip from the phone: KOS Engine reads it at once.</summary>
+    public static void SetClip(bool on)
+    {
+        PhoneApi.Change(s => { s.ClipEnabled = on; return 0; });
+        GovernorFanCurve.WakeEngine();
+        Log.Info($"Phone API: saving clips from the phone turned {(on ? "on" : "off")}.");
+    }
+
     /// <summary>Sets the terminal's PIN (only a salted hash is saved; every phone's wrong attempts are cleared); why not, or null.</summary>
     public static string? SetTerminalPin(string pin)
     {
