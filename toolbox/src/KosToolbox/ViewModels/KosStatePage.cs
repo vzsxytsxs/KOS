@@ -82,6 +82,22 @@ public sealed class KosAreaGroup(KosStatePageViewModel page, KosArea area, IRead
     internal void Refresh() => Raise(nameof(IsChecked));
 }
 
+/// <summary>A difference found after a Windows update, with its own Reapply (the page's apply, for this item only).</summary>
+public sealed class KosUndoneRowViewModel(KosUndoneRow row, Func<IReadOnlyList<KosItem>, Task> apply, Func<bool> idle)
+{
+    public KosUndoneRow Row { get; } = row;
+    public string Text => Txt.KosUndoneRow(Row);
+    public string? Tooltip => Row.Item.NotFixable ?? (Row.Item.Detail.Length == 0 ? null : Row.Item.Detail);
+    public bool CanReapply => Row.Item.NotFixable is null;
+    public ICommand ReapplyCommand { get; } = new AsyncCommand(() => apply(new[] { row.Item }), () => idle() && row.Item.NotFixable is null);
+}
+
+/// <summary>One line of the Windows Update, Store and winget health check.</summary>
+public sealed record HealthRowViewModel(HealthRow Row)
+{
+    public string Status => Txt.HealthStatus(Row.Ok, Row.Reason);
+}
+
 /// <summary>sfc or DISM on the Repair Windows tab, with its own progress bar and result.</summary>
 public sealed class RepairToolViewModel : ObservableObject
 {
@@ -179,6 +195,42 @@ public sealed class KosStatePageViewModel : PageViewModel
         ExpandAllCommand = new RelayCommand(() => { foreach (var g in _groups) g.IsExpanded = true; });
         CollapseAllCommand = new RelayCommand(() => { foreach (var g in _groups) g.IsExpanded = false; });
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
+        HealthCommand = new AsyncCommand(RunHealthAsync, () => !_healthBusy);
+    }
+
+    // ----- after a Windows update: what differs now, grouped, each with its own Reapply -----
+    KosUpdateReport? _update;
+    IReadOnlyList<KosUndoneRowViewModel> _undone = Array.Empty<KosUndoneRowViewModel>();
+    public KosUpdateReport? Update
+    {
+        get => _update;
+        private set { Set(ref _update, value); Raise(nameof(ShowUpdate)); Raise(nameof(UpdateTitle)); Raise(nameof(UpdateOther)); Raise(nameof(UpdateNothing)); }
+    }
+    public bool ShowUpdate => _update is not null;
+    public string? UpdateTitle => _update is { } u ? Txt.KosUpdateTitle(u.Since) : null;
+    public string? UpdateOther => _update is { } u ? Txt.KosUpdateOther(u.Other) : null;
+    public bool UpdateNothing => _update is { Rows.Count: 0 };
+    public IReadOnlyList<KosUndoneRowViewModel> UndoneRows { get => _undone; private set => Set(ref _undone, value); }
+
+    // ----- Windows Update, Store and winget: read-only health -----
+    bool _healthBusy;
+    IReadOnlyList<HealthRowViewModel> _health = Array.Empty<HealthRowViewModel>();
+    public IReadOnlyList<HealthRowViewModel> HealthRows { get => _health; private set => Set(ref _health, value); }
+    public ICommand HealthCommand { get; }
+    /// <summary>What the health check reads (a test gives its own).</summary>
+    internal Func<HealthReader> HealthReaderFactory { get; set; } = WindowsHealth.Real;
+
+    internal async Task RunHealthAsync()
+    {
+        _healthBusy = true;
+        CommandManager.InvalidateRequerySuggested();
+        try { HealthRows = (await Task.Run(() => WindowsHealth.Evaluate(HealthReaderFactory()))).Select(r => new HealthRowViewModel(r)).ToList(); }
+        catch (Exception ex)
+        {
+            Log.Error("Health check failed", ex);
+            Toasts.Show(Txt.ReadErrorWith(ex.Message), ToastKind.Error);
+        }
+        finally { _healthBusy = false; CommandManager.InvalidateRequerySuggested(); }
     }
 
     // ----- KOS Doctor: "Repair what Windows Update undid" checks again, previews only what changed outside the toolbox, and Repair applies exactly that -----
@@ -295,6 +347,7 @@ public sealed class KosStatePageViewModel : PageViewModel
         foreach (var t in Tabs) t.IsSelected = t.Key == key;
         Raise(nameof(ShowCheck));
         Raise(nameof(ShowRepair));
+        if (key == "repair" && _health.Count == 0 && !_healthBusy) MainViewModel.Fire(RunHealthAsync());
     }
 
     async Task RunRepairAsync(RepairToolViewModel tool)
@@ -389,6 +442,7 @@ public sealed class KosStatePageViewModel : PageViewModel
             Show(report);
             // Home's notice is about this build until Windows changes it again.
             AppSettings.Current.KosCheckedBuild = KosSnapshots.BuildText(report.MachineNow.Windows);
+            AppSettings.Current.KosCheckedUpdates = report.MachineNow.Windows?.Updates;
             AppSettings.Current.Save();
             KosStateSummary.Write(report); // KOS Start's KOS state line
             if (saveIfClean && report.Clean)
@@ -418,6 +472,8 @@ public sealed class KosStatePageViewModel : PageViewModel
         Unreadable = report.Unreadable > 0 ? Txt.KosUnreadable(report.Unreadable, Elevation.IsAdmin) : null;
         _report = report;
         _checkedAt = DateTime.Now;
+        Update = KosUpdateReport.From(report);
+        UndoneRows = _update is { } u ? u.Rows.Select(r => new KosUndoneRowViewModel(r, i => Applier(i), () => !_busy)).ToList() : Array.Empty<KosUndoneRowViewModel>();
         Regroup();
         Changed();
         int Count(KosSection s) => report.Items.Count(i => i.Section == s);
@@ -447,7 +503,8 @@ public sealed class KosStatePageViewModel : PageViewModel
             {
                 if (_tweaks.FirstOrDefault(t => t.Tweak.Id == item.TweakId) is not { } t) continue;
                 await t.EnsureLoadedAsync();
-                if (t.KosDefault is not { } option) continue;
+                // the option the user chose in the toolbox when an update undid it, else the KOS one
+                if ((item.Option ?? t.KosDefault) is not { } option) continue;
                 if (await t.ApplyAsync(option, warn: false)) { if (t.NeedsWarning(option)) warned.Add(t.Name); }
                 else if (t.Declined) declined.Add(item.Id);
             }

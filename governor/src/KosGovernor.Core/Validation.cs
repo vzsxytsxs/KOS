@@ -38,6 +38,7 @@ public static class Validation
             if (GameNameProblem(g.Name) is { } e) yield return $"Game list: {e}";
         foreach (var dup in c.AutoGamemode.Games.GroupBy(g => GameList.Key(g.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
             yield return $"Game list: {dup.Key} appears twice.";
+        foreach (var e in GameSettingsProblems(c)) yield return e;
         foreach (var p in c.Profiles)
         {
             foreach (var list in new[] { p.Rules, p.OnEnable.Rules, p.OnDisable.Rules })
@@ -66,6 +67,32 @@ public static class Validation
                 if (StartProblem(s) is { } e) yield return $"{p.Name}: {e}";
         }
     }
+
+    public const int MaxPerGame = 500, MinDpi = 50, MaxDpi = 50000;
+
+    /// <summary>The per-game settings: a program name each, once; a profile that exists; values in range.</summary>
+    public static IEnumerable<string> GameSettingsProblems(GovernorConfig c)
+    {
+        if (c.AutoGamemode.PerGame is not { } list) yield break;
+        if (list.Count > MaxPerGame) yield return $"Game settings: at most {MaxPerGame} games.";
+        foreach (var g in list)
+        {
+            if (g is null || g.Name is null) { yield return "Game settings: an entry without a program."; continue; }
+            var who = $"Game settings for {GameList.Key(g.Name)}";
+            if (GameNameProblem(g.Name) is { } e) yield return $"{who}: {e}";
+            if (g.Profile is { } p && !c.Profiles.Any(x => x.Name.Equals(p, StringComparison.OrdinalIgnoreCase))) yield return $"{who}: there is no profile \"{p}\".";
+            if (g.Dpi is < MinDpi or > MaxDpi) yield return $"{who}: DPI must be {MinDpi}–{MaxDpi}.";
+            if (g.PollingHz is { } hz && !PollingRates.Contains(hz)) yield return $"{who}: the polling rate must be one of {string.Join(", ", PollingRates)} Hz.";
+            if (g.Equalizer is { } eq && (eq.Trim().Length == 0 || eq.Length > 60)) yield return $"{who}: the equalizer profile name must have 1 to 60 characters.";
+            if (g.FpsLimit is < 10 or > 1000) yield return $"{who}: the frame limit must be 10–1000 FPS.";
+            if (g.DisplayMode is { } d && (d.Width is < 320 or > 16384 || d.Height is < 200 or > 16384 || d.RefreshHz is < 24 or > 1000))
+                yield return $"{who}: the screen mode must be at least 320×200 and at most 16384×16384, at 24–1000 Hz.";
+        }
+        foreach (var dup in list.Where(g => g?.Name is not null).GroupBy(g => GameList.Key(g.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            yield return $"Game settings: {dup.Key} appears twice.";
+    }
+
+    public static readonly int[] PollingRates = { 125, 250, 500, 1000, 2000, 4000, 8000 };
 
     public static string? MaskProblem(CpuMask m, IEnumerable<CpuMask> all, CpuTopology topo)
     {

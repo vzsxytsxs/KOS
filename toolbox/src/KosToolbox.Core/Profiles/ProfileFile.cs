@@ -32,6 +32,14 @@ public sealed class ProfileFile
     public List<string> Governor { get; } = new();
     /// <summary>GPU overclock profiles as the GPU page saves them; read by the toolbox's GPU page code.</summary>
     public List<string> Gpu { get; } = new();
+    /// <summary>KOS Governor's per-game gamemode settings, each as the Governor writes one; read by the Governor's own code.</summary>
+    public List<string> Games { get; } = new();
+    /// <summary>KOS Start's layout, quick buttons, pins and folders (one object); null = not in the file.</summary>
+    public string? Start { get; set; }
+    /// <summary>Stream Deck buttons (name, program, arguments, icon); imported ones wait for the user's confirmation before they run.</summary>
+    public List<string> Deck { get; } = new();
+    /// <summary>KOS Equalizer profiles (one per name).</summary>
+    public List<string> Equalizer { get; } = new();
     /// <summary>Top-level sections this version doesn't know: listed, never used.</summary>
     public List<string> Unknown { get; } = new();
 
@@ -65,6 +73,13 @@ public sealed class ProfileFile
                     case "toolbox": ReadSettings(p.Value, file.Toolbox); break;
                     case "governor": ReadObjects(p.Value, "governor", file.Governor); break;
                     case "gpu": ReadObjects(p.Value, "gpu", file.Gpu); break;
+                    case "games": ReadObjects(p.Value, "games", file.Games); break;
+                    case "deck": ReadObjects(p.Value, "deck", file.Deck); break;
+                    case "equalizer": ReadObjects(p.Value, "equalizer", file.Equalizer); break;
+                    case "start":
+                        if (p.Value.ValueKind != JsonValueKind.Object) throw new InvalidDataException(Txt.ProfileBadSection("start"));
+                        file.Start = p.Value.GetRawText();
+                        break;
                     default: if (file.Unknown.Count < MaxListItems) file.Unknown.Add(Trim(p.Name, 40)!); break;
                 }
             }
@@ -122,6 +137,10 @@ public sealed class ProfileFile
             w.WriteEndObject();
             WriteObjects(w, "governor", Governor);
             WriteObjects(w, "gpu", Gpu);
+            WriteObjects(w, "games", Games);
+            WriteObjects(w, "deck", Deck);
+            WriteObjects(w, "equalizer", Equalizer);
+            if (Start is not null) { w.WritePropertyName("start"); using var d = JsonDocument.Parse(Start); d.RootElement.WriteTo(w); }
             w.WriteEndObject();
         }
         return ms.ToArray();

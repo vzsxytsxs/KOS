@@ -62,6 +62,12 @@ public static partial class Txt
         EqMasterTurnedOn = "KOS Equalizer is on: each device plays its profile again.",
         EqNewName = "Profile", EqImportedName = "Imported", EqPresetFootsteps = "Footsteps (FPS)",
         EqNameLength = "A name has 1 to 64 characters.", EqNameTaken = "Another profile has this name.";
+    // ---------- volume leveler ----------
+    public const string EqLevelerTitle = "Volume leveler", EqLevelerToggle = "Level the volume",
+        EqLevelerTargetLabel = "Target level",
+        EqLevelerQuiet = "Quieter (-24 dB)", EqLevelerNormal = "Normal (-20 dB)", EqLevelerLoud = "Louder (-16 dB)",
+        EqLevelerHint = "Evens out quiet and loud sound after the equalizer: raises quiet parts by up to 12 dB, lowers loud ones, and never lets a peak past -1 dB. Silence and background hiss aren't raised. Applies whatever profile plays; off when KOS Equalizer is switched off.";
+    public static string EqLevelerSet(bool on, string target) => on ? $"Volume leveler on: {target}." : "Volume leveler off.";
     public static string EqCopyName(string name) => $"{name} copy";
     public static string EqConfigFailed(string error) => $"The profiles couldn't be read, so nothing is saved over them: {error}";
     public static string EqActiveSet(string? profile) => $"Active profile: {profile ?? "flat"}.";

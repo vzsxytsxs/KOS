@@ -1530,8 +1530,11 @@
                         <TextBlock Text="{Binding Elapsed}" FontWeight="SemiBold" Margin="0,8,0,0"
                                    Visibility="{Binding Elapsed, Converter={StaticResource NotEmptyToVis}}" />
                     </StackPanel>
-                    <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="{Binding ToggleText}" MinWidth="90" VerticalAlignment="Center"
-                            Command="{Binding ToggleCommand}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{x:Static t:Txt.StutterSave}" ToolTip="{x:Static t:Txt.StutterSaveTip}" Command="{Binding SaveReportCommand}" Margin="0,0,8,0"
+                                Visibility="{Binding HasReport, Converter={StaticResource BoolToVis}}" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding ToggleText}" MinWidth="90" Command="{Binding ToggleCommand}" />
+                    </StackPanel>
                 </Grid>
             </Border>
 

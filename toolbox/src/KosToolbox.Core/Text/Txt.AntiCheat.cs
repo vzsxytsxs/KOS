@@ -1,3 +1,5 @@
+using KosToolbox.Core.SystemInfo;
+
 namespace KosToolbox.Core.Text;
 
 /// <summary>Texts for the anti-cheat compatibility check and its switch (Windows › Security, Home).</summary>
@@ -8,7 +10,7 @@ public static partial class Txt
         AntiCheatFixLabel = "What to do",
         AntiCheatAppliesLabel = "Applies to",
         AntiCheatSwitchHeading = "Compatibility switch",
-        AntiCheatNote = "A read-only check of what this PC shows that an anti-cheat may object to. It does not know which games or anti-cheats you play: it never says an anti-cheat will accept or refuse this PC.",
+        AntiCheatNote = "A read-only check of what this PC shows that an anti-cheat may object to. It does not know which games or anti-cheats you play and never says an anti-cheat will accept this PC; it says one refuses it only where that anti-cheat's official pages require what this PC fails.",
         AntiCheatSwitchOnDefaultBasic = "On (the Basic profile's default)",
         AntiCheatSwitchOffDefaultAdvanced = "Off (the Advanced profile's default)",
         AntiCheatSwitchOnSet = "On",
@@ -67,7 +69,67 @@ public static partial class Txt
     public const string AntiCheatFirewall = "KOS Firewall is on. It blocks everything its own rules do not allow, so an anti-cheat's programs and services can lose network access until you allow them.",
         AntiCheatFirewallFix = "Allow the anti-cheat's programs and services on the Firewall page, or use the Windows firewall.";
 
-    public const string AntiCheatSecureBootOff = "Secure Boot is off or not available on this PC. KOS knows of no anti-cheat requirement for it and can't tell which anti-cheats ask.";
+    public const string AntiCheatSecureBootOff = "Secure Boot is off or not available on this PC. The anti-cheat requirements below say which anti-cheats ask for it.";
+
+    // ---------- the requirements checklist (AntiCheatRequirements) ----------
+    public const string AcReqHeading = "Anti-cheat requirements",
+        AcReqThisPc = "This PC",
+        AcReqIntro = "What each anti-cheat's official support pages say it requires, against what this PC shows. Only what those pages state is listed; nothing is guessed. A pass doesn't mean the anti-cheat accepts this PC.",
+        AcReqPass = "Pass", AcReqFail = "Fail", AcReqUnknownResult = "Unknown",
+        AcReqRequired = "required", AcReqRequiredForSome = "required for some players or modes",
+        AcReqInstalled = "installed", AcReqNotInstalled = "not installed", AcReqNotDetected = "KOS doesn't detect whether it's installed",
+        AcReqNotStatedLabel = "Its official pages say nothing about",
+        AcReqNothingStated = "Its official pages that KOS could read state none of these requirements.",
+        AcReqYes = "yes", AcReqNo = "no",
+        AcReqNoStatement = "No official statement found (checked 2026-12-07).",
+        AcReqTpm20 = "TPM 2.0, seen by Windows",
+        AcReqTpmNone = "Windows sees no TPM (absent, or off in the BIOS)",
+        AcReqSecureBootOn = "On",
+        AcReqSecureBootOff = "Off (the PC boots in UEFI mode)",
+        AcReqSecureBootNone = "Not available (legacy BIOS boot, or Windows doesn't report it)",
+        AcReqRunning = "Running", AcReqNotRunning = "Not running";
+
+    public const string AcReqRicochet = "Ricochet (Call of Duty)", AcReqJavelin = "EA Javelin (Battlefield 6)", AcReqBattlEye = "BattlEye", AcReqEac = "Easy Anti-Cheat",
+        AcReqEsea = "ESEA", AcReqGameGuard = "nProtect GameGuard";
+
+    public const string AcReqVanguardNote = "Riot says Kernel DMA protection is not a Vanguard requirement (IOMMU on in the BIOS is what it checks), and VAN:RESTRICTION also asks for Windows build 19045 or 26100 and later.",
+        AcReqFaceitNote = "FACEIT requires IOMMU for a share of players (everyone above 3,000 Elo since August 2025) and VBS with it. Its Secure Boot page speaks of \"the required 2023 Microsoft certificates\" that modern BIOS updates bring.",
+        AcReqRicochetNote = "Black Ops 7: without them some modes, Ranked included, are closed; the page also says other security measures may be enforced.",
+        AcReqBattlEyeNote = "BattlEye's FAQ says Kernel-mode Hardware-enforced Stack Protection (under Core isolation) stops its driver from loading, and test signing mode isn't supported.",
+        AcReqEacNote = "No official Easy Anti-Cheat page could be read; requirements vary by game.",
+        AcReqEseaNote = "ESEA's support now sends to FACEIT's help center; no ESEA statement found.";
+
+    public static string AcReqItem(PlatformItem item) => item switch
+    {
+        PlatformItem.Tpm2 => "TPM 2.0",
+        PlatformItem.SecureBoot => "Secure Boot",
+        PlatformItem.Ca2023 => "Secure Boot 2023 certificate (Windows UEFI CA 2023)",
+        PlatformItem.Vbs => "Virtualization-based security (VBS)",
+        PlatformItem.Hvci => "Memory integrity (HVCI)",
+        _ => "IOMMU (Intel VT-d / AMD-Vi)",
+    };
+
+    public static string AcReqFix(PlatformItem item) => item switch
+    {
+        PlatformItem.Tpm2 => "In the BIOS, turn on the firmware TPM (Intel PTT or AMD fTPM) or the TPM chip; tpm.msc shows what Windows sees. A BIOS update may be needed.",
+        PlatformItem.SecureBoot => "In the BIOS, boot in UEFI mode with CSM (legacy boot) off, then turn Secure Boot on. The system disk must be GPT.",
+        PlatformItem.Ca2023 => "Install the latest Windows updates and the PC maker's latest BIOS: Windows adds the 2023 certificates to the Secure Boot database (it can take several restarts).",
+        PlatformItem.Vbs => "Turn virtualization (Intel VT-x / AMD SVM) on in the BIOS, then Virtualization-based security on under Windows › Security (a restart applies it).",
+        PlatformItem.Hvci => AntiCheatHvciFix,
+        _ => "In the BIOS, turn on VT-d (Intel) or IOMMU / AMD-Vi (AMD).",
+    };
+
+    public static string AcReqNotRead(string why) => $"Couldn't be read ({why})";
+    public static string AcReqTpmOther(int version) => version == 1 ? "TPM 1.2 (not 2.0)" : $"TPM of an unknown version ({version})";
+    public static string AcReqCertsFromDb(string windows, string uefi, string optionRom, string kek) =>
+        $"Secure Boot database: Windows UEFI CA 2023 {windows}, Microsoft UEFI CA 2023 {uefi}, Microsoft Option ROM UEFI CA 2023 {optionRom}; KEK 2K CA 2023 in KEK: {kek}";
+    public static string AcReqCertsFromRegistry(int? capable, string? status, string why) =>
+        $"From Windows' servicing values (the database itself needs administrator{(why.Length > 0 ? ": " + why : "")}): WindowsUEFICA2023Capable {(capable?.ToString() ?? "absent")}, UEFICA2023Status {status ?? "absent"}";
+    public static string AcReqIommu(string? table, bool? kernelDma) =>
+        (table switch { "DMAR" => "The firmware publishes the IOMMU table (DMAR, Intel VT-d)", "IVRS" => "The firmware publishes the IOMMU table (IVRS, AMD-Vi)", _ => "The firmware publishes no IOMMU table (DMAR or IVRS)" })
+        + "; Kernel DMA protection " + (kernelDma switch { true => "on", false => "off", _ => "not reported" });
+    public static string AcReqFailed(string name, IEnumerable<string> items) =>
+        $"{name} requires, per its official support pages, what this PC fails: {string.Join(", ", items)}.";
 
     public static string AntiCheatUnknown(string what, string why) => $"{what} couldn't be read ({why}).";
     public const string AntiCheatIsolationUnknown = "The state of VBS and memory integrity couldn't be read (Windows tells only an administrator when VBS is off). Run the Toolbox as administrator to check it.";

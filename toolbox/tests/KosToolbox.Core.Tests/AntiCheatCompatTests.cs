@@ -10,7 +10,7 @@ namespace KosToolbox.Core.Tests;
 /// The anti-cheat compatibility check over a fake reader: every condition, the severity rules (Info with no anti-cheat installed), the fixes, the sources, and
 /// that a failed read never throws. Nothing here reads or changes the host.
 /// </summary>
-public sealed class AntiCheatCompatTests
+public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     sealed class Fake : ISystemReader
     {
@@ -41,7 +41,20 @@ public sealed class AntiCheatCompatTests
         public GovernorUse? Governor() => Guard(nameof(Governor), () => Use);
         public bool KosFirewallOn() => Guard(nameof(KosFirewallOn), () => Firewall);
         public KosProfile? Profile() => Guard(nameof(Profile), () => Prof);
+        // The requirements: a TPM 2.0, an Intel IOMMU table, Kernel DMA protection on, a db holding the Windows UEFI CA 2023 (nothing to find).
+        public int Tpm { get; set; } = 2;
+        public List<string> Acpi { get; } = ["FACP", "APIC", "DMAR"];
+        public bool? Dma { get; set; } = true;
+        /// <summary>UEFI variables by name; a name missing here is absent.</summary>
+        public Dictionary<string, byte[]> Uefi { get; } = new() { ["db"] = Cert(AntiCheatRequirements.WindowsCa2023) };
+        public int TpmVersion() => Guard(nameof(TpmVersion), () => Tpm);
+        public IReadOnlyList<string> AcpiTables() => Guard(nameof(AcpiTables), () => Acpi);
+        public bool? KernelDmaProtection() => Guard(nameof(KernelDmaProtection), () => Dma);
+        public byte[]? UefiVariable(string name, string guid) => Guard(nameof(UefiVariable), () => Uefi.TryGetValue(name, out var v) ? v : null);
     }
+
+    /// <summary>A made-up signature list holding certificates with these common names (the check only looks for the names).</summary>
+    internal static byte[] Cert(params string[] names) => [0xA1, 0x59, 0xC0, 0xA5, .. names.SelectMany(n => new byte[] { 0x30, 0x82, 0x13 }.Concat(System.Text.Encoding.ASCII.GetBytes(n))), 0x00];
 
     const string Ci = @"SYSTEM\CurrentControlSet\Control\CI\Config|VulnerableDriverBlocklistEnable", Boot = @"SYSTEM\CurrentControlSet\Control\SecureBoot\State|UEFISecureBootEnabled",
         Shell = @"Software\TheKOS\Shell|", Switch = @"SOFTWARE\TheKOS|AntiCheatCompat", Imod = @"SOFTWARE\TheKOS|XhciImod";
@@ -117,7 +130,9 @@ public sealed class AntiCheatCompatTests
             Assert.Equal(AntiCheatSeverity.MayBlock, Get(r, id).Severity);
         foreach (var id in new[] { "kos-shell", "secure-boot-off", "installed" })
             Assert.Equal(AntiCheatSeverity.Info, Get(r, id).Severity);
-        Assert.Equal(AntiCheatSeverity.MayBlock, r.Worst);
+        // Secure Boot off: Riot's support page says Vanguard requires it (VAN 9003), so that one blocks.
+        Assert.Equal(AntiCheatSeverity.Blocks, Get(r, "requires-riot-vanguard").Severity);
+        Assert.Equal(AntiCheatSeverity.Blocks, r.Worst);
         // Worst first.
         Assert.Equal(r.Findings.OrderByDescending(x => x.Severity).Select(x => x.Id), r.Findings.Select(x => x.Id));
     }
@@ -514,7 +529,7 @@ public sealed class AntiCheatCompatTests
     [Fact]
     public void TheWorstSeverityAndCountsCoverBlocks()
     {
-        // Nothing in the project's text justifies Blocks yet, so the aggregation is tested with made-up findings.
+        // The aggregation is tested with made-up findings.
         AntiCheatFinding F(AntiCheatSeverity s) => new("x", s, "t", [], null, "s", false);
         var r = new AntiCheatReport([], [F(AntiCheatSeverity.Info), F(AntiCheatSeverity.Blocks), F(AntiCheatSeverity.MayBlock), F(AntiCheatSeverity.MayBlock)], true, false);
         Assert.Equal(AntiCheatSeverity.Blocks, r.Worst);
@@ -564,6 +579,193 @@ public sealed class AntiCheatCompatTests
     [Fact]
     public void ABrokenConfigThrowsSoTheCheckReportsItAsUnknown() => Assert.ThrowsAny<Exception>(() => SystemReader.ParseGovernor("{ nope"));
 
+    // ---------- the requirements checklist ----------
+
+    static AntiCheatChecklist List(AntiCheatReport r, string name) => r.Checklists!.Single(c => c.Name == name);
+    static CheckResult Result(AntiCheatReport r, string name, PlatformItem item) => List(r, name).Items.Single(i => i.Item == item).Result;
+    static PlatformCheck Pc(AntiCheatReport r, PlatformItem item) => r.Platform!.Single(p => p.Item == item);
+
+    [Fact]
+    public void ACleanPcPassesEveryChecklistLine()
+    {
+        var r = AntiCheatCompat.Check(Clean("vgc", "FACEIT"));
+        Assert.All(r.Platform!, p => Assert.True(p.Ok, p.Item + ": " + p.Detail));
+        Assert.All(r.Checklists!.SelectMany(c => c.Items), i => Assert.Equal(CheckResult.Pass, i.Result));
+        Assert.DoesNotContain(r.Findings, f => f.Id.StartsWith("requires-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EveryKnownAntiCheatHasAChecklistAndOnlyVanguardAndFaceitAreDetected()
+    {
+        var r = AntiCheatCompat.Check(Clean("vgc"));
+        Assert.Equal(["Riot Vanguard", "FACEIT", Txt.AcReqRicochet, Txt.AcReqJavelin, Txt.AcReqBattlEye, Txt.AcReqEac, Txt.AcReqEsea, Txt.AcReqGameGuard], r.Checklists!.Select(c => c.Name));
+        Assert.True(List(r, "Riot Vanguard").Installed);
+        Assert.False(List(r, "FACEIT").Installed);
+        Assert.Null(List(r, Txt.AcReqBattlEye).Installed);
+        // Every stated requirement has an official https source; what isn't stated is listed as such, never as a requirement.
+        foreach (var c in r.Checklists!)
+        {
+            Assert.All(c.Items, i => Assert.StartsWith("https://", i.Source));
+            Assert.Equal(Enum.GetValues<PlatformItem>().Length, c.Items.Count + c.NotStated.Count);
+        }
+        Assert.Empty(List(r, Txt.AcReqBattlEye).Items);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)] // TPM 1.2 isn't 2.0
+    [InlineData(2, true)]
+    public void TpmTwoPointZeroIsWhatPasses(int version, bool ok)
+    {
+        var f = Clean("vgc");
+        f.Tpm = version;
+        var r = AntiCheatCompat.Check(f);
+        Assert.Equal(ok, Pc(r, PlatformItem.Tpm2).Ok);
+        Assert.Equal(ok ? CheckResult.Pass : CheckResult.Fail, Result(r, "Riot Vanguard", PlatformItem.Tpm2));
+        Assert.Equal(!ok, Find(r, "requires-riot-vanguard") is { Severity: AntiCheatSeverity.Blocks });
+    }
+
+    [Fact]
+    public void ARequirementForEveryoneThatFailsBlocksOnlyTheInstalledAntiCheat()
+    {
+        var f = Clean("FACEIT");
+        f.Machine[Boot] = 0;
+        f.Tpm = 0;
+        var r = AntiCheatCompat.Check(f);
+        var finding = Get(r, "requires-faceit");
+        Assert.Equal(AntiCheatSeverity.Blocks, finding.Severity);
+        Assert.Equal(["FACEIT"], finding.AppliesTo);
+        Assert.Contains("TPM 2.0", finding.Text);
+        Assert.Contains("Secure Boot", finding.Text);
+        Assert.Contains(Txt.AcReqFix(PlatformItem.SecureBoot), finding.Fix!.Text);
+        Assert.Contains("support.faceit.com", finding.Source);
+        // Vanguard and Ricochet fail the same lines in their checklists, but neither is installed: no finding for them.
+        Assert.Equal(CheckResult.Fail, Result(r, "Riot Vanguard", PlatformItem.SecureBoot));
+        Assert.Equal(CheckResult.Fail, Result(r, Txt.AcReqRicochet, PlatformItem.Tpm2));
+        Assert.Null(Find(r, "requires-riot-vanguard"));
+    }
+
+    [Fact]
+    public void ARequirementForSomePlayersThatFailsIsInTheChecklistButBlocksNothing()
+    {
+        var f = Clean("vgc");
+        f.Acpi.Remove("DMAR");
+        f.Dma = false;
+        var r = AntiCheatCompat.Check(f);
+        Assert.False(Pc(r, PlatformItem.Iommu).Ok);
+        Assert.Equal(CheckResult.Fail, Result(r, "Riot Vanguard", PlatformItem.Iommu));
+        Assert.Null(Find(r, "requires-riot-vanguard"));
+    }
+
+    [Theory]
+    [InlineData("DMAR", null, true)]
+    [InlineData("IVRS", false, true)]
+    [InlineData(null, true, true)]   // Kernel DMA protection needs the IOMMU
+    [InlineData(null, false, false)]
+    [InlineData(null, null, false)]
+    public void TheIommuIsReadFromTheFirmwaresTablesOrKernelDmaProtection(string? table, bool? dma, bool ok)
+    {
+        var f = Clean();
+        f.Acpi.Remove("DMAR");
+        if (table is not null) f.Acpi.Add(table);
+        f.Dma = dma;
+        Assert.Equal(ok, Pc(AntiCheatCompat.Check(f), PlatformItem.Iommu).Ok);
+    }
+
+    // The 2023 certificate: the db when it can be read, else Windows' servicing values.
+
+    const string Servicing = AntiCheatRequirements.Servicing;
+
+    [Fact]
+    public void ADbWithOnlyThe2011CertificatesFailsFaceitsCertificateLine()
+    {
+        var f = Clean("FACEIT");
+        f.Uefi["db"] = Cert("Microsoft Windows Production PCA 2011", "Microsoft Corporation UEFI CA 2011");
+        f.Machine[Servicing + "|WindowsUEFICA2023Capable"] = 2; // the db wins over the registry when it can be read
+        var r = AntiCheatCompat.Check(f);
+        Assert.False(Pc(r, PlatformItem.Ca2023).Ok);
+        Assert.Equal(CheckResult.Fail, Result(r, "FACEIT", PlatformItem.Ca2023));
+        Assert.Contains("Secure Boot 2023 certificate", Get(r, "requires-faceit").Text);
+        // Vanguard's pages say nothing about it: it is listed as not stated, never failed.
+        Assert.Contains(PlatformItem.Ca2023, List(r, "Riot Vanguard").NotStated);
+        Assert.Null(Find(r, "requires-riot-vanguard"));
+    }
+
+    [Fact]
+    public void TheDbDetailNamesEveryCertificateAndTheKek()
+    {
+        var f = Clean();
+        f.Uefi["db"] = Cert(AntiCheatRequirements.WindowsCa2023, AntiCheatRequirements.OptionRomCa2023);
+        f.Uefi["KEK"] = Cert(AntiCheatRequirements.Kek2023);
+        var p = Pc(AntiCheatCompat.Check(f), PlatformItem.Ca2023);
+        Assert.True(p.Ok);
+        Assert.Equal(Txt.AcReqCertsFromDb("yes", "no", "yes", "yes"), p.Detail); // the Option ROM name doesn't count as the Microsoft UEFI CA 2023
+    }
+
+    [Fact]
+    public void OnlyTheWindowsUefiCa2023CountsNotTheThirdPartyOnes()
+    {
+        var f = Clean("FACEIT");
+        f.Uefi["db"] = Cert("Microsoft Windows Production PCA 2011", AntiCheatRequirements.UefiCa2023, AntiCheatRequirements.OptionRomCa2023);
+        var r = AntiCheatCompat.Check(f);
+        Assert.False(Pc(r, PlatformItem.Ca2023).Ok);
+        Assert.Equal(CheckResult.Fail, Result(r, "FACEIT", PlatformItem.Ca2023));
+    }
+
+    [Fact]
+    public void AnAbsentDbFails()
+    {
+        var f = Clean();
+        f.Uefi.Clear();
+        Assert.False(Pc(AntiCheatCompat.Check(f), PlatformItem.Ca2023).Ok);
+    }
+
+    [Theory]
+    [InlineData(2, null, true)]
+    [InlineData(1, "InProgress", true)]
+    [InlineData(0, "Updated", true)] // Microsoft: the status is the value to use, Capable is for reference
+    [InlineData(0, "InProgress", false)] // Microsoft: Capable 0 = not in the db
+    [InlineData(null, "Updated", true)]
+    [InlineData(null, "NotStarted", null)]
+    [InlineData(null, null, null)]
+    public void WithoutAdministratorTheServicingValuesDecide(int? capable, string? status, bool? ok)
+    {
+        var f = Clean("FACEIT");
+        f.Throws.Add(nameof(ISystemReader.UefiVariable));
+        if (capable is { } c) f.Machine[Servicing + "|WindowsUEFICA2023Capable"] = c;
+        if (status is not null) f.Raw[Servicing + "|UEFICA2023Status"] = status;
+        var r = AntiCheatCompat.Check(f);
+        Assert.Equal(ok, Pc(r, PlatformItem.Ca2023).Ok);
+        Assert.Contains("needs administrator", Pc(r, PlatformItem.Ca2023).Detail);
+        Assert.Equal(ok switch { true => CheckResult.Pass, false => CheckResult.Fail, _ => CheckResult.Unknown }, Result(r, "FACEIT", PlatformItem.Ca2023));
+        // Unknown is never a failure.
+        Assert.Equal(ok == false, Find(r, "requires-faceit") is not null);
+    }
+
+    [Theory]
+    [InlineData(nameof(ISystemReader.TpmVersion), PlatformItem.Tpm2)]
+    [InlineData(nameof(ISystemReader.AcpiTables), PlatformItem.Iommu)]
+    [InlineData(nameof(ISystemReader.IsolationFlags), PlatformItem.Hvci)]
+    public void AReadThatFailsIsUnknownNeverAFailure(string method, PlatformItem item)
+    {
+        var f = Clean("vgc");
+        f.Throws.Add(method);
+        var r = AntiCheatCompat.Check(f);
+        Assert.Null(Pc(r, item).Ok);
+        Assert.Equal(CheckResult.Unknown, Result(r, "Riot Vanguard", item));
+        Assert.Null(Find(r, "requires-riot-vanguard"));
+    }
+
+    [Fact]
+    public void VbsAndMemoryIntegrityFollowTheIsolationFlags()
+    {
+        var f = Clean();
+        f.Isolation = 1; // VBS running, memory integrity not
+        var r = AntiCheatCompat.Check(f);
+        Assert.True(Pc(r, PlatformItem.Vbs).Ok);
+        Assert.False(Pc(r, PlatformItem.Hvci).Ok);
+    }
+
     // ---------- the switch reader on the host: read only ----------
 
     [Fact]
@@ -572,7 +774,9 @@ public sealed class AntiCheatCompatTests
     [Fact]
     public void TheRealReaderChecksThisPcWithoutThrowing()
     {
-        var r = AntiCheatCompat.Check(SystemReader.Instance); // read only: registry, services, files, processes
+        var r = AntiCheatCompat.Check(SystemReader.Instance); // read only: registry, services, files, processes, TPM, ACPI tables, UEFI variables
         Assert.NotEmpty(r.Findings);
+        Assert.Equal(Enum.GetValues<PlatformItem>().Length, r.Platform!.Count);
+        foreach (var p in r.Platform) output.WriteLine($"{p.Item}: {p.Ok?.ToString() ?? "unknown"} - {p.Detail}");
     }
 }

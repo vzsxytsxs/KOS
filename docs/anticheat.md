@@ -5,7 +5,7 @@ Two things, both about the same question: *does this PC show something an anti-c
 - a **check** (read only, in KOS Toolbox: Home › System › *Anti-cheat compatibility*) that lists what it finds and what to do about it;
 - a **switch** (machine-wide, Windows › Security › *Anti-cheat compatibility*) that makes KOS skip the features that could conflict.
 
-It does **not** guarantee that any anti-cheat accepts this PC. Nothing here knows which game or anti-cheat you play; the project's own text names only two anti-cheats (Riot Vanguard and FACEIT) and what they can ask for. Every statement below is either quoted from this project's own text (marked *project text*) or is a general caution that names no vendor (marked **GENERIC**: "kernel anti-cheats may refuse X", with no source in the project's text).
+It does **not** guarantee that any anti-cheat accepts this PC. Nothing here knows which game or anti-cheat you play; the project's own text names only two anti-cheats (Riot Vanguard and FACEIT) and what they can ask for. Every statement below is either quoted from this project's own text (marked *project text*) or is a general caution that names no vendor (marked **GENERIC**: "kernel anti-cheats may refuse X", with no source in the project's text), or, for the requirements checklist, is what the anti-cheat's official support page states (its URL is the source).
 
 ## The switch
 
@@ -54,7 +54,7 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 
 **Installed anti-cheats** are found by their Windows services, as the VBS warning already did: Riot Vanguard (`vgc`, `vgk`) and FACEIT (`FACEIT`, `FACEITService`). Any other anti-cheat is **not seen**: with none of those two installed every finding is Info and applies to nothing ("No anti-cheat that KOS knows is installed"). The names in `GamemodeSystem.IsAntiCheat` are process-name prefixes, not service names, so they are not used for this.
 
-**Severity.** *Info*: state worth knowing. *May block*: the project's text, or a stated general caution, says an anti-cheat may refuse it; only when an anti-cheat KOS knows is installed (and, for the VBS findings, only for the ones the project's text names). *Blocks*: a state the project knows stops one. Nothing in the project's text justifies Blocks yet, so no finding uses it.
+**Severity.** *Info*: state worth knowing. *May block*: the project's text, or a stated general caution, says an anti-cheat may refuse it; only when an anti-cheat KOS knows is installed (and, for the VBS findings, only for the ones the project's text names). *Blocks*: a state the project knows stops one: only `requires-<name>`, when an installed anti-cheat's official pages require for everyone what this PC fails (see the checklist).
 
 | Id | What it reads | May block when | Source |
 |---|---|---|---|
@@ -67,9 +67,35 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 | `director`, `clean-memory` | the Governor's active profile has the thread director / the memory clean on | the same | the director's isolation: *project text* (known limits, `ThreadDirector.cs`); the rest and the memory clean: **GENERIC** |
 | `kos-firewall` | KOS Firewall is on | any anti-cheat installed | **GENERIC** for anti-cheats; *project text*: KOS Firewall "blocks everything its own rules do not allow: programs and services can lose network access until you allow them" |
 | `kos-shell` | any KOS Shell switch (HKCU `Software\TheKOS\Shell`) | never (Info) | *project text*: `DarkApps.cs` ("No other process gets the DLL, games included") |
-| `secure-boot-off` | `UEFISecureBootEnabled` is not 1 | never (Info) | **GENERIC**: nothing in the project's text says an anti-cheat requires it |
+| `secure-boot-off` | `UEFISecureBootEnabled` is not 1 | never (Info; who requires it is in the checklists) | Windows registry |
+| `requires-riot-vanguard` / `requires-faceit` | the checklist below | **Blocks**, when that anti-cheat is installed and fails a line its official pages mark as required for everyone | the official pages below |
 | `installed` / `none-installed` | the services above | never (Info) | `AntiCheats.Known` |
 
-**Not checked: TPM.** There is no AOT-safe way to read it without WMI or the TPM Base Services, and nothing in the project's text says an anti-cheat needs it, so it is left out rather than guessed.
+## The requirements checklist
+
+`AntiCheatRequirements` (KosToolbox.Core) reads six platform items through the same reader and, for each known anti-cheat, lists what its **official** support pages state, with Pass / Fail / Unknown against this PC and what to change. Home shows *This PC* and one card per anti-cheat under *Anti-cheat requirements*. A line its pages don't mention is listed as "say nothing about", never as a requirement. Only Riot Vanguard and FACEIT are detected (by their services); the others are shown as "KOS doesn't detect whether it's installed". A failed line that is required for everyone becomes a Blocks finding (`requires-<name>`) only for an installed anti-cheat; a line required for some players stays in the checklist. Unknown is never a failure.
+
+**What is read** (read only, no driver, no WMI; P/Invoke only, so AOT-safe):
+
+| Item | How | Needs administrator |
+|---|---|---|
+| TPM 2.0 | TPM Base Services `Tbsi_GetDeviceInfo` (version 2.0; not found = no TPM Windows can use: absent or off in the BIOS). Ownership isn't read (that needs WMI `Win32_Tpm` as administrator) | no |
+| Secure Boot | `HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State\UEFISecureBootEnabled` = 1 | no |
+| Secure Boot 2023 certificate | the `db` UEFI variable (`{d719b2cb-...}`) searched for *Windows UEFI CA 2023* (detail: *Microsoft UEFI CA 2023*, *Microsoft Option ROM UEFI CA 2023*, and *Microsoft Corporation KEK 2K CA 2023* in `KEK`). Without administrator (no `SeSystemEnvironmentPrivilege`): `...\SecureBoot\Servicing` `UEFICA2023Status` = `Updated` (the value Microsoft says to use), else `WindowsUEFICA2023Capable` (1 or 2 = in db, 0 = not), else unknown | the db: yes; the registry fallback: no |
+| VBS, memory integrity | the isolation query the RW check uses | VBS off is reported only to an administrator |
+| IOMMU | the firmware's ACPI tables (`EnumSystemFirmwareTables`): `DMAR` (Intel VT-d) or `IVRS` (AMD-Vi), or Kernel DMA protection on (`NtQuerySystemInformation` class 202) | no |
+
+**What each anti-cheat's official pages say** (read 2026-12-07; the URLs are in `AntiCheatRequirements.Known`):
+
+| Anti-cheat | Required | Required for some | Not stated | Source |
+|---|---|---|---|---|
+| Riot Vanguard | TPM 2.0 (VAN 9001), Secure Boot (VAN 9003) | VBS (VAN 9005), memory integrity and IOMMU (VAN:RESTRICTION) | 2023 certificate. Riot: Kernel DMA protection is *not* a requirement | support.riotgames.com |
+| FACEIT | TPM 2.0, Secure Boot (all players from 25 Nov 2025), the 2023 certificates ("Enabling Secure Boot") | IOMMU and VBS (a share of players), memory integrity | — | support.faceit.com |
+| Ricochet (Call of Duty) | TPM 2.0, Secure Boot (Black Ops 7) | — | the rest | support.activision.com |
+| EA Javelin (Battlefield 6) | Secure Boot | — | the rest | ea.com |
+| BattlEye | — | — | all (its FAQ: Kernel-mode Hardware-enforced Stack Protection stops its driver; test signing unsupported) | battleye.com |
+| Easy Anti-Cheat, ESEA, nProtect GameGuard | — | — | all (no official statement could be read) | — |
+
+These pages change: re-read them when a vendor announces a new requirement, and keep only what they state.
 
 The Governor's config is read as `config.json` of the Governor folder (the same trust rule as the fan curve file: not a link, owned by SYSTEM or Administrators) and parsed with `JsonDocument`; only the active profile's `System` settings are looked at.

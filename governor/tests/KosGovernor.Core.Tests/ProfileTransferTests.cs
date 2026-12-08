@@ -141,4 +141,35 @@ public sealed class ProfileTransferTests
         q.Rules.Add(new ProcessRule { Exe = "a.exe", DisplayMode = new DisplayModeSetting { Width = 1280, Height = 720 } });
         Assert.Equal(new[] { KosToolbox.Core.Text.Txt.GovSysRuleDisplayMode }, ProfileTransfer.SystemChanges(q));
     }
+
+    [Fact]
+    public void PerGameSettingsFollowTheirProfilesNewNameAndAreCheckedAsASaveChecksThem()
+    {
+        var src = new GovernorConfig();
+        src.Profiles[0].Name = "Ranked";
+        src.AutoGamemode.PerGame = [new() { Name = "cs2", Profile = "Ranked", Dpi = 800 }];
+        var target = new GovernorConfig();
+        target.Profiles[0].Name = "Ranked";
+        target.Profiles.Add(new Profile { Name = "Mine" });
+        target.AutoGamemode.PerGame = [new() { Name = "valorant", FpsLimit = 200 }];
+
+        var (planned, items) = ProfileTransfer.Plan(target, ProfileTransfer.ExportAll(src));
+        var games = ProfileTransfer.ExportGames(src).Concat(new[]
+        {
+            """{"Name":"dota2","Profile":"Nowhere"}""",      // a profile neither in the file nor here
+            """{"Name":"apex","FpsLimit":5}""",              // out of range
+            """{"Name":"C:\\x\\a.exe","Dpi":800}""",         // not a program name
+            """{"Name":"valorant","Profile":"Mine"}""",      // replaces this PC's, with one of this PC's profiles
+            """{"Name":"empty"}""",                          // nothing in it
+            """{"Name":null}""", "[]",
+        });
+        var (result, gameItems) = ProfileTransfer.PlanGames(planned, games, items);
+        Assert.Equal(new[] { "cs2.exe: profile Ranked (2), 800 DPI", "valorant.exe: profile Mine" },
+            gameItems.Where(g => g.Problem is null).Select(g => $"{g.Program}: {g.What}"));
+        Assert.True(gameItems.Single(g => g.Program == "valorant.exe" && g.Problem is null).Replaces);
+        Assert.Equal(6, gameItems.Count(g => g.Problem is not null));
+        Assert.Equal(new[] { "cs2:Ranked (2)", "valorant:Mine" }, result.AutoGamemode.PerGame!.Select(g => $"{g.Name}:{g.Profile}").OrderBy(x => x));
+        Assert.Empty(Validation.Problems(result, CpuTopology.Current));
+        Assert.Single(target.AutoGamemode.PerGame!); // the configuration passed in isn't changed
+    }
 }

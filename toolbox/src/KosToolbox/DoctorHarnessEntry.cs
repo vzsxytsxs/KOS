@@ -43,7 +43,7 @@ static class DoctorHarnessEntry
             foreach (var row in plan.Repair.Where(x => x.Item.TweakId is not null))
             {
                 var t = KosCatalog.Find(row.Item.TweakId!)!;
-                var option = t.DefaultFor(KosProfiles.Current)!;
+                var option = row.Item.Option ?? t.DefaultFor(KosProfiles.Current)!;
                 var r = engine.ApplyAsync(t, option, default, null, confirmed: true).GetAwaiter().GetResult();
                 W($"apply {t.Id} -> {option}: {(r.Success ? "ok" : "FAILED " + r.Message)}");
             }

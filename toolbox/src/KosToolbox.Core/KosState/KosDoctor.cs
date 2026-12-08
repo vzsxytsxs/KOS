@@ -28,7 +28,7 @@ public static class KosDoctor
         {
             if (item.NotFixable is not null) { notFixable.Add(item); continue; }
             var asks = item.Area == KosArea.Defender
-                || item.TweakId is { } id && find(id) is { } t && kosDefault(t) is { } option && t.ConfirmationFor(option) is not null;
+                || item.TweakId is { } id && find(id) is { } t && (item.Option ?? kosDefault(t)) is { } option && t.ConfirmationFor(option) is not null;
             repair.Add(new(item, asks));
         }
         return new(repair, notFixable, report.Items.Count(i => i.Section == KosSection.Other), report.Items.Count(i => i.Section == KosSection.Toolbox));

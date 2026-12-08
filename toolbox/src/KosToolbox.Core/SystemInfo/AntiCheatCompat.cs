@@ -42,9 +42,19 @@ public interface ISystemReader
     bool KosFirewallOn();
     /// <summary>The KOS security profile; null when it couldn't be read.</summary>
     KosProfile? Profile();
+    /// <summary>The TPM's spec version as Windows sees it (TPM Base Services): 2 for TPM 2.0, 1 for 1.2, 0 when Windows sees no TPM.</summary>
+    int TpmVersion();
+    /// <summary>The signatures of the ACPI tables the firmware publishes.</summary>
+    IReadOnlyList<string> AcpiTables();
+    /// <summary>Kernel DMA protection on; null when Windows doesn't say.</summary>
+    bool? KernelDmaProtection();
+    /// <summary>A UEFI variable's content; null when absent. Throws when it can't be read (it needs administrator).</summary>
+    byte[]? UefiVariable(string name, string guid);
 }
 
-public sealed record AntiCheatReport(IReadOnlyList<string> Installed, IReadOnlyList<AntiCheatFinding> Findings, bool SwitchOn, bool SwitchSet)
+/// <summary><see cref="Platform"/> and <see cref="Checklists"/>: what this PC shows and each known anti-cheat's checklist (<see cref="AntiCheatRequirements"/>).</summary>
+public sealed record AntiCheatReport(IReadOnlyList<string> Installed, IReadOnlyList<AntiCheatFinding> Findings, bool SwitchOn, bool SwitchSet,
+    IReadOnlyList<PlatformCheck>? Platform = null, IReadOnlyList<AntiCheatChecklist>? Checklists = null)
 {
     public AntiCheatSeverity Worst => Findings.Count == 0 ? AntiCheatSeverity.Info : Findings.Max(f => f.Severity);
     public int Count(AntiCheatSeverity s) => Findings.Count(f => f.Severity == s);
@@ -100,7 +110,7 @@ public static class AntiCheatCompat
         SrcShell = "governor DarkApps.cs (\"No other process gets the DLL, games included\"); a state report only, nothing in the project's text says an anti-cheat objects",
         SrcKosStart = "governor StartHost.cs and shell/KosStartHook.cpp (KosShell.dll in Explorer, KosStart.exe's keyboard hook); the user's decision (Phase 10): KOS Start stays on in anticheat mode and is listed as information only",
         SrcFirewall = "GENERIC for anti-cheats; KosCatalog entry firewall (KOS Firewall \"blocks everything its own rules do not allow: programs and services can lose network access until you allow them\")",
-        SrcSecureBoot = "GENERIC: Windows registry (SecureBoot\\State); nothing in the project's text says an anti-cheat requires Secure Boot",
+        SrcSecureBoot = "Windows registry (SecureBoot\\State); which anti-cheats require it: the checklists (AntiCheatRequirements, official support pages)",
         SrcInstalled = "AntiCheats.Known: services vgc and vgk (Riot Vanguard), FACEIT and FACEITService (FACEIT)";
 
     const string CiConfig = @"SYSTEM\CurrentControlSet\Control\CI\Config", SecureBootState = @"SYSTEM\CurrentControlSet\Control\SecureBoot\State", ShellKey = @"Software\TheKOS\Shell";
@@ -200,11 +210,22 @@ public static class AntiCheatCompat
 
         Guard("secure-boot", Txt.AntiCheatWhatSecureBoot, () =>
         {
-            if (r.MachineDword(SecureBootState, "UEFISecureBootEnabled") != 1) Add("secure-boot-off", AntiCheatSeverity.Info, Txt.AntiCheatSecureBootOff, NoOne, null, SrcSecureBoot, generic: true);
+            if (r.MachineDword(SecureBootState, "UEFISecureBootEnabled") != 1) Add("secure-boot-off", AntiCheatSeverity.Info, Txt.AntiCheatSecureBootOff, NoOne, null, SrcSecureBoot);
         });
 
+        // The checklists: an installed anti-cheat that requires (for everyone) what this PC fails is a Blocks finding; the rest shows in its checklist only.
+        var platform = AntiCheatRequirements.Read(r);
+        var checklists = AntiCheatRequirements.Evaluate(platform, installed);
+        foreach (var c in checklists.Where(c => c.Installed == true))
+        {
+            var failed = c.Items.Where(i => i.Need == Requirement.Required && i.Result == CheckResult.Fail).ToList();
+            if (failed.Count > 0)
+                Add("requires-" + c.Name.ToLowerInvariant().Replace(' ', '-'), AntiCheatSeverity.Blocks, Txt.AcReqFailed(c.Name, failed.Select(i => Txt.AcReqItem(i.Item))),
+                    new[] { c.Name }, new(string.Join(" ", failed.Select(i => Txt.AcReqFix(i.Item)))), string.Join("; ", failed.Select(i => i.Source).Distinct()));
+        }
+
         // Worst first; the order inside a level is the order above.
-        return new AntiCheatReport(installed, findings.OrderByDescending(f => f.Severity).ToList(), on, set);
+        return new AntiCheatReport(installed, findings.OrderByDescending(f => f.Severity).ToList(), on, set, platform, checklists);
     }
 
     static bool IsYes(string? value) => string.Equals(value, "Yes", StringComparison.OrdinalIgnoreCase);

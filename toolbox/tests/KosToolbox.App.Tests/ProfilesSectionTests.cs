@@ -94,6 +94,18 @@ public sealed class ProfilesSectionTests : IDisposable
         public void SaveGpu(GpuProfileStore store) => Gpu = store;
         public List<string> InUse = new();
         public IEnumerable<string> GpuNamesInUse() => InUse;
+        public string? Start;
+        public KosToolbox.Core.Phone.PhoneApiState Phone = new();
+        public KosToolbox.Core.Audio.EqConfig Eq = new();
+        public string? ReadStart() => Start;
+        public void WriteStart(string json) => Start = json;
+        public KosToolbox.Core.Phone.PhoneApiState LoadPhone() => Phone;
+        public void AddDeck(IReadOnlyList<KosToolbox.Core.Phone.DeckButton> buttons)
+        {
+            foreach (var b in buttons) Assert.Null(KosToolbox.Core.Phone.PhoneDeck.Save(Phone, b)); // checked again on the way in, as the real host does
+        }
+        public KosToolbox.Core.Audio.EqConfig LoadEq() => Eq;
+        public void SaveEq(KosToolbox.Core.Audio.EqConfig config) => Eq = config;
     }
 
     static async Task WaitUntil(Func<bool> done)
@@ -215,6 +227,46 @@ public sealed class ProfilesSectionTests : IDisposable
         Assert.Equal(ProfileFile.SettingKeys.OrderBy(k => k), back.Toolbox.Keys.OrderBy(k => k));
         Assert.Contains("\"Main\"", Assert.Single(back.Governor));
         Assert.Contains("Quiet", Assert.Single(back.Gpu));
+    }
+
+    [Fact]
+    public async Task GamesStartDeckAndEqualizerGoFromOnePcToAnother_TheDeckWaitsForConfirmation()
+    {
+        var from = new Host();
+        from.Governor.Profiles[0].Name = "Ranked";
+        from.Governor.AutoGamemode.PerGame = [new() { Name = "cs2", Profile = "Ranked", FpsLimit = 240 }];
+        from.Start = """{"version":1,"layout":"B1","quick":["wifi","gamemode"],"pins":["KOS Toolbox","Steam"],"folders":["downloads","D:\\Games"],"animations":"off"}""";
+        from.Phone.Deck.Add(new() { Id = "abc", Name = "OBS", Path = @"C:\Program Files\obs-studio\bin\64bit\obs64.exe", Arguments = "--startreplaybuffer" });
+        from.Eq.Devices.Add(new() { EndpointId = "e1", Name = "Headset", Profiles = [new() { Name = "Shooter", Preamp = -3, Bands = { new() { Frequency = 3000, Gain = 3 } } }] });
+        var export = new ProfilesViewModel(from);
+        export.ExportCommand.Execute(null);
+        await WaitUntil(() => from.Written is not null && !export.IsBusy);
+
+        var to = new Host { File = from.Written };
+        to.Governor.Profiles[0].Name = "Ranked";                         // taken here: the imported one becomes "Ranked (2)"
+        to.Start = """{"version":1,"layout":"B5c","animations":"on"}""";
+        to.Eq.Devices.Add(new() { EndpointId = "other", Name = "Speakers" });
+        var vm = new ProfilesViewModel(to);
+        vm.ImportCommand.Execute(null);
+        await WaitUntil(() => vm.HasPreview && !vm.IsBusy);
+        var rows = vm.Preview.SelectMany(g => g.Rows).ToList();
+        Assert.Contains(Txt.ProfileGameRow("cs2.exe", "profile Ranked (2), 240 FPS limit"), rows);
+        Assert.Contains(Txt.ProfileStartLayout("B5c", "B1"), rows);
+        Assert.Contains(Txt.ProfileDeckRow("OBS", @"C:\Program Files\obs-studio\bin\64bit\obs64.exe --startreplaybuffer"), rows);
+        Assert.Contains(Txt.ProfileEqRow("Shooter", 1), rows);
+        Assert.Null(to.Governor.AutoGamemode.PerGame);                  // the preview changes nothing
+        Assert.Empty(to.Phone.Deck);
+
+        vm.ApplyCommand.Execute(null);
+        await WaitUntil(() => !vm.IsBusy && !vm.HasChanges);
+        Assert.Equal("Ranked (2)", Assert.Single(to.Governor.AutoGamemode.PerGame!).Profile);
+        var start = System.Text.Json.Nodes.JsonNode.Parse(to.Start!)!;
+        Assert.Equal(("B1", "on", "D:\\Games"), ((string)start["layout"]!, (string)start["animations"]!, (string)start["folders"]![1]!)); // animations stay this PC's
+        var b = Assert.Single(to.Phone.Deck);
+        Assert.True(b.Unconfirmed);
+        Assert.NotEqual("abc", b.Id);
+        Assert.Equal(-3, to.Eq.Devices[0].Find("Shooter")!.Preamp);
+        Assert.False(vm.IsError, vm.Status);
     }
 
     [Theory]

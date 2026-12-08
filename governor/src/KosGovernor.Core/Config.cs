@@ -132,6 +132,68 @@ public sealed class AutoGamemodeSettings
     public int OffDelaySeconds { get; set; } = 15;
     /// <summary>User changes to the base list: games added (IsBlacklisted = false) and "never a game" (true).</summary>
     public List<GameEntry> Games { get; set; } = new();
+    /// <summary>Per-game settings for when that game turns gamemode on; null (not written) when there are none, so a list without them costs nothing.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PerGameSettings>? PerGame { get; set; }
+
+    /// <summary>The game's own settings (by program name, with or without ".exe"); null = none.</summary>
+    public PerGameSettings? SettingsFor(string processName)
+    {
+        if (PerGame is not { Count: > 0 } list) return null;
+        var key = GameList.Key(processName);
+        foreach (var g in list) if (GameList.Key(g.Name).Equals(key, StringComparison.OrdinalIgnoreCase)) return g;
+        return null;
+    }
+}
+
+/// <summary>
+/// What a game changes when it turns gamemode on by itself (automatic gamemode): a Governor profile instead of the active one, and
+/// optional settings on top. Each goes through a journal that already exists (RTSS game limits, the rules' screen mode, the gamemode
+/// mouse state, KOS Equalizer's gamemode marker), so it is undone only where still as gamemode left it.
+/// </summary>
+public sealed class PerGameSettings
+{
+    /// <summary>Program name without ".exe", as in the game list.</summary>
+    public string Name { get; set; } = "";
+    /// <summary>The Governor profile while this game has gamemode on; null = the active one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Profile { get; set; }
+    /// <summary>DPI and polling rate for every device with a gamemode profile on the toolbox's Peripherals page (instead of the profile's).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Dpi { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PollingHz { get; set; }
+    /// <summary>KOS Equalizer profile (a device's own by that name, else a built-in preset) for every device it's on for.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Equalizer { get; set; }
+    /// <summary>RTSS frame limit of this game (its own RTSS profile), 10–1000 FPS.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FpsLimit { get; set; }
+    /// <summary>The main screen's mode while the game runs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DisplayModeSetting? DisplayMode { get; set; }
+
+    /// <summary>Anything on top of the profile.</summary>
+    [JsonIgnore] public bool HasExtras => Dpi is not null || PollingHz is not null || Equalizer is not null || FpsLimit is not null || DisplayMode is not null;
+    [JsonIgnore] public bool IsEmpty => Profile is null && !HasExtras;
+
+    /// <summary>The settings dialog's fields (empty text = not set); null with the field's problem when a number isn't one. Ranges are
+    /// checked by <see cref="Validation.GameSettingsProblems"/> when saved.</summary>
+    public static PerGameSettings? FromFields(string name, string? profile, string dpi, int? pollingHz, string equalizer, string fps, DisplayModeSetting? mode, out string? problem)
+    {
+        problem = null;
+        int? Number(string text, string field, ref string? why)
+        {
+            if (text.Trim().Length == 0) return null;
+            if (int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)) return n;
+            why ??= field;
+            return null;
+        }
+        string? bad = null;
+        var settings = new PerGameSettings
+        {
+            Name = GameList.Key(name), Profile = string.IsNullOrWhiteSpace(profile) ? null : profile.Trim(),
+            Dpi = Number(dpi, "DPI", ref bad), PollingHz = pollingHz,
+            Equalizer = equalizer.Trim().Length == 0 ? null : equalizer.Trim(),
+            FpsLimit = Number(fps, "FPS", ref bad), DisplayMode = mode,
+        };
+        if (bad is null) return settings;
+        problem = bad;
+        return null;
+    }
 }
 
 public enum TimerMode { Off, Gamemode, Always }

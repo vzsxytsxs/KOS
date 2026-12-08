@@ -107,7 +107,7 @@ public sealed class PhoneServer : IDisposable
     public void Update(PhoneApiState state)
     {
         _state = state;
-        var deck = state.Deck.Select(Copy).ToList();
+        var deck = state.Deck.Where(b => !b.Unconfirmed).Select(Copy).ToList(); // an imported button runs only once the user saved it in the toolbox
         var changed = !SameDeck(_deck, deck);
         if (changed) _deck = deck;
         List<Connection> revoked, signedIn;

@@ -118,4 +118,24 @@ public static partial class Txt
     public static string GpuStartInvalid(string profile) => $"GPU profile \"{profile}\" has values this card doesn't accept, so it wasn't applied. Open GPU › Overclock to fix them.";
     public static string GpuStartSkipped(string profile) =>
         $"GPU profile \"{profile}\" wasn't applied: the last time, Windows or the toolbox closed while it was being applied. Apply it on GPU › Overclock to turn this back on.";
+
+    // ---------- VRAM test (memtest_vulkan, downloaded on demand) ----------
+    public const string VramTestTitle = "VRAM test", VramTestStart = "Test VRAM", VramTestStop = "Stop", VramTestDuration = "Duration",
+        VramTestNote = "Writes and checks the card's video memory with memtest_vulkan (zlib license, by GpuZelenograd), to find memory errors after a memory overclock. The first test downloads it from its official GitHub release (0.5.0, about 600 KB); it runs only when its SHA-256 matches the pinned one. It tests the first GPU it finds (a discrete card first) and changes no clock, fan or limit. It loads the card fully: close games first. Leaving the page or closing the toolbox stops it.",
+        VramTestNeedsAdmin = "The VRAM test needs the toolbox running as administrator (Settings › Restart as administrator).",
+        VramTestDownloading = "Downloading memtest_vulkan...", VramTestStarting = "Starting...";
+    public static string VramTestMinutes(int minutes) => minutes == 5 ? "5 minutes (its standard test)" : minutes < 60 ? $"{minutes} minutes" : $"{minutes / 60} hour{(minutes >= 120 ? "s" : "")}";
+    public static string MemtestWrongFile(string what) => $"The memtest_vulkan file doesn't match the pinned one ({what}); it was not run.";
+    public static string MemtestDownloadFailed(string why) => $"memtest_vulkan couldn't be downloaded ({why}).";
+    static string Clock(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture) : t.ToString(@"m\:ss", CultureInfo.InvariantCulture);
+    static string Speeds(double write, double check) => FormattableString.Invariant($"write {write:0.0} GB/s, check {check:0.0} GB/s");
+    public static string VramTestRunning(TimeSpan elapsed, TimeSpan total, long iterations, double write, double check, long errors) =>
+        $"Testing: {Clock(elapsed)} of {Clock(total)}" + (iterations > 0 ? $", {iterations:N0} passes, {Speeds(write, check)}" : "") + (errors > 0 ? $", {errors:N0} errors so far" : ", no errors so far");
+    public static string VramTestErrors(long errors, TimeSpan elapsed) =>
+        $"VRAM errors found ({errors:N0} after {Clock(elapsed)}). Lower the memory clock offset and test again.";
+    public static string VramTestPassed(TimeSpan elapsed, long iterations, double write, double check, bool standardPassed, bool stoppedEarly) =>
+        $"No VRAM errors in {Clock(elapsed)} ({iterations:N0} passes, {Speeds(write, check)})" +
+        (standardPassed ? ": its standard 5-minute test passed." : stoppedEarly ? ". Stopped before the chosen time." : ". Its standard test is 5 minutes; run longer for more confidence.");
+    public static string VramTestFailed(string why) => $"The VRAM test couldn't run: {why}";
+    public static string VramTestDevice(string device) => $"Tested: {device}";
 }

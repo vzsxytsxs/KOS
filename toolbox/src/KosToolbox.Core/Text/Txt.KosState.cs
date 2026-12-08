@@ -151,4 +151,46 @@ public static partial class Txt
 
     public const string KosApplyFailed = "Applying didn't finish";
     public static string KosApplyError(string message) => $"{KosApplyFailed}: {message}";
+
+    // ---------- After a Windows update ----------
+    public const string KosStartMenuBoth = "Windows Start is back next to the renamed one (.exe and .old)";
+    public static string KosYourChoiceDetail(DateTime at) => $"Your choice in the toolbox ({at.ToLocalTime():g}); it no longer reads as you left it.";
+    public static string KosUpdateTitle(KosUpdateSince s)
+    {
+        var builds = s.From == s.To ? $"Windows {s.To}" : $"Windows {s.From} → {s.To}";
+        var added = s.NewUpdates.Count == 0 ? "" : $", new: {string.Join(", ", s.NewUpdates)}";
+        return $"Windows was updated since the last good KOS state ({builds}{added}). What differs now:";
+    }
+    public static string KosUpdateOther(int count) => count == 0 ? "" : $"{count} other KOS {(count == 1 ? "item differs" : "items differ")} too: they are in the list below.";
+    public const string KosUpdateNothing = "Nothing in these groups differs.";
+    public const string KosReapply = "Reapply";
+    public static string KosUndoneKindName(KosUndoneKind k) => k switch
+    {
+        KosUndoneKind.Tweaks => "Settings",
+        KosUndoneKind.Services => "Services",
+        KosUndoneKind.Hvci => "Memory integrity (HVCI)",
+        KosUndoneKind.RefreshRate => "Variable refresh rate (DirectX)",
+        KosUndoneKind.KosStart => "KOS Start (Windows Start renamed to .old)",
+        KosUndoneKind.Defender => "Defender (removed by the KOS)",
+        _ => "Other",
+    };
+    public static string KosUndoneRow(KosUndoneRow r) => $"{KosUndoneKindName(r.Kind)} · {r.Item.Title}: {r.Item.Current} → {r.Item.Expected}";
+
+    // ---------- Windows Update, Store and winget health ----------
+    public const string HealthTitle = "Windows Update, Microsoft Store and winget",
+        HealthIntro = "Read-only: the services they need, the Store and App Installer packages and winget's command. Nothing is changed or started. Before and after the debloat are the service backups the KOS setup took (Windows.Default.Services, TheKOS.services); the packages weren't recorded then.",
+        HealthRun = "Check", HealthColName = "Item", HealthColBefore = "Before debloat", HealthColAfter = "After debloat", HealthColNow = "Now", HealthColStatus = "Status",
+        HealthOk = "OK", HealthProblem = "Problem",
+        HealthStore = "Microsoft Store", HealthWinget = "winget (App Installer)",
+        HealthNotInstalled = "Not installed", HealthNotRecorded = "—",
+        HealthServiceMissing = "The service isn't installed.", HealthServiceDisabled = "Disabled: it can't start when needed.",
+        HealthStoreMissing = "The Store isn't registered for this account.", HealthAppInstallerMissing = "App Installer (winget) isn't registered for this account.",
+        HealthWingetAliasMissing = "winget.exe isn't in WindowsApps: turn its app execution alias on in Settings › Apps › Advanced app settings.",
+        HealthUnreadable = "Couldn't be read (details in the log).";
+    public static string HealthService(string start, bool? running) => running switch { true => $"{start}, running", false => $"{start}, stopped", _ => start };
+    public static string HealthPackage(bool? registered) => registered switch { true => "Registered", false => "Not registered", _ => "Unknown" };
+    public static string HealthWingetNow(bool? appInstaller, bool alias) => $"{HealthPackage(appInstaller)}, winget.exe {(alias ? "found" : "not found")}";
+    public static string HealthOffByWindowsUpdate(string option) =>
+        $"Disabled by Windows › System › Windows Update ({(option == "store" ? "Microsoft Store only" : "Off")}), as the KOS sets it.";
+    public static string HealthStatus(bool ok, string reason) => ok ? HealthOk : $"{HealthProblem}: {reason}";
 }

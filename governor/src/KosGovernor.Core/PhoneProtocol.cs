@@ -60,6 +60,8 @@ public sealed class PhoneMessage
     public int? Profile { get; set; }
     public string[]? Profiles { get; set; }
     public string? Game { get; set; }
+    /// <summary>The profile of the game that turned gamemode on with settings of its own ("" = the active profile).</summary>
+    public string? GameProfile { get; set; }
     public bool? Hung { get; set; }
     /// <summary>"deck": the Stream Deck's buttons (id, name, icon; never the program or its arguments).</summary>
     public PhoneDeckItem[]? Deck { get; set; }
@@ -162,7 +164,7 @@ public sealed class PhoneDeckItem
 /// <summary>What the engine reads for the phone once a second while a phone is connected.</summary>
 public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, int RamUsedMb, int RamTotalMb, int Fps, bool Gamemode,
     int Profile, string[] Profiles, string Game, bool Hung, string[] Running, PhoneDirector Director, Dictionary<string, int> Options, string[] Held,
-    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1)
+    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1, string GameProfile = "")
 {
     public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false, [], new PhoneDirector(), new(), []);
 
@@ -188,6 +190,7 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
         m.Hung = D(Hung, last?.Hung);
         if (last is null || !Profiles.SequenceEqual(last.Profiles)) { m.Profiles = Profiles; changed = true; }
         if (last is null || Game != last.Game) { m.Game = Game; changed = true; }
+        if (last is null || GameProfile != last.GameProfile) { m.GameProfile = GameProfile; changed = true; }
         if (last is null || !Running.SequenceEqual(last.Running)) { m.Running = Running; changed = true; }
         if (last is null || PhoneJson.Write(Director) != PhoneJson.Write(last.Director)) { m.Director = Director; changed = true; }
         if (last is null || !Options.OrderBy(o => o.Key).SequenceEqual(last.Options.OrderBy(o => o.Key))) { m.Options = Options; changed = true; }

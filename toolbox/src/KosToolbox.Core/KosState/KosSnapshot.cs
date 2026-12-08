@@ -34,6 +34,8 @@ public sealed class KosWindowsBuild
     public string? Build { get; set; }
     public string? Ubr { get; set; }
     public string? DisplayVersion { get; set; }
+    /// <summary>Installed servicing packages (<see cref="KosUpdates.Installed"/>); null in files written before they were recorded, or when unreadable.</summary>
+    public List<string>? Updates { get; set; }
 }
 
 /// <summary>
@@ -182,6 +184,7 @@ public static class KosSnapshots
             Build = k?.GetValue("CurrentBuild") as string,
             Ubr = k?.GetValue("UBR") is int ubr ? ubr.ToString(CultureInfo.InvariantCulture) : null,
             DisplayVersion = k?.GetValue("DisplayVersion") as string,
+            Updates = KosUpdates.Installed(),
         };
     }
 

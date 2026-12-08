@@ -15,6 +15,8 @@
                 <RadioButton x:Name="Games" Style="{StaticResource Tab}" Content="Games" GroupName="GameFilter" Checked="OnFilter" />
                 <RadioButton x:Name="Never" Style="{StaticResource Tab}" Content="Never a game" GroupName="GameFilter" Checked="OnFilter" />
                 <RadioButton x:Name="Mine" Style="{StaticResource Tab}" Content="Your changes" GroupName="GameFilter" Checked="OnFilter" />
+                <RadioButton x:Name="Steam" Style="{StaticResource Tab}" GroupName="GameFilter" Checked="OnFilter" Visibility="Collapsed" />
+                <Button x:Name="SteamButton" Margin="10,0,0,0" Padding="10,2" Click="OnSteam" />
             </StackPanel>
             <TextBox x:Name="Search" Grid.Column="1" Tag="Search program or game" MinHeight="26" TextChanged="OnSearch" />
         </Grid>

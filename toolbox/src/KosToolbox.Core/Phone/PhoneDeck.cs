@@ -14,6 +14,9 @@ public sealed class DeckButton
     public string Arguments { get; set; } = "";
     /// <summary>The icon as PNG (base64), made by the toolbox from the chosen image or the program's own icon; null = none.</summary>
     public string? Icon { get; set; }
+    /// <summary>Came from an imported .kosprofile: its program isn't sent to the phone or run until the user saves it on the Phone page.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Unconfirmed { get; set; }
 }
 
 /// <summary>The Stream Deck's rules (docs/phone-api.md): a short closed list on the PC, each button checked before it is saved and again before it runs.</summary>

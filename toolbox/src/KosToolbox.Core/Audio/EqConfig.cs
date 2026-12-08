@@ -16,10 +16,23 @@ public sealed class EqDevice
     /// <summary>The profile it plays while gamemode is on; null = the active one stays.</summary>
     public string? Gamemode { get; set; }
 
+    /// <summary>The volume leveler after the equalizer, whatever profile plays; off by default (and in configs saved before it existed).</summary>
+    public bool Leveler { get; set; }
+    /// <summary>The level the leveler brings the sound toward, dB RMS (<see cref="EqSettingsFile.LevelerMin"/> to <see cref="EqSettingsFile.LevelerMax"/>).</summary>
+    public double LevelerTarget { get; set; } = DefaultLevelerTarget;
+    public const double DefaultLevelerTarget = -20;
+
+    /// <summary>The leveler's target as the settings file takes it; null = off.</summary>
+    public double? LevelerOn() => Leveler ? Math.Clamp(LevelerTarget, EqSettingsFile.LevelerMin, EqSettingsFile.LevelerMax) : null;
+
     public EqProfile? Find(string? name) => name is null ? null : Profiles.FirstOrDefault(p => p.Name == name);
 
-    /// <summary>What it plays now: the gamemode profile during gamemode (when it has one), else the active one; null = flat.</summary>
-    public EqProfile? Playing(bool gamemode) => (gamemode ? Find(Gamemode) : null) ?? Find(Active);
+    /// <summary>
+    /// What it plays now: during gamemode the game's profile (<paramref name="game"/>: the device's own by that name, else a built-in
+    /// preset), else its gamemode profile (when it has one), else the active one; null = flat.
+    /// </summary>
+    public EqProfile? Playing(bool gamemode, string? game = null) =>
+        (gamemode && game is not null ? Find(game) ?? EqPresets.Find(game) : null) ?? (gamemode ? Find(Gamemode) : null) ?? Find(Active);
 }
 
 /// <summary>
@@ -37,6 +50,24 @@ public sealed class EqConfig
     /// <summary>Whether the gamemode profiles are playing now (KOS Engine applied them and hasn't switched back).</summary>
     public static bool GamemodeOn => File.Exists(GamemodeMarker);
 
+    /// <summary>The profile of the game that turned gamemode on (the marker's text; empty = none), so an edit in KOS Equalizer during the
+    /// game keeps playing it. At most 60 characters are taken.</summary>
+    public static string? GamemodeGame
+    {
+        get
+        {
+            try
+            {
+                using var f = new FileStream(GamemodeMarker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var buffer = new byte[240];
+                var n = f.Read(buffer, 0, buffer.Length);
+                var text = System.Text.Encoding.UTF8.GetString(buffer, 0, n).Trim();
+                return text.Length is > 0 and <= 60 ? text : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
+
     /// <summary>Exists while KOS Equalizer's master switch is off: every device it's on for plays flat; the profiles stay.</summary>
     static string BypassMarker => Path.Combine(EqSettingsFile.AudioDirectory, "bypass.on");
     public static bool Bypassed => File.Exists(BypassMarker);
@@ -53,9 +84,9 @@ public sealed class EqConfig
         if (bypass) File.WriteAllText(BypassMarker, "");
         else File.Delete(BypassMarker);
         var gamemode = GamemodeOn;
-        Switch(gamemode);
+        Switch(gamemode, gamemode ? GamemodeGame : null);
         return Load().Devices.Where(d => EqSettingsFile.Read(d.EndpointId) is { } now
-                && now != (!bypass && d.Playing(gamemode) is { } p ? EqSettingsFile.Format(p) : EqSettingsFile.FlatText))
+                && now != (bypass ? EqSettingsFile.FlatText : EqSettingsFile.Text(d.Playing(gamemode, gamemode ? GamemodeGame : null), d.LevelerOn())))
             .Select(d => d.Name).ToList();
     });
 
@@ -121,38 +152,44 @@ public sealed class EqConfig
     /// </summary>
     public static void Play(EqDevice device) => Locked(() =>
     {
-        if (EqSettingsFile.Read(device.EndpointId) is not null) EqSettingsFile.Write(device.EndpointId, Bypassed ? null : device.Playing(GamemodeOn));
+        if (EqSettingsFile.Read(device.EndpointId) is not null)
+        {
+            var bypassed = Bypassed;
+            EqSettingsFile.Write(device.EndpointId, bypassed ? null : device.Playing(GamemodeOn, GamemodeGame), bypassed ? null : device.LevelerOn());
+        }
         return 0;
     });
 
     /// <summary>
     /// KOS Engine at a gamemode switch (and at its start, with off: a gamemode it didn't end): every device KOS Equalizer is on for
     /// (it has a settings file) gets what it should play now (flat while the master switch is off), then the gamemode marker.
-    /// Returns the devices written; one that fails is logged and skipped.
+    /// Returns the devices written; one that fails is logged and skipped. <paramref name="game"/>: the profile of the game that turned
+    /// gamemode on (written into the marker, so KOS Equalizer keeps playing it), null = each device's gamemode profile.
     /// </summary>
-    public static int Apply(bool gamemode) => Locked(() =>
+    public static int Apply(bool gamemode, string? game = null) => Locked(() =>
     {
-        var written = Switch(gamemode);
+        var written = Switch(gamemode, gamemode ? game : null);
         if (!Directory.Exists(EqSettingsFile.AudioDirectory)) return written; // KOS Equalizer never ran: nothing to mark
         GpuTuner.PrepareDirectory(EqSettingsFile.AudioDirectory); // refuses a link or someone else's folder
-        if (gamemode) File.WriteAllText(GamemodeMarker, "");
+        if (gamemode) File.WriteAllText(GamemodeMarker, game ?? "");
         else File.Delete(GamemodeMarker);
         return written;
     });
 
     /// <summary>Writes each device what it plays now; only a file whose text differs. Inside <see cref="Locked"/>.</summary>
-    static int Switch(bool gamemode)
+    static int Switch(bool gamemode, string? game)
     {
         var written = 0;
         var bypassed = Bypassed;
         foreach (var d in Load().Devices)
         {
             if (EqSettingsFile.Read(d.EndpointId) is not { } now) continue; // not on for this device
-            var profile = bypassed ? null : d.Playing(gamemode);
-            if (now == (profile is null ? EqSettingsFile.FlatText : EqSettingsFile.Format(profile))) continue;
+            var profile = bypassed ? null : d.Playing(gamemode, game);
+            var leveler = bypassed ? null : d.LevelerOn();
+            if (now == EqSettingsFile.Text(profile, leveler)) continue;
             try
             {
-                EqSettingsFile.Write(d.EndpointId, profile);
+                EqSettingsFile.Write(d.EndpointId, profile, leveler);
                 written++;
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -160,7 +197,7 @@ public sealed class EqConfig
                 Log.Warn($"Equalizer: {d.Name} couldn't switch to {profile?.Name ?? "flat"}: {ex.Message}");
                 // A profile that can't be played (saved past +24 dB, say): flat rather than the other profile staying on.
                 if (profile is not null)
-                    try { EqSettingsFile.Write(d.EndpointId, null); written++; Log.Warn($"Equalizer: {d.Name} plays flat instead."); }
+                    try { EqSettingsFile.Write(d.EndpointId, null, leveler); written++; Log.Warn($"Equalizer: {d.Name} plays flat instead."); }
                     catch (Exception flat) when (flat is IOException or UnauthorizedAccessException or InvalidOperationException) { Log.Warn($"Equalizer: {d.Name} couldn't go flat either: {flat.Message}"); }
             }
         }

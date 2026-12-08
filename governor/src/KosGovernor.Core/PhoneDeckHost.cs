@@ -21,6 +21,7 @@ internal static class PhoneDeckHost
     /// <summary>Null when done; otherwise the error the phone gets (docs/phone-api.md).</summary>
     public static string? Press(DeckButton button, bool hold)
     {
+        if (button.Unconfirmed) { Log.Warn($"Phone API: Stream Deck button \"{button.Name}\" refused: imported and not confirmed in the toolbox yet."); return "deck-unknown"; }
         if (PhoneDeck.Problem(button) is { } problem) { Log.Warn($"Phone API: Stream Deck button \"{button.Name}\" refused: {problem}"); return "deck-invalid"; }
         if (UserLaunch.ShellSession() is not { } session) return "deck-failed"; // no Explorer: no user to run it as
         var running = Instances(button.Path, session);
