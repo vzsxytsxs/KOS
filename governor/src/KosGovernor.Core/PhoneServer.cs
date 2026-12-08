@@ -34,6 +34,28 @@ public interface IPhoneHost
     string? TerminalBlocked();
     /// <summary>One line in the terminal's history (written before what it describes runs).</summary>
     void Record(string deviceName, string deviceId, string what);
+
+    // ---------- version 2 ----------
+    /// <summary>The game library for the phone, newest played first (at most <see cref="PhoneServer.MaxGames"/>).</summary>
+    PhoneGame[] Games();
+    /// <summary>A game's cover as a JPEG; null with "game-unknown" or "cover-none".</summary>
+    byte[]? Cover(string id, out string error);
+    /// <summary>Starts a library game as the toolbox's Play does: null when started, else the error for the phone.</summary>
+    string? Play(string id);
+    /// <summary>shutdown, restart, sleep or lock (already checked, and allowed by the toolbox's switch): null when done, else "power-failed".</summary>
+    string? Power(string action, string deviceName);
+    /// <summary>The sound now; null when it can't be read.</summary>
+    PhoneMessage? Audio();
+    /// <summary><paramref name="app"/> null = the default output. Null when done, else "audio-unknown" or "audio-failed".</summary>
+    string? SetVolume(string? app, int value);
+    string? SetMute(string? app, bool muted);
+    string? SetOutput(string id);
+    /// <summary>playpause, next or previous (already checked): the media key.</summary>
+    string? Media(string key);
+    /// <summary>A screenshot (the game's monitor, else the main one), saved as usual; null with "shot-failed".</summary>
+    PhoneShot? Shot(out string error);
+    /// <summary>The MAC address (AA:BB:CC:DD:EE:FF) of the adapter that has <paramref name="local"/>; "" unknown.</summary>
+    string Mac(IPAddress local);
 }
 
 /// <summary>Where pairing and tokens are read and saved: the phone API's state file (a store in memory in the tests).</summary>
@@ -56,7 +78,10 @@ public sealed class PhoneFileStore : IPhoneStore
 /// </summary>
 public sealed class PhoneServer : IDisposable
 {
-    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 1;
+    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 2, MaxGames = 300;
+    /// <summary>A phone may ask for a screenshot at most this often.</summary>
+    internal static TimeSpan ShotInterval = TimeSpan.FromSeconds(3);
+    internal static readonly string[] PowerActions = ["shutdown", "restart", "sleep", "lock"], MediaKeys = ["playpause", "next", "previous"];
     public static readonly TimeSpan BlockTime = TimeSpan.FromMinutes(5), FailureWindow = TimeSpan.FromMinutes(5);
     /// <summary>Per read; <see cref="SignInTimeout"/> bounds the whole way from the connection to signed in (a byte every few seconds can't hold a slot).</summary>
     internal static TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(5), FirstLineTimeout = TimeSpan.FromSeconds(10), IdleTimeout = TimeSpan.FromSeconds(45),
@@ -229,6 +254,14 @@ public sealed class PhoneServer : IDisposable
         }
     }
 
+    /// <summary>Gamemode ended: its summary goes once to the phones connected now (none is kept for one that isn't).</summary>
+    public void Session(PhoneMessage session)
+    {
+        List<Connection> signedIn;
+        lock (_lock) signedIn = _connections.Where(c => c.Device is not null).ToList();
+        foreach (var c in signedIn) c.SendSession(session);
+    }
+
     public void Dispose()
     {
         _stopped = true;
@@ -342,6 +375,41 @@ public sealed class PhoneServer : IDisposable
                     CloseTerminal("closed");
                     Send(new PhoneMessage { T = "ok", N = r.N });
                     return true;
+                case "games":
+                    using (TaskMeter.Measure(EngineTask.Phone))
+                        Send(new PhoneMessage { T = "games", N = r.N, Games = server._host.Games().Take(MaxGames).ToArray() });
+                    return true;
+                case "cover" when r.Id is { Length: > 0 and <= 128 } id:
+                    using (TaskMeter.Measure(EngineTask.Phone))
+                        Send(server._host.Cover(id, out var noCover) is { } jpeg
+                            ? new PhoneMessage { T = "cover", N = r.N, Id = id, Image = Convert.ToBase64String(jpeg) }
+                            : new PhoneMessage { T = "error", N = r.N, Id = id, Error = noCover });
+                    return true;
+                case "play" when r.Id is { Length: > 0 and <= 128 } id:
+                    using (TaskMeter.Measure(EngineTask.Phone))
+                        Send(server._host.Play(id) is { } notStarted ? new PhoneMessage { T = "error", N = r.N, Error = notStarted } : new PhoneMessage { T = "ok", N = r.N });
+                    return true;
+                case "power" when r.Action is { } action && PowerActions.Contains(action):
+                    if (!server._state.PowerEnabled) { Send(new PhoneMessage { T = "error", N = r.N, Error = "power-off" }); return true; }
+                    Log.Info($"Phone API: \"{DeviceName}\" from {remote} asked to {action} the PC.");
+                    // answered first: after a shutdown or sleep there is no connection left to answer on
+                    Send(new PhoneMessage { T = "ok", N = r.N });
+                    if (server._host.Power(action, DeviceName) is { } powerFailed) Send(new PhoneMessage { T = "error", N = r.N, Error = powerFailed });
+                    return true;
+                case "audio":
+                    SendAudio(r.N);
+                    return true;
+                case "volume" when r.Value is >= 0 and <= 100 && r.App is null or { Length: > 0 and <= 32 }:
+                    return Audio(r, server._host.SetVolume(r.App, r.Value!.Value));
+                case "mute" when r.Value is 0 or 1 && r.App is null or { Length: > 0 and <= 32 }:
+                    return Audio(r, server._host.SetMute(r.App, r.Value == 1));
+                case "output" when r.Id is { Length: > 0 and <= 32 } output:
+                    return Audio(r, server._host.SetOutput(output));
+                case "media" when r.Key is { } key && MediaKeys.Contains(key):
+                    Send(server._host.Media(key) is { } mediaFailed ? new PhoneMessage { T = "error", N = r.N, Error = mediaFailed } : new PhoneMessage { T = "ok", N = r.N });
+                    return true;
+                case "shot":
+                    return TakeShot(r);
                 case "deck" when r.Id is { } id:
                     // only an id: what runs is the button the toolbox saved, never a path or argument from the phone
                     if (PhoneDeck.Find(server._deck, id) is not { } button) { Send(new PhoneMessage { T = "error", N = r.N, Error = "deck-unknown" }); return true; }
@@ -355,6 +423,44 @@ public sealed class PhoneServer : IDisposable
                     return false;
             }
         }
+
+        /// <summary>A sound change: "ok" then the sound as it is now, or the error.</summary>
+        bool Audio(PhoneRequest r, string? error)
+        {
+            if (error is not null) { Send(new PhoneMessage { T = "error", N = r.N, Error = error }); return true; }
+            Send(new PhoneMessage { T = "ok", N = r.N });
+            SendAudio(null);
+            return true;
+        }
+
+        void SendAudio(int? n)
+        {
+            PhoneMessage? audio;
+            using (TaskMeter.Measure(EngineTask.Phone)) audio = server._host.Audio();
+            if (audio is null) { Send(new PhoneMessage { T = "error", N = n, Error = "audio-failed" }); return; }
+            audio.T = "audio";
+            audio.N = n;
+            Send(audio);
+        }
+
+        DateTime _lastShot = DateTime.MinValue;
+
+        /// <summary>At most one every <see cref="ShotInterval"/> per phone; sent only to the phone that asked.</summary>
+        bool TakeShot(PhoneRequest r)
+        {
+            var now = server._now();
+            if (now - _lastShot < ShotInterval) { Send(new PhoneMessage { T = "error", N = r.N, Error = "shot-busy" }); return true; }
+            _lastShot = now;
+            PhoneShot? shot;
+            string error;
+            using (TaskMeter.Measure(EngineTask.Phone)) shot = server._host.Shot(out error);
+            if (shot is null) { Send(new PhoneMessage { T = "error", N = r.N, Error = error }); return true; }
+            Log.Info($"Phone API: screenshot {shot.File} sent to \"{DeviceName}\".");
+            Send(new PhoneMessage { T = "shot", N = r.N, Image = Convert.ToBase64String(shot.Jpeg), W = shot.Width, H = shot.Height, File = shot.File });
+            return true;
+        }
+
+        public void SendSession(PhoneMessage session) => Send(session);
 
         bool Refuse(PhoneRequest? r, string error)
         {
@@ -393,7 +499,10 @@ public sealed class PhoneServer : IDisposable
         bool Welcome(string id, PhoneRequest r)
         {
             _device = id;
-            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts });
+            string mac;
+            try { mac = client.Client.LocalEndPoint is IPEndPoint local ? server._host.Mac(local.Address) : ""; }
+            catch (Exception ex) when (ex is ObjectDisposedException or SocketException or System.Net.NetworkInformation.NetworkInformationException) { mac = ""; }
+            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts, Mac = mac, Power = server._state.PowerEnabled });
             SendDeck();
             server.SignedIn();
             return true;

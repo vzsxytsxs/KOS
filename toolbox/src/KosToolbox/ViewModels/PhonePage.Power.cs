@@ -1,0 +1,66 @@
+using System.IO;
+using System.Windows.Input;
+using KosToolbox.Core.Phone;
+using KosToolbox.Core.Text;
+
+namespace KosToolbox.ViewModels;
+
+/// <summary>
+/// The Phone page's Power card: power from the phone (shut down, restart, sleep, lock) behind its own switch, off by default, and
+/// whether the phone's Wake PC can work: each connected adapter's Wake on Magic Packet, turned back on here when KOS's network setup
+/// (or anything else) turned it off.
+/// </summary>
+public sealed partial class PhonePageViewModel
+{
+    IReadOnlyList<WakeRow> _wake = [];
+
+    public bool PowerOn => _state.PowerEnabled;
+    public string PowerToggleText => PowerOn ? Txt.PhonePowerTurnOff : Txt.PhonePowerTurnOn;
+    public string PowerStatus => PowerOn ? Txt.PhonePowerOnText : Txt.PhonePowerOffText;
+    public ICommand PowerToggleCommand => _powerToggle ??= new AsyncCommand(() => Change(() => _svc.SetPower(!PowerOn), () => PowerOn ? Txt.PhonePowerTurnedOn : Txt.PhonePowerTurnedOff), () => !_busy && !NeedsAdmin);
+    ICommand? _powerToggle;
+
+    public IReadOnlyList<WakeRow> Wake { get => _wake; private set { Set(ref _wake, value); Raise(nameof(NoWake)); } }
+    public bool NoWake => _wake.Count == 0;
+
+    void ShowPower()
+    {
+        foreach (var name in new[] { nameof(PowerOn), nameof(PowerToggleText), nameof(PowerStatus) }) Raise(name);
+    }
+
+    /// <summary>Read once with the page (each adapter's properties take a moment), again after turning one on.</summary>
+    async Task LoadWakeAsync()
+    {
+        try { Wake = (await Task.Run(_svc.Wake)).Select(w => new WakeRow(w, new AsyncCommand(() => TurnWakeOnAsync(w), () => !_busy))).ToList(); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { Wake = []; KosToolbox.Core.Persistence.Log.Warn($"Phone: the adapters' Wake on Magic Packet can't be read: {ex.Message}"); }
+    }
+
+    async Task TurnWakeOnAsync(WakeStatus w)
+    {
+        _busy = true;
+        try
+        {
+            var reboot = await _svc.TurnWakeOnAsync(w.InstanceId);
+            Toasts.Show(reboot ? Txt.PhoneWakeTurnedOnReboot(w.Name) : Txt.PhoneWakeTurnedOn(w.Name), reboot ? ToastKind.Warning : ToastKind.Success);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            Toasts.Show(Txt.PhoneFailed(ex.Message), ToastKind.Error);
+        }
+        finally
+        {
+            _busy = false;
+            await LoadWakeAsync();
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+}
+
+/// <summary>One adapter on the Power card: its name, whether Wake on Magic Packet is on (and who turned it off), Turn on when it's off.</summary>
+public sealed class WakeRow(WakeStatus status, ICommand turnOn)
+{
+    public string Name { get; } = status.Name;
+    public string Line { get; } = Txt.PhoneWakeLine(status.On, status.OffByKos);
+    public bool CanTurnOn { get; } = status.On == false;
+    public ICommand TurnOnCommand { get; } = turnOn;
+}

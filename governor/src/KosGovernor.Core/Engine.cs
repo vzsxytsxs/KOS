@@ -111,6 +111,8 @@ public sealed class Engine
     public int RuleCount => _active.Count;
     /// <summary>The game that turned gamemode on; null when it is off or was turned on by hand.</summary>
     public string? GamemodeGame => Gamemode && _auto.TurnedOnByAuto ? _autoGame : null;
+    /// <summary>The library id of the game that turned gamemode on; null when none (or it isn't a library game).</summary>
+    public string? GamemodeLibraryId => Gamemode && _auto.TurnedOnByAuto && _game is { } g && _libraryPrograms.TryGetValue(GameList.Key(g), out var lg) ? lg.Id : null;
     public bool OverlayOn => _osd is not null;
     /// <summary>Wakes the loop (hotkey and tray menu).</summary>
     public AutoResetEvent Wake { get; } = new(false);
@@ -751,6 +753,7 @@ public sealed class Engine
             if (_directorSummary.Section() is { } director) report.Sections.Add(director);
             GamemodeSessions.Add(report);
             Log.Info($"Gamemode session report saved: {report.Summary}");
+            LastGameSession = null; // a session without a listed game has none
             if (recorder.Summary(report.End, GameHistory.DriverVersion(recorder.GpuName), GameHistory.WindowsBuild()) is { } summary)
             {
                 GameHistory.Record(recorder.Program!, summary);

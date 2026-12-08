@@ -67,6 +67,33 @@ public sealed class PhoneServerTests : IDisposable
             lock (Events) Events.Add($"history {deviceName}: {what}");
         }
         public string? Press(DeckButton button, bool hold) { lock (Pressed) Pressed.Add((button.Path, button.Arguments, hold)); return button.Name == "Broken" ? "deck-failed" : null; }
+
+        // ---------- version 2 ----------
+        /// <summary>What the v2 actions were asked, in order.</summary>
+        public readonly List<string> Asked = new();
+        void Ask(string what) { lock (Asked) Asked.Add(what); }
+        public PhoneGame[] Games() { Ask("games"); return [new PhoneGame { Id = "steam:730", Name = "Counter-Strike 2", Launcher = "Steam", LastPlayed = 1_700_000_000, Profile = "Gaming" }, new PhoneGame { Id = "riot:valorant.live", Name = "VALORANT", Launcher = "Riot" }]; }
+        public byte[]? Cover(string id, out string error)
+        {
+            Ask("cover " + id);
+            error = id == "riot:valorant.live" ? "cover-none" : "game-unknown";
+            return id == "steam:730" ? [0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9] : null;
+        }
+        public string? Play(string id) { Ask("play " + id); return id == "steam:730" ? null : id == "riot:valorant.live" ? "game-failed" : "game-unknown"; }
+        public string? Power(string action, string deviceName) { Ask($"power {action} {deviceName}"); return null; }
+        public volatile bool AudioFails;
+        public PhoneMessage? Audio()
+        {
+            Ask("audio");
+            return AudioFails ? null : new PhoneMessage { Volume = 40, Muted = false, Outputs = [new PhoneAudioOutput { Id = "0a1b2c3d4e5f", Name = "Speakers", Default = true }], Apps = [new PhoneAudioApp { Id = "aaaaaaaaaaaa", Name = "Spotify", Volume = 80 }] };
+        }
+        public string? SetVolume(string? app, int value) { Ask($"volume {app ?? "-"} {value}"); return app is null or "aaaaaaaaaaaa" ? null : "audio-unknown"; }
+        public string? SetMute(string? app, bool muted) { Ask($"mute {app ?? "-"} {muted}"); return null; }
+        public string? SetOutput(string id) { Ask("output " + id); return id == "0a1b2c3d4e5f" ? null : "audio-unknown"; }
+        public string? Media(string key) { Ask("media " + key); return null; }
+        public volatile byte[]? ShotBytes = new byte[800_000];
+        public PhoneShot? Shot(out string error) { Ask("shot"); error = "shot-failed"; return ShotBytes is { } b ? new PhoneShot(b, 1600, 900, "Screenshot 2026-12-08 120000.png") : null; }
+        public string Mac(IPAddress local) => IPAddress.IsLoopback(local) ? "AA:BB:CC:DD:EE:FF" : "";
     }
 
     sealed class FakeTerminal(FakeHost host, Action<string> output, Action<string> ended) : IPhoneTerminal
@@ -883,4 +910,163 @@ public sealed class PhoneServerTests : IDisposable
             Assert.Equal("term-locked", c.Expect("error").GetProperty("error").GetString());
             Assert.True(c.Closed()); // the address is now refused: this connection ends too
         }
-    }}
+    }
+
+    // ---------- version 2 ----------
+
+    Client SignedIn()
+    {
+        var c = new Client(_server.Port);
+        Pair(c, OpenPairing());
+        return c;
+    }
+
+    string Error(Client c) => c.Expect("error").GetProperty("error").GetString()!;
+
+    [Fact]
+    public void Hello_says_version_2_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
+    {
+        _host.Now = _host.Now with { GameId = "steam:730" };
+        using var c = new Client(_server.Port);
+        c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
+        c.Expect("paired");
+        var hello = c.Expect("hello");
+        Assert.Equal(2, hello.GetProperty("v").GetInt32());
+        Assert.Equal("AA:BB:CC:DD:EE:FF", hello.GetProperty("mac").GetString());
+        Assert.False(hello.GetProperty("power").GetBoolean());
+        Assert.Equal("steam:730", c.Expect("state").GetProperty("gameId").GetString());
+    }
+
+    [Fact]
+    public void Games_covers_and_play_go_by_the_library_id()
+    {
+        using var c = SignedIn();
+        c.Send("""{"t":"games","n":2}""");
+        var games = c.Expect("games");
+        Assert.Equal(2, games.GetProperty("n").GetInt32());
+        Assert.Equal(["steam:730", "riot:valorant.live"], games.GetProperty("games").EnumerateArray().Select(g => g.GetProperty("id").GetString()));
+        Assert.Equal(1_700_000_000, games.GetProperty("games")[0].GetProperty("lastPlayed").GetInt64());
+        c.Send("""{"t":"cover","n":3,"id":"steam:730"}""");
+        var cover = c.Expect("cover");
+        Assert.Equal(("steam:730", 3), (cover.GetProperty("id").GetString(), cover.GetProperty("n").GetInt32()));
+        Assert.Equal([0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9], Convert.FromBase64String(cover.GetProperty("image").GetString()!));
+        c.Send("""{"t":"cover","n":4,"id":"riot:valorant.live"}""");
+        var none = c.Expect("error");
+        Assert.Equal(("cover-none", "riot:valorant.live", 4), (none.GetProperty("error").GetString(), none.GetProperty("id").GetString(), none.GetProperty("n").GetInt32()));
+        c.Send("""{"t":"play","n":5,"id":"steam:730"}""");
+        Assert.Equal(5, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Send("""{"t":"play","n":6,"id":"riot:valorant.live"}""");
+        Assert.Equal("game-failed", Error(c));
+        c.Send("""{"t":"play","n":7,"id":"nope"}""");
+        Assert.Equal("game-unknown", Error(c));
+        lock (_host.Asked) Assert.Equal(["games", "cover steam:730", "cover riot:valorant.live", "play steam:730", "play riot:valorant.live", "play nope"], _host.Asked);
+    }
+
+    [Fact]
+    public void Power_needs_the_toolboxs_switch_and_only_the_four_actions()
+    {
+        using (var c = SignedIn())
+        {
+            c.Send("""{"t":"power","n":2,"action":"shutdown"}""");
+            Assert.Equal("power-off", Error(c));
+            lock (_host.Asked) Assert.Empty(_host.Asked);                 // nothing reached the PC
+        }
+        _store.State.PowerEnabled = true;
+        _server.Update(_store.State);
+        using (var c = SignedIn())
+        {
+            c.Send("""{"t":"power","n":3,"action":"lock"}""");
+            Assert.Equal(3, c.Expect("ok").GetProperty("n").GetInt32());   // answered first: after a shutdown there is no connection left
+            c.Send("""{"t":"ping","n":30}""");
+            c.Expect("pong");                                               // one request at a time: the lock is done by now
+            lock (_host.Asked) Assert.Equal(["power lock Pixel 8"], _host.Asked);
+            c.Send("""{"t":"power","n":4,"action":"hibernate"}""");        // not in the list: refused and the connection closed
+            Assert.Equal("unknown-action", Error(c));
+            Assert.True(c.Closed());
+        }
+    }
+
+    [Fact]
+    public void Sound_is_read_changed_and_sent_back()
+    {
+        using var c = SignedIn();
+        c.Send("""{"t":"audio","n":2}""");
+        var audio = c.Expect("audio");
+        Assert.Equal((40, 2), (audio.GetProperty("volume").GetInt32(), audio.GetProperty("n").GetInt32()));
+        Assert.Equal("Speakers", audio.GetProperty("outputs")[0].GetProperty("name").GetString());
+        Assert.True(audio.GetProperty("outputs")[0].GetProperty("default").GetBoolean());
+        c.Send("""{"t":"volume","n":3,"value":25}""");
+        Assert.Equal(3, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Expect("audio");                                                // the sound as it is now, after the change
+        c.Send("""{"t":"volume","n":4,"app":"aaaaaaaaaaaa","value":0}""");
+        c.Expect("ok");
+        c.Expect("audio");
+        c.Send("""{"t":"volume","n":5,"app":"bbbbbbbbbbbb","value":10}""");
+        Assert.Equal("audio-unknown", Error(c));
+        c.Send("""{"t":"mute","n":6,"value":1}""");
+        c.Expect("ok");
+        c.Expect("audio");
+        c.Send("""{"t":"output","n":7,"id":"0a1b2c3d4e5f"}""");
+        c.Expect("ok");
+        c.Expect("audio");
+        c.Send("""{"t":"media","n":8,"key":"next"}""");
+        c.Expect("ok");
+        _host.AudioFails = true;
+        c.Send("""{"t":"audio","n":9}""");
+        Assert.Equal("audio-failed", Error(c));
+        lock (_host.Asked) Assert.Equal(["audio", "volume - 25", "audio", "volume aaaaaaaaaaaa 0", "audio", "volume bbbbbbbbbbbb 10", "mute - True", "audio", "output 0a1b2c3d4e5f", "audio", "media next", "audio"], _host.Asked);
+    }
+
+    [Theory]
+    [InlineData("""{"t":"volume","n":2,"value":101}""")]
+    [InlineData("""{"t":"volume","n":2,"value":-1}""")]
+    [InlineData("""{"t":"mute","n":2,"value":2}""")]
+    [InlineData("""{"t":"media","n":2,"key":"stop"}""")]
+    [InlineData("""{"t":"cover","n":2}""")]
+    [InlineData("""{"t":"volume","n":2,"app":"0123456789012345678901234567890123","value":5}""")]
+    public void A_v2_request_outside_its_limits_closes_the_connection(string line)
+    {
+        using var c = SignedIn();
+        c.Send(line);
+        Assert.Equal("unknown-action", Error(c));
+        Assert.True(c.Closed());
+        lock (_host.Asked) Assert.Empty(_host.Asked);
+    }
+
+    [Fact]
+    public void A_screenshot_goes_only_to_the_phone_that_asked_at_most_every_3_seconds()
+    {
+        using var c = SignedIn();
+        using var other = SignedIn();
+        c.Send("""{"t":"shot","n":2}""");
+        var shot = c.Expect("shot");                                     // a line far over 1024 bytes: only the phone's lines are capped
+        Assert.Equal((800_000, 1600, 900, "Screenshot 2026-12-08 120000.png"), (Convert.FromBase64String(shot.GetProperty("image").GetString()!).Length, shot.GetProperty("w").GetInt32(), shot.GetProperty("h").GetInt32(), shot.GetProperty("file").GetString()));
+        c.Send("""{"t":"shot","n":3}""");
+        Assert.Equal("shot-busy", Error(c));
+        _now += PhoneServer.ShotInterval;
+        _host.ShotBytes = null;
+        c.Send("""{"t":"shot","n":4}""");
+        Assert.Equal("shot-failed", Error(c));
+        other.Send("""{"t":"ping","n":9}""");
+        Assert.Equal(9, other.Expect("pong").GetProperty("n").GetInt32()); // the other phone got no shot line in between
+        lock (_host.Asked) Assert.Equal(["shot", "shot"], _host.Asked);
+    }
+
+    [Fact]
+    public void The_session_summary_goes_to_the_phones_connected_then()
+    {
+        using var c = SignedIn();
+        using var notSignedIn = new Client(_server.Port);
+        var report = new KosToolbox.Core.SystemInfo.GamemodeSession { Start = new DateTime(2026, 12, 8, 20, 0, 0), End = new DateTime(2026, 12, 8, 21, 30, 0), Game = "Counter-Strike 2", Summary = "1 h 30 min, no warnings" };
+        _server.Session(PhoneApiRunner.SessionMessage(report, ("Counter-Strike 2", new GameSessionSummary { Minutes = 90, Fps = 143.6, Low1 = 88, CpuTemp = 71 })));
+        var session = c.Expect("session");
+        Assert.Equal(("Counter-Strike 2", 90, 144, 88, 71, -1, "1 h 30 min, no warnings"),
+            (session.GetProperty("game").GetString(), session.GetProperty("minutes").GetInt32(), session.GetProperty("fps").GetInt32(), session.GetProperty("low1").GetInt32(),
+             session.GetProperty("cpuTemp").GetInt32(), session.GetProperty("gpuTemp").GetInt32(), session.GetProperty("summary").GetString()));
+        _server.Session(PhoneApiRunner.SessionMessage(report, null));
+        var noGame = c.Expect("session");
+        Assert.Equal((90, -1), (noGame.GetProperty("minutes").GetInt32(), noGame.GetProperty("fps").GetInt32()));
+        notSignedIn.Send("""{"t":"ping","n":1}""");
+        Assert.Equal("not-signed-in", Error(notSignedIn));              // nothing was pushed to it before
+    }
+}

@@ -89,15 +89,15 @@ public static class UserLaunch
 
     [StructLayout(LayoutKind.Sequential)] struct SidAndAttributes { public IntPtr Sid; public uint Attributes; }
 
+    /// <summary>A game's Play (toolbox Games page, phone): the command <see cref="GameLaunch"/> built, as the signed-in user without administrator rights.</summary>
+    public static int Launch(LaunchCommand command) => StartUnelevated(command.Program, command.Arguments);
+
     /// <summary>
     /// Starts a program as the logged-in user and never with administrator rights (the phone's Stream Deck): Explorer's token with the
     /// Administrators group made deny-only, the privileges cut to a standard user's and the integrity level set to medium. With UAC on,
     /// Explorer's token is already that; with UAC off (KOS's Advanced profile) it is a full administrator's, so it is always restricted.
     /// A program that requires administrator is refused by Windows (error 740), never elevated. Returns the pid.
     /// </summary>
-    /// <summary>A game's Play (toolbox Games page, phone): the command <see cref="GameLaunch"/> built, as the signed-in user without administrator rights.</summary>
-    public static int Launch(LaunchCommand command) => StartUnelevated(command.Program, command.Arguments);
-
     internal static int StartUnelevated(string path, string arguments)
     {
         var commandLine = $"\"{path}\"{(string.IsNullOrWhiteSpace(arguments) ? "" : " " + arguments)}";
