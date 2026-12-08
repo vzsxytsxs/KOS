@@ -40,7 +40,8 @@ public sealed class GameHistoryTests : IDisposable
         var s = r.Summary(DateTime.Now.AddMinutes(45), "566.36", "26200.7000")!;
         Assert.Equal((45, 30.0, "566.36", "26200.7000"), (s.Minutes, s.Low1, s.Driver, s.Windows));
         Assert.Null(s.CpuTemp);                                       // not measured: not guessed
-        Assert.Equal(1, r.Summary(DateTime.Now.AddSeconds(119), null, null)!.Minutes); // whole minutes, as the session report counts them
+        // whole minutes, as the session report counts them: 90 s is 1 (rounding says 2); the recorder's clock started when it was made, up to 29 s earlier
+        Assert.Equal(1, r.Summary(DateTime.Now.AddSeconds(90), null, null)!.Minutes);
     }
 
     [Fact]
