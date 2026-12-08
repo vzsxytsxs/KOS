@@ -58,12 +58,15 @@ public class LauncherDebloatTests
     [Fact]
     public async Task ApplySwitchesOffOnlyTheLaunchersEntriesAndUndoBringsThemBack()
     {
-        var state = new Dictionary<string, bool> { ["RiotClient"] = true, ["riot-task"] = true, ["vgtray"] = true, ["Spotify"] = true };
+        // "riot-off" was already switched off by the user: Apply leaves it alone and Undo doesn't turn it on
+        var state = new Dictionary<string, bool> { ["RiotClient"] = true, ["riot-task"] = true, ["riot-off"] = false, ["vgtray"] = true, ["Spotify"] = true };
         var images = new Dictionary<string, string>
         {
             ["RiotClient"] = @"F:\Riot Games\Riot Client\RiotClientServices.exe", ["riot-task"] = @"F:\Riot Games\Riot Client\RiotClientServices.exe",
+            ["riot-off"] = @"F:\Riot Games\Riot Client\RiotClientUx.exe",
             ["vgtray"] = @"C:\Program Files\Riot Vanguard\vgtray.exe", ["Spotify"] = @"C:\Users\u\AppData\Roaming\Spotify\Spotify.exe",
         };
+        var memory = Path.Combine(Path.GetTempPath(), "kos-launchers-" + Guid.NewGuid().ToString("N") + ".json");
         var switched = new List<(string, bool)>();
         IReadOnlyList<StartupEntry> Entries() => state.Select(kv => Entry(kv.Key, images[kv.Key], kv.Value, kv.Key == "riot-task" ? Tasks : Run)).ToList();
         Task Set(StartupEntry e, bool enable, CancellationToken _)
@@ -73,22 +76,69 @@ public class LauncherDebloatTests
             state[e.Id] = enable;
             return Task.CompletedTask;
         }
-        var app = LauncherDebloat.App(Riot, Entries, Set);
+        var app = LauncherDebloat.App(Riot, Entries, Set, () => memory);
         var option = Assert.Single(app.Options);
         Assert.True(option.NeedsAdmin);
         Assert.False(app.ForceClose);
-        Assert.Equal(DebloatState.NotApplied, option.Read());
+        try
+        {
+            Assert.Equal(DebloatState.Partial, option.Read());
 
-        await option.Apply(CancellationToken.None);
-        Assert.Equal(new[] { ("RiotClient", false), ("riot-task", false) }, switched);
-        Assert.Equal(DebloatState.Applied, option.Read());
-        Assert.True(state["vgtray"]);
-        Assert.True(state["Spotify"]);
+            await option.Apply(CancellationToken.None);
+            Assert.Equal(new[] { ("RiotClient", false), ("riot-task", false) }, switched); // never one already in the asked state
+            Assert.Equal(DebloatState.Applied, option.Read());
+            Assert.True(state["vgtray"]);
+            Assert.True(state["Spotify"]);
 
-        switched.Clear();
-        await option.Undo!(CancellationToken.None);
-        Assert.Equal(new[] { ("RiotClient", true), ("riot-task", true) }, switched);
-        Assert.Equal(DebloatState.NotApplied, option.Read());
+            switched.Clear();
+            await option.Undo!(CancellationToken.None);
+            Assert.Equal(new[] { ("RiotClient", true), ("riot-task", true) }, switched);
+            Assert.False(state["riot-off"]);
+            Assert.Equal(DebloatState.Partial, option.Read());
+
+            // nothing remembered (switched off outside KOS): Undo turns every one on, as asked
+            state["RiotClient"] = state["riot-task"] = false;
+            switched.Clear();
+            await option.Undo!(CancellationToken.None);
+            Assert.Equal(new[] { ("RiotClient", true), ("riot-task", true), ("riot-off", true) }, switched);
+            Assert.Equal(DebloatState.NotApplied, option.Read());
+        }
+        finally { File.Delete(memory); }
+    }
+
+    [Fact]
+    public void AFolderFromAUserWritableSourceMustBeTheLaunchersOwn()
+    {
+        var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        Assert.Equal(new[] { Path.Combine(pf86, "Steam") }, LauncherDebloat.SafeFolder(Path.Combine(pf86, "Steam", "steam.exe"), "steam.exe"));
+        Assert.Equal(new[] { @"F:\Riot Games\Riot Client" }, LauncherDebloat.SafeFolder(@"F:\Riot Games\Riot Client\RiotClientServices.exe", "RiotClientServices.exe"));
+        // a planted SteamExe or rc_default: another program's name, Windows' own folders, a drive's root, a top folder
+        Assert.Empty(LauncherDebloat.SafeFolder(Path.Combine(windows, "System32", "SecurityHealthSystray.exe"), "steam.exe"));
+        Assert.Empty(LauncherDebloat.SafeFolder(Path.Combine(windows, "System32", "steam.exe"), "steam.exe"));
+        Assert.Empty(LauncherDebloat.SafeFolder(Path.Combine(windows, "steam.exe"), "steam.exe"));
+        Assert.Empty(LauncherDebloat.SafeFolder(@"C:\steam.exe", "steam.exe"));
+        Assert.Empty(LauncherDebloat.SafeFolder(Path.Combine(pf86, "steam.exe"), "steam.exe"));
+        Assert.Empty(LauncherDebloat.SafeFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RiotClientServices.exe"), "RiotClientServices.exe"));
+        Assert.Empty(LauncherDebloat.SafeFolder(null, "steam.exe"));
+        Assert.Empty(LauncherDebloat.SafeFolder(@"F:\Games\Steam\desktop.ini", "steam.exe")); // another file in an ordinary folder
+
+        // and only the launcher's own programs in that folder: a planted steam.exe's folder owns nothing else
+        var steam = new Launcher("steam", "Steam", "steam", () => null, () => new[] { @"F:\Games" }, new[] { "steam" }, new[] { "steam.exe" });
+        Assert.True(LauncherDebloat.Owns(steam, Entry("Steam", @"F:\Games\steam.exe", true)));
+        Assert.False(LauncherDebloat.Owns(steam, Entry("Other", @"F:\Games\Backup\agent.exe", true)));
+
+        // never a share: checking it would send this account's credentials to the server
+        Assert.False(LauncherDebloat.IsLocal(@"\\server\share\steam.exe"));
+        Assert.False(LauncherDebloat.IsLocal(@"\\?\UNC\server\share\steam.exe"));
+        Assert.False(LauncherDebloat.IsLocal(@"\\.\C:\steam.exe"));
+        Assert.False(LauncherDebloat.IsLocal(@"steam.exe"));
+        Assert.False(LauncherDebloat.IsLocal(null));
+        Assert.True(LauncherDebloat.IsLocal(Path.Combine(windows, "notepad.exe")));
+        Assert.Null(LauncherDebloat.RiotClientExe("{\"rc_default\": \"//server/share/RiotClientServices.exe\"}"));
+        var device = @"\\?\" + Path.Combine(windows, "notepad.exe"); // a file that exists, through a prefix the check refuses: the refusal comes before File.Exists
+        Assert.True(File.Exists(device));
+        Assert.Null(LauncherDebloat.RiotClientExe($"{{\"rc_default\": \"{device.Replace('\\', '/')}\"}}"));
     }
 
     [Fact]
