@@ -753,6 +753,7 @@
                         <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.GpuGamemodeNeedsAdmin}" Foreground="{StaticResource WarningBrush}" Visibility="{Binding CurveNeedsAdmin, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                 </Border>
+                <ContentControl Content="{Binding VramTest}" Focusable="False" />
               </StackPanel>
             </StackPanel>
 
@@ -1104,6 +1105,27 @@
             <TextBlock Style="{StaticResource GpuHint}" Margin="2,6,0,0"
                        Text="Changes apply right away. Color format, range, depth, scaling and HDR are kept by the driver/Windows; brightness, contrast, gamma, vibrance and hue set here are re-applied when the toolbox opens." />
         </StackPanel>
+    </DataTemplate>
+
+    <!-- ===================== GPU › Overclock › VRAM test (memtest_vulkan) ===================== -->
+    <DataTemplate DataType="{x:Type vm:GpuVramTestViewModel}">
+        <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+            <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.VramTestTitle}" Margin="0,0,0,12" />
+                <WrapPanel>
+                    <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.VramTestDuration}" VerticalAlignment="Center" Margin="0,0,8,6" />
+                    <ComboBox ItemsSource="{Binding Durations}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedDuration, Mode=TwoWay}"
+                              IsEnabled="{Binding IsIdle}" MinWidth="200" Margin="0,0,8,6" AutomationProperties.Name="{x:Static t:Txt.VramTestDuration}" />
+                    <Button Content="{x:Static t:Txt.VramTestStart}" Command="{Binding StartCommand}" Margin="0,0,8,6" />
+                    <Button Content="{x:Static t:Txt.VramTestStop}" Command="{Binding StopCommand}" Margin="0,0,8,6"
+                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}" />
+                </WrapPanel>
+                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding Device}" Visibility="{Binding Device, Converter={StaticResource NotEmptyToVis}}" />
+                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding Status}" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
+                <TextBlock Style="{StaticResource GpuError}" Text="{x:Static t:Txt.VramTestNeedsAdmin}" Visibility="{Binding NeedsAdmin, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.VramTestNote}" Margin="0,10,0,0" />
+            </StackPanel>
+        </Border>
     </DataTemplate>
 
     <!-- ===================== GPU › Driver ===================== -->

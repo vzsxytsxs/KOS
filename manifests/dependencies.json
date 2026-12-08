@@ -36,6 +36,22 @@
       "licenseUrl": "https://github.com/Open-Shell/Open-Shell-Menu/blob/master/LICENSE",
       "inImage": false,
       "why": "Not in the image since Phase 10 (KOS Start is the KOS Start menu). The KOS Toolbox Start menu option Open-Shell downloads this setup when Open-Shell isn't installed and runs it (/qn ADDLOCAL=StartMenu) only when this size and SHA-256 match (OpenShellPackage in the toolbox; a test compares them). The setup isn't Authenticode-signed upstream, so the pin is the check."
+    },
+    {
+      "id": "memtest-vulkan",
+      "name": "memtest_vulkan (Windows x64)",
+      "version": "0.5.0",
+      "path": "memtest_vulkan.exe",
+      "size": 598528,
+      "sha256": "09e67704210762ae8d8ad70fe6d71275eefbe815cc2c0658cd5afc8e231d0df6",
+      "url": "https://github.com/GpuZelenograd/memtest_vulkan/releases/download/v0.5.0/memtest_vulkan-v0.5.0.exe",
+      "license": "zlib",
+      "licenseUrl": "https://github.com/GpuZelenograd/memtest_vulkan/blob/main/LICENSE",
+      "redistribution": "allowed",
+      "redistributionTerms": "\"Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions\" (no misrepresented origin, altered versions marked, the notice kept in source distributions). KOS doesn't redistribute it: the user's PC downloads the official release file.",
+      "checked": "2026-12-07",
+      "inImage": false,
+      "why": "Not in the image. The KOS Toolbox VRAM test (GPU › Overclock) downloads this exe on the first test and runs it only when this size and SHA-256 match (MemtestVulkan in the toolbox; a test compares them), from an administrators-only folder. The exe isn't Authenticode-signed upstream, so the pin is the check."
     }
   ],
   "dependencies": [

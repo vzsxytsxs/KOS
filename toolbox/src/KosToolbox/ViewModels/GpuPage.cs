@@ -107,6 +107,8 @@ public sealed partial class GpuPageViewModel : PageViewModel
     public bool IsDriverTab => _tab == "driver";
     /// <summary>Driver tab: installed driver, NVIDIA driver install, Display Driver Uninstaller (any GPU).</summary>
     public GpuDriverViewModel Driver { get; }
+    /// <summary>Overclock › VRAM test (memtest_vulkan).</summary>
+    public GpuVramTestViewModel VramTest { get; } = new();
     /// <summary>Driver settings (DRS profiles), like NVIDIA Profile Inspector.</summary>
     public DriverSettingsViewModel Drs { get; } = new();
     /// <summary>Overclock profiles/apply bar; Settings, Display and DRS have their own bars.</summary>
@@ -206,7 +208,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
 
     public override void OnShown(bool shown)
     {
-        if (shown) _timer.Start(); else _timer.Stop();
+        if (shown) _timer.Start(); else { _timer.Stop(); VramTest.Stop(byUser: true); }
     }
 
     // ---------- reading ----------
