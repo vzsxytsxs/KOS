@@ -117,7 +117,7 @@ public sealed class UserLaunchTests
         }
         finally
         {
-            foreach (var p in mine) { try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
+            foreach (var p in mine) { try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already ended */ } }
         }
     }
 
