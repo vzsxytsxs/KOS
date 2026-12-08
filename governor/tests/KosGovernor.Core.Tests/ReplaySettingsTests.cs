@@ -147,8 +147,17 @@ public sealed class ReplaySettingsTests
     sealed class UnreadPipe : Stream
     {
         readonly ManualResetEventSlim _broken = new();
+        public readonly ManualResetEventSlim Entered = new();
+        public int Writer;
+        public bool WriterPooled;
         public void Break() => _broken.Set();
-        public override void Write(byte[] buffer, int offset, int count) { _broken.Wait(); throw new IOException("Pipe is broken."); }
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            (Writer, WriterPooled) = (Environment.CurrentManagedThreadId, Thread.CurrentThread.IsThreadPoolThread);
+            Entered.Set();
+            _broken.Wait();
+            throw new IOException("Pipe is broken.");
+        }
         public override void Flush() { }
         public override bool CanRead => false;
         public override bool CanSeek => false;
@@ -165,12 +174,19 @@ public sealed class ReplaySettingsTests
     {
         var pipe = new UnreadPipe();
         var stuck = 0;
-        var send = Task.Run(() => ReplayHost.Send(pipe, "save", TimeSpan.FromMilliseconds(300), () => { stuck++; pipe.Break(); }));
-        var returned = send.Wait(TimeSpan.FromSeconds(2)); // the engine's loop never waits longer
+        var sent = true;
+        var caller = new Thread(() => sent = ReplayHost.Send(pipe, "save", TimeSpan.FromMilliseconds(300), () => { stuck++; pipe.Break(); })) { IsBackground = true };
+        caller.Start();
+        var returned = caller.Join(TimeSpan.FromSeconds(2)); // the engine's loop never waits longer
         if (!returned) pipe.Break(); // a Send that waits forever fails here instead of hanging the run
         Assert.True(returned, "Send waited on a pipe nobody reads");
-        Assert.False(send.Result);
+        Assert.False(sent);
         Assert.Equal(1, stuck); // its job is closed
+        Assert.True(pipe.Entered.Wait(TimeSpan.FromSeconds(2)));
+        // The write runs on a thread of its own: a pool task can be run inline by Wait (a busy pool, as on CI), and then the caller
+        // itself blocks on the pipe.
+        Assert.NotEqual(caller.ManagedThreadId, pipe.Writer);
+        Assert.False(pipe.WriterPooled);
 
         var ok = new MemoryStream();
         Assert.True(ReplayHost.Send(ok, "save", TimeSpan.FromSeconds(5), () => stuck++));

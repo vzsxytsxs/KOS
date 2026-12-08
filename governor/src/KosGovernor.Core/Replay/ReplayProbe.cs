@@ -49,7 +49,7 @@ public sealed record ReplayProbe(IReadOnlyList<(string Codec, string Name)> Enco
             {
                 PhoneTerminalProcess.Accept(output, pid);
                 var lines = new List<string>();
-                var read = Task.Run(() => ReplayHost.ReadLines(output, l => { if (lines.Count < MaxLines) lines.Add(l); }));
+                var read = ReplayHost.OwnThread(() => ReplayHost.ReadLines(output, l => { if (lines.Count < MaxLines) lines.Add(l); }));
                 if (!read.Wait(15_000)) return new([], [], [], "KosReplay.exe didn't answer.");
                 return Parse(lines);
             }

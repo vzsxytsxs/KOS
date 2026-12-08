@@ -189,7 +189,7 @@ internal sealed class ReplayHost : IDisposable
     internal static bool Send(Stream input, string command, TimeSpan timeout, Action stuck)
     {
         var bytes = Encoding.UTF8.GetBytes(command + "\n");
-        var write = Task.Run(() => { input.Write(bytes); input.Flush(); });
+        var write = OwnThread(() => { input.Write(bytes); input.Flush(); return true; });
         try
         {
             if (write.Wait(timeout)) return true;
@@ -199,6 +199,11 @@ internal sealed class ReplayHost : IDisposable
         stuck();
         return false;
     }
+
+    /// <summary>Runs on a thread of its own: Task.Wait runs a pool task that hasn't started yet inline, so with the pool busy the caller
+    /// would do the blocking pipe call itself and its timeout would never come.</summary>
+    internal static Task<T> OwnThread<T>(Func<T> work) =>
+        Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     internal const int MaxLine = 2048;
 
