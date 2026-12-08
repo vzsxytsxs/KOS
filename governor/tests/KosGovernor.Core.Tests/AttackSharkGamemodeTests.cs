@@ -80,7 +80,7 @@ public sealed class AttackSharkGamemodeTests
     static GamemodePeripheralEntry Everything() => new()
     {
         VendorId = 0x1D57, ProductId = 0xFA60, Name = "Attack Shark X11", Dpi = 1600, PollingHz = 1000, Effect = LightingEffect.Off, Brightness = 0,
-        AngleSnap = true, Ripple = true, DebounceMs = 2,
+        AngleSnap = true, Ripple = true, DebounceMs = 4,
     };
 
     [Fact]
@@ -110,8 +110,8 @@ public sealed class AttackSharkGamemodeTests
     }
 
     /// <summary>
-    /// The friend's case: a journal whose saved report can't be written back. Gamemode off no longer throws: the values read before gamemode
-    /// go back instead (or a warning says it can't), the user is warned once, and the journal is cleared instead of failing every session.
+    /// A journal whose saved report can't be written back. Gamemode off no longer throws: the values read before gamemode go back instead
+    /// (or a warning says it can't), the user is warned once, and the journal is cleared instead of failing every session.
     /// </summary>
     [Theory]
     [InlineData(0, true)] [InlineData(2, true)] [InlineData(20, true)] [InlineData(0, false)]
@@ -119,12 +119,12 @@ public sealed class AttackSharkGamemodeTests
     {
         var m = new Mouse();
         var d = Driver(m);
-        var warnings = new List<string>();
-        GamemodePeripheralHost.Warn = (_, text) => warnings.Add(text);
+        var warnings = Warnings();
         try
         {
             var host = Host(d, Everything());
             host.Switch(true);
+            Assert.Equal(4, AttackSharkCodec.DecodeDebounceMs(m.Reports[0x05])); // gamemode's values really written
             var gamemodeDpi = m.Reports[0x04][..0x38];
             var before = _state!.Before[0];
             before.MouseDpiReport = before.MouseDpiReport![..bytes];
@@ -137,7 +137,88 @@ public sealed class AttackSharkGamemodeTests
             if (decoded) Assert.Equal(800, stages.Stages[stages.Active - 1]); // the active stage's DPI from before gamemode
             else Assert.Equal(gamemodeDpi, m.Reports[0x04][..0x38]); // nothing known to put back: left as gamemode wrote it, and said so
         }
-        finally { GamemodePeripheralHost.Warn = null; }
+        finally { GamemodePeripheralHost.ResetWarnings(); }
+    }
+
+    /// <summary>
+    /// The friend's own journal, as the 2026-11-22 engine wrote it: no record of what gamemode left (Applied, After), no decoded values, an
+    /// empty saved DPI report. The updated engine meets it at its start (recovery, before the tray exists) or at the next gamemode off:
+    /// either way it is cleared, the light goes back, and the warning waits for the tray instead of being lost.
+    /// </summary>
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public void The_friends_old_journal_is_cleared_with_a_warning_that_reaches_the_tray(bool atEngineStart)
+    {
+        var m = new Mouse();
+        var d = Driver(m);
+        GamemodePeripheralHost.ResetWarnings();
+        try
+        {
+            var host = Host(d, Everything());
+            host.Switch(true);
+            var before = _state!.Before[0];
+            before.MouseDpiReport = [];
+            (before.Dpi, before.AngleSnap, before.Ripple, before.DebounceMs, before.Brightness, before.Effect, before.Color) = (null, null, null, null, null, null, null);
+            _state.Applied.Clear();
+            _state.After.Clear();
+            if (atEngineStart) host.RecoverAtStart(); else host.Switch(false); // the tray isn't up yet in either
+            Assert.Null(_state);
+            Assert.Equal(Hex(Light), m.Reports[0x05][..0x0F]);
+            var shown = Warnings(); // the tray comes up: what was held is shown now
+            Assert.Contains(shown, w => w.Contains("DPI settings") && w.Contains("maker's app"));
+        }
+        finally { GamemodePeripheralHost.ResetWarnings(); }
+    }
+
+    /// <summary>
+    /// A setting the user changed during gamemode stays, value by value: a stage colour changed in the DPI report keeps that report as the
+    /// user left it, while the active stage's DPI, angle snap and ripple, still as gamemode left them, go back one by one.
+    /// </summary>
+    [Fact]
+    public void A_stage_colour_changed_during_gamemode_stays_while_the_DPI_angle_snap_and_ripple_go_back()
+    {
+        var m = new Mouse();
+        var d = Driver(m);
+        var host = Host(d, Everything());
+        host.Switch(true);
+        d.SetStageColor(3, 0x123456); // the user, in the game
+        host.Switch(false);
+        Assert.Null(_state);
+        var stages = AttackSharkCodec.DecodeStages(m.Reports[0x04])!.Value;
+        Assert.Equal(800, stages.Stages[stages.Active - 1]);
+        d.Read();
+        Assert.Equal((false, false), (d.Extras!.AngleSnap, d.Extras.Ripple));
+        Assert.Equal(0x123456, d.Extras.StageColors[2]); // the user's colour stays
+        Assert.NotEqual(Hex(Dpi), m.Reports[0x04][..0x38]);
+    }
+
+    /// <summary>A key response the mouse reports but doesn't take back (2 ms) is never a fallback: it would fail every gamemode off.</summary>
+    [Fact]
+    public void A_key_response_the_mouse_wont_take_back_is_not_used_as_a_fallback()
+    {
+        var m = new Mouse();
+        var light = Hex(Light);
+        light[10] = 1; // 2 ms
+        m.Reports[0x05] = AttackSharkCodec.Seal(light);
+        var d = Driver(m);
+        GamemodePeripheralHost.ResetWarnings();
+        try
+        {
+            var host = Host(d, Everything());
+            host.Switch(true);
+            Assert.Null(_state!.Before[0].DebounceMs);
+            _state.Before[0].MouseLightReport = [];
+            host.Switch(false);
+            Assert.Null(_state); // cleared, not failing again at every gamemode off
+        }
+        finally { GamemodePeripheralHost.ResetWarnings(); }
+    }
+
+    List<string> Warnings()
+    {
+        var list = new List<string>();
+        GamemodePeripheralHost.ShowWarnings((_, text) => list.Add(text));
+        return list;
     }
 
     [Theory]

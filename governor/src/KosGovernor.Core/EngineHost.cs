@@ -49,7 +49,6 @@ public static class EngineHost
         using (GpuTuner.UseNvml()) gpu.RecoverAtStart();
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on); };
         Tray? shown = null;
-        GamemodePeripheralHost.Warn = (title, text) => shown?.Balloon(title, text, warning: true); // set once the tray is up
         var mice = new GamemodePeripheralHost(); // peripherals: gamemode mouse settings
         mice.RecoverAtStart();
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Peripherals)) mice.Switch(on); };
@@ -60,6 +59,7 @@ public static class EngineHost
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Balloon(title, text, warning: true));
         using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi), sample), firewall.Answer);
         shown = tray;
+        GamemodePeripheralHost.ShowWarnings((title, text) => tray.Balloon(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
         using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), (title, text, warning) => tray.Balloon(title, text, warning));
         engine.ConfigChanged += screenshots.Refresh;

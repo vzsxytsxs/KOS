@@ -26,15 +26,35 @@ internal sealed class GamemodePeripheralHost(
     readonly Action<GamemodePeripheralState?> _saveState = saveState ?? GamemodePeripheral.SaveState;
     readonly Action<GamemodePeripheral> _saveConfig = saveConfig ?? (c => c.Save());
 
-    /// <summary>A warning the user must see (the engine's tray balloon): a device whose settings from before gamemode can't all go back.</summary>
-    public static Action<string, string>? Warn { get; set; }
-    /// <summary>Devices already warned about in this run: one balloon each, the log has every time.</summary>
+    // Warnings the user must see (the engine's tray balloon): a device whose settings from before gamemode can't all go back. One each per
+    // engine run (the log has every time); held until the tray is up, since the engine's start recovery runs before it.
+    static readonly object WarnLock = new();
     static readonly HashSet<string> Warned = new();
+    static readonly List<(string Title, string Text)> Pending = new();
+    static Action<string, string>? _warn;
+
+    /// <summary>Where warnings go from now on (the tray, once it is up); the ones held until then go there first.</summary>
+    public static void ShowWarnings(Action<string, string>? warn)
+    {
+        List<(string Title, string Text)> held;
+        lock (WarnLock) { _warn = warn; held = warn is null ? [] : [.. Pending]; if (warn is not null) Pending.Clear(); }
+        foreach (var (title, text) in held) warn!(title, text);
+    }
+
+    /// <summary>Tests: a new engine run (nothing warned yet, nothing held, no tray).</summary>
+    internal static void ResetWarnings() { lock (WarnLock) { Warned.Clear(); Pending.Clear(); _warn = null; } }
 
     static void WarnOnce(string device, string text)
     {
         Log.Warn($"Gamemode mouse: {device}: {text}");
-        if (Warned.Add(device + text)) Warn?.Invoke($"Gamemode: {device}", text);
+        Action<string, string>? warn;
+        lock (WarnLock)
+        {
+            if (!Warned.Add(device + text)) return;
+            warn = _warn;
+            if (warn is null) { Pending.Add(($"Gamemode: {device}", text)); return; }
+        }
+        warn($"Gamemode: {device}", text);
     }
 
     public void Switch(bool on)
@@ -221,7 +241,9 @@ internal sealed class GamemodePeripheralHost(
             if (e.Brightness is not null || e.Effect is not null || e.DebounceMs is not null) b.MouseLightReport = x.Raw(AttackSharkCodec.Light);
             b.AngleSnap = e.AngleSnap is null ? null : x.Extras?.AngleSnap;
             b.Ripple = e.Ripple is null ? null : x.Extras?.Ripple;
-            b.DebounceMs = e.DebounceMs is null ? null : x.Extras?.DebounceMs;
+            // only a key response the mouse takes back (4 to 50 ms, even): an odd reading would fail every gamemode off as a fallback
+            var ms = x.Extras?.DebounceMs;
+            b.DebounceMs = e.DebounceMs is not null && ms is >= 4 and <= 50 && ms % 2 == 0 ? ms : null;
             b.Brightness = e.Brightness is null ? null : s.Brightness;
             if (e.Effect is not null && s.Lighting is { Effect: not LightingEffect.Other } xl) (b.Effect, b.Color) = (xl.Effect, xl.Color);
             return b;
@@ -257,7 +279,7 @@ internal sealed class GamemodePeripheralHost(
             if (e.AngleSnap is { } a && x.Extras?.AngleSnap != a) x.SetAngleSnap(a);
             if (e.Ripple is { } rp && x.Extras?.Ripple != rp) x.SetRipple(rp);
         }
-        var hasLight = e.Brightness is not null || e.Effect is not null || e.DebounceMs is not null;
+        var hasLight = e.Brightness == 0 || e.Effect is not null || e.DebounceMs is not null; // what the else branch below can write
         if (Usable(e, e.MouseLightReport, "light settings", hasLight) is { } light) { if (x.Raw(AttackSharkCodec.Light) is not { } cur || !cur.AsSpan().SequenceEqual(light)) x.Restore(light); }
         else
         {
