@@ -9,7 +9,11 @@ using KosToolbox.Core.Text;
 namespace KosGovernor.Views;
 
 /// <summary>A row of the automatic gamemode game list.</summary>
-public sealed record GameListRow(string Program, string Game, string Status, string Source, bool IsGame, bool IsMine, string Profile = "", bool FromSteam = false);
+public sealed record GameListRow(string Program, string Game, string Status, string Source, bool IsGame, bool IsMine, string Profile = "", bool FromSteam = false)
+{
+    /// <summary>A game with a program: its page in KOS Toolbox › Games can be opened.</summary>
+    public bool HasPage => IsGame && Program.Length > 0;
+}
 
 /// <summary>
 /// Full list for automatic gamemode (the built-in one with the user's changes): search by program or game
@@ -24,6 +28,7 @@ public partial class GameListWindow : Window
         new("Profile", Txt.GameColumnProfile, 140, "Profile", Center: false),
         new("Status", Txt.ColStatus, 110, "Status"),
         new("Source", Txt.ColSource, 120, "Source"),
+        new("Games", "", 150, "Program", Center: false, TemplateKey: "GamesLinkCell"),
     };
 
     readonly MainViewModel _main;
@@ -138,13 +143,36 @@ public partial class GameListWindow : Window
         }
         foreach (var item in Menus.GameItems(_main, row.Program, _main.Config.Config)) menu.Items.Add(item);
         menu.Items.Add(new Separator());
-        var edit = new MenuItem { Header = Txt.GameSettingsMenu };
-        edit.Click += (_, _) => { if (GameProfileDialog.Edit(row.Program, _main.Config.Config) is { } s) _main.Config.SetGameSettings(s, keepPanel: true); };
+        // The profile the game uses: the Governor's (process rules, cores, timer, power plan); everything else is on its page in the Toolbox
+        var config = _main.Config.Config;
+        var current = config.AutoGamemode.SettingsFor(row.Program)?.Profile;
+        var profiles = new MenuItem { Header = Txt.GameColumnProfile };
+        foreach (var (name, header) in new[] { ((string?)null, Txt.GameActiveProfile) }.Concat(config.Profiles.Select(p => ((string?)p.Name, p.Name))))
+        {
+            var item = new MenuItem { Header = header, IsCheckable = true, IsChecked = current == name };
+            item.Click += (_, _) => _main.Config.SetGameProfile(row.Program, name);
+            profiles.Items.Add(item);
+        }
+        menu.Items.Add(profiles);
+        var edit = new MenuItem { Header = Txt.GameSettingsMenu, IsEnabled = row.HasPage };
+        edit.Click += (_, _) => OpenInGames(row.Program);
         menu.Items.Add(edit);
         var clear = new MenuItem { Header = Txt.GameSettingsClear, IsEnabled = _main.Config.Config.AutoGamemode.SettingsFor(row.Program) is not null };
         clear.Click += (_, _) => _main.Config.SetGameSettings(new PerGameSettings { Name = row.Program });
         menu.Items.Add(clear);
         List.ContextMenu = menu;
+    }
+
+    void OnOpenInGames(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is GameListRow { HasPage: true } row) OpenInGames(row.Program);
+    }
+
+    /// <summary>The game's page in KOS Toolbox › Games (started with it; a Toolbox already open comes to the front as it is).</summary>
+    void OpenInGames(string program)
+    {
+        try { KosToolbox.Core.Execution.KosApps.Start("toolbox", "KosToolbox.exe", "--game", GameList.Key(program)); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { _main.Report(ex.Message, true); }
     }
 
     /// <summary>Reads Steam's library files (only now, on the click) and shows its installed games against the list.</summary>

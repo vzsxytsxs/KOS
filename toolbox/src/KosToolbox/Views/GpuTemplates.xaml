@@ -733,21 +733,8 @@
                 <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                     <StackPanel>
                         <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.GpuGamemodeTitle}" Margin="0,0,0,12" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="250" />
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="*" MinWidth="250" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.GpuGamemodeOn}" />
-                                <ComboBox ItemsSource="{Binding GamemodeOnChoices}" SelectedItem="{Binding GamemodeOn, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.GpuGamemodeOn}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.GpuGamemodeOff}" />
-                                <ComboBox ItemsSource="{Binding GamemodeOffChoices}" SelectedItem="{Binding GamemodeOff, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.GpuGamemodeOff}" />
-                            </StackPanel>
-                        </Grid>
+                        <TextBlock Text="{Binding GamemodeSummary}" TextWrapping="Wrap" />
+                        <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.ChangeInGames}" Command="{Binding ChangeGamemodeCommand}" HorizontalAlignment="Left" Margin="0,6,0,0" />
                         <TextBlock Style="{StaticResource GpuError}" Text="{Binding GamemodeStatus}" Visibility="{Binding GamemodeStatus, Converter={StaticResource NotEmptyToVis}}" />
                         <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.GpuGamemodeNote}" Margin="0,10,0,0" />
                         <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.GpuGamemodeNeedsAdmin}" Foreground="{StaticResource WarningBrush}" Visibility="{Binding CurveNeedsAdmin, Converter={StaticResource BoolToVis}}" />

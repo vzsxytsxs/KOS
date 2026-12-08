@@ -53,12 +53,14 @@ public sealed class MainViewModel : ObservableObject
         var stability = new StabilityPageViewModel();
         SlowPageViewModel.OpenLatency = () => SelectedPage = latency;
         SlowPageViewModel.OpenStability = () => SelectedPage = stability;
+        var games = new GamesPageViewModel();
+        GamesPageViewModel.OpenEveryGame = tab => { SelectedPage = games; Fire(games.OpenEveryGameAsync(tab)); };
         NavGroups = new[]
         {
             new NavListViewModel(select, Txt.NavOverview, new HomeViewModel(),
-                kosState), // what Windows Update, sfc or DISM put back
+                kosState, // what Windows Update, sfc or DISM put back
+                games), // the launchers' games (KOS Engine's library), what gamemode changes for every game and for each one
             new NavListViewModel(select, Txt.NavTune,
-                new GamesPageViewModel(), // the launchers' games (KOS Engine's library) and each one's gamemode settings
                 new CatalogPageViewModel(Core.Catalog.Pages.Windows, Txt.PageWindows, "", Txt.PageWindowsSubtitle, ItemsOf(Core.Catalog.Pages.Windows)),
                 new PowerPageViewModel(ItemsOf(Core.Catalog.Pages.Power)),
                 gpu, // includes the former Display page as a tab, the NVIDIA tool tweaks and the Driver tab
@@ -130,16 +132,33 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>
     /// What the command line asks to open (KOS Start's buttons start the toolbox with these): "--page &lt;key&gt;" selects that page,
-    /// "--item &lt;catalog id&gt;" the page and tab that holds that setting. Anything else, or a key no page has, opens Home as usual.
+    /// "--item &lt;catalog id&gt;" the page and tab that holds that setting, "--every-game &lt;tab&gt;" Games › Every game on that tab (the
+    /// equalizer's link) and "--game &lt;program or library id&gt;" that game's page (KOS Governor's links). Anything else, or a key no page
+    /// has, opens Home as usual.
     /// </summary>
     public bool OpenFromArguments(IReadOnlyList<string> args)
     {
+        if (Pages.OfType<GamesPageViewModel>().FirstOrDefault() is { } games && GamesTarget(games, args) is { } open)
+        {
+            SelectedPage = games;
+            Fire(open);
+            return true;
+        }
         var (page, tab) = Target(Pages, args);
         if (page is null) return false;
         SelectedPage = page;
         if (tab is not null && page is CatalogPageViewModel catalog) catalog.SelectedTab = tab;
         return true;
     }
+
+    /// <summary>Opens what "--every-game &lt;tab&gt;" or "--game &lt;program or id&gt;" names on the Games page; null for other arguments. A game the
+    /// library doesn't have leaves the grid, a tab no page has the first tab.</summary>
+    internal static Task? GamesTarget(GamesPageViewModel games, IReadOnlyList<string> args) => args.Count != 2 ? null : args[0] switch
+    {
+        "--every-game" => games.OpenEveryGameAsync(args[1]),
+        "--game" => games.OpenGameAsync(args[1]),
+        _ => null,
+    };
 
     /// <summary>The page (and the catalog tab) the arguments name; nulls when they name none.</summary>
     internal static (PageViewModel? Page, TabViewModel? Tab) Target(IReadOnlyList<PageViewModel> pages, IReadOnlyList<string> args)

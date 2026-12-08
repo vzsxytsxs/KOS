@@ -4,6 +4,13 @@
         Title="{x:Static t:Txt.GvGameListTitle}" Width="900" Height="620" MinWidth="560" MinHeight="300" WindowStartupLocation="CenterOwner" Icon="pack://application:,,,/KosGovernor;component/Assets/kos-governor.ico"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource UiFont}" FontSize="12" UseLayoutRounding="True">
+    <Window.Resources>
+        <!-- A game's page in KOS Toolbox › Games (its peripherals, screen, equalizer and the rest) -->
+        <DataTemplate x:Key="GamesLinkCell">
+            <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.GameOpenInGames}" Click="OnOpenInGames" HorizontalAlignment="Left"
+                    ToolTip="{x:Static t:Txt.GameOpenInGamesTip}" Visibility="{Binding HasPage, Converter={StaticResource VisibleIf}}" />
+        </DataTemplate>
+    </Window.Resources>
     <DockPanel>
         <Grid DockPanel.Dock="Top" Margin="10,8,10,4">
             <Grid.ColumnDefinitions>

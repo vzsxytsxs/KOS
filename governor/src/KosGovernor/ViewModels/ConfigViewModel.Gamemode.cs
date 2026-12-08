@@ -248,17 +248,20 @@ public sealed partial class ConfigViewModel
     public IReadOnlyList<GameRow> GameRows => _config.AutoGamemode.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
         .Select(g => new GameRow(g.Name + ".exe", g.IsBlacklisted ? Txt.GcKindNever : Txt.GcKindGame,new RelayCommand(() => SetGame(g.Name, null)))).ToList();
 
-    /// <summary>
-    /// Saves a game's own settings (replacing what it had); empty settings remove them. The list stays absent while no game has any.
-    /// <paramref name="keepPanel"/>: the dialog's save keeps what only the toolbox's Games panel sets (GPU profile, vibrance, HDR, lighting).
-    /// </summary>
-    public bool SetGameSettings(PerGameSettings settings, bool keepPanel = false)
+    /// <summary>The Governor profile a game uses when it turns gamemode on (null = the active one); its other settings (KOS Toolbox › Games) stay.</summary>
+    public bool SetGameProfile(string program, string? profile)
+    {
+        var key = GameList.Key(program);
+        return Mutate(c => c.AutoGamemode.SetProfile(key, profile), KosToolbox.Core.Text.Txt.GameProfileSet(key + ".exe", profile ?? KosToolbox.Core.Text.Txt.GameActiveProfile));
+    }
+
+    /// <summary>Saves a game's own settings (replacing what it had); empty settings remove them. The list stays absent while no game has any.</summary>
+    public bool SetGameSettings(PerGameSettings settings)
     {
         var key = GameList.Key(settings.Name);
         settings.Name = key;
         return Mutate(c =>
         {
-            if (keepPanel) settings.KeepPanelSettings(c.AutoGamemode.SettingsFor(key));
             c.AutoGamemode.PerGame?.RemoveAll(g => GameList.Key(g.Name).Equals(key, StringComparison.OrdinalIgnoreCase));
             if (!settings.IsEmpty) (c.AutoGamemode.PerGame ??= new()).Add(settings);
             if (c.AutoGamemode.PerGame is { Count: 0 }) c.AutoGamemode.PerGame = null;

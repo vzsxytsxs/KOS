@@ -73,11 +73,21 @@ public static class Validation
         }
     }
 
-    public const int MaxPerGame = 500, MinDpi = 50, MaxDpi = 50000;
+    public const int MaxPerGame = 500, MinDpi = 50, MaxDpi = 50000, MaxGameDevices = 32;
+
+    /// <summary>A device name shown in the import preview and the engine log: up to 120 characters, no control, formatting (right-to-left
+    /// override, zero-width) or line/paragraph separator character.</summary>
+    static bool OneLineName(string? name) => name is { Length: <= 120 } && !name.Any(c => char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Control
+        or System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator);
 
     /// <summary>The per-game settings: a program name each, once; a profile that exists; values in range.</summary>
     public static IEnumerable<string> GameSettingsProblems(GovernorConfig c)
     {
+        if (c.EveryGame is { } every)
+        {
+            if (every.Vibrance is < 0 or > 100) yield return Txt.EngVVibrance(Txt.EveryGame);
+            if (ModeOutOfRange(every.DisplayMode)) yield return Txt.EngVScreenModeRange(Txt.EveryGame);
+        }
         if (c.AutoGamemode.PerGame is not { } list) yield break;
         if (list.Count > MaxPerGame) yield return Txt.EngVPerGameMax(MaxPerGame);
         foreach (var g in list)
@@ -94,12 +104,28 @@ public static class Validation
             if (g.GpuProfile is { } gp && (gp.Trim().Length == 0 || gp.Length > 60)) yield return Txt.EngVGpuProfileName(who);
             if (g.Lighting is { } fx && (!Enum.IsDefined(fx) || fx == KosToolbox.Core.Peripherals.LightingEffect.Other)) yield return Txt.EngVLighting(who);
             if (g.Color is < 0 or > 0xFFFFFF) yield return Txt.EngVColor(who);
-            if (g.DisplayMode is { } d && (d.Width is < 320 or > 16384 || d.Height is < 200 or > 16384 || d.RefreshHz is < 24 or > 1000))
-                yield return Txt.EngVScreenModeRange(who);
+            if (ModeOutOfRange(g.DisplayMode)) yield return Txt.EngVScreenModeRange(who);
+            if (g.Devices is { } devices)
+            {
+                if (devices.Count > MaxGameDevices) yield return Txt.EngVGameDevicesMax(who, MaxGameDevices);
+                foreach (var dev in devices)
+                {
+                    if (dev is null || dev.VendorId == 0 && dev.ProductId == 0 || !OneLineName(dev.Name)) { yield return Txt.EngVGameDeviceBad(who); continue; }
+                    var on = $"{who} ({dev.Name})";
+                    if (dev.Dpi is < MinDpi or > MaxDpi) yield return Txt.EngVDpi(on, MinDpi, MaxDpi);
+                    if (dev.PollingHz is { } dhz && !PollingRates.Contains(dhz)) yield return Txt.EngVPolling(on, string.Join(", ", PollingRates));
+                    if (dev.Lighting is { } dfx && (!Enum.IsDefined(dfx) || dfx == KosToolbox.Core.Peripherals.LightingEffect.Other)) yield return Txt.EngVLighting(on);
+                    if (dev.Color is < 0 or > 0xFFFFFF) yield return Txt.EngVColor(on);
+                }
+                foreach (var twice in devices.Where(x => x is not null && OneLineName(x.Name)).GroupBy(x => (x.VendorId, x.ProductId)).Where(x => x.Count() > 1))
+                    yield return Txt.EngVGameDeviceTwice(who, twice.First().Name);
+            }
         }
         foreach (var dup in list.Where(g => g?.Name is not null).GroupBy(g => GameList.Key(g.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
             yield return Txt.EngVPerGameTwice(dup.Key);
     }
+
+    static bool ModeOutOfRange(DisplayModeSetting? d) => d is not null && (d.Width is < 320 or > 16384 || d.Height is < 200 or > 16384 || d.RefreshHz is < 24 or > 1000);
 
     public static readonly int[] PollingRates = { 125, 250, 500, 1000, 2000, 4000, 8000 };
 

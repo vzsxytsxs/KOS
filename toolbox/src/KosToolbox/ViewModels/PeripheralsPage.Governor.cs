@@ -83,13 +83,11 @@ public sealed partial class PeripheralRowViewModel
 
     // ---------- gamemode profile: what KOS Governor writes while gamemode is on, put back when it ends ----------
     GamemodePeripheralEntry? _gamemode;
-    bool _gmDpiOn, _gmLoaded;
-    string? _gmDpiText, _gmColorText, _gmRtText;
-    int? _gmHz;
-    string _gmLight = "", _gmRt = ""; // light: "" keep, "off", or an effect name; rapid trigger: "" keep, "on", "off"
+    bool _gmLoaded;
+    string? _gmColorText, _gmRtText;
+    string _gmLight = "", _gmRt = ""; // light bar: "" keep, "off", or Static; rapid trigger: "" keep, "on", "off"
     public ICommand GamemodeCommand { get; }
     public ICommand GamemodeClearCommand { get; }
-    public ICommand GmPollingCommand { get; }
     public ICommand GmLightCommand { get; }
     public ICommand GmSwatchCommand { get; }
     public ICommand GmRtCommand { get; }
@@ -106,6 +104,12 @@ public sealed partial class PeripheralRowViewModel
     public int? LightBarNow => IsLightBar && _state?.Lighting is { } l ? l.Effect == LightingEffect.Off ? 0 : l.Color : null;
     public bool CanGmRt => Writable.Contains(PeripheralSetting.Magnetic) && Driver is KosToolbox.Core.Peripherals.Royuan.RoyuanDriver;
     public bool CanGamemode => Driver is { BatteryOnly: false } && (CanGmDpi || CanGmPolling || CanGmLight || CanGmRt || CanGmShark || CanGmWinLock);
+    /// <summary>What this card still sets in gamemode: the device's own extras. DPI, polling rate and lighting are set in Games › Every game.</summary>
+    public bool HasGmExtras => CanGmRt || CanGmShark || CanGmWinLock || CanGmLightBar;
+    /// <summary>A DualShock 4's light bar: still set on this card (Every game sets the other lights).</summary>
+    public bool CanGmLightBar => IsLightBar && CanGmLight;
+    public string GamemodeSummary => Txt.InGamemode(GamemodeText);
+    public ICommand ChangeInGamesCommand { get; } = new RelayCommand(() => GamesPageViewModel.OpenEveryGame?.Invoke("peripherals"));
     /// <summary>A keyboard with a Windows key lock (the driver read one): gamemode can lock or unlock it.</summary>
     public bool CanGmWinLock => Driver is { WinLock: not null };
     string _gmWinLock = ""; // "" keep, "on" locked, "off" unlocked
@@ -117,34 +121,16 @@ public sealed partial class PeripheralRowViewModel
     public bool GmExperimental => Driver is not { Tested: true };
     /// <summary>The device stores every write: gamemode writes its flash on each start and stop.</summary>
     public bool GmStoredOnly => Driver is { StoredOnly: true };
-    public bool GmDpiOn { get => _gmDpiOn; set => Set(ref _gmDpiOn, value); }
-    public string? GmDpiText { get => _gmDpiText; set { if (Set(ref _gmDpiText, value)) Raise(nameof(GmDpiSlider)); } }
-    public double GmDpiSlider { get => LogDpi(Int(_gmDpiText) ?? Dpi?.X); set => GmDpiText = Snap(Math.Exp(value)).ToString(); }
     /// <summary>A light that isn't a dock's ring: Keep, Off and the effects. The dock's ring has <see cref="GmRings"/> instead.</summary>
     public bool CanGmLightChoice => CanGmLight && !IsDock;
-    public IReadOnlyList<OptionItem> GmLights => new[] { ("", Txt.PeripheralGamemodeKeep), ("off", Txt.PeripheralGamemodeRingOffShort) }
-        .Concat(CanGmEffect ? Driver!.Effects.Where(e => e != LightingEffect.Off).Select(e => (e.ToString(), Txt.LightingEffectName(e))) : Array.Empty<(string, string)>())
+    public IReadOnlyList<OptionItem> GmLights => new[] { ("", Txt.PeripheralGamemodeKeep), ("off", Txt.PeripheralGamemodeRingOffShort), (nameof(LightingEffect.Static), Txt.LightingEffectName(LightingEffect.Static)) }
         .Select(o => new OptionItem(o.Item1, o.Item2) { IsSelected = o.Item1 == _gmLight }).ToList();
     public bool GmHasColor => _gmLight is nameof(LightingEffect.Static) or nameof(LightingEffect.Breathing);
     public string? GmColorText { get => _gmColorText; set => Set(ref _gmColorText, value); }
-    public bool CanGmRing => CanGmLight && IsDock;
-    string _gmRing = ""; // "" keep, "off" ring off, "battery" / "nobattery" the mouse battery on the ring or not
-    public ICommand GmRingCommand { get; }
-    public IReadOnlyList<OptionItem> GmRings => new[]
-    {
-        ("", Txt.PeripheralGamemodeKeep), ("off", Txt.PeripheralGamemodeRingOffShort), ("battery", Txt.PeripheralGamemodeBattery), ("nobattery", Txt.PeripheralGamemodeNoBattery),
-    }.Select(o => new OptionItem(o.Item1, o.Item2) { IsSelected = o.Item1 == _gmRing }).ToList();
     public IReadOnlyList<OptionItem> GmRts => new[] { ("", Txt.PeripheralGamemodeKeep), ("on", Txt.PeripheralTurnOn), ("off", Txt.PeripheralTurnOff) }
         .Select(o => new OptionItem(o.Item1, o.Item2) { IsSelected = o.Item1 == _gmRt }).ToList();
     public bool GmRtOn => _gmRt == "on";
     public string? GmRtText { get => _gmRtText; set => Set(ref _gmRtText, value); }
-    /// <summary>"Keep" and each supported rate; the choice is saved only by Save.</summary>
-    public IReadOnlyList<OptionItem> GmRates => _state?.Polling is { } p
-        ? new[] { new OptionItem("", Txt.PeripheralGamemodeKeep) { IsSelected = _gmHz is null } }
-            .Concat(p.Supported.Select(hz => new OptionItem(hz.ToString(), $"{hz} Hz") { IsSelected = hz == _gmHz })).ToList()
-        : Array.Empty<OptionItem>();
-    /// <summary>At most four per row: Keep and seven rates (a keyboard up to 8000 Hz) wrap instead of cutting their labels at 1280 px.</summary>
-    public int GmRateColumns => Math.Clamp((_state?.Polling?.Supported.Count ?? 0) + 1, 1, 4);
     public string GamemodeText => _gamemode is { } g ? Txt.PeripheralGamemodeValues(g, IsDock) : Txt.PeripheralGamemodeNone;
     public bool HasGamemode => _gamemode is not null;
 
@@ -159,13 +145,8 @@ public sealed partial class PeripheralRowViewModel
     {
         if (_gmLoaded || _state is null) return;
         _gmLoaded = true;
-        _gmDpiOn = _gamemode?.Dpi is not null;
-        _gmDpiText = (_gamemode?.Dpi ?? _state.Dpi?.X)?.ToString();
-        _gmHz = _gamemode?.PollingHz;
-        _gmLight = _gamemode?.Brightness == 0 || _gamemode?.LightBar == 0 ? "off"
-            : _gamemode?.LightBar is not null ? nameof(LightingEffect.Static) : _gamemode?.Effect?.ToString() ?? "";
-        _gmColorText = $"#{(_gamemode?.LightBar is > 0 ? _gamemode.LightBar : null) ?? _gamemode?.Color ?? _state.Lighting?.Color ?? 0xFFFFFF:X6}";
-        _gmRing = _gamemode?.Brightness == 0 ? "off" : _gamemode?.DockBattery switch { true => "battery", false => "nobattery", _ => "" };
+        _gmLight = _gamemode?.LightBar switch { 0 => "off", not null => nameof(LightingEffect.Static), _ => "" };
+        _gmColorText = $"#{(_gamemode?.LightBar is > 0 ? _gamemode.LightBar : null) ?? _state.Lighting?.Color ?? 0xFFFFFF:X6}";
         _gmRt = _gamemode?.RapidTrigger switch { true => "on", false => "off", _ => "" };
         _gmWinLock = _gamemode?.WinLock switch { true => "on", false => "off", _ => "" };
         _gmRtText = (_gamemode?.RapidTriggerMm ?? 0.1).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -181,16 +162,17 @@ public sealed partial class PeripheralRowViewModel
         Raise(string.Empty);
     }
 
-    /// <summary>Saves (keep) or removes this device's gamemode profile, each value checked against what the device reported.</summary>
+    /// <summary>Saves (keep) or removes this card's gamemode values, each checked against what the device reported; what Every game sets stays.</summary>
     void SaveGamemode(bool keep)
     {
         try
         {
             if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
-            var entry = keep ? GamemodeEntry() : new GamemodePeripheralEntry { VendorId = Device.VendorId, ProductId = Device.ProductId, Name = Name };
             var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
+            var saved = config.Devices.FirstOrDefault(e => e.VendorId == Device.VendorId && e.ProductId == Device.ProductId); // as saved now (Every game may have changed it)
+            var entry = keep ? GamemodeEntry(saved) : EveryGameValues(saved);
             config.Devices.RemoveAll(e => e.VendorId == Device.VendorId && e.ProductId == Device.ProductId);
-            if (keep) config.Devices.Add(entry);
+            if (keep || !IsEmpty(entry)) config.Devices.Add(entry);
             config.Suspended = false; // choosing again lifts a pause
             config.Save();
             _gamemode = Gamemode();
@@ -206,28 +188,24 @@ public sealed partial class PeripheralRowViewModel
         }
     }
 
-    /// <summary>The profile chosen on the card, each value checked against what the device reported; throws when nothing is chosen.</summary>
-    internal GamemodePeripheralEntry GamemodeEntry()
+    /// <summary>What Games › Every game set for this device (DPI, polling rate, light, the dock's ring): kept as it is by this card.</summary>
+    internal GamemodePeripheralEntry EveryGameValues(GamemodePeripheralEntry? saved) => new()
     {
-        var entry = new GamemodePeripheralEntry { VendorId = Device.VendorId, ProductId = Device.ProductId, Name = Name };
-        if (_gmDpiOn && CanGmDpi)
-            entry.Dpi = Int(_gmDpiText) is { } v && v >= Dpi!.Min && v <= Dpi.Max ? v : throw new InvalidOperationException(Txt.PeripheralGamemodeDpiInvalid(Dpi!.Min, Dpi.Max));
-        if (_gmHz is { } h && CanGmPolling && _state!.Polling!.Supported.Contains(h)) entry.PollingHz = h;
-        if (IsLightBar && _gmLight != "")
+        VendorId = Device.VendorId, ProductId = Device.ProductId, Name = Name,
+        Dpi = saved?.Dpi, PollingHz = saved?.PollingHz, Brightness = saved?.Brightness, Effect = saved?.Effect, Color = saved?.Color, DockBattery = saved?.DockBattery,
+    };
+
+    static bool IsEmpty(GamemodePeripheralEntry e) => e is { Dpi: null, PollingHz: null, Brightness: null, Effect: null, DockBattery: null, RapidTrigger: null, LightBar: null,
+        KeyboardLight: null, KeyboardSwitches: null, AngleSnap: null, Ripple: null, DebounceMs: null, WinLock: null };
+
+    /// <summary>The card's extras over what Every game set, each value checked against what the device reported; throws when nothing is set at all.</summary>
+    internal GamemodePeripheralEntry GamemodeEntry(GamemodePeripheralEntry? saved)
+    {
+        var entry = EveryGameValues(saved);
+        if (CanGmLightBar && _gmLight != "")
         {
             entry.LightBar = _gmLight == "off" ? 0 : Hex(_gmColorText) ?? throw new InvalidOperationException(Txt.PeripheralColorInvalid);
             entry.LightBarAfter = LightBarNow ?? throw new InvalidOperationException(Txt.PeripheralGamemodeLightBarUnknown);
-        }
-        else if (CanGmLightChoice && _gmLight == "off") entry.Brightness = 0;
-        else if (CanGmLightChoice && CanGmEffect && Enum.TryParse<LightingEffect>(_gmLight, out var fx))
-        {
-            entry.Effect = fx;
-            if (GmHasColor) entry.Color = Hex(_gmColorText) ?? throw new InvalidOperationException(Txt.PeripheralColorInvalid);
-        }
-        if (CanGmRing && _gmRing != "")
-        {
-            if (_gmRing == "off") entry.Brightness = 0;
-            else entry.DockBattery = _gmRing == "battery";
         }
         if (CanGmRt && _gmRt != "")
         {
@@ -239,9 +217,7 @@ public sealed partial class PeripheralRowViewModel
         }
         if (CanGmWinLock && _gmWinLock != "") entry.WinLock = _gmWinLock == "on";
         SaveSharkGamemode(entry);
-        if (entry is { Dpi: null, PollingHz: null, Brightness: null, Effect: null, DockBattery: null, RapidTrigger: null, LightBar: null,
-            AngleSnap: null, Ripple: null, DebounceMs: null, WinLock: null })
-            throw new InvalidOperationException(Txt.PeripheralGamemodeNothing);
+        if (IsEmpty(entry)) throw new InvalidOperationException(Txt.PeripheralGamemodeNothing);
         return entry;
     }
 

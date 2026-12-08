@@ -77,19 +77,16 @@ public static partial class Txt
     public static string PeripheralGamemode => L("Gamemode profile", "Perfil do gamemode");
     public static string PeripheralUseInGamemode => L("Save", "Salvar");
     public static string PeripheralGamemodeClear => L("Remove", "Remover");
-    public static string PeripheralGamemodeNote => L("When gamemode turns on, KOS Engine sets what is chosen here and puts back what the device had when it turns off. On a mouse or the dock these are live values only: nothing is stored in the device.", "Quando o gamemode liga, o KOS Engine define o que foi escolhido aqui e, quando desliga, devolve o que o dispositivo tinha. Num mouse ou no dock são só valores ao vivo: nada fica gravado no dispositivo.");
+    public static string PeripheralGamemodeNote => L("When gamemode turns on, KOS Engine sets what is chosen here and in Games › Every game (DPI, polling rate, lighting), and puts back what the device had when it turns off. On a mouse or the dock these are live values only: nothing is stored in the device.", "Quando o gamemode liga, o KOS Engine define o que foi escolhido aqui e em Jogos › Todos os jogos (DPI, taxa de polling, iluminação) e, quando desliga, devolve o que o dispositivo tinha. Num mouse ou no dock são só valores ao vivo: nada fica gravado no dispositivo.");
     public static string PeripheralGamemodeSaved => L("Gamemode profile saved: KOS Engine applies it when gamemode turns on.", "Perfil do gamemode salvo: o KOS Engine o aplica quando o gamemode liga.");
     public static string PeripheralGamemodeRemoved => L("Gamemode profile removed.", "Perfil do gamemode removido.");
-    public static string PeripheralGamemodeSetDpi => L("Set the DPI", "Definir o DPI");
     public static string PeripheralGamemodeKeep => L("Keep", "Manter");
     public static string PeripheralGamemodeNone => L("No profile saved.", "Nenhum perfil salvo.");
-    public static string PeripheralGamemodeSavedLabel => L("Saved", "Salvo");
     public static string PeripheralGamemodeNothing => L("choose at least one thing for gamemode to change.", "escolha pelo menos uma coisa para o gamemode mudar.");
     public static string PeripheralLightOff => L("Light off", "Luz desligada");
     public static string PeripheralLightOn => L("Light on", "Luz ligada");
     public static string PeripheralLivePreview => L("Shows the values above before Apply.", "Mostra os valores acima antes de Aplicar.");
 
-    public static string PeripheralGamemodeDpiInvalid(int min, int max) => L($"the gamemode DPI goes from {min} to {max}.", $"o DPI do gamemode vai de {min} a {max}.");
 
     public static string PeripheralEffect => L("Effect", "Efeito");
     public static string PeripheralColor => L("Color (#RRGGBB)", "Cor (#RRGGBB)");
@@ -141,19 +138,13 @@ public static partial class Txt
     public static string PeripheralSync => L("Lighting sync", "Sincronizar iluminação");
     public static string PeripheralSyncNote => L("The checked devices get this effect and color; a keyboard's brightness goes to 100 % if it was 0.", "Os dispositivos marcados recebem este efeito e esta cor; o brilho de um teclado vai a 100 % se estava em 0.");
     public static string PeripheralSyncApply => L("Apply to all", "Aplicar a todos");
-    public static string PeripheralSyncGamemode => L("Use in gamemode", "Usar no gamemode");
-    public static string PeripheralSyncGamemodeSaved => L("Saved in each checked device's gamemode profile.", "Salvo no perfil do gamemode de cada dispositivo marcado.");
     public static string PeripheralSyncNone => L("Check at least one device.", "Marque pelo menos um dispositivo.");
     public static string PeripheralShowInTray => L("Show in the tray", "Mostrar na bandeja");
     public static string PeripheralShowInTrayNote => L("KOS Engine shows this battery as its own icon in the taskbar tray (a ring that empties as it drops).", "O KOS Engine mostra esta bateria como um ícone próprio na bandeja da barra de tarefas (um anel que esvazia conforme ela cai).");
     public static string PeripheralTrayShown => L("KOS Engine shows this battery in the tray.", "O KOS Engine mostra esta bateria na bandeja.");
     public static string PeripheralTrayHidden => L("KOS Engine no longer shows this battery in the tray.", "O KOS Engine não mostra mais esta bateria na bandeja.");
 
-    public static string PeripheralGamemodeRing => L("Ring", "Anel");
     public static string PeripheralGamemodeRingOffShort => L("Off", "Desligado");
-    public static string PeripheralGamemodeBattery => L("Battery", "Bateria");
-    public static string PeripheralGamemodeNoBattery => L("No battery", "Sem bateria");
-    public static string PeripheralGamemodeRingNote => L("Off turns the ring off. Battery shows the mouse battery on it during gamemode, No battery stops it; when gamemode ends, the ring goes back to Mouse battery on the ring as set above.", "Desligado apaga o anel. Bateria mostra nele a bateria do mouse durante o gamemode, Sem bateria para de mostrar; quando o gamemode termina, o anel volta a Bateria do mouse no anel como definido acima.");
 
     public static string PeripheralVendorApp(string app) => L($"{app} is running and may overwrite these settings.", $"{app} está em execução e pode sobrescrever estas configurações.");
     public static string PeripheralReadFailed(string message) => L($"The device couldn't be read: {message}", $"Não foi possível ler o dispositivo: {message}");

@@ -52,9 +52,9 @@ public static class EngineHost
         void SwitchGpu(bool on) { lock (gpuSwitching) using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on, engine.GameSettings?.GpuProfile is null ? null : engine.GameSettings.Name); }
         engine.GamemodeSwitched += SwitchGpu;
         Tray? shown = null;
-        var display = new GamemodeDisplayHost(); // a game's vibrance and HDR
+        var display = new GamemodeDisplayHost(); // Every game's vibrance, HDR and resolution, a game's own on top
         display.RecoverAtStart();
-        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) display.Switch(on, engine.GameSettings); };
+        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) display.Switch(on, engine.GameSettings, engine.Config.EveryGame); };
         var mice = new GamemodePeripheralHost(); // peripherals: gamemode mouse settings
         mice.RecoverAtStart();
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Peripherals)) mice.Switch(on, engine.GameSettings); }; // a game's own DPI and polling rate on top

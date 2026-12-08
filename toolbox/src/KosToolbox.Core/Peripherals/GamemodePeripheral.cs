@@ -104,6 +104,9 @@ public sealed class GamemodePeripheralEntry
     public bool? WinLock { get; set; }
     /// <summary>State only: which keys the Windows key lock locks (turning the lock on can select the Windows key; this puts it back).</summary>
     public uint? WinLockKeys { get; set; }
+
+    /// <summary>A shallow copy (the saved reports are never changed in place).</summary>
+    public GamemodePeripheralEntry Copy() => (GamemodePeripheralEntry)MemberwiseClone();
 }
 
 /// <summary>What the devices had before gamemode (same shape: the values to write back), and what gamemode left them with.</summary>

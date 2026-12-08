@@ -1,0 +1,4 @@
+# Txt.EveryGame.cs: the same in English and Portuguese on purpose
+GameDpiField           # "DPI"
+PeriKindDock           # "Dock" is used in Portuguese too
+PeriKindMouse          # "Mouse" is the Portuguese word too

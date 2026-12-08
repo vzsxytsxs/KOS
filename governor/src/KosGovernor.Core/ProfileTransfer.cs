@@ -70,7 +70,10 @@ public static class ProfileTransfer
         g.Profile is { } p ? Txt.EngGameProfile(p) : null, g.Dpi is { } d ? $"{d} DPI" : null, g.PollingHz is { } hz ? Txt.EngGamePolling(hz) : null,
         g.Equalizer is { } e ? Txt.EngGameEqualizer(e) : null, g.FpsLimit is { } f ? Txt.EngGameFpsLimit(f) : null, g.DisplayMode is { } m ? Txt.EngGameScreen(m.ToString()) : null,
         g.Vibrance is { } v ? Txt.EngGameVibrance(v) : null, g.Hdr is { } h ? Txt.EngGameHdr(h) : null, g.Lighting is { } l ? Txt.EngGameLighting(l.ToString()) : null,
-    }.OfType<string>());
+    }.Concat((g.Devices ?? []).Where(d => !d.IsEmpty).Select(d => $"{d.Name}: " + string.Join(", ", new[]
+    {
+        d.Dpi is { } dd ? $"{dd} DPI" : null, d.PollingHz is { } dhz ? Txt.EngGamePolling(dhz) : null, d.Lighting is { } dl ? Txt.EngGameLighting(dl.ToString()) : null,
+    }.OfType<string>()))).OfType<string>());
 
     public static List<string> ExportAll(GovernorConfig config) => config.Profiles.Select(p => ConfigStore.Export(config, p)).ToList();
 

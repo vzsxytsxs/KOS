@@ -73,6 +73,11 @@ public sealed partial class ConfigViewModel : ObservableObject
         AddGameCommand = new RelayCommand(AddGame);
         ShowGameListCommand = new RelayCommand(ShowGameList);
         ShowGameSettingsCommand = new RelayCommand(() => GameSettingsWindow.ShowSingle(_main));
+        OpenGamesCommand = new RelayCommand(() =>
+        {
+            try { KosToolbox.Core.Execution.KosApps.Start("toolbox", "KosToolbox.exe", "--page", "games"); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { _main.Report(ex.Message, true); }
+        });
         ImportCommand = new RelayCommand(Import);
         ExportCommand = new RelayCommand(Export);
         ChangeHotkeyCommand = new RelayCommand(() => Capture("gamemode"));
@@ -104,6 +109,8 @@ public sealed partial class ConfigViewModel : ObservableObject
     public ICommand AddGameCommand { get; }
     public ICommand ShowGameListCommand { get; }
     public ICommand ShowGameSettingsCommand { get; }
+    /// <summary>KOS Toolbox › Games: peripherals, lighting, equalizer, screen and each game's settings in gamemode.</summary>
+    public ICommand OpenGamesCommand { get; }
     public ICommand ImportCommand { get; }
     public ICommand ExportCommand { get; }
     public ICommand ChangeHotkeyCommand { get; }

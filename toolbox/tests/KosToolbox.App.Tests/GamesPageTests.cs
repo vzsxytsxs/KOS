@@ -3,14 +3,16 @@ using System.Text.Json;
 using System.Windows.Media;
 using KosGovernor.Core;
 using KosToolbox.Core.Peripherals;
+using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
 using KosToolbox.ViewModels;
 using Xunit;
 
 namespace KosToolbox.App.Tests;
 
-/// <summary>The Games page with a fake host: search and sort, a game's panel reading and saving the same per-game settings KOS Governor
-/// edits, its GPU profile, leaving a game out of automatic gamemode, and the reasons an option is unavailable. Nothing on the system.</summary>
+/// <summary>The Games page with a fake host: search and sort, a game's page and Every game (the same tabs; a game keeps only what differs),
+/// each value inherited, own or put back, the counts on the tabs and the grid, Every game writing each file it edits, a game's values per
+/// device and the old one-for-every-device values converted, RivaTuner's state, and the reasons an option is unavailable. Nothing on the system.</summary>
 [Collection("AppPaths.DataRoot")] // statics (the toasts' observer): one class at a time
 public sealed class GamesPageTests : IDisposable
 {
@@ -18,6 +20,12 @@ public sealed class GamesPageTests : IDisposable
 
     public GamesPageTests() => Toasts.Observer = (m, k) => { lock (_toasts) _toasts.Add((m, k)); };
     public void Dispose() => Toasts.Observer = null;
+
+    static readonly GameDevice Mouse = new(0x1532, 0x00B6, "Mouse A", "Mouse", 100, 30000, [500, 1000, 2000], [LightingEffect.Static, LightingEffect.Spectrum], true, false);
+    static readonly GameDevice Mouse2 = new(0x046D, 0xC547, "Mouse B", "Mouse", 100, 25600, [1000, 2000], [], false, false);
+
+    static string PeripheralFile(params GamemodePeripheralEntry[] devices) => JsonSerializer.Serialize(new GamemodePeripheral { Devices = [.. devices] }, KosJson.Default.GamemodePeripheral);
+    static GamemodePeripheralEntry Entry(GameDevice d) => new() { VendorId = d.VendorId, ProductId = d.ProductId, Name = d.Name };
 
     sealed class FakeHost : IGamesHost
     {
@@ -33,7 +41,7 @@ public sealed class GamesPageTests : IDisposable
         public string Config = JsonSerializer.Serialize(new GovernorConfig(), GovernorJson.Default.GovernorConfig);
         public List<string> Calls = [];
         public string? Vibrance, Hdr, GpuWhy;
-        public bool FailSave, NoProfiles;
+        public bool FailSave, NoProfiles, Admin = true;
         public GameLibraryFile? Library() => File;
         public GovernorConfig LoadGovernor() => JsonSerializer.Deserialize(Config, GovernorJson.Default.GovernorConfig)!;
         public void SaveGovernor(GovernorConfig config)
@@ -53,11 +61,46 @@ public sealed class GamesPageTests : IDisposable
         public string? Start(LaunchCommand command) { Calls.Add($"start {command.Program} {command.Arguments}"); return null; }
         public void OpenFolder(string folder) => Calls.Add("open " + folder);
         public void WakeEngine() => Calls.Add("wake");
-        public Task<ImageSource?> Image(LibraryGame game) => Task.FromResult<ImageSource?>(null);
+        public List<string> Images = [];
+        public Task<ImageSource?> Image(LibraryGame game) { lock (Images) Images.Add(game.Id); return Task.FromResult<ImageSource?>(null); }
+        public string? PickedImage, ImageWhy;
+        public HashSet<string> OwnImages = [];
+        public string? PickImage() => PickedImage;
+        public string? SetOwnImage(LibraryGame game, string? path)
+        {
+            Calls.Add($"set image {game.Id} {path ?? "-"}");
+            if (ImageWhy is not null) return ImageWhy;
+            if (path is null) OwnImages.Remove(game.Id); else OwnImages.Add(game.Id);
+            return null;
+        }
+        public bool HasOwnImage(LibraryGame game) => OwnImages.Contains(game.Id);
         public string? Picked;
         public string? PickProgram(string? folder) => Picked;
         public GameHistoryFile HistoryFile = new();
         public GameHistoryFile History() => HistoryFile;
+        // Every game's files
+        public (string? On, string? Off) Gpu;
+        public (string? On, string? Off) GamemodeGpu() => Gpu;
+        public void SetGamemodeGpu(string? on, string? off) { Gpu = (on, off); Calls.Add($"gamemode gpu {on ?? "-"} {off ?? "-"}"); }
+        public List<GameDevice> Connected = [Mouse];
+        public IReadOnlyList<GameDevice> Devices() => Connected;
+        public string? Peripherals; // gamemode-peripheral.json as written
+        public GamemodePeripheral? PeripheralConfig() => Peripherals is null ? null : JsonSerializer.Deserialize(Peripherals, KosJson.Default.GamemodePeripheral);
+        public void SavePeripheralConfig(GamemodePeripheral config) { Peripherals = JsonSerializer.Serialize(config, KosJson.Default.GamemodePeripheral); Calls.Add("peripherals"); }
+        public GamemodePeripheral? SavedPeripherals => PeripheralConfig();
+        public List<EqOutput> Outputs = [new("{out-1}", "Headphones", ["Flat", "Footsteps"], null)];
+        public IReadOnlyList<EqOutput> EqOutputs() => Outputs;
+        public void SetEqGamemode(IReadOnlyDictionary<string, string?> byEndpoint)
+        {
+            foreach (var (id, profile) in byEndpoint) Calls.Add($"eq {id} {profile ?? "-"}");
+            Outputs = Outputs.Select(o => byEndpoint.TryGetValue(o.EndpointId, out var p) ? o with { Gamemode = p } : o).ToList();
+        }
+        public (bool Installed, bool Running) RtssState = (true, true);
+        public (bool Installed, bool Running) Rtss() => RtssState;
+        public string? RtssWhy;
+        public string? StartRtss() { Calls.Add("start rtss"); return RtssWhy; }
+        public bool IsAdmin => Admin;
+        public void OpenGovernor() => Calls.Add("governor");
     }
 
     static async Task<(GamesPageViewModel Page, FakeHost Host)> Open(FakeHost? host = null)
@@ -68,7 +111,29 @@ public sealed class GamesPageTests : IDisposable
         return (page, host);
     }
 
+    static async Task<GameSettingsPage> Game(GamesPageViewModel page, string name)
+    {
+        await page.OpenAsync(page.Tiles.Single(t => t.Name == name));
+        return page.Detail!;
+    }
+
+    static async Task<GameSettingsPage> Every(GamesPageViewModel page)
+    {
+        await page.OpenEveryGameAsync();
+        return page.Detail!;
+    }
+
+    static GameTab Tab(GameSettingsPage p, string key) => p.Tabs.Single(t => t.Key == key);
+    static T Field<T>(GameSettingsPage p, string key, string label, int card = 0) where T : GameField =>
+        Tab(p, key).Groups[card].Fields.OfType<T>().Single(f => f.Label == label);
+    static void Pick(ChoiceField f, object value) => f.Selected = f.Choices.Single(c => ChoiceField.Same(c.Value, value));
     static string[] Names(GamesPageViewModel page) => page.Tiles.Select(t => t.Name).ToArray();
+    static void Configure(FakeHost host, Action<GovernorConfig> change)
+    {
+        var c = host.LoadGovernor();
+        change(c);
+        host.Config = JsonSerializer.Serialize(c, GovernorJson.Default.GovernorConfig);
+    }
 
     [Fact]
     public async Task GamesAreSortedSearchedAndCounted()
@@ -97,74 +162,250 @@ public sealed class GamesPageTests : IDisposable
     }
 
     [Fact]
-    public async Task SavedSettingsAreTheGovernorsPerGameEntryAndTheGpuProfileGoesToTheCard()
+    public async Task AGamesPageHasEveryGamesTabsPlusOverviewAndEveryGameHasNoOverview()
+    {
+        var (page, _) = await Open();
+        Assert.Equal(["overview", "performance", "display", "peripherals", "audio"], (await Game(page, "Counter-Strike 2")).Tabs.Select(t => t.Key));
+        Assert.Equal(["performance", "display", "peripherals", "audio"], (await Every(page)).Tabs.Select(t => t.Key));
+        page.Detail!.BackCommand.Execute(null);
+        Assert.True(page.ShowsGrid);
+    }
+
+    [Fact]
+    public async Task AnEmptyFieldShowsEveryGamesValueAsDefaultAndAChangedOneIsThisGamesUntilPutBack()
+    {
+        var mouse = Entry(Mouse);
+        mouse.Dpi = 1600;
+        var host = new FakeHost { Gpu = ("Fast", null), Peripherals = PeripheralFile(mouse) };
+        Configure(host, c => c.EveryGame = new EveryGameSettings { Vibrance = 60, Hdr = true });
+        var (page, _) = await Open(host);
+        var game = await Game(page, "Counter-Strike 2");
+
+        var vibrance = Field<SliderField>(game, "display", Txt.GameVibranceLabel);
+        var hdr = Field<ChoiceField>(game, "display", Txt.GameHdrLabel);
+        var gpu = Field<ChoiceField>(game, "performance", Txt.GameGpuLabel);
+        var dpi = Field<NumberField>(game, "peripherals", Txt.GameDpiField);
+        Assert.Equal(("60 %", 60, Txt.GameHdrOn, "Fast", "1600"), (vibrance.ValueText, vibrance.Position, hdr.Choices[0].Text, gpu.Choices[0].Text, dpi.Placeholder));
+        Assert.All(new GameField[] { vibrance, hdr, gpu, dpi }, f => Assert.Equal((false, true, Txt.FieldDefault, false), (f.IsOwn, f.IsInherited, f.Tag, f.ShowReset)));
+        Assert.Equal(0, game.OwnCount);
+
+        dpi.Text = "800";
+        Assert.Equal((true, Txt.FieldThisGame, true), (dpi.IsOwn, dpi.Tag, dpi.ShowReset));
+        Assert.Equal((1, "1"), (Tab(game, "peripherals").OwnCount, Tab(game, "peripherals").CountText));
+        Assert.Equal(1, game.OwnCount);
+        dpi.ResetCommand.Execute(null);
+        Assert.Equal(("", false, Txt.FieldDefault), (dpi.Text, dpi.IsOwn, dpi.Tag));
+        Assert.False(Tab(game, "peripherals").HasCount);
+    }
+
+    [Fact]
+    public async Task AGamesOwnValuesAreSavedReadBackCountedOnTheTabsAndTheGridAndPutBack()
     {
         var (page, host) = await Open();
-        page.Selected = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
-        var panel = page.Panel!;
-        Assert.True(panel.ProgramKnown);
-        panel.Dpi = "800";
-        panel.Polling = panel.PollingChoices.Single(c => Equals(c.Value, 2000));
-        panel.GpuProfile = panel.GpuProfiles.Single(c => Equals(c.Value, "Quiet"));
-        panel.VibranceOn = true;
-        panel.Vibrance = 80;
-        panel.Hdr = panel.HdrChoices.Single(c => Equals(c.Value, true));
-        panel.Lighting = panel.LightingChoices.Single(c => Equals(c.Value, LightingEffect.Static));
-        panel.Color = "#ff0000";
-        panel.Fps = "237";
-        panel.Mode = panel.Modes[1];
-        panel.Equalizer = panel.EqChoices[1];
-        panel.SaveCommand.Execute(null);
+        var game = await Game(page, "Counter-Strike 2");
+        Pick(Field<ChoiceField>(game, "performance", Txt.GameGpuLabel), "Quiet");
+        Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text = "237";
+        Field<SliderField>(game, "display", Txt.GameVibranceLabel).Position = 80;
+        Pick(Field<ChoiceField>(game, "display", Txt.GameHdrLabel), true);
+        Pick(Field<ChoiceField>(game, "display", Txt.GameModeLabel), new DisplayModeSetting { Width = 1280, Height = 960, RefreshHz = 144 });
+        Field<NumberField>(game, "peripherals", Txt.GameDpiField).Text = "800";
+        Pick(Field<ChoiceField>(game, "peripherals", Txt.GamePollingLabel), 2000);
+        var light = Field<LightingField>(game, "peripherals", Txt.GameLightingLabel);
+        Pick(light, LightingEffect.Static);
+        light.Color = "#ff0000";
+        Pick(Field<ChoiceField>(game, "audio", Txt.EqProfileField), "Footsteps");
+        Assert.Equal([0, 2, 3, 3, 1], game.Tabs.Select(t => t.OwnCount));
+        game.SaveCommand.Execute(null);
 
         var g = Assert.Single(host.Saved.AutoGamemode.PerGame!);
-        Assert.Equal(("cs2", 800, 2000, "Quiet", 80, (bool?)true, LightingEffect.Static, 0xFF0000, 237, "Footsteps", 1280),
-            (g.Name, g.Dpi, g.PollingHz, g.GpuProfile, g.Vibrance, g.Hdr, g.Lighting, g.Color, g.FpsLimit, g.Equalizer, g.DisplayMode!.Width));
+        Assert.Equal(("cs2", "Quiet", (int?)237, (int?)80, (bool?)true, 1280, "Footsteps"), (g.Name, g.GpuProfile, g.FpsLimit, g.Vibrance, g.Hdr, g.DisplayMode!.Width, g.Equalizer));
+        var d = Assert.Single(g.Devices!);
+        Assert.Equal((Mouse.VendorId, Mouse.ProductId, (int?)800, (int?)2000, (LightingEffect?)LightingEffect.Static, (int?)0xFF0000), (d.VendorId, d.ProductId, d.Dpi, d.PollingHz, d.Lighting, d.Color));
+        Assert.Null(g.Dpi);                                              // never the old one-for-every-device field
         Assert.Equal(["save", "wake", "gpu cs2 Quiet"], host.Calls);
         Assert.Contains((Txt.GamePanelSaved("Counter-Strike 2"), ToastKind.Success), _toasts);
+        var tile = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
+        Assert.Equal((9, Txt.GameOwnCount(9)), (tile.OwnCount, tile.OwnText)); // the grid's badge: the same number as the page
 
-        page.Selected = null;                                        // opened again: the panel shows what was saved
-        page.Selected = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
-        panel = page.Panel!;
-        Assert.Equal(("800", 2000, "Quiet", true, 80, "FF0000", "237"), (panel.Dpi, panel.Polling!.Value, panel.GpuProfile!.Value, panel.VibranceOn, panel.Vibrance, panel.Color, panel.Fps));
+        game = await Game(page, "Counter-Strike 2");                     // opened again: what was saved, as this game's own
+        Assert.Equal(9, game.OwnCount);
+        var vibrance = Field<SliderField>(game, "display", Txt.GameVibranceLabel);
+        Assert.Equal(("800", 80, Txt.FieldThisGame), (Field<NumberField>(game, "peripherals", Txt.GameDpiField).Text, vibrance.Position, vibrance.Tag));
 
         host.Calls.Clear();
-        panel.ResetCommand.Execute(null);
+        game.ResetAllCommand.Execute(null);
         Assert.Null(host.Saved.AutoGamemode.PerGame);
         Assert.Equal(["save", "wake", "gpu cs2 -"], host.Calls);
-        Assert.Equal("", panel.Dpi);
+        Assert.Equal(0, tile.OwnCount);
+    }
+
+    [Fact]
+    public async Task MovingTheVibranceSliderMakesItThisGamesValueAndTellsTheScreen()
+    {
+        var (page, host) = await Open();
+        var vibrance = Field<SliderField>(await Game(page, "Counter-Strike 2"), "display", Txt.GameVibranceLabel);
+        var raised = new List<string?>();
+        vibrance.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        vibrance.Position = 80;                                           // the slider is bound to it: without the notices it would not follow
+        Assert.Contains(nameof(SliderField.Position), raised);
+        Assert.Contains(nameof(SliderField.ValueText), raised);           // the "N %" beside the slider
+        Assert.Contains(nameof(GameField.IsOwn), raised);
+        Assert.Equal(("80 %", (int?)80), (vibrance.ValueText, vibrance.Value));
+        page.Detail!.SaveCommand.Execute(null);
+        Assert.Equal(80, Assert.Single(host.Saved.AutoGamemode.PerGame!).Vibrance);
     }
 
     [Fact]
     public async Task TheGovernorsOwnFieldsAndOtherGamesAreKept()
     {
         var host = new FakeHost();
-        var c = host.LoadGovernor();
-        c.AutoGamemode.PerGame = [new PerGameSettings { Name = "cs2", Equalizer = "Footsteps" }, new PerGameSettings { Name = "valorant", Dpi = 400 }];
-        host.Config = JsonSerializer.Serialize(c, GovernorJson.Default.GovernorConfig);
+        Configure(host, c => c.AutoGamemode.PerGame = [new PerGameSettings { Name = "cs2", Equalizer = "Footsteps" }, new PerGameSettings { Name = "valorant", FpsLimit = 400 }]);
         var (page, _) = await Open(host);
-        page.Selected = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
-        Assert.Equal("Footsteps", page.Panel!.Equalizer!.Value); // the dialog's value shows in the panel
-        page.Panel.Fps = "144";
-        page.Panel.SaveCommand.Execute(null);
+        var game = await Game(page, "Counter-Strike 2");
+        Assert.Equal("Footsteps", Field<ChoiceField>(game, "audio", Txt.EqProfileField).Value);
+        Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text = "144";
+        game.SaveCommand.Execute(null);
         var saved = host.Saved.AutoGamemode.PerGame!;
-        Assert.Equal(("Footsteps", 144), (saved.Single(g => g.Name == "cs2").Equalizer, saved.Single(g => g.Name == "cs2").FpsLimit));
-        Assert.Equal(400, saved.Single(g => g.Name == "valorant").Dpi);
+        Assert.Equal(("Footsteps", (int?)144), (saved.Single(g => g.Name == "cs2").Equalizer, saved.Single(g => g.Name == "cs2").FpsLimit));
+        Assert.Equal(400, saved.Single(g => g.Name == "valorant").FpsLimit);
+    }
+
+    [Fact]
+    public async Task AnOldOneForEveryDeviceValueShowsOnEachDeviceItReachedAndIsSavedPerDevice()
+    {
+        var (a, b) = (Entry(Mouse), Entry(Mouse2));
+        a.Dpi = 1600;
+        (b.Dpi, b.PollingHz) = (1200, 1000);
+        var host = new FakeHost { Connected = [Mouse, Mouse2], Peripherals = PeripheralFile(a, b) };
+        Configure(host, c => c.AutoGamemode.PerGame = [new PerGameSettings { Name = "cs2", Dpi = 800, PollingHz = 2000 }]);
+        var (page, _) = await Open(host);
+        Assert.Equal(3, page.Tiles.Single(t => t.Name == "Counter-Strike 2").OwnCount); // counted as the page shows it: DPI on both, polling on one
+        var game = await Game(page, "Counter-Strike 2");
+        Assert.Equal(("800", "800"), (Field<NumberField>(game, "peripherals", Txt.GameDpiField, 0).Text, Field<NumberField>(game, "peripherals", Txt.GameDpiField, 1).Text));
+        Assert.Equal(((object?)null, (object?)2000), (Field<ChoiceField>(game, "peripherals", Txt.GamePollingLabel, 0).Value, Field<ChoiceField>(game, "peripherals", Txt.GamePollingLabel, 1).Value));
+        Assert.Equal(3, game.OwnCount);
+        game.SaveCommand.Execute(null);
+
+        var g = Assert.Single(host.Saved.AutoGamemode.PerGame!);
+        Assert.Equal(((int?)null, (int?)null), (g.Dpi, g.PollingHz));
+        Assert.Equal([(Mouse.ProductId, (int?)800, (int?)null), (Mouse2.ProductId, (int?)800, (int?)2000)], g.Devices!.Select(d => (d.ProductId, d.Dpi, d.PollingHz)).OrderBy(x => x.ProductId == Mouse2.ProductId));
+    }
+
+    [Fact]
+    public async Task AnOldValueStaysAsItIsWhenGamemodesDevicesCantBeRead()
+    {
+        var host = new FakeHost { Peripherals = null };
+        Configure(host, c => c.AutoGamemode.PerGame = [new PerGameSettings { Name = "cs2", Dpi = 800 }]);
+        var (page, _) = await Open(host);
+        var game = await Game(page, "Counter-Strike 2");
+        Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text = "144";
+        game.SaveCommand.Execute(null);
+        var g = Assert.Single(host.Saved.AutoGamemode.PerGame!);
+        Assert.Equal(((int?)800, (int?)144), (g.Dpi, g.FpsLimit));        // nothing lost
+    }
+
+    [Fact]
+    public async Task ADeviceThatIsntConnectedIsShownDimmedAndKeptAsItIs()
+    {
+        var host = new FakeHost { Connected = [] };
+        Configure(host, c => c.AutoGamemode.PerGame = [new PerGameSettings { Name = "cs2", Devices = [new() { VendorId = Mouse2.VendorId, ProductId = Mouse2.ProductId, Name = Mouse2.Name, Dpi = 900 }] }]);
+        var (page, _) = await Open(host);
+        var game = await Game(page, "Counter-Strike 2");
+        var card = Assert.Single(Tab(game, "peripherals").Groups);
+        Assert.Equal((true, Mouse2.Name, Txt.PeriDeviceOff(Txt.PeriKindOther)), (card.IsOff, card.Title, card.Subtitle));
+        Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text = "144";
+        game.SaveCommand.Execute(null);
+        Assert.Equal(900, Assert.Single(Assert.Single(host.Saved.AutoGamemode.PerGame!).Devices!).Dpi);
+    }
+
+    [Fact]
+    public async Task EveryGameWritesEachFileItEditsAndOnlyWhereSomethingChanged()
+    {
+        var mouse = Entry(Mouse);
+        mouse.RapidTrigger = true;                                        // the Peripherals page's own gamemode value
+        var host = new FakeHost { Peripherals = PeripheralFile(mouse) };
+        var paused = host.PeripheralConfig()!;
+        paused.Suspended = true;
+        host.SavePeripheralConfig(paused);
+        host.Calls.Clear();
+        var (page, _) = await Open(host);
+        var every = await Every(page);
+        Assert.All(every.Tabs.SelectMany(t => t.Fields), f => Assert.Null(f.Tag)); // no "Default" here: empty is "Don't change"
+        Assert.Equal(Txt.DontChange, Field<ChoiceField>(every, "display", Txt.GameHdrLabel).Choices[0].Text);
+        Pick(Field<ChoiceField>(every, "performance", Txt.EveryGpuOn), "Fast");
+        Pick(Field<ChoiceField>(every, "performance", Txt.EveryGpuOff), "Quiet");
+        Field<SliderField>(every, "display", Txt.GameVibranceLabel).Position = 70;
+        Field<NumberField>(every, "peripherals", Txt.GameDpiField).Text = "1600";
+        Pick(Field<LightingField>(every, "peripherals", Txt.GameLightingLabel), LightingEffect.Off);
+        Pick(Field<ChoiceField>(every, "audio", Txt.EqProfileField), "Footsteps");
+        every.SaveCommand.Execute(null);
+
+        Assert.Equal(70, host.Saved.EveryGame!.Vibrance);
+        Assert.Equal(("Fast", "Quiet"), host.Gpu);
+        var e = Assert.Single(host.SavedPeripherals!.Devices);
+        Assert.Equal(((int?)1600, (int?)0, (bool?)true), (e.Dpi, e.Brightness, e.RapidTrigger)); // the Peripherals page's own value stays
+        Assert.False(host.SavedPeripherals.Suspended);                    // choosing again lifts a pause
+        Assert.Contains("eq {out-1} Footsteps", host.Calls);
+        Assert.Contains((Txt.EveryGameSaved, ToastKind.Success), _toasts);
+        Assert.Contains("GPU Fast", page.EveryGameText);
+
+        host.Calls.Clear();
+        every = await Every(page);
+        every.SaveCommand.Execute(null);                                  // nothing changed: the device and equalizer files aren't written
+        Assert.DoesNotContain("peripherals", host.Calls);
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("eq "));
+    }
+
+    [Fact]
+    public async Task EveryGameNeedsAdministratorAndWritesNothingWithout()
+    {
+        var (page, host) = await Open(new FakeHost { Admin = false });
+        var every = await Every(page);
+        Field<SliderField>(every, "display", Txt.GameVibranceLabel).Position = 70;
+        every.SaveCommand.Execute(null);
+        Assert.Contains((Txt.GpuGamemodeNeedsAdmin, ToastKind.Error), _toasts);
+        Assert.Null(host.Saved.EveryGame);
+        Assert.Empty(host.Calls);
+    }
+
+    [Fact]
+    public async Task TheFpsLimitSaysWhenRivaTunerIsntRunningOrInstalledAndCanStartIt()
+    {
+        var (page, host) = await Open();
+        Assert.Null(Field<NumberField>(await Game(page, "Counter-Strike 2"), "performance", Txt.GameFpsLabel).Note);
+
+        host.RtssState = (false, false);
+        var fps = Field<NumberField>(await Game(page, "Counter-Strike 2"), "performance", Txt.GameFpsLabel);
+        Assert.Equal((Txt.RtssNotInstalled, (string?)null), (fps.Note, fps.NoteAction)); // KOS never installs it: nothing to click
+
+        host.RtssState = (true, false);
+        fps = Field<NumberField>(await Game(page, "Counter-Strike 2"), "performance", Txt.GameFpsLabel);
+        Assert.Equal((Txt.RtssNotRunning, Txt.RtssStart), (fps.Note, fps.NoteAction));
+        host.RtssWhy = "access denied";
+        fps.NoteCommand!.Execute(null);
+        Assert.Contains((Txt.RtssNotStarted("access denied"), ToastKind.Error), _toasts);
+        Assert.NotNull(fps.Note);
+        host.RtssWhy = null;
+        fps.NoteCommand.Execute(null);
+        Assert.Equal(["start rtss", "start rtss"], host.Calls);
+        Assert.Null(fps.Note);
     }
 
     [Fact]
     public async Task ABadNumberOrAFailedSaveIsAToastAndNothingIsWritten()
     {
         var (page, host) = await Open();
-        page.Selected = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
-        page.Panel!.Dpi = "16oo";
-        page.Panel.SaveCommand.Execute(null);
-        Assert.Contains((Txt.GameBadNumber(Txt.GameDpiLabel), ToastKind.Warning), _toasts);
-        page.Panel.Dpi = "5";                                         // a number out of range: the Governor's own check refuses it
-        page.Panel.SaveCommand.Execute(null);
-        Assert.Contains(_toasts, t => t.Kind == ToastKind.Error && t.Message.Contains("DPI"));
-        page.Panel.Dpi = "800";
+        var game = await Game(page, "Counter-Strike 2");
+        var dpi = Field<NumberField>(game, "peripherals", Txt.GameDpiField);
+        dpi.Text = "16oo";
+        game.SaveCommand.Execute(null);
+        Assert.Contains((Txt.GameBadNumber(Txt.GameDpiField), ToastKind.Warning), _toasts);
+        dpi.Text = "5";                                                   // under what the device can do
+        game.SaveCommand.Execute(null);
+        Assert.Contains((Txt.GameNumberRange(Txt.GameDpiField, Mouse.DpiMin, Mouse.DpiMax), ToastKind.Warning), _toasts);
+        dpi.Text = "800";
         host.FailSave = true;
-        page.Panel.SaveCommand.Execute(null);
+        game.SaveCommand.Execute(null);
         Assert.Contains(("disk full", ToastKind.Error), _toasts);
         Assert.Empty(host.Calls);
     }
@@ -173,15 +414,14 @@ public sealed class GamesPageTests : IDisposable
     public async Task AGameCanBeLeftOutOfAutomaticGamemodeAndPutBack()
     {
         var (page, host) = await Open();
-        page.Selected = page.Tiles.Single(t => t.Name == "VALORANT");
-        Assert.True(page.Panel!.AutoGamemode);
-        page.Panel.AutoGamemode = false;
+        var game = await Game(page, "VALORANT");
+        Assert.True(game.AutoGamemode);
+        game.AutoGamemode = false;
         Assert.Equal(["riot:valorant.live"], host.Saved.AutoGamemode.LibraryOff!);
         Assert.Contains((Txt.GameAutoOff("VALORANT"), ToastKind.Success), _toasts);
-        page.Selected = null;
-        page.Selected = page.Tiles.Single(t => t.Name == "VALORANT");
-        Assert.False(page.Panel!.AutoGamemode);                     // read back from the config
-        page.Panel.AutoGamemode = true;
+        game = await Game(page, "VALORANT");
+        Assert.False(game.AutoGamemode);                                  // read back from the config
+        game.AutoGamemode = true;
         Assert.Null(host.Saved.AutoGamemode.LibraryOff);
     }
 
@@ -189,20 +429,19 @@ public sealed class GamesPageTests : IDisposable
     public async Task AGameWithoutAKnownProgramCantSaveUntilOneIsChosen()
     {
         var (page, host) = await Open();
-        page.Selected = page.Tiles.Single(t => t.Name == "VALORANT");
-        var panel = page.Panel!;
-        Assert.False(panel.ProgramKnown);
-        Assert.False(panel.SaveCommand.CanExecute(null));
+        var game = await Game(page, "VALORANT");
+        Assert.False(game.ProgramKnown);
+        Assert.False(game.SaveCommand.CanExecute(null));
         host.Picked = @"C:\nowhere\valorant\UnrealCEFSubProcess_crashreport.exe";
-        panel.ChooseProgramCommand.Execute(null);                     // a helper: refused
-        Assert.False(panel.ProgramKnown);
+        game.ChooseProgramCommand.Execute(null);                          // a helper: refused
+        Assert.False(game.ProgramKnown);
         host.Picked = @"C:\nowhere\valorant\VALORANT-Win64-Shipping.exe";
-        panel.ChooseProgramCommand.Execute(null);
-        Assert.Equal("VALORANT-Win64-Shipping", panel.Program);
+        game.ChooseProgramCommand.Execute(null);
+        Assert.Equal("VALORANT-Win64-Shipping", game.Program);
         Assert.Contains(host.Saved.AutoGamemode.Games, e => e.Name == "VALORANT-Win64-Shipping" && e.DisplayName == "VALORANT" && !e.IsBlacklisted);
-        Assert.True(panel.SaveCommand.CanExecute(null));
+        Assert.True(game.SaveCommand.CanExecute(null));
 
-        (page, _) = await Open(host);                                 // the next time: the chosen program is found by the game's name
+        (page, _) = await Open(host);                                     // the next time: the chosen program is found by the game's name
         Assert.Equal("VALORANT-Win64-Shipping", page.Tiles.Single(t => t.Name == "VALORANT").Program);
     }
 
@@ -210,32 +449,161 @@ public sealed class GamesPageTests : IDisposable
     public async Task WhatThisPcCantDoIsShownWithItsReasonAndNeverSaved()
     {
         var (page, host) = await Open(new FakeHost { Vibrance = Txt.GameVibranceNone, Hdr = Txt.GameHdrNone, GpuWhy = Txt.GameGpuNoCard });
-        page.Selected = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
-        var panel = page.Panel!;
-        Assert.Equal((Txt.GameVibranceNone, Txt.GameHdrNone, Txt.GameGpuNoCard), (panel.VibranceUnavailable, panel.HdrUnavailable, panel.GpuUnavailable));
-        Assert.False(panel.VibranceAvailable || panel.HdrAvailable || panel.GpuAvailable);
-        panel.VibranceOn = true;
-        panel.Hdr = panel.HdrChoices[1];
-        panel.Fps = "144";
-        panel.SaveCommand.Execute(null);
+        var game = await Game(page, "Counter-Strike 2");
+        var vibrance = Field<SliderField>(game, "display", Txt.GameVibranceLabel);
+        var hdr = Field<ChoiceField>(game, "display", Txt.GameHdrLabel);
+        var gpu = Field<ChoiceField>(game, "performance", Txt.GameGpuLabel);
+        Assert.Equal((Txt.GameVibranceNone, Txt.GameHdrNone, Txt.GameGpuNoCard), (vibrance.Unavailable, hdr.Unavailable, gpu.Unavailable));
+        Assert.False(vibrance.Available || hdr.Available || gpu.Available);
+        vibrance.Position = 90;
+        Pick(hdr, true);
+        Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text = "144";
+        game.SaveCommand.Execute(null);
         var g = Assert.Single(host.Saved.AutoGamemode.PerGame!);
-        Assert.Equal(((int?)null, (bool?)null, (string?)null, 144), (g.Vibrance, g.Hdr, g.GpuProfile, g.FpsLimit));
+        Assert.Equal(((int?)null, (bool?)null, (string?)null, (int?)144), (g.Vibrance, g.Hdr, g.GpuProfile, g.FpsLimit));
     }
 
     [Fact]
     public async Task ACardWithoutSavedProfilesSaysWhereToMakeOne()
     {
         var (page, _) = await Open(new FakeHost { NoProfiles = true });
-        page.Selected = page.Tiles[0];
-        Assert.Equal(Txt.GameGpuNoProfiles, page.Panel!.GpuUnavailable);
+        Assert.Equal(Txt.GameGpuNoProfiles, Field<ChoiceField>(await Game(page, "Counter-Strike 2"), "performance", Txt.GameGpuLabel).Unavailable);
+    }
+
+    [Fact]
+    public async Task AGamesPageOpensByItsProgramOnANamedTab()
+    {
+        var (page, _) = await Open();
+        Assert.True(await page.OpenGameAsync("cs2.exe", "audio"));
+        Assert.Equal(("Counter-Strike 2", "audio"), (page.Detail!.Title, page.Detail.SelectedTab!.Key));
+        Assert.True(await page.OpenGameAsync("riot:valorant.live"));
+        Assert.Equal(("VALORANT", "overview"), (page.Detail!.Title, page.Detail.SelectedTab!.Key));
+        Assert.False(await page.OpenGameAsync("notagame"));
+        await page.OpenEveryGameAsync("peripherals");
+        Assert.Equal((Txt.EveryGame, "peripherals"), (page.Detail!.Title, page.Detail.SelectedTab!.Key));
+
+        await MainViewModel.GamesTarget(page, ["--every-game", "audio"])!;   // the equalizer's link
+        Assert.Equal((Txt.EveryGame, "audio"), (page.Detail!.Title, page.Detail.SelectedTab!.Key));
+        await MainViewModel.GamesTarget(page, ["--game", "cs2"])!;           // KOS Governor's link
+        Assert.Equal(("Counter-Strike 2", "overview"), (page.Detail!.Title, page.Detail.SelectedTab!.Key));
+        await MainViewModel.GamesTarget(page, ["--every-game", "nonsense"])!;
+        Assert.Equal("performance", page.Detail!.SelectedTab!.Key);           // a tab no page has: the first one
+        Assert.Null(MainViewModel.GamesTarget(page, ["--page", "games"]));
+        Assert.Null(MainViewModel.GamesTarget(page, ["--game"]));
+    }
+
+    [Fact]
+    public async Task ChooseImageKeepsTheGamesOwnImageAndRemoveImageGoesBackToTheLaunchers()
+    {
+        var (page, host) = await Open();
+        var game = await Game(page, "VALORANT");
+        var tile = page.Tiles.Single(t => t.Name == "VALORANT");
+        Assert.False(tile.IsCover);                                       // no launcher cover: the icon
+        Assert.False(game.RemoveImageCommand.CanExecute(null));
+        await game.SetImage(pick: true);                                  // cancelled: nothing
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("set image"));
+
+        host.PickedImage = @"C:\pictures\valorant.png";
+        lock (host.Images) host.Images.Clear();
+        await game.SetImage(pick: true);
+        Assert.Equal(["set image riot:valorant.live C:\\pictures\\valorant.png"], host.Calls);
+        Assert.Equal(["riot:valorant.live"], host.Images);                // the tile reads its image again
+        Assert.True(tile.IsCover);                                        // the user's image fills the tile like a cover
+        Assert.True(game.RemoveImageCommand.CanExecute(null));
+        Assert.Contains((Txt.GameImageSet("VALORANT"), ToastKind.Success), _toasts);
+
+        host.ImageWhy = Txt.GameImageNotImage;                            // refused: the reason, nothing changes
+        await game.SetImage(pick: true);
+        Assert.Contains((Txt.GameImageNotSaved(Txt.GameImageNotImage), ToastKind.Error), _toasts);
+        Assert.True(tile.IsCover);
+
+        host.ImageWhy = null;
+        await game.SetImage(pick: false);
+        Assert.Contains("set image riot:valorant.live -", host.Calls);
+        Assert.False(tile.IsCover);
+        Assert.Contains((Txt.GameImageRemoved("VALORANT"), ToastKind.Success), _toasts);
+    }
+
+    [Fact]
+    public void A_chosen_image_is_only_png_jpeg_bmp_or_gif_under_20_MB_and_10000_px_and_is_saved_again_reduced_as_a_png()
+    {
+        var dir = Directory.CreateTempSubdirectory("kos-own-images-").FullName;
+        try
+        {
+            string Save(string name, System.Windows.Media.Imaging.BitmapEncoder encoder, int w, int h)
+            {
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                    System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, new byte[w * h * 4], w * 4)));
+                var path = Path.Combine(dir, name);
+                using (var f = File.Create(path)) encoder.Save(f);
+                return path;
+            }
+            var target = Path.Combine(dir, "out", "cover.png");
+            (int, int) Saved()
+            {
+                var bytes = File.ReadAllBytes(target);
+                Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, bytes[..4]);       // always a PNG, whatever came in
+                var frame = new System.Windows.Media.Imaging.PngBitmapDecoder(new MemoryStream(bytes), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
+                return (frame.PixelWidth, frame.PixelHeight);
+            }
+            Assert.Null(GamesHost.SaveOwnImage(Save("wide.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), 2000, 1000), target));
+            Assert.Equal((600, 300), Saved());                                          // reduced to fit 600 × 900, its shape kept
+            Assert.Null(GamesHost.SaveOwnImage(Save("tall.jpg", new System.Windows.Media.Imaging.JpegBitmapEncoder(), 300, 1800), target));
+            Assert.Equal((150, 900), Saved());
+            Assert.Null(GamesHost.SaveOwnImage(Save("small.bmp", new System.Windows.Media.Imaging.BmpBitmapEncoder(), 100, 150), target));
+            Assert.Equal((100, 150), Saved());                                          // never enlarged
+            Assert.Null(GamesHost.SaveOwnImage(Save("a.gif", new System.Windows.Media.Imaging.GifBitmapEncoder(), 40, 60), target));
+            Assert.Equal((40, 60), Saved());
+
+            File.Delete(target);
+            Assert.Equal(Txt.GameImageNotImage, GamesHost.SaveOwnImage(Save("b.tif", new System.Windows.Media.Imaging.TiffBitmapEncoder(), 40, 60), target)); // a format not taken
+            var text = Path.Combine(dir, "notes.png");
+            File.WriteAllText(text, "this is not a picture at all");
+            Assert.Equal(Txt.GameImageNotImage, GamesHost.SaveOwnImage(text, target));
+            var broken = Path.Combine(dir, "broken.jpg");
+            File.WriteAllBytes(broken, [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8]);                 // starts like a JPEG, isn't one
+            Assert.Equal(Txt.GameImageNotImage, GamesHost.SaveOwnImage(broken, target));
+            Assert.Equal(25_000_000, GamesHost.OwnImageMaxPixels);
+            Assert.Equal(Txt.GameImageTooManyPixels(25), GamesHost.SaveOwnImage(Save("over.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), 101, 100), target, maxPixels: 10_000));
+            Assert.False(File.Exists(target));                                          // over the pixel cap: refused before decoding
+            Assert.Null(GamesHost.SaveOwnImage(Save("at.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), 100, 100), target, maxPixels: 10_000));
+            File.Delete(target);
+            var big = Path.Combine(dir, "big.png");
+            using (var f = File.Create(big)) { f.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]); f.SetLength(GamesHost.OwnImageMaxBytes + 1L); }
+            Assert.Equal(Txt.GameImageTooBig(20), GamesHost.SaveOwnImage(big, target));
+            Assert.False(File.Exists(target));                                          // nothing written for a refused file
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(target)!, "*.tmp"));
+
+            var a = GamesHost.OwnImagePath("steam:730");                                 // by a hash of the id, inside KOS's data folder
+            Assert.Equal(a, GamesHost.OwnImagePath("steam:730"));
+            Assert.NotEqual(a, GamesHost.OwnImagePath("steam:731"));
+            Assert.Equal(Path.Combine(AppPaths.DataRoot, "Covers"), Path.GetDirectoryName(a));
+            Assert.Matches("^[0-9a-f]{32}\\.png$", Path.GetFileName(a));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void AsAdministratorAGamesImageIsNeitherWrittenNorRemoved()
+    {
+        var game = new LibraryGame { Id = "kos-test:not-a-real-game-" + Guid.NewGuid(), Launcher = "Steam", Name = "Nothing" };
+        var target = GamesHost.OwnImagePath(game.Id);
+        File.WriteAllText(Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt"), "x");
+        var admin = new GamesHost { Elevated = () => true };
+        Assert.Equal(Txt.GameImageNotAsAdmin, admin.SetOwnImage(game, Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt")));
+        Assert.Equal(Txt.GameImageNotAsAdmin, admin.SetOwnImage(game, null));
+        Assert.False(File.Exists(target));
+        // not elevated, the same file reaches the decoder (and is refused as no image): the refusal above came from the administrator check
+        Assert.Equal(Txt.GameImageNotImage, new GamesHost { Elevated = () => false }.SetOwnImage(game, Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt")));
+        Assert.False(File.Exists(target));
     }
 
     [Fact]
     public async Task PlayStartsTheLaunchersCommand()
     {
         var (page, host) = await Open();
-        page.Selected = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
-        page.Panel!.PlayCommand.Execute(null);
+        (await Game(page, "Counter-Strike 2")).PlayCommand.Execute(null);
+        host.Calls.RemoveAll(c => c.StartsWith("image "));
         Assert.Equal([$"start {Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")} steam://rungameid/730"], host.Calls);
         Assert.Contains((Txt.GameStarted("Counter-Strike 2"), ToastKind.Success), _toasts);
     }
@@ -249,19 +617,18 @@ public sealed class GamesPageTests : IDisposable
         page.AddCommand.Execute(null);
         var added = Assert.Single(host.Saved.AutoGamemode.AddedGames!);
         Assert.Equal(("MyGame", exe), (added.Name, added.Path));
-        page.AddCommand.Execute(null);                                // twice: once
+        page.AddCommand.Execute(null);                                    // twice: once
         Assert.Single(host.Saved.AutoGamemode.AddedGames!);
 
         host.File!.Games.Add(new LibraryGame { Id = GameLibrary.AddedId(exe), Launcher = "Added", Name = "MyGame", Folder = Path.GetDirectoryName(exe)!, Exe = exe, Programs = ["mygame"] });
         await page.RefreshAsync();
-        page.Selected = page.Tiles.Single(t => t.Name == "MyGame");
-        page.Panel!.RemoveCommand.Execute(null);
+        (await Game(page, "MyGame")).RemoveCommand.Execute(null);
         Assert.Null(host.Saved.AutoGamemode.AddedGames);
-        Assert.Null(page.Panel);
+        Assert.Null(page.Detail);
     }
 
     [Fact]
-    public async Task ThePanelShowsTheGamesHistoryWithItsTrendAndADriverDrop()
+    public async Task TheOverviewShowsTheGamesHistoryWithItsTrendAndADriverDrop()
     {
         var host = new FakeHost();
         var start = new DateTime(2026, 11, 1, 20, 0, 0, DateTimeKind.Utc);
@@ -269,16 +636,14 @@ public sealed class GamesPageTests : IDisposable
         host.HistoryFile.Games["cs2"] = [S(4, 100, "581.80"), S(3, 98, "581.80"), S(2, null, "566.36"), S(1, 150, "566.36"), S(0, 146, "566.36")];
         host.HistoryFile.Games["valorant"] = [S(5, 300, "581.80")];
         var (page, _) = await Open(host);
-        page.Selected = page.Tiles.Single(t => t.Name == "Counter-Strike 2");
-        var panel = page.Panel!;
-        Assert.True(panel.HasHistory);
-        Assert.Equal(5, panel.HistoryLines.Count);                     // only this game's sessions, newest first
-        Assert.Equal(Txt.GameHistoryLine(start.AddDays(4), 40, 100, 50, null, 70), panel.HistoryLines[0]);
-        Assert.Equal([Txt.GameHistoryDrop(Txt.GameHistoryDriver, "581.80", 148, 99)], panel.HistoryMarks);
-        Assert.Equal(new[] { 146.0 / 150 * 48, 48, 98.0 / 150 * 48, 100.0 / 150 * 48 }.Select(h => Math.Round(h, 6)), panel.Trend.Select(b => Math.Round(b.Height, 6))); // oldest first, sessions without FPS left out
-        Assert.Equal([false, false, true, false], panel.Trend.Select(b => b.Marked)); // the first session after the change
-        page.Selected = page.Tiles.Single(t => t.Name == "Alan Wake 2");
-        Assert.False(page.Panel!.HasHistory);
+        var game = await Game(page, "Counter-Strike 2");
+        Assert.True(game.HasHistory);
+        Assert.Equal(5, game.HistoryLines.Count);                         // only this game's sessions, newest first
+        Assert.Equal(Txt.GameHistoryLine(start.AddDays(4), 40, 100, 50, null, 70), game.HistoryLines[0]);
+        Assert.Equal([Txt.GameHistoryDrop(Txt.GameHistoryDriver, "581.80", 148, 99)], game.HistoryMarks);
+        Assert.Equal(new[] { 146.0 / 150 * 48, 48, 98.0 / 150 * 48, 100.0 / 150 * 48 }.Select(h => Math.Round(h, 6)), game.Trend.Select(b => Math.Round(b.Height, 6))); // oldest first, sessions without FPS left out
+        Assert.Equal([false, false, true, false], game.Trend.Select(b => b.Marked)); // the first session after the change
+        Assert.False((await Game(page, "Alan Wake 2")).HasHistory);
     }
 
     [Fact]

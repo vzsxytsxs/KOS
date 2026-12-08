@@ -77,17 +77,23 @@ public sealed class PerGameTests(ITestOutputHelper output)
         Assert.Contains(Validation.Problems(c, CpuTopology.Current), p => p.StartsWith("Game settings")); // reached by the config's own check
     }
 
+
     [Fact]
-    public void TheDialogsFieldsAreRead()
+    public void TheGovernorsListSetsAGamesProfileAndKeepsItsOtherSettings()
     {
-        var s = PerGameSettings.FromFields("cs2.exe", "Competitive", " 1600 ", 1000, " Footsteps ", "", null, out var problem)!;
-        Assert.Null(problem);
-        Assert.Equal(("cs2", "Competitive", 1600, 1000, "Footsteps", (int?)null), (s.Name, s.Profile, s.Dpi, s.PollingHz, s.Equalizer, s.FpsLimit));
-        Assert.True(PerGameSettings.FromFields("cs2", null, "", null, "", "", null, out _)!.IsEmpty);
-        Assert.Null(PerGameSettings.FromFields("cs2", null, "16oo", null, "", "", null, out problem));
-        Assert.Equal("DPI", problem);
-        Assert.Null(PerGameSettings.FromFields("cs2", null, "", null, "", "-5", null, out problem));
-        Assert.Equal("FPS", problem);
+        var auto = new AutoGamemodeSettings();
+        auto.SetProfile("cs2.exe", null);                                  // nothing to keep: no entry made
+        Assert.Null(auto.PerGame);
+        auto.SetProfile("cs2.exe", "Competitive");
+        Assert.Equal(("cs2", "Competitive"), (auto.PerGame!.Single().Name, auto.PerGame!.Single().Profile));
+        auto.PerGame![0].FpsLimit = 144;                                   // set in KOS Toolbox › Games
+        auto.SetProfile("CS2", "Quiet");
+        Assert.Equal(("Quiet", (int?)144), (auto.SettingsFor("cs2")!.Profile, auto.SettingsFor("cs2")!.FpsLimit));
+        auto.SetProfile("cs2", null);                                      // back to the active profile: the FPS limit stays
+        Assert.Equal(((string?)null, (int?)144), (auto.SettingsFor("cs2")!.Profile, auto.SettingsFor("cs2")!.FpsLimit));
+        auto.PerGame![0].FpsLimit = null;
+        auto.SetProfile("cs2", null);                                      // nothing left: removed
+        Assert.Null(auto.PerGame);
     }
 
     [Fact]
@@ -155,7 +161,7 @@ public sealed class PerGameTests(ITestOutputHelper output)
 [Collection("PeripheralDriver statics")]
 public sealed class PerGamePeripheralTests
 {
-    sealed class Mouse() : PeripheralDriver(new KosToolbox.Core.Peripherals.Hid.HidDevice("fake", [new KosToolbox.Core.Peripherals.Hid.HidCollection(@"\\?\hid#fake", 0x1234, 0x5678, 1, 1, 2, 8, 8, 0, "Fake", null, false)]), "Fake", "Fake mouse", true)
+    sealed class Mouse(ushort pid = 0x5678) : PeripheralDriver(new KosToolbox.Core.Peripherals.Hid.HidDevice("fake" + pid, [new KosToolbox.Core.Peripherals.Hid.HidCollection(@"\\?\hid#fake" + pid, 0x1234, pid, 1, 1, 2, 8, 8, 0, "Fake", null, false)]), "Fake", "Fake mouse", true)
     {
         public int Dpi = 800, Hz = 500;
         public override IReadOnlySet<PeripheralSetting> Writable => new HashSet<PeripheralSetting> { PeripheralSetting.Dpi, PeripheralSetting.PollingRate };
@@ -184,5 +190,151 @@ public sealed class PerGamePeripheralTests
         Assert.Equal(0, saves);
         host.Switch(true, new PerGameSettings { Name = "other", Equalizer = "x" });     // a game without its own DPI: the profile's
         Assert.Equal((1600, 1000), (mouse.Dpi, mouse.Hz));
+    }
+
+    [Fact]
+    public void EachDeviceGetsTheGamesOwnValueEvenWithoutAnEveryGameEntryAndAllComeBack()
+    {
+        GamemodePeripheralHost.ResetWarnings();
+        var (a, b) = (new Mouse(0x0001), new Mouse(0x0002));                          // b has no Every-game entry
+        GamemodePeripheralState? state = null;
+        var config = new GamemodePeripheral { Devices = [new() { VendorId = 0x1234, ProductId = 0x0001, Name = "A", Dpi = 1600 }] };
+        var host = new GamemodePeripheralHost(() => [a, b], () => config, () => state, s => state = s, _ => { });
+        var game = new PerGameSettings { Name = "cs2", Devices = [new() { VendorId = 0x1234, ProductId = 0x0002, Name = "B", Dpi = 400, PollingHz = 2000 }] };
+        host.Switch(true, game);
+        Assert.Equal((1600, 500), (a.Dpi, a.Hz));                                     // Every game's value on a: the game names nothing for a
+        Assert.Equal((400, 2000), (b.Dpi, b.Hz));                                     // the game's own on b
+        Assert.Equal(2, state!.Before.Count);
+        host.Switch(false);
+        Assert.Equal((800, 500, 800, 500), (a.Dpi, a.Hz, b.Dpi, b.Hz));
+        Assert.Null(state);
+
+        host.Switch(true, game);
+        b.Dpi = 1200;                                                                 // a value changed during gamemode stays
+        host.Switch(false);
+        Assert.Equal((1200, 500), (b.Dpi, b.Hz));
+        b.Dpi = 800;
+
+        game.Devices = [new() { VendorId = 0x1234, ProductId = 0x0001, Name = "A", Dpi = 3200 }];
+        host.Switch(true, game);                                                      // the game's own wins over Every game's
+        Assert.Equal((3200, 800), (a.Dpi, b.Dpi));
+        host.Switch(false);
+        Assert.Equal(800, a.Dpi);
+
+        config = null!;                                                               // no Every-game file at all: the game's own still applies
+        game.Devices = [new() { VendorId = 0x1234, ProductId = 0x0002, Name = "B", Dpi = 400 }];
+        host = new GamemodePeripheralHost(() => [a, b], () => null, () => state, s => state = s, _ => { });
+        host.Switch(true, game);
+        Assert.Equal((800, 400), (a.Dpi, b.Dpi));
+        host.Switch(false);
+        Assert.Equal(800, b.Dpi);
+    }
+
+    [Fact]
+    public void AnOldGameReachesTheSameDevicesAsBeforeUntilItIsConverted()
+    {
+        GamemodePeripheralHost.ResetWarnings();
+        var (a, b) = (new Mouse(0x0001), new Mouse(0x0002));
+        GamemodePeripheralState? state = null;
+        var config = new GamemodePeripheral { Devices = [new() { VendorId = 0x1234, ProductId = 0x0001, Name = "A", Dpi = 1600 }, new() { VendorId = 0x1234, ProductId = 0x0002, Name = "B", PollingHz = 1000 }] };
+        var host = new GamemodePeripheralHost(() => [a, b], () => config, () => state, s => state = s, _ => { });
+        var old = JsonSerializer.Deserialize("""{"Name":"cs2","Dpi":400,"PollingHz":2000}""", GovernorJson.Default.PerGameSettings)!;
+        host.Switch(true, old);
+        Assert.Equal((400, 500), (a.Dpi, a.Hz));                                      // a's entry sets DPI only: the old DPI reaches it, the polling rate doesn't
+        Assert.Equal((800, 2000), (b.Dpi, b.Hz));
+        host.Switch(false);
+
+        Assert.True(old.Migrate(config.Devices));                                    // converted: the same values on the same devices
+        Assert.False(old.HasOldDeviceValues);
+        Assert.Equal([(1, (int?)400, (int?)null), (2, null, 2000)], old.Devices!.Select(d => ((int)d.ProductId, d.Dpi, d.PollingHz)));
+        host.Switch(true, old);
+        Assert.Equal((400, 500, 800, 2000), (a.Dpi, a.Hz, b.Dpi, b.Hz));
+        host.Switch(false);
+        Assert.Equal((800, 500, 800, 500), (a.Dpi, a.Hz, b.Dpi, b.Hz));
+    }
+}
+
+/// <summary>Phase 17: a game's DPI, polling rate and lighting per device. An old config (one value for every device) loads, converts
+/// without losing anything, validates; an old profile file still imports.</summary>
+public sealed class PerGameDeviceFormatTests
+{
+    static GamemodePeripheralEntry Entry(ushort pid, int? dpi = null, int? hz = null, LightingEffect? fx = null, int? brightness = null) =>
+        new() { VendorId = 0x1532, ProductId = pid, Name = $"D{pid}", Dpi = dpi, PollingHz = hz, Effect = fx, Brightness = brightness };
+
+    [Fact]
+    public void AnOldConfigLoadsAndEachValueGoesToTheDevicesItReached()
+    {
+        var json = """{"AutoGamemode":{"PerGame":[{"Name":"cs2","Dpi":800,"PollingHz":2000,"Lighting":1,"Color":16711680,"FpsLimit":237}]}}""";
+        var c = JsonSerializer.Deserialize(json, GovernorJson.Default.GovernorConfig)!;
+        var g = c.AutoGamemode.PerGame![0];
+        Assert.True(g.HasOldDeviceValues);
+        Assert.Equal(800, g.DeviceFor(0x1532, 1)!.Dpi);                              // read as before: the old value for any device
+
+        Assert.False(g.Migrate(null));                                                // the device list couldn't be read: kept as it is
+        Assert.False(g.Migrate([]));
+        Assert.Equal((800, 2000), (g.Dpi, g.PollingHz));
+
+        Assert.True(g.Migrate([Entry(1, dpi: 1600), Entry(2, hz: 1000, fx: LightingEffect.Spectrum), Entry(3, brightness: 0), Entry(4)]));
+        Assert.Equal((null, null, null, null), (g.Dpi, g.PollingHz, g.Lighting, g.Color));
+        Assert.Equal(237, g.FpsLimit);                                                // the rest stays
+        var d = g.Devices!.ToDictionary(x => (int)x.ProductId);
+        Assert.Equal(((int?)800, (int?)null, (LightingEffect?)null), (d[1].Dpi, d[1].PollingHz, d[1].Lighting));
+        Assert.Equal(((int?)null, (int?)2000, (LightingEffect?)LightingEffect.Static, (int?)0xFF0000), (d[2].Dpi, d[2].PollingHz, d[2].Lighting, d[2].Color));
+        Assert.Equal(LightingEffect.Static, d[3].Lighting);                           // a light turned off in gamemode is a light the old value reached
+        Assert.False(d.ContainsKey(4));                                               // an entry that sets nothing got nothing
+        Assert.Empty(Validation.GameSettingsProblems(c));
+
+        var again = JsonSerializer.Deserialize(JsonSerializer.Serialize(c, GovernorJson.Default.GovernorConfig), GovernorJson.Default.GovernorConfig)!;
+        Assert.Equal(3, again.AutoGamemode.PerGame![0].Devices!.Count);              // saved and read back in the new format
+        Assert.False(again.AutoGamemode.PerGame[0].HasOldDeviceValues);
+    }
+
+    [Fact]
+    public void ADeviceThatAlreadyHasItsOwnEntryKeepsIt()
+    {
+        var g = new PerGameSettings { Name = "cs2", Dpi = 800, Devices = [new() { VendorId = 0x1532, ProductId = 1, Name = "D1", Dpi = 3200 }] };
+        Assert.True(g.Migrate([Entry(1, dpi: 1600), Entry(2, dpi: 1600)]));
+        Assert.Equal([3200, 800], g.Devices!.Select(x => x.Dpi!.Value));
+    }
+
+    [Fact]
+    public void PerDeviceValuesAreValidated()
+    {
+        var c = new GovernorConfig();
+        string[] Problems(params PerGameDevice[] devices) { c.AutoGamemode.PerGame = [new PerGameSettings { Name = "cs2", Devices = [.. devices] }]; return Validation.GameSettingsProblems(c).ToArray(); }
+        PerGameDevice D(ushort pid = 1) => new() { VendorId = 0x1532, ProductId = pid, Name = "Viper" };
+        Assert.Empty(Problems(new PerGameDevice { VendorId = 0x1532, ProductId = 1, Name = "Viper", Dpi = 800, PollingHz = 1000, Lighting = LightingEffect.Static, Color = 0xFFFFFF }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 0x1532, ProductId = 1, Name = "Viper", Dpi = 10 }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 0x1532, ProductId = 1, Name = "Viper", PollingHz = 300 }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 0x1532, ProductId = 1, Name = "Viper", Lighting = LightingEffect.Other }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 0x1532, ProductId = 1, Name = "Viper", Color = -1 }));
+        Assert.Single(Problems(new PerGameDevice { Name = "no ids", Dpi = 800 }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 1, ProductId = 1, Name = new string('x', 121) }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 1, ProductId = 1, Name = "Viper\nGamemode on (fake log line)" }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 1, ProductId = 1, Name = "Viper\u2028second line" }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 1, ProductId = 1, Name = "Viper \u202Ereversed" }));
+        // the same device twice, one with a refused name: only "bad device", the refused name never reaches a message
+        var twice = Problems(new PerGameDevice { VendorId = 1, ProductId = 1, Name = "ok" }, new PerGameDevice { VendorId = 1, ProductId = 1, Name = "a\r\nb" });
+        Assert.Single(twice);
+        Assert.DoesNotContain(twice, p => p.Contains('\n')); // a name shown in the import preview and the log: one line
+        Assert.Single(Problems(D(), D()));                                            // the same device twice
+        Assert.Single(Problems([.. Enumerable.Range(1, Validation.MaxGameDevices + 1).Select(i => D((ushort)i))]));
+    }
+
+    [Fact]
+    public void AnOldProfileFileStillImportsAndANewOneKeepsItsDevices()
+    {
+        var current = new GovernorConfig();
+        var (result, items) = ProfileTransfer.PlanGames(current, ["""{"Name":"cs2","Dpi":400,"Lighting":2}"""], []);
+        var item = Assert.Single(items);
+        Assert.Null(item.Problem);
+        var g = result.AutoGamemode.SettingsFor("cs2")!;
+        Assert.Equal((400, LightingEffect.Breathing), (g.DeviceFor(1, 2)!.Dpi!.Value, g.DeviceFor(1, 2)!.Lighting!.Value)); // read as it always was
+
+        var mine = new GovernorConfig { AutoGamemode = { PerGame = [new() { Name = "cs2", Devices = [new() { VendorId = 0x1532, ProductId = 1, Name = "Viper", Dpi = 1600 }] }] } };
+        (result, items) = ProfileTransfer.PlanGames(current, ProfileTransfer.ExportGames(mine), []);
+        Assert.Null(Assert.Single(items).Problem);
+        Assert.Contains("Viper: 1600 DPI", items[0].What);
+        Assert.Equal(1600, result.AutoGamemode.SettingsFor("cs2")!.OwnDevice(0x1532, 1)!.Dpi);
     }
 }
