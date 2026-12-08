@@ -8,7 +8,7 @@ namespace KosToolbox.Core.Tests;
 /// KOS Start's own logic (shell\start\StartCore.cpp: the user's config and the search ranking), through shell\bin\KosStartCore.dll, which
 /// shell\build.cmd builds from the same source as KosStart.exe (CI runs it before the tests). A missing DLL fails: it is never skipped.
 /// </summary>
-public class KosStartCoreTests
+public partial class KosStartCoreTests
 {
     static readonly string Dll = Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "shell", "bin", "KosStartCore.dll");
 

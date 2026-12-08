@@ -61,7 +61,7 @@ public static class StartProfile
         }
         var quick = Strings(s["quick"], "quick", skipped, MaxQuick, id => QuickIds.Contains(id), StringComparer.Ordinal);
         if (quick is not null && Changed(current?["quick"], quick)) { result["quick"] = Array(quick); rows.Add(Txt.ProfileStartQuick(quick)); }
-        var pins = Strings(s["pins"], "pins", skipped, MaxPins, p => p.Length is > 0 and <= MaxPinLength && !p.Any(char.IsControl), StringComparer.Ordinal);
+        var pins = Strings(s["pins"], "pins", skipped, MaxPins, UsablePin, StringComparer.Ordinal);
         if (pins is not null && Changed(current?["pins"], pins)) { result["pins"] = Array(pins); rows.Add(Txt.ProfileStartPins(pins.Count)); }
         var folders = Strings(s["folders"], "folders", skipped, MaxFolders, UsableFolder, FolderComparer.Instance);
         if (folders is not null && Changed(current?["folders"], folders)) { result["folders"] = Array(folders); rows.Add(Txt.ProfileStartFolders(folders)); }
@@ -89,6 +89,16 @@ public static class StartProfile
         }
         return list;
     }
+
+    static readonly string[] GameLaunchers = ["steam:", "epic:", "ea:", "ubisoft:", "riot:", "gog:", "added:"];
+
+    /// <summary>
+    /// A pin KOS Start keeps: an app (its id or name), or a game as "game:" and its library id ("game:steam:730") of a launcher KOS
+    /// knows (StartCore's GamePinOk). KOS Start shows a game pin only while KOS Engine's library has the game.
+    /// </summary>
+    public static bool UsablePin(string pin) =>
+        pin.Length is > 0 and <= MaxPinLength && !pin.Any(char.IsControl)
+        && (!pin.StartsWith("game:", StringComparison.Ordinal) || GameLaunchers.Any(l => pin.Length > 5 + l.Length && pin.AsSpan(5).StartsWith(l, StringComparison.Ordinal)));
 
     /// <summary>One of Windows' folders by name, or a full path on a drive letter: never relative, never a share or device path (as KOS Start).</summary>
     public static bool UsableFolder(string folder) =>
