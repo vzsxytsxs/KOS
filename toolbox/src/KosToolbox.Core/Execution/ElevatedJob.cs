@@ -346,6 +346,7 @@ public sealed class ElevatedJob
             return ExitOk;
         }
         if (tweak.Prepare?.Invoke(Option!) is { } notReadyToWrite) throw new InvalidOperationException(notReadyToWrite);
+        Safety.BootGuard.Arm(tweak, Option!, TweakEngine.Instance.Query(tweak)); // before the writes: the state they replace
         foreach (var (setting, value) in MachineWrites(tweak, Option!))
         {
             setting.Write(value);

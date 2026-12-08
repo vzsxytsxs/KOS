@@ -159,8 +159,10 @@ public sealed partial class HomeViewModel : PageViewModel
         Logs.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LogStatusViewModel.HasProblem)) UpdateSystemRows(); };
         Update.PropertyChanged += (_, _) => UpdateSystemRows();
         AntiCheat.PropertyChanged += (_, _) => UpdateSystemRows();
+        BootGuard.Dismissed += UpdateSystemRows;
         SystemRows = new[]
         {
+            new HomeSystemRow("bootguard", Txt.BootGuardHomeTitle, this),
             new HomeSystemRow("update", Txt.UpdateHomeTitle, this), new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
             new HomeSystemRow("anticheat", Txt.AntiCheatTitle, this),
             new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("status", Txt.HomeSystemStatus, this),
@@ -202,6 +204,7 @@ public sealed partial class HomeViewModel : PageViewModel
             var r = SystemRows.First(x => x.Key == key);
             (r.IsVisible, r.Sub, r.Level) = (visible, sub, level);
         }
+        Row("bootguard", BootGuard.ShowUndone, BootGuard.UndoneText, HomeLevel.Warning);
         Row("update", Update.ShowRow, Update.AskPending ? Txt.UpdateAskTitle : Update.Status, Update.IsError ? HomeLevel.Warning : HomeLevel.Normal);
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
@@ -223,6 +226,8 @@ public sealed partial class HomeViewModel : PageViewModel
     /// <summary>After a Windows update (a new build or update number): how many KOS items it put back; null = nothing to say.</summary>
     public string? KosNotice { get => _kosNotice; private set { Set(ref _kosNotice, value); Raise(nameof(ShowKosNotice)); } }
     public bool ShowKosNotice => _kosNotice is not null;
+    /// <summary>Boot safety net: the last undo (what and why) until dismissed.</summary>
+    public BootGuardViewModel BootGuard => BootGuardViewModel.Shared;
     public ICommand OpenKosStateCommand { get; }
     /// <summary>KOS updates (opt-in): the row is shown only when there is an update or a refused release.</summary>
     public UpdateViewModel Update => UpdateViewModel.Shared;
@@ -248,6 +253,7 @@ public sealed partial class HomeViewModel : PageViewModel
         PostSetup = postSetup;
         SystemStatus = await Task.Run(ReadStatus);
         KosNotice = await KosNoticeAsync();
+        BootGuard.Refresh();
         UpdateSystemRows();
         await AntiCheat.RunAsync(); // read-only, in Basic and Advanced alike
     }
@@ -421,6 +427,7 @@ public sealed class SettingsViewModel : PageViewModel
 
     public override async Task RefreshAsync()
     {
+        BootGuard.Refresh();
         var all = await Task.Run(TweakEngine.Instance.History.Load);
         History = all.AsEnumerable().Reverse().Take(Shown).Select(e => new HistoryRowViewModel(e, ChangeHistory.IsLatest(all, e), UndoAsync)).ToList();
         HistoryMore = all.Count > Shown ? Txt.HistoryMore(all.Count - Shown) : null;
@@ -447,6 +454,8 @@ public sealed class SettingsViewModel : PageViewModel
     }
 
     public IReadOnlyList<PreferenceViewModel> Preferences { get; }
+    /// <summary>Boot safety net: what waits for a good start, the confirm time and the recovery command.</summary>
+    public BootGuardViewModel BootGuard => BootGuardViewModel.Shared;
     /// <summary>Export / import a .kosprofile.</summary>
     public ProfilesViewModel Profiles { get; } = new();
     public LogStatusViewModel Logs { get; }
