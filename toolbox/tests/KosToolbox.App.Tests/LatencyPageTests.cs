@@ -100,6 +100,10 @@ public sealed class LatencyPageTests : IDisposable
         public Exception? TimerError { get; set; }
         /// <summary>The n-th run's Sleep(1) mean (from 1), for the A/B tab; null: always 1.98 ms.</summary>
         public Func<int, double>? TimerMean { get; set; }
+        /// <summary>The n-th thread wake run (from 1); null: two processors at ~20 µs with one 400 µs wake on CPU 1.</summary>
+        public Func<int, WakeRun>? Wake { get; set; }
+        public List<int> WakeRuns { get; } = new();
+        public Exception? WakeError { get; set; }
         public string? Exe { get; set; } = @"C:\KOS\PresentMon.exe";
         public List<(string Program, int Seconds)> Captures { get; } = new();
         public Func<string, FrameReport> Report { get; set; } = p => Frames(p);
@@ -154,6 +158,14 @@ public sealed class LatencyPageTests : IDisposable
             lock (TimerRuns) { TimerRuns.Add((requested, count)); n = TimerRuns.Count; }
             if (TimerError is not null) throw TimerError;
             return new SleepRun(requested, requested == 0 ? 15.6 : requested / 10000.0, TimerMean?.Invoke(n) ?? 1.98, 1.5, 2.6, 0.2, new[] { 1.9, 2.0, 2.1 });
+        }
+
+        public WakeRun RunWake(int wakesPerCpu, CancellationToken ct)
+        {
+            int n;
+            lock (WakeRuns) { WakeRuns.Add(wakesPerCpu); n = WakeRuns.Count; }
+            if (WakeError is not null) throw WakeError;
+            return Wake?.Invoke(n) ?? new WakeRun(new[] { (0, new[] { 20.0, 21, 19, 22 }), (1, new[] { 18.0, 400, 20, 19 }) });
         }
 
         public string? FrameCaptureExe() => Exe;
@@ -1472,6 +1484,48 @@ public sealed class LatencyPageTests : IDisposable
         await WaitUntil(() => tweaks.Calls.Count == 3);
         Assert.Equal($"restore {ab.Tweak.Value.Id}", tweaks.Calls[2]);
         await WaitUntil(() => !ab.RestoreCommand.CanExecute(null));   // restored once: nothing left to restore
+    }
+
+    [Fact]
+    public async Task AbMeasuresThreadWakeLatencyAsTwoMetrics()
+    {
+        // wakes 1-8 before at ~30 µs (p99), 9-16 after at ~12 µs: lower is better
+        static double[] At(double us, int n) => Enumerable.Range(0, 100).Select(i => us + (i % 7) + (n % 3)).ToArray();
+        var svc = new FakeLatency { Wake = n => new WakeRun(new[] { (0, At(n <= 8 ? 30 : 12, n)), (1, At(n <= 8 ? 31 : 13, n)) }) };
+        var (ab, _, _) = NewAb(svc);
+        ab.Source = ab.Sources.First(s => s.Value == "wake");
+        Assert.False(ab.UsesSeconds);
+        Assert.False(ab.UsesProgram);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.HasResult);
+        Assert.Equal(16, svc.WakeRuns.Count);
+        Assert.All(svc.WakeRuns, w => Assert.Equal(AbViewModel.AbWakes, w));
+        Assert.Empty(svc.TimerRuns);
+        Assert.Equal(2, ab.Rows.Count);
+        Assert.All(ab.Rows, r => Assert.True(r.IsBetter));
+        Assert.StartsWith(Txt.AbMetricWakeP99, ab.Rows[0].Metric);
+    }
+
+    [Fact]
+    public async Task WakeTabShowsAllProcessorsTheWorstOneAndEachProcessor()
+    {
+        var svc = new FakeLatency();
+        var page = NewPage(svc);
+        var wake = page.Wake;
+        wake.Count = wake.Counts.First(c => c.Value == 2000);
+        wake.RunCommand.Execute(null);
+        await WaitUntil(() => wake.Cpus.Count == 2 && wake.RunCommand.CanExecute(null));
+        Assert.Equal(2000, Assert.Single(svc.WakeRuns));
+        Assert.Equal(Txt.WakeDone(8, 2), wake.Status);
+        Assert.Equal(Txt.WakeAll, wake.Summary[0].Label);
+        Assert.Contains("worst 400.0 µs", wake.Summary[0].Value);
+        Assert.Equal(Txt.WakeWorstValue(1, WakeLatency.Stats(new[] { 18.0, 400, 20, 19 })!), wake.Summary[1].Value);
+        Assert.Equal(new[] { Txt.WakeCpu(0), Txt.WakeCpu(1) }, wake.Cpus.Select(c => c.Label));
+
+        svc.WakeError = new InvalidOperationException("Windows refused a high-resolution timer.");
+        wake.RunCommand.Execute(null);
+        await WaitUntil(() => wake.Status.StartsWith("The measurement stopped", StringComparison.Ordinal) && wake.RunCommand.CanExecute(null));
+        Assert.Equal(Txt.WakeFailed("Windows refused a high-resolution timer."), wake.Status);
     }
 
     [Fact]

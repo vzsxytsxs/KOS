@@ -78,6 +78,7 @@ public sealed class AbPendingTests : IDisposable
         { "number of runs", p => p with { Runs = 31 } },
         { "run length", p => p with { Seconds = 0 } },
         { "unknown measurement", p => p with { Source = "cmd /c calc" } },
+        { "unknown measurement", p => p with { Source = "Wake" } },
         { "no valid program", p => p with { Source = "frames", Program = @"..\evil.exe" } },
         { "no tweak or option", p => p with { TweakId = "" } },
         { "apply time not valid", p => p with { AppliedUtc = default } },   // a file without it
@@ -93,6 +94,17 @@ public sealed class AbPendingTests : IDisposable
         var (p, problem) = AbPending.Load();
         Assert.Null(p);
         Assert.Contains(why, problem);
+    }
+
+    [Fact]
+    public void AThreadWakeSessionReadsBackWithItsTwoMetrics()
+    {
+        AbPending.Create("disable-dynamic-tick", "yes", "Yes", "Windows default", "wake", null, 30, 5, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc),
+            new Dictionary<AbMetric, List<double>> { [AbTest.WakeP99] = new() { 30, 31, 29, 30, 32 }, [AbTest.WakeMean] = new() { 12, 12, 13, 11, 12 } }).Save();
+        var (p, problem) = AbPending.Load();
+        Assert.Null(problem);
+        Assert.Equal("wake", p!.Source);
+        Assert.Equal(new[] { AbTest.WakeP99, AbTest.WakeMean }, p.BaseRunsByMetric().Keys.OrderBy(m => m.Key, StringComparer.Ordinal).Reverse());
     }
 
     [Fact]

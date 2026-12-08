@@ -18,6 +18,9 @@ public static partial class Txt
     public static string AbRestoredRestart(string tweak, string now) => $"{tweak}: {now}. Restart Windows for it to take effect.";
     public const string AbTweak = "Tweak", AbOption = "Apply", AbSource = "Measure", AbProgram = "Program", AbSeconds = "Each run", AbRuns = "Runs (before and after)";
     public const string AbStart = "Measure, apply, measure", AbCancel = "Cancel", AbRestore = "Restore the previous state", AbCopy = "Copy evidence for the catalog";
+    public const string AbSourceWake = "Thread wake: how late threads wake on every processor";
+    public const string AbMetricWakeP99 = "Thread wake, 99 % of wakes within", AbMetricWakeMean = "Thread wake, average lateness";
+    public static string AbLabelWake(int wakes) => $"thread wake, {wakes} per processor";
     public const string AbSourceTimer = "Timer: Sleep(1) precision", AbSourceFrames = "Frames: a game's FPS (PresentMon)", AbSourceDpc = "DPC / ISR: the longest routine (administrator)";
     public const string AbResults = "Result", AbMetric = "Metric", AbBefore = "Before (median ± spread)", AbAfter = "After", AbChange = "Change (95 % interval)", AbVerdictHeader = "Verdict";
     public const string AbNoProgram = "Start the game first and choose it.", AbNeedsAdmin = "Measuring DPC/ISR needs the toolbox as administrator.", AbNoPresentMon = "PresentMon isn't in the KOS tools folder.";

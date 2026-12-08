@@ -1580,6 +1580,22 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+                <!-- Thread wake latency: timed wakes on every processor -->
+                <Border Style="{StaticResource Card}" Margin="0,10,0,0" DataContext="{Binding Wake}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.WakeTitle}" Margin="0,0,0,8" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.WakeNote}" TextWrapping="Wrap" />
+                        <WrapPanel Margin="0,12,0,0">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.WakeCountLabel}" VerticalAlignment="Center" Margin="0,0,6,6" />
+                            <ComboBox ItemsSource="{Binding Counts}" SelectedItem="{Binding Count}" DisplayMemberPath="Label" MinWidth="90" Margin="0,0,12,6"
+                                      AutomationProperties.Name="{x:Static t:Txt.WakeCountLabel}" />
+                            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.WakeRunButton}" Command="{Binding RunCommand}" MinWidth="90" Margin="0,0,8,6" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Status}" FontWeight="SemiBold" Margin="0,6,0,8" TextWrapping="Wrap" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Summary}" Grid.IsSharedSizeScope="True" Focusable="False" Margin="0,0,0,8" />
+                        <ItemsControl ItemsSource="{Binding Cpus}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- ===== DPC / ISR (like LatencyMon) ===== -->

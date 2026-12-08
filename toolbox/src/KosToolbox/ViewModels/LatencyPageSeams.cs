@@ -49,6 +49,8 @@ internal interface ILatencyService
     IPadSource StartPad(PadDevice device);
     (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer();
     SleepRun RunTimer(uint requested, int count, CancellationToken ct);
+    /// <summary>Thread wake latency on every processor (<see cref="WakeLatency"/>); blocks until done.</summary>
+    WakeRun RunWake(int wakesPerCpu, CancellationToken ct);
     /// <summary>PresentMon's path, or null when it isn't in the KOS folder.</summary>
     string? FrameCaptureExe();
     Task<FrameReport> CaptureFramesAsync(string program, int seconds, CancellationToken ct = default);
@@ -108,6 +110,7 @@ internal sealed class RealLatencyService : ILatencyService
     public IPadSource StartPad(PadDevice device) => new Pad(device);
     public (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer() => TimerBench.Query();
     public SleepRun RunTimer(uint requested, int count, CancellationToken ct) => TimerBench.Run(requested, count, ct);
+    public WakeRun RunWake(int wakesPerCpu, CancellationToken ct) => WakeLatency.Run(wakesPerCpu, ct);
     public string? FrameCaptureExe() => FrameCapture.Exe;
     public Task<FrameReport> CaptureFramesAsync(string program, int seconds, CancellationToken ct = default) => FrameCapture.CaptureAsync(program, seconds, ct);
 

@@ -61,6 +61,7 @@ public sealed class LatencyPageViewModel : PageViewModel
         Mouse = new MouseTestViewModel(service);
         Controller = new ControllerTestViewModel(service);
         Timer = new TimerBenchViewModel(service);
+        Wake = new WakeTestViewModel(service);
         Ping = new PingTestViewModel(service);
         Bloat = new BufferbloatViewModel(service);
         Ab = ab ?? new AbViewModel(service, isAdmin, new RealAbTweaks(), KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t), new RealAbPendingStore(), AbViewModel.RestartWindows);
@@ -91,6 +92,7 @@ public sealed class LatencyPageViewModel : PageViewModel
     public MouseTestViewModel Mouse { get; }
     public ControllerTestViewModel Controller { get; }
     public TimerBenchViewModel Timer { get; }
+    public WakeTestViewModel Wake { get; }
     public PingTestViewModel Ping { get; }
     public BufferbloatViewModel Bloat { get; }
     public AbViewModel Ab { get; }
