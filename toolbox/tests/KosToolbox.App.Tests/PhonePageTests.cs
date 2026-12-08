@@ -46,6 +46,17 @@ public sealed class PhonePageTests : IDisposable
         public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => Lines;
         public string? Account;
         public string? TerminalAccountProblem() => Account;
+        public void SetPower(bool on) { Calls.Add("power " + on); State.PowerEnabled = on; }
+        public void SetShot(bool on) { Calls.Add("shot " + on); State.ShotEnabled = on; }
+        public List<WakeStatus> Adapters = [new("nic-1", "Ethernet", false, true), new("nic-2", "Wi-Fi", null, false)];
+        public bool WakeReboot;
+        public IReadOnlyList<WakeStatus> Wake() => Adapters;
+        public Task<bool> TurnWakeOnAsync(string instanceId)
+        {
+            Calls.Add("wake " + instanceId);
+            Adapters = Adapters.Select(a => a.InstanceId == instanceId ? a with { On = true, OffByKos = false } : a).ToList();
+            return Task.FromResult(WakeReboot);
+        }
     }
 
     [Fact]
@@ -258,4 +269,70 @@ public sealed class PhonePageTests : IDisposable
         var page = new PhonePageViewModel(svc, () => Now);
         await page.RefreshAsync();
         Assert.Equal(problem == "term-admin-account" ? Txt.TermAdminAccount : Txt.TermNoUser, page.TerminalStatus);
-    }}
+    }
+
+    [Fact]
+    public async Task Power_from_the_phone_is_off_by_default_and_turned_on_and_off_with_a_toast()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.False(page.PowerOn);
+        Assert.Equal(Txt.PhonePowerOffText, page.PowerStatus);
+        page.PowerToggleCommand.Execute(null);
+        await WaitUntil(() => page.PowerOn);
+        Assert.Equal(Txt.PhonePowerOnText, page.PowerStatus);
+        Assert.Contains((Txt.PhonePowerTurnedOn, ToastKind.Success), Toasted());
+        page.PowerToggleCommand.Execute(null);
+        await WaitUntil(() => !page.PowerOn);
+        Assert.Equal(["power True", "power False"], svc.Calls);
+    }
+
+    [Fact]
+    public async Task Screenshots_from_the_phone_are_off_by_default_and_turned_on_and_off_with_a_toast()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.False(page.ShotOn);
+        Assert.Equal(Txt.PhoneShotOffText, page.ShotStatus);
+        Assert.Equal(Txt.PhoneShotTurnOn, page.ShotToggleText);
+        page.ShotToggleCommand.Execute(null);
+        await WaitUntil(() => page.ShotOn);
+        Assert.Equal(Txt.PhoneShotOnText, page.ShotStatus);
+        Assert.Contains((Txt.PhoneShotTurnedOn, ToastKind.Success), Toasted());
+        page.ShotToggleCommand.Execute(null);
+        await WaitUntil(() => !page.ShotOn);
+        Assert.Equal(["shot True", "shot False"], svc.Calls);
+        Assert.False(page.PowerOn);
+    }
+
+    [Fact]
+    public async Task Each_adapters_wake_on_lan_is_shown_and_turned_back_on_where_off()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.Equal(["Ethernet", "Wi-Fi"], page.Wake.Select(w => w.Name));
+        Assert.Equal(Txt.PhoneWakeLine(false, true), page.Wake[0].Line);         // off, and says KOS's setup did it
+        Assert.Equal(Txt.PhoneWakeLine(null, false), page.Wake[1].Line);
+        Assert.Equal([true, false], page.Wake.Select(w => w.CanTurnOn));
+        page.Wake[0].TurnOnCommand.Execute(null);
+        await WaitUntil(() => page.Wake[0].Line == Txt.PhoneWakeLine(true, false));
+        Assert.Equal(["wake nic-1"], svc.Calls);
+        Assert.Contains((Txt.PhoneWakeTurnedOn("Ethernet"), ToastKind.Success), Toasted());
+        Assert.False(page.Wake[0].CanTurnOn);
+    }
+
+    [Fact]
+    public async Task An_adapter_that_needs_a_restart_for_wake_on_lan_says_so()
+    {
+        var svc = new FakeService { WakeReboot = true };
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        page.Wake[0].TurnOnCommand.Execute(null);
+        await WaitUntil(() => page.Wake[0].Line == Txt.PhoneWakeLine(true, false));
+        Assert.Contains((Txt.PhoneWakeTurnedOnReboot("Ethernet"), ToastKind.Warning), Toasted());
+        Assert.DoesNotContain((Txt.PhoneWakeTurnedOn("Ethernet"), ToastKind.Success), Toasted());
+    }
+}

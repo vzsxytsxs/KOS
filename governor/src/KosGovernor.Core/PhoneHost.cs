@@ -11,7 +11,7 @@ namespace KosGovernor.Core;
 /// NVIDIA card's temperature through NVAPI, the CPU temperature through PawnIO
 /// when installed, the game's frame rate from RTSS when it runs) and the two actions. Sensors are opened only while a phone is connected.
 /// </summary>
-internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
+internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<ScreenshotSettings> screenshots) : IPhoneHost
 {
     readonly SystemLoad _load = new();
     string? _gpuBus;
@@ -58,7 +58,8 @@ internal sealed class EnginePhoneHost(Engine engine, Action poke) : IPhoneHost
             Fps: fps, Gamemode: engine.Gamemode, Profile: config.ActiveProfile,
             Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung, Running: [],
             Director: PhoneDirector.From(engine.Gamemode ? engine.LastDirector : null), Options: PhoneOptions.Read(config), Held: PhoneOptions.Held(config, engine.EffectiveSystem),
-            FrameTimeUs: frameTimeUs, VramUsedMb: Mb(gpu?.VramUsed), VramTotalMb: Mb(gpu?.VramTotal), GpuClockMhz: gpu?.GraphicsMhz is { } mhz ? (int)mhz : -1, GameProfile: engine.GameProfile ?? "");
+            FrameTimeUs: frameTimeUs, VramUsedMb: Mb(gpu?.VramUsed), VramTotalMb: Mb(gpu?.VramTotal), GpuClockMhz: gpu?.GraphicsMhz is { } mhz ? (int)mhz : -1, GameProfile: engine.GameProfile ?? "",
+            GameId: engine.GamemodeLibraryId is { } libraryId ? PhoneId(libraryId) : "");
     }
 
     int? ReadGpuCounter()
@@ -143,6 +144,20 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
 
     public void Poke() => _server?.Poke();
 
+    /// <summary>Gamemode ended: the session's summary to the phones connected now.</summary>
+    public void Session(KosToolbox.Core.SystemInfo.GamemodeSession report, (string Game, GameSessionSummary Summary)? game) => _server?.Session(SessionMessage(report, game));
+
+    internal static PhoneMessage SessionMessage(KosToolbox.Core.SystemInfo.GamemodeSession report, (string Game, GameSessionSummary Summary)? game)
+    {
+        var s = game?.Summary;
+        return new PhoneMessage
+        {
+            T = "session", Game = game?.Game ?? report.Game ?? "", Minutes = s?.Minutes ?? (int)Math.Round((report.End - report.Start).TotalMinutes),
+            Fps = s?.Fps is { } fps ? (int)Math.Round(fps) : -1, Low1 = s?.Low1 is { } low ? (int)Math.Round(low) : -1,
+            CpuTemp = s?.CpuTemp ?? -1, GpuTemp = s?.GpuTemp ?? -1, Summary = report.Summary,
+        };
+    }
+
     public void Sync()
     {
         PhoneApiState? state = null;
@@ -161,7 +176,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
         try
         {
             var cert = PhoneApi.LoadCertificate();
-            try { _server = new PhoneServer(new EnginePhoneHost(engine, Poke), new PhoneFileStore(), cert, state.Port, EnginePhoneHost.Allowed); }
+            try { _server = new PhoneServer(new EnginePhoneHost(engine, Poke, () => engine.Config.Screenshots ?? new()), new PhoneFileStore(), cert, state.Port, EnginePhoneHost.Allowed); }
             catch { cert.Dispose(); throw; }
             (_port, _cert) = (state.Port, cert);
             _server.Update(state);

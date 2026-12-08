@@ -233,6 +233,23 @@ public class GpuTests
     }
 
     [Fact]
+    public void AGameWithItsOwnGpuProfileGetsItAndEveryOtherGameTheOnProfile()
+    {
+        var config = new GamemodeGpu { On = new GamemodeGpuProfile { Name = "On" } };
+        Assert.Equal("On", config.OnFor("cs2")!.Name);
+        config.Games = new() { [GamemodeGpu.GameKey(" CS2.exe ")] = new GamemodeGpuProfile { Name = "Quiet" } };
+        Assert.Equal("Quiet", config.OnFor("cs2")!.Name);
+        Assert.Equal("Quiet", config.OnFor("Cs2.EXE")!.Name);
+        Assert.Equal("On", config.OnFor("valorant")!.Name);
+        Assert.Equal("On", config.OnFor(null)!.Name);
+        config.On = null;
+        Assert.Null(config.OnFor("valorant"));       // no "on" profile: only the game with its own touches the card
+        Assert.Equal("Quiet", config.OnFor("cs2")!.Name);
+        var back = System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(config, KosToolbox.Core.Persistence.KosJson.Default.GamemodeGpu), KosToolbox.Core.Persistence.KosJson.Default.GamemodeGpu)!;
+        Assert.Equal("Quiet", back.OnFor("cs2")!.Name);
+    }
+
+    [Fact]
     public void AGamemodeProfileCantPairItsFanCurveWithThermalSlowdownOff()
     {
         var curve = new GovernorFanCurve { Enabled = true, BusId = Bus, Points = { new(40, 40), new(80, 100) } };

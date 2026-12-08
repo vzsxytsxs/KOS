@@ -2,6 +2,7 @@ package org.thekos.phone
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
@@ -99,11 +100,16 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     }
     var tab by rememberSaveable { mutableStateOf(0) }
     var gamemodeTab by rememberSaveable { mutableStateOf(0) }
+    var deckTabSaved by rememberSaveable { mutableStateOf(0) }
     var settings by remember { mutableStateOf(false) }
     val s = session.state
     val online = session.link == Link.Online
+    // a version 1 PC has only the Stream Deck: games and sound stay hidden (and are never asked for)
+    val v2 = session.pcVersion >= 2
+    val deckTab = if (v2) deckTabSaved else 0
     if (settings) SettingsSheet(session.pcName, footer(openedMs, session), { activity.assets.open("third-party.txt").bufferedReader().use { it.readText() } },
         onForget = { settings = false; session.forget() }, onClose = { settings = false })
+    session.summary?.let { SessionSheet(it, session::dismissSummary) }
     // the terminal's time left, from when the PC last restarted its idle timer
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(session.terminalOpen) { while (session.terminalOpen) { now = SystemClock.elapsedRealtime(); delay(1000) } }
@@ -111,16 +117,33 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     val right: @Composable () -> Unit = when (tab) {
         0 -> { { Row(verticalAlignment = Alignment.CenterVertically) { LinkLabel(session.link); MoreButton { settings = true } } } }
         1 -> { { T(s.profiles.getOrNull(s.profile) ?: "", Modifier.padding(end = 8.dp), color = Kos.Muted, maxLines = 1) } }
-        2 -> { { T("Hold to force close", Modifier.padding(end = 8.dp), color = Kos.Muted) } }
+        2 -> { { T(when (deckTab) { 0 -> "Hold to force close"; 1 -> session.games?.let { "${it.size} games" } ?: ""; else -> "" }, Modifier.padding(end = 8.dp), color = Kos.Muted) } }
         3 -> { { T(session.devices?.let { list -> "${list.count { !it.asleep }} connected" } ?: "", Modifier.padding(end = 8.dp), color = Kos.Muted) } }
         else -> { { T(terminalLabel(session.terminalOpen, TERMINAL_IDLE_MS - (now - session.terminalActiveAt)), Modifier.padding(end = 8.dp), color = Kos.Muted) } }
     }
     LaunchedEffect(tab, online) { if (tab == 3 && online && session.devices == null) session.refreshDevices() }
-    Frame(tab, { tab = it }, title, right, session.message, session::dismissMessage, scroll = !(tab == 4 && session.terminalOpen)) {
+    // the library and the sound are read each time their tab is shown
+    LaunchedEffect(tab, deckTab, online, v2) { if (tab == 2 && online && v2) when (deckTab) { 1 -> session.refreshGames(); 2 -> session.refreshAudio() } }
+    val gamesShown = tab == 2 && deckTab == 1
+    Frame(tab, { tab = it }, title, right, session.message, session::dismissMessage, scroll = !(tab == 4 && session.terminalOpen) && !gamesShown) {
         when (tab) {
-            0 -> PcScreen(s, online, session.pendingGamemode, session::gamemode, session::profile)
+            0 -> {
+                val pc = session.saved
+                if (pc != null && pc.mac.isNotEmpty() && (session.link == Link.Off || session.link == Link.Retrying)) WakeCard(session.woke, session::wake)
+                PcScreen(s, online, session.pendingGamemode, session::gamemode, session::profile)
+                if (online && session.power) PowerCard(online, session::powerAction)
+                if (v2 && session.shotAllowed) ShotCard(session.shot?.second, session.shotPending, online, Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q, session::takeShot, session::saveShot)
+            }
             1 -> GamemodeScreen(s, session.optionTexts, online, gamemodeTab, { gamemodeTab = it }, session::option)
-            2 -> DeckScreen(session.deck, s.running, online, session::press)
+            2 -> {
+                if (v2) Seg(listOf("Deck", "Games", "Sound"), deckTab, perRow = 3) { deckTabSaved = it }
+                when (deckTab) {
+                    0 -> DeckScreen(session.deck, s.running, online, session::press)
+                    1 -> GamesScreen(session.games, session.covers, if (s.gamemode) s.gameId else "", s.gameProfile, online,
+                        session::wantCover, session::cancelCover, session::play, Modifier.weight(1f))
+                    else -> SoundScreen(session.audio, online, session::volume, session::mute, session::output, session::media)
+                }
+            }
             3 -> DevicesScreen(session.devices, online, session::device, session::refreshDevices)
             else -> if (session.terminalOpen) TerminalSession(session.terminal, online, session::termIn, session::termClose, Modifier.weight(1f))
                 else TerminalPin(online, session::termOpen)

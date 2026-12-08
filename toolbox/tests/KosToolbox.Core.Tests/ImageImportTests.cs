@@ -13,14 +13,16 @@ namespace KosToolbox.Core.Tests;
 public class ImageImportTests
 {
     /// <summary>The repository's image/ folder; fails the test when it can't be found.</summary>
-    internal static string ImageRoot()
+    internal static string ImageRoot([System.Runtime.CompilerServices.CallerFilePath] string self = "")
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var image = Path.Combine(dir.FullName, "image");
-            if (File.Exists(Path.Combine(image, "src", "ProgramData", "TheKOS", "bin", "2", "kos-expected.json"))) return image;
-        }
-        throw new Xunit.Sdk.XunitException("image/ was not found above " + AppContext.BaseDirectory + ": the tests must run inside the KOS repository.");
+        // above the output folder, else above this source file (a build with --artifacts-path outputs outside the repository)
+        foreach (var start in new[] { AppContext.BaseDirectory, Path.GetDirectoryName(self) ?? "" })
+            for (var dir = start.Length == 0 ? null : new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+            {
+                var image = Path.Combine(dir.FullName, "image");
+                if (File.Exists(Path.Combine(image, "src", "ProgramData", "TheKOS", "bin", "2", "kos-expected.json"))) return image;
+            }
+        throw new Xunit.Sdk.XunitException("image/ was not found above " + AppContext.BaseDirectory + " or " + self + ": the tests must run inside the KOS repository.");
     }
 
     static string TheKos() => Path.Combine(ImageRoot(), "src", "ProgramData", "TheKOS");

@@ -6,8 +6,10 @@
 //   when it is in place (decision 0023). Choosing KOS Start in the toolbox renames it away (user decision, 2026-12-06): then a late
 //   press waits for this menu (ClaimStep) and a missing or hung KosStart.exe means no menu opens.
 // - Three layouts (B5c, the default; B1; B3), the user's config in %LocalAppData%\KOS\Start\start.json (written by KOS Toolbox and by the
-//   pin/unpin here). Search: the apps of the Apps folder, Windows settings pages and indexed files (Windows Search's own index, on this
-//   PC only). No network, no telemetry, no timers while idle: everything is read when the menu opens.
+//   pin/unpin here). Search: the apps of the Apps folder, the games of KOS Engine's library cache (%ProgramData%\TheKOS\Governor\
+//   games.json, read at the first search of an opening and again only when it changed; never a launcher's files), Windows settings
+//   pages and indexed files (Windows Search's own index, on this PC only). A game is pinned as "game:<id>" and played through its
+//   launcher as the user. No network, no telemetry, no timers while idle: everything is read when the menu opens.
 #ifndef UNICODE
 #define UNICODE
 #define _UNICODE
@@ -142,13 +144,14 @@ namespace
         WriteLogLine(text);
     }
 
-    std::wstring ReadText(const std::wstring& path)
+    /// A UTF-8 file's text; empty when it is missing, unreadable or not under max bytes.
+    std::wstring ReadText(const std::wstring& path, long long max = 1024 * 1024)
     {
         auto f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
         if (f == INVALID_HANDLE_VALUE) return {};
         LARGE_INTEGER size{};
         std::string bytes;
-        if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart < 1024 * 1024)
+        if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart < max)
         {
             bytes.resize(static_cast<size_t>(size.QuadPart));
             DWORD read = 0;
@@ -258,9 +261,76 @@ namespace
         return result;
     }
 
-    /// A pin as shown: an app of the Apps folder by its id or its name, or a KOS app's exe. Empty Id: not found (not shown).
+    // ---------- games ----------
+    // KOS Engine's game library cache (written by the engine as administrator, readable by the user): never a launcher's own files.
+    // Read at the first search after the menu opens (and at an open when a game is pinned), again only when its time changed.
+    std::vector<Game> g_games;
+    FILETIME g_gamesTime{};
+    bool g_gamesChecked; // its time was looked at since the menu opened
+    std::map<std::wstring, com_ptr<ID2D1Bitmap>> g_icons; // by app id (or path); a null entry is "no icon"
+
+    std::wstring GamesPath()
+    {
+        wchar_t* data = nullptr;
+        std::wstring path;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &data))) path = std::wstring(data) + L"\\TheKOS\\Governor\\games.json";
+        CoTaskMemFree(data);
+        return path;
+    }
+
+    void LoadGames()
+    {
+        if (g_gamesChecked) return;
+        g_gamesChecked = true;
+        const auto path = GamesPath();
+        WIN32_FILE_ATTRIBUTE_DATA a{};
+        const bool exists = !path.empty() && GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a);
+        const FILETIME time = exists ? a.ftLastWriteTime : FILETIME{};
+        if (CompareFileTime(&time, &g_gamesTime) == 0) return;
+        g_gamesTime = time;
+        LARGE_INTEGER from; QueryPerformanceCounter(&from);
+        // KOS Engine (elevated) writes it: a games.json another account owns is not read (as GameLibrary.Problem refuses it in C#)
+        try { g_games = exists && AdminOwned(path) ? ParseGames(ReadText(path, static_cast<long long>(MaxGamesBytes))) : std::vector<Game>{}; }
+        catch (...) { g_games.clear(); }
+        for (auto it = g_icons.begin(); it != g_icons.end();) it = it->first.rfind(GamePrefix, 0) == 0 ? g_icons.erase(it) : std::next(it); // a cover may have changed
+        if (g_perf)
+        {
+            LARGE_INTEGER now, freq; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&freq);
+            Log(L"perf: games.json read, " + std::to_wstring(g_games.size()) + L" games in " + std::to_wstring((now.QuadPart - from.QuadPart) * 1000 / freq.QuadPart) + L" ms");
+        }
+    }
+
+    bool IsGamePin(const std::wstring& pin) { return pin.rfind(GamePrefix, 0) == 0; }
+
+    /// The game a "game:<id>" pin (or result) names; null when the library hasn't it.
+    const Game* FindGame(const std::wstring& pin)
+    {
+        if (!IsGamePin(pin)) return nullptr;
+        const auto id = pin.c_str() + wcslen(GamePrefix);
+        for (const auto& g : g_games) if (CompareStringOrdinal(g.Id.c_str(), -1, id, -1, TRUE) == CSTR_EQUAL) return &g;
+        return nullptr;
+    }
+
+    /// A full local path (never a network path, so nothing the menu draws or checks waits on a network) to a file of one of the
+    /// extensions, under max bytes.
+    bool LocalFile(const std::wstring& path, std::initializer_list<const wchar_t*> extensions, unsigned long long max = ~0ull)
+    {
+        if (path.empty() || LocalPath(path) != path || GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return false;
+        const auto dot = path.find_last_of(L'.');
+        if (dot == std::wstring::npos || std::none_of(extensions.begin(), extensions.end(), [&](const wchar_t* e) { return _wcsicmp(path.c_str() + dot, e) == 0; })) return false;
+        WIN32_FILE_ATTRIBUTE_DATA a{};
+        return GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) && !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            && (static_cast<unsigned long long>(a.nFileSizeHigh) << 32 | a.nFileSizeLow) < max;
+    }
+
+    /// GameLaunch's check that a program is there, on the worker that starts it.
+    bool LocalProgram(const std::wstring& path) { return LocalFile(path, { L".exe" }); }
+
+    /// A pin as shown: an app of the Apps folder by its id or its name, or a KOS app's exe, or a game of the library ("game:<id>",
+    /// named by the library). Empty Id: not found (not shown).
     App ResolvePin(const std::wstring& pin, const std::vector<App>& apps)
     {
+        if (IsGamePin(pin)) { const auto g = FindGame(pin); return g ? App{ g->Name, pin } : App{}; }
         for (auto& a : apps) if (CompareStringOrdinal(a.Id.c_str(), -1, pin.c_str(), -1, TRUE) == CSTR_EQUAL) return a;
         for (auto& a : apps) if (CompareStringOrdinal(a.Name.c_str(), -1, pin.c_str(), -1, TRUE) == CSTR_EQUAL) return a;
         if (auto path = KosAppPath(pin); !path.empty()) return { pin, path };
@@ -379,6 +449,28 @@ namespace
     }
     void OpenUri(const std::wstring& uri) { Launch([uri] { OpenUriNow(uri); }); }
     void OpenToolbox(const std::wstring& arguments) { Launch([arguments] { OpenToolboxNow(arguments); }); }
+
+    /// Play: as KOS Engine's GameLaunch, built again from the cached entry on the worker (where its files are checked): the
+    /// launcher's link, or the program in its own folder, as the user (never elevated by KOS Start).
+    void PlayGame(const std::wstring& pin)
+    {
+        const auto game = FindGame(pin);
+        if (!game) return;
+        Launch([g = *game]
+        {
+            GameStart start;
+            if (!GameLaunch(g, start, LocalProgram)) { Log(L"can't play " + g.Id + L": its launcher or program wasn't found"); return; }
+            if (start.Uri) { OpenUriNow(start.Program); return; }
+            const auto folder = start.Program.substr(0, start.Program.find_last_of(L'\\'));
+            SHELLEXECUTEINFOW info{ sizeof info };
+            info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+            info.lpFile = start.Program.c_str();
+            info.lpParameters = start.Arguments.empty() ? nullptr : start.Arguments.c_str();
+            info.lpDirectory = folder.c_str();
+            info.nShow = SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&info) && GetLastError() != ERROR_CANCELLED) Log(L"play failed: " + start.Program + L" (" + std::to_wstring(GetLastError()) + L")");
+        });
+    }
 
     // ---------- folders, recent files, file search ----------
     struct Place { std::wstring Name, Path; };
@@ -812,7 +904,6 @@ namespace
     const float Margin = 16, Radius = 12; // the shadow around the menu, the menu's corners (DIPs)
     com_ptr<ID2D1SolidColorBrush> g_brush;
     com_ptr<IDWriteTextFormat> g_text[3][2], g_glyph16, g_glyph20;
-    std::map<std::wstring, com_ptr<ID2D1Bitmap>> g_icons; // by app id (or path); a null entry is "no icon"
     com_ptr<ID2D1Bitmap> g_avatar;
     bool g_avatarTried;
 
@@ -919,10 +1010,49 @@ namespace
         return (g_icons[key] = bitmap).get();
     }
 
+    /// A game's cover, its middle square scaled to px (covers are portrait or wide; the icon slot is square).
+    com_ptr<ID2D1Bitmap> CoverBitmap(const std::wstring& path, int px)
+    {
+        com_ptr<IWICBitmapDecoder> decoder;
+        com_ptr<IWICBitmapFrameDecode> frame;
+        com_ptr<IWICBitmapClipper> clipper;
+        com_ptr<IWICBitmapScaler> scaler;
+        com_ptr<IWICFormatConverter> converter;
+        com_ptr<ID2D1Bitmap> bitmap;
+        UINT w = 0, h = 0;
+        if (!g_wic || px <= 0 || FAILED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.put()))
+            || FAILED(decoder->GetFrame(0, frame.put())) || FAILED(frame->GetSize(&w, &h)) || !w || !h || w > 8192 || h > 8192) return bitmap;
+        const UINT side = (std::min)(w, h);
+        const WICRect square{ static_cast<INT>((w - side) / 2), static_cast<INT>((h - side) / 2), static_cast<INT>(side), static_cast<INT>(side) };
+        if (SUCCEEDED(g_wic->CreateBitmapClipper(clipper.put())) && SUCCEEDED(clipper->Initialize(frame.get(), &square))
+            && SUCCEEDED(g_wic->CreateBitmapScaler(scaler.put())) && SUCCEEDED(scaler->Initialize(clipper.get(), px, px, WICBitmapInterpolationModeFant))
+            && SUCCEEDED(g_wic->CreateFormatConverter(converter.put()))
+            && SUCCEEDED(converter->Initialize(scaler.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
+            g_rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, bitmap.put());
+        return bitmap;
+    }
+
+    /// A game's picture, made once: its cover, else its program's icon, else the launcher's .ico; only local files (no network) and a
+    /// cover under the engine's 4 MB cap.
+    ID2D1Bitmap* GameIcon(const std::wstring& pin, int px)
+    {
+        const auto key = pin + L"|" + std::to_wstring(px);
+        if (auto it = g_icons.find(key); it != g_icons.end()) return it->second.get();
+        com_ptr<ID2D1Bitmap> bitmap;
+        if (const auto g = FindGame(pin))
+        {
+            if (LocalFile(g->Cover, { L".jpg", L".jpeg", L".png" }, 4 << 20)) bitmap = CoverBitmap(g->Cover, px);
+            if (!bitmap && LocalFile(g->Exe, { L".exe" })) bitmap.copy_from(Icon(g->Exe, px));
+            if (!bitmap && LocalFile(g->Icon, { L".ico" })) bitmap.copy_from(Icon(g->Icon, px));
+        }
+        return (g_icons[key] = bitmap).get();
+    }
+
     void DrawIcon(const std::wstring& id, const D2D1_RECT_F& r, float scale)
     {
         if (g_dry) return;
-        if (auto b = Icon(id, static_cast<int>((r.right - r.left) * scale + 0.5f))) g_rt->DrawBitmap(b, r);
+        const int px = static_cast<int>((r.right - r.left) * scale + 0.5f);
+        if (auto b = IsGamePin(id) ? GameIcon(id, px) : Icon(id, px)) g_rt->DrawBitmap(b, r);
         else Glyph(0xE71D, r, S3);
     }
 
@@ -1014,6 +1144,7 @@ namespace
         std::vector<Item> items;
         std::vector<Result> all;
         for (auto& a : *apps) { items.push_back({ a.Name, L"", Kind::App }); all.push_back({ a.Name, L"", a.Id, Kind::App }); }
+        for (auto& g : g_games) { items.push_back({ g.Name, L"", Kind::Game }); all.push_back({ g.Name, Text::GameDetail + g.Launcher, GamePrefix + g.Id, Kind::Game }); }
         for (auto& s : Text::SettingsPages) { items.push_back({ s.Name, s.Keys, Kind::Setting }); all.push_back({ s.Name, L"Settings", s.Uri, Kind::Setting }); }
         for (auto& f : g_folders) if (!f.Path.empty()) { items.push_back({ f.Name, L"", Kind::Folder }); all.push_back({ f.Name, f.Path, f.Path, Kind::Folder }); }
         if (g_filesFor == g_searchAsked)
@@ -1026,14 +1157,18 @@ namespace
                 items.push_back({ file, L"", Kind::Command });
                 all.push_back({ file, path, path, Kind::Command, false, command.Arguments });
             }
-        for (int i : Rank(g_query, items, 8)) g_results.push_back(all[i]);
+        // A game whose Play can't be built from its id and data isn't offered (its files are checked only when it is played).
+        GameStart start;
+        for (int i : Rank(g_query, items, static_cast<int>(items.size())))
+            if (g_results.size() < 8 && (all[i].What != Kind::Game || GameLaunch(*FindGame(all[i].Target), start, [](const std::wstring&) { return true; })))
+                g_results.push_back(all[i]);
         if (!g_results.empty()) g_results[0].Best = true;
         g_selected = std::min(g_selected, std::max(0, static_cast<int>(g_results.size()) - 1));
     }
 
     const wchar_t* KindName(Kind kind)
     {
-        return kind == Kind::App ? Text::Apps : kind == Kind::Setting ? Text::Settings : kind == Kind::Folder ? Text::FoldersGroup : kind == Kind::Command ? Text::Commands : Text::Files;
+        return kind == Kind::App ? Text::Apps : kind == Kind::Game ? Text::Games : kind == Kind::Setting ? Text::Settings : kind == Kind::Folder ? Text::FoldersGroup : kind == Kind::Command ? Text::Commands : Text::Files;
     }
 
     void AskFiles()
@@ -1126,11 +1261,11 @@ namespace
             if (i == g_selected) Fill(row, S2, 8); // the mouse moves the selection too: one highlight
             const float icon = r.Best ? 32.0f : 24.0f;
             const D2D1_RECT_F ir{ x + 10, y + (h - icon) / 2, x + 10 + icon, y + (h + icon) / 2 };
-            if (r.What == Kind::App || r.What == Kind::Command) DrawIcon(r.Target, ir, g_scale);
+            if (r.What == Kind::App || r.What == Kind::Command || r.What == Kind::Game) DrawIcon(r.Target, ir, g_scale);
             else Glyph(r.What == Kind::Setting ? 0xE713 : r.What == Kind::Folder ? 0xE8B7 : 0xE8A5, ir, S3);
             const float nameW = std::min(Width(r.Name, Size::Normal, r.Best) + 4, w * 0.6f);
             Write(r.Name, { ir.right + 12, y, ir.right + 12 + nameW, y + h }, Size::Normal, r.Best, Light);
-            const std::wstring detail = r.Best ? KindName(r.What) : r.Detail;
+            const std::wstring detail = r.Best && r.What != Kind::Game ? KindName(r.What) : r.Detail; // a game always says its launcher
             Write(detail, { ir.right + 24 + nameW, y, row.right - 10, y + h }, Size::Small, false, S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
             AddHit(row, Act::Result, i);
             y += h;
@@ -1743,6 +1878,7 @@ namespace
     void Refresh()
     {
         LoadConfig();
+        if (std::any_of(g_config.Pins.begin(), g_config.Pins.end(), IsGamePin)) LoadGames(); // a pinned game is shown by its library entry
         const auto apps = Apps();
         g_pins.clear();
         for (auto& p : g_config.Pins) if (auto a = ResolvePin(p, *apps); !a.Id.empty()) g_pins.push_back(a);
@@ -1792,6 +1928,7 @@ namespace
     {
         if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
         g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1; g_hoverAt = g_focusAt = {};
+        g_gamesChecked = false;
         LARGE_INTEGER from; QueryPerformanceCounter(&from);
         const int queuedMs = reason == 1 && g_keyAt.QuadPart ? static_cast<int>(Since(g_keyAt)) : -1; // the key to this message
         Refresh();
@@ -1813,8 +1950,7 @@ namespace
         if (!TakeForeground(reason)) Log(L"the menu didn't get the foreground: the keyboard stays with the window in front");
         if (g_perf)
         {
-            if (Since(from) > 40)
-                Log(L"perf: slow open (ms from the message): refresh " + std::to_wstring(refreshMs) + L", placed " + std::to_wstring(placeMs) + L", prepared " + std::to_wstring(preparedMs)
+            Log(std::wstring(Since(from) > 40 ? L"perf: slow open" : L"perf: open") + L" (ms from the message): refresh " + std::to_wstring(refreshMs) + L", placed " + std::to_wstring(placeMs) + L", prepared " + std::to_wstring(preparedMs)
                     + L", painted " + std::to_wstring(paintedMs) + L", visible " + std::to_wstring(visibleMs) + L", foreground " + std::to_wstring(static_cast<int>(Since(from))));
             LARGE_INTEGER now; QueryPerformanceCounter(&now);
             if (reason == 1 && g_keyAt.QuadPart) Log(L"perf: key to menu drawn " + std::to_wstring((now.QuadPart - g_keyAt.QuadPart) * 1000 / g_freq.QuadPart) + L" ms (the menu's thread got it after " + std::to_wstring(queuedMs) + L" ms), animations " + (g_animate ? L"on" : L"off"));
@@ -1918,11 +2054,11 @@ namespace
         }
         else
         {
-            // Pin or unpin: an app (pinned, in the results or in All apps) by its Apps folder id.
+            // Pin or unpin: an app (pinned, in the results or in All apps) by its Apps folder id, a game by "game:<id>".
             std::wstring id, name;
             const auto apps = Apps();
             if (h.What == Act::Pin) { id = g_pins[h.Arg].Id; name = g_pins[h.Arg].Name; }
-            else if (h.What == Act::Result && g_results[h.Arg].What == Kind::App) { id = g_results[h.Arg].Target; name = g_results[h.Arg].Name; }
+            else if (h.What == Act::Result && (g_results[h.Arg].What == Kind::App || g_results[h.Arg].What == Kind::Game)) { id = g_results[h.Arg].Target; name = g_results[h.Arg].Name; }
             else if (h.What == Act::AllApp && h.Arg < static_cast<int>(apps->size())) { id = (*apps)[h.Arg].Id; name = (*apps)[h.Arg].Name; }
             if (h.What == Act::Result && g_results[h.Arg].What == Kind::Command)
             {
@@ -1932,20 +2068,21 @@ namespace
                 return;
             }
             if (id.empty()) return;
-            if (id.find(L'!') == std::wstring::npos) // a packaged app (its id has a '!') can't be started as administrator
+            // A game is played as the user through its launcher (no Run as administrator) and matches a pin by its id only: a game
+            // named like a pinned app ("Settings") never unpins the app.
+            const bool game = IsGamePin(id);
+            if (!game && id.find(L'!') == std::wstring::npos) // a packaged app (its id has a '!') can't be started as administrator
                 rows.push_back({ Text::RunAdmin, false, false, [id] { Hide(); OpenParsing(id, true, true); } });
-            const auto& pins = g_config.Pins;
-            const bool pinned = std::any_of(pins.begin(), pins.end(), [&](const std::wstring& p)
+            const auto same = [id, name, game](const std::wstring& p)
             {
-                return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL;
-            });
-            rows.push_back({ pinned ? Text::Unpin : Text::Pin, false, !pinned && pins.size() >= 24, [id, name]
+                return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || (!game && CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL);
+            };
+            const auto& pins = g_config.Pins;
+            const bool pinned = std::any_of(pins.begin(), pins.end(), same);
+            rows.push_back({ pinned ? Text::Unpin : Text::Pin, false, !pinned && pins.size() >= 24, [id, same]
             {
                 auto& pins = g_config.Pins;
-                const auto it = std::find_if(pins.begin(), pins.end(), [&](const std::wstring& p)
-                {
-                    return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL;
-                });
+                const auto it = std::find_if(pins.begin(), pins.end(), same);
                 if (it != pins.end()) pins.erase(it); else if (pins.size() < 24) pins.push_back(id);
                 SaveConfig();
             } });
@@ -1961,7 +2098,7 @@ namespace
         if (right) { ContextMenu(index, nullptr); return; }
         switch (h.What)
         {
-        case Act::Pin: Hide(); OpenParsing(g_pins[h.Arg].Id, true, admin); break;
+        case Act::Pin: Hide(); if (IsGamePin(g_pins[h.Arg].Id)) PlayGame(g_pins[h.Arg].Id); else OpenParsing(g_pins[h.Arg].Id, true, admin); break;
         case Act::AllApp: { const auto apps = Apps(); if (h.Arg < static_cast<int>(apps->size())) { Hide(); OpenParsing((*apps)[h.Arg].Id, true, admin); } break; }
         case Act::Result:
         {
@@ -1969,6 +2106,7 @@ namespace
             Hide();
             if (r.What == Kind::App) OpenParsing(r.Target, true, admin);
             else if (r.What == Kind::Command) RunCommand(r.Target, r.Arguments, admin);
+            else if (r.What == Kind::Game) PlayGame(r.Target); // never elevated, even with Ctrl+Shift+Enter
             else if (r.What == Kind::Setting) OpenUri(r.Target);
             else OpenParsing(r.Target, false);
             break;
@@ -2060,6 +2198,7 @@ namespace
         CaretRestart();
         g_selected = 0; g_allApps = false; g_focusAt = {}; g_pop = {};
         AskFiles();
+        LoadGames(); // once per opening: the file's time, and the file only when it changed
         Rebuild();
         Redraw();
     }

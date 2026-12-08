@@ -28,6 +28,13 @@ public interface IPhoneService
     IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory();
     /// <summary>Why the terminal can't open on this PC (an error code), or null.</summary>
     string? TerminalAccountProblem();
+    /// <summary>Power from the phone: its own switch.</summary>
+    void SetPower(bool on);
+    void SetShot(bool on);
+    /// <summary>Each connected physical adapter's Wake on Magic Packet.</summary>
+    IReadOnlyList<WakeStatus> Wake();
+    /// <summary>Turns it on for that adapter (restarting it); true when Windows asks for a restart.</summary>
+    Task<bool> TurnWakeOnAsync(string instanceId);
 }
 
 sealed class RealPhoneService : IPhoneService
@@ -46,6 +53,10 @@ sealed class RealPhoneService : IPhoneService
     public void AllowTerminal(string id, bool allow) => PhoneControl.AllowTerminal(id, allow);
     public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => PhoneTerminal.History();
     public string? TerminalAccountProblem() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
+    public void SetPower(bool on) => PhoneControl.SetPower(on);
+    public void SetShot(bool on) => PhoneControl.SetShot(on);
+    public IReadOnlyList<WakeStatus> Wake() => PhoneWake.Read(KosGovernor.Core.ScreenshotSettings.KosImage);
+    public Task<bool> TurnWakeOnAsync(string instanceId) => PhoneWake.TurnOnAsync(instanceId);
 }
 
 public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand revoke, ICommand terminal)
@@ -127,7 +138,7 @@ public sealed partial class PhonePageViewModel : PageViewModel
             _state = await Task.Run(_svc.Load);
             Problem = null;
             _check = await _svc.CheckAsync(_state.Port, _state.Enabled, TimeSpan.Zero);
-            if (!_historyRead) await LoadHistoryAsync(); // once; then its own Refresh button (the 3 s refresh doesn't reread it)
+            if (!_historyRead) { await LoadHistoryAsync(); await LoadWakeAsync(); } // once; then their own buttons (the 3 s refresh doesn't reread them)
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -150,6 +161,7 @@ public sealed partial class PhonePageViewModel : PageViewModel
         Devices = _state.Devices.OrderByDescending(d => d.LastSeenUtc).Select(d => new PhoneDeviceRow(d, now, new AsyncCommand(() => RevokeAsync(d)), new AsyncCommand(() => AllowTerminalAsync(d)))).ToList();
         ShowDeck();
         ShowTerminal();
+        ShowPower();
         foreach (var name in new[] { nameof(IsOn), nameof(ToggleText), nameof(StatusText), nameof(RuleText), nameof(ShowsCode), nameof(ShowsNewCode), nameof(Link), nameof(CodeText) }) Raise(name);
         CommandManager.InvalidateRequerySuggested();
     }

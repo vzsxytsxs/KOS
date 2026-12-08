@@ -85,6 +85,10 @@ public static class Validation
             if (g.PollingHz is { } hz && !PollingRates.Contains(hz)) yield return $"{who}: the polling rate must be one of {string.Join(", ", PollingRates)} Hz.";
             if (g.Equalizer is { } eq && (eq.Trim().Length == 0 || eq.Length > 60)) yield return $"{who}: the equalizer profile name must have 1 to 60 characters.";
             if (g.FpsLimit is < 10 or > 1000) yield return $"{who}: the frame limit must be 10–1000 FPS.";
+            if (g.Vibrance is < 0 or > 100) yield return $"{who}: vibrance must be 0–100 %.";
+            if (g.GpuProfile is { } gp && (gp.Trim().Length == 0 || gp.Length > 60)) yield return $"{who}: the GPU profile name must have 1 to 60 characters.";
+            if (g.Lighting is { } fx && (!Enum.IsDefined(fx) || fx == KosToolbox.Core.Peripherals.LightingEffect.Other)) yield return $"{who}: unknown lighting effect.";
+            if (g.Color is < 0 or > 0xFFFFFF) yield return $"{who}: the color must be 000000–FFFFFF.";
             if (g.DisplayMode is { } d && (d.Width is < 320 or > 16384 || d.Height is < 200 or > 16384 || d.RefreshHz is < 24 or > 1000))
                 yield return $"{who}: the screen mode must be at least 320×200 and at most 16384×16384, at 24–1000 Hz.";
         }

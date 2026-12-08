@@ -57,7 +57,7 @@ internal sealed class GamemodePeripheralHost(
         warn($"Gamemode: {device}", text);
     }
 
-    /// <param name="game">The settings of the game that turned gamemode on: its DPI and polling rate replace the profile's on every listed
+    /// <param name="game">The settings of the game that turned gamemode on: its DPI, polling rate and lighting replace the profile's on every listed
     /// device (only on, and only in what is written: the journal and the put-back stay the same; the file is never changed).</param>
     public void Switch(bool on, PerGameSettings? game = null)
     {
@@ -87,18 +87,7 @@ internal sealed class GamemodePeripheralHost(
         foreach (var e in config.Devices)
             if (state.Before.FirstOrDefault(b => b.VendorId == e.VendorId && b.ProductId == e.ProductId) is { } b)
             {
-                var applied = new GamemodePeripheralEntry
-                {
-                    VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
-                    Dpi = b.Dpi is null && b.MouseDpiReport is null ? null : game?.Dpi ?? e.Dpi, PollingHz = b.PollingHz is null ? null : game?.PollingHz ?? e.PollingHz,
-                    Brightness = b.Brightness is null && b.KeyboardLight is null && b.MouseLightReport is null ? null : e.Brightness,
-                    Effect = b.Effect is null && b.KeyboardLight is null && b.MouseLightReport is null ? null : e.Effect, Color = e.Color,
-                    AngleSnap = b.MouseDpiReport is null ? null : e.AngleSnap, Ripple = b.MouseDpiReport is null ? null : e.Ripple,
-                    DebounceMs = b.MouseLightReport is null ? null : e.DebounceMs,
-                    RapidTrigger = b.KeyboardSwitches is null ? null : e.RapidTrigger, RapidTriggerMm = e.RapidTriggerMm,
-                    LightBar = b.LightBar is null ? null : e.LightBar,
-                    WinLock = b.WinLock is null ? null : e.WinLock,
-                };
+                var applied = Applied(e, b, game);
                 Write(drivers, applied, $"gamemode values for {e.Name}", out var reached);
                 // A device the write didn't reach (asleep, unplugged) keeps what an earlier gamemode left it with: gamemode off still compares with that
                 if (!reached) continue;
@@ -154,6 +143,20 @@ internal sealed class GamemodePeripheralHost(
             return false;
         }
     }
+
+    /// <summary>What gamemode writes on a device: its profile, with the game's own DPI, polling rate and lighting on top; only what was read before (<paramref name="b"/>).</summary>
+    internal static GamemodePeripheralEntry Applied(GamemodePeripheralEntry e, GamemodePeripheralEntry b, PerGameSettings? game) => new()
+    {
+            VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
+            Dpi = b.Dpi is null && b.MouseDpiReport is null ? null : game?.Dpi ?? e.Dpi, PollingHz = b.PollingHz is null ? null : game?.PollingHz ?? e.PollingHz,
+            Brightness = b.Brightness is null && b.KeyboardLight is null && b.MouseLightReport is null ? null : e.Brightness,
+            Effect = b.Effect is null && b.KeyboardLight is null && b.MouseLightReport is null ? null : game?.Lighting ?? e.Effect, Color = game?.Lighting is null ? e.Color : game.Color ?? e.Color,
+            AngleSnap = b.MouseDpiReport is null ? null : e.AngleSnap, Ripple = b.MouseDpiReport is null ? null : e.Ripple,
+            DebounceMs = b.MouseLightReport is null ? null : e.DebounceMs,
+            RapidTrigger = b.KeyboardSwitches is null ? null : e.RapidTrigger, RapidTriggerMm = e.RapidTriggerMm,
+            LightBar = b.LightBar is null ? null : e.LightBar,
+            WinLock = b.WinLock is null ? null : e.WinLock,
+    };
 
     /// <summary>The entry to write back: each value of <paramref name="before"/> whose current value is still what gamemode left.</summary>
     internal static GamemodePeripheralEntry StillAsLeft(GamemodePeripheralEntry before, GamemodePeripheralEntry after, GamemodePeripheralEntry now, List<string> changed)

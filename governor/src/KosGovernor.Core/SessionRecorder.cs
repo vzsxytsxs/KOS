@@ -42,6 +42,13 @@ internal sealed class SessionRecorder : IDisposable
     readonly string _profile;
     readonly int _self = Environment.ProcessId;
     string? _game;
+    /// <summary>The game's program (without ".exe"): its history entry.</summary>
+    internal string? Program { get; private set; }
+    int _gamePid;
+    /// <summary>Once-a-second FPS readings from RTSS, counted per FPS (0 to <see cref="MaxFps"/>): the average and the lowest 1 % without a growing list.</summary>
+    internal readonly int[] FpsCounts = new int[MaxFps + 1];
+    internal const int MaxFps = 1000;
+    internal Func<int, int> FpsOf = pid => Rtss.Frames(pid).Fps;
     long _lastMs = Environment.TickCount64;
     double _seconds;
 
@@ -126,7 +133,7 @@ internal sealed class SessionRecorder : IDisposable
     public void Tick(IReadOnlyList<ProcessEntry> snapshot, CpuUsage usage, Func<string, bool> isGame, Func<string, string> label)
     {
         var tree = Engine.GameTree(snapshot, isGame);
-        if (_game is null && snapshot.FirstOrDefault(p => isGame(p.Name)) is { } game) _game = label(game.Name);
+        if (_game is null && snapshot.FirstOrDefault(p => isGame(p.Name)) is { } game) (_game, Program, _gamePid) = (label(game.Name), GameList.Key(game.Name), game.Pid);
         Focus(snapshot, tree);
         var nowMs = Environment.TickCount64;
         if (nowMs - _lastMs < 1000) return;
@@ -139,10 +146,42 @@ internal sealed class SessionRecorder : IDisposable
         Memory();
         CpuSensorsSample();
         Gpu();
+        Frames(snapshot);
         Programs(snapshot, usage, tree, dt);
         Devices();
         Links();
     }
+
+    /// <summary>The game's FPS as RTSS measures it (nothing without RTSS); its first process, or a new one of the same program after a restart.</summary>
+    void Frames(IReadOnlyList<ProcessEntry> snapshot)
+    {
+        if (Program is null) return;
+        var pid = _gamePid;
+        if (!snapshot.Any(p => p.Pid == pid)) pid = _gamePid = snapshot.FirstOrDefault(p => GameList.Key(p.Name).Equals(Program, StringComparison.OrdinalIgnoreCase))?.Pid ?? 0;
+        if (pid != 0 && FpsOf(pid) is > 0 and var fps) FpsCounts[Math.Min(fps, MaxFps)]++;
+    }
+
+    /// <summary>Average FPS and the lowest 1 % of the readings (the reading below which 1 % of them fall); null without readings.</summary>
+    internal (double Avg, double Low1)? Fps()
+    {
+        long n = 0, sum = 0;
+        for (var f = 0; f <= MaxFps; f++) { n += FpsCounts[f]; sum += (long)f * FpsCounts[f]; }
+        if (n == 0) return null;
+        var target = Math.Max(1, (long)Math.Ceiling(n * 0.01));
+        long seen = 0;
+        var low = 0;
+        for (; low <= MaxFps; low++) if ((seen += FpsCounts[low]) >= target) break;
+        return ((double)sum / n, low);
+    }
+
+    /// <summary>The game's history entry for this session; null when no listed game was open.</summary>
+    internal GameSessionSummary? Summary(DateTime end, string? driver, string? windows) => Program is null ? null : new GameSessionSummary
+    {
+        Start = _start.ToUniversalTime(), Minutes = (int)(end - _start).TotalMinutes,
+        Fps = Fps()?.Avg is { } a ? Math.Round(a, 1) : null, Low1 = Fps()?.Low1,
+        CpuTemp = CpuTemp.Count > 0 ? (int)Math.Round(CpuTemp.Avg) : null, GpuTemp = GpuTemp.Count > 0 ? (int)Math.Round(GpuTemp.Avg) : null,
+        Driver = driver, Windows = windows,
+    };
 
     void Focus(IReadOnlyList<ProcessEntry> snapshot, HashSet<int> tree)
     {
@@ -322,6 +361,7 @@ internal sealed class SessionRecorder : IDisposable
         Line(info, "Game", _game ?? "No listed game was open");
         Line(info, "Profile", _profile);
         Line(info, "Time", $"{_start:g} – {end:t} ({duration})");
+        if (Fps() is { } fps) Line(info, "FPS", $"average {fps.Avg:0}, 1 % low {fps.Low1:0} (RTSS, once a second)");
 
         var cpu = Section("CPU");
         if (Cpu.Count == 0) Line(cpu, "Load", "Not recorded (session shorter than a second)");

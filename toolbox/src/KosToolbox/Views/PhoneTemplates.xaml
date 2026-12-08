@@ -155,6 +155,58 @@
                 </StackPanel>
             </Border>
 
+            <!-- Power: its own switch (off by default), and whether each adapter can be woken by the phone's Wake PC. -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" IsEnabled="{Binding NeedsAdmin, Converter={StaticResource InvertBool}}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PhonePowerTitle}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding PowerStatus}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding PowerToggleText}" Command="{Binding PowerToggleCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhonePowerHelp}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PhoneShotTitle}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding ShotStatus}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding ShotToggleText}" Command="{Binding ShotToggleCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneShotHelp}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PhoneWakeTitle}" Margin="0,14,0,0" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneWakeHelp}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneWakeNone}" Margin="0,8,0,0"
+                               Visibility="{Binding NoWake, Converter={StaticResource BoolToVis}}" />
+                    <ItemsControl ItemsSource="{Binding Wake}" Focusable="False" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,16,0">
+                                        <TextBlock Text="{Binding Name}" />
+                                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Line}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{x:Static t:Txt.PhoneWakeTurnOn}" Command="{Binding TurnOnCommand}" VerticalAlignment="Center"
+                                            Visibility="{Binding CanTurnOn, Converter={StaticResource BoolToVis}}" AutomationProperties.HelpText="{Binding Name}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- Terminal: its own switch, the PIN typed only here, the history of what phones ran. -->
             <Border Style="{StaticResource Card}" Margin="0,12,0,0" IsEnabled="{Binding NeedsAdmin, Converter={StaticResource InvertBool}}">
                 <StackPanel>

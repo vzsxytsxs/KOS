@@ -1,4 +1,6 @@
 #include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
 #undef GetCurrentTime
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -67,7 +69,8 @@ namespace KosStart
                 std::vector<std::wstring> pins;
                 for (const auto& v : root.GetNamedArray(L"pins"))
                     if (v.ValueType() == JsonValueType::String)
-                        if (std::wstring id{ v.GetString() }; !id.empty() && id.size() < 1024 && std::find(pins.begin(), pins.end(), id) == pins.end() && pins.size() < 24) pins.push_back(id);
+                        if (std::wstring id{ v.GetString() }; !id.empty() && id.size() < 1024 && (id.rfind(GamePrefix, 0) != 0 || GamePinOk(id))
+                            && std::find(pins.begin(), pins.end(), id) == pins.end() && pins.size() < 24) pins.push_back(id);
                 c.Pins = pins;
                 c.PinsFromFile = true;
             }
@@ -168,10 +171,11 @@ namespace KosStart
         // A command with arguments: first when nothing else matches the whole query, else last.
         const bool others = std::any_of(hits.begin(), hits.end(), [](auto& h) { return h.first >= 0; });
         for (auto& h : hits) if (h.first == -2) h.first = others ? 4 : -1;
+        const auto order = [](Kind k) { return k == Kind::App ? 0 : k == Kind::Game ? 1 : static_cast<int>(k) + 1; }; // games right after apps
         std::stable_sort(hits.begin(), hits.end(), [&](auto& a, auto& b)
         {
             if (a.first != b.first) return a.first < b.first;
-            if (items[a.second].What != items[b.second].What) return items[a.second].What < items[b.second].What;
+            if (items[a.second].What != items[b.second].What) return order(items[a.second].What) < order(items[b.second].What);
             return CompareStringOrdinal(items[a.second].Name.c_str(), -1, items[b.second].Name.c_str(), -1, TRUE) == CSTR_LESS_THAN;
         });
         std::vector<int> result;
@@ -357,6 +361,208 @@ namespace KosStart
         }
         return from;
     }
+
+    // ---------- games (KOS Engine's library cache) ----------
+    const wchar_t* const GameLaunchers[] = { L"steam:", L"epic:", L"ea:", L"ubisoft:", L"riot:", L"gog:", L"added:" };
+
+    static bool StartsWith(const std::wstring& s, const wchar_t* prefix) { return s.rfind(prefix, 0) == 0; }
+
+    bool GamePinOk(const std::wstring& pin)
+    {
+        if (!StartsWith(pin, GamePrefix) || std::any_of(pin.begin(), pin.end(), [](wchar_t c) { return c < 32 || (c >= 127 && c <= 159); })) return false; // .NET's char.IsControl, as the toolbox's profile import
+        const std::wstring id = pin.substr(wcslen(GamePrefix));
+        return std::any_of(std::begin(GameLaunchers), std::end(GameLaunchers), [&](const wchar_t* l) { return StartsWith(id, l) && id.size() > wcslen(l); });
+    }
+
+    /// No deeper than max brackets (outside strings): checked before the parser sees the text, so no file can nest it into a stack overflow.
+    static bool DepthOk(const std::wstring& json, size_t max)
+    {
+        size_t depth = 0;
+        bool text = false, escaped = false;
+        for (wchar_t c : json)
+        {
+            if (text) { if (escaped) escaped = false; else if (c == L'\\') escaped = true; else if (c == L'"') text = false; continue; }
+            if (c == L'"') text = true;
+            else if (c == L'{' || c == L'[') { if (++depth > max) return false; }
+            else if ((c == L'}' || c == L']') && depth) depth--;
+        }
+        return true;
+    }
+
+    std::vector<Game> ParseGames(const std::wstring& json)
+    {
+        std::vector<Game> games;
+        JsonObject root{ nullptr };
+        if (json.empty() || json.size() > MaxGamesBytes || !DepthOk(json, MaxGamesDepth) || !JsonObject::TryParse(json, root)) return games;
+        try
+        {
+            if (!root.HasKey(L"Version") || root.GetNamedValue(L"Version").ValueType() != JsonValueType::Number || root.GetNamedNumber(L"Version") != 1
+                || !root.HasKey(L"Games") || root.GetNamedValue(L"Games").ValueType() != JsonValueType::Array) return games;
+            std::vector<std::wstring> seen;
+            for (const auto& v : root.GetNamedArray(L"Games"))
+            {
+                if (games.size() >= MaxGames) break;
+                if (v.ValueType() != JsonValueType::Object) continue;
+                const auto o = v.GetObject();
+                // A string field up to max characters; anything else is empty.
+                const auto text = [&](const wchar_t* name, size_t max) -> std::wstring
+                {
+                    if (!o.HasKey(name) || o.GetNamedValue(name).ValueType() != JsonValueType::String) return {};
+                    std::wstring s{ o.GetNamedString(name) };
+                    return s.size() <= max ? s : std::wstring{};
+                };
+                Game g{ text(L"Id", 300), text(L"Name", 260), text(L"Launcher", 40), text(L"Folder", 260), text(L"Exe", 260), text(L"Cover", 260), text(L"Icon", 260), text(L"LaunchData", 300) };
+                if (g.Id.empty() || g.Name.empty() || g.Launcher.empty()) continue;
+                const auto key = Lower(g.Id);
+                if (std::find(seen.begin(), seen.end(), key) != seen.end()) continue;
+                seen.push_back(key);
+                games.push_back(std::move(g));
+            }
+        }
+        catch (...) { games.clear(); } // a value of a type the checks above missed: no games rather than half of them
+        return games;
+    }
+
+    std::wstring LocalPath(const std::wstring& path)
+    {
+        if (path.size() > 260) return {};
+        const auto first = path.find_first_not_of(L" \t\r\n\v\f");
+        if (first == std::wstring::npos) return {};
+        std::wstring p = path.substr(first, path.find_last_not_of(L" \t\r\n\v\f") - first + 1);
+        std::replace(p.begin(), p.end(), L'/', L'\\');
+        if (p.size() < 3 || !((p[0] >= L'A' && p[0] <= L'Z') || (p[0] >= L'a' && p[0] <= L'z')) || p[1] != L':' || p[2] != L'\\') return {};
+        if (p.find(L':', 2) != std::wstring::npos || std::any_of(p.begin(), p.end(), [](wchar_t c) { return c < 32 || (c && wcschr(L"|\"<>*?", c)); })) return {};
+        if ((p + L"\\").find(L"\\..\\") != std::wstring::npos) return {};
+        while (!p.empty() && p.back() == L'\\') p.pop_back();
+        return p;
+    }
+
+    bool InFolder(const std::wstring& path, const std::wstring& folder)
+    {
+        if (path.empty() || folder.size() < 4 || path.size() <= folder.size() + 1) return false;
+        if (CompareStringOrdinal(path.c_str(), static_cast<int>(folder.size()), folder.c_str(), static_cast<int>(folder.size()), TRUE) != CSTR_EQUAL) return false;
+        size_t end = folder.size();
+        while (end > 0 && folder[end - 1] == L'\\') end--;
+        return path[end] == L'\\';
+    }
+
+    /// .NET's ToLowerInvariant, as GameLibrary.AddedId lower-cases the path.
+    static std::wstring LowerInvariant(const std::wstring& s)
+    {
+        if (s.empty()) return s;
+        std::wstring r(s.size(), L'\0');
+        const int n = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, s.c_str(), static_cast<int>(s.size()), r.data(), static_cast<int>(r.size()), nullptr, nullptr, 0);
+        return n == static_cast<int>(s.size()) ? r : std::wstring{};
+    }
+
+    /// Every character passes ok, and the length is in [min, max] (the C# patterns' "[...]{min,max}").
+    template <class Ok> static bool Chars(const std::wstring& s, size_t min, size_t max, Ok ok) { return s.size() >= min && s.size() <= max && std::all_of(s.begin(), s.end(), ok); }
+    static bool Digit(wchar_t c) { return c >= L'0' && c <= L'9'; }
+    static bool Letter(wchar_t c) { return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z'); }
+    static bool ExeName(const std::wstring& p) { return p.size() > 4 && _wcsicmp(p.c_str() + p.size() - 4, L".exe") == 0; }
+
+    bool AdminOwned(const std::wstring& path)
+    {
+        // a fixed drive only: a USB stick or a network drive can carry a file whose owner says Administrators from another PC
+        if (path.size() < 3 || path[1] != L':' || GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_FIXED) return false;
+        PSID owner = nullptr;
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr, &sd) != ERROR_SUCCESS) return false;
+        bool ok = owner && (IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid));
+        PSID trustedInstaller = nullptr;
+        if (!ok && owner && ConvertStringSidToSidW(L"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464", &trustedInstaller))
+        {
+            ok = EqualSid(owner, trustedInstaller) != FALSE;
+            LocalFree(trustedInstaller);
+        }
+        LocalFree(sd);
+        return ok;
+    }
+
+    bool GameLaunch(const Game& game, GameStart& start, const std::function<bool(const std::wstring&)>& isFile)
+    {
+        start = {};
+        const auto& id = game.Id;
+        const auto rest = [&](const wchar_t* prefix) { return id.substr(wcslen(prefix)); };
+        if (StartsWith(id, L"steam:") && Chars(rest(L"steam:"), 1, 10, Digit)) { start = { true, L"steam://rungameid/" + rest(L"steam:") }; return true; }
+        if (StartsWith(id, L"riot:"))
+        {
+            const auto r = rest(L"riot:");
+            const auto dot = r.find(L'.');
+            const auto riotChar = [](wchar_t c) { return (c >= L'a' && c <= L'z') || Digit(c) || c == L'_'; };
+            if (dot != std::wstring::npos && Chars(r.substr(0, dot), 1, 40, riotChar) && Chars(r.substr(dot + 1), 1, 20, riotChar))
+            {
+                const auto& client = game.LaunchData;
+                const auto name = client.substr(client.find_last_of(L'\\') + 1);
+                if (client.empty() || LocalPath(client) != client || _wcsicmp(name.c_str(), L"RiotClientServices.exe") != 0 || !isFile(client) || !AdminOwned(client)) return false;
+                start = { false, client, L"--launch-product=" + r.substr(0, dot) + L" --launch-patchline=" + r.substr(dot + 1) };
+                return true;
+            }
+        }
+        if (StartsWith(id, L"epic:"))
+        {
+            std::vector<std::wstring> parts;
+            for (size_t at = 0;;) { const auto end = game.LaunchData.find(L':', at); parts.push_back(game.LaunchData.substr(at, end - at)); if (end == std::wstring::npos) break; at = end + 1; }
+            const auto epicChar = [](wchar_t c) { return Letter(c) || Digit(c) || c == L'_' || c == L'-'; };
+            if (parts.size() != 3 || !std::all_of(parts.begin(), parts.end(), [&](const std::wstring& p) { return Chars(p, 1, 64, epicChar); }) || L"epic:" + parts[2] != id) return false;
+            start = { true, L"com.epicgames.launcher://apps/" + parts[0] + L"%3A" + parts[1] + L"%3A" + parts[2] + L"?action=launch&silent=true" };
+            return true;
+        }
+        if (StartsWith(id, L"ea:") && Chars(rest(L"ea:"), 1, 64, [](wchar_t c) { return Letter(c) || Digit(c) || (c && wcschr(L"._:-", c)); }))
+        { start = { true, L"origin2://game/launch?offerIds=" + rest(L"ea:") + L"&autoDownload=1" }; return true; }
+        if (StartsWith(id, L"ubisoft:") && Chars(rest(L"ubisoft:"), 1, 10, Digit)) { start = { true, L"uplay://launch/" + rest(L"ubisoft:") }; return true; }
+        if (StartsWith(id, L"gog:") && Chars(rest(L"gog:"), 1, 15, Digit))
+        {
+            // GOG games carry no DRM: the program the game's own .info names, inside the game's folder.
+            const auto& exe = game.Exe;
+            if (!InFolder(exe, game.Folder) || LocalPath(exe) != exe || !ExeName(exe) || !isFile(exe) || !AdminOwned(exe)) return false;
+            start = { false, exe };
+            return true;
+        }
+        if (StartsWith(id, L"added:"))
+        {
+            const auto path = LocalPath(game.Exe);
+            if (path.empty() || !ExeName(path) || L"added:" + LowerInvariant(path) != id || !isFile(path)) return false;
+            start = { false, path };
+            return true;
+        }
+        return false;
+    }
+}
+
+extern "C" int KosStartParseGames(const wchar_t* json, wchar_t* out, int outLength)
+{
+    try
+    {
+        const auto games = KosStart::ParseGames(json ? json : L"");
+        std::wstring text;
+        for (const auto& g : games)
+            text += g.Id + L"\t" + g.Name + L"\t" + g.Launcher + L"\t" + g.Folder + L"\t" + g.Exe + L"\t" + g.Cover + L"\t" + g.Icon + L"\t" + g.LaunchData + L"\n";
+        if (static_cast<int>(text.size()) >= outLength) return -2;
+        wcscpy_s(out, outLength, text.c_str());
+        return static_cast<int>(games.size());
+    }
+    catch (...) { return -2; }
+}
+
+extern "C" int KosStartGameLaunch(const wchar_t* json, const wchar_t* id, const wchar_t* files, wchar_t* out, int outLength)
+{
+    try
+    {
+        const std::wstring list = L"|" + std::wstring(files ? files : L"") + L"|";
+        for (const auto& g : KosStart::ParseGames(json ? json : L""))
+        {
+            if (g.Id != (id ? id : L"")) continue;
+            KosStart::GameStart start;
+            if (!KosStart::GameLaunch(g, start, [&](const std::wstring& path) { return list.find(L"|" + path + L"|") != std::wstring::npos; })) return -1;
+            const auto text = start.Uri ? L"uri\n" + start.Program : L"run\n" + start.Program + L"\n" + start.Arguments;
+            if (static_cast<int>(text.size()) >= outLength) return -2;
+            wcscpy_s(out, outLength, text.c_str());
+            return static_cast<int>(text.size());
+        }
+        return -1;
+    }
+    catch (...) { return -2; }
 }
 
 extern "C" float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar) { return KosStart::PopupTop(pointY, height, menuHeight, bottomTaskbar != 0); }

@@ -111,6 +111,8 @@ public sealed class Engine
     public int RuleCount => _active.Count;
     /// <summary>The game that turned gamemode on; null when it is off or was turned on by hand.</summary>
     public string? GamemodeGame => Gamemode && _auto.TurnedOnByAuto ? _autoGame : null;
+    /// <summary>The library id of the game that turned gamemode on; null when none (or it isn't a library game).</summary>
+    public string? GamemodeLibraryId => Gamemode && _auto.TurnedOnByAuto && _game is { } g && _libraryPrograms.TryGetValue(GameList.Key(g), out var lg) ? lg.Id : null;
     public bool OverlayOn => _osd is not null;
     /// <summary>Wakes the loop (hotkey and tray menu).</summary>
     public AutoResetEvent Wake { get; } = new(false);
@@ -126,6 +128,8 @@ public sealed class Engine
         $"Profile: {profile}." + (automatic is null ? "" : $" Turned on automatically: {automatic}.");
     /// <summary>A gamemode session's report was saved (gamemode off or engine exiting). Called on the loop thread.</summary>
     public event Action<GamemodeSession>? SessionEnded;
+    /// <summary>The last session of a listed game (its name and summary), set before <see cref="SessionEnded"/>: the phone's session summary.</summary>
+    public (string Game, GameSessionSummary Summary)? LastGameSession { get; private set; }
 
     public void RequestToggle()
     {
@@ -150,8 +154,73 @@ public sealed class Engine
     internal static bool Switches(int wanted, bool gamemode) => wanted >= 0 && (wanted == 1) != gamemode;
 
     /// <summary>The game list (any thread): whether a process name is a game, and its name to show.</summary>
-    public bool IsGame(string processName) => _games.IsGame(processName);
-    public string GameLabel(string processName) => _games.Label(processName);
+    public bool IsGame(string processName) =>
+        _games.IsGame(processName) || _libraryPrograms.ContainsKey(GameList.Key(processName)) && _games.Find(processName) is not { IsBlacklisted: true };
+    public string GameLabel(string processName) =>
+        _games.Find(processName)?.DisplayName is not { Length: > 0 } && _libraryPrograms.TryGetValue(GameList.Key(processName), out var g) ? g.Name : _games.Label(processName);
+
+    // ---------- the game library ----------
+    /// <summary>The engine's game library (null in tests that don't need it): a process running from a library game's folder counts as that game.</summary>
+    public GameLibraryHost? Library { get; set; }
+    /// <summary>Program name → library game, for the library's games that may turn gamemode on (not in LibraryOff); replaced whole, read by any thread.</summary>
+    volatile Dictionary<string, LibraryGame> _libraryPrograms = new(StringComparer.OrdinalIgnoreCase);
+    IReadOnlyList<LibraryGame>? _libraryUsed;
+    string _libraryOffUsed = "";
+    /// <summary>Processes already looked at (pid, start): each new one is looked up once, never again per tick.</summary>
+    readonly Dictionary<int, long> _libraryChecked = new();
+    readonly HashSet<int> _libraryAlive = new();
+    readonly List<int> _libraryGone = new();
+
+    /// <summary>The library's games that count for automatic gamemode, by program name.</summary>
+    internal static Dictionary<string, LibraryGame> LibraryPrograms(IReadOnlyList<LibraryGame> games, IReadOnlyCollection<string>? off)
+    {
+        var map = new Dictionary<string, LibraryGame>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in games)
+        {
+            if (off is not null && off.Contains(g.Id)) continue;
+            foreach (var p in g.Programs) if (!GameLibrary.IsHelper(p)) map.TryAdd(GameList.Key(p), g);
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// New processes of this session that the library doesn't know yet are looked up once: one running from a library game's folder (not a helper such
+    /// as a crash reporter, not marked "never a game") becomes that game's program. With an empty library nothing is looked up.
+    /// </summary>
+    internal void LearnLibrary(IReadOnlyList<ProcessEntry> snapshot, Func<int, string?>? imagePath = null)
+    {
+        if (Library is not { } library) return;
+        var games = library.Games;
+        var off = Config.AutoGamemode.LibraryOff;
+        var offKey = off is null ? "" : string.Join("|", off);
+        if (!ReferenceEquals(games, _libraryUsed) || offKey != _libraryOffUsed)
+        {
+            _libraryPrograms = LibraryPrograms(games, off);
+            (_libraryUsed, _libraryOffUsed) = (games, offKey);
+        }
+        if (games.Count == 0) { _libraryChecked.Clear(); return; }
+        imagePath ??= ProcessControl.ImagePath;
+        var added = false;
+        foreach (var p in snapshot)
+        {
+            if (_libraryChecked.TryGetValue(p.Pid, out var created) && created == p.CreateTime) continue;
+            added = true;
+            _libraryChecked[p.Pid] = p.CreateTime;
+            // a game from the game list is looked up too: as the library game's program the phone and the toolbox know which game it is
+            if (p.SessionId != _session || p.Pid <= 4 || _libraryPrograms.ContainsKey(GameList.Key(p.Name)) || _games.Find(p.Name) is { IsBlacklisted: true } || GameLibrary.IsHelper(p.Name)) continue;
+            if (imagePath(p.Pid) is not { } path || GameLibrary.Owner(games, path) is not { } game || off?.Contains(game.Id) == true) continue;
+            if (library.Learn(game, p.Name, path)) _libraryUsed = null; // rebuilt from the library's new list at the next tick
+            var map = new Dictionary<string, LibraryGame>(_libraryPrograms, StringComparer.OrdinalIgnoreCase) { [GameList.Key(p.Name)] = game };
+            _libraryPrograms = map;
+        }
+        // a process that ended is forgotten only when the list changed (the same count with nothing new: nobody ended)
+        if (!added && _libraryChecked.Count == snapshot.Count) return;
+        _libraryAlive.Clear();
+        foreach (var p in snapshot) _libraryAlive.Add(p.Pid);
+        _libraryGone.Clear();
+        foreach (var pid in _libraryChecked.Keys) if (!_libraryAlive.Contains(pid)) _libraryGone.Add(pid);
+        foreach (var pid in _libraryGone) _libraryChecked.Remove(pid);
+    }
 
     public void Tick()
     {
@@ -162,6 +231,7 @@ public sealed class Engine
         var snapshot = Snapshot.Take();
         var nowMs = Environment.TickCount64;
         _usage.Update(snapshot, nowMs, _topo.Cpus.Count);
+        LearnLibrary(snapshot);
         Automatic(snapshot);
         TimerResolution.Sync(Config.Timer, Gamemode);
         if (Gamemode && _system is { KeepStopped.Count: > 0 } system) GamemodeSystem.Keep(system);
@@ -174,7 +244,7 @@ public sealed class Engine
         {
             if (!_active.TryGetValue(p.Name, out var rule))
             {
-                if (!Inherit(p, alive, now) && _gameRule is not null && p.SessionId == _session && _games.IsGame(p.Name)) ApplyGameCores(p);
+                if (!Inherit(p, alive, now) && _gameRule is not null && p.SessionId == _session && IsGame(p.Name)) ApplyGameCores(p);
                 continue;
             }
             if (rule.IncludeChildren && rule.Action == RuleAction.Apply) _tree[p.Pid] = (p.CreateTime, rule);
@@ -223,7 +293,7 @@ public sealed class Engine
         }
         if (Gamemode && _recorder is not null)
         {
-            try { _recorder.Tick(snapshot, _usage, _games.IsGame, _games.Label); }
+            try { _recorder.Tick(snapshot, _usage, IsGame, GameLabel); }
             catch (Exception ex) { Log.Warn($"Session report: sampling failed: {ex.Message}"); }
         }
         SyncOsd(); // the setting can change during a session
@@ -241,7 +311,7 @@ public sealed class Engine
     /// <summary>The thread director's game: the one it has while it runs, else the busiest listed game of this session without a CPU rule of its own.</summary>
     void Direct(GamemodeSystemState state, List<ProcessEntry> snapshot, long nowMs)
     {
-        var games = snapshot.Where(p => p.SessionId == _session && _games.IsGame(p.Name)
+        var games = snapshot.Where(p => p.SessionId == _session && IsGame(p.Name)
                                         && !(_active.TryGetValue(p.Name, out var r) && (r.CpuSets is not null || r.Affinity is not null))).ToList();
         var game = games.Find(p => (p.Pid, p.CreateTime) == _director.Game) ?? games.MaxBy(p => _usage.Percent(p));
         var tree = game is null ? new HashSet<int>() : GameTree(snapshot);
@@ -306,7 +376,7 @@ public sealed class Engine
         var alive = new HashSet<(int, long)>();
         foreach (var p in snapshot)
         {
-            if (p.SessionId != _session || !_games.IsGame(p.Name)) continue;
+            if (p.SessionId != _session || !IsGame(p.Name)) continue;
             alive.Add((p.Pid, p.CreateTime));
             if (_timerGames.Add((p.Pid, p.CreateTime)) && !TimerResolution.KeepInBackground(p.Pid, p.CreateTime))
                 Log.Warn($"{p.Name} (pid {p.Pid}) couldn't be told to keep its timer resolution in the background.");
@@ -332,7 +402,7 @@ public sealed class Engine
     }
 
     /// <summary>Listed games, everything they opened (at any depth) and what opened them (a launcher): left alone by the memory clean.</summary>
-    internal HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot) => GameTree(snapshot, _games.IsGame);
+    internal HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot) => GameTree(snapshot, IsGame);
 
     internal static HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot, Func<string, bool> isGame)
     {
@@ -395,13 +465,13 @@ public sealed class Engine
     {
         var settings = Config.AutoGamemode;
         // With per-game settings the game that opened first decides; without, any listed game will do (the first found, as before).
-        _game = !settings.Enabled ? null : settings.PerGame is { Count: > 0 } ? FirstOpened(snapshot, _session, _games.IsGame)
-            : snapshot.FirstOrDefault(p => p.SessionId == _session && _games.IsGame(p.Name))?.Name;
+        _game = !settings.Enabled ? null : settings.PerGame is { Count: > 0 } ? FirstOpened(snapshot, _session, IsGame)
+            : snapshot.FirstOrDefault(p => p.SessionId == _session && IsGame(p.Name))?.Name;
         if (!settings.Enabled) return;
         switch (_auto.Next(_game is not null, Gamemode, DateTime.UtcNow, TimeSpan.FromSeconds(settings.OffDelaySeconds)))
         {
             case AutoGamemode.Step.TurnOn:
-                _autoGame = _games.Label(_game!);
+                _autoGame = GameLabel(_game!);
                 _gameSettings = settings.SettingsFor(_game!);
                 ResolveSession();
                 SetGamemode(true, $"{_autoGame} ({_game}) started" + (_gameSettings is null ? "" : $", with its own settings (profile \"{Current.Name}\")"));
@@ -506,8 +576,8 @@ public sealed class Engine
     /// often raise theirs), not a game or something a game opened, without a rule of its own or from the program that opened it.
     /// </summary>
     bool Throttleable(ProcessEntry p, Dictionary<int, ProcessEntry> byPid) =>
-        p.SessionId == _session && p.BasePriority <= 8 && !_games.IsGame(p.Name) && !_active.ContainsKey(p.Name) && !_tree.ContainsKey(p.Pid)
-        && !(byPid.TryGetValue(p.ParentPid, out var parent) && parent.CreateTime <= p.CreateTime && _games.IsGame(parent.Name));
+        p.SessionId == _session && p.BasePriority <= 8 && !IsGame(p.Name) && !_active.ContainsKey(p.Name) && !_tree.ContainsKey(p.Pid)
+        && !(byPid.TryGetValue(p.ParentPid, out var parent) && parent.CreateTime <= p.CreateTime && IsGame(parent.Name));
 
     /// <summary>
     /// After a tick, drops the recorded processes that closed or whose pid now belongs to another process. Run after the loop, so a
@@ -684,6 +754,12 @@ public sealed class Engine
             if (_directorSummary.Section() is { } director) report.Sections.Add(director);
             GamemodeSessions.Add(report);
             Log.Info($"Gamemode session report saved: {report.Summary}");
+            LastGameSession = null; // a session without a listed game has none
+            if (recorder.Summary(report.End, GameHistory.DriverVersion(recorder.GpuName), GameHistory.WindowsBuild()) is { } summary)
+            {
+                GameHistory.Record(recorder.Program!, summary);
+                LastGameSession = (report.Game ?? recorder.Program!, summary);
+            }
             SessionEnded?.Invoke(report);
         }
         catch (Exception ex) { Log.Warn($"Session report: saving failed: {ex.Message}"); }

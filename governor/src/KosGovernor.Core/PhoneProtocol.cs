@@ -4,7 +4,8 @@ using System.Text.Json.Serialization;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "option", "devices", "device", "term-open", "term-in", "term-close", "ping".
+/// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "option", "devices", "device", "term-open", "term-in", "term-close", "ping";
+/// version 2 adds "games", "cover", "play", "power", "audio", "volume", "mute", "output", "media", "shot".
 /// Every field is checked by <see cref="PhoneServer"/> as untrusted input; anything else is refused and the connection closed.
 /// </summary>
 public sealed class PhoneRequest
@@ -29,6 +30,10 @@ public sealed class PhoneRequest
     public string? Pin { get; set; }
     /// <summary>"term-in": one line for the terminal.</summary>
     public string? Text { get; set; }
+    /// <summary>"power": shutdown, restart, sleep or lock.</summary>
+    public string? Action { get; set; }
+    /// <summary>"volume"/"mute": a program's audio id (null = the default output).</summary>
+    public string? App { get; set; }
 }
 
 /// <summary>
@@ -79,7 +84,61 @@ public sealed class PhoneMessage
     public PhonePeripheral[]? Devices { get; set; }
     /// <summary>"term-out": the terminal's output.</summary>
     public string? Text { get; set; }
+
+    // ---------- version 2 ----------
+    /// <summary>"hello": the MAC address of the adapter the phone connected through (Wake-on-LAN), "" unknown; whether power from the
+    /// phone is on; whether screenshots from the phone are on.</summary>
+    public string? Mac { get; set; }
+    public bool? Power { get; set; }
+    public bool? Shot { get; set; }
+    /// <summary>"state": the library id of the game that turned gamemode on ("" none).</summary>
+    public string? GameId { get; set; }
+    /// <summary>"games": the library.</summary>
+    public PhoneGame[]? Games { get; set; }
+    /// <summary>"cover"/"shot": a JPEG, base64; "shot": its size and the saved file's name.</summary>
+    public string? Image { get; set; }
+    public int? W { get; set; }
+    public int? H { get; set; }
+    public string? File { get; set; }
+    /// <summary>"audio": the default output's volume (0-100) and mute, the outputs, the programs playing sound.</summary>
+    public int? Volume { get; set; }
+    public bool? Muted { get; set; }
+    public PhoneAudioOutput[]? Outputs { get; set; }
+    public PhoneAudioApp[]? Apps { get; set; }
+    /// <summary>"session": minutes, average FPS and 1 % low (-1 unknown) and the report's one line; game, cpuTemp, gpuTemp above.</summary>
+    public int? Minutes { get; set; }
+    public int? Low1 { get; set; }
+    public string? Summary { get; set; }
 }
+
+/// <summary>A library game for the phone: its id (an added game's as a hash, never its path), name, launcher, last played (Unix seconds, 0
+/// unknown) and its own Governor profile ("" = the active one).</summary>
+public sealed class PhoneGame
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Launcher { get; set; } = "";
+    public long LastPlayed { get; set; }
+    public string Profile { get; set; } = "";
+}
+
+public sealed class PhoneAudioOutput
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool Default { get; set; }
+}
+
+public sealed class PhoneAudioApp
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Volume { get; set; }
+    public bool Muted { get; set; }
+}
+
+/// <summary>A screenshot for the phone: the JPEG, its size and the name of the file saved as usual.</summary>
+public sealed record PhoneShot(byte[] Jpeg, int Width, int Height, string File);
 
 /// <summary>The thread director for the phone: the game, its cores, its busiest threads and where they run, and what it moved.</summary>
 public sealed class PhoneDirector
@@ -164,7 +223,7 @@ public sealed class PhoneDeckItem
 /// <summary>What the engine reads for the phone once a second while a phone is connected.</summary>
 public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, int RamUsedMb, int RamTotalMb, int Fps, bool Gamemode,
     int Profile, string[] Profiles, string Game, bool Hung, string[] Running, PhoneDirector Director, Dictionary<string, int> Options, string[] Held,
-    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1, string GameProfile = "")
+    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1, string GameProfile = "", string GameId = "")
 {
     public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false, [], new PhoneDirector(), new(), []);
 
@@ -191,6 +250,7 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
         if (last is null || !Profiles.SequenceEqual(last.Profiles)) { m.Profiles = Profiles; changed = true; }
         if (last is null || Game != last.Game) { m.Game = Game; changed = true; }
         if (last is null || GameProfile != last.GameProfile) { m.GameProfile = GameProfile; changed = true; }
+        if (last is null || GameId != last.GameId) { m.GameId = GameId; changed = true; }
         if (last is null || !Running.SequenceEqual(last.Running)) { m.Running = Running; changed = true; }
         if (last is null || PhoneJson.Write(Director) != PhoneJson.Write(last.Director)) { m.Director = Director; changed = true; }
         if (last is null || !Options.OrderBy(o => o.Key).SequenceEqual(last.Options.OrderBy(o => o.Key))) { m.Options = Options; changed = true; }

@@ -43,12 +43,17 @@ public static class EngineHost
         stop.Reset();
         toggle.Reset();
         var engine = new Engine();
+        using var library = new GameLibraryHost(() => engine.Config);
+        engine.Library = library;
         var fans = new FanCurveHost();
         var gpu = new GamemodeGpuHost(fans);
         // NVML opened for the GPU profile is closed in the same task scope, so the status window doesn't book its ~20 MB to another task.
         using (GpuTuner.UseNvml()) gpu.RecoverAtStart();
-        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on); };
+        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on, engine.GameSettings?.GpuProfile is null ? null : engine.GameSettings.Name); };
         Tray? shown = null;
+        var display = new GamemodeDisplayHost(); // a game's vibrance and HDR
+        display.RecoverAtStart();
+        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) display.Switch(on, engine.GameSettings); };
         var mice = new GamemodePeripheralHost(); // peripherals: gamemode mouse settings
         mice.RecoverAtStart();
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Peripherals)) mice.Switch(on, engine.GameSettings); }; // a game's own DPI and polling rate on top
@@ -79,6 +84,9 @@ public static class EngineHost
         engine.GamemodeStarted += _ => phone.Poke(); // the phone sees gamemode on at once, then the rest when it is done
         engine.GamemodeSwitched += _ => phone.Poke();
         engine.ConfigChanged += phone.Poke;
+        engine.SessionEnded += report => phone.Session(report, engine.LastGameSession);
+
+        using (TaskMeter.Measure(EngineTask.Library)) library.Start(); // reads the launchers on a pool thread
 
         var worker = new Thread(() =>
         {
@@ -95,6 +103,8 @@ public static class EngineHost
                 }
                 try { using (TaskMeter.Measure(EngineTask.Rules)) engine.Tick(); }
                 catch (Exception ex) { Log.Error("Engine tick failed", ex); }
+                try { using (TaskMeter.Measure(EngineTask.Library)) library.Sync(Environment.TickCount64); }
+                catch (Exception ex) { Log.Error("Game library check failed", ex); }
                 try { using (TaskMeter.Measure(EngineTask.FanCurve)) fans.Sync(); }
                 catch (Exception ex) { Log.Error("Fan curve check failed", ex); }
                 try { using (TaskMeter.Measure(EngineTask.GpuProfile)) recovery.Tick(fans); }
@@ -112,12 +122,13 @@ public static class EngineHost
                 int i;
                 while ((i = WaitHandle.WaitAny(handles, (int)Math.Max(0, due - Environment.TickCount64))) == 5) SyncFirewall();
                 if (i == 0) break;
-                if (i == 1) { batteries.Poke(); phone.Sync(); } // the toolbox saved: the dock battery option or the phone API may have changed
+                if (i == 1) { batteries.Poke(); phone.Sync(); library.Refresh(); } // the toolbox saved: the dock battery option or the phone API may have changed
                 if (i == 2) engine.RequestToggle();
                 if (i == 4) tray.ShowStatus();
             }
             engine.Shutdown();
             if (engine.Gamemode) gpu.Switch(false);
+            if (engine.Gamemode) display.Switch(false, null);
             if (engine.Gamemode) mice.Switch(false);
             if (engine.Gamemode) SwitchEqualizer(false);
             batteries.Stop();
@@ -216,7 +227,7 @@ public static class EngineHost
             EqualizerBypassed = KosToolbox.Core.Audio.EqConfig.Bypassed,
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
-            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0,
+            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0,
         };
     }
 

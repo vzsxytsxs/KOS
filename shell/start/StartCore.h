@@ -10,7 +10,7 @@ namespace KosStart
     enum class LayoutKind { B5c, B1, B3 };
     /// KOS Start's animations: as KOS Toolbox's own animations setting says (the default), or always on or off.
     enum class Motion { Kos, On, Off };
-    enum class Kind { App = 0, Setting = 1, Folder = 2, File = 3, Command = 4 };
+    enum class Kind { App = 0, Setting = 1, Folder = 2, File = 3, Command = 4, Game = 5 };
 
     /// The quick buttons KOS Start knows, in the order the Toolbox lists them.
     inline const wchar_t* const QuickIds[] = { L"wifi", L"bluetooth", L"volume", L"kos", L"gamemode" };
@@ -40,6 +40,9 @@ namespace KosStart
     bool RemoveFolder(Config& config, size_t index);
 
     std::vector<std::wstring> DefaultPins();
+    /// A pinned game is "game:" and its library id ("game:steam:730"); a pin naming another prefix ("game:foo") isn't kept.
+    constexpr const wchar_t* GamePrefix = L"game:";
+    bool GamePinOk(const std::wstring& pin);
     /// Reads the config's JSON. Anything it can't use (not JSON, another version, an unknown layout or button, a wrong type) falls back to
     /// that part's default, never to an error: a broken file can't stop the menu. At most 4 quick buttons and 24 pins, no duplicates.
     Config ParseConfig(const std::wstring& json);
@@ -51,7 +54,7 @@ namespace KosStart
 
     struct Item { std::wstring Name, Keys; Kind What; };
     /// The items matching the query, best first: name starts with it, then a word of the name does, then the name contains it, then a
-    /// keyword does; ties by kind (apps, settings, folders, files) and name. At most max; an empty query matches nothing. A Command
+    /// keyword does; ties by kind (apps, games, settings, folders, files) and name. At most max; an empty query matches nothing. A Command
     /// item (a file the query's command resolved to, "cmd.exe") comes before everything, and only when the query is exactly that
     /// command (ParseCommand's name: "cmd", "cmd.exe", "cmd /k dir"), never for a part of its name. A command with arguments goes
     /// last instead when something else matches the whole query ("control panel" is the Control Panel app, not control.exe).
@@ -74,6 +77,28 @@ namespace KosStart
     /// paths on a drive letter (never a relative or empty entry, which would mean the current folder, nor a network path, nor a
     /// mapped network drive: remote(letter) says whether a drive letter is one).
     std::wstring CommandDirs(const std::wstring& system, const std::wstring& windows, const std::wstring& path, const std::function<bool(wchar_t)>& remote);
+
+    /// A game of KOS Engine's library cache (%ProgramData%\TheKOS\Governor\games.json, KosGovernor.Core's GameLibraryFile). KOS Start
+    /// never reads a launcher's own files: only this cache, as untrusted text (any field may be anything).
+    struct Game { std::wstring Id, Name, Launcher, Folder, Exe, Cover, Icon, LaunchData; };
+    constexpr size_t MaxGamesBytes = 16 << 20, MaxGames = 2000, MaxGamesDepth = 8;
+    /// The games of games.json: version 1, at most MaxGames, each once by id (ignoring case), with an id, a name and a launcher as
+    /// strings within their length caps (a game that hasn't them is skipped; an optional field of another type or too long is empty).
+    /// Anything else (not JSON, too big, nested deeper than MaxGamesDepth, another version): no games, never an error.
+    std::vector<Game> ParseGames(const std::wstring& json);
+    /// GameLaunch's GameLaunch.For (governor\src\KosGovernor.Core\Games\GameLaunch.cs) with the same id patterns and checks: a URI
+    /// opened as the user (Steam, Epic, EA, Ubisoft), or a program and its arguments (Riot's client, a GOG game's program, a program
+    /// the user added). isFile says whether a full local path is a file. Riot's client and a GOG program must also be AdminOwned (named
+    /// by files any account can write: another account's program is never started). False: Play isn't offered.
+    struct GameStart { bool Uri = false; std::wstring Program, Arguments; };
+    bool GameLaunch(const Game& game, GameStart& start, const std::function<bool(const std::wstring&)>& isFile);
+    /// AdminFolder.OwnerProblem's rule: the file's owner is SYSTEM, the Administrators group or TrustedInstaller. False when it can't be read.
+    bool AdminOwned(const std::wstring& path);
+    /// KosGovernor's SteamLibrary.LocalFolder: a full path on a drive letter, trimmed, '\' only, no "..", no second ':', no control or
+    /// path-invalid character, at most 260, without a trailing '\'. Empty when it isn't one.
+    std::wstring LocalPath(const std::wstring& path);
+    /// GameLibrary.InFolder: path is inside folder (a whole folder name, ignoring case).
+    bool InFolder(const std::wstring& path, const std::wstring& folder);
 
     /// The Windows key (from raw input) and Ctrl+Esc (from KosStart.exe's low-level keyboard hook). The Windows key is never swallowed: when Win
     /// goes down and the menu is there, the hook has a mask key (a code no keyboard sends) sent right after, so Windows sees a shortcut
@@ -171,4 +196,10 @@ extern "C"
     /// Tests: FindCommand with the files given as "path|path|..."; returns the length, -2 when out is too small.
     __declspec(dllexport) int KosStartFindCommand(const wchar_t* dirs, const wchar_t* name, const wchar_t* files, wchar_t* out, int outLength);
     __declspec(dllexport) int KosStartCommandDirs(const wchar_t* system, const wchar_t* windows, const wchar_t* path, const wchar_t* remoteDrives, wchar_t* out, int outLength);
+    /// Tests: ParseGames as one line per game, "id\tname\tlauncher\tfolder\texe\tcover\ticon\tlaunchData"; returns the count, -2 when
+    /// out is too small.
+    __declspec(dllexport) int KosStartParseGames(const wchar_t* json, wchar_t* out, int outLength);
+    /// Tests: GameLaunch for the game id of games.json, with the files given as "path|path|..." existing: "uri\n<uri>" or
+    /// "run\n<program>\n<arguments>"; returns the length, -1 when there is no launch (or no such game), -2 when out is too small.
+    __declspec(dllexport) int KosStartGameLaunch(const wchar_t* json, const wchar_t* id, const wchar_t* files, wchar_t* out, int outLength);
 }

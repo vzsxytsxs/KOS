@@ -55,6 +55,8 @@ data class PcState(
     val options: Map<String, Int> = emptyMap(),
     /** Options on in the profile that the PC holds off now (anti-cheat compatibility). */
     val held: List<String> = emptyList(),
+    /** The library id of the game that turned gamemode on ("" none; protocol version 2). */
+    val gameId: String = "",
 ) {
     /** This state with the values of a "state" line applied (fields it doesn't hold stay). */
     fun apply(m: JSONObject): PcState = copy(
@@ -71,7 +73,138 @@ data class PcState(
         director = m.optJSONObject("director")?.let { Director.parse(it) } ?: director,
         options = m.optJSONObject("options")?.let { o -> o.keys().asSequence().filter { it in Options.KEYS }.associateWith { o.optInt(it) } } ?: options,
         held = m.optJSONArray("held")?.let { a -> (0 until minOf(a.length(), 32)).map { a.optString(it) } } ?: held,
+        // never cut: it is compared with the library's ids as they are
+        gameId = if (m.has("gameId")) m.optString("gameId").takeIf { Games.isId(it) } ?: "" else gameId,
     )
+}
+
+/** A flag the PC may send as true/false or 1/0. */
+internal fun flag(m: JSONObject, name: String, default: Boolean = false): Boolean = when (val v = m.opt(name)) {
+    is Boolean -> v
+    is Number -> v.toInt() != 0
+    else -> default
+}
+
+/** What "hello" says besides the PC's name: the protocol version, the MAC for Wake-on-LAN ("" unknown) and whether power actions and screenshots are on. */
+data class PcInfo(val version: Int = 1, val mac: String = "", val power: Boolean = false, val shot: Boolean = false) {
+    companion object {
+        fun parse(m: JSONObject) = PcInfo(
+            version = m.optInt("v", 1), mac = m.optString("mac").takeIf { WakeOnLan.parseMac(it) != null }?.uppercase() ?: "", power = flag(m, "power"),
+            shot = flag(m, "shot"),
+        )
+    }
+}
+
+/** A game of the PC's library: [lastPlayed] in Unix seconds (0 unknown), [profile] its own Governor profile ("" the active one). */
+data class Game(val id: String, val name: String, val launcher: String, val lastPlayed: Long, val profile: String)
+
+object Games {
+    const val MAX = 300
+    const val MAX_COVER = 48 * 1024
+
+    /** A library id as the PC sent it, sent back unchanged: no control characters, and a "play" or "cover" line with it fits the PC's 1024 bytes. */
+    fun isId(id: String) = id.isNotEmpty() && id.length <= 1024 && id.none { it.isISOControl() } && Requests.cover(Int.MAX_VALUE, id) != null && Requests.play(Int.MAX_VALUE, id) != null
+
+    /** The games of a "games" line, in the PC's order (newest played first); one whose id couldn't be sent back is left out. */
+    fun parse(m: JSONObject): List<Game> {
+        val a = m.optJSONArray("games") ?: return emptyList()
+        return (0 until minOf(a.length(), MAX)).mapNotNull { a.optJSONObject(it) }.filter { isId(it.optString("id")) }.map {
+            Game(it.optString("id"), it.optString("name").take(120), it.optString("launcher").take(24), maxOf(0L, it.optLong("lastPlayed")), it.optString("profile").take(64))
+        }.distinctBy { it.id } // the grid keys its tiles by id: a repeated one would throw
+    }
+
+    /** A "cover" line: the game's id and its JPEG; null when the id or the image isn't one. */
+    fun cover(m: JSONObject): Pair<String, ByteArray>? {
+        val id = m.optString("id").takeIf { isId(it) } ?: return null
+        return id to (jpeg(m.optString("image"), MAX_COVER) ?: return null)
+    }
+}
+
+/** Decoded base64 that is a JPEG (FF D8 FF) of at most [max] bytes, else null. */
+internal fun jpeg(text: String, max: Int): ByteArray? {
+    if (text.isEmpty() || text.length > (max + 2) / 3 * 4) return null
+    val bytes = try { java.util.Base64.getDecoder().decode(text) } catch (_: IllegalArgumentException) { return null }
+    return if (bytes.size in 3..max && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) bytes else null
+}
+
+data class AudioOutput(val id: String, val name: String, val default: Boolean)
+data class AudioApp(val id: String, val name: String, val volume: Int, val muted: Boolean)
+
+/** The PC's sound: the default output's volume (0–100) and mute, the outputs, and the programs playing sound now. */
+data class Audio(val volume: Int, val muted: Boolean, val outputs: List<AudioOutput>, val apps: List<AudioApp>) {
+    companion object {
+        private val idRe = Regex("^[0-9A-Fa-f]{12}$")
+
+        fun parse(m: JSONObject) = Audio(
+            m.optInt("volume").coerceIn(0, 100), flag(m, "muted"),
+            m.optJSONArray("outputs")?.let { a ->
+                (0 until minOf(a.length(), 32)).mapNotNull { a.optJSONObject(it) }.filter { idRe.matches(it.optString("id")) }
+                    .map { AudioOutput(it.optString("id"), it.optString("name").take(80), flag(it, "default")) }
+            } ?: emptyList(),
+            m.optJSONArray("apps")?.let { a ->
+                (0 until minOf(a.length(), 24)).mapNotNull { a.optJSONObject(it) }.filter { idRe.matches(it.optString("id")) }
+                    .map { AudioApp(it.optString("id"), it.optString("name").take(60), it.optInt("volume").coerceIn(0, 100), flag(it, "muted")) }
+            } ?: emptyList(),
+        )
+    }
+}
+
+/** The summary the PC sends when gamemode turns off: -1 = unknown. */
+data class SessionSummary(val game: String, val minutes: Int, val fps: Int, val low1: Int, val cpuTemp: Int, val gpuTemp: Int, val summary: String) {
+    /** The lines to show (label to value); an unknown value is left out. */
+    fun lines(): List<Pair<String, String>> = buildList {
+        add("Played" to "$minutes min")
+        if (fps >= 0) add("Average FPS" to fps.toString())
+        if (low1 >= 0) add("1 % low" to low1.toString())
+        if (cpuTemp >= 0) add("CPU average" to "$cpuTemp °C")
+        if (gpuTemp >= 0) add("GPU average" to "$gpuTemp °C")
+    }
+
+    companion object {
+        private fun known(v: Int) = if (v < 0) -1 else v
+        fun parse(m: JSONObject) = SessionSummary(
+            m.optString("game").take(80), maxOf(0, m.optInt("minutes")), known(m.optInt("fps", -1)), known(m.optInt("low1", -1)),
+            known(m.optInt("cpuTemp", -1)), known(m.optInt("gpuTemp", -1)), m.optString("summary").take(300),
+        )
+    }
+}
+
+/** A screenshot from the PC: the JPEG, its size and the name of the file saved on the PC (cleaned, for saving it on the phone). */
+class Shot(val image: ByteArray, val w: Int, val h: Int, val file: String) {
+    companion object {
+        const val MAX = 700 * 1024
+        private val unsafe = Regex("[^A-Za-z0-9 ._-]")
+
+        fun parse(m: JSONObject): Shot? {
+            val image = jpeg(m.optString("image"), MAX) ?: return null
+            val name = unsafe.replace(m.optString("file").substringAfterLast('\\').substringAfterLast('/'), "").trim().take(80)
+            return Shot(image, m.optInt("w"), m.optInt("h"), if (name.endsWith(".jpg", true) && name.length > 4) name else "KOS screenshot.jpg")
+        }
+    }
+}
+
+/** Covers asked one at a time per connection: the games on screen want theirs, the next goes once the last one is answered. */
+class CoverQueue {
+    private val wanted = LinkedHashSet<String>()
+    private val done = HashSet<String>()
+    var inFlight: String? = null; private set
+
+    /** A game on screen wants its cover; returns the id to ask for now, if any. */
+    fun want(id: String): String? { if (id !in done && id != inFlight) wanted.add(id); return next() }
+    /** It left the screen before its turn. */
+    fun cancel(id: String) { wanted.remove(id) }
+    /** The answer to the cover in flight (its id, or null for a refusal such as cover-none); returns the next id to ask for. */
+    fun answered(id: String?): String? { (id ?: inFlight)?.let { done.add(it) }; inFlight = null; return next() }
+    /** The connection dropped: nothing is in flight any more; covers already answered stay. */
+    fun reset() { inFlight = null; wanted.clear() }
+
+    private fun next(): String? {
+        if (inFlight != null) return null
+        val id = wanted.firstOrNull() ?: return null
+        wanted.remove(id)
+        inFlight = id
+        return id
+    }
 }
 
 /** What the PC's thread director does now: the game, its cores and load, its busiest threads (a core of their own, or -1) and what it moved. */
@@ -248,6 +381,15 @@ object Replies {
         "term-failed" -> "The PC couldn't start the terminal (see KOS Engine's log)."
         "term-uac-off" -> "UAC is off on the PC: the terminal can't run there without administrator rights, so it stays closed."
         "term-admin-account" -> "The PC is signed in with an administrator account: the terminal opens only for a standard account (or with UAC at \"Always notify\")."
+        "game-unknown" -> "That game isn't in the PC's library any more."
+        "game-failed" -> "The PC couldn't start that game (see KOS Engine's log)."
+        "power-off" -> "Turn on Power from the phone in KOS Toolbox (System › Phone)."
+        "power-failed" -> "Windows didn't do it (see KOS Engine's log)."
+        "audio-unknown" -> "That sound device or program is gone."
+        "audio-failed" -> "The PC couldn't change the sound."
+        "shot-off" -> "Turn on Screenshots in KOS Toolbox (System › Phone)."
+        "shot-busy" -> "One screenshot every 3 seconds: try again in a moment."
+        "shot-failed" -> "The PC couldn't take the screenshot."
         else -> "The PC refused: $error"
     }
 }
@@ -269,6 +411,24 @@ object Requests {
     fun termIn(n: Int, text: String): JSONObject? =
         JSONObject().put("t", "term-in").put("n", n).put("text", text).takeIf { text.length <= 900 && it.toString().toByteArray(Charsets.UTF_8).size < 1024 }
     fun termClose(n: Int) = JSONObject().put("t", "term-close").put("n", n)
+
+    // protocol version 2
+    fun games(n: Int) = JSONObject().put("t", "games").put("n", n)
+    /** Only the library id; null when the line wouldn't fit the PC's 1024 bytes. */
+    fun cover(n: Int, id: String) = JSONObject().put("t", "cover").put("n", n).put("id", id).takeIf { fits(it) }
+    fun play(n: Int, id: String) = JSONObject().put("t", "play").put("n", n).put("id", id).takeIf { fits(it) }
+    val POWER = listOf("shutdown", "restart", "sleep", "lock")
+    fun power(n: Int, action: String) = JSONObject().put("t", "power").put("n", n).put("action", action.also { require(it in POWER) })
+    fun audio(n: Int) = JSONObject().put("t", "audio").put("n", n)
+    /** The default output's volume, or one program's ([app] its id). */
+    fun volume(n: Int, value: Int, app: String? = null) = JSONObject().put("t", "volume").put("n", n).put("value", value.coerceIn(0, 100)).also { if (app != null) it.put("app", app) }
+    fun mute(n: Int, on: Boolean, app: String? = null) = JSONObject().put("t", "mute").put("n", n).put("value", if (on) 1 else 0).also { if (app != null) it.put("app", app) }
+    fun output(n: Int, id: String) = JSONObject().put("t", "output").put("n", n).put("id", id)
+    val MEDIA = listOf("previous", "playpause", "next")
+    fun media(n: Int, key: String) = JSONObject().put("t", "media").put("n", n).put("key", key.also { require(it in MEDIA) })
+    fun shot(n: Int) = JSONObject().put("t", "shot").put("n", n)
+
+    private fun fits(m: JSONObject) = m.toString().toByteArray(Charsets.UTF_8).size < 1024
 }
 
 /** What the terminal shows: the PC's output as it comes, the oldest dropped past [max] characters. */

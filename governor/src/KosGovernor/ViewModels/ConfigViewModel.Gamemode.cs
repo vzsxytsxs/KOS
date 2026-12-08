@@ -247,13 +247,17 @@ public sealed partial class ConfigViewModel
     public IReadOnlyList<GameRow> GameRows => _config.AutoGamemode.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
         .Select(g => new GameRow(g.Name + ".exe", g.IsBlacklisted ? "never a game" : "game", new RelayCommand(() => SetGame(g.Name, null)))).ToList();
 
-    /// <summary>Saves a game's own settings (replacing what it had); empty settings remove them. The list stays absent while no game has any.</summary>
-    public bool SetGameSettings(PerGameSettings settings)
+    /// <summary>
+    /// Saves a game's own settings (replacing what it had); empty settings remove them. The list stays absent while no game has any.
+    /// <paramref name="keepPanel"/>: the dialog's save keeps what only the toolbox's Games panel sets (GPU profile, vibrance, HDR, lighting).
+    /// </summary>
+    public bool SetGameSettings(PerGameSettings settings, bool keepPanel = false)
     {
         var key = GameList.Key(settings.Name);
         settings.Name = key;
         return Mutate(c =>
         {
+            if (keepPanel) settings.KeepPanelSettings(c.AutoGamemode.SettingsFor(key));
             c.AutoGamemode.PerGame?.RemoveAll(g => GameList.Key(g.Name).Equals(key, StringComparison.OrdinalIgnoreCase));
             if (!settings.IsEmpty) (c.AutoGamemode.PerGame ??= new()).Add(settings);
             if (c.AutoGamemode.PerGame is { Count: 0 }) c.AutoGamemode.PerGame = null;

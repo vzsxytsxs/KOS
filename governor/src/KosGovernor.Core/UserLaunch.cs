@@ -89,6 +89,9 @@ public static class UserLaunch
 
     [StructLayout(LayoutKind.Sequential)] struct SidAndAttributes { public IntPtr Sid; public uint Attributes; }
 
+    /// <summary>A game's Play (toolbox Games page, phone): the command <see cref="GameLaunch"/> built, as the signed-in user without administrator rights.</summary>
+    public static int Launch(LaunchCommand command) => StartUnelevated(command.Program, command.Arguments);
+
     /// <summary>
     /// Starts a program as the logged-in user and never with administrator rights (the phone's Stream Deck): Explorer's token with the
     /// Administrators group made deny-only, the privileges cut to a standard user's and the integrity level set to medium. With UAC on,

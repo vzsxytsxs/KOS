@@ -14,15 +14,16 @@ internal sealed class GamemodeGpuHost
 
     public GamemodeGpuHost(FanCurveHost fans) => _fans = fans;
 
-    public void Switch(bool on)
+    /// <param name="game">The program of the game that turned gamemode on with a GPU profile of its own (gamemode-gpu.json Games); null = the "on" profile.</param>
+    public void Switch(bool on, string? game = null)
     {
-        try { if (on) TurnOn(); else TurnOff(); }
+        try { if (on) TurnOn(game); else TurnOff(); }
         catch (Exception ex) { Log.Error($"Gamemode GPU profile ({(on ? "on" : "off")}) failed", ex); }
     }
 
-    void TurnOn()
+    void TurnOn(string? game)
     {
-        if (GamemodeGpu.Load() is not { On: { } profile } config) return;
+        if (GamemodeGpu.Load() is not { } config || config.OnFor(game) is not { } profile) return;
         if (config.Suspended)
         {
             Log.Warn($"Gamemode GPU profile \"{profile.Name}\" skipped: writing it didn't finish last time (the PC may have crashed). Choose it again on the toolbox's GPU page to turn it back on.");

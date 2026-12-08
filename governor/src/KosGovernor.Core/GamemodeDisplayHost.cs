@@ -1,0 +1,147 @@
+using System.Text.Json;
+using KosToolbox.Core.Gpu;
+
+namespace KosGovernor.Core;
+
+/// <summary>What a game's vibrance and HDR changed on the main screen: the value before, and the one gamemode wrote (journal).</summary>
+public sealed class GamemodeDisplayState
+{
+    public string GdiName { get; set; } = "";
+    public int? VibranceBefore { get; set; }
+    public int? VibranceAfter { get; set; }
+    public bool? HdrBefore { get; set; }
+    public bool? HdrAfter { get; set; }
+}
+
+/// <summary>The screen's side of what a game turns on (its digital vibrance and HDR), through the reads and writes the toolbox's Display page uses.</summary>
+public interface IDisplayControl
+{
+    /// <summary>The main screen's GDI name; null when there is none.</summary>
+    string? Primary();
+    /// <summary>Vibrance now and the driver's range; null where the driver has none (not NVIDIA).</summary>
+    (int Current, int Min, int Max)? Vibrance(string gdi);
+    void SetVibrance(string gdi, int level);
+    /// <summary>HDR now; null when the screen can't do it.</summary>
+    bool? Hdr(string gdi);
+    void SetHdr(string gdi, bool on);
+}
+
+/// <summary>
+/// A game's vibrance and HDR (per-game settings, toolbox Games page): written when that game turns gamemode on, after the value from
+/// before is saved in gamemode-display.json; gamemode off puts each back only where the screen still has what gamemode wrote (a change
+/// made meanwhile stays). A state left by an engine that didn't end gamemode is put back at the next start. Runs on the engine thread.
+/// </summary>
+public sealed class GamemodeDisplayHost(IDisplayControl? control = null, string? statePath = null)
+{
+    readonly IDisplayControl _display = control ?? new WindowsDisplay();
+    string StatePath => statePath ?? Path.Combine(ConfigStore.Directory, "gamemode-display.json");
+
+    public void Switch(bool on, PerGameSettings? game)
+    {
+        try
+        {
+            if (!on) TurnOff();
+            else if (game is { Vibrance: not null } or { Hdr: not null }) TurnOn(game);
+        }
+        catch (Exception ex) { Log.Error($"Gamemode: the game's vibrance/HDR ({(on ? "on" : "off")}) failed", ex); }
+    }
+
+    void TurnOn(PerGameSettings game)
+    {
+        if (Load() is not null) TurnOff(); // a state not put back yet: back first, so "before" is never gamemode's own value
+        if (_display.Primary() is not { } gdi) return;
+        var state = new GamemodeDisplayState { GdiName = gdi };
+        if (game.Vibrance is { } pct)
+        {
+            if (_display.Vibrance(gdi) is { } v)
+            {
+                state.VibranceBefore = v.Current;
+                state.VibranceAfter = Level(pct, v.Min, v.Max);
+            }
+            else Log.Warn($"Gamemode: {game.Name}'s vibrance skipped: the driver of {gdi} has no digital vibrance (NVIDIA only).");
+        }
+        if (game.Hdr is { } hdr)
+        {
+            if (_display.Hdr(gdi) is { } now) { state.HdrBefore = now; state.HdrAfter = hdr; }
+            else Log.Warn($"Gamemode: {game.Name}'s HDR skipped: {gdi} can't do HDR.");
+        }
+        if (state.VibranceAfter is null && state.HdrAfter is null) return;
+        Save(state); // saved first: a crash while writing still puts back
+        if (state.VibranceAfter is { } level && level != state.VibranceBefore) _display.SetVibrance(gdi, level);
+        if (state.HdrAfter is { } on && on != state.HdrBefore) _display.SetHdr(gdi, on);
+        Log.Info($"Gamemode: {game.Name} on {gdi}: vibrance {state.VibranceBefore}→{state.VibranceAfter?.ToString() ?? "unchanged"}, HDR {state.HdrBefore}→{state.HdrAfter?.ToString() ?? "unchanged"}.");
+    }
+
+    /// <summary>The driver's level for <paramref name="percent"/> of its range.</summary>
+    internal static int Level(int percent, int min, int max) => min + (int)Math.Round((max - min) * Math.Clamp(percent, 0, 100) / 100.0);
+
+    void TurnOff()
+    {
+        if (Load() is not { } s) return;
+        if (s.VibranceAfter is { } after && s.VibranceBefore is { } before)
+        {
+            if (_display.Vibrance(s.GdiName)?.Current is var now && now == after) { if (before != after) _display.SetVibrance(s.GdiName, before); }
+            else Log.Info($"Gamemode: vibrance of {s.GdiName} left as it is ({now}): it was changed during gamemode.");
+        }
+        if (s.HdrAfter is { } hdrAfter && s.HdrBefore is { } hdrBefore)
+        {
+            if (_display.Hdr(s.GdiName) is var now && now == hdrAfter) { if (hdrBefore != hdrAfter) _display.SetHdr(s.GdiName, hdrBefore); }
+            else Log.Info($"Gamemode: HDR of {s.GdiName} left as it is: it was changed during gamemode.");
+        }
+        Delete();
+    }
+
+    /// <summary>Engine start: what a gamemode the engine didn't end changed is put back now.</summary>
+    public void RecoverAtStart()
+    {
+        try { if (Load() is not null) { Log.Info("The last gamemode didn't end before the engine closed: putting the game's vibrance/HDR back."); TurnOff(); } }
+        catch (Exception ex) { Log.Error("Putting the game's vibrance/HDR back failed", ex); }
+    }
+
+    GamemodeDisplayState? Load()
+    {
+        try
+        {
+            if (!File.Exists(StatePath) || (statePath is null && (ConfigStore.FolderProblem() ?? ConfigStore.OwnerProblem(StatePath)) is not null)) return null;
+            return JsonSerializer.Deserialize(File.ReadAllText(StatePath), GovernorJson.Default.GamemodeDisplayState);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { Log.Warn($"Gamemode: {StatePath} can't be read ({ex.Message})."); return null; }
+    }
+
+    void Save(GamemodeDisplayState s)
+    {
+        if (statePath is null) ConfigStore.PrepareDirectory();
+        File.Delete(StatePath + ".tmp"); // an old .tmp could be a hard link to another file
+        File.WriteAllText(StatePath + ".tmp", JsonSerializer.Serialize(s, GovernorJson.Default.GamemodeDisplayState));
+        File.Move(StatePath + ".tmp", StatePath, overwrite: true);
+    }
+
+    void Delete()
+    {
+        try { File.Delete(StatePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Gamemode: {StatePath} wasn't deleted ({ex.Message})."); }
+    }
+
+    /// <summary>The real screen: the primary display (Windows), vibrance through NVAPI, HDR through Windows' advanced color.</summary>
+    sealed class WindowsDisplay : IDisplayControl
+    {
+        public string? Primary() => WindowsDisplays.List().FirstOrDefault(d => d.Primary)?.GdiName;
+
+        public (int Current, int Min, int Max)? Vibrance(string gdi)
+        {
+            try { var v = DisplaySettings.ReadVibrance(gdi); return (v.Current, v.Min, v.Max); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return null; } // no NVIDIA driver on this screen
+        }
+
+        public void SetVibrance(string gdi, int level) => DisplaySettings.SetVibrance(gdi, level);
+
+        static DisplayTarget? Target(string gdi) => DisplaySettings.Targets().FirstOrDefault(t => t.GdiName.Equals(gdi, StringComparison.OrdinalIgnoreCase));
+
+        public bool? Hdr(string gdi) => Target(gdi) is { } t && DisplaySettings.ReadHdr(t) is { Supported: true } h ? h.Enabled : null;
+
+        public void SetHdr(string gdi, bool on)
+        {
+            if (Target(gdi) is { } t) DisplaySettings.SetHdr(t, on);
+        }
+    }
+}

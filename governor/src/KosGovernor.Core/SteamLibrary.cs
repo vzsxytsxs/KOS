@@ -104,14 +104,16 @@ public static class Vdf
 }
 
 /// <summary>An installed Steam game: its app id, name and folder under steamapps\common (Steam's files don't name its program).</summary>
-public sealed record SteamGame(int AppId, string Name, string InstallDir);
+/// <remarks><paramref name="Library"/> is the library folder it was found in, <paramref name="LastPlayed"/> Steam's Unix time (0 = never).</remarks>
+public sealed record SteamGame(int AppId, string Name, string InstallDir, string Library = "", long LastPlayed = 0);
 
 /// <summary>A suggestion for the game list: the Steam game and, when the game list knows it by name, its program and whether it already counts as a game.</summary>
 public sealed record SteamSuggestion(SteamGame Game, string? Program, bool InList);
 
 /// <summary>
 /// The Steam games installed on this PC, read only from Steam's own files: the library folders (steamapps\libraryfolders.vdf) and each
-/// library's app manifests (steamapps\appmanifest_*.acf). Only when the user asks (the game list's Steam suggestions), never by the engine.
+/// library's app manifests (steamapps\appmanifest_*.acf). Read by the game list's Steam suggestions and by KOS Engine's game library
+/// (<see cref="GameLibrary"/>: at start and when these files change).
 /// </summary>
 public static class SteamLibrary
 {
@@ -163,7 +165,10 @@ public static class SteamLibrary
         if (!int.TryParse(app.Text("appid"), out var id) || id <= 0) return null;
         var name = app.Text("name")?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > 200) return null;
-        return new SteamGame(id, name, app.Text("installdir")?.Trim() ?? "");
+        // StateFlags bit 4 = fully installed (an update in progress keeps it); a first download in progress has no game to play yet
+        if (app.Text("StateFlags") is { } flags && (!long.TryParse(flags, out var f) || (f & 4) == 0)) return null;
+        long.TryParse(app.Text("LastPlayed"), out var played);
+        return new SteamGame(id, name, app.Text("installdir")?.Trim() ?? "", LastPlayed: Math.Max(0, played));
     }
 
     /// <summary>The games installed in every library (each app once). Files that can't be read or parsed are skipped.</summary>
@@ -178,7 +183,7 @@ public static class SteamLibrary
             try
             {
                 foreach (var f in files.Take(MaxManifests))
-                    if (Manifest(ReadSmall(f)) is { } g) games.TryAdd(g.AppId, g);
+                    if (Manifest(ReadSmall(f)) is { } g) games.TryAdd(g.AppId, g with { Library = lib });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a library that went away while listed */ }
         }
@@ -209,6 +214,45 @@ public static class SteamLibrary
         return installed.Select(g => byName.TryGetValue(Normalize(g.Name), out var e)
             ? new SteamSuggestion(g, GameList.Key(e.Name) + ".exe", !e.IsBlacklisted)
             : new SteamSuggestion(g, null, false)).ToList();
+    }
+
+    /// <summary>Steam's own tools that install like games but aren't (Steamworks Common Redistributables, runtimes).</summary>
+    static bool IsTool(SteamGame g) => g.AppId is 228980 or 1070560 or 1391110 or 1628350 or 1493710
+        || g.InstallDir.Equals("Steamworks Shared", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The library entries: folder steamapps\common\installdir (a plain folder name only), cover from Steam's own cache, Steam's last played.</summary>
+    public static IEnumerable<LibraryGame> Library(string? steamPath)
+    {
+        if (steamPath is null) yield break;
+        var cache = Path.Combine(steamPath, "appcache", "librarycache");
+        foreach (var g in Installed(steamPath))
+        {
+            if (IsTool(g) || g.InstallDir.Length == 0 || g.InstallDir.IndexOfAny(['\\', '/', ':']) >= 0 || g.InstallDir.Contains("..")) continue;
+            yield return new LibraryGame
+            {
+                Id = $"steam:{g.AppId}", Launcher = "Steam", Name = g.Name, Folder = Path.Combine(g.Library, "steamapps", "common", g.InstallDir),
+                Cover = Cover(cache, g.AppId), LastPlayed = g.LastPlayed > 0 ? DateTime.UnixEpoch.AddSeconds(g.LastPlayed) : null,
+                Storage = "steam://open/storage",
+            };
+        }
+    }
+
+    /// <summary>
+    /// The portrait cover Steam keeps for the library, in either layout: librarycache\&lt;id&gt;_library_600x900.jpg (older) or
+    /// librarycache\&lt;id&gt;\[&lt;hash&gt;\]library_600x900.jpg / library_capsule.jpg (newer); header.jpg when no portrait one is kept.
+    /// </summary>
+    internal static string? Cover(string cache, int appId)
+    {
+        var dir = Path.Combine(cache, appId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var folders = new List<string> { dir };
+        folders.AddRange(GameLibrary.Dirs(dir, 16));
+        foreach (var name in (string[])["library_600x900.jpg", "library_capsule.jpg", "header.jpg"])
+        {
+            if (name == "library_600x900.jpg" && GameLibrary.CoverFile(Path.Combine(cache, $"{appId}_library_600x900.jpg"), cache) is { } old) return old;
+            foreach (var f in folders)
+                if (GameLibrary.CoverFile(Path.Combine(f, name), cache) is { } c) return c;
+        }
+        return null;
     }
 
     internal static string Normalize(string name) => new(name.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());

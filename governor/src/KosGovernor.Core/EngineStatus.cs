@@ -48,6 +48,8 @@ public sealed record EngineFacts
     /// <summary>The phone API is on, and the phones connected to it now.</summary>
     public bool PhoneApi { get; init; }
     public int PhoneClients { get; init; }
+    /// <summary>Games in the library cache (games.json).</summary>
+    public int LibraryGames { get; init; }
 }
 
 public static class EngineStatus
@@ -76,6 +78,8 @@ public static class EngineStatus
             Line("Taskbar style", f.TransparentTaskbar ?? "Off", f.TransparentTaskbar is not null, EngineTask.Shell),
             Line("Phone API", !f.PhoneApi ? "Off" : f.PhoneClients == 0 ? "On · no phone connected" : $"On · {f.PhoneClients} phone{(f.PhoneClients == 1 ? "" : "s")} connected",
                 f.PhoneApi, EngineTask.Phone),
+            Line("Game library", f.LibraryGames == 0 ? "No games found" : $"{f.LibraryGames} game{(f.LibraryGames == 1 ? "" : "s")} · read again when a launcher's files change",
+                f.LibraryGames > 0, EngineTask.Library),
             Line("Tray and this window", "Open", true, EngineTask.Tray),
         };
         // What no task accounts for: the runtime, the configuration in memory, threads waiting.
