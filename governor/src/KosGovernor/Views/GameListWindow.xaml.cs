@@ -139,7 +139,7 @@ public partial class GameListWindow : Window
         foreach (var item in Menus.GameItems(_main, row.Program, _main.Config.Config)) menu.Items.Add(item);
         menu.Items.Add(new Separator());
         var edit = new MenuItem { Header = Txt.GameSettingsMenu };
-        edit.Click += (_, _) => { if (GameProfileDialog.Edit(row.Program, _main.Config.Config) is { } s) _main.Config.SetGameSettings(s); };
+        edit.Click += (_, _) => { if (GameProfileDialog.Edit(row.Program, _main.Config.Config) is { } s) _main.Config.SetGameSettings(s, keepPanel: true); };
         menu.Items.Add(edit);
         var clear = new MenuItem { Header = Txt.GameSettingsClear, IsEnabled = _main.Config.Config.AutoGamemode.SettingsFor(row.Program) is not null };
         clear.Click += (_, _) => _main.Config.SetGameSettings(new PerGameSettings { Name = row.Program });

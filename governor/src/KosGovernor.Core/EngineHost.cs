@@ -49,8 +49,11 @@ public static class EngineHost
         var gpu = new GamemodeGpuHost(fans);
         // NVML opened for the GPU profile is closed in the same task scope, so the status window doesn't book its ~20 MB to another task.
         using (GpuTuner.UseNvml()) gpu.RecoverAtStart();
-        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on); };
+        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on, engine.GameSettings?.GpuProfile is null ? null : engine.GameSettings.Name); };
         Tray? shown = null;
+        var display = new GamemodeDisplayHost(); // a game's vibrance and HDR
+        display.RecoverAtStart();
+        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) display.Switch(on, engine.GameSettings); };
         var mice = new GamemodePeripheralHost(); // peripherals: gamemode mouse settings
         mice.RecoverAtStart();
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Peripherals)) mice.Switch(on, engine.GameSettings); }; // a game's own DPI and polling rate on top
@@ -117,6 +120,7 @@ public static class EngineHost
             }
             engine.Shutdown();
             if (engine.Gamemode) gpu.Switch(false);
+            if (engine.Gamemode) display.Switch(false, null);
             if (engine.Gamemode) mice.Switch(false);
             if (engine.Gamemode) SwitchEqualizer(false);
             batteries.Stop();

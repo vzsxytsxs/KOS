@@ -360,7 +360,9 @@ public sealed partial class GpuPageViewModel
             if (!Elevation.IsAdmin) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
             var on = ForGamemode(_gamemodeOn);
             var off = ForGamemode(_gamemodeOff);
-            new GamemodeGpu { On = on, Off = off }.Save(); // choosing again also lifts a pause
+            var saved = GamemodeGpu.Load() ?? new GamemodeGpu(); // the games' own profiles (Games page) stay
+            (saved.On, saved.Off, saved.Suspended) = (on, off, false);
+            saved.Save(); // choosing again also lifts a pause
             // The values come from the per-user profile file: show what KOS Governor will write.
             Report(Txt.GpuGamemodeSaved(_gamemodeOn, _gamemodeOff, on?.Tuning.ToString(), off?.Tuning.ToString()), false);
             Log.Info($"Gamemode GPU profiles saved: on = {on?.Tuning.ToString() ?? "none"}{(on?.Curve is null ? "" : " + fan curve")}; off = {off?.Tuning.ToString() ?? "back to how it was"}{(off?.Curve is null ? "" : " + fan curve")}.");
@@ -381,7 +383,12 @@ public sealed partial class GpuPageViewModel
         if (choice == Txt.GpuGamemodeNone || choice == Txt.GpuGamemodeBack) return null;
         if (_profiles.Profiles.FirstOrDefault(p => p.Name == choice) is not { } p)
             return _gamemode?.On?.Name == choice ? _gamemode.On : _gamemode?.Off?.Name == choice ? _gamemode.Off : null;
-        var s = _state ?? throw new InvalidOperationException(Txt.GpuGamemodeInvalid(p.Name, "the card hasn't been read yet."));
+        return Build(p, _state ?? throw new InvalidOperationException(Txt.GpuGamemodeInvalid(p.Name, "the card hasn't been read yet.")));
+    }
+
+    /// <summary>A saved profile as a complete request for this card (also the Games page's per-game GPU profile). Throws if it doesn't fit the card.</summary>
+    internal static GamemodeGpuProfile Build(GpuProfile p, GpuState s)
+    {
         var t = new GpuTuning { PciBusId = s.BusId };
         if (s.PowerProblem is null && GpuTuner.ParseWatts(p.Power ?? "") is { } power) t.PowerLimitMw = power;
         if (s.Thermal is not null && GpuTuner.ParseMhz(p.Thermal ?? "") is { } temp) t.TemperatureLimitC = temp;

@@ -52,6 +52,7 @@ public static class ProfileTransfer
                 else { items.Add(new(program, "", false, Txt.ProfileGameNoProfile(p))); continue; }
             }
             g.Name = GameList.Key(name);
+            g.GpuProfile = null; // a GPU profile is written for this card only (gamemode-gpu.json): it is chosen again on the Games page
             var trial = Clone(result);
             var replaces = trial.AutoGamemode.PerGame?.RemoveAll(x => GameList.Key(x.Name).Equals(g.Name, StringComparison.OrdinalIgnoreCase)) > 0;
             (trial.AutoGamemode.PerGame ??= new()).Add(g);
@@ -68,6 +69,7 @@ public static class ProfileTransfer
     {
         g.Profile is { } p ? $"profile {p}" : null, g.Dpi is { } d ? $"{d} DPI" : null, g.PollingHz is { } hz ? $"{hz} Hz polling" : null,
         g.Equalizer is { } e ? $"equalizer {e}" : null, g.FpsLimit is { } f ? $"{f} FPS limit" : null, g.DisplayMode is { } m ? $"screen {m}" : null,
+        g.Vibrance is { } v ? $"vibrance {v} %" : null, g.Hdr is { } h ? (h ? "HDR on" : "HDR off") : null, g.Lighting is { } l ? $"lighting {l}" : null,
     }.OfType<string>());
 
     public static List<string> ExportAll(GovernorConfig config) => config.Profiles.Select(p => ConfigStore.Export(config, p)).ToList();

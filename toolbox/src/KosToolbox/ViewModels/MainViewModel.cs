@@ -58,6 +58,7 @@ public sealed class MainViewModel : ObservableObject
             new NavListViewModel(select, Txt.NavOverview, new HomeViewModel(),
                 kosState), // what Windows Update, sfc or DISM put back
             new NavListViewModel(select, Txt.NavTune,
+                new GamesPageViewModel(), // the launchers' games (KOS Engine's library) and each one's gamemode settings
                 new CatalogPageViewModel(Core.Catalog.Pages.Windows, Txt.PageWindows, "", Txt.PageWindowsSubtitle, ItemsOf(Core.Catalog.Pages.Windows)),
                 new PowerPageViewModel(ItemsOf(Core.Catalog.Pages.Power)),
                 gpu, // includes the former Display page as a tab, the NVIDIA tool tweaks and the Driver tab

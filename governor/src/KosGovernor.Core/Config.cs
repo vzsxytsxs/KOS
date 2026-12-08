@@ -170,8 +170,26 @@ public sealed class PerGameSettings
     /// <summary>The main screen's mode while the game runs.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DisplayModeSetting? DisplayMode { get; set; }
 
+    /// <summary>A GPU profile of the toolbox's GPU page by name; what the engine writes is the copy the toolbox saved in gamemode-gpu.json (Games).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? GpuProfile { get; set; }
+    /// <summary>Digital vibrance of the main screen, 0–100 % of the driver's range (NVIDIA only).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Vibrance { get; set; }
+    /// <summary>HDR on or off on the main screen (Windows' advanced color), where the screen supports it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Hdr { get; set; }
+    /// <summary>Lighting of every device with a gamemode profile on the Peripherals page (instead of the profile's), with <see cref="Color"/> for static and breathing.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public KosToolbox.Core.Peripherals.LightingEffect? Lighting { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Color { get; set; }
+
     /// <summary>Anything on top of the profile.</summary>
-    [JsonIgnore] public bool HasExtras => Dpi is not null || PollingHz is not null || Equalizer is not null || FpsLimit is not null || DisplayMode is not null;
+    [JsonIgnore] public bool HasExtras => Dpi is not null || PollingHz is not null || Equalizer is not null || FpsLimit is not null || DisplayMode is not null
+        || GpuProfile is not null || Vibrance is not null || Hdr is not null || Lighting is not null;
+
+    /// <summary>The settings only the toolbox's Games panel sets, carried over from <paramref name="from"/> (KOS Governor's dialog doesn't show them).</summary>
+    public void KeepPanelSettings(PerGameSettings? from)
+    {
+        if (from is null) return;
+        (GpuProfile, Vibrance, Hdr, Lighting, Color) = (from.GpuProfile, from.Vibrance, from.Hdr, from.Lighting, from.Color);
+    }
     [JsonIgnore] public bool IsEmpty => Profile is null && !HasExtras;
 
     /// <summary>The settings dialog's fields (empty text = not set); null with the field's problem when a number isn't one. Ranges are

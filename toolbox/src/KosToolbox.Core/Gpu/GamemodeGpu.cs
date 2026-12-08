@@ -13,6 +13,20 @@ public sealed class GamemodeGpu
     public GamemodeGpuProfile? On { get; set; }
     /// <summary>Written when gamemode turns off; null = back to what the card had before gamemode turned on.</summary>
     public GamemodeGpuProfile? Off { get; set; }
+    /// <summary>
+    /// Per game (the program name without ".exe", lower case: <see cref="GameKey"/>): written instead of <see cref="On"/> when that game
+    /// turns gamemode on. Saved by the toolbox's Games page from a GPU profile, for this card; null (not written) when no game has one.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, GamemodeGpuProfile>? Games { get; set; }
+    public static string GameKey(string program)
+    {
+        var n = program.Trim();
+        return (n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n).ToLowerInvariant();
+    }
+    /// <summary>The profile gamemode writes for <paramref name="game"/> (its own, else the "on" one); null = the card isn't touched.</summary>
+    public GamemodeGpuProfile? OnFor(string? game) =>
+        (game is null ? null : Games?.GetValueOrDefault(GameKey(game))) ?? On;
     /// <summary>Set by the engine: writing the "on" profile started and never finished (the PC may have crashed). Skipped until chosen again.</summary>
     public bool Suspended { get; set; }
 

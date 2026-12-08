@@ -126,6 +126,8 @@ public sealed class Engine
         $"Profile: {profile}." + (automatic is null ? "" : $" Turned on automatically: {automatic}.");
     /// <summary>A gamemode session's report was saved (gamemode off or engine exiting). Called on the loop thread.</summary>
     public event Action<GamemodeSession>? SessionEnded;
+    /// <summary>The last session of a listed game (its name and summary), set before <see cref="SessionEnded"/>: the phone's session summary.</summary>
+    public (string Game, GameSessionSummary Summary)? LastGameSession { get; private set; }
 
     public void RequestToggle()
     {
@@ -749,6 +751,11 @@ public sealed class Engine
             if (_directorSummary.Section() is { } director) report.Sections.Add(director);
             GamemodeSessions.Add(report);
             Log.Info($"Gamemode session report saved: {report.Summary}");
+            if (recorder.Summary(report.End, GameHistory.DriverVersion(recorder.GpuName), GameHistory.WindowsBuild()) is { } summary)
+            {
+                GameHistory.Record(recorder.Program!, summary);
+                LastGameSession = (report.Game ?? recorder.Program!, summary);
+            }
             SessionEnded?.Invoke(report);
         }
         catch (Exception ex) { Log.Warn($"Session report: saving failed: {ex.Message}"); }

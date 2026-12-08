@@ -130,7 +130,7 @@ public static partial class LauncherReaders
                     && t.TryGetProperty("type", out var type) && type.GetString() == "FileTask" && t.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.String)
                     return ProgramIn(folder, path.GetString());
         }
-        catch (JsonException) { }
+        catch (JsonException) { } // not well formed: the program stays unknown (learned when the game runs)
         return null;
     }
 
@@ -223,7 +223,7 @@ public static partial class LauncherReaders
                     && SteamLibrary.LocalFolder(v.GetString()) is { } exe && Path.GetFileName(exe).Equals("RiotClientServices.exe", StringComparison.OrdinalIgnoreCase))
                     return exe;
         }
-        catch (JsonException) { }
+        catch (JsonException) { } // not well formed: Riot's games can't be started from KOS (still listed)
         return null;
     }
 

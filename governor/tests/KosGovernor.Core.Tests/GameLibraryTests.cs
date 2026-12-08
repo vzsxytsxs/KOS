@@ -15,7 +15,11 @@ public sealed class GameLibraryTests : IDisposable
     string ProgramData => Path.Combine(_root, "ProgramData");
     string Steam => Path.Combine(_root, "Steam");
 
-    public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { } // a file still open: the temp folder is left
+    }
 
     string Write(string relative, string text)
     {

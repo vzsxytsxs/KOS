@@ -210,7 +210,7 @@ public static class GameLibrary
         ConfigStore.PrepareDirectory();
         if (Problem() is { } problem) { Log.Warn($"Game library: not saved ({problem})."); return false; }
         try { if (File.Exists(FilePath) && Same(File.ReadAllText(FilePath), json)) return false; }
-        catch (IOException) { }
+        catch (IOException) { } // the old cache can't be read: written again
         File.Delete(FilePath + ".tmp"); // an old .tmp could be a hard link to another file
         File.WriteAllText(FilePath + ".tmp", json);
         File.Move(FilePath + ".tmp", FilePath, overwrite: true);

@@ -95,6 +95,9 @@ public static class UserLaunch
     /// Explorer's token is already that; with UAC off (KOS's Advanced profile) it is a full administrator's, so it is always restricted.
     /// A program that requires administrator is refused by Windows (error 740), never elevated. Returns the pid.
     /// </summary>
+    /// <summary>A game's Play (toolbox Games page, phone): the command <see cref="GameLaunch"/> built, as the signed-in user without administrator rights.</summary>
+    public static int Launch(LaunchCommand command) => StartUnelevated(command.Program, command.Arguments);
+
     internal static int StartUnelevated(string path, string arguments)
     {
         var commandLine = $"\"{path}\"{(string.IsNullOrWhiteSpace(arguments) ? "" : " " + arguments)}";
