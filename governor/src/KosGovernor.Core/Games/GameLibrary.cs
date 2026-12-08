@@ -162,13 +162,29 @@ public static class GameLibrary
         !string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(folder) && folder.Length >= 4
         && path.Length > folder.Length + 1 && path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && path[folder.TrimEnd('\\').Length] == '\\';
 
-    /// <summary>The game whose folder holds <paramref name="imagePath"/>: the deepest folder wins (a game inside another's folder).</summary>
+    /// <summary>
+    /// The game whose folder holds <paramref name="imagePath"/>: the deepest folder wins (a game inside another's folder). A launcher's files
+    /// can name any folder (another account can write them): a <see cref="SharedFolder"/> holds no game (so Windows' own programs are no game's).
+    /// </summary>
     public static LibraryGame? Owner(IReadOnlyList<LibraryGame> games, string imagePath)
     {
         LibraryGame? best = null;
         foreach (var g in games)
-            if (InFolder(imagePath, g.Folder) && (best is null || g.Folder.Length > best.Folder.Length)) best = g;
+            if (InFolder(imagePath, g.Folder) && (best is null || g.Folder.Length > best.Folder.Length) && !SharedFolder(g.Folder)) best = g;
         return best;
+    }
+
+    static readonly string Windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\');
+    static readonly string? Users = Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\'));
+    static readonly string[] Top = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData }
+        .Select(f => Environment.GetFolderPath(f).TrimEnd('\\')).Append(Users ?? "").Where(p => p.Length > 0).ToArray();
+
+    /// <summary>A drive's root, the Windows folder or one inside it, a whole Program Files, ProgramData or Users folder, or a user's own folder.</summary>
+    internal static bool SharedFolder(string folder)
+    {
+        var f = folder.TrimEnd('\\');
+        return f.Length <= 2 || f.Equals(Windows, StringComparison.OrdinalIgnoreCase) || InFolder(f, Windows)
+            || Top.Any(t => f.Equals(t, StringComparison.OrdinalIgnoreCase)) || Users is not null && string.Equals(Path.GetDirectoryName(f), Users, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -252,11 +268,17 @@ public static class GameLibrary
             using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (f.Length > max) return null;
             using var reader = new StreamReader(f);
-            var buffer = new char[max + 1];
-            var n = reader.ReadBlock(buffer, 0, buffer.Length);
-            return n > max ? null : new string(buffer, 0, n);
+            return AtMost(reader, max);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>The text, or null when it has more than <paramref name="max"/> characters (a file that grew after its length was checked).</summary>
+    internal static string? AtMost(TextReader reader, int max)
+    {
+        var buffer = new char[max + 1];
+        var n = reader.ReadBlock(buffer, 0, buffer.Length);
+        return n > max ? null : new string(buffer, 0, n);
     }
 
     /// <summary>Files in a folder (missing or unreadable = none), at most <paramref name="max"/>.</summary>

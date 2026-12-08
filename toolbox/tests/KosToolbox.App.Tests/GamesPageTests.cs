@@ -308,4 +308,48 @@ public sealed class GamesPageTests : IDisposable
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void A_launchers_icon_is_read_only_as_an_icon_under_4_MB_with_no_frame_over_1024_px()
+    {
+        var dir = Directory.CreateTempSubdirectory("kos-icons-").FullName;
+        try
+        {
+            static byte[] Png(int w, int h)
+            {
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                    System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, new byte[w * h * 4], w * 4)));
+                using var m = new MemoryStream();
+                encoder.Save(m);
+                return m.ToArray();
+            }
+            // an .ico with one PNG frame: ICONDIR, one ICONDIRENTRY (0 = 256 or more), the PNG
+            string Ico(string name, int w, int h, int padTo = 0)
+            {
+                var png = Png(w, h);
+                using var m = new MemoryStream();
+                var b = new BinaryWriter(m);
+                b.Write((short)0); b.Write((short)1); b.Write((short)1);
+                b.Write((byte)(w >= 256 ? 0 : w)); b.Write((byte)(h >= 256 ? 0 : h)); b.Write((byte)0); b.Write((byte)0);
+                b.Write((short)1); b.Write((short)32); b.Write(png.Length); b.Write(22);
+                b.Write(png);
+                if (m.Length < padTo) b.Write(new byte[padTo - m.Length]);
+                var path = Path.Combine(dir, name);
+                File.WriteAllBytes(path, m.ToArray());
+                return path;
+            }
+            var icon = GamesHost.LauncherIcon(Ico("a.ico", 48, 48)) as System.Windows.Media.Imaging.BitmapSource;
+            Assert.Equal(48, icon!.PixelWidth);
+            Assert.Null(GamesHost.LauncherIcon(Ico("big.ico", 48, 48, padTo: 4 * 1024 * 1024 + 1)));   // over 4 MB
+            Assert.Null(GamesHost.LauncherIcon(Ico("huge.ico", 1500, 1500)));                           // a frame claiming 1500 px
+            var png = Path.Combine(dir, "b.ico");
+            File.WriteAllBytes(png, Png(32, 32));
+            Assert.Null(GamesHost.LauncherIcon(png));                                                    // a PNG named .ico
+            var garbage = Path.Combine(dir, "c.ico");
+            File.WriteAllBytes(garbage, [0, 0, 1, 0, 1, 0, 9, 9, 9]);                                    // starts like an icon, isn't one
+            Assert.Null(GamesHost.LauncherIcon(garbage));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

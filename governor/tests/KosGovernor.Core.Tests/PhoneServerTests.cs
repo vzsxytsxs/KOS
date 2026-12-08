@@ -1151,6 +1151,21 @@ public sealed class PhoneServerTests : IDisposable
     }
 
     [Fact]
+    public void A_phone_that_stops_reading_doesnt_hold_the_engines_loop_when_the_session_summary_goes_out()
+    {
+        _store.State.ShotEnabled = true;
+        _server.Update(_store.State);
+        _host.ShotBytes = new byte[24_000_000];                         // 32 MB of base64: far more than the socket buffers hold
+        using var c = SignedIn();
+        c.Send("""{"t":"shot","n":2}""");                               // and never read: the connection's thread is stuck writing it
+        Thread.Sleep(1000);
+        var report = new KosToolbox.Core.SystemInfo.GamemodeSession { Start = new DateTime(2026, 12, 8, 20, 0, 0), End = new DateTime(2026, 12, 8, 20, 30, 0), Game = "Portal 2", Summary = "30 min" };
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        _server.Session(PhoneApiRunner.SessionMessage(report, null));    // called on the engine's loop
+        Assert.True(timer.ElapsedMilliseconds < 1000, $"{timer.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
     public void The_session_summary_goes_to_the_phones_connected_then()
     {
         using var c = SignedIn();

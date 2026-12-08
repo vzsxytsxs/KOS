@@ -27,6 +27,7 @@ public static partial class Txt
     public static string GameProgramUnknown(string launcher) =>
         $"KOS doesn't know this game's program yet: it learns it the first time the game runs, or choose it. {launcher}'s files don't name it.";
     public static string GameProgram(string program) => $"Program: {program}.exe";
+    public static string GameHelperProgram(string program) => $"{program}.exe looks like a helper (installer, crash reporter), not the game.";
     public static string GameLastPlayed(DateTime? utc) => utc is { } t ? $"Last played {t.ToLocalTime():d}" : "Never played (as far as the launcher knows)";
     public static string GameCount(int shown, int all) => shown == all ? Count(all, "game") : $"{shown} of {Count(all, "game")}";
     public static string GamePanelSaved(string name) => $"{name}: settings saved. They apply the next time it turns gamemode on.";

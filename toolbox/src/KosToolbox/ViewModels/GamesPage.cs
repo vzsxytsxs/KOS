@@ -425,7 +425,7 @@ public sealed class GamePanel : ObservableObject
     {
         if (_host.PickProgram(Directory.Exists(Game.Folder) ? Game.Folder : null) is not { } path) return;
         var program = GameList.Key(Path.GetFileName(path));
-        if (GameLibrary.IsHelper(program)) { Toasts.Show($"{program}.exe looks like a helper (installer, crash reporter), not the game.", ToastKind.Warning); return; }
+        if (GameLibrary.IsHelper(program)) { Toasts.Show(Txt.GameHelperProgram(program), ToastKind.Warning); return; }
         if (_page.Mutate(c =>
             {
                 c.AutoGamemode.Games.RemoveAll(g => GameList.Key(g.Name).Equals(program, StringComparison.OrdinalIgnoreCase));
@@ -555,7 +555,9 @@ internal sealed class GamesHost : IGamesHost
         catch (InvalidOperationException ex) { Log.Warn($"Games: {command.Program} {command.Arguments} not started: {ex.Message}"); return ex.Message; }
     }
 
-    public void OpenFolder(string folder) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", KosToolbox.Core.Execution.ProcessRunner.Quote(folder)) { UseShellExecute = false });
+    // the full path: with UseShellExecute off a bare name is looked up in the current folder first, and this process is elevated
+    public void OpenFolder(string folder) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), KosToolbox.Core.Execution.ProcessRunner.Quote(folder)) { UseShellExecute = false });
 
     public void WakeEngine() => GovernorFanCurve.WakeEngine();
 
@@ -564,14 +566,7 @@ internal sealed class GamesHost : IGamesHost
     {
         if (game.Cover is { } cover && File.Exists(cover) && await Task.Run(() => Cover(cover)) is { } image) return image;
         if (game.Exe is null && game.Icon is { } ico && ico.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) && File.Exists(ico))
-            return await Task.Run(() =>
-            {
-                // the largest frame of the launcher's .ico
-                using var stream = File.OpenRead(ico);
-                var frame = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.MaxBy(f => f.PixelWidth)!;
-                frame.Freeze();
-                return (ImageSource)frame;
-            });
+            return await Task.Run(() => LauncherIcon(ico));
         return await IconCache.GetAsync(game.Exe ?? game.Icon, large: true);
     }
 
@@ -608,9 +603,43 @@ internal sealed class GamesHost : IGamesHost
         catch (Exception ex) when (ex is FileFormatException or NotSupportedException or ArgumentException or InvalidOperationException or OverflowException) { return null; } // a broken cover: the icon is shown instead
     }
 
+    /// <summary>
+    /// The largest frame of a launcher's .ico, with the cover's limits (the file can be any account's, the toolbox runs as administrator):
+    /// Windows' icon decoder only (anything else is refused), at most 4 MB, no frame over 1024 px (an icon's frame is 256 at most; a PNG frame could claim more).
+    /// </summary>
+    internal static ImageSource? LauncherIcon(string path)
+    {
+        if (Small(path, 4 * 1024 * 1024) is not { } bytes) return null;
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            var frames = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.None).Frames;
+            if (frames.Count == 0 || frames.Any(f => f.PixelWidth > 1024 || f.PixelHeight > 1024)) return null;
+            var done = new CachedBitmap(frames.MaxBy(f => f.PixelWidth)!, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            done.Freeze();
+            return done;
+        }
+        catch (Exception ex) when (ex is FileFormatException or NotSupportedException or ArgumentException or InvalidOperationException or OverflowException) { return null; } // a broken icon: none shown
+    }
+
+    /// <summary>A file's bytes read through one handle, or null when it is over <paramref name="max"/> or can't be read.</summary>
+    static byte[]? Small(string path, int max)
+    {
+        try
+        {
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (f.Length > max) return null;
+            var bytes = new byte[f.Length];
+            f.ReadExactly(bytes);
+            return bytes;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     public string? PickProgram(string? folder)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = Txt.GamesAddTitle };
+        // RestoreDirectory: the dialog would leave this (elevated) process's current folder in the game's folder
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = Txt.GamesAddTitle, RestoreDirectory = true };
         if (folder is not null) dialog.InitialDirectory = folder;
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }

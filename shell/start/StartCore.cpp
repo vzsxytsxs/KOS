@@ -463,6 +463,8 @@ namespace KosStart
 
     bool AdminOwned(const std::wstring& path)
     {
+        // a fixed drive only: a USB stick or a network drive can carry a file whose owner says Administrators from another PC
+        if (path.size() < 3 || path[1] != L':' || GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_FIXED) return false;
         PSID owner = nullptr;
         PSECURITY_DESCRIPTOR sd = nullptr;
         if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr, &sd) != ERROR_SUCCESS) return false;

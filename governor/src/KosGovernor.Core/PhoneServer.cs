@@ -261,7 +261,8 @@ public sealed class PhoneServer : IDisposable
     {
         List<Connection> signedIn;
         lock (_lock) signedIn = _connections.Where(c => c.Device is not null).ToList();
-        foreach (var c in signedIn) c.SendSession(session);
+        // each on the pool: this runs on the engine's loop, and a phone that stops reading would hold it for the send timeout
+        foreach (var c in signedIn) ThreadPool.QueueUserWorkItem(_ => c.SendSession(session));
     }
 
     public void Dispose()

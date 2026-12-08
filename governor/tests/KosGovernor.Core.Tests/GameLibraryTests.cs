@@ -74,6 +74,64 @@ public sealed class GameLibraryTests : IDisposable
     }
 
     [Fact]
+    public void A_launcher_file_over_the_limit_is_not_read_even_one_that_grows_after_its_length_was_checked()
+    {
+        var at = Write(@"Other\at.json", new string('a', 10));
+        Assert.Equal(new string('a', 10), GameLibrary.ReadSmall(at, 10));
+        Assert.Null(GameLibrary.ReadSmall(Write(@"Other\over.json", new string('a', 11)), 10));
+        Assert.Null(GameLibrary.ReadSmall(Path.Combine(_root, "missing.json"), 10));
+        // what the one handle reads after the length check: more than the limit (the file grew in between) is refused too
+        Assert.Equal("abc", GameLibrary.AtMost(new StringReader("abc"), 3));
+        Assert.Null(GameLibrary.AtMost(new StringReader("abcd"), 3));
+    }
+
+    [Fact]
+    public void A_riot_or_gog_program_must_be_on_one_of_this_pcs_own_fixed_drives()
+    {
+        Assert.True(GameLaunch.FixedDrive(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")));
+        var unused = Enumerable.Range('G', 20).Select(c => (char)c).First(c => !Directory.Exists(c + @":\"));
+        Assert.False(GameLaunch.FixedDrive(unused + @":\Riot Games\Riot Client\RiotClientServices.exe")); // no drive there (a USB stick, a network drive: not Fixed either)
+        Assert.False(GameLaunch.FixedDrive(@"\\server\share\RiotClientServices.exe"));
+        Assert.False(GameLaunch.FixedDrive("RiotClientServices.exe"));
+    }
+
+    [Fact]
+    public void A_launchers_folder_that_is_a_shared_top_folder_holds_no_game_and_windows_own_programs_are_no_games()
+    {
+        string F(Environment.SpecialFolder f) => Environment.GetFolderPath(f);
+        var windows = F(Environment.SpecialFolder.Windows);
+        var profile = F(Environment.SpecialFolder.UserProfile);
+        LibraryGame G(string folder) => new() { Id = "epic:x", Name = "Fake", Folder = folder };
+        // what another account's Epic or Riot file could name, with a program always running in the user's session under it
+        Assert.Null(GameLibrary.Owner([G(windows)], Path.Combine(windows, "System32", "sihost.exe")));
+        Assert.Null(GameLibrary.Owner([G(Path.Combine(windows, "System32"))], Path.Combine(windows, "System32", "ctfmon.exe")));
+        Assert.Null(GameLibrary.Owner([G(Path.GetPathRoot(windows)!)], Path.Combine(windows, "explorer.exe")));
+        Assert.Null(GameLibrary.Owner([G(@"D:\")], @"D:\Tools\tool.exe"));                                     // a drive's root
+        Assert.Null(GameLibrary.Owner([G(F(Environment.SpecialFolder.ProgramFiles))], Path.Combine(F(Environment.SpecialFolder.ProgramFiles), "App", "app.exe")));
+        Assert.Null(GameLibrary.Owner([G(F(Environment.SpecialFolder.ProgramFilesX86) + @"\")], Path.Combine(F(Environment.SpecialFolder.ProgramFilesX86), "App", "app.exe")));
+        Assert.Null(GameLibrary.Owner([G(F(Environment.SpecialFolder.CommonApplicationData))], Path.Combine(F(Environment.SpecialFolder.CommonApplicationData), "App", "app.exe")));
+        Assert.Null(GameLibrary.Owner([G(Path.GetDirectoryName(profile)!)], Path.Combine(profile, "AppData", "x.exe")));   // C:\Users
+        Assert.Null(GameLibrary.Owner([G(profile)], Path.Combine(profile, "AppData", "Local", "x.exe")));                  // a user's own folder
+        var game = G(Path.Combine(F(Environment.SpecialFolder.ProgramFiles), "Epic Games", "Fortnite"));
+        Assert.Same(game, GameLibrary.Owner([G(F(Environment.SpecialFolder.ProgramFiles)), game], Path.Combine(game.Folder, "FortniteClient.exe")));
+        Assert.Same(game, GameLibrary.Owner([game], Path.Combine(game.Folder, "bin", "game.exe")));
+    }
+
+    [Fact]
+    public void A_games_json_that_cant_be_written_because_the_folder_isnt_KOSs_own_doesnt_stop_the_scan()
+    {
+        var saves = 0;
+        using var host = new GameLibraryHost(() => new GovernorConfig(), () => Roots(),
+            _ => { saves++; throw new InvalidOperationException("the folder isn't KOS's own"); });
+        using var changed = new ManualResetEventSlim();
+        host.Changed += changed.Set;                                     // raised after the write: a throw there would end the scan
+        host.Refresh();
+        host.Sync(Environment.TickCount64);
+        Assert.True(changed.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Equal(1, saves);
+    }
+
+    [Fact]
     public void A_cover_outside_the_launchers_cache_too_big_or_not_an_image_is_left_out()
     {
         var cache = Path.Combine(Steam, "appcache", "librarycache");

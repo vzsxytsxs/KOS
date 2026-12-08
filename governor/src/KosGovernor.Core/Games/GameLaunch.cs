@@ -67,8 +67,16 @@ public static partial class GameLaunch
     /// the program must belong to SYSTEM, Administrators or TrustedInstaller, as an installer that ran elevated leaves it. Null = it does.
     /// </summary>
     static string? NotAdmins(string program) =>
-        KosToolbox.Core.Persistence.AdminFolder.OwnerProblem(program) is null ? null
+        // a fixed drive only: a USB stick or a network drive can carry a file whose owner says Administrators from another PC
+        !FixedDrive(program) ? $"{program} isn't on one of this PC's own drives, so KOS doesn't start it."
+        : KosToolbox.Core.Persistence.AdminFolder.OwnerProblem(program) is null ? null
             : $"{program} isn't owned by an administrator (another account could have put it there), so KOS doesn't start it.";
+
+    internal static bool FixedDrive(string path)
+    {
+        try { return Path.GetPathRoot(path) is { Length: 3 } root && new DriveInfo(root).DriveType == DriveType.Fixed; }
+        catch (ArgumentException) { return false; }
+    }
 
     /// <summary>A program started directly: the cached path must still be the one the id names, local, an .exe, and exist.</summary>
     static LaunchCommand? Program(string? exe, string id, out string? problem)
