@@ -1,16 +1,24 @@
 package org.thekos.phone
 
+import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 
-/** The paired PC, kept in the app's private storage only (no backup: see the manifest). */
-data class SavedPc(val hosts: List<String>, val port: Int, val fingerprint: String, val id: String, val token: String, val name: String)
+/** The paired PC, kept in the app's private storage only (no backup: see the manifest); [mac] from "hello", for Wake-on-LAN ("" none). */
+data class SavedPc(val hosts: List<String>, val port: Int, val fingerprint: String, val id: String, val token: String, val name: String, val mac: String = "")
 
 object Saved {
     private const val FILE = "pc"
@@ -22,12 +30,13 @@ object Saved {
             hosts = p.getString("hosts", "")!!.split(',').filter { PairLink.isPrivateIpv4(it) },
             port = p.getInt("port", 0), fingerprint = p.getString("fp", "")!!, id = id,
             token = p.getString("token", "")!!, name = p.getString("name", "PC")!!,
+            mac = p.getString("mac", "")!!.takeIf { WakeOnLan.parseMac(it) != null } ?: "",
         )
     }
 
     fun save(context: Context, pc: SavedPc) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         .putString("hosts", pc.hosts.joinToString(",")).putInt("port", pc.port).putString("fp", pc.fingerprint)
-        .putString("id", pc.id).putString("token", pc.token).putString("name", pc.name).commit()
+        .putString("id", pc.id).putString("token", pc.token).putString("name", pc.name).putString("mac", pc.mac).commit()
 
     fun forget(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
 }
@@ -69,6 +78,21 @@ class PcSession(private val context: Context) {
     var pendingGamemode by mutableStateOf<Boolean?>(null); private set
     private var pressedAt = 0L
 
+    /** From "hello": the protocol version (2 shows games, sound and the screenshot) and whether power actions are on. */
+    var pcVersion by mutableStateOf(1); private set
+    var power by mutableStateOf(false); private set
+    /** The library (null: not asked yet) and the covers answered so far (null: none), decoded once, kept for this run of the app. */
+    var games by mutableStateOf<List<Game>?>(null); private set
+    val covers = mutableStateMapOf<String, ImageBitmap?>()
+    private val coverQueue = CoverQueue()
+    var audio by mutableStateOf<Audio?>(null); private set
+    /** The last session summary the PC sent while the app was open (shown until dismissed). */
+    var summary by mutableStateOf<SessionSummary?>(null); private set
+    var shot by mutableStateOf<Pair<Shot, ImageBitmap>?>(null); private set
+    var shotPending by mutableStateOf(false); private set
+    /** What the last Wake PC did. */
+    var woke by mutableStateOf<String?>(null); private set
+
     fun start() {
         started = true
         saved?.let { connect(it.hosts, it.port, it.fingerprint, null) }
@@ -98,6 +122,12 @@ class PcSession(private val context: Context) {
         state = PcState()
         deck = emptyList()
         devices = null
+        games = null
+        covers.clear()
+        audio = null
+        shot = null
+        summary = null
+        woke = null
         started = true
     }
 
@@ -159,12 +189,91 @@ class PcSession(private val context: Context) {
         io { c.termClose() }
     }
 
+    fun refreshGames() { val c = client ?: return; io { c.games() } }
+
+    /** A game on screen wants its cover: asked one at a time, each once per run of the app. */
+    fun wantCover(id: String) { coverQueue.want(id)?.let { askCover(it) } }
+    fun cancelCover(id: String) = coverQueue.cancel(id)
+
+    private fun askCover(id: String) {
+        val c = client ?: return
+        io { if (c.cover(id) < 0) main.post { coverDone(id, null) } }
+    }
+
+    private fun coverDone(id: String?, image: ImageBitmap?) {
+        val key = id ?: coverQueue.inFlight ?: return
+        covers[key] = image
+        coverQueue.answered(key)?.let { askCover(it) }
+    }
+
+    fun play(id: String) { val c = client ?: return; io { c.play(id) } }
+
+    /** "shutdown", "restart", "sleep" or "lock", after the button was held. */
+    fun powerAction(action: String) { val c = client ?: return; io { c.power(action) } }
+
+    fun refreshAudio() { val c = client ?: return; io { c.audio() } }
+    fun volume(value: Int, app: String? = null) { val c = client ?: return; io { c.volume(value, app) } }
+    fun mute(on: Boolean, app: String? = null) { val c = client ?: return; io { c.mute(on, app) } }
+    fun output(id: String) { val c = client ?: return; io { c.output(id) } }
+    fun media(key: String) { val c = client ?: return; io { c.media(key) } }
+
+    fun takeShot() {
+        val c = client ?: return
+        shotPending = true
+        io { if (c.shot() < 0) main.post { shotPending = false } }
+    }
+
+    fun dismissSummary() { summary = null }
+
+    /** Saves the screenshot to Pictures/KOS (MediaStore: no storage permission; Android 10 and newer only, the button shows only there). */
+    fun saveShot() {
+        val s = shot?.first ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        io {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, s.file)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/KOS")
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            val ok = uri != null && try { resolver.openOutputStream(uri)?.use { it.write(s.image) } != null } catch (_: Exception) { false }
+            if (!ok && uri != null) resolver.delete(uri, null, null)
+            main.post { message = if (ok) "Saved to Pictures/KOS." else "The screenshot couldn't be saved on the phone." }
+        }
+    }
+
+    /** Wake-on-LAN with the MAC the PC sent: UDP port 9, the broadcast of the phone's network that holds the PC and 255.255.255.255. */
+    fun wake() {
+        val pc = saved ?: return
+        val packet = WakeOnLan.packet(pc.mac) ?: return
+        io {
+            val nets = try {
+                java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+                    .flatMap { i -> i.interfaceAddresses.filter { it.address is java.net.Inet4Address }.map { LocalNet(it.address.hostAddress ?: "", it.networkPrefixLength.toInt()) } }
+            } catch (_: Exception) { emptyList() }
+            var sent = 0
+            for ((from, to) in WakeOnLan.targets(nets, pc.hosts)) try {
+                java.net.DatagramSocket(from?.let { java.net.InetSocketAddress(java.net.InetAddress.getByAddress(ipv4Bytes(it)), 0) }).use { s ->
+                    s.broadcast = true
+                    s.send(java.net.DatagramPacket(packet, packet.size, java.net.InetAddress.getByAddress(ipv4Bytes(to)), WakeOnLan.PORT))
+                    sent++
+                }
+            } catch (_: Exception) { } // that network refused it: the others may still reach the PC
+            main.post { woke = if (sent > 0) "Wake-up packet sent. The PC wakes only if its network adapter allows it (KOS Toolbox, System › Phone)." else "The phone couldn't send the wake-up packet: is Wi-Fi on?" }
+        }
+    }
+
+    private fun ipv4Bytes(text: String) = text.split('.').map { it.toInt().toByte() }.toByteArray()
+
     private fun io(work: () -> Unit) = Thread({ try { work() } catch (_: Exception) { } }, "kos-send").start() // a failed send shows as a dropped connection
 
     private fun connect(hosts: List<String>, port: Int, fingerprint: String, pairing: PairLink?) {
         client?.close()
         terminalOpen = false // the PC ends the terminal with its connection
-        link = if (link == Link.Off) Link.Connecting else Link.Retrying
+        coverQueue.reset() // one cover at a time per connection: what was in flight died with the old one
+        shotPending = false
+        link =if (link == Link.Off) Link.Connecting else Link.Retrying
         val c = KosClient(fingerprint, Events(hosts, port, fingerprint, pairing))
         client = c
         Thread({
@@ -182,6 +291,8 @@ class PcSession(private val context: Context) {
     private fun dropped(text: String?) {
         client = null
         terminalOpen = false
+        coverQueue.reset()
+        shotPending = false
         link = Link.Off
         if (text != null) { message = text; return }
         val pc = saved ?: return
@@ -192,6 +303,14 @@ class PcSession(private val context: Context) {
     }
 
     private fun deviceName() = (Build.MODEL ?: "Phone").take(40)
+
+    /** A JPEG from the PC as an image, only when its size is within bounds (read first, so a forged header can't ask for a huge bitmap). */
+    private fun decode(bytes: ByteArray, maxW: Int, maxH: Int, config: Bitmap.Config): ImageBitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth !in 1..maxW || bounds.outHeight !in 1..maxH) return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inPreferredConfig = config })?.asImageBitmap()
+    }
 
     private inner class Events(val hosts: List<String>, val port: Int, val fingerprint: String, val pairing: PairLink?) : KosClient.Listener {
         override fun onPaired(id: String, token: String) = main.post {
@@ -209,6 +328,33 @@ class PcSession(private val context: Context) {
         }.let {}
 
         override fun onOptionTexts(texts: List<OptionText>) = main.post { optionTexts = texts }.let {}
+
+        override fun onPcInfo(info: PcInfo) = main.post {
+            pcVersion = info.version
+            power = info.power
+            woke = null
+            // kept with the pairing, for waking the PC when it doesn't answer; a PC that doesn't know it leaves the last one
+            saved?.let { if (info.mac.isNotEmpty() && it.mac != info.mac) { val withMac = it.copy(mac = info.mac); Saved.save(context, withMac); saved = withMac } }
+        }.let {}
+
+        override fun onGames(games: List<Game>) = main.post { this@PcSession.games = games }.let {}
+
+        override fun onCover(id: String, image: ByteArray?) {
+            val bitmap = image?.let { decode(it, 480, 720, Bitmap.Config.RGB_565) } // off the main thread
+            main.post { coverDone(id.takeIf { Games.isId(it) }, bitmap) }
+        }
+
+        override fun onAudio(audio: Audio) = main.post { this@PcSession.audio = audio }.let {}
+
+        override fun onSession(summary: SessionSummary) = main.post { this@PcSession.summary = summary }.let {}
+
+        override fun onShot(shot: Shot?) {
+            val bitmap = shot?.let { decode(it.image, 4096, 4096, Bitmap.Config.ARGB_8888) }
+            main.post {
+                shotPending = false
+                if (shot != null && bitmap != null) this@PcSession.shot = shot to bitmap else message = Replies.text("shot-failed")
+            }
+        }
 
         override fun onState(state: PcState) = main.post {
             val before = this@PcSession.state
@@ -236,6 +382,9 @@ class PcSession(private val context: Context) {
             if (what == "gamemode") if (ok) gamemodeAckMs = ms else pendingGamemode = null
             if (what == "term-open" && ok) { terminalOpen = true; terminalActiveAt = SystemClock.elapsedRealtime(); message = null }
             if (what == "term-in" && ok) terminalActiveAt = SystemClock.elapsedRealtime() // the PC restarted its idle timer for this line
+            if (what == "cover") { if (!ok) coverDone(null, null); return@post } // cover-none: the name shows instead
+            if (what == "shot" && !ok) shotPending = false
+            if (what == "mute" && ok) refreshAudio() // the PC answers volume and output with "audio" itself, not mute
             if (!ok) message = Replies.text(error)
         }.let {}
 

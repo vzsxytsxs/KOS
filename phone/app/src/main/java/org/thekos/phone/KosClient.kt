@@ -36,9 +36,6 @@ class PinnedTrust(private val fingerprint: String) : X509TrustManager {
     }
 }
 
-/** The longest line the app reads: a Stream Deck of 24 buttons with 16 KB icons (base64) fits. */
-const val MAX_LINE = 1024 * 1024
-
 /** Why the connection ended: [Refused] = the PC said no (the error tells why); [Lost] = the network or the PC went away. */
 enum class Ended { Refused, Lost, Closed }
 
@@ -54,6 +51,8 @@ class KosClient(
     interface Listener {
         fun onPaired(id: String, token: String) {}
         fun onHello(pcName: String) {}
+        /** The version, MAC and power switch the PC sent with "hello" (before [onHello]); a version 1 PC sends none of them. */
+        fun onPcInfo(info: PcInfo) {}
         /** The options' texts the PC sent with "hello" (before [onHello]); not called by a PC too old to send them. */
         fun onOptionTexts(texts: List<OptionText>) {}
         fun onState(state: PcState) {}
@@ -67,6 +66,15 @@ class KosClient(
         /** The answer to request [n] ("gamemode", "profile", "ping") after [ms] milliseconds (sent to answered). */
         fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) {}
         fun onEnded(how: Ended, error: String?) {}
+        // protocol version 2
+        fun onGames(games: List<Game>) {}
+        /** A game's cover (JPEG), or a null image when the PC's answer isn't one. */
+        fun onCover(id: String, image: ByteArray?) {}
+        fun onAudio(audio: Audio) {}
+        /** Gamemode turned off: the session's summary (sent unprompted, only while the app is connected). */
+        fun onSession(summary: SessionSummary) {}
+        /** The screenshot asked for, or null when the PC's answer isn't a JPEG. */
+        fun onShot(shot: Shot?) {}
     }
 
     private var socket: SSLSocket? = null
@@ -75,6 +83,8 @@ class KosClient(
     private val closed = AtomicBoolean(false)
     private var signedIn = false
     @Volatile var state = PcState(); private set
+    /** The PC's protocol version from "hello": a version 1 PC disconnects a phone that sends it an action it doesn't know. */
+    @Volatile var version = 1; private set
 
     /** Connects to the first of [hosts] that answers on [port], with the pinned certificate; returns that host. Blocking. */
     fun connect(hosts: List<String>, port: Int): String {
@@ -114,6 +124,25 @@ class KosClient(
     /** -1 when the line is too long to send. */
     fun termIn(text: String): Int { val n = take(); val m = Requests.termIn(n, text) ?: return -1; send(m); return n }
     fun termClose(): Int = take().also { send(Requests.termClose(it)) }
+
+    // protocol version 2: -1 (nothing sent) to a version 1 PC, or when the line wouldn't fit
+    fun games(): Int = v2 { Requests.games(it) }
+    fun cover(id: String): Int = v2 { Requests.cover(it, id) }
+    fun play(id: String): Int = v2 { Requests.play(it, id) }
+    fun power(action: String): Int = v2 { Requests.power(it, action) }
+    fun audio(): Int = v2 { Requests.audio(it) }
+    fun volume(value: Int, app: String? = null): Int = v2 { Requests.volume(it, value, app) }
+    fun mute(on: Boolean, app: String? = null): Int = v2 { Requests.mute(it, on, app) }
+    fun output(id: String): Int = v2 { Requests.output(it, id) }
+    fun media(key: String): Int = v2 { Requests.media(it, key) }
+    fun shot(): Int = v2 { Requests.shot(it) }
+
+    private fun v2(line: (Int) -> JSONObject?): Int {
+        if (version < 2) return -1
+        val n = take()
+        send(line(n) ?: return -1)
+        return n
+    }
 
     fun close() {
         if (closed.getAndSet(true)) return
@@ -165,6 +194,9 @@ class KosClient(
                         if (!signedIn) keepAlive()
                         signedIn = true
                         Options.parse(m)?.let { listener.onOptionTexts(it) }
+                        val info = PcInfo.parse(m)
+                        version = info.version
+                        listener.onPcInfo(info)
                         listener.onHello(m.optString("pc").take(64))
                     }
                     "state" -> { state = state.apply(m); listener.onState(state) }
@@ -176,6 +208,11 @@ class KosClient(
                     "ok" -> listener.onReply(n, what, true, null, ms)
                     "error" -> if (signedIn) listener.onReply(n, what, false, m.optString("error"), ms) else refusal = m.optString("error")
                     "pong" -> {}
+                    "games" -> listener.onGames(Games.parse(m))
+                    "cover" -> Games.cover(m).let { listener.onCover(it?.first ?: m.optString("id"), it?.second) }
+                    "audio" -> listener.onAudio(Audio.parse(m))
+                    "session" -> listener.onSession(SessionSummary.parse(m))
+                    "shot" -> listener.onShot(Shot.parse(m))
                 }
             }
         } catch (_: Exception) {
@@ -187,7 +224,7 @@ class KosClient(
     }
 
     companion object {
-        /** The longest line read: a Stream Deck of 24 buttons with 16 KB icons (base64) fits. */
-        const val MAX_LINE = 1024 * 1024
+        /** The longest line read: a screenshot (700 KB of JPEG in base64, with the PC's JSON escaping of "+") fits, so does a full Stream Deck. */
+        const val MAX_LINE = 1536 * 1024
     }
 }
