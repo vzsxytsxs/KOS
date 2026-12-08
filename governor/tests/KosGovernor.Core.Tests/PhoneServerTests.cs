@@ -72,7 +72,9 @@ public sealed class PhoneServerTests : IDisposable
         /// <summary>What the v2 actions were asked, in order.</summary>
         public readonly List<string> Asked = new();
         void Ask(string what) { lock (Asked) Asked.Add(what); }
-        public PhoneGame[] Games() { Ask("games"); return [new PhoneGame { Id = "steam:730", Name = "Counter-Strike 2", Launcher = "Steam", LastPlayed = 1_700_000_000, Profile = "Gaming" }, new PhoneGame { Id = "riot:valorant.live", Name = "VALORANT", Launcher = "Riot" }]; }
+        /// <summary>The library the fake PC lists; null = the two games below.</summary>
+        public PhoneGame[]? Library;
+        public PhoneGame[] Games() { Ask("games"); return Library ?? [new PhoneGame { Id = "steam:730", Name = "Counter-Strike 2", Launcher = "Steam", LastPlayed = 1_700_000_000, Profile = "Gaming" }, new PhoneGame { Id = "riot:valorant.live", Name = "VALORANT", Launcher = "Riot" }]; }
         public byte[]? Cover(string id, out string error)
         {
             Ask("cover " + id);
@@ -963,6 +965,22 @@ public sealed class PhoneServerTests : IDisposable
     }
 
     [Fact]
+    public void At_most_300_games_are_sent_and_a_game_id_over_128_characters_is_refused()
+    {
+        _host.Library = Enumerable.Range(0, PhoneServer.MaxGames + 1).Select(i => new PhoneGame { Id = $"steam:{i}", Name = $"Game {i}", Launcher = "Steam" }).ToArray();
+        using var c = SignedIn();
+        c.Send("""{"t":"games","n":2}""");
+        Assert.Equal(300, c.Expect("games").GetProperty("games").GetArrayLength());
+        var longest = "steam:" + new string('1', 122);
+        c.Send($$"""{"t":"cover","n":3,"id":"{{longest}}"}""");                // 128 characters: asked
+        Assert.Equal("game-unknown", Error(c));
+        c.Send($$"""{"t":"play","n":4,"id":"{{longest}}1"}""");                // 129: refused, and the connection closed
+        Assert.Equal("unknown-action", Error(c));
+        Assert.True(c.Closed());
+        lock (_host.Asked) Assert.Equal(["games", "cover " + longest], _host.Asked);
+    }
+
+    [Fact]
     public void Power_needs_the_toolboxs_switch_and_only_the_four_actions()
     {
         using (var c = SignedIn())
@@ -973,6 +991,12 @@ public sealed class PhoneServerTests : IDisposable
         }
         _store.State.PowerEnabled = true;
         _server.Update(_store.State);
+        using (var p = new Client(_server.Port))
+        {
+            p.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
+            p.Expect("paired");
+            Assert.True(p.Expect("hello").GetProperty("power").GetBoolean()); // the phone shows its power buttons
+        }
         using (var c = SignedIn())
         {
             c.Send("""{"t":"power","n":3,"action":"lock"}""");
