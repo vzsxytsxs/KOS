@@ -33,7 +33,7 @@ public sealed class UserLaunchTests
         }
         finally
         {
-            try { Process.GetProcessById(pid).Kill(entireProcessTree: true); } catch (ArgumentException) { } // already ended; the tree too, or its ping is left without a parent
+            try { Process.GetProcessById(pid).Kill(entireProcessTree: true); } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or AggregateException) { } // already ended; the tree too, or its ping is left without a parent
             CloseHandle(process);
             CloseHandle(thread);
         }
@@ -112,7 +112,7 @@ public sealed class UserLaunchTests
         try
         {
             Assert.NotEmpty(mine);
-            Assert.All(mine, p => { Assert.NotEqual(0, ParentOf(p.Id)); Assert.Equal(0, ParentOf(ParentOf(p.Id))); }); // its parent is gone, and that is not an error
+            Assert.All(mine, p => { Assert.NotEqual(0, ParentOf(p.Id)); Assert.Equal(0, ParentOf(ParentOf(p.Id))); }); // its parent is gone, and that is not an error (assumes its pid was not reused in this second)
             Assert.Equal(0, Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == Environment.ProcessId)); // the terminal test's walk, over all of them
         }
         finally
