@@ -34,6 +34,8 @@ public sealed record KosItem(string Id, KosSection Section, KosArea Area, string
     public bool Machine { get; init; }
     /// <summary>Null when it can be put back; otherwise why not.</summary>
     public string? NotFixable { get; init; }
+    /// <summary>A catalog item's option to put back when it isn't the KOS default: the one the user last applied in the toolbox.</summary>
+    public string? Option { get; init; }
     public string? TweakId => Id.StartsWith("tweak:", StringComparison.Ordinal) ? Id[6..] : null;
 }
 
@@ -73,15 +75,43 @@ public static class KosCheck
             var state = TweakEngine.Instance.Query(t);
             if (state.Status == TweakStatus.Unavailable) continue;
             compared++;
-            if (state.Status == TweakStatus.ReadError) { unreadable++; continue; }
             var want = t.DefaultFor(profile)!;
-            if (state.Status == TweakStatus.Matched && state.Option == want) continue;
-            var byToolbox = latest.TryGetValue(t.Id, out var change) && TweakEngine.StillAsLeft(t, change, state);
             var label = (string? o) => t.Options.FirstOrDefault(x => x.Key == o)?.Label;
+            if (state.Status == TweakStatus.ReadError)
+            {
+                // Windows' Start menu put back next to the renamed one (an update or sfc): the entry can't read it, and its script can't rename it again.
+                if (t.Id == KosUpdateReport.StartMenuId && File.Exists(StartMenus.HostExe) && File.Exists(StartMenus.HostOld))
+                    items.Add(new KosItem($"tweak:{t.Id}", KosSection.Outside, KosArea.Settings, t.Name, StartMenus.HostFolder, label(want) ?? want,
+                        Txt.KosStartMenuBoth, Txt.KosSourceDetail(t.Source)) { Machine = true, NotFixable = Txt.StartMenuHostBoth });
+                else unreadable++;
+                continue;
+            }
+            latest.TryGetValue(t.Id, out var change);
+            // the user's own option, when it isn't the KOS one: an update that undid it is reported against that option
+            var mine = UserChoice(change) is { } o && o != want ? o : null;
+            if (mine is null && state.Status == TweakStatus.Matched && state.Option == want) continue;
+            var byToolbox = change is not null && TweakEngine.StillAsLeft(t, change, state);
             items.Add(new KosItem($"tweak:{t.Id}", byToolbox ? KosSection.Toolbox : KosSection.Outside,
                 AreaOf($"{t.Id} {t.Name}") ?? KosArea.Settings, t.Name, t.Group ?? t.Tab ?? t.Page,
-                label(want) ?? want, Txt.StatusName(state.Status, label(state.Option)), Txt.KosSourceDetail(t.Source))
-            { Machine = t.NeedsAdmin });
+                label(mine ?? want) ?? mine ?? want, Txt.StatusName(state.Status, label(state.Option)), Txt.KosSourceDetail(t.Source))
+            { Machine = t.NeedsAdmin, Option = mine });
+        }
+
+        // Catalog settings without a KOS default that the user applied in the toolbox and that no longer read as left.
+        var withDefault = tweaks.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var change in latest.Values)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (withDefault.Contains(change.TweakId) || UserChoice(change) is not { } option || KosCatalog.Find(change.TweakId) is not { } t) continue;
+            var state = TweakEngine.Instance.Query(t);
+            if (state.Status == TweakStatus.Unavailable) continue;
+            compared++;
+            if (state.Status == TweakStatus.ReadError) { unreadable++; continue; }
+            if (TweakEngine.StillAsLeft(t, change, state)) continue;
+            var label = (string? o) => t.Options.FirstOrDefault(x => x.Key == o)?.Label;
+            items.Add(new KosItem($"tweak:{t.Id}", KosSection.Outside, AreaOf($"{t.Id} {t.Name}") ?? KosArea.Settings, t.Name, t.Group ?? t.Tab ?? t.Page,
+                label(option) ?? option, Txt.StatusName(state.Status, label(state.Option)), Txt.KosYourChoiceDetail(change.At))
+            { Machine = t.NeedsAdmin, Option = option });
         }
 
         for (var i = 0; i < expected.Registry.Count; i++)
@@ -266,6 +296,9 @@ public static class KosCheck
     /// <summary>The data the KOS leaves: null for a deleted value, %variables% expanded where cmd expanded them.</summary>
     internal static string? Want(KosExpectedValue e) =>
         e.Type == "absent" ? null : KosReg.Text(e.Data) is { } text && e.ExpandData ? Environment.ExpandEnvironmentVariables(text) : KosReg.Text(e.Data);
+
+    /// <summary>The option a toolbox change applied and read back; null for a restore (no option) or one that didn't fully apply.</summary>
+    internal static string? UserChoice(HistoryEntry? change) => change is { Option: { } o, After: { } a } && o == a ? o : null;
 
     /// <summary>Each setting key's value after the latest toolbox change of each catalog setting (the newest wins).</summary>
     internal static Dictionary<string, string?> ToolboxValues(IEnumerable<HistoryEntry> latest)

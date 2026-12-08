@@ -260,16 +260,21 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         try
         {
-            var now = KosSnapshots.BuildText(KosSnapshots.WindowsBuild());
+            var windows = await Task.Run(KosSnapshots.WindowsBuild); // reads the installed updates: off the UI thread
+            var now = KosSnapshots.BuildText(windows);
             var last = AppSettings.Current.KosCheckedBuild;
-            if (now is null || last == now) return null;
-            if (_kosCheckedFor == now) return _kosNotice;
-            _kosCheckedFor = now;
+            // the build, or an update installed without a new build (servicing stack, .NET): compared with the last check's
+            var since = KosUpdates.Since(new KosWindowsBuild { Build = last, Updates = AppSettings.Current.KosCheckedUpdates }, windows);
+            if (now is null || last is not null && since is null) return null;
+            var key = $"{now}|{string.Join(",", windows.Updates ?? new())}";
+            if (_kosCheckedFor == key) return _kosNotice;
+            _kosCheckedFor = key;
             var report = await Task.Run(() => KosCheck.Run());
             var count = report.Items.Count(i => i.Section != KosSection.Toolbox);
             if (count == 0)
             {
                 AppSettings.Current.KosCheckedBuild = now;
+                AppSettings.Current.KosCheckedUpdates = windows.Updates;
                 AppSettings.Current.Save();
                 return null;
             }
