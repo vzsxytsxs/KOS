@@ -52,7 +52,9 @@ public static class UiLanguage
     }
 
     /// <summary>Takes the saved choice again (KOS Engine, before a window or menu: it is never reopened).</summary>
-    public static void Reload() => _portuguese = ReadSaved();
+    public static void Reload() => Reload(KeyPath);
+
+    internal static void Reload(string keyPath) => _portuguese = ReadSaved(keyPath);
 
     /// <summary>Sets this process's language without saving it (tests keep English whatever this PC chose).</summary>
     public static void SetForProcess(bool portuguese) => _portuguese = portuguese;
