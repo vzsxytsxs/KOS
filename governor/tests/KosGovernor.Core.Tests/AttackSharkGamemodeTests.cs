@@ -119,6 +119,7 @@ public sealed class AttackSharkGamemodeTests
     {
         var m = new Mouse();
         var d = Driver(m);
+        GamemodePeripheralHost.ResetWarnings();
         var warnings = Warnings();
         try
         {
@@ -131,7 +132,7 @@ public sealed class AttackSharkGamemodeTests
             if (!decoded) (before.Dpi, before.AngleSnap, before.Ripple) = (null, null, null);
             host.Switch(false);
             Assert.Null(_state); // nothing left asking for a restore
-            Assert.Contains(warnings, w => w.Contains("DPI settings") && w.Contains(decoded ? "went back instead" : "maker's app"));
+            Assert.Contains(warnings, w => w.Contains("DPI settings") && w.Contains(decoded ? "went back instead" : "can't be put back"));
             Assert.Equal(Hex(Light), m.Reports[0x05][..0x0F]); // the light's report still went back
             var stages = AttackSharkCodec.DecodeStages(m.Reports[0x04])!.Value;
             if (decoded) Assert.Equal(800, stages.Stages[stages.Active - 1]); // the active stage's DPI from before gamemode
@@ -210,6 +211,31 @@ public sealed class AttackSharkGamemodeTests
             _state.Before[0].MouseLightReport = [];
             host.Switch(false);
             Assert.Null(_state); // cleared, not failing again at every gamemode off
+        }
+        finally { GamemodePeripheralHost.ResetWarnings(); }
+    }
+
+    /// <summary>
+    /// A light whose saved report is unusable and whose only decoded value is a brightness above 0 (an effect the codec calls Other): nothing
+    /// of it can be written, so the warning says it can't be put back, never that the values went back.
+    /// </summary>
+    [Fact]
+    public void A_light_with_nothing_writable_to_fall_back_on_is_reported_as_not_put_back()
+    {
+        var m = new Mouse();
+        var d = Driver(m);
+        GamemodePeripheralHost.ResetWarnings();
+        var warnings = Warnings();
+        try
+        {
+            var host = Host(d, Everything());
+            host.Switch(true);
+            var before = _state!.Before[0];
+            (before.MouseLightReport, before.Brightness, before.Effect, before.Color, before.DebounceMs) = ([], 50, null, null, null);
+            host.Switch(false);
+            Assert.Null(_state);
+            Assert.Contains(warnings, w => w.Contains("light settings") && w.Contains("can't be put back"));
+            Assert.DoesNotContain(warnings, w => w.Contains("light settings") && w.Contains("went back instead"));
         }
         finally { GamemodePeripheralHost.ResetWarnings(); }
     }

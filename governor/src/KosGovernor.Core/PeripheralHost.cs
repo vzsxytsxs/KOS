@@ -131,16 +131,16 @@ internal sealed class GamemodePeripheralHost(
     /// </summary>
     static bool Restore(List<PeripheralDriver> drivers, GamemodePeripheralState state, GamemodePeripheralEntry before)
     {
-        var entry = before;
-        // Applying still set: the engine stopped while writing (RecoverAtStart), so what gamemode left isn't known: everything goes back
-        if (!state.Applying && Match(state.Applied, before) is { } applied && Match(state.After, before) is { } after && Find(drivers, before) is { } d && Read(d) is { } s)
-        {
-            var changed = new List<string>();
-            entry = StillAsLeft(before, after, Before(d, s, applied), changed);
-            if (changed.Count > 0) Log.Info($"Gamemode mouse: {before.Name}: {string.Join(", ", changed)} changed since gamemode set it: left as it is.");
-        }
         try
         {
+            var entry = before;
+            // Applying still set: the engine stopped while writing (RecoverAtStart), so what gamemode left isn't known: everything goes back
+            if (!state.Applying && Match(state.Applied, before) is { } applied && Match(state.After, before) is { } after && Find(drivers, before) is { } d && Read(d) is { } s)
+            {
+                var changed = new List<string>();
+                entry = StillAsLeft(before, after, Before(d, s, applied), changed);
+                if (changed.Count > 0) Log.Info($"Gamemode mouse: {before.Name}: {string.Join(", ", changed)} changed since gamemode set it: left as it is.");
+            }
             var ok = Write(drivers, entry, $"the settings from before gamemode for {before.Name}", out var reached);
             if (!ok && reached) WarnOnce(before.Name ?? "a device", "its settings from before gamemode couldn't be written back; gamemode off tries again. Check it in its maker's app.");
             return ok;
@@ -298,7 +298,7 @@ internal sealed class GamemodePeripheralHost(
     {
         if (report is null || AttackSharkDriver.Restorable(report)) return report;
         WarnOnce(e.Name ?? "Attack Shark X11", decoded
-            ? $"the saved {what} from before gamemode were unreadable ({report.Length} bytes); the values read before gamemode went back instead."
+            ? $"the saved {what} from before gamemode were unreadable ({report.Length} bytes); the values read before gamemode that the mouse takes back went back instead. Check it in its maker's app if anything differs."
             : $"the saved {what} from before gamemode were unreadable ({report.Length} bytes) and can't be put back. Check the mouse in its maker's app.");
         return null;
     }
