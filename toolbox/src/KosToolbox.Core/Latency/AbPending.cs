@@ -86,7 +86,7 @@ public sealed record AbPending(int Version, string TweakId, string Option, strin
         // no apply time, or one from the future (the clock was ahead and set back since, or an edited file), would read as "restarted" at once
         // and in UTC, as the Toolbox writes it ("Z"): an offset would be read as local time and compared with UTC boot times
         if (AppliedUtc == default || AppliedUtc.Kind != DateTimeKind.Utc || AppliedUtc > DateTime.UtcNow.AddMinutes(2)) return "apply time not valid";
-        if (Source is not ("timer" or "frames" or "dpc")) return "unknown measurement";
+        if (Source is not ("timer" or "frames" or "dpc" or "wake")) return "unknown measurement";
         if (Source == "frames" && (string.IsNullOrEmpty(Program) || !FrameCapture.ValidProgram(Program))) return "no valid program";
         if (Seconds is < 1 or > 600) return "run length out of range";
         if (Runs is < AbSession.MinRuns or > AbSession.MaxRuns) return "number of runs out of range";

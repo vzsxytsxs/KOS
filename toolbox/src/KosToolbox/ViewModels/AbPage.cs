@@ -169,7 +169,7 @@ public sealed class AbViewModel : ObservableObject
         _catalog = catalog.ToList();
         // only what can change performance or latency (the catalog's "measurable"), with an option to switch to and a way back
         Tweaks = _catalog.Where(Offered).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).Select(t => new Choice<Tweak>(t.Name, t)).ToList();
-        Sources = new[] { new Choice<string>(Txt.AbSourceTimer, "timer"), new Choice<string>(Txt.AbSourceFrames, "frames"), new Choice<string>(Txt.AbSourceDpc, "dpc") };
+        Sources = new[] { new Choice<string>(Txt.AbSourceTimer, "timer"), new Choice<string>(Txt.AbSourceFrames, "frames"), new Choice<string>(Txt.AbSourceDpc, "dpc"), new Choice<string>(Txt.AbSourceWake, "wake") };
         SecondsChoices = new[] { 10, 30, 60 }.Select(s => new Choice<int>(Txt.AbSecondsChoice(s), s)).ToList();
         RunsChoices = new[] { 5, 8, 10, 15, 20 }.Select(n => new Choice<int>(n.ToString(CultureInfo.CurrentCulture), n)).ToList();
         _source = Sources[0];
@@ -233,7 +233,9 @@ public sealed class AbViewModel : ObservableObject
     public Choice<int> Seconds { get => _seconds; set => Set(ref _seconds, value ?? _seconds); }
     public Choice<int> Runs { get => _runs; set => Set(ref _runs, value ?? _runs); }
     public bool UsesProgram => _source.Value == "frames";
-    public bool UsesSeconds => _source.Value != "timer";
+    public bool UsesSeconds => _source.Value is not ("timer" or "wake");
+    /// <summary>Wakes per processor in each A/B run of the thread wake source: a few seconds a run on a 16-thread CPU.</summary>
+    internal const int AbWakes = 200;
 
     public ICommand StartCommand { get; }
     public ICommand CancelCommand { get; }
@@ -264,7 +266,7 @@ public sealed class AbViewModel : ObservableObject
     };
 
     static string Label(string source, string? program, int seconds) =>
-        source switch { "frames" => Txt.AbLabelFrames(program!, seconds), "dpc" => Txt.AbLabelDpc(seconds), _ => Txt.AbLabelTimer };
+        source switch { "frames" => Txt.AbLabelFrames(program!, seconds), "dpc" => Txt.AbLabelDpc(seconds), "wake" => Txt.AbLabelWake(AbWakes), _ => Txt.AbLabelTimer };
 
     void Busy(bool busy)
     {
@@ -283,6 +285,7 @@ public sealed class AbViewModel : ObservableObject
             try { await Task.Delay(TimeSpan.FromSeconds(seconds), ct); return trace.Report(); }
             finally { trace.Dispose(); }
         }),
+        "wake" => AbSession.Wake(ct => _svc.RunWake(AbWakes, ct)),
         _ => AbSession.Timer(ct => _svc.RunTimer(0, 1000, ct)),
     };
 

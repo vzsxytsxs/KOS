@@ -20,6 +20,13 @@ internal interface IRawMouseSource : IDisposable
     event Action? F2;
 }
 
+/// <summary>A controller's reports while it exists (from its reading thread), and why it stopped answering.</summary>
+internal interface IPadSource : IDisposable
+{
+    event Action<PadSample>? Sample;
+    event Action<string>? Failed;
+}
+
 /// <summary>One ICMP echo sender; one per ping run.</summary>
 internal interface IPingProbe : IDisposable
 {
@@ -27,7 +34,7 @@ internal interface IPingProbe : IDisposable
 }
 
 /// <summary>
-/// What the Latency page and its tabs (DPC/ISR trace, Mouse, Timer, Frames, Ping) ask of the system: the kernel trace, raw input, the timer
+/// What the Latency page and its tabs (DPC/ISR trace, Mouse, Timer, Frames, Ping) ask of the system: the kernel trace, raw input, game controllers, the timer
 /// benchmark, PresentMon and the network. <see cref="RealLatencyService"/> is the one in the app (each member is one call to the Core class
 /// named in it); tests give the view models a fake.
 /// </summary>
@@ -37,8 +44,13 @@ internal interface ILatencyService
     /// <summary>A trace of this toolbox is running (the DPC/ISR tab or an A/B run); only one can.</summary>
     bool TraceRunning { get; }
     IRawMouseSource StartRawMouse();
+    /// <summary>The game controllers connected now.</summary>
+    IReadOnlyList<PadDevice> Gamepads();
+    IPadSource StartPad(PadDevice device);
     (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer();
     SleepRun RunTimer(uint requested, int count, CancellationToken ct);
+    /// <summary>Thread wake latency on every processor (<see cref="WakeLatency"/>); blocks until done.</summary>
+    WakeRun RunWake(int wakesPerCpu, CancellationToken ct);
     /// <summary>PresentMon's path, or null when it isn't in the KOS folder.</summary>
     string? FrameCaptureExe();
     Task<FrameReport> CaptureFramesAsync(string program, int seconds, CancellationToken ct = default);
@@ -47,6 +59,8 @@ internal interface ILatencyService
     IReadOnlyList<IPAddress> Gateways();
     Task<IPAddress> ResolveAsync(string host, CancellationToken ct);
     IPingProbe CreateProbe();
+    /// <summary>Bytes received and sent so far by the network adapters (the bufferbloat test checks the link was loaded).</summary>
+    (long Received, long Sent) Traffic();
 }
 
 /// <summary>The real system: <see cref="LatencyTrace"/>, <see cref="RawMouse"/>, <see cref="TimerBench"/>, <see cref="FrameCapture"/>, processes and <see cref="PingTest"/>.</summary>
@@ -73,6 +87,15 @@ internal sealed class RealLatencyService : ILatencyService
         public void Dispose() => _raw.Dispose();
     }
 
+    sealed class Pad : IPadSource
+    {
+        readonly PadReader _reader;
+        public Pad(PadDevice device) => _reader = new PadReader(device, s => Sample?.Invoke(s), e => Failed?.Invoke(e));
+        public event Action<PadSample>? Sample;
+        public event Action<string>? Failed;
+        public void Dispose() => _reader.Dispose();
+    }
+
     sealed class Probe : IPingProbe
     {
         readonly Ping _ping = new();
@@ -83,8 +106,11 @@ internal sealed class RealLatencyService : ILatencyService
     public ILatencyTrace StartTrace() => new Trace(LatencyTrace.Start());
     public bool TraceRunning => LatencyTrace.Running;
     public IRawMouseSource StartRawMouse() => new Mouse(new RawMouse(Application.Current.MainWindow!));
+    public IReadOnlyList<PadDevice> Gamepads() => KosToolbox.Core.Latency.Gamepads.List();
+    public IPadSource StartPad(PadDevice device) => new Pad(device);
     public (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer() => TimerBench.Query();
     public SleepRun RunTimer(uint requested, int count, CancellationToken ct) => TimerBench.Run(requested, count, ct);
+    public WakeRun RunWake(int wakesPerCpu, CancellationToken ct) => WakeLatency.Run(wakesPerCpu, ct);
     public string? FrameCaptureExe() => FrameCapture.Exe;
     public Task<FrameReport> CaptureFramesAsync(string program, int seconds, CancellationToken ct = default) => FrameCapture.CaptureAsync(program, seconds, ct);
 
@@ -101,4 +127,5 @@ internal sealed class RealLatencyService : ILatencyService
     public IReadOnlyList<IPAddress> Gateways() => PingTest.Gateways();
     public Task<IPAddress> ResolveAsync(string host, CancellationToken ct) => PingTest.ResolveAsync(host, ct);
     public IPingProbe CreateProbe() => new Probe();
+    public (long Received, long Sent) Traffic() => Bufferbloat.Traffic();
 }
