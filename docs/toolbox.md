@@ -65,6 +65,19 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
   High-risk entries today: virtualization-based security, memory integrity, Windows Firewall to KOS Firewall (and the firewall off), Windows Update
   paused, store only or off, the command prompt on the sign-in screen (Utilman), Control Flow Guard, process mitigations, Spectre/Meltdown mitigations
   and DEP. Tests: `HighRiskCatalogTests`, `HighRiskEngineTests`, `HighRiskServicesTests` and `KosStateTests` (Core) and `RiskConfirmationTests` (view models).
+- **Boot safety net.** Before a catalog change that needs a restart and writes only BCD elements or HKLM\SYSTEM / HKLM\SOFTWARE values (the BCD
+  timers, the hypervisor, DEP, memory integrity, VBS…), the elevated side records the tweak id, the option it sets and the option it had before in
+  `%ProgramData%\TheKOS\BootGuard\pending.txt` (folder owned by the Administrators, no inheritance; plain `key=value` lines, never a command or a path), writes
+  `kos-undo.cmd` next to it and registers the SYSTEM task *TheKOS\Boot safety net* (boot trigger, `KosToolbox.exe --boot-guard` from Program Files only).
+  The task counts the boots; KOS Engine, after running for the time set in Settings › Boot safety net (30 s to 30 min, 2 min by default) in a later boot,
+  confirms and deletes the pending state. At the third boot without a confirmation the task puts each change back to its option before (catalog values,
+  ids checked again), writes `undone.txt`, removes the pending state and restarts once; a failed undo never restarts. Home then says what was put back and
+  why. Not protected (logged): a change whose state before matched none of its options, a scripted change, a PC without the KOS Engine sign-in task.
+  **When Windows doesn't start at all:** open a command prompt from Windows' recovery screen or from the KOS USB/ISO (*Repair your computer* ›
+  *Troubleshoot* › *Command Prompt*, or Shift+F10 in Setup) and run `C:\ProgramData\TheKOS\BootGuard\kos-undo` (another drive letter if C: isn't
+  Windows there): it puts back the BCD values of the entry that was booted when the change was made and the registry values in Windows' offline hives,
+  then marks the change as undone. WinRE can be off or removed on a KOS install (it was off in the test VM's image; see the `winre` build extra), so the USB/ISO is the sure way. Tests: `BootGuardTests` (Core) and
+  `BootGuardViewModelTests` (view models); KOS-private decision 0028.
 - **Backups and logs.** Per-user data in `%LocalAppData%\KOS\Toolbox`, logs in `%LocalAppData%\KOS\Toolbox\Logs` (the normal Toolbox) and `%ProgramData%\TheKOS\ElevatedLogs\Toolbox` (everything that runs as administrator; only administrators can write it), 30 days. The old `Logs\Toolbox` and `Logs\Governor` folders are no longer used and an administrator can delete them.
 
 ---

@@ -103,6 +103,7 @@ public sealed class TweakEngine
                     else
                     {
                         if (tweak.Prepare?.Invoke(option) is { } notReady) return new(false, notReady, before);
+                        if (machine.Count > 0) Safety.BootGuard.Arm(tweak, option, before); // a restart change: put back if Windows doesn't come up well
                         foreach (var (s, v) in machine) Write(s, v);
                     }
                     foreach (var (s, v) in UserWrites(tweak, option)) Write(s, v);

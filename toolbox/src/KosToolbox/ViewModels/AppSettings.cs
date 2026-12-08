@@ -24,6 +24,10 @@ public sealed class AppSettings
     public DateTime? LastUpdateCheck { get; set; }
     /// <summary>The first-boot assistant was finished or closed: "--first-boot" (the one-time sign-in entry) doesn't open it again; Settings still does.</summary>
     public bool FirstBootDone { get; set; }
+    /// <summary>Boot safety net: how long the KOS Engine runs before it confirms a good start (read, clamped, by the elevated side when a change is armed).</summary>
+    public int BootGuardConfirmSeconds { get; set; } = Core.Safety.GuardState.DefaultConfirm;
+    /// <summary>The boot safety net's last undo this user has seen (its undone.txt time): Home shows a newer one.</summary>
+    public DateTime? BootGuardSeenAt { get; set; }
 
     public static AppSettings Current { get; } = JsonFile.Load<AppSettings>(AppPaths.Settings);
 
