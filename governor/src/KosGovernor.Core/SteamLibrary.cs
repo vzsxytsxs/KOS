@@ -55,47 +55,51 @@ public static class Vdf
 
     static string? Token(string s, ref int pos, out Kind kind)
     {
-        while (pos < s.Length)
+        // A loop, never a recursion: a file of nothing but conditionals must not overflow the elevated process's stack
+        while (true)
         {
-            if (char.IsWhiteSpace(s[pos])) { pos++; continue; }
-            if (s[pos] == '/' && pos + 1 < s.Length && s[pos + 1] == '/') { while (pos < s.Length && s[pos] != '\n') pos++; continue; }
-            break;
-        }
-        if (pos >= s.Length) { kind = Kind.End; return null; }
-        var c = s[pos];
-        if (c == '{') { pos++; kind = Kind.Open; return null; }
-        if (c == '}') { pos++; kind = Kind.Close; return null; }
-        var sb = new StringBuilder();
-        if (c == '"')
-        {
-            pos++;
-            while (pos < s.Length && s[pos] != '"')
+            while (pos < s.Length)
             {
-                var ch = s[pos++];
-                if (ch == '\\' && pos < s.Length)
+                if (char.IsWhiteSpace(s[pos])) { pos++; continue; }
+                if (s[pos] == '/' && pos + 1 < s.Length && s[pos + 1] == '/') { while (pos < s.Length && s[pos] != '\n') pos++; continue; }
+                break;
+            }
+            if (pos >= s.Length) { kind = Kind.End; return null; }
+            var c = s[pos];
+            if (c == '{') { pos++; kind = Kind.Open; return null; }
+            if (c == '}') { pos++; kind = Kind.Close; return null; }
+            var sb = new StringBuilder();
+            if (c == '"')
+            {
+                pos++;
+                while (pos < s.Length && s[pos] != '"')
                 {
-                    var e = s[pos++];
-                    sb.Append(e switch { 'n' => '\n', 't' => '\t', _ => e }); // \\ and \" are the ones Steam writes
+                    var ch = s[pos++];
+                    if (ch == '\\' && pos < s.Length)
+                    {
+                        var e = s[pos++];
+                        sb.Append(e switch { 'n' => '\n', 't' => '\t', _ => e }); // \\ and \" are the ones Steam writes
+                    }
+                    else sb.Append(ch);
+                    if (sb.Length > MaxToken) { kind = Kind.Bad; return null; }
                 }
-                else sb.Append(ch);
-                if (sb.Length > MaxToken) { kind = Kind.Bad; return null; }
+                if (pos >= s.Length) { kind = Kind.Bad; return null; } // no closing quote
+                pos++;
             }
-            if (pos >= s.Length) { kind = Kind.Bad; return null; } // no closing quote
-            pos++;
-        }
-        else
-        {
-            // an unquoted word, up to white space or a brace (older files)
-            while (pos < s.Length && !char.IsWhiteSpace(s[pos]) && s[pos] is not ('{' or '}' or '"'))
+            else
             {
-                sb.Append(s[pos++]);
-                if (sb.Length > MaxToken) { kind = Kind.Bad; return null; }
+                // an unquoted word, up to white space or a brace (older files)
+                while (pos < s.Length && !char.IsWhiteSpace(s[pos]) && s[pos] is not ('{' or '}' or '"'))
+                {
+                    sb.Append(s[pos++]);
+                    if (sb.Length > MaxToken) { kind = Kind.Bad; return null; }
+                }
+                // a conditional like [$WIN32] after a value is skipped
+                if (sb.Length > 0 && sb[0] == '[') continue;
             }
-            // a conditional like [$WIN32] after a value is skipped
-            if (sb.Length > 0 && sb[0] == '[') return Token(s, ref pos, out kind);
+            kind = Kind.Text;
+            return sb.ToString();
         }
-        kind = Kind.Text;
-        return sb.ToString();
     }
 }
 

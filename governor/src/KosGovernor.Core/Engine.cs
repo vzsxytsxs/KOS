@@ -60,7 +60,10 @@ public sealed class Engine
     /// applied: this is what every gamemode feature below reads, so what the switch skips is decided in one place.
     /// </summary>
     readonly AntiCheatState _anti = new();
-    GamemodeSystemSettings Sys => _anti.Effective(_sessionSystem ?? Config.Active.System);
+    internal GamemodeSystemSettings Sys => _anti.Effective(_sessionSystem ?? Config.Active.System);
+    /// <summary>False only in tests: gamemode switches the engine's own state (profile, rules, game settings) but nothing in Windows
+    /// (system changes, named event, RTSS, session report, programs).</summary>
+    internal bool SystemEffects { get; init; } = true;
 
     // The game that turned gamemode on with settings of its own (automatic gamemode only), the profile they name and its gamemode
     // settings with the game's frame limit on top; all null otherwise, so without per-game settings nothing here costs anything.
@@ -359,19 +362,27 @@ public sealed class Engine
         if (_loaded && stamp == _stamp) return;
         _stamp = stamp;
         _loaded = true;
-        try { Config = ConfigStore.Load(); }
+        GovernorConfig config;
+        try { config = ConfigStore.Load(); }
         catch (Exception ex)
         {
             Log.Error("The configuration can't be read; the previous rules stay", ex);
             return;
         }
+        Use(config);
+    }
+
+    /// <summary>A configuration just read (internal: tests hand one in without the config folder).</summary>
+    internal void Use(GovernorConfig config)
+    {
+        Config = config;
         try { _games = new GameList(Config.AutoGamemode.Games); }
         catch (Exception ex) { Log.Error("The game list can't be read; automatic gamemode is off", ex); _games = new(Array.Empty<GameEntry>(), Array.Empty<GameEntry>()); }
         if (!Config.AutoGamemode.Enabled) _auto.Reset();
         if (_gameSettings is not null) ResolveSession(); // the game's profile by name in the configuration as it is now
         RefreshCompat();
         Rebuild();
-        KeepRtss();
+        if (SystemEffects) KeepRtss();
         Log.Info($"Configuration loaded: profile \"{Current.Name}\", {_active.Count} rule(s){(Gamemode ? " with gamemode" : "")}, automatic gamemode {(Config.AutoGamemode.Enabled ? "on" : "off")}.");
         ConfigChanged?.Invoke();
     }
@@ -380,7 +391,7 @@ public sealed class Engine
     /// Automatic gamemode: a listed game open in this Windows session turns it on; when the last one closes it turns off after the delay.
     /// Launchers and programs marked "never a game" don't count.
     /// </summary>
-    void Automatic(List<ProcessEntry> snapshot)
+    internal void Automatic(List<ProcessEntry> snapshot)
     {
         var settings = Config.AutoGamemode;
         // With per-game settings the game that opened first decides; without, any listed game will do (the first found, as before).
@@ -412,7 +423,7 @@ public sealed class Engine
     }
 
     /// <summary>The rule whose power plan and screen mode apply while the program runs: its own, or the gamemode game's screen mode.</summary>
-    ProcessRule? ExtrasRule(ProcessEntry p)
+    internal ProcessRule? ExtrasRule(ProcessEntry p)
     {
         var rule = _active.GetValueOrDefault(p.Name);
         return _gameDisplay is { } game && rule?.DisplayMode is null && GameList.Key(p.Name).Equals(GameList.Key(game.Exe), StringComparison.OrdinalIgnoreCase) ? game : rule;
@@ -526,11 +537,25 @@ public sealed class Engine
         Gamemode = on;
         var profile = Current;
         Log.Info($"Gamemode {(Gamemode ? "on" : "off")} (profile \"{profile.Name}\"{(automatic is null ? "" : $", automatic: {automatic}")}).");
+        if (Gamemode) RefreshCompat(); // read again at each gamemode start (and at every configuration reload, a mid-session change included)
+        if (SystemEffects) SwitchSystem(profile, automatic);
+        if (!Gamemode && _gameSettings is not null)
+        {
+            // The game's profile ends with gamemode: back to the active one before the rules are rebuilt (and the anti-cheat view with it)
+            _gameSettings = null;
+            ResolveSession();
+            RefreshCompat();
+        }
+        Rebuild();
+    }
+
+    /// <summary>What a gamemode switch changes outside the engine's own state: Windows, the named event, RTSS, the session report, programs.</summary>
+    void SwitchSystem(Profile profile, string? automatic)
+    {
         // The notice first: the changes below take a moment (about 2 s in a VM), and the press should answer at once.
         if (Gamemode) GamemodeStarted?.Invoke(GamemodeOnText(profile.Name, automatic));
         if (Gamemode)
         {
-            RefreshCompat(); // read again at each gamemode start (and at every configuration reload, a mid-session change included)
             _gamemodeFlag ??= new EventWaitHandle(false, EventResetMode.ManualReset, Names.GamemodeOn);
             // Windows changes (plan, services, transparency...): the previous state is saved so it can be undone.
             if (_system is null) _system = GamemodeSystem.Apply(Sys);
@@ -580,14 +605,6 @@ public sealed class Engine
             try { UserLaunch.Start(s); }
             catch (Exception ex) { Log.Warn($"Gamemode: {s.Path} wasn't started: {ex.Message}"); }
         }
-        if (!Gamemode && _gameSettings is not null)
-        {
-            // The game's profile ends with gamemode: back to the active one before the rules are rebuilt (and the anti-cheat view with it)
-            _gameSettings = null;
-            ResolveSession();
-            RefreshCompat();
-        }
-        Rebuild();
     }
 
     /// <summary>Games still open go back to all cores (a rule of their own, if any, is applied again after the rebuild).</summary>

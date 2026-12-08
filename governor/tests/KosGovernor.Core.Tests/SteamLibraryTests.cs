@@ -71,6 +71,17 @@ public sealed class SteamLibraryTests
     }
 
     [Fact]
+    public void ManyConditionalsOrBlocksInARowNeverOverflowTheStack()
+    {
+        // ~1 MB of conditionals (under the size cap): one recursion each used to end the elevated process with a stack overflow
+        var conditionals = string.Concat(Enumerable.Repeat("[x ", 330_000));
+        Assert.Null(Vdf.Parse("\"a\" " + conditionals));
+        Assert.Equal("v", Vdf.Parse("\"a\" " + conditionals + "\"v\"")!.Text("a")); // skipped, then the value
+        // blocks opened 200 000 deep: refused at MaxDepth, before any deep recursion
+        Assert.Null(Vdf.Parse(string.Concat(Enumerable.Repeat("\"a\" { ", 200_000))));
+    }
+
+    [Fact]
     public void EscapesCommentsAndConditionalsAreRead()
     {
         var n = Vdf.Parse("// header\n\"r\" { \"p\" \"C:\\\\a \\\"b\\\"\" \"w\" \"1\" [$WIN32] \"bare\" word }")!.Block("r")!;

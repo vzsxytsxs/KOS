@@ -26,6 +26,16 @@ public sealed class PhoneEngineTests : IDisposable
     }
 
     [Fact]
+    public void An_unconfirmed_deck_button_is_refused_before_anything_runs_or_ends()
+    {
+        // Otherwise valid; its program doesn't exist, so even without the gate nothing could start or be ended here
+        var button = new DeckButton { Id = "imported", Name = "From a file", Path = @"C:\kos-test-missing-" + Guid.NewGuid().ToString("N") + @"\tool.exe", Unconfirmed = true };
+        Assert.Null(PhoneDeck.Problem(button));
+        Assert.Equal("deck-unknown", PhoneDeckHost.Press(button, hold: false));
+        Assert.Equal("deck-unknown", PhoneDeckHost.Press(button, hold: true));
+    }
+
+    [Fact]
     public void The_API_follows_its_state_file_and_stays_off_when_it_is_missing_off_or_unreadable()
     {
         using var runner = new PhoneApiRunner(null!); // the engine is only read once a phone is connected
