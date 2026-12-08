@@ -40,7 +40,7 @@ public sealed class LatencyRowViewModel(LatencyRow row)
 public sealed class LatencyPageViewModel : PageViewModel
 {
     /// <summary>From 1 ms a DPC, an ISR or a thread's wait after its interrupt can cause audio dropouts and stutter.</summary>
-    public const double SlowUs = 1000;
+    public const double SlowUs = StutterReport.SlowUs;
     static readonly TimeSpan Settled = TimeSpan.FromSeconds(30);
 
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -66,11 +66,14 @@ public sealed class LatencyPageViewModel : PageViewModel
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
         ToggleCommand = new AsyncCommand(ToggleAsync, () => _isAdmin());
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
+        SaveReportCommand = new AsyncCommand(SaveReportAsync, () => _report is not null);
         _timer.Tick += (_, _) => Update();
     }
 
     public ICommand ToggleCommand { get; }
     public ICommand RestartAsAdminCommand { get; }
+    /// <summary>The "why does it stutter" file: this measurement plus a fresh What's slow sample, personal data taken out.</summary>
+    public ICommand SaveReportCommand { get; }
     public IReadOnlyList<GpuTab> Tabs { get; }
     public ICommand SelectTabCommand { get; }
     public bool IsDpcTab => Tabs[0].IsSelected;
@@ -176,6 +179,25 @@ public sealed class LatencyPageViewModel : PageViewModel
         }
         Raise(nameof(IsRunning));
         Raise(nameof(ToggleText));
+    }
+
+    async Task SaveReportAsync()
+    {
+        Update(); // the latest totals while it still measures
+        if (_report is not { } report) return;
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Markdown (*.md)|*.md|Text (*.txt)|*.txt", FileName = $"stutter-report-{DateTime.Now:yyyyMMdd-HHmmss}.md", Title = Txt.StutterSave };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var text = await Task.Run(() => StutterReport.ForThisPc(report));
+            await System.IO.File.WriteAllTextAsync(dialog.FileName, text);
+            Toasts.Show(Txt.StutterSaved(dialog.FileName), ToastKind.Success);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Latency: the stutter report couldn't be saved", ex);
+            Toasts.Show(ex.Message, ToastKind.Error);
+        }
     }
 
     /// <summary>Reads the trace's totals and refreshes every figure. The timer's tick; tests call it directly.</summary>

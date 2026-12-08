@@ -31,6 +31,24 @@ public static partial class Txt
         $"A top-priority thread waited up to {us:N0} µs to run after its interrupt, though no single driver ran for 1 ms: many short DPCs and ISRs together, or a power-saving processor waking up, can delay audio and games.";
     public static string LatencyStartFailed(string message) => $"The measurement couldn't start: {message}";
 
+    // ---------- "Why does it stutter" report (DPC/ISR tab) ----------
+    public const string StutterSave = "Save stutter report…",
+        StutterSaveTip = "Writes a file to share for help: the drivers and processes that stand out, this measurement and a fresh What's slow sample. User and PC names, user folders, serial numbers, IP and MAC addresses and e-mail addresses are taken out.",
+        StutterTitle = "Why does it stutter: KOS report",
+        StutterPrivacy = "Personal data was taken out before saving: user and PC names, user folders, serial numbers, IP and MAC addresses and e-mail addresses read as <user>, <pc>, <serial>, <ip>, <mac> and <email>.",
+        StutterVerdict = "Verdict", StutterDrivers = "Suspicious drivers", StutterProcesses = "Suspicious processes",
+        StutterMeasurement = "DPC / ISR measurement", StutterDisksMemory = "Disks and memory (3 s sample)",
+        StutterNoSlowDriver = "No driver ran for 1 ms or more at a time.",
+        StutterNoProcess = "No process stands out: none is frozen, none hung often and no hard pagefaults were counted.",
+        StutterNotResponding = "not responding now (Windows marks its window as hung).";
+    public static string StutterHeader(DateTime at, string windows, TimeSpan measured) => $"Made {at:yyyy-MM-dd HH:mm} · Windows {windows} · measured for {measured:hh\\:mm\\:ss}";
+    public static string StutterDriverDpc(double us, long count) => $"a DPC ran for {us:N0} µs at once ({count:N0} DPCs). From 1 ms a driver can cause audio dropouts, stutter and input lag.";
+    public static string StutterDriverIsr(double us, long count) => $"an ISR ran for {us:N0} µs at once ({count:N0} ISRs). From 1 ms a driver can cause audio dropouts, stutter and input lag.";
+    public static string StutterHangsOften(int count) => $"stopped responding {count} times in the last 30 days.";
+    public static string StutterHardFaults(long count) => $"{count:N0} hard pagefaults while measuring (memory read back from disk; many while playing mean too little free memory).";
+    public static string StutterNoSample(string? error) => $"The sample couldn't be taken{(error is null ? "." : $": {error}")}";
+    public static string StutterSaved(string file) => $"Stutter report saved to {file}. Personal data was taken out; read it before sharing.";
+
     // ---------- Mouse tab (report rate test) ----------
     public const string MouseNote = "Measures the rate your mouse really sends reports at and how steady it is, from the raw input Windows receives. Move the mouse quickly in circles: a slow mouse sends fewer reports. Keep this window in front, because Windows lowers the raw input rate of background windows. Polling rate, sensor and USB port problems show as a lower rate or scattered intervals.";
     public const string MouseCancel = "Cancel", MouseMeasure = "Measure", MouseCollect = "Collect", MouseLog = "Log", MouseLogStop = "Stop (F2)", MouseSave = "Save CSV…", MouseLoad = "Load CSV…",
