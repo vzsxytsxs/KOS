@@ -1,59 +1,98 @@
 #pragma once
-// Every text KOS Start shows (English), in one place: the shell's texts live with the shell's code.
+#include <atomic>
+// Every text KOS Start shows, in English and Portuguese (Brazil), in one place: the shell's texts live with the shell's code.
+// Each one is a Pair { L"English", L"Portugu\u00EAs" } (non-ASCII as \u escapes) with the same printf specifiers in both;
+// KosToolbox.Core.Tests' KosStartTextTests reads this file and holds that. Call sites read Text::Name() (the current language's).
 namespace KosStart::Text
 {
-    inline const wchar_t* SearchShort = L"Search";
-    inline const wchar_t* SearchLong = L"Search apps, settings and files";
-    inline const wchar_t* Pinned = L"Pinned";
-    inline const wchar_t* AllApps = L"All apps";
-    inline const wchar_t* Back = L"Back";
-    inline const wchar_t* Quick = L"Quick";
-    inline const wchar_t* Folders = L"Folders";
-    inline const wchar_t* Recent = L"Recent";
-    inline const wchar_t* RecentOff = L"Recent files are off in Windows";
-    inline const wchar_t* RecentTurnOn = L"Turn on";
-    inline const wchar_t* NoResults = L"No results";
-    inline const wchar_t* FilesOff = L"File search needs Windows Search indexing, which is off";
-    inline const wchar_t* FilesTurnOn = L"Turn on in KOS Toolbox";
-    inline const wchar_t* Apps = L"Apps", * Settings = L"Settings", * FoldersGroup = L"Folders", * Files = L"Files";
-    inline const wchar_t* Pin = L"Pin to Start", * Unpin = L"Unpin from Start";
-    inline const wchar_t* AddFolder = L"Add a folder", * RemoveFolder = L"Remove from Start", * PickFolder = L"Add a folder to KOS Start";
-    inline const wchar_t* Commands = L"Command", * RunAdmin = L"Run as administrator";
-    inline const wchar_t* Games = L"Games", * GameDetail = L"Game \u00B7 "; // the detail is followed by the launcher's name
+    /// HKCU\Software\TheKOS, value Language, is "pt-BR" (KOS's choice, as UiLanguage reads it; never Windows' language). Read again each
+    /// time the menu is refreshed (KosStart.cpp's ReadLanguage), so a change applies at the next open; the states worker reads it too.
+    inline std::atomic<bool> Portuguese;
 
-    inline const wchar_t* Wifi = L"Wi-Fi", * Bluetooth = L"Bluetooth", * Volume = L"Volume", * KosState = L"KOS state", * Gamemode = L"Gamemode";
-    inline const wchar_t* On = L"On", * Off = L"Off", * Muted = L"Muted", * NotAvailable = L"Not available";
-    inline const wchar_t* BluetoothOffInToolbox = L"Bluetooth is off in KOS Toolbox";
-    inline const wchar_t* GamemodeNeedsGovernor = L"Needs KOS Governor running";
-    inline const wchar_t* KosAsSet = L"KOS state as set", * KosNotChecked = L"KOS state not checked", * KosWindowsChanged = L"Windows changed since the last KOS check";
-    inline const wchar_t* KosChangedFormat = L"%d KOS settings changed";
+    struct Pair
+    {
+        const wchar_t* En;
+        const wchar_t* Pt;
+        constexpr Pair(const wchar_t* en, const wchar_t* pt) : En(en), Pt(pt) {} // both, always: a missing Portuguese doesn't build
+        const wchar_t* operator()() const { return Portuguese ? Pt : En; }
+    };
 
-    inline const wchar_t* Lock = L"Lock", * SignOut = L"Sign out", * Sleep = L"Sleep", * Restart = L"Restart", * ShutDown = L"Shut down", * Power = L"Power";
+    inline const Pair SearchShort{ L"Search", L"Pesquisar" };
+    inline const Pair SearchLong{ L"Search apps, settings and files", L"Pesquisar aplicativos, configura\u00E7\u00F5es e arquivos" };
+    inline const Pair Pinned{ L"Pinned", L"Fixado" };
+    inline const Pair AllApps{ L"All apps", L"Todos os aplicativos" };
+    inline const Pair Back{ L"Back", L"Voltar" };
+    inline const Pair Quick{ L"Quick", L"A\u00E7\u00F5es r\u00E1pidas" };
+    inline const Pair Folders{ L"Folders", L"Pastas" };
+    inline const Pair Recent{ L"Recent", L"Recentes" };
+    inline const Pair RecentOff{ L"Recent files are off in Windows", L"Arquivos recentes est\u00E3o desligados no Windows" };
+    inline const Pair RecentTurnOn{ L"Turn on", L"Ligar" };
+    inline const Pair NoResults{ L"No results", L"Nenhum resultado" };
+    inline const Pair FilesOff{ L"File search needs Windows Search indexing, which is off", L"A pesquisa de arquivos precisa da indexa\u00E7\u00E3o do Windows Search, que est\u00E1 desligada" };
+    inline const Pair FilesTurnOn{ L"Turn on in KOS Toolbox", L"Ligar no KOS Toolbox" };
+    inline const Pair Apps{ L"Apps", L"Aplicativos" };
+    inline const Pair Settings{ L"Settings", L"Configura\u00E7\u00F5es" };
+    inline const Pair FoldersGroup{ L"Folders", L"Pastas" };
+    inline const Pair Files{ L"Files", L"Arquivos" };
+    inline const Pair Pin{ L"Pin to Start", L"Fixar em Iniciar" };
+    inline const Pair Unpin{ L"Unpin from Start", L"Desafixar de Iniciar" };
+    inline const Pair AddFolder{ L"Add a folder", L"Adicionar uma pasta" };
+    inline const Pair RemoveFolder{ L"Remove from Start", L"Remover de Iniciar" };
+    inline const Pair PickFolder{ L"Add a folder to KOS Start", L"Adicionar uma pasta ao KOS Start" };
+    inline const Pair Commands{ L"Command", L"Comando" };
+    inline const Pair RunAdmin{ L"Run as administrator", L"Executar como administrador" };
+    inline const Pair Games{ L"Games", L"Jogos" };
+    inline const Pair GameDetail{ L"Game \u00B7 ", L"Jogo \u00B7 " }; // the detail is followed by the launcher's name
 
-    struct Setting { const wchar_t* Name; const wchar_t* Uri; const wchar_t* Keys; };
+    inline const Pair Wifi{ L"Wi-Fi", L"Wi-Fi" };
+    inline const Pair Bluetooth{ L"Bluetooth", L"Bluetooth" };
+    inline const Pair Volume{ L"Volume", L"Volume" };
+    inline const Pair KosState{ L"KOS state", L"Estado do KOS" };
+    inline const Pair Gamemode{ L"Gamemode", L"Gamemode" };
+    inline const Pair On{ L"On", L"Ligado" };
+    inline const Pair Off{ L"Off", L"Desligado" };
+    inline const Pair Muted{ L"Muted", L"Mudo" };
+    inline const Pair NotAvailable{ L"Not available", L"Indispon\u00EDvel" };
+    inline const Pair BluetoothOffInToolbox{ L"Bluetooth is off in KOS Toolbox", L"O Bluetooth est\u00E1 desligado no KOS Toolbox" };
+    inline const Pair GamemodeNeedsGovernor{ L"Needs KOS Governor running", L"Requer o KOS Governor em execu\u00E7\u00E3o" };
+    inline const Pair KosAsSet{ L"KOS state as set", L"Estado do KOS como definido" };
+    inline const Pair KosNotChecked{ L"KOS state not checked", L"Estado do KOS n\u00E3o verificado" };
+    inline const Pair KosWindowsChanged{ L"Windows changed since the last KOS check", L"O Windows mudou desde a \u00FAltima verifica\u00E7\u00E3o do KOS" };
+    inline const Pair KosChangedFormat{ L"%d KOS settings changed", L"%d ajustes do KOS alterados" };
+
+    inline const Pair Lock{ L"Lock", L"Bloquear" };
+    inline const Pair SignOut{ L"Sign out", L"Sair" };
+    inline const Pair Sleep{ L"Sleep", L"Suspender" };
+    inline const Pair Restart{ L"Restart", L"Reiniciar" };
+    inline const Pair ShutDown{ L"Shut down", L"Desligar" };
+    inline const Pair Power{ L"Power", L"Energia" };
+
+    /// Name as Windows calls the page in each language; the search finds a page by either language's name or keywords, whatever
+    /// the language shown (the search doesn't fold accents: the Portuguese keywords repeat accented words without them).
+    struct Setting { Pair Name; const wchar_t* Uri; Pair Keys; };
     /// Windows settings the search finds (ms-settings: pages; opening one never leaves the PC).
     inline const Setting SettingsPages[] = {
-        { L"Bluetooth & devices", L"ms-settings:bluetooth", L"bluetooth bt devices pair" },
-        { L"Display", L"ms-settings:display", L"screen monitor resolution refresh hz scale" },
-        { L"Sound", L"ms-settings:sound", L"audio output input volume speakers microphone" },
-        { L"Wi-Fi", L"ms-settings:network-wifi", L"wifi wireless network" },
-        { L"Network & internet", L"ms-settings:network", L"ethernet internet proxy vpn" },
-        { L"Windows Update", L"ms-settings:windowsupdate", L"update patch" },
-        { L"Default apps", L"ms-settings:defaultapps", L"browser default open with" },
-        { L"Installed apps", L"ms-settings:appsfeatures", L"uninstall programs apps" },
-        { L"Mouse", L"ms-settings:mousetouchpad", L"pointer sensitivity cursor" },
-        { L"Keyboard", L"ms-settings:keyboard", L"typing language input" },
-        { L"Power & battery", L"ms-settings:powersleep", L"energy sleep battery" },
-        { L"Graphics", L"ms-settings:display-advancedgraphics", L"gpu hags vrr" },
-        { L"Game Mode", L"ms-settings:gaming-gamemode", L"game gaming" },
-        { L"Personalization", L"ms-settings:personalization", L"background wallpaper theme colors" },
-        { L"Taskbar", L"ms-settings:taskbar", L"tray start" },
-        { L"Date & time", L"ms-settings:dateandtime", L"clock time zone" },
-        { L"Storage", L"ms-settings:storagesense", L"disk space cleanup" },
-        { L"Notifications", L"ms-settings:notifications", L"alerts focus" },
-        { L"Privacy & security", L"ms-settings:privacy", L"permissions camera location" },
-        { L"Accounts", L"ms-settings:yourinfo", L"user account sign-in" },
-        { L"About", L"ms-settings:about", L"system pc name specs version" },
-        { L"Printers & scanners", L"ms-settings:printers", L"print printer scanner" },
+        { { L"Bluetooth & devices", L"Bluetooth e dispositivos" }, L"ms-settings:bluetooth", { L"bluetooth bt devices pair", L"dispositivos parear emparelhar" } },
+        { { L"Display", L"Tela" }, L"ms-settings:display", { L"screen monitor resolution refresh hz scale", L"monitor resolu\u00E7\u00E3o resolucao taxa de atualiza\u00E7\u00E3o atualizacao escala" } },
+        { { L"Sound", L"Som" }, L"ms-settings:sound", { L"audio output input volume speakers microphone", L"\u00E1udio audio sa\u00EDda saida entrada alto-falantes microfone" } },
+        { { L"Wi-Fi", L"Wi-Fi" }, L"ms-settings:network-wifi", { L"wifi wireless network", L"rede sem fio" } },
+        { { L"Network & internet", L"Rede e Internet" }, L"ms-settings:network", { L"ethernet internet proxy vpn", L"rede conex\u00E3o conexao" } },
+        { { L"Windows Update", L"Windows Update" }, L"ms-settings:windowsupdate", { L"update patch", L"atualiza\u00E7\u00E3o atualizacao" } },
+        { { L"Default apps", L"Aplicativos padr\u00E3o" }, L"ms-settings:defaultapps", { L"browser default open with", L"navegador padr\u00E3o padrao abrir com" } },
+        { { L"Installed apps", L"Aplicativos instalados" }, L"ms-settings:appsfeatures", { L"uninstall programs apps", L"desinstalar programas" } },
+        { { L"Mouse", L"Mouse" }, L"ms-settings:mousetouchpad", { L"pointer sensitivity cursor", L"ponteiro sensibilidade" } },
+        { { L"Keyboard", L"Teclado" }, L"ms-settings:keyboard", { L"typing language input", L"digita\u00E7\u00E3o digitacao idioma entrada" } },
+        { { L"Power & battery", L"Energia e bateria" }, L"ms-settings:powersleep", { L"energy sleep battery", L"suspender" } },
+        { { L"Graphics", L"Gr\u00E1ficos" }, L"ms-settings:display-advancedgraphics", { L"gpu hags vrr", L"graficos placa de v\u00EDdeo video" } },
+        { { L"Game Mode", L"Modo de Jogo" }, L"ms-settings:gaming-gamemode", { L"game gaming", L"jogos" } },
+        { { L"Personalization", L"Personaliza\u00E7\u00E3o" }, L"ms-settings:personalization", { L"background wallpaper theme colors", L"personalizacao plano de fundo papel de parede tema cores" } },
+        { { L"Taskbar", L"Barra de tarefas" }, L"ms-settings:taskbar", { L"tray start", L"bandeja iniciar" } },
+        { { L"Date & time", L"Data e hora" }, L"ms-settings:dateandtime", { L"clock time zone", L"rel\u00F3gio relogio fuso hor\u00E1rio horario" } },
+        { { L"Storage", L"Armazenamento" }, L"ms-settings:storagesense", { L"disk space cleanup", L"disco espa\u00E7o espaco limpeza" } },
+        { { L"Notifications", L"Notifica\u00E7\u00F5es" }, L"ms-settings:notifications", { L"alerts focus", L"notificacoes alertas foco n\u00E3o incomodar nao" } },
+        { { L"Privacy & security", L"Privacidade e seguran\u00E7a" }, L"ms-settings:privacy", { L"permissions camera location", L"seguranca permiss\u00F5es permissoes c\u00E2mera camera localiza\u00E7\u00E3o localizacao" } },
+        { { L"Accounts", L"Contas" }, L"ms-settings:yourinfo", { L"user account sign-in", L"usu\u00E1rio usuario conta entrar" } },
+        { { L"About", L"Sobre" }, L"ms-settings:about", { L"system pc name specs version", L"sistema nome do pc especifica\u00E7\u00F5es especificacoes vers\u00E3o versao" } },
+        { { L"Printers & scanners", L"Impressoras e scanners" }, L"ms-settings:printers", { L"print printer scanner", L"imprimir impressora" } },
     };
 }
