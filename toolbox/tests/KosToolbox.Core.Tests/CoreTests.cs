@@ -578,7 +578,7 @@ public class CatalogTests
     }
 
     [Fact]
-    public void AmdNeverWritesTheLtrOverrides()
+    public void AmdNeverWritesTheRetiredOverrides()
     {
         _ = KosCatalog.Tweaks.Count;
         var saved = AmdGpus.ClassKeys;
@@ -586,7 +586,8 @@ public class CatalogTests
         {
             AmdGpus.ClassKeys = () => new() { @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0001" };
             var driver = KosCatalog.AmdTweaks().Single(t => t.Id == "amd-radeon-tweaks");
-            foreach (var name in new[] { "DisableLTR", "DisableLTREnforcement", "DisableLTRNoSnoopRequirement", "DisableLTRSnoopRequirement", "DisableLTRStrap", "PP_EnableDynamicLTRSupport" })
+            Assert.Contains("PP_SclkDpmDisabled", KosCatalog.AmdRetired); // the problematic DPM and gating values too, not only LTR
+            foreach (var name in KosCatalog.AmdRetired)
             {
                 var spec = Assert.Single(driver.Specs, s => s.Setting.Key.EndsWith(@"\" + name));
                 // every mode deletes it (an older KOS wrote it in Full), none writes it
@@ -599,7 +600,7 @@ public class CatalogTests
         foreach (var file in new[] { "AMD Regs.bat", "AMD Dwords (imribiy).bat" })
             foreach (var line in File.ReadAllLines(Path.Combine(amd, file)))
                 Assert.False(line.TrimStart().StartsWith("reg", StringComparison.OrdinalIgnoreCase) && line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
-                    && line.Contains("LTR", StringComparison.Ordinal), $"{file}: {line}");
+                    && (line.Contains("LTR", StringComparison.Ordinal) || KosCatalog.AmdRetired.Any(n => line.Contains($"/v \"{n}\"", StringComparison.Ordinal))), $"{file}: {line}");
     }
 
     [Fact]

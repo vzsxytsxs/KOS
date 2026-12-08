@@ -28,7 +28,6 @@ Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "EnableUlps_NB" /t REG_DWORD /d "0" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_Force3DPerformanceMode" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_ForceHighDPMLevel" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableAllClockGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableAspmSWL1" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableClkReqSupport" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableCpPowerGating" /t REG_DWORD /d "1" /f > nul 2>&1
@@ -69,11 +68,9 @@ Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableRomMGCGClockGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableSamuClockGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableSamuLightSleep" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableSAMUPowerGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableSdmaMGCG" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableSdmaMGLS" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableStaticGfxMGPowerGating" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableSysClockGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableUVDPowerGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableUVDPowerGatingDynamic" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DisableVceClockGating" /t REG_DWORD /d "1" /f > nul 2>&1
@@ -124,10 +121,7 @@ Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "KMD_DisableDxvaVPClockManagement" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_SclkDeepSleepDisable" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_GPUPowerDownEnabled" /t REG_DWORD /d "0" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_SclkDpmDisabled" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_PcieDpmDisabled" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_MMClockGatingEnabled" /t REG_DWORD /d "0" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_MclkDpmDisabled" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_LSCGDisable" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_ShadowPstateMode" /t REG_DWORD /d "0" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_UserBACOEnable" /t REG_DWORD /d "0" /f > nul 2>&1
@@ -280,7 +274,6 @@ Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "SMU_DisableMmhubPowerGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "SMU_DisableAthubPowerGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "SMU_DisableACG" /t REG_DWORD /d "1" /f > nul 2>&1
-Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_SocclkDpmDisabled" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "PP_EnableDummyPstateTable" /t REG_DWORD /d "0" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DalDisableClockGating" /t REG_DWORD /d "1" /f > nul 2>&1
 Reg.exe add "HKLM\System\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\%G%" /v "DalDisallowpstateChange" /t REG_DWORD /d "1" /f > nul 2>&1

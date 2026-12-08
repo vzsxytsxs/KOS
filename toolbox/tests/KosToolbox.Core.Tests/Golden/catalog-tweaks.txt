@@ -14991,66 +14991,6 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableSAMUPowerGating"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableSAMUPowerGating"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableSAMUPowerGating"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableAllClockGating"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableAllClockGating"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableAllClockGating"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableSysClockGating"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableSysClockGating"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableSysClockGating"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DALDisableAzClockGating"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DALDisableAzClockGating"
@@ -15411,66 +15351,6 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_SclkDpmDisabled"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_SclkDpmDisabled"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_SclkDpmDisabled"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_PcieDpmDisabled"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_PcieDpmDisabled"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_PcieDpmDisabled"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_MclkDpmDisabled"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_MclkDpmDisabled"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_MclkDpmDisabled"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_DisablePowerContainment"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_DisablePowerContainment"
@@ -15537,26 +15417,6 @@ tweak amd-radeon-tweaks
             Kind = DWord
             MachineWide = True
             Name = "PP_DisableThermalManagement"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_SocclkDpmDisabled"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_SocclkDpmDisabled"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_SocclkDpmDisabled"
             Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
             RequiredKey = null
             RequiredKeyMessage = null
@@ -19971,6 +19831,146 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_SclkDpmDisabled"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_SclkDpmDisabled"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_SclkDpmDisabled"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_MclkDpmDisabled"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_MclkDpmDisabled"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_MclkDpmDisabled"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_SocclkDpmDisabled"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_SocclkDpmDisabled"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_SocclkDpmDisabled"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 PP_PcieDpmDisabled"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\PP_PcieDpmDisabled"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_PcieDpmDisabled"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableAllClockGating"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableAllClockGating"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableAllClockGating"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableSysClockGating"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableSysClockGating"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableSysClockGating"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001 \u2192 DisableSAMUPowerGating"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\\DisableSAMUPowerGating"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableSAMUPowerGating"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 ReportAnalytics"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\ReportAnalytics"
@@ -21411,66 +21411,6 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableSAMUPowerGating"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableSAMUPowerGating"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableSAMUPowerGating"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableAllClockGating"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableAllClockGating"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableAllClockGating"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableSysClockGating"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableSysClockGating"
-            Kind = DWord
-            MachineWide = True
-            Name = "DisableSysClockGating"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DALDisableAzClockGating"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DALDisableAzClockGating"
@@ -21831,66 +21771,6 @@ tweak amd-radeon-tweaks
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_SclkDpmDisabled"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_SclkDpmDisabled"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_SclkDpmDisabled"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_PcieDpmDisabled"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_PcieDpmDisabled"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_PcieDpmDisabled"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_MclkDpmDisabled"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_MclkDpmDisabled"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_MclkDpmDisabled"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
             Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_DisablePowerContainment"
             Hive = LocalMachine
             Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_DisablePowerContainment"
@@ -21957,26 +21837,6 @@ tweak amd-radeon-tweaks
             Kind = DWord
             MachineWide = True
             Name = "PP_DisableThermalManagement"
-            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          full: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-        }
-      }
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_SocclkDpmDisabled"
-            Hive = LocalMachine
-            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_SocclkDpmDisabled"
-            Kind = DWord
-            MachineWide = True
-            Name = "PP_SocclkDpmDisabled"
             Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
             RequiredKey = null
             RequiredKeyMessage = null
@@ -26377,6 +26237,146 @@ tweak amd-radeon-tweaks
             Kind = DWord
             MachineWide = True
             Name = "PP_EnableDynamicLTRSupport"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_SclkDpmDisabled"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_SclkDpmDisabled"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_SclkDpmDisabled"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_MclkDpmDisabled"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_MclkDpmDisabled"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_MclkDpmDisabled"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_SocclkDpmDisabled"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_SocclkDpmDisabled"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_SocclkDpmDisabled"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 PP_PcieDpmDisabled"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\PP_PcieDpmDisabled"
+            Kind = DWord
+            MachineWide = True
+            Name = "PP_PcieDpmDisabled"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableAllClockGating"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableAllClockGating"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableAllClockGating"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableSysClockGating"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableSysClockGating"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableSysClockGating"
+            Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          default: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          experimental: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          full: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          safe: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002 \u2192 DisableSAMUPowerGating"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\\DisableSAMUPowerGating"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableSAMUPowerGating"
             Path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002"
             RequiredKey = null
             RequiredKeyMessage = null
