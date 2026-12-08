@@ -40,4 +40,18 @@ public class EngineLanguageTests
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
         }
     }
+
+    /// <summary>The status window's Portuguese, shortened to fit its columns (as long as the English), and its singular.</summary>
+    [Fact]
+    public void TheStatusWindowsPortugueseFitsAndAgrees()
+    {
+        using var _ = UiLanguage.Use(true);
+        Assert.Equal("Ventoinha da GPU", Txt.EngStFanCurve);
+        Assert.Equal("GPU no Gamemode", Txt.EngStGpuProfile);
+        Assert.Equal("Barra de tarefas", Txt.EngTaskbarStyle);
+        Assert.Equal("12 jogos · relida quando um launcher muda", Txt.EngStGames(12));
+        Assert.Equal("270 filtros · 1 bloqueada", Txt.EngStFirewall(270, 1, popups: true));
+        Assert.Equal("270 filtros · 0 bloqueadas · sem pop-ups", Txt.EngStFirewall(270, 0, popups: false));
+        Assert.Equal("270 filtros · 2 bloqueadas", Txt.EngStFirewall(270, 2, popups: true));
+    }
 }
