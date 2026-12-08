@@ -261,12 +261,15 @@ public sealed class AttackSharkDriver : PeripheralDriver
     /// <summary>Writes back a report read earlier (04, 05, 06 or 08, checksum intact), e.g. to undo a test; read back byte for byte.</summary>
     public PeripheralState Restore(byte[] report)
     {
+        Require(Restorable(report), $"Only a valid 04, 05, 06 or 08 report can be written back (this one has {report.Length} bytes).");
         var id = report[0];
-        Require(id is AttackSharkCodec.Dpi or AttackSharkCodec.Light or AttackSharkCodec.Polling or AttackSharkCodec.Buttons && AttackSharkCodec.Valid(report, id),
-            "Only a valid 04, 05, 06 or 08 report can be written back.");
         var want = report[..AttackSharkCodec.LengthOf(id)];
         return Write(id, _ => want, now => now.AsSpan().SequenceEqual(want) ? null : $"Report {id:X2} reads back differently.");
     }
+
+    /// <summary>A report <see cref="Restore"/> takes: 04, 05, 06 or 08 at its full length, checksum intact (an empty or cut one is refused, never indexed).</summary>
+    public static bool Restorable(byte[]? report) => report is { Length: > 0 } && report[0] is var id
+        && id is AttackSharkCodec.Dpi or AttackSharkCodec.Light or AttackSharkCodec.Polling or AttackSharkCodec.Buttons && AttackSharkCodec.Valid(report, id);
 
     /// <summary>The raw report as last read (for a backup before changing it), or null.</summary>
     public byte[]? Raw(byte id) => Current(id)?.ToArray();

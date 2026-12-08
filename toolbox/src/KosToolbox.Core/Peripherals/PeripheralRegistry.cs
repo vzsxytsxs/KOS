@@ -56,6 +56,13 @@ public static class PeripheralRegistry
         ("Corsair", "iCUE", new[] { "iCUE", "Corsair.Service", "CorsairDeviceControlService", "iCUEDevicePluginHost" }),
     };
 
+    /// <summary>Whether a process (name with or without .exe) is one of these vendor apps.</summary>
+    public static bool IsVendorApp(string processName)
+    {
+        var name = processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? processName[..^4] : processName;
+        return Apps.Any(a => a.Processes.Any(p => p.Equals(name, StringComparison.OrdinalIgnoreCase)));
+    }
+
     /// <summary>The vendor app running now that may overwrite this family's settings, or null.</summary>
     public static string? RunningVendorApp(string family)
     {

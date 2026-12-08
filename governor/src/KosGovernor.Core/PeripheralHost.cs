@@ -26,6 +26,17 @@ internal sealed class GamemodePeripheralHost(
     readonly Action<GamemodePeripheralState?> _saveState = saveState ?? GamemodePeripheral.SaveState;
     readonly Action<GamemodePeripheral> _saveConfig = saveConfig ?? (c => c.Save());
 
+    /// <summary>A warning the user must see (the engine's tray balloon): a device whose settings from before gamemode can't all go back.</summary>
+    public static Action<string, string>? Warn { get; set; }
+    /// <summary>Devices already warned about in this run: one balloon each, the log has every time.</summary>
+    static readonly HashSet<string> Warned = new();
+
+    static void WarnOnce(string device, string text)
+    {
+        Log.Warn($"Gamemode mouse: {device}: {text}");
+        if (Warned.Add(device + text)) Warn?.Invoke($"Gamemode: {device}", text);
+    }
+
     public void Switch(bool on)
     {
         try { if (on) TurnOn(); else TurnOff(); }
@@ -108,7 +119,18 @@ internal sealed class GamemodePeripheralHost(
             entry = StillAsLeft(before, after, Before(d, s, applied), changed);
             if (changed.Count > 0) Log.Info($"Gamemode mouse: {before.Name}: {string.Join(", ", changed)} changed since gamemode set it: left as it is.");
         }
-        return Write(drivers, entry, $"the settings from before gamemode for {before.Name}");
+        try
+        {
+            var ok = Write(drivers, entry, $"the settings from before gamemode for {before.Name}", out var reached);
+            if (!ok && reached) WarnOnce(before.Name ?? "a device", "its settings from before gamemode couldn't be written back; gamemode off tries again. Check it in its maker's app.");
+            return ok;
+        }
+        catch (Exception ex) // one device never stops the others from going back
+        {
+            Log.Error($"Gamemode mouse: putting back {before.Name} failed", ex);
+            WarnOnce(before.Name ?? "a device", "its settings from before gamemode couldn't be written back; gamemode off tries again. Check it in its maker's app.");
+            return false;
+        }
     }
 
     /// <summary>The entry to write back: each value of <paramref name="before"/> whose current value is still what gamemode left.</summary>
@@ -134,6 +156,9 @@ internal sealed class GamemodePeripheralHost(
             r.KeyboardSwitches = merged.SameAs(nc) ? null : merged; // nothing to write when every key was changed
         }
         else r.KeyboardSwitches = Keep(before.KeyboardSwitches, after.KeyboardSwitches is null && now.KeyboardSwitches is null, "switches");
+        r.AngleSnap = Keep(before.AngleSnap, after.AngleSnap == now.AngleSnap, "angle snap");
+        r.Ripple = Keep(before.Ripple, after.Ripple == now.Ripple, "ripple control");
+        r.DebounceMs = Keep(before.DebounceMs, after.DebounceMs == now.DebounceMs, "key response");
         r.MouseDpiReport = Keep(before.MouseDpiReport, Same(after.MouseDpiReport, now.MouseDpiReport), "DPI settings");
         r.MouseLightReport = Keep(before.MouseLightReport, Same(after.MouseLightReport, now.MouseLightReport), "light settings");
         return r;
@@ -190,10 +215,15 @@ internal sealed class GamemodePeripheralHost(
         }
         if (d is AttackSharkDriver x)
         {
-            // Every write is stored: the whole reports go back as they were (the DPI stays in its report, so b.Dpi isn't used).
-            b.Dpi = null;
+            // Every write is stored: the whole reports go back as they were. The decoded values are kept too: what goes back if a saved
+            // report is ever unusable (a friend's engine failed every gamemode off on one), and what tells a value the user changed.
             if (e.Dpi is not null || e.AngleSnap is not null || e.Ripple is not null) b.MouseDpiReport = x.Raw(AttackSharkCodec.Dpi);
             if (e.Brightness is not null || e.Effect is not null || e.DebounceMs is not null) b.MouseLightReport = x.Raw(AttackSharkCodec.Light);
+            b.AngleSnap = e.AngleSnap is null ? null : x.Extras?.AngleSnap;
+            b.Ripple = e.Ripple is null ? null : x.Extras?.Ripple;
+            b.DebounceMs = e.DebounceMs is null ? null : x.Extras?.DebounceMs;
+            b.Brightness = e.Brightness is null ? null : s.Brightness;
+            if (e.Effect is not null && s.Lighting is { Effect: not LightingEffect.Other } xl) (b.Effect, b.Color) = (xl.Effect, xl.Color);
             return b;
         }
         b.Brightness = e.Brightness is null ? null : LiveBrightness(d);
@@ -219,14 +249,16 @@ internal sealed class GamemodePeripheralHost(
     /// </summary>
     static void WriteAttackShark(AttackSharkDriver x, PeripheralState now, GamemodePeripheralEntry e)
     {
-        if (e.MouseDpiReport is { } dpi) { if (x.Raw(AttackSharkCodec.Dpi) is not { } cur || !cur.AsSpan().SequenceEqual(dpi)) x.Restore(dpi); }
+        var hasDpi = e.Dpi is not null || e.AngleSnap is not null || e.Ripple is not null;
+        if (Usable(e, e.MouseDpiReport, "DPI settings", hasDpi) is { } dpi) { if (x.Raw(AttackSharkCodec.Dpi) is not { } cur || !cur.AsSpan().SequenceEqual(dpi)) x.Restore(dpi); }
         else
         {
             if (e.Dpi is { } v && now.Dpi?.X != v) x.SetDpi(v, v);
             if (e.AngleSnap is { } a && x.Extras?.AngleSnap != a) x.SetAngleSnap(a);
             if (e.Ripple is { } rp && x.Extras?.Ripple != rp) x.SetRipple(rp);
         }
-        if (e.MouseLightReport is { } light) { if (x.Raw(AttackSharkCodec.Light) is not { } cur || !cur.AsSpan().SequenceEqual(light)) x.Restore(light); }
+        var hasLight = e.Brightness is not null || e.Effect is not null || e.DebounceMs is not null;
+        if (Usable(e, e.MouseLightReport, "light settings", hasLight) is { } light) { if (x.Raw(AttackSharkCodec.Light) is not { } cur || !cur.AsSpan().SequenceEqual(light)) x.Restore(light); }
         else
         {
             if (e.Brightness == 0) { if (now.Lighting?.Effect != LightingEffect.Off) x.SetLighting(LightingEffect.Off, 0); }
@@ -234,6 +266,19 @@ internal sealed class GamemodePeripheralHost(
                 x.SetLighting(fx, e.Color ?? 0xFFFFFF);
             if (e.DebounceMs is { } ms && x.Extras?.DebounceMs != ms) x.SetDebounce(ms);
         }
+    }
+
+    /// <summary>
+    /// A saved report gamemode off can write back, or null: an unusable one (empty, cut, wrong id or checksum) is dropped with a warning,
+    /// and the decoded values from before gamemode go back instead when there are any (<paramref name="decoded"/>).
+    /// </summary>
+    static byte[]? Usable(GamemodePeripheralEntry e, byte[]? report, string what, bool decoded)
+    {
+        if (report is null || AttackSharkDriver.Restorable(report)) return report;
+        WarnOnce(e.Name ?? "Attack Shark X11", decoded
+            ? $"the saved {what} from before gamemode were unreadable ({report.Length} bytes); the values read before gamemode went back instead."
+            : $"the saved {what} from before gamemode were unreadable ({report.Length} bytes) and can't be put back. Check the mouse in its maker's app.");
+        return null;
     }
 
     /// <summary>

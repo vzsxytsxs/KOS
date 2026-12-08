@@ -48,13 +48,14 @@ public static class EngineHost
         // NVML opened for the GPU profile is closed in the same task scope, so the status window doesn't book its ~20 MB to another task.
         using (GpuTuner.UseNvml()) gpu.RecoverAtStart();
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on); };
+        Tray? shown = null;
+        GamemodePeripheralHost.Warn = (title, text) => shown?.Balloon(title, text, warning: true); // set once the tray is up
         var mice = new GamemodePeripheralHost(); // peripherals: gamemode mouse settings
         mice.RecoverAtStart();
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Peripherals)) mice.Switch(on); };
         SwitchEqualizer(false); // a gamemode the engine didn't end left the gamemode profiles playing
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Equalizer)) SwitchEqualizer(on); };
         var recovery = new GpuRecovery();
-        Tray? shown = null;
         PhoneApiRunner? phoneApi = null; // made below; the status window reads it
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Balloon(title, text, warning: true));
         using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi), sample), firewall.Answer);
