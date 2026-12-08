@@ -33,7 +33,7 @@ public sealed class UserLaunchTests
         }
         finally
         {
-            try { Process.GetProcessById(pid).Kill(); } catch (ArgumentException) { } // already ended
+            try { Process.GetProcessById(pid).Kill(entireProcessTree: true); } catch (ArgumentException) { } // already ended; the tree too, or its ping is left without a parent
             CloseHandle(process);
             CloseHandle(thread);
         }
@@ -75,7 +75,7 @@ public sealed class UserLaunchTests
             Assert.Contains("S-1-16-8192", text);     // medium mandatory level
             Assert.DoesNotContain("S-1-16-12288", text); // never high
             Thread.Sleep(500);
-            child =Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == t.Pid);
+            child = Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == t.Pid);
             Assert.NotEqual(0, child); // the ping it started runs, under the terminal (outer cmd, inner cmd, ping)
         }
         Assert.True(ended.Wait(5000));
@@ -105,10 +105,20 @@ public sealed class UserLaunchTests
     [Fact]
     public void Looking_for_the_terminal_s_ping_skips_a_ping_whose_parent_has_ended()
     {
-        // CI run 47914618639: an unrelated ping's parent had exited, so walking every PING threw instead of skipping it.
-        Process.Start(new ProcessStartInfo("cmd.exe", "/d /c start \"\" /b ping -n 4 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!.WaitForExit();
-        var orphans = Process.GetProcessesByName("PING").Select(p => p.Id).ToList();
-        Assert.Contains(orphans, id => ParentOf(id) != 0 && ParentOf(ParentOf(id)) == 0); // its parent is gone, and that is not an error
+        // CI run 47914618639: a ping whose parent had exited was on the machine, so walking every PING threw instead of skipping it.
+        var before = Process.GetProcessesByName("PING").Select(p => p.Id).ToHashSet();
+        Process.Start(new ProcessStartInfo("cmd.exe", "/d /c start \"\" /b ping -n 30 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!.WaitForExit();
+        var mine = Process.GetProcessesByName("PING").Where(p => !before.Contains(p.Id)).ToList();
+        try
+        {
+            Assert.NotEmpty(mine);
+            Assert.All(mine, p => { Assert.NotEqual(0, ParentOf(p.Id)); Assert.Equal(0, ParentOf(ParentOf(p.Id))); }); // its parent is gone, and that is not an error
+            Assert.Equal(0, Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == Environment.ProcessId)); // the terminal test's walk, over all of them
+        }
+        finally
+        {
+            foreach (var p in mine) { try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
+        }
     }
 
     static int ParentOf(int pid)
