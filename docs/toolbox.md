@@ -72,9 +72,9 @@ A single window with a sidebar of pages in groups (Overview, Tune, System, Softw
   The task counts the boots; KOS Engine, after running for the time set in Settings › Boot safety net (30 s to 30 min, 2 min by default) in a later boot,
   confirms and deletes the pending state. At the third boot without a confirmation the task puts each change back to its option before (catalog values,
   ids checked again), writes `undone.txt`, removes the pending state and restarts once; a failed undo never restarts. Home then says what was put back and
-  why. A change whose option before is the less secure one (the one the catalog asks to confirm, such as memory integrity off) is never put back by the
+  why. A change whose option before is the less secure one (the catalog's less secure option, such as memory integrity, LSA protection or UAC off, or one it asks to confirm) is never put back by the
   task: power cycles at the sign-in screen must not turn a protection off. It is held: `kos-undo.cmd` stays and Home says how to put it back by hand.
-  Turning KOS Engine's sign-in off drops a pending change (kept as it is). Not protected (logged, and said after Apply): a change whose state before
+  Turning KOS Engine's sign-in off drops a pending change and its `kos-undo.cmd` (the change is kept as it is, with no net). Not protected (logged, and said after Apply): a change whose state before
   matched none of its options, a scripted change, a PC without the KOS Engine sign-in task, a Toolbox file outside an admin-only Program Files folder,
   more than 32 changes waiting.
   **When Windows doesn't start at all:** open a command prompt from Windows' recovery screen or from the KOS USB/ISO (*Repair your computer* ›

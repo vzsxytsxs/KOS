@@ -240,8 +240,12 @@ public static class BootGuard
         return RunAtBoot(GuardFiles.Load, GuardFiles.Save, UndoOne, LowersSecurity, Restart);
     }
 
-    /// <summary>Putting <paramref name="c"/>'s option before back would need the High-risk confirmation (it is the less secure one).</summary>
-    internal static bool LowersSecurity(GuardChange c) => KosCatalog.Find(c.Tweak) is not { } t || t.ConfirmationFor(c.Undo) is not null;
+    /// <summary>
+    /// <paramref name="c"/>'s option before is the catalog's less secure one (LSA protection off, UAC off…) or one it asks to confirm:
+    /// never put back by the boot task.
+    /// </summary>
+    internal static bool LowersSecurity(GuardChange c) =>
+        KosCatalog.Find(c.Tweak) is not { } t || c.Undo == t.LessSecureOption || t.ConfirmationFor(c.Undo) is not null;
 
     internal static int RunAtBoot(Func<GuardState?> load, Action<GuardState?> save, Func<GuardChange, bool> undo, Func<GuardChange, bool> lowersSecurity, Action restart)
     {

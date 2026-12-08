@@ -149,6 +149,11 @@ public sealed class BootGuardTests : IDisposable
         Assert.False(BootGuard.LowersSecurity(new GuardChange("hvci", "off", "on")));
         Assert.False(BootGuard.LowersSecurity(new GuardChange("disable-dynamic-tick", "Yes", "unset")));
         Assert.True(BootGuard.LowersSecurity(new GuardChange("no-such-tweak", "on", "off"))); // unknown: never automatic
+        // every protected tweak: the boot task never lands on its less secure option, High risk or not (LSA protection, SEHOP, UAC…)
+        foreach (var t in KosCatalog.Tweaks.Where(BootGuard.Guarded))
+            foreach (var o in t.Options.Where(o => o.Key == t.LessSecureOption))
+                Assert.True(BootGuard.LowersSecurity(new GuardChange(t.Id, t.Options.First(x => x.Key != o.Key).Key, o.Key)), t.Id);
+        Assert.Contains(KosCatalog.Tweaks.Where(BootGuard.Guarded), t => t.LessSecureOption is not null && t.Risk != TweakRisk.High);
 
         GuardState? saved = State(2, new GuardChange("disable-dynamic-tick", "Yes", "unset"), new GuardChange("hvci", "on", "off"));
         var undone = new List<string>();

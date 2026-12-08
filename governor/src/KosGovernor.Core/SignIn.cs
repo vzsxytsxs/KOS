@@ -117,6 +117,11 @@ public static class SignIn
     {
         var pending = KosToolbox.Core.Safety.GuardFiles.Pending;
         if (!File.Exists(pending)) return;
+        if (KosToolbox.Core.Persistence.AdminFolder.Problem(KosToolbox.Core.Persistence.AppPaths.TheKosRoot, KosToolbox.Core.Safety.GuardFiles.Folder) is { } problem)
+        {
+            Log.Warn($"Boot safety net: {pending} left ({problem}).");
+            return;
+        }
         try
         {
             File.Delete(pending);
