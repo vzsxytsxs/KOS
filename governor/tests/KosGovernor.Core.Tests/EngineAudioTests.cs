@@ -73,8 +73,8 @@ public sealed class EngineAudioTests
     public void Unknown_ids_are_refused_without_touching_the_sound()
     {
         var audio = new EngineAudio();
-        Assert.Equal("audio-unknown", audio.SetDefault("000000000000"));
         if (PlaybackDevices().Count == 0) return; // no sound on this PC (CI): no default output to look in
+        Assert.Equal("audio-unknown", audio.SetDefault("000000000000"));
         Assert.Equal("audio-unknown", audio.SetVolume("000000000000", 50));
         Assert.Equal("audio-unknown", audio.SetMute("000000000000", true));
     }
@@ -100,23 +100,27 @@ public sealed class EngineAudioTests
         Assert.True(now.Apps.Length <= EngineAudio.MaxApps);
         Assert.All(now.Apps, a => { Assert.Matches("^[0-9a-f]{12}$", a.Id); Assert.InRange(a.Volume, 0, 100); Assert.False(string.IsNullOrEmpty(a.Name)); });
 
-        // The same values written back: the user's sound stays as it was.
-        Assert.Null(audio.SetVolume(null, now.Volume));
-        Assert.Null(audio.SetMute(null, now.Muted));
-        foreach (var app in now.Apps)
+        // The same values written back. Other programs' sessions are left alone (the own-session test writes to its own); the endpoint is
+        // put back from the toolbox's reading in any case, so a broken write (or the rounding to whole percent) never stays on the user's PC.
+        try
         {
-            Assert.Null(audio.SetVolume(app.Id, app.Volume));
-            Assert.Null(audio.SetMute(app.Id, app.Muted));
+            Assert.Null(audio.SetVolume(null, now.Volume));
+            Assert.Null(audio.SetMute(null, now.Muted));
+            // Already the default for every role: setting it again changes nothing. (Not run when the communications default is another
+            // device: SetDefault would move it, and the user's setup must stay as it was.)
+            if (main.DefaultCommunications) Assert.Null(audio.SetDefault(output.Id));
+            var after = audio.Read();
+            Assert.Equal(now.Volume, after.Volume);
+            Assert.Equal(now.Muted, after.Muted);
+            Assert.Equal(output.Id, after.Outputs.Single(o => o.Default).Id);
         }
-        // Already the default for every role: setting it again changes nothing. (Not run when the communications default is another
-        // device: SetDefault would move it, and the user's setup must stay as it was.)
-        if (main.DefaultCommunications) Assert.Null(audio.SetDefault(output.Id));
-        var after = audio.Read();
-        Assert.Equal(now.Volume, after.Volume);
-        Assert.Equal(now.Muted, after.Muted);
-        Assert.Equal(output.Id, after.Outputs.Single(o => o.Default).Id);
-        foreach (var app in now.Apps.Where(a => after.Apps.Any(b => b.Id == a.Id)))
-            Assert.Equal((app.Volume, app.Muted), after.Apps.Where(b => b.Id == app.Id).Select(b => (b.Volume, b.Muted)).First());
+        finally
+        {
+            // Only what changed: the toolbox's SetMute takes S_FALSE ("already so") as a failure.
+            var back = PlaybackDevices().Single(d => d.Id == main.Id);
+            if (back.Volume != main.Volume) AudioDevices.SetVolume(main.Id, main.Volume);
+            if (back.Muted != main.Muted) AudioDevices.SetMute(main.Id, main.Muted);
+        }
     }
 
     // Live: this test process plays silence, so its own session (nobody hears it) is changed and read back, then the stop ends it.
