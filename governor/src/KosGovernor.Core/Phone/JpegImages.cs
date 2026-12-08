@@ -10,7 +10,7 @@ public static class JpegImages
 {
     const long MaxFileBytes = 4 * 1024 * 1024;
     const long MaxDecodedPixels = 40_000_000; // a 4 MB PNG can claim far more; refused before anything is drawn
-    const int IconSize = 256;
+    const int IconSize = 256; // an icon's side when its frames can't be read
     const uint Background = 0xFF202020; // what transparent pixels (PNG alpha, icon edges) become: the phone's dark card
     static readonly int[] Qualities = [85, 72, 58, 45];
     static readonly object Gate = new();
@@ -23,7 +23,7 @@ public static class JpegImages
     {
         if (maxWidth <= 0 || maxHeight <= 0 || maxBytes <= 0) return null;
         var bytes = ReadImageFile(imageFile);
-        var icon = LocalFile(iconSource, ".exe", ".ico") ? iconSource : null;
+        var icon = LocalFile(iconSource, ".exe", ".ico");
         if (bytes == null && icon == null) return null;
         lock (Gate)
         {
@@ -59,27 +59,32 @@ public static class JpegImages
 
     // ---------- inputs ----------
 
-    /// <summary>A path on a local drive letter (no UNC, no device or stream syntax), with one of the extensions, existing, not a reparse point.</summary>
-    static bool LocalFile(string? path, params string[] extensions)
+    /// <summary>
+    /// The path (with / as \) when it is on a local drive letter (no UNC, no device or stream syntax), has one of the extensions, exists and
+    /// isn't a reparse point; null otherwise.
+    /// </summary>
+    static string? LocalFile(string? path, params string[] extensions)
     {
+        path = path?.Replace('/', '\\');
         if (string.IsNullOrEmpty(path) || path.Length < 4 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\'
-            || path.IndexOf(':', 2) >= 0 || path.Contains('/') || !extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)) return false;
+            || path.IndexOf(':', 2) >= 0 || !extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)) return null;
         try
         {
-            if (new DriveInfo(path[..1]).DriveType is not (DriveType.Fixed or DriveType.Removable)) return false;
+            if (new DriveInfo(path[..1]).DriveType is not (DriveType.Fixed or DriveType.Removable)) return null;
             var info = new FileInfo(path);
-            return info.Exists && !info.Attributes.HasFlag(FileAttributes.ReparsePoint);
+            return info.Exists && !info.Attributes.HasFlag(FileAttributes.ReparsePoint) ? path : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; } // unreadable: no cover from it
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; } // unreadable: no cover from it
     }
 
     /// <summary>The bytes of a local .jpg/.jpeg/.png of at most 4 MB that starts like a JPEG or a PNG; null otherwise.</summary>
     static byte[]? ReadImageFile(string? path)
     {
-        if (!LocalFile(path, ".jpg", ".jpeg", ".png")) return null;
+        path = LocalFile(path, ".jpg", ".jpeg", ".png");
+        if (path == null) return null;
         try
         {
-            using var f = new FileStream(path!, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (f.Length is < 8 or > MaxFileBytes) return null; // checked on the open handle, the one that is read
             var bytes = new byte[f.Length];
             f.ReadExactly(bytes);
@@ -110,26 +115,27 @@ public static class JpegImages
         finally { Marshal.Release(stream); } // the bitmap reads the stream until disposed
     }
 
-    /// <summary>The file's icon at 256 x 256 (Windows picks the largest frame and scales it), alpha-blended onto the background.</summary>
+    /// <summary>The file's largest icon at its own size (never enlarged here), alpha-blended onto the background.</summary>
     static (byte[] Jpeg, int Width, int Height)? FromIcon(string file, int maxWidth, int maxHeight, int maxBytes)
     {
-        if (PrivateExtractIconsW(file, 0, IconSize, IconSize, out var icon, IntPtr.Zero, 1, 0) is 0 or uint.MaxValue || icon == IntPtr.Zero) return null;
+        var side = LargestIconSide(file);
+        if (PrivateExtractIconsW(file, 0, side, side, out var icon, IntPtr.Zero, 1, 0) is 0 or uint.MaxValue || icon == IntPtr.Zero) return null;
         try
         {
             // DrawIconEx through the canvas's DC blends the icon's alpha; GdipCreateBitmapFromHICON drops it for 32-bit icons.
-            var canvas = Canvas(IconSize, IconSize, out var g);
+            var canvas = Canvas(side, side, out var g);
             if (canvas == IntPtr.Zero) return null;
             try
             {
                 var drawn = false;
                 if (GdipGetDC(g, out var dc) == 0)
                 {
-                    drawn = DrawIconEx(dc, 0, 0, icon, IconSize, IconSize, 0, IntPtr.Zero, DiNormal);
+                    drawn = DrawIconEx(dc, 0, 0, icon, side, side, 0, IntPtr.Zero, DiNormal);
                     GdipReleaseDC(g, dc);
                 }
                 GdipDeleteGraphics(g);
                 g = IntPtr.Zero;
-                return drawn ? Encode(canvas, IconSize, IconSize, maxWidth, maxHeight, maxBytes) : null;
+                return drawn ? Encode(canvas, side, side, maxWidth, maxHeight, maxBytes) : null;
             }
             finally
             {
@@ -138,6 +144,56 @@ public static class JpegImages
             }
         }
         finally { DestroyIcon(icon); }
+    }
+
+    /// <summary>
+    /// The side of the largest frame of the file's first icon (the .ico's directory, or the .exe's first RT_GROUP_ICON: the icon
+    /// PrivateExtractIcons takes at index 0); 256 when it can't be read (Windows then scales its best frame).
+    /// </summary>
+    static unsafe int LargestIconSide(string file)
+    {
+        try
+        {
+            if (file.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+            {
+                using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var head = new byte[6 + 16 * 64];
+                return Largest(head.AsSpan(0, f.ReadAtLeast(head, head.Length, throwOnEndOfStream: false)), 16);
+            }
+            var module = LoadLibraryExW(file, IntPtr.Zero, LoadLibraryAsDatafile | LoadLibraryAsImageResource);
+            if (module == IntPtr.Zero) return IconSize;
+            try
+            {
+                var side = 0;
+                EnumResourceNamesW(module, RtGroupIcon, &FirstGroup, (IntPtr)(&side));
+                return side > 0 ? side : IconSize;
+            }
+            finally { FreeLibrary(module); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return IconSize; } // unreadable header: Windows' pick
+    }
+
+    /// <summary>ICONDIR / GRPICONDIR: reserved, type 1, count, then entries (16 bytes in a file, 14 in a resource) that start with width, height (0 = 256).</summary>
+    static int Largest(ReadOnlySpan<byte> dir, int entrySize)
+    {
+        if (dir.Length < 6 || dir[2] != 1 || dir[3] != 0) return IconSize;
+        var side = 0;
+        for (var i = 0; i < (dir[4] | dir[5] << 8) && 6 + (i + 1) * entrySize <= dir.Length; i++)
+        {
+            int w = dir[6 + i * entrySize], h = dir[7 + i * entrySize];
+            side = Math.Max(side, Math.Max(w == 0 ? 256 : w, h == 0 ? 256 : h));
+        }
+        return side > 0 ? side : IconSize;
+    }
+
+    [UnmanagedCallersOnly]
+    static unsafe int FirstGroup(IntPtr module, IntPtr type, IntPtr name, IntPtr state)
+    {
+        var info = FindResourceW(module, name, RtGroupIcon);
+        var data = info == IntPtr.Zero ? IntPtr.Zero : LoadResource(module, info);
+        var bytes = data == IntPtr.Zero ? IntPtr.Zero : LockResource(data);
+        if (bytes != IntPtr.Zero) *(int*)state = Largest(new ReadOnlySpan<byte>((void*)bytes, (int)SizeofResource(module, info)), 14);
+        return 0; // stop: only the first group
     }
 
     // ---------- scale and encode (called under Gate) ----------
@@ -312,4 +368,15 @@ public static class JpegImages
     static extern uint PrivateExtractIconsW(string file, int index, int cx, int cy, out IntPtr icon, IntPtr ids, uint count, uint flags);
     [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr hdc, int x, int y, IntPtr icon, int cx, int cy, uint step, IntPtr brush, uint flags);
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+
+    const uint LoadLibraryAsDatafile = 0x2, LoadLibraryAsImageResource = 0x20;
+    static readonly IntPtr RtGroupIcon = 14;
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryExW(string file, IntPtr reserved, uint flags);
+    [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
+    [DllImport("kernel32.dll")]
+    static extern unsafe bool EnumResourceNamesW(IntPtr module, IntPtr type, delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, int> callback, IntPtr state);
+    [DllImport("kernel32.dll")] static extern IntPtr FindResourceW(IntPtr module, IntPtr name, IntPtr type);
+    [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr module, IntPtr info);
+    [DllImport("kernel32.dll")] static extern IntPtr LockResource(IntPtr data);
+    [DllImport("kernel32.dll")] static extern uint SizeofResource(IntPtr module, IntPtr info);
 }

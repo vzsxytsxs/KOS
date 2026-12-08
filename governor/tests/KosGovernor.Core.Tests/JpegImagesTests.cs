@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using KosGovernor.Core;
 using Xunit;
 
@@ -39,20 +40,26 @@ public sealed class JpegImagesTests : IDisposable
 
     string Png(string name, int w, int h, int[]? px = null) => Write(name, ImageFiles.Png(w, h, px ?? Gradient(w, h)));
 
-    /// <summary>A .ico with one 64 x 64 PNG frame (Windows reads PNG frames in .ico files).</summary>
-    string Ico()
+    /// <summary>A .ico with a 16 x 16 and a side x side PNG frame (Windows reads PNG frames in .ico files; 256 is written as 0).</summary>
+    string Ico(int side = 64)
     {
-        var png = ImageFiles.Png(64, 64, Gradient(64, 64));
-        var ico = new byte[22 + png.Length];
+        var png = ImageFiles.Png(side, side, Gradient(side, side));
+        var tiny = ImageFiles.Png(16, 16, Gradient(16, 16));
+        var ico = new byte[6 + 2 * 16 + tiny.Length + png.Length];
         BinaryPrimitives.WriteInt16LittleEndian(ico.AsSpan(2), 1);   // type: icon
-        BinaryPrimitives.WriteInt16LittleEndian(ico.AsSpan(4), 1);   // one frame
-        ico[6] = 64; ico[7] = 64;
-        BinaryPrimitives.WriteInt16LittleEndian(ico.AsSpan(10), 1);  // planes
-        BinaryPrimitives.WriteInt16LittleEndian(ico.AsSpan(12), 32); // bits
-        BinaryPrimitives.WriteInt32LittleEndian(ico.AsSpan(14), png.Length);
-        BinaryPrimitives.WriteInt32LittleEndian(ico.AsSpan(18), 22);
-        png.CopyTo(ico, 22);
-        return Write("game.ico", ico);
+        BinaryPrimitives.WriteInt16LittleEndian(ico.AsSpan(4), 2);   // two frames, the small one first
+        var offset = 6 + 2 * 16;
+        foreach (var (frame, size, entry) in new[] { (tiny, 16, 6), (png, side, 22) })
+        {
+            ico[entry] = ico[entry + 1] = (byte)(size == 256 ? 0 : size);
+            BinaryPrimitives.WriteInt16LittleEndian(ico.AsSpan(entry + 4), 1);  // planes
+            BinaryPrimitives.WriteInt16LittleEndian(ico.AsSpan(entry + 6), 32); // bits
+            BinaryPrimitives.WriteInt32LittleEndian(ico.AsSpan(entry + 8), frame.Length);
+            BinaryPrimitives.WriteInt32LittleEndian(ico.AsSpan(entry + 12), offset);
+            frame.CopyTo(ico, offset);
+            offset += frame.Length;
+        }
+        return Write($"game{side}.ico", ico);
     }
 
     /// <summary>Width and height from the first SOF0/SOF2 segment, walking the segments by their lengths; asserts SOI first and EOI last.</summary>
@@ -82,6 +89,14 @@ public sealed class JpegImagesTests : IDisposable
         Assert.Equal((120, 360), JpegSize(JpegImages.Cover(Png("tall.png", 300, 900), null)));
 
     [Fact]
+    public void ForwardSlashesAreReadAsBackslashes()
+    {
+        Assert.Equal((240, 120), JpegSize(JpegImages.Cover(Png("slash.png", 600, 300).Replace('\\', '/'), null)));
+        Assert.Equal((64, 64), JpegSize(JpegImages.Cover(null, Ico().Replace('\\', '/'))));
+        Assert.Null(JpegImages.Cover("//127.0.0.1/c$/cover.png", "//127.0.0.1/c$/Windows/explorer.exe")); // still a UNC path
+    }
+
+    [Fact]
     public void ASmallImageIsNotScaledUp() =>
         Assert.Equal((100, 50), JpegSize(JpegImages.Cover(Png("small.png", 100, 50), Ico())));
 
@@ -94,8 +109,46 @@ public sealed class JpegImagesTests : IDisposable
     }
 
     [Fact]
-    public void TheIconIsUsedWithoutAnImage() =>
-        Assert.Equal((240, 240), JpegSize(JpegImages.Cover(null, Ico())));
+    public void TheLargestIconFrameIsUsedWithoutAnImageNeverEnlarged()
+    {
+        Assert.Equal((64, 64), JpegSize(JpegImages.Cover(null, Ico(64))));
+        Assert.Equal((32, 32), JpegSize(JpegImages.Cover(null, Ico(64), 32, 100)));
+        Assert.Equal((240, 240), JpegSize(JpegImages.Cover(null, Ico(256))));   // a 256 frame (written as 0) fits the box
+    }
+
+    [Fact]
+    public void AnImageThatDecodesTooLargeIsRefused()
+    {
+        // 7000 x 6000 (42 MP) of zero rows: about 120 KB on disk, so only the decoded-size cap refuses it.
+        const int w = 7000, h = 6000;
+        using var z = new MemoryStream();
+        using (var zs = new ZLibStream(z, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            var row = new byte[1 + w * 3];
+            for (var y = 0; y < h; y++) zs.Write(row);
+        }
+        var ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr, w);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), h);
+        ihdr[8] = 8; ihdr[9] = 2;
+        using var png = new MemoryStream();
+        png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        foreach (var (type, data) in new[] { ("IHDR", ihdr), ("IDAT", z.ToArray()), ("IEND", Array.Empty<byte>()) })
+        {
+            var typed = new byte[4 + data.Length];
+            for (var i = 0; i < 4; i++) typed[i] = (byte)type[i];
+            data.CopyTo(typed, 4);
+            var len = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(len, data.Length);
+            png.Write(len);
+            png.Write(typed);
+            BinaryPrimitives.WriteUInt32BigEndian(len, ImageFiles.Crc32(typed));
+            png.Write(len);
+        }
+        var file = Write("huge.png", png.ToArray());
+        Assert.True(new FileInfo(file).Length < 1024 * 1024);
+        Assert.Equal((64, 64), JpegSize(JpegImages.Cover(file, Ico())));
+    }
 
     [Fact]
     public void AMissingCorruptOversizedOrForeignImageFallsBackToTheIcon()
@@ -113,7 +166,7 @@ public sealed class JpegImagesTests : IDisposable
         File.CreateSymbolicLink(link, Png("target.png", 600, 300));                            // CI runs as admin; this PC has developer mode
         string[] images = [Path.Combine(_dir, "missing.png"), notPng, junk, big, bmpExtension, bmpInside, @"\\127.0.0.1\c$\cover.png", "relative.png",
             host + ":cover.png", link];
-        foreach (var image in images) Assert.Equal((240, 240), JpegSize(JpegImages.Cover(image, ico)));
+        foreach (var image in images) Assert.Equal((64, 64), JpegSize(JpegImages.Cover(image, ico)));
     }
 
     [Fact]
@@ -152,7 +205,7 @@ public sealed class JpegImagesTests : IDisposable
         var ico = Ico();
         var sizes = new (int, int)[32];
         Parallel.For(0, sizes.Length, i => sizes[i] = JpegSize(i % 2 == 0 ? JpegImages.Cover(png, null) : JpegImages.Cover(null, ico)));
-        for (var i = 0; i < sizes.Length; i++) Assert.Equal(i % 2 == 0 ? (240, 120) : (240, 240), sizes[i]);
+        for (var i = 0; i < sizes.Length; i++) Assert.Equal(i % 2 == 0 ? (240, 120) : (64, 64), sizes[i]);
     }
 
     // ---------- screenshots ----------
