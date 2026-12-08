@@ -286,6 +286,40 @@ public sealed class EqDeviceViewModel : ObservableObject
         if (entry.Find(key) is null && EqPresets.Find(key) is { } preset) entry.Profiles.Add(preset);
         return key;
     }
+    // ---------- volume leveler (per device, after the equalizer; off by default) ----------
+    public static IReadOnlyList<OptionItem> LevelerTargets { get; } =
+        [new("-24", Txt.EqLevelerQuiet), new("-20", Txt.EqLevelerNormal), new("-16", Txt.EqLevelerLoud)];
+    public bool LevelerOn
+    {
+        get => Find()?.Leveler == true;
+        set
+        {
+            if (_loading || !CanEdit || value == LevelerOn) return;
+            Entry().Leveler = value;
+            ApplyLeveler();
+        }
+    }
+    public OptionItem LevelerTarget
+    {
+        get
+        {
+            var target = Find()?.LevelerTarget ?? EqDevice.DefaultLevelerTarget;
+            return LevelerTargets.MinBy(i => Math.Abs(double.Parse(i.Key, CultureInfo.InvariantCulture) - target))!;
+        }
+        set
+        {
+            if (_loading || value is null || !CanEdit || value == LevelerTarget) return;
+            Entry().LevelerTarget = double.Parse(value.Key, CultureInfo.InvariantCulture);
+            ApplyLeveler();
+        }
+    }
+    void ApplyLeveler()
+    {
+        Raise(nameof(LevelerOn));
+        Raise(nameof(LevelerTarget));
+        _page.Apply(this, Txt.EqLevelerSet(LevelerOn, LevelerTarget.Label));
+    }
+
     public bool HasProfile => _profile is not null;
     public string RenameText
     {
@@ -327,7 +361,7 @@ public sealed class EqDeviceViewModel : ObservableObject
             _gamemodeItem = GamemodeItems.First(i => i.Key == (entry?.Find(entry.Gamemode)?.Name ?? ""));
             _renameText = _profile?.Name ?? "";
             foreach (var name in new[] { nameof(ActiveItem), nameof(GamemodeItem), nameof(RenameText), nameof(RenameProblem), nameof(HasProfile),
-                         nameof(IsEditable), nameof(ConfigError), nameof(Sub) }) Raise(name);
+                         nameof(LevelerOn), nameof(LevelerTarget), nameof(IsEditable), nameof(ConfigError), nameof(Sub) }) Raise(name);
             ShowEditor();
         }
         finally { _loading = false; }

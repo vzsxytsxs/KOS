@@ -21,6 +21,36 @@ public class EqualizerTests
     }
 
     [Fact]
+    public void AConfigSavedBeforeTheLevelerHasItOffAndANewOneKeepsIt()
+    {
+        // equalizer.json as written before the leveler existed: no Leveler fields.
+        const string old = """{"Devices":[{"EndpointId":"{0.0.0.00000000}.{aaaa}","Name":"Speakers","Profiles":[],"Active":null,"Gamemode":null}]}""";
+        var device = System.Text.Json.JsonSerializer.Deserialize(old, KosToolbox.Core.Persistence.KosJson.Default.EqConfig)!.Devices.Single();
+        Assert.False(device.Leveler);
+        Assert.Null(device.LevelerOn());
+
+        device.Leveler = true;
+        device.LevelerTarget = -16;
+        var json = System.Text.Json.JsonSerializer.Serialize(new EqConfig { Devices = { device } }, KosToolbox.Core.Persistence.KosJson.Default.EqConfig);
+        var back = System.Text.Json.JsonSerializer.Deserialize(json, KosToolbox.Core.Persistence.KosJson.Default.EqConfig)!.Devices.Single();
+        Assert.True(back.Leveler);
+        Assert.Equal(-16, back.LevelerOn());
+        back.LevelerTarget = -90; // a hand-edited config: clamped to what the DLL takes
+        Assert.Equal(EqSettingsFile.LevelerMin, back.LevelerOn());
+    }
+
+    [Fact]
+    public void TheSettingsFileHasALevelerLineOnlyWhenItIsOn()
+    {
+        var p = One(EqFilterType.Peak, 1000, 6, 1);
+        Assert.Equal(EqSettingsFile.Format(p), EqSettingsFile.Text(p, null)); // off: byte for byte the file written before the leveler
+        Assert.Equal(EqSettingsFile.FlatText, EqSettingsFile.Text(null, null));
+        Assert.Equal(EqSettingsFile.Format(p) + "leveler -20\r\n", EqSettingsFile.Text(p, -20));
+        Assert.Equal(EqSettingsFile.FlatText + "leveler -24\r\n", EqSettingsFile.Text(null, -24)); // leveling a device that plays flat
+        Assert.Throws<ArgumentOutOfRangeException>(() => EqSettingsFile.Write("{0.0.0.00000000}.{aaaa}", p, -2)); // refused before any write
+    }
+
+    [Fact]
     public void PeakBoostsAtCenterOnly()
     {
         var p = One(EqFilterType.Peak, 1000, 6, 1);

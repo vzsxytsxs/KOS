@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "Leveler.h"
 
 DEFINE_GUID(CLSID_KosEqApo, 0x610c4861, 0xeb61, 0x417d, 0xa6, 0x53, 0x45, 0xb0, 0x3d, 0x49, 0x31, 0x23);
 static const wchar_t* EndpointId = L"{0.0.0.00000000}.{6b05e7a1-0000-4c6f-9a11-000000000042}";
@@ -137,10 +138,106 @@ static bool PlantUserOwned(const char* text)
     return ok && MoveFileExW(tmp.c_str(), SettingsPath().c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 
-int main()
+static double Db(double power) { return 10 * std::log10(power > 1e-30 ? power : 1e-30); }
+
+// The leveler on its own (Leveler.h, the code the DLL runs): stereo 48 kHz in 10 ms buffers. Returns the output's level (dB RMS)
+// over the last 2 s; peak gets the highest output sample.
+static double LevelSignal(const kos::LevelerParams& p, double seconds, double& peak, double (*signal)(long long frame))
+{
+    kos::LevelerState s;
+    std::vector<float> buffer(480 * 2);
+    long long frame = 0, total = static_cast<long long>(seconds * 48000), tail = total - 2 * 48000;
+    double sum = 0;
+    long long counted = 0;
+    peak = 0;
+    while (frame < total)
+    {
+        for (int i = 0; i < 480; i++) buffer[2 * i] = buffer[2 * i + 1] = static_cast<float>(signal(frame + i));
+        kos::Level(p, s, buffer.data(), 480, 2);
+        for (int i = 0; i < 480; i++, frame++)
+        {
+            peak = std::fmax(peak, std::fabs(buffer[2 * i]));
+            if (frame >= tail) { sum += buffer[2 * i] * buffer[2 * i]; counted++; }
+        }
+    }
+    return Db(sum / counted);
+}
+
+static double Sine(long long frame, double rmsDb) { return std::sqrt(2.0) * std::pow(10.0, rmsDb / 20) * std::sin(2 * 3.14159265358979323846 * 1000 * frame / 48000); }
+
+static void LevelerChecks()
+{
+    auto p = kos::LevelerDesign(-20, 48000);
+    double peak = 0, ceiling = std::pow(10.0, kos::LevelerCeilingDb / 20) * (1 + 1e-6);
+    double level = LevelSignal(p, 20, peak, [](long long f) { return Sine(f, -30); });
+    printf("     leveler -20 dB, a -30 dB sine: %.2f dB after 20 s\n", level);
+    Check(std::fabs(level - (-20)) < 1, "the leveler brings a quiet sine to its target");
+    level = LevelSignal(p, 20, peak, [](long long f) { return Sine(f, -45); });
+    printf("     a -45 dB sine: %.2f dB\n", level);
+    Check(level < -45 + kos::LevelerMaxBoostDb + 0.1 && level > -45 + kos::LevelerMaxBoostDb - 1, "and raises a very quiet one by at most +12 dB");
+    level = LevelSignal(p, 20, peak, [](long long f) { return Sine(f, -6); });
+    printf("     a -6 dB sine: %.2f dB, peak %.4f\n", level, peak);
+    Check(level < -17 && peak <= ceiling, "a loud sine is lowered, never above the ceiling");
+    LevelSignal(p, 10, peak, [](long long f) { return f < 5 * 48000 ? Sine(f, -40) : Sine(f, 0) * 3; });
+    printf("     quiet, then +12 dBFS peaks at once: peak %.4f\n", peak);
+    Check(peak <= ceiling, "a sudden loud burst after a quiet part never goes above the ceiling (-1 dBFS)");
+    level = LevelSignal(p, 10, peak, [](long long) { return 0.0; });
+    Check(peak == 0, "silence stays silent");
+    // Noise at -70 dB RMS (a quiet noise floor): never boosted.
+    level = LevelSignal(p, 20, peak, [](long long f) {
+        unsigned x = static_cast<unsigned>(f) * 2654435761u;
+        x ^= x >> 15; x *= 2246822519u; x ^= x >> 13;
+        return std::sqrt(3.0) * std::pow(10.0, -70 / 20.0) * (x / 2147483648.0 - 1);
+    });
+    printf("     -70 dB noise: %.2f dB\n", level);
+    Check(level < -69.5, "a noise floor below the gate isn't raised");
+}
+
+// Cost: `ApoHost bench [seconds]` plays that much (default 60 s) of stereo 48 kHz through the DLL with ten bands, the leveler off
+// and on, three rounds each, and prints the best of each. Run it on an idle PC; the checks run first.
+static void Bench(IAudioProcessingObjectRT* rt, APO_CONNECTION_PROPERTY& pin, std::vector<float>& buffer, double seconds, UINT32 frames)
+{
+    const char* bands = "preamp -3\npeak 31 2 1.4\npeak 62 2 1.4\npeak 125 2 1.4\npeak 250 2 1.4\npeak 500 2 1.4\npeak 1000 2 1.4\npeak 2000 2 1.4\npeak 4000 2 1.4\npeak 8000 2 1.4\npeak 16000 2 1.4\n";
+    std::vector<float> source(48000 * 2); // one second of a tone mix with a little noise, looped
+    for (size_t i = 0; i < source.size() / 2; i++)
+    {
+        double t = i / 48000.0;
+        source[2 * i] = source[2 * i + 1] = static_cast<float>(0.1 * std::sin(2 * 3.14159265358979323846 * 110 * t) + 0.05 * std::sin(2 * 3.14159265358979323846 * 1870 * t) + 0.01 * ((i * 7919 % 1000) / 500.0 - 1));
+    }
+    APO_CONNECTION_PROPERTY* pins[] = { &pin };
+    long long buffers = static_cast<long long>(seconds * 48000 / frames);
+    for (int leveler = 0; leveler < 2; leveler++)
+    {
+        std::string text = std::string(bands) + (leveler ? "leveler -20\n" : "");
+        WriteSettings(text.c_str());
+        Sleep(1200);
+        printf("     status: %s", Status().c_str());
+        double best = 1e300;
+        for (int round = 0; round < 3; round++)
+        {
+            size_t at = 0;
+            auto start = std::chrono::steady_clock::now();
+            for (long long b = 0; b < buffers; b++)
+            {
+                memcpy(buffer.data(), source.data() + at, sizeof(float) * frames * 2);
+                at = (at + frames * 2) % source.size();
+                pin.u32ValidFrameCount = frames; pin.u32BufferFlags = BUFFER_VALID;
+                rt->APOProcess(1, pins, 1, pins);
+            }
+            best = std::fmin(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+        }
+        double samples = static_cast<double>(buffers) * frames * 2;
+        printf("BENCH 10 bands, leveler %s: %.0f s of stereo 48 kHz in %.3f s: %.2f ns per sample, %.3f %% of one core\n",
+            leveler ? "on " : "off", seconds, best, best * 1e9 / samples, 100 * best / (buffers * frames / 48000.0));
+    }
+}
+
+int main(int argc, char** argv)
 {
     const UINT32 Frames = 480, Channels = 2;
     const float Rate = 48000;
+    double benchSeconds = argc > 1 && _stricmp(argv[1], "bench") == 0 ? (argc > 2 ? atof(argv[2]) : 60) : 0;
+    LevelerChecks();
     wchar_t self[MAX_PATH];
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     *wcsrchr(self, L'\\') = 0;
@@ -266,6 +363,38 @@ int main()
     Check(std::fabs(Gain(1000)) < 0.01, "an empty file is flat");
     Check(Status().rfind("applied:", 0) == 0, "the status file says what was applied");
 
+    // The leveler off (no leveler line): the output is exactly what it was without one, also above 0 dBFS (nothing limits it).
+    auto Exact = [&](double scale) {
+        std::vector<float> original(Frames * Channels);
+        bool same = true;
+        for (int block = 0; block < 50; block++)
+        {
+            for (UINT32 i = 0; i < Frames * Channels; i++)
+                original[i] = buffer[i] = static_cast<float>(0.9 * std::sin(0.001 * (block * Frames * Channels + i) * (1 + i % 7)));
+            pin.u32ValidFrameCount = Frames; pin.u32BufferFlags = BUFFER_VALID;
+            rt->APOProcess(1, pins, 1, pouts);
+            for (UINT32 i = 0; i < Frames * Channels; i++) same &= buffer[i] == static_cast<float>(original[i] * scale); // as the DLL scales: in double, then to float
+        }
+        return same;
+    };
+    Check(Exact(1), "flat with the leveler off: the output is the input, bit for bit");
+    WriteSettings("# test\npreamp 6.0206\n");
+    Sleep(1200);
+    Check(Exact(std::pow(10.0, 6.0206 / 20)), "a preamp with the leveler off: every sample scaled, nothing limited");
+    WriteSettings("leveler -20\n");
+    Sleep(1200);
+    printf("     status: %s", Status().c_str());
+    Check(Status().find("leveler -20 dB") != std::string::npos, "a leveler line is applied and named in the status");
+    for (int i = 0; i < 5; i++) Gain(1000); // 5 s of a -15 dB sine (0.25 peak) settles toward -20 dB
+    double leveled = Gain(1000);
+    printf("     leveler -20 dB on a -15 dB sine: %.2f dB\n", leveled);
+    Check(leveled < -3 && leveled > -6, "the leveler lowers a sine louder than its target");
+    WriteSettings("leveler -2\n");
+    Sleep(1200);
+    Check(std::fabs(Gain(1000)) < 0.01 && Status().find("leveler") == std::string::npos, "a target outside -40 to -6 dB leaves the leveler off");
+    WriteSettings("");
+    Sleep(1200);
+
     // Refusals keep what was running.
     WriteSettings("preamp 10\npeak 1000 20 1\n");
     Sleep(1200);
@@ -322,6 +451,8 @@ int main()
     double after = Gain(1000);
     printf("     before the NaN %.2f dB, after %.2f dB at 1 kHz\n", before, after);
     Check(std::isfinite(after) && std::fabs(after - before) < 0.05, "and the next buffers play as before");
+
+    if (benchSeconds > 0) Bench(rt, pin, buffer, benchSeconds, Frames);
 
     Check(SUCCEEDED(config->UnlockForProcess()), "UnlockForProcess");
     rt->Release();

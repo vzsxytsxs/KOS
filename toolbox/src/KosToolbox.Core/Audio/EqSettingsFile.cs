@@ -19,6 +19,9 @@ public static class EqSettingsFile
     /// <summary>A flat file: the effect passes the sound through unchanged.</summary>
     public const string FlatText = "# KOS Equalizer: flat\r\n";
 
+    /// <summary>The volume leveler's targets (dB RMS) the DLL takes ("leveler -20"); the same numbers are in toolbox/apo/Leveler.h.</summary>
+    public const double LevelerMin = -40, LevelerMax = -6;
+
     public static string AudioDirectory => Path.Combine(AppPaths.TheKosRoot, "Audio");
     public static string Directory => Path.Combine(AudioDirectory, "Eq");
 
@@ -56,6 +59,13 @@ public static class EqSettingsFile
         return text.ToString();
     }
 
+    /// <summary>
+    /// The whole file: the profile (null: flat), then the volume leveler's line when it's on (<paramref name="leveler"/>: its target
+    /// in dB RMS). Without that line (every file written before the leveler existed) the leveler is off.
+    /// </summary>
+    public static string Text(EqProfile? profile, double? leveler) =>
+        (profile is null ? FlatText : Format(profile)) + (leveler is { } target ? string.Create(CultureInfo.InvariantCulture, $"leveler {target:0.#}\r\n") : "");
+
     /// <summary>Null when the DLL would take the profile; otherwise why not (invalid values or a boost above <see cref="MaxBoost"/>).</summary>
     public static string? Problem(EqProfile p) =>
         Equalizer.Problem(p) ?? (Peak(p) > MaxBoost ? $"The curve boosts more than +{MaxBoost:0} dB; lower the bands or the preamp." : null);
@@ -76,17 +86,20 @@ public static class EqSettingsFile
     static EqProfile Enabled(EqProfile p) => new() { Name = p.Name, Preamp = p.Preamp, GraphicBands = p.GraphicBands, Bands = p.Bands.Where(b => b.Enabled).ToList() };
 
     /// <summary>
-    /// Writes the endpoint's file (null: flat, an empty file) through a temporary file, and reads it back. Needs administrator:
-    /// the folders are created admin-only, an existing folder that's a link or someone else's is refused.
+    /// Writes the endpoint's file (null: flat, an empty file; <paramref name="leveler"/>: the volume leveler's target, null = off)
+    /// through a temporary file, and reads it back. Needs administrator: the folders are created admin-only, an existing folder
+    /// that's a link or someone else's is refused.
     /// </summary>
-    public static void Write(string endpointId, EqProfile? profile)
+    public static void Write(string endpointId, EqProfile? profile, double? leveler = null)
     {
         if (profile is not null && Problem(profile) is { } problem) throw new InvalidOperationException(problem);
+        if (leveler is { } target && !(target is >= LevelerMin and <= LevelerMax))
+            throw new ArgumentOutOfRangeException(nameof(leveler), $"The leveler's target is {LevelerMin:0} to {LevelerMax:0} dB.");
         if (FileName(endpointId).Length == 0) throw new ArgumentException("Not an audio endpoint id.", nameof(endpointId));
         GpuTuner.PrepareDirectory(AudioDirectory);
         GpuTuner.PrepareDirectory(Directory);
         var path = PathFor(endpointId);
-        var text = profile is null ? FlatText : Format(profile);
+        var text = Text(profile, leveler);
         var tmp = $"{path}.{Environment.ProcessId}.tmp"; // KOS Equalizer and KOS Engine may write at once: each its own temporary file
         File.Delete(tmp); // an old .tmp could be a hard link to another file
         File.WriteAllText(tmp, text, Encoding.ASCII);

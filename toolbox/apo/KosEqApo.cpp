@@ -10,6 +10,9 @@
 //
 // It implements the three APO interfaces itself (the SDK's base class needs ATL). Float samples only, the same format on both
 // sides, processed in place.
+//
+// A "leveler <target dB>" line turns on the volume leveler after the equalizer (Leveler.h); without it the processing is what it
+// was before the leveler existed: one test per buffer, nothing per sample.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -26,6 +29,7 @@
 #include <cwchar>
 #include <locale.h>
 #include <new>
+#include "Leveler.h"
 
 // Locked memory for real-time use (audioeng.dll; declared in the SDK's base APO header, which needs ATL)
 extern "C" STDAPI AERT_Allocate(size_t size, void** memory);
@@ -90,6 +94,7 @@ struct Chain
     int count = 0;
     Coefficients filters[MaxBands];
     double centers[MaxBands];  // each band's frequency as designed: where its peak sits
+    kos::LevelerParams leveler; // off unless the file has a leveler line
     unsigned generation = 0;
 };
 
@@ -161,8 +166,8 @@ bool ParseType(const char* word, FilterType& type)
     return false;
 }
 
-// One line: "preamp -3.5" or "peak 1000 6 1.41" (type, frequency Hz, gain dB, Q). Anything else is skipped; numbers use a
-// decimal point.
+// One line: "preamp -3.5", "peak 1000 6 1.41" (type, frequency Hz, gain dB, Q) or "leveler -20" (the leveler's target, dB RMS,
+// -40 to -6). Anything else is skipped; numbers use a decimal point.
 void ParseLine(char* line, Chain& chain, double rate, _locale_t c)
 {
     char word[32] = {};
@@ -173,6 +178,12 @@ void ParseLine(char* line, Chain& chain, double rate, _locale_t c)
     {
         double db = _strtod_l(p, &end, c);
         if (end != p && db >= -30 && db <= 30) { chain.preampDb = db; chain.preamp = std::pow(10.0, db / 20); }
+        return;
+    }
+    if (_stricmp(word, "leveler") == 0)
+    {
+        double db = _strtod_l(p, &end, c);
+        if (end != p && db >= kos::LevelerMinTarget && db <= kos::LevelerMaxTarget) chain.leveler = kos::LevelerDesign(db, rate);
         return;
     }
     FilterType type;
@@ -351,6 +362,8 @@ void Reload(Shared& s, bool force)
     s.retired = previous;
     s.retiredAt = s.processed.load();
     if (load == Load::Missing) sprintf_s(status, "flat: %s\r\n", problem);
+    else if (next->leveler.on)
+        sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz, leveler %.0f dB\r\n", next->preampDb, next->count, s.rate, next->leveler.targetDb);
     else sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz\r\n", next->preampDb, next->count, s.rate);
     WriteStatus(s.guid, status);
 }
@@ -488,6 +501,7 @@ public:
         ZeroMemory(m_state, bytes);
         m_stateBytes = bytes;
         m_ranGeneration = ~0u;
+        m_level = {};
         auto shared = new (std::nothrow) Shared();
         if (!shared) { Free(); return E_OUTOFMEMORY; }
         shared->rate = fi.fFramesPerSecond;
@@ -531,15 +545,17 @@ public:
         }
         s->busy.store(1); // before taking the chain (sequentially consistent): the watcher frees a retired chain only when this is 0
         Chain* chain = s->chain.load();
-        if (!chain || (chain->count == 0 && chain->preamp == 1.0))
+        if (!chain || (chain->count == 0 && chain->preamp == 1.0 && !chain->leveler.on))
         {
             if (dst != src) CopyMemory(dst, src, sizeof(float) * frames * m_channels);
+            m_level = {}; // the leveler is off here: turned on again later, it starts from unity (one store per buffer)
         }
         else
         {
             if (chain->generation != m_ranGeneration)
             {
                 ZeroMemory(m_state, m_stateBytes); // other filters: their history doesn't fit
+                if (!chain->leveler.on) m_level = {}; // turned on again, the leveler starts from unity; a new curve keeps its gain
                 m_ranGeneration = chain->generation;
             }
             const UINT32 channels = m_channels;
@@ -567,7 +583,9 @@ public:
                 // A NaN/Inf in (or a filter gone unstable) would stay in the history for good: silence this buffer, start over.
                 ZeroMemory(m_state, m_stateBytes);
                 ZeroMemory(dst, sizeof(float) * frames * channels);
+                m_level = {};
             }
+            else if (chain->leveler.on) kos::Level(chain->leveler, m_level, dst, frames, channels); // after the equalizer, in place // after the equalizer, in place
         }
         output->u32ValidFrameCount = frames;
         output->u32BufferFlags = BUFFER_VALID;
@@ -616,6 +634,7 @@ private:
     double* m_state = nullptr;
     size_t m_stateBytes = 0;
     unsigned m_ranGeneration = ~0u;
+    kos::LevelerState m_level;  // the audio thread's own: the leveler's detector and gains
     Shared* m_shared = nullptr;
     HANDLE m_watcher = nullptr;
 
