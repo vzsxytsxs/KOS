@@ -184,7 +184,7 @@ public sealed class Engine
     }
 
     /// <summary>
-    /// New processes of this session that aren't games yet are looked up once: one running from a library game's folder (not a helper such
+    /// New processes of this session that the library doesn't know yet are looked up once: one running from a library game's folder (not a helper such
     /// as a crash reporter, not marked "never a game") becomes that game's program. With an empty library nothing is looked up.
     /// </summary>
     internal void LearnLibrary(IReadOnlyList<ProcessEntry> snapshot, Func<int, string?>? imagePath = null)
@@ -206,7 +206,8 @@ public sealed class Engine
             if (_libraryChecked.TryGetValue(p.Pid, out var created) && created == p.CreateTime) continue;
             added = true;
             _libraryChecked[p.Pid] = p.CreateTime;
-            if (p.SessionId != _session || p.Pid <= 4 || IsGame(p.Name) || _games.Find(p.Name) is { IsBlacklisted: true } || GameLibrary.IsHelper(p.Name)) continue;
+            // a game from the game list is looked up too: as the library game's program the phone and the toolbox know which game it is
+            if (p.SessionId != _session || p.Pid <= 4 || _libraryPrograms.ContainsKey(GameList.Key(p.Name)) || _games.Find(p.Name) is { IsBlacklisted: true } || GameLibrary.IsHelper(p.Name)) continue;
             if (imagePath(p.Pid) is not { } path || GameLibrary.Owner(games, path) is not { } game || off?.Contains(game.Id) == true) continue;
             if (library.Learn(game, p.Name, path)) _libraryUsed = null; // rebuilt from the library's new list at the next tick
             var map = new Dictionary<string, LibraryGame>(_libraryPrograms, StringComparer.OrdinalIgnoreCase) { [GameList.Key(p.Name)] = game };

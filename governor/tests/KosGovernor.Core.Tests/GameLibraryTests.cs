@@ -312,6 +312,28 @@ public sealed class GameLibraryTests : IDisposable
     }
 
     [Fact]
+    public void A_game_from_the_game_list_running_from_a_library_folder_becomes_that_games_program_and_names_its_library_id()
+    {
+        var hollow = new LibraryGame { Id = "steam:367520", Name = "Hollow Knight", Folder = @"D:\Lib\Hollow Knight" };
+        var saved = new Saved();
+        using var host = Host(saved, hollow);
+        var engine = new Engine { SystemEffects = false, Library = host };
+        engine.Use(new GovernorConfig { AutoGamemode = new() { OffDelaySeconds = 0, Games = [new GameEntry("kostesthollow", null, false)] } });
+        var lookups = 0;
+        string? Path(int pid) { lookups++; return pid == 10 ? @"D:\Lib\Hollow Knight\kostesthollow.exe" : null; }
+        var game = P(10, "kostesthollow.exe", 100);
+        Assert.True(engine.IsGame("kostesthollow"));                     // a game already, by the user's list
+        engine.LearnLibrary([game], Path);
+        Assert.Equal(1, lookups);
+        Assert.Equal(new[] { "kostesthollow" }, host.Games.Single().Programs);
+        engine.LearnLibrary([game, P(11, "kostesthollow.exe", 200)], Path);  // the same program again (a restart): known, not looked up
+        Assert.Equal(1, lookups);
+        engine.Automatic([game]);
+        Assert.True(engine.Gamemode);
+        Assert.Equal("steam:367520", engine.GamemodeLibraryId);             // the phone rings this game in its library
+    }
+
+    [Fact]
     public void A_game_turned_off_or_marked_never_a_game_doesnt_turn_gamemode_on()
     {
         var portal = new LibraryGame { Id = "steam:620", Name = "Portal 2", Folder = @"D:\Lib\Portal 2", Programs = ["kostestportal2"] };
