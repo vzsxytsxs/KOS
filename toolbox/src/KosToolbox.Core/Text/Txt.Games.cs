@@ -40,7 +40,7 @@ public static partial class Txt
     public static string GameHdrOn => L("On", "Ligado");
     public static string GameHdrOff => L("Off", "Desligado");
     public static string GameReplayLabel => L("Instant replay", "Replay instantâneo");
-    public static string GameReplayAsSet => L("As KOS Governor's replay settings say", "Como dizem as configurações de replay do KOS Governor");
+    public static string GameReplayAsSet => L("As KOS Governor's replay settings say", "Como no replay do KOS Governor");
     public static string GameReplayOff => L("Off for this game", "Desligado para este jogo");
     public static string GameReplayOn => L("On for this game (also with the replay off)", "Ligado para este jogo (mesmo com o replay desligado)");
     public static string GameHistoryTitle => L("History", "Histórico");
