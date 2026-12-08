@@ -59,10 +59,11 @@ public sealed class LatencyPageViewModel : PageViewModel
         _isAdmin = isAdmin;
         Frames = new FramesViewModel(service, isAdmin);
         Mouse = new MouseTestViewModel(service);
+        Controller = new ControllerTestViewModel(service);
         Timer = new TimerBenchViewModel(service);
         Ping = new PingTestViewModel(service);
         Ab = ab ?? new AbViewModel(service, isAdmin, new RealAbTweaks(), KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t), new RealAbPendingStore(), AbViewModel.RestartWindows);
-        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", ""), new GpuTab("ab", "A/B", "") };
+        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("controller", "Controller", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", ""), new GpuTab("ab", "A/B", "") };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
         ToggleCommand = new AsyncCommand(ToggleAsync, () => _isAdmin());
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
@@ -76,14 +77,17 @@ public sealed class LatencyPageViewModel : PageViewModel
     public ICommand SaveReportCommand { get; }
     public IReadOnlyList<GpuTab> Tabs { get; }
     public ICommand SelectTabCommand { get; }
-    public bool IsDpcTab => Tabs[0].IsSelected;
-    public bool IsMouseTab => Tabs[1].IsSelected;
-    public bool IsTimerTab => Tabs[2].IsSelected;
-    public bool IsFramesTab => Tabs[3].IsSelected;
-    public bool IsPingTab => Tabs[4].IsSelected;
-    public bool IsAbTab => Tabs[5].IsSelected;
+    bool Shown(string key) => Tabs.First(t => t.Key == key).IsSelected;
+    public bool IsDpcTab => Shown("dpc");
+    public bool IsMouseTab => Shown("mouse");
+    public bool IsControllerTab => Shown("controller");
+    public bool IsTimerTab => Shown("timer");
+    public bool IsFramesTab => Shown("frames");
+    public bool IsPingTab => Shown("ping");
+    public bool IsAbTab => Shown("ab");
     public FramesViewModel Frames { get; }
     public MouseTestViewModel Mouse { get; }
+    public ControllerTestViewModel Controller { get; }
     public TimerBenchViewModel Timer { get; }
     public PingTestViewModel Ping { get; }
     public AbViewModel Ab { get; }
@@ -97,13 +101,16 @@ public sealed class LatencyPageViewModel : PageViewModel
     {
         foreach (var t in Tabs) t.IsSelected = t.Key == key;
         if (!IsMouseTab) Mouse.Stop();
+        if (!IsControllerTab) Controller.Stop();
         if (!IsPingTab) Ping.Stop();
         Raise(nameof(IsDpcTab));
         Raise(nameof(IsMouseTab));
+        Raise(nameof(IsControllerTab));
         Raise(nameof(IsTimerTab));
         Raise(nameof(IsFramesTab));
         Raise(nameof(IsPingTab));
         Raise(nameof(IsAbTab));
+        if (IsControllerTab) Controller.Refresh();
         if (IsTimerTab) Timer.Refresh();
         if (IsFramesTab) { Frames.RefreshPrograms(); Frames.ReloadCaptures(); }
         if (IsPingTab) Ping.RefreshHosts();
@@ -148,7 +155,7 @@ public sealed class LatencyPageViewModel : PageViewModel
         _shown = shown;
         if (shown && _trace is not null) { _timer.Start(); Update(); }
         else _timer.Stop();
-        if (!shown) { Mouse.Stop(); Ping.Stop(); } // raw input and pings only while the page is open
+        if (!shown) { Mouse.Stop(); Controller.Stop(); Ping.Stop(); } // raw input, controllers and pings only while the page is open
     }
 
     async Task ToggleAsync()

@@ -62,6 +62,16 @@ public sealed class LatencyPageTests : IDisposable
         public void Dispose() => Disposed = true;
     }
 
+    sealed class FakePad : IPadSource
+    {
+        public event Action<PadSample>? Sample;
+        public event Action<string>? Failed;
+        public bool Disposed;
+        public void Send(PadSample s) => Sample?.Invoke(s);
+        public void Fail(string error) => Failed?.Invoke(error);
+        public void Dispose() => Disposed = true;
+    }
+
     sealed class FakeProbe(FakeLatency owner) : IPingProbe
     {
         public async Task<double?> ProbeAsync(IPAddress address)
@@ -81,6 +91,9 @@ public sealed class LatencyPageTests : IDisposable
         public int TraceStarts;
         public List<FakeMouse> Mice { get; } = new();
         public Exception? RawError { get; set; }
+        public List<PadDevice> Pads { get; } = new() { new PadDevice("DualShock 4", PadKind.DualShock4, Path: "hid-path") };
+        public List<FakePad> PadSources { get; } = new();
+        public Exception? PadError { get; set; }
         public (double, double, double)? Timer { get; set; } = (15.6, 0.5, 15.6);
         public List<(uint Requested, int Count)> TimerRuns { get; } = new();
         public Exception? TimerError { get; set; }
@@ -114,6 +127,16 @@ public sealed class LatencyPageTests : IDisposable
             var m = new FakeMouse();
             lock (Mice) Mice.Add(m);
             return m;
+        }
+
+        public IReadOnlyList<PadDevice> Gamepads() => Pads.ToList();
+
+        public IPadSource StartPad(PadDevice device)
+        {
+            if (PadError is not null) throw PadError;
+            var p = new FakePad();
+            PadSources.Add(p);
+            return p;
         }
 
         public (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer() => Timer;
@@ -581,6 +604,116 @@ public sealed class LatencyPageTests : IDisposable
         svc.Timer = null;
         bench.Refresh();
         Assert.Equal("", bench.Resolution);
+    }
+
+    // ---------- Controller ----------
+
+    static PadSample Pad(double ms, double lx = 0, double ly = 0, double rx = 0, double ry = 0, double l2 = 0, double r2 = 0, PadButtons b = PadButtons.None) =>
+        new(ms, lx, ly, rx, ry, l2, r2, b);
+
+    [Fact]
+    public void TheControllerTabListsPadsAndLeavingItStopsReading()
+    {
+        var svc = new FakeLatency();
+        var page = NewPage(svc);
+        page.SelectTabCommand.Execute("controller");
+        Assert.True(page.IsControllerTab);
+        Assert.False(page.IsMouseTab);
+        var pad = page.Controller;
+        Assert.Equal("DualShock 4", pad.Device!.Label);
+        Assert.Equal(Txt.PadIdle, pad.Status);
+        pad.TestCommand.Execute(null);
+        Assert.False(svc.PadSources[0].Disposed);
+        page.SelectTabCommand.Execute("timer");
+        Assert.True(svc.PadSources[0].Disposed);
+        Assert.True(pad.IsIdle);
+
+        svc.Pads.Clear();
+        page.SelectTabCommand.Execute("controller");
+        Assert.Null(pad.Device);
+        Assert.Equal(Txt.PadNone, pad.Status);
+        Assert.False(pad.TestCommand.CanExecute(null));
+        Assert.False(pad.RestCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void RestStopsByItselfAfterThreeSecondsAndShowsTheDrift()
+    {
+        var svc = new FakeLatency();
+        var pad = new ControllerTestViewModel(svc);
+        pad.Refresh();
+        pad.RestCommand.Execute(null);
+        Assert.Equal(Txt.PadResting, pad.Status);
+        Assert.False(pad.TestCommand.CanExecute(null)); // busy resting
+        var source = Assert.Single(svc.PadSources);
+        for (var ms = 0; ms < 2000; ms += 4) source.Send(Pad(ms, lx: 0.08, ly: 0.06, rx: 0.01));
+        pad.Tick();
+        Assert.False(source.Disposed); // 2 s: not done yet
+        Assert.StartsWith("Left", pad.Live);
+        for (var ms = 2000; ms <= 3000; ms += 4) source.Send(Pad(ms, lx: 0.08, ly: 0.06, rx: 0.01));
+        pad.Tick();
+        Assert.True(source.Disposed);
+        Assert.Equal(Txt.PadDone(751), pad.Status);
+        Assert.Equal(Txt.PadRestValue(ControllerTest.Rest(new[] { (0.08, 0.06) })), pad.RestRows[0].Value);
+        Assert.StartsWith("Drifts", pad.RestRows[0].Value);
+        Assert.StartsWith("Steady", pad.RestRows[1].Value);
+    }
+
+    [Fact]
+    public void TestRecordsUntilStopThenShowsCirclesTriggersButtonsAndRate()
+    {
+        var svc = new FakeLatency();
+        var pad = new ControllerTestViewModel(svc);
+        pad.Refresh();
+        pad.TestCommand.Execute(null);
+        Assert.Equal(Txt.PadStop, pad.TestText);
+        var source = Assert.Single(svc.PadSources);
+        for (var i = 0; i < 720; i++)
+        {
+            var a = i * Math.PI / 180;
+            var b = i is > 100 and < 110 ? PadButtons.A : i is > 200 and < 210 ? PadButtons.Home : PadButtons.None;
+            source.Send(Pad(i * 4, Math.Cos(a), Math.Sin(a), 0.9 * Math.Cos(a), 0.9 * Math.Sin(a), l2: i < 360 ? i / 359.0 : 0, r2: Math.Min(i / 720.0, 0.5), b: b));
+        }
+        pad.TestCommand.Execute(null);
+        Assert.True(source.Disposed);
+        Assert.Equal(Txt.PadTest, pad.TestText);
+        var rows = pad.Results.ToDictionary(r => r.Label, r => r.Value);
+        Assert.StartsWith("0.0 % off a circle", rows[Txt.PadLeftStick]);
+        Assert.StartsWith("10.0 % off a circle", rows[Txt.PadRightStick]);
+        Assert.StartsWith("Full travel", rows[Txt.PadLeftTrigger]);
+        Assert.Contains("never reached the end", rows[Txt.PadRightTrigger]);
+        Assert.Equal("Cross ×1, PS ×1", rows[Txt.PadButtonsLabel]); // PlayStation names on a DualShock 4
+        Assert.Equal(Txt.PadRateValue(250, 4), rows[Txt.PadRate]);
+        Assert.Equal(2, pad.Paths!.Count);
+        Assert.Equal(720, pad.Paths[0].Count);
+    }
+
+    [Fact]
+    public void ATestWithTooFewReportsHasNoRateAndAFailureStopsReading()
+    {
+        var svc = new FakeLatency();
+        var pad = new ControllerTestViewModel(svc);
+        pad.Refresh();
+        pad.TestCommand.Execute(null);
+        for (var i = 0; i < 5; i++) svc.PadSources[0].Send(Pad(i * 8));
+        pad.TestCommand.Execute(null);
+        Assert.Equal(Txt.PadNoRate, pad.Results.Single(r => r.Label == Txt.PadRate).Value);
+
+        pad.TestCommand.Execute(null);
+        svc.PadSources[1].Fail("gone");
+        pad.Tick();
+        Assert.True(svc.PadSources[1].Disposed);
+        Assert.Equal(Txt.PadFailed("gone"), pad.Status);
+        Assert.True(pad.IsIdle);
+
+        pad.TestCommand.Execute(null);
+        pad.TestCommand.Execute(null); // nothing arrived
+        Assert.Equal(Txt.PadNothing, pad.Status);
+
+        svc.PadError = new System.ComponentModel.Win32Exception(5);
+        pad.RestCommand.Execute(null);
+        Assert.StartsWith(Txt.PadFailed("")[..10], pad.Status);
+        Assert.True(pad.IsIdle);
     }
 
     // ---------- Mouse ----------
