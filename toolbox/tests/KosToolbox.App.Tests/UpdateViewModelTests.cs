@@ -13,7 +13,7 @@ public sealed class UpdateViewModelTests
 {
     static readonly DateTime Now = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
 
-    static ReleaseManifest Release(string version = "2026.12.1") => new(version, ["Update checks are opt-in.", "Defender control."],
+    static ReleaseManifest Release(string version = "2026.12.1") => new(version, new DateOnly(2099, 12, 31), ["Update checks are opt-in.", "Defender control."],
         new ReleaseFile("KOS-Setup.exe", new string('a', 64), 100), null, new Dictionary<string, ReleaseFile>());
 
     sealed class FakeSource(UpdateResult? result = null, Exception? checkThrows = null, Exception? installThrows = null) : IUpdateSource
