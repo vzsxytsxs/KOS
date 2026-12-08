@@ -39,6 +39,7 @@ class ProtocolV2Test {
             .put(JSONObject().put("id", longId).put("name", "too long"))
             .put(JSONObject().put("id", "riot:valorant.live\n").put("name", "control"))
             .put(JSONObject("""{"id":"added:c:\\games\\old\\game.exe","name":"Old","lastPlayed":-5}"""))
+            .put(JSONObject("""{"id":"steam:730","name":"Counter-Strike 2 (second library folder)"}""")) // a repeated id: the first is kept
             .put("not an object"))
         val games = Games.parse(m)
         assertEquals(listOf("steam:730", "added:c:\\games\\old\\game.exe"), games.map { it.id })

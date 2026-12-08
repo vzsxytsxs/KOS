@@ -109,7 +109,7 @@ object Games {
         val a = m.optJSONArray("games") ?: return emptyList()
         return (0 until minOf(a.length(), MAX)).mapNotNull { a.optJSONObject(it) }.filter { isId(it.optString("id")) }.map {
             Game(it.optString("id"), it.optString("name").take(120), it.optString("launcher").take(24), maxOf(0L, it.optLong("lastPlayed")), it.optString("profile").take(64))
-        }
+        }.distinctBy { it.id } // the grid keys its tiles by id: a repeated one would throw
     }
 
     /** A "cover" line: the game's id and its JPEG; null when the id or the image isn't one. */

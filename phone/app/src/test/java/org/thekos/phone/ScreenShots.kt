@@ -120,9 +120,18 @@ class ScreenShots(private val device: String) {
         DeckScreen(deck, state.running, true) { _, _ -> }
     }
 
+    /** A plain picture standing in for a JPEG from the PC (a cover, a screenshot). */
+    private fun picture(w: Int, h: Int, color: androidx.compose.ui.graphics.Color) = androidx.compose.ui.graphics.ImageBitmap(w, h).also {
+        androidx.compose.ui.graphics.Canvas(it).drawRect(0f, 0f, w.toFloat(), h.toFloat(), androidx.compose.ui.graphics.Paint().apply { this.color = color })
+    }
+
     @Test fun games() = shot(2, "Deck", "6 games", scroll = false) {
         Seg(listOf("Deck", "Games", "Sound"), 1, perRow = 3) {}
-        GamesScreen(games, emptyMap(), "steam:730", "", true, {}, {}, {}, Modifier.weight(1f))
+        GamesScreen(games, mapOf("steam:620" to picture(240, 360, Kos.Go), "epic:fn" to null), "steam:730", "", true, {}, {}, {}, Modifier.weight(1f))
+    }
+
+    @Test fun pc_screenshot_taken() = shot(0, "SKZ", "Connected") {
+        ShotCard(picture(1600, 900, Kos.S3), false, true, true, {}, {})
     }
 
     @Test fun sound() = shot(2, "Deck", "") {
