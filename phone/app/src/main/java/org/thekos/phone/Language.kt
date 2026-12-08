@@ -25,11 +25,10 @@ object Language {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, if (portuguese) PT else "en").commit()
 
     /** [context] with the app's language in place of the phone's (English is set too, so a Portuguese phone still gets English). */
-    fun wrap(context: Context): Context {
-        // a delta (the no-argument Configuration is unset): only the locale is overridden, font scale and the rest stay the phone's
-        val delta = Configuration().apply { setLocale(if (isPortuguese(context)) Locale.forLanguageTag(PT) else Locale.ENGLISH) }
-        return context.createConfigurationContext(delta)
-    }
+    fun wrap(context: Context): Context = context.createConfigurationContext(delta(isPortuguese(context)))
+
+    /** A delta (the no-argument Configuration is unset): only the locale is overridden, font scale and the rest stay the phone's. */
+    fun delta(portuguese: Boolean) = Configuration().apply { setLocale(if (portuguese) Locale.forLanguageTag(PT) else Locale.ENGLISH) }
 }
 
 /** An app text by id with its arguments: Context.getString in the app, the strings.xml files in the JVM tests. */
