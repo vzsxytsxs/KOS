@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,23 +27,23 @@ import java.util.Locale
 @Composable
 fun PcScreen(s: PcState, online: Boolean, pending: Boolean?, onGamemode: (Boolean) -> Unit, onProfile: (Int) -> Unit) {
     for (alert in Alerts.of(s)) Notice(when (alert) {
-        Alert.GpuHot -> "GPU at ${s.gpuTemp} °C: it's running hot."
-        Alert.CpuHot -> "CPU at ${s.cpuTemp} °C: it's running hot."
-        Alert.GameHung -> "${s.game.ifEmpty { "The game" }} isn't responding."
+        Alert.GpuHot -> stringResource(R.string.alert_gpu_hot, s.gpuTemp)
+        Alert.CpuHot -> stringResource(R.string.alert_cpu_hot, s.cpuTemp)
+        Alert.GameHung -> stringResource(R.string.alert_game_hung, s.game.ifEmpty { stringResource(R.string.alert_the_game) })
     })
     KCard(padding = 16.dp, gap = 14.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                T(s.game.ifEmpty { "No game in front" }, color = Kos.Muted, maxLines = 1)
+                T(s.game.ifEmpty { stringResource(R.string.pc_no_game) }, color = Kos.Muted, maxLines = 1)
                 T(if (s.fps < 0) "–" else s.fps.toString(), size = Kos.Big, bold = true)
-                T("FPS", color = Kos.Muted)
+                T(stringResource(R.string.label_fps), color = Kos.Muted)
             }
             Column(horizontalAlignment = Alignment.End) {
                 T(if (s.frameTimeUs < 0) "–" else String.format(Locale.US, "%.1f ms", s.frameTimeUs / 1000.0), bold = true)
-                T("frame time", color = Kos.Muted)
+                T(stringResource(R.string.pc_frame_time), color = Kos.Muted)
             }
         }
-        val label = when (pending) { true -> "Turning gamemode on…"; false -> "Turning gamemode off…"; null -> if (s.gamemode) "Gamemode on" else "Gamemode off" }
+        val label = stringResource(when (pending) { true -> R.string.gamemode_turning_on; false -> R.string.gamemode_turning_off; null -> if (s.gamemode) R.string.gamemode_on else R.string.gamemode_off })
         val on = s.gamemode
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) Kos.Go else Kos.S2)
@@ -52,22 +53,22 @@ fun PcScreen(s: PcState, online: Boolean, pending: Boolean?, onGamemode: (Boolea
         ) {
             Column(Modifier.weight(1f)) {
                 T(label, bold = true, color = if (on) Kos.OnGo else Kos.Text)
-                (if (on && s.gameProfile.isNotEmpty()) "${s.gameProfile} · this game's profile" else s.profiles.getOrNull(s.profile))
+                (if (on && s.gameProfile.isNotEmpty()) stringResource(R.string.gamemode_game_profile, s.gameProfile) else s.profiles.getOrNull(s.profile))
                     ?.let { T(it, color = if (on) Kos.OnGo else Kos.Muted, maxLines = 1) }
             }
             KSwitch(on, enabled = online && pending == null, onDark = on) { onGamemode(it) }
         }
     }
     KCard {
-        Meter("CPU", pct(s.cpu), if (s.cpu < 0) "–" else "${s.cpu} %")
-        Meter("GPU", pct(s.gpu), if (s.gpu < 0) "–" else "${s.gpu} %")
-        Meter("RAM", ratio(s.ramUsedMb, s.ramTotalMb), gb(s.ramUsedMb))
-        Meter("VRAM", ratio(s.vramUsedMb, s.vramTotalMb), gb(s.vramUsedMb))
+        Meter(stringResource(R.string.label_cpu), pct(s.cpu), if (s.cpu < 0) "–" else "${s.cpu} %")
+        Meter(stringResource(R.string.label_gpu), pct(s.gpu), if (s.gpu < 0) "–" else "${s.gpu} %")
+        Meter(stringResource(R.string.label_ram), ratio(s.ramUsedMb, s.ramTotalMb), gb(s.ramUsedMb))
+        Meter(stringResource(R.string.label_vram), ratio(s.vramUsedMb, s.vramTotalMb), gb(s.vramUsedMb))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Small("CPU", if (s.cpuTemp < 0) "–" else "${s.cpuTemp} °C")
-        Small("GPU", if (s.gpuTemp < 0) "–" else "${s.gpuTemp} °C")
-        Small("GPU clock", if (s.gpuClockMhz < 0) "–" else "${s.gpuClockMhz} MHz")
+        Small(stringResource(R.string.label_cpu), if (s.cpuTemp < 0) "–" else "${s.cpuTemp} °C")
+        Small(stringResource(R.string.label_gpu), if (s.gpuTemp < 0) "–" else "${s.gpuTemp} °C")
+        Small(stringResource(R.string.pc_gpu_clock), if (s.gpuClockMhz < 0) "–" else "${s.gpuClockMhz} MHz")
     }
     if (s.profiles.isNotEmpty()) Seg(s.profiles, s.profile, enabled = online, perRow = s.profiles.size.coerceIn(1, 3)) { onProfile(it) }
 }
@@ -95,13 +96,13 @@ fun TopBar(title: String, right: @Composable () -> Unit) = Row(
 @Composable
 fun LinkLabel(link: Link) {
     val (color, text) = when (link) {
-        Link.Online -> Kos.Go to "Connected"
-        Link.Connecting -> Kos.Muted to "Connecting…"
-        Link.Retrying -> Kos.Warn to "Reconnecting…"
-        Link.Off -> Kos.Muted to "Not connected"
+        Link.Online -> Kos.Go to R.string.link_online
+        Link.Connecting -> Kos.Muted to R.string.link_connecting
+        Link.Retrying -> Kos.Warn to R.string.link_retrying
+        Link.Off -> Kos.Muted to R.string.link_off
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Dot(color)
-        T(text, color = Kos.Muted, align = TextAlign.End)
+        T(stringResource(text), color = Kos.Muted, align = TextAlign.End)
     }
 }

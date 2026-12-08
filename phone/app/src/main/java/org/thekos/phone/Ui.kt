@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -124,8 +125,11 @@ fun OptionRow(
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T(name, Modifier.weight(1f, fill = false), bold = bold, color = if (muted) Kos.Muted else Kos.Text)
-                if (help != null && onInfo != null) T("i", Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onInfo)
-                    .semantics { contentDescription = "About $name" }.padding(horizontal = 8.dp, vertical = 4.dp), bold = true, color = Kos.Muted)
+                if (help != null && onInfo != null) {
+                    val about = stringResource(R.string.option_about, name)
+                    T("i", Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onInfo)
+                        .semantics { contentDescription = about }.padding(horizontal = 8.dp, vertical = 4.dp), bold = true, color = Kos.Muted)
+                }
             }
             if (note != null) T(note, color = Kos.Warn)
         }
@@ -150,12 +154,15 @@ fun InfoContent(title: String, text: String) =
 
 /** Three dots: the settings menu's button (drawn, so no icon library ships with the app). */
 @Composable
-fun MoreButton(onClick: () -> Unit) = Box(
-    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "Settings" },
-    contentAlignment = Alignment.Center,
-) {
-    Canvas(Modifier.size(4.dp, 18.dp)) {
-        for (i in 0..2) drawCircle(Kos.Text, radius = size.width / 2, center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * (0.1f + 0.4f * i)))
+fun MoreButton(onClick: () -> Unit) {
+    val settings = stringResource(R.string.settings)
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = settings },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(4.dp, 18.dp)) {
+            for (i in 0..2) drawCircle(Kos.Text, radius = size.width / 2, center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * (0.1f + 0.4f * i)))
+        }
     }
 }
 

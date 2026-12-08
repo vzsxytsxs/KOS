@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same texts in Portuguese (Brazil): same names, same format arguments (StringsXmlTest). -->
+<resources>
+    <!-- The app and its tabs -->
+    <string name="app_name">KOS</string>
+    <string name="tab_pc">PC</string>
+    <string name="tab_gamemode">Gamemode</string>
+    <string name="tab_deck">Deck</string>
+    <string name="tab_devices">Dispositivos</string>
+    <string name="tab_terminal">Terminal</string>
+    <string name="deck_tab_games">Jogos</string>
+    <string name="deck_tab_sound">Som</string>
+    <string name="deck_hold_hint">Segure para encerrar</string>
+    <string name="deck_games_count">%1$d jogos</string>
+    <string name="devices_connected">%1$d conectados</string>
+    <string name="link_online">Conectado</string>
+    <string name="link_connecting">Conectando…</string>
+    <string name="link_retrying">Reconectando…</string>
+    <string name="link_off">Desconectado</string>
+
+    <!-- Settings menu -->
+    <string name="settings">Configurações</string>
+    <string name="settings_forget_help">Esquecer este PC apaga o pareamento neste celular; revogue-o também no KOS Toolbox.</string>
+    <string name="settings_forget">Esquecer este PC</string>
+    <string name="settings_licences">Licenças</string>
+    <string name="settings_hide_licences">Ocultar licenças</string>
+    <string name="footer_opened">Aberto em %1$d ms</string>
+    <string name="footer_answered">Gamemode respondeu em %1$d ms</string>
+    <string name="footer_confirmed">confirmado em %1$d ms</string>
+    <string name="language">Idioma</string>
+    <string name="language_en">English</string>
+    <string name="language_pt">Português (Brasil)</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">Parear com seu PC</string>
+    <string name="pair_help">No KOS Toolbox, abra Sistema › Celular e ligue a API do celular. Depois leia o código QR. O celular e o PC precisam estar na mesma rede.</string>
+    <string name="pair_cancel">Cancelar</string>
+    <string name="pair_scan">Ler código QR</string>
+    <string name="pair_paste">Ou cole o link (kos://pair?…)</string>
+    <string name="pair_link">Link de pareamento</string>
+    <string name="pair_button">Parear</string>
+
+    <!-- Messages -->
+    <string name="msg_not_a_pairing_code">Isso não é um código de pareamento do KOS (ele precisa vir do Toolbox, para um endereço desta rede).</string>
+    <string name="msg_saving_clip">Salvando um clipe no PC.</string>
+    <string name="msg_shot_saved">Salva em Pictures/KOS.</string>
+    <string name="msg_shot_not_saved">Não foi possível salvar a captura de tela no celular.</string>
+    <string name="msg_no_answer">O PC não respondeu: mesma rede? A API do celular está ligada no Toolbox? (%1$s)</string>
+    <string name="msg_access_ended">O acesso deste celular terminou (expirou ou foi revogado): pareie de novo pelo Toolbox.</string>
+    <string name="msg_code_used">Esse código já foi usado ou expirou: crie um novo código QR no Toolbox.</string>
+    <string name="msg_full">O PC já tem o máximo de celulares que permite: revogue um no Toolbox.</string>
+    <string name="msg_refused">O PC recusou (%1$s).</string>
+    <string name="msg_lost">A conexão com o PC caiu.</string>
+    <string name="wake_sent">Pacote para ligar enviado. O PC só liga se o adaptador de rede dele permitir (KOS Toolbox, Sistema › Celular).</string>
+    <string name="wake_not_sent">O celular não conseguiu enviar o pacote para ligar: o Wi-Fi está ligado?</string>
+    <string name="term_closed">[terminal fechado: %1$s]</string>
+
+    <!-- PC tab -->
+    <string name="alert_gpu_hot">GPU a %1$d °C: está esquentando demais.</string>
+    <string name="alert_cpu_hot">CPU a %1$d °C: está esquentando demais.</string>
+    <string name="alert_game_hung">%1$s não está respondendo.</string>
+    <string name="alert_the_game">O jogo</string>
+    <string name="pc_no_game">Nenhum jogo em foco</string>
+    <string name="label_fps">FPS</string>
+    <string name="pc_frame_time">tempo de quadro</string>
+    <string name="gamemode_turning_on">Ligando o Gamemode…</string>
+    <string name="gamemode_turning_off">Desligando o Gamemode…</string>
+    <string name="gamemode_on">Gamemode ligado</string>
+    <string name="gamemode_off">Gamemode desligado</string>
+    <string name="gamemode_game_profile">%1$s · perfil deste jogo</string>
+    <string name="label_cpu">CPU</string>
+    <string name="label_gpu">GPU</string>
+    <string name="label_ram">RAM</string>
+    <string name="label_vram">VRAM</string>
+    <string name="label_cpu_number">CPU %1$d</string>
+    <string name="pc_gpu_clock">Clock GPU</string>
+    <string name="hold_description">%1$s: segure por um segundo</string>
+    <string name="power_title">Energia</string>
+    <string name="power_help">Segure um botão por um segundo.</string>
+    <string name="power_shutdown">Desligar</string>
+    <string name="power_restart">Reiniciar</string>
+    <string name="power_sleep">Suspender</string>
+    <string name="power_lock">Bloquear</string>
+    <string name="wake_help">O PC não responde. Se ele estiver suspenso ou desligado, o celular pode tentar ligá-lo nesta rede.</string>
+    <string name="wake_button">Ligar o PC</string>
+    <string name="clip_button">Salvar clipe</string>
+    <string name="clip_help">O PC guarda os últimos segundos do jogo: isto os salva como vídeo no PC.</string>
+    <string name="shot_pending">Capturando a tela…</string>
+    <string name="shot_button">Captura de tela</string>
+    <string name="shot_description">A captura de tela do PC</string>
+    <string name="shot_save">Salvar no celular</string>
+    <string name="session_ended">Sessão encerrada</string>
+    <string name="session_played">Tempo de jogo</string>
+    <string name="session_fps">FPS médio</string>
+    <string name="session_low1">1 % low</string>
+    <string name="session_cpu">Média da CPU</string>
+    <string name="session_gpu">Média da GPU</string>
+
+    <!-- Gamemode tab -->
+    <string name="gamemode_tab_director">Diretor</string>
+    <string name="gamemode_tab_options">Opções</string>
+    <string name="director_idle">Não está dirigindo nenhum jogo agora: ele dirige o jogo em foco assim que um rodar.</string>
+    <string name="director_off">O diretor de threads roda enquanto o Gamemode está ligado.</string>
+    <string name="director_directing">Dirigindo %1$s</string>
+    <string name="director_summary_one">CPU %1$s, %2$d thread com núcleo só dela, carga do jogo %3$d %%</string>
+    <string name="director_summary_other">CPU %1$s, %2$d threads com núcleo só delas, carga do jogo %3$d %%</string>
+    <string name="director_widened">Ampliado para todos os núcleos enquanto o jogo estiver tão ocupado</string>
+    <string name="director_widens_at">Amplia para todos os núcleos a %1$d %% por %2$d s</string>
+    <string name="director_threads">Threads do jogo</string>
+    <string name="director_thread_id">Thread %1$d</string>
+    <string name="director_other_programs">Outros programas</string>
+    <string name="director_moved">Tirados dos núcleos do jogo: %1$s</string>
+    <string name="director_lowered">Tempo real reduzido: %1$s</string>
+    <string name="director_history">Últimas decisões</string>
+    <string name="core_thread">Thread</string>
+    <string name="core_game">Jogo</string>
+    <string name="core_avoided">Evitado</string>
+    <string name="core_free">Mantido livre</string>
+    <string name="core_other">Outro</string>
+    <string name="options_waiting">O PC ainda não enviou as opções.</string>
+    <string name="options_offline">Conecte-se ao PC para mudar as opções.</string>
+    <string name="options_held">Suspensa pela compatibilidade com anticheat</string>
+    <string name="options_footer">Salvas no PC como o KOS Governor as salva; o que o Gamemode muda volta ao que era quando ele desliga.</string>
+    <string name="option_about">Sobre %1$s</string>
+
+    <!-- Deck tab -->
+    <string name="deck_empty">Nenhum botão ainda. Adicione no KOS Toolbox, Sistema › Celular › Stream Deck.</string>
+    <string name="deck_running">Em execução</string>
+    <string name="deck_running_description">%1$s, em execução: toque para fechar, segure para encerrar</string>
+    <string name="deck_tap_to_close">Tocar fecha</string>
+    <string name="deck_all">Todos</string>
+    <string name="deck_item_running">%1$s, em execução</string>
+    <string name="deck_footer">Os botões são criados no Toolbox do PC</string>
+    <string name="games_reading">Lendo a biblioteca…</string>
+    <string name="games_offline">Conecte-se ao PC para ver os jogos.</string>
+    <string name="games_none">Nenhum jogo encontrado no PC (Steam, Epic, GOG, EA, Ubisoft, Riot ou adicionado no KOS Toolbox).</string>
+    <string name="games_search">Pesquisar em %1$d jogos</string>
+    <string name="games_search_description">Pesquisar jogos</string>
+    <string name="game_open_description">%1$s, aberto</string>
+    <string name="game_play_description">%1$s, toque para jogar</string>
+    <string name="game_open_profile">Aberto · %1$s</string>
+    <string name="game_active_profile">perfil ativo</string>
+    <string name="sound_reading">Lendo o som…</string>
+    <string name="sound_offline">Conecte-se ao PC para mudar o som.</string>
+    <string name="sound_volume">Volume</string>
+    <string name="media_previous">Anterior</string>
+    <string name="media_play_pause">Tocar/Pausar</string>
+    <string name="media_next">Próxima</string>
+    <string name="sound_output">Saída</string>
+    <string name="sound_programs">Programas</string>
+    <string name="sound_no_programs">Nenhum programa está tocando som.</string>
+    <string name="sound_muted">Mudo</string>
+    <string name="sound_mute">Silenciar</string>
+    <string name="sound_muted_description">Mudo: toque para reativar o som</string>
+
+    <!-- Devices tab -->
+    <string name="devices_reading">Lendo os dispositivos…</string>
+    <string name="devices_offline">Conecte-se ao PC para ver os dispositivos.</string>
+    <string name="devices_none">Nenhum dispositivo compatível está conectado ao PC.</string>
+    <string name="devices_refresh">Atualizar</string>
+    <string name="device_open">Aberto</string>
+    <string name="device_closed">Fechado</string>
+    <string name="device_charging">%1$d %%, carregando</string>
+    <string name="device_asleep">em repouso</string>
+    <string name="dock_battery_shown">O dock está mostrando a bateria do mouse.</string>
+    <string name="dock_battery_off">Desligar a bateria no dock</string>
+    <string name="dock_battery_off_toolbox">Desligue no KOS Toolbox, Periféricos.</string>
+    <string name="dock_battery_on">Mostrar a bateria do mouse no dock</string>
+    <string name="device_no_answer">Não respondeu (em repouso ou desconectado).</string>
+    <string name="device_dpi">DPI</string>
+    <string name="device_polling">Taxa de polling</string>
+    <string name="device_profile">Perfil interno</string>
+    <string name="device_lighting">Iluminação</string>
+    <string name="effect_off">Desligado</string>
+    <string name="effect_static">Estático</string>
+    <string name="effect_breathing">Pulsante</string>
+    <string name="effect_spectrum">Espectro</string>
+    <string name="device_colour">Cor #%1$06X</string>
+    <string name="device_brightness">Brilho %1$d %%</string>
+
+    <!-- Terminal tab -->
+    <string name="term_not_elevated">Sem elevação</string>
+    <string name="term_ends_min">Termina em %1$d min</string>
+    <string name="term_ends_s">Termina em %1$d s</string>
+    <string name="term_pin_title">PIN do PC</string>
+    <string name="term_pin_typed">%1$d dígitos digitados</string>
+    <string name="term_open">Abrir</string>
+    <string name="term_delete">Apagar</string>
+    <string name="term_pin_help">O terminal precisa estar ligado no KOS Toolbox (Sistema › Celular › Terminal), com este celular permitido lá.</string>
+    <string name="term_command">Comando</string>
+    <string name="term_send">Enviar</string>
+    <string name="term_close">Fechar o terminal</string>
+
+    <!-- What the app says when the PC refuses a request (Replies) -->
+    <string name="reply_profile">O PC não conseguiu mudar para esse perfil.</string>
+    <string name="reply_deck_unknown">Esse botão não está mais no Stream Deck do PC.</string>
+    <string name="reply_deck_missing">O programa desse botão não está mais no PC.</string>
+    <string name="reply_deck_needs_admin">Esse programa precisa de direitos de administrador: o Stream Deck nunca abre um programa como administrador.</string>
+    <string name="reply_deck_no_window">Esse programa roda sem uma janela para fechar: segure o botão para encerrá-lo.</string>
+    <string name="reply_deck_not_running">Esse programa não está em execução.</string>
+    <string name="reply_deck_failed">O PC não conseguiu executar esse botão (veja o log do KOS Engine).</string>
+    <string name="reply_option">O PC recusou esse ajuste (veja o log do KOS Engine).</string>
+    <string name="reply_device_unknown">Esse dispositivo não está mais conectado ao PC: atualize.</string>
+    <string name="reply_device_refused">O dispositivo não aceita esse valor (veja o log do KOS Engine).</string>
+    <string name="reply_device_dock_battery">O dock está mostrando a bateria do mouse: desligue isso primeiro.</string>
+    <string name="reply_device_failed">O dispositivo não aceitou a mudança (em repouso ou ocupado?): tente de novo.</string>
+    <string name="reply_term_off">O terminal está desligado no KOS Toolbox (Sistema › Celular › Terminal).</string>
+    <string name="reply_term_not_allowed">Este celular não tem permissão para abrir o terminal: permita no KOS Toolbox.</string>
+    <string name="reply_term_no_pin">Ainda não há PIN do terminal: defina um no KOS Toolbox.</string>
+    <string name="reply_term_pin">PIN errado.</string>
+    <string name="reply_term_locked">PINs errados demais: este celular está bloqueado no terminal por 15 minutos.</string>
+    <string name="reply_term_busy">O PC já tem o máximo de terminais abertos que permite.</string>
+    <string name="reply_term_closed">O terminal está fechado: abra-o de novo.</string>
+    <string name="reply_term_bad">Essa linha não pode ser enviada (uma linha, sem caracteres de controle, no máximo 900 caracteres).</string>
+    <string name="reply_term_history">O PC não conseguiu gravar o histórico do terminal, então nada foi executado.</string>
+    <string name="reply_term_failed">O PC não conseguiu iniciar o terminal (veja o log do KOS Engine).</string>
+    <string name="reply_term_uac_off">O UAC está desligado no PC: o terminal não pode rodar lá sem direitos de administrador, então continua fechado.</string>
+    <string name="reply_term_admin_account">O PC está com login de uma conta de administrador: o terminal só abre para uma conta padrão (ou com o UAC em \"Sempre notificar\").</string>
+    <string name="reply_game_unknown">Esse jogo não está mais na biblioteca do PC.</string>
+    <string name="reply_game_failed">O PC não conseguiu iniciar esse jogo (veja o log do KOS Engine).</string>
+    <string name="reply_power_off">Permita a energia pelo celular no KOS Toolbox (Sistema › Celular).</string>
+    <string name="reply_power_failed">O Windows não fez isso (veja o log do KOS Engine).</string>
+    <string name="reply_audio_unknown">Esse dispositivo de som ou programa não existe mais.</string>
+    <string name="reply_audio_failed">O PC não conseguiu mudar o som.</string>
+    <string name="reply_shot_off">Permita as capturas de tela no KOS Toolbox (Sistema › Celular).</string>
+    <string name="reply_shot_busy">Uma captura de tela a cada 3 segundos: tente de novo em instantes.</string>
+    <string name="reply_shot_failed">O PC não conseguiu fazer a captura de tela.</string>
+    <string name="reply_clip_off">Permita salvar clipes no KOS Toolbox (Sistema › Celular).</string>
+    <string name="reply_clip_busy">Um clipe por duração de clipe: tente de novo quando este terminar.</string>
+    <string name="reply_clip_limit">12 clipes por hora pelos celulares: tente de novo mais tarde.</string>
+    <string name="reply_replay_off">O replay instantâneo está desligado no PC (KOS Governor › Replay instantâneo).</string>
+    <string name="reply_replay_not_recording">O replay instantâneo não está gravando agora (ele grava enquanto o Gamemode está ligado).</string>
+    <string name="reply_replay_unavailable">O replay instantâneo não pode gravar neste PC (veja KOS Governor › Replay instantâneo).</string>
+    <string name="reply_other">O PC recusou: %1$s</string>
+</resources>

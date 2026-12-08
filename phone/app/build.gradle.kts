@@ -56,9 +56,10 @@ dependencies {
     testImplementation("org.json:json:20240303") // the real org.json on the JVM (android.jar has only stubs)
 }
 
-// LicencesTest reads these files from disk: a change to them reruns the tests (not "up to date").
+// LicencesTest and StringsXmlTest read these files from disk: a change to them reruns the tests (not "up to date").
 tasks.withType<Test>().configureEach {
     inputs.file("src/main/assets/third-party.txt")
+    inputs.dir("src/main/res")
     inputs.file("build.gradle.kts")
     inputs.file("../build.gradle.kts")
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
@@ -50,6 +51,7 @@ fun HoldButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val done by rememberUpdatedState(onDone)
+    val description = stringResource(R.string.hold_description, text)
     Box(
         modifier.clip(RoundedCornerShape(10.dp)).background(Kos.S3)
             .pointerInput(enabled) {
@@ -65,7 +67,7 @@ fun HoldButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
             }
             .semantics {
                 role = Role.Button
-                contentDescription = "$text: hold for a second"
+                contentDescription = description
                 if (enabled) onLongClick(text) { onDone(); true }
             },
         contentAlignment = Alignment.Center,
@@ -78,9 +80,9 @@ fun HoldButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
 /** Shut down, restart, sleep and lock: shown only when Power from the phone is on in KOS Toolbox; each one is held, not tapped. */
 @Composable
 fun PowerCard(online: Boolean, onPower: (String) -> Unit) = KCard(gap = 10.dp) {
-    Section("Power")
-    T("Hold a button for a second.", color = Kos.Muted)
-    val labels = Requests.POWER.zip(listOf("Shut down", "Restart", "Sleep", "Lock"))
+    Section(stringResource(R.string.power_title))
+    T(stringResource(R.string.power_help), color = Kos.Muted)
+    val labels = Requests.POWER.zip(listOf(R.string.power_shutdown, R.string.power_restart, R.string.power_sleep, R.string.power_lock).map { stringResource(it) })
     for (row in labels.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for ((action, label) in row) HoldButton(label, Modifier.weight(1f), enabled = online) { onPower(action) }
     }
@@ -89,25 +91,25 @@ fun PowerCard(online: Boolean, onPower: (String) -> Unit) = KCard(gap = 10.dp) {
 /** While the PC doesn't answer: send it the Wake-on-LAN packet (the MAC it sent when it was last connected). */
 @Composable
 fun WakeCard(woke: String?, onWake: () -> Unit) = KCard(gap = 10.dp) {
-    T("The PC doesn't answer. If it's asleep or off, the phone can try to wake it on this network.", color = Kos.Muted)
-    KButton("Wake PC", primary = true, onClick = onWake)
+    T(stringResource(R.string.wake_help), color = Kos.Muted)
+    KButton(stringResource(R.string.wake_button), primary = true, onClick = onWake)
     woke?.let { T(it, color = Kos.Muted) }
 }
 
 /** Saves the last seconds the PC's instant replay holds (shown only while it records). */
 @Composable
 fun ClipCard(online: Boolean, onClip: () -> Unit) = KCard(gap = 10.dp) {
-    KButton("Save clip", primary = true, enabled = online, onClick = onClip)
-    T("The PC keeps the last seconds of the game: this saves them as a video on the PC.", color = Kos.Muted)
+    KButton(stringResource(R.string.clip_button), primary = true, enabled = online, onClick = onClip)
+    T(stringResource(R.string.clip_help), color = Kos.Muted)
 }
 
 /** A screenshot of the PC's screen, shown full width, with Save (Android 10 and newer: MediaStore, no permission). */
 @Composable
 fun ShotCard(shot: ImageBitmap?, pending: Boolean, online: Boolean, canSave: Boolean, onShot: () -> Unit, onSave: () -> Unit) = KCard(gap = 10.dp) {
-    KButton(if (pending) "Taking a screenshot…" else "Screenshot", enabled = online && !pending, onClick = onShot)
+    KButton(stringResource(if (pending) R.string.shot_pending else R.string.shot_button), enabled = online && !pending, onClick = onShot)
     if (shot != null) {
-        Image(shot, contentDescription = "The PC's screenshot", Modifier.fillMaxWidth().aspectRatio(shot.width.toFloat() / shot.height.coerceAtLeast(1)).clip(RoundedCornerShape(10.dp)))
-        if (canSave) KButton("Save to phone", onClick = onSave)
+        Image(shot, contentDescription = stringResource(R.string.shot_description), Modifier.fillMaxWidth().aspectRatio(shot.width.toFloat() / shot.height.coerceAtLeast(1)).clip(RoundedCornerShape(10.dp)))
+        if (canSave) KButton(stringResource(R.string.shot_save), onClick = onSave)
     }
 }
 
@@ -115,9 +117,9 @@ fun ShotCard(shot: ImageBitmap?, pending: Boolean, online: Boolean, canSave: Boo
 @Composable
 fun SessionContent(s: SessionSummary) =
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        T("Session ended", color = Kos.Muted)
-        T(s.game.ifEmpty { "Gamemode" }, size = Kos.Title, bold = true)
-        for ((label, value) in s.lines()) Row(Modifier.fillMaxWidth()) {
+        T(stringResource(R.string.session_ended), color = Kos.Muted)
+        T(s.game.ifEmpty { stringResource(R.string.tab_gamemode) }, size = Kos.Title, bold = true)
+        for ((label, value) in s.lines(res())) Row(Modifier.fillMaxWidth()) {
             T(label, Modifier.weight(1f), color = Kos.Muted)
             T(value, bold = true)
         }

@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,14 +45,15 @@ fun GamesScreen(
     games: List<Game>?, covers: Map<String, ImageBitmap?>, openId: String, openProfile: String, online: Boolean,
     onWant: (String) -> Unit, onCancel: (String) -> Unit, onPlay: (String) -> Unit, modifier: Modifier = Modifier,
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    if (games == null) { KCard { T(if (online) "Reading the library…" else "Connect to the PC to see its games.", color = Kos.Muted) }; return@Column }
-    if (games.isEmpty()) { KCard { T("No games found on the PC (Steam, Epic, GOG, EA, Ubisoft, Riot, or added in KOS Toolbox).", color = Kos.Muted) }; return@Column }
+    if (games == null) { KCard { T(stringResource(if (online) R.string.games_reading else R.string.games_offline), color = Kos.Muted) }; return@Column }
+    if (games.isEmpty()) { KCard { T(stringResource(R.string.games_none), color = Kos.Muted) }; return@Column }
     var search by remember { mutableStateOf("") }
+    val searchGames = stringResource(R.string.games_search_description)
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Kos.S2).padding(12.dp)) {
-        if (search.isEmpty()) T("Search ${games.size} games", color = Kos.Muted)
+        if (search.isEmpty()) T(stringResource(R.string.games_search, games.size), color = Kos.Muted)
         BasicTextField(search, { search = it.take(60) }, singleLine = true, cursorBrush = SolidColor(Kos.Go),
             textStyle = TextStyle(color = Kos.Text, fontSize = Kos.Small, fontWeight = Kos.Regular),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search games" })
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = searchGames })
     }
     val shown = if (search.isBlank()) games else games.filter { it.name.contains(search.trim(), ignoreCase = true) }
     LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -62,9 +64,10 @@ fun GamesScreen(
             }
             val open = g.id == openId
             val profile = openProfile.ifEmpty { g.profile }
+            val description = stringResource(if (open) R.string.game_open_description else R.string.game_play_description, g.name)
             Column(
                 Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = online, role = Role.Button) { onPlay(g.id) }
-                    .semantics { contentDescription = g.name + if (open) ", open" else ", tap to play" },
+                    .semantics { contentDescription = description },
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val ring = if (open) Modifier.border(2.dp, Kos.Go, RoundedCornerShape(14.dp)).padding(4.dp) else Modifier
@@ -76,7 +79,7 @@ fun GamesScreen(
                     }
                 }
                 T(g.name, bold = open, maxLines = 1)
-                T(if (open) "Open · " + profile.ifEmpty { "active profile" } else g.launcher + if (g.profile.isNotEmpty()) " · ${g.profile}" else "",
+                T(if (open) stringResource(R.string.game_open_profile, profile.ifEmpty { stringResource(R.string.game_active_profile) }) else g.launcher + if (g.profile.isNotEmpty()) " · ${g.profile}" else "",
                     color = if (open) Kos.Go else Kos.Muted, maxLines = 1)
             }
         }

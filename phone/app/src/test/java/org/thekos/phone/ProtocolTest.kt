@@ -123,9 +123,9 @@ class ProtocolTest {
     @Test fun the_terminal_screen_keeps_the_newest_output() {
         assertEquals("abcdef", TermScreen.append("abc", "def", 10))
         assertEquals("cdefgh", TermScreen.append("abcd", "efgh", 6))
-        assertEquals("pin" in Replies.text("term-pin").lowercase(), true)
-        assertTrue("UAC" in Replies.text("term-uac-off"))
-        assertTrue("standard account" in Replies.text("term-admin-account"))
+        assertEquals("pin" in Replies.text(StringsXml.en, "term-pin").lowercase(), true)
+        assertTrue("UAC" in Replies.text(StringsXml.en, "term-uac-off"))
+        assertTrue("standard account" in Replies.text(StringsXml.en, "term-admin-account"))
     }
 
     @Test fun the_new_readings_the_grid_and_the_battery_are_read_within_bounds() {
@@ -148,12 +148,12 @@ class ProtocolTest {
     }
 
     @Test fun the_terminal_shows_the_time_left_before_the_pc_closes_it() {
-        assertEquals("Not elevated", terminalLabel(false, 0))
-        assertEquals("Ends in 5 min", terminalLabel(true, TERMINAL_IDLE_MS))
-        assertEquals("Ends in 4 min", terminalLabel(true, 4 * 60_000L)) // exactly 4 min
-        assertEquals("Ends in 2 min", terminalLabel(true, 60_001))
-        assertEquals("Ends in 59 s", terminalLabel(true, 59_000))
-        assertEquals("Ends in 0 s", terminalLabel(true, -5_000))
+        assertEquals("Not elevated", terminalLabel(StringsXml.en, false, 0))
+        assertEquals("Ends in 5 min", terminalLabel(StringsXml.en, true, TERMINAL_IDLE_MS))
+        assertEquals("Ends in 4 min", terminalLabel(StringsXml.en, true, 4 * 60_000L)) // exactly 4 min
+        assertEquals("Ends in 2 min", terminalLabel(StringsXml.en, true, 60_001))
+        assertEquals("Ends in 59 s", terminalLabel(StringsXml.en, true, 59_000))
+        assertEquals("Ends in 0 s", terminalLabel(StringsXml.en, true, -5_000))
     }
 
     @Test fun the_options_take_the_pc_s_names_and_keep_the_app_s_copy_only_for_what_it_didn_t_send() {
@@ -168,6 +168,6 @@ class ProtocolTest {
         assertEquals("Disable processor idle states", texts.single { it.key == "cStatesOff" }.name) // an empty name keeps the app's
         assertEquals("Stop Windows Update", texts.single { it.key == "stopWindowsUpdate" }.name) // not sent: the app's
         assertFalse(texts.any { it.name == "Injected" })
-        assertEquals("device-dock-battery".let(Replies::text).contains("battery"), true)
+        assertEquals(Replies.text(StringsXml.en, "device-dock-battery").contains("battery"), true)
     }
 }

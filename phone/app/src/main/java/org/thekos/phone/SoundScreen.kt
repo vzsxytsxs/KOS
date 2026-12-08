@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -33,16 +34,16 @@ import androidx.compose.ui.unit.dp
 fun SoundScreen(
     audio: Audio?, online: Boolean, onVolume: (Int, String?) -> Unit, onMute: (Boolean, String?) -> Unit, onOutput: (String) -> Unit, onMedia: (String) -> Unit,
 ) {
-    if (audio == null) { KCard { T(if (online) "Reading the sound…" else "Connect to the PC to change its sound.", color = Kos.Muted) }; return }
+    if (audio == null) { KCard { T(stringResource(if (online) R.string.sound_reading else R.string.sound_offline), color = Kos.Muted) }; return }
     KCard(gap = 6.dp) {
-        Section("Volume")
+        Section(stringResource(R.string.sound_volume))
         VolumeRow(null, audio.volume, audio.muted, online, onVolume, onMute)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((key, label) in Requests.MEDIA.zip(listOf("Previous", "Play/Pause", "Next"))) KButton(label, Modifier.weight(1f), enabled = online) { onMedia(key) }
+            for ((key, label) in Requests.MEDIA.zip(listOf(R.string.media_previous, R.string.media_play_pause, R.string.media_next).map { stringResource(it) })) KButton(label, Modifier.weight(1f), enabled = online) { onMedia(key) }
         }
     }
     if (audio.outputs.isNotEmpty()) KCard(gap = 4.dp) {
-        Section("Output")
+        Section(stringResource(R.string.sound_output))
         for (o in audio.outputs) Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (o.default) Kos.S2 else Kos.S1)
                 .semantics { selected = o.default }.clickable(enabled = online && !o.default, role = Role.RadioButton) { onOutput(o.id) }.padding(12.dp),
@@ -53,8 +54,8 @@ fun SoundScreen(
         }
     }
     KCard(gap = 6.dp) {
-        Section("Programs")
-        if (audio.apps.isEmpty()) T("No program is playing sound.", color = Kos.Muted)
+        Section(stringResource(R.string.sound_programs))
+        if (audio.apps.isEmpty()) T(stringResource(R.string.sound_no_programs), color = Kos.Muted)
         for (a in audio.apps) {
             T(a.name, Modifier.padding(top = 6.dp), maxLines = 1)
             VolumeRow(a.id, a.volume, a.muted, online, onVolume, onMute)
@@ -73,7 +74,8 @@ private fun VolumeRow(app: String?, volume: Int, muted: Boolean, online: Boolean
             colors = SliderDefaults.colors(thumbColor = Kos.Text, activeTrackColor = if (muted) Kos.Muted else Kos.Text, inactiveTrackColor = Kos.S3),
         )
         T("${level.toInt()}", Modifier.width(32.dp), bold = true, align = TextAlign.End)
-        T(if (muted) "Muted" else "Mute", Modifier.width(72.dp).clip(RoundedCornerShape(8.dp)).background(if (muted) Kos.Text else Kos.S2)
-            .clickable(enabled = online, role = Role.Switch) { onMute(!muted, app) }.semantics { contentDescription = if (muted) "Muted: tap to unmute" else "Mute" }
+        val muteDescription = stringResource(if (muted) R.string.sound_muted_description else R.string.sound_mute)
+        T(stringResource(if (muted) R.string.sound_muted else R.string.sound_mute), Modifier.width(72.dp).clip(RoundedCornerShape(8.dp)).background(if (muted) Kos.Text else Kos.S2)
+            .clickable(enabled = online, role = Role.Switch) { onMute(!muted, app) }.semantics { contentDescription = muteDescription }
             .padding(vertical = 8.dp), bold = muted, color = if (muted) Kos.Bg else Kos.Muted, align = TextAlign.Center)
     }

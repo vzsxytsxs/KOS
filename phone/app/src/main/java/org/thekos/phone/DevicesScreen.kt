@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +41,8 @@ internal fun dpiStages(d: Peripheral): List<Int> {
 }
 
 internal val EFFECTS = listOf("off", "static", "breathing", "spectrum")
+/** Their names on screen, in the same order. */
+private val EFFECT_NAMES = listOf(R.string.effect_off, R.string.effect_static, R.string.effect_breathing, R.string.effect_spectrum)
 
 /**
  * One card per device KOS supports; a tap on its name opens DPI (steps), polling rate, onboard profile and the light (effect, colour,
@@ -47,40 +50,41 @@ internal val EFFECTS = listOf("off", "static", "breathing", "spectrum")
  */
 @Composable
 fun DevicesScreen(devices: List<Peripheral>?, online: Boolean, onSet: (String, String, Int, Int?) -> Unit, onRefresh: () -> Unit) {
-    if (devices == null) { KCard { T(if (online) "Reading the devices…" else "Connect to the PC to see its devices.", color = Kos.Muted) }; return }
-    if (devices.isEmpty()) KCard { T("No supported device is connected to the PC.", color = Kos.Muted) }
+    if (devices == null) { KCard { T(stringResource(if (online) R.string.devices_reading else R.string.devices_offline), color = Kos.Muted) }; return }
+    if (devices.isEmpty()) KCard { T(stringResource(R.string.devices_none), color = Kos.Muted) }
     val open = remember { mutableStateMapOf<String, Boolean>() }
     devices.forEachIndexed { i, d ->
         val expanded = open[d.id] ?: (i == 0)
         Device(d, expanded, online, { open[d.id] = !expanded }, onSet)
     }
-    KButton("Refresh", enabled = online, onClick = onRefresh)
+    KButton(stringResource(R.string.devices_refresh), enabled = online, onClick = onRefresh)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Device(d: Peripheral, expanded: Boolean, online: Boolean, onToggle: () -> Unit, onSet: (String, String, Int, Int?) -> Unit) = KCard(gap = 10.dp) {
+    val openState = stringResource(if (expanded) R.string.device_open else R.string.device_closed)
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle).semantics { stateDescription = if (expanded) "Open" else "Closed" },
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle).semantics { stateDescription = openState },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         T(d.name, Modifier.weight(1f), bold = true, maxLines = 1)
         T(when {
-            d.battery != null -> "${d.battery} %" + if (d.charging) ", charging" else ""
-            d.asleep -> "asleep"
+            d.battery != null -> if (d.charging) stringResource(R.string.device_charging, d.battery) else "${d.battery} %"
+            d.asleep -> stringResource(R.string.device_asleep)
             else -> d.kind
         }, color = Kos.Muted)
     }
     // before "asleep": the battery colours are the PC's option, not a write to the dock, so they work with the dock asleep too
     if (d.dockBattery) {
-        Notice("The dock is showing the mouse battery.")
-        if ("dockBattery" in d.settings) KButton("Turn off battery on the dock", enabled = online) { onSet(d.id, "dockBattery", 0, null) }
-        else T("Turn it off in KOS Toolbox, Peripherals.", color = Kos.Muted)
-    } else if ("dockBattery" in d.settings) KButton("Show mouse battery on the dock", enabled = online) { onSet(d.id, "dockBattery", 1, null) }
-    if (d.asleep) { T("Didn't answer (asleep or unplugged).", color = Kos.Muted); return@KCard }
+        Notice(stringResource(R.string.dock_battery_shown))
+        if ("dockBattery" in d.settings) KButton(stringResource(R.string.dock_battery_off), enabled = online) { onSet(d.id, "dockBattery", 0, null) }
+        else T(stringResource(R.string.dock_battery_off_toolbox), color = Kos.Muted)
+    } else if ("dockBattery" in d.settings) KButton(stringResource(R.string.dock_battery_on), enabled = online) { onSet(d.id, "dockBattery", 1, null) }
+    if (d.asleep) { T(stringResource(R.string.device_no_answer), color = Kos.Muted); return@KCard }
     if (!expanded) return@KCard
     if ("dpi" in d.settings && d.dpi != null) {
-        Section("DPI")
+        Section(stringResource(R.string.device_dpi))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (v in dpiStages(d)) {
                 val on = v == d.dpi
@@ -91,23 +95,24 @@ private fun Device(d: Peripheral, expanded: Boolean, online: Boolean, onToggle: 
         }
     }
     if ("polling" in d.settings && d.pollingRates.isNotEmpty()) {
-        Section("Polling rate")
+        Section(stringResource(R.string.device_polling))
         Seg(d.pollingRates.map { it.toString() }, d.pollingRates.indexOf(d.pollingHz), enabled = online) { onSet(d.id, "polling", d.pollingRates[it], null) }
     }
     if ("profile" in d.settings && d.profiles != null) {
-        Section("Onboard profile")
+        Section(stringResource(R.string.device_profile))
         Seg((1..d.profiles).map { it.toString() }, (d.profile ?: 0) - 1, enabled = online, perRow = 5) { onSet(d.id, "profile", it + 1, null) }
     }
     if ("lighting" in d.settings) {
-        Section("Lighting")
-        Seg(EFFECTS.map { it.replaceFirstChar(Char::uppercase) }, EFFECTS.indexOf(d.effect), enabled = online) { onSet(d.id, "lighting", it, d.color) }
+        Section(stringResource(R.string.device_lighting))
+        Seg(EFFECT_NAMES.map { stringResource(it) }, EFFECTS.indexOf(d.effect), enabled = online) { onSet(d.id, "lighting", it, d.color) }
         if (d.effect == "static" || d.effect == "breathing") Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (c in Kos.Swatches) {
                 val on = c == d.color
+                val colour = stringResource(R.string.device_colour, c)
                 Box(
                     Modifier.size(34.dp).then(if (on) Modifier.border(2.dp, Kos.Text, CircleShape) else Modifier).padding(4.dp).clip(CircleShape)
                         .background(Kos.swatch(c)).clickable(enabled = online && !on, role = Role.Button) { onSet(d.id, "lighting", EFFECTS.indexOf(d.effect), c) }
-                        .semantics { contentDescription = "Colour #%06X".format(c) },
+                        .semantics { contentDescription = colour },
                 )
             }
         }
@@ -119,6 +124,6 @@ private fun Device(d: Peripheral, expanded: Boolean, online: Boolean, onToggle: 
             onValueChangeFinished = { if (level.toInt() != d.brightness) onSet(d.id, "brightness", level.toInt(), null) },
             colors = SliderDefaults.colors(thumbColor = Kos.Text, activeTrackColor = Kos.Text, inactiveTrackColor = Kos.S3),
         )
-        T("Brightness ${level.toInt()} %", color = Kos.Muted)
+        T(stringResource(R.string.device_brightness, level.toInt()), color = Kos.Muted)
     }
 }

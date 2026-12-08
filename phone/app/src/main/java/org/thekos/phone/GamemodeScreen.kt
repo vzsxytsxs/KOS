@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 /** Gamemode: what the thread director does now (as the PC's Director page), and the options of the active profile. */
@@ -32,7 +33,7 @@ fun GamemodeScreen(
     s: PcState, texts: List<OptionText>, online: Boolean, tab: Int, onTab: (Int) -> Unit, onOption: (String, Int) -> Unit,
     initialInfo: OptionText? = null,
 ) {
-    Seg(listOf("Director", "Options"), tab) { onTab(it) }
+    Seg(listOf(stringResource(R.string.gamemode_tab_director), stringResource(R.string.gamemode_tab_options)), tab) { onTab(it) }
     if (tab == 0) Director(s) else Options(s, texts, online, onOption, initialInfo)
 }
 
@@ -40,16 +41,16 @@ fun GamemodeScreen(
 private fun Director(s: PcState) {
     val d = s.director
     if (!d.active) {
-        KCard { T(if (s.gamemode) "Not directing a game now: it directs the game in front once one runs." else "The thread director runs while gamemode is on.", color = Kos.Muted) }
+        KCard { T(stringResource(if (s.gamemode) R.string.director_idle else R.string.director_off), color = Kos.Muted) }
         return
     }
     val own = d.grid.count { it.role == "Own" }
     KCard(gap = 4.dp) {
-        T("Directing ${d.game}", bold = true)
-        T("CPU ${d.cores}, $own thread${if (own == 1) "" else "s"} on ${if (own == 1) "its" else "their"} own core, game load ${d.load} %", color = Kos.Muted)
+        T(stringResource(R.string.director_directing, d.game), bold = true)
+        T(stringResource(if (own == 1) R.string.director_summary_one else R.string.director_summary_other, d.cores, own, d.load), color = Kos.Muted)
         // the load against the point where it widens
         Bar(if (d.widenAt > 0) d.load / d.widenAt.toFloat() else null, Modifier.padding(top = 8.dp), color = if (d.widened) Kos.Warn else Kos.Text)
-        T(if (d.widened) "Widened to all cores while the game is this busy" else "Widens to all cores at ${d.widenAt} % for ${d.widenSeconds} s", Modifier.padding(top = 6.dp), color = Kos.Muted)
+        T(if (d.widened) stringResource(R.string.director_widened) else stringResource(R.string.director_widens_at, d.widenAt, d.widenSeconds), Modifier.padding(top = 6.dp), color = Kos.Muted)
     }
     if (d.grid.isNotEmpty()) BoxWithConstraints {
         val columns = maxOf(3, (maxWidth / 112.dp).toInt())
@@ -61,21 +62,21 @@ private fun Director(s: PcState) {
         }
     }
     if (d.threads.isNotEmpty()) KCard(gap = 8.dp) {
-        Section("Game threads")
+        Section(stringResource(R.string.director_threads))
         for (t in d.threads) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             T("${t.busy} %", Modifier.width(52.dp), bold = true)
-            T(t.name.ifEmpty { "Thread ${t.tid}" }, Modifier.weight(1f), maxLines = 1)
-            T(if (t.cpu >= 0) "CPU ${t.cpu}" else t.decision, Modifier.padding(start = 10.dp).width(120.dp), color = Kos.Muted, maxLines = 1,
+            T(t.name.ifEmpty { stringResource(R.string.director_thread_id, t.tid) }, Modifier.weight(1f), maxLines = 1)
+            T(if (t.cpu >= 0) stringResource(R.string.label_cpu_number, t.cpu) else t.decision, Modifier.padding(start = 10.dp).width(120.dp), color = Kos.Muted, maxLines = 1,
                 align = androidx.compose.ui.text.style.TextAlign.End)
         }
     }
     if (d.moved.isNotEmpty() || d.lowered.isNotEmpty()) KCard(gap = 6.dp) {
-        Section("Other programs")
-        if (d.moved.isNotEmpty()) T("Moved off the game's cores: " + d.moved.joinToString(", "), color = Kos.Muted)
-        if (d.lowered.isNotEmpty()) T("Realtime lowered: " + d.lowered.joinToString(", "), color = Kos.Muted)
+        Section(stringResource(R.string.director_other_programs))
+        if (d.moved.isNotEmpty()) T(stringResource(R.string.director_moved, d.moved.joinToString(", ")), color = Kos.Muted)
+        if (d.lowered.isNotEmpty()) T(stringResource(R.string.director_lowered, d.lowered.joinToString(", ")), color = Kos.Muted)
     }
     if (d.history.isNotEmpty()) KCard(gap = 8.dp) {
-        Section("Last decisions")
+        Section(stringResource(R.string.director_history))
         for (h in d.history.asReversed()) Row(Modifier.fillMaxWidth()) {
             // "HH:mm:ss text" from the PC
             val time = h.substringBefore(' ').takeIf { it.length == 8 && it[2] == ':' }
@@ -98,15 +99,15 @@ private fun Core(c: DirectorCore, modifier: Modifier) {
     }
     Column(box.heightIn(min = 62.dp).padding(9.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            T("CPU ${c.cpu}", Modifier.weight(1f), color = Kos.Muted, maxLines = 1)
+            T(stringResource(R.string.label_cpu_number, c.cpu), Modifier.weight(1f), color = Kos.Muted, maxLines = 1)
             if (c.role == "Own") T("${c.busy} %", color = Kos.Muted)
         }
         when (c.role) {
-            "Own" -> T(c.thread.ifEmpty { "Thread" }, bold = true, maxLines = 1)
-            "Game" -> T("Game", maxLines = 1)
-            "Avoided" -> T("Avoided", color = Kos.Muted, maxLines = 1)
-            "Free" -> T("Kept free", color = Kos.Muted, maxLines = 1)
-            else -> T("Other", color = Kos.Muted, maxLines = 1)
+            "Own" -> T(c.thread.ifEmpty { stringResource(R.string.core_thread) }, bold = true, maxLines = 1)
+            "Game" -> T(stringResource(R.string.core_game), maxLines = 1)
+            "Avoided" -> T(stringResource(R.string.core_avoided), color = Kos.Muted, maxLines = 1)
+            "Free" -> T(stringResource(R.string.core_free), color = Kos.Muted, maxLines = 1)
+            else -> T(stringResource(R.string.core_other), color = Kos.Muted, maxLines = 1)
         }
     }
 }
@@ -117,7 +118,7 @@ private fun Options(s: PcState, texts: List<OptionText>, online: Boolean, onOpti
     var info by remember { mutableStateOf(initialInfo) }
     info?.let { InfoSheet(it.name, it.help) { info = null } }
     if (s.options.isEmpty()) {
-        KCard { T(if (online) "The PC hasn't sent its options yet." else "Connect to the PC to change its options.", color = Kos.Muted) }
+        KCard { T(stringResource(if (online) R.string.options_waiting else R.string.options_offline), color = Kos.Muted) }
         return
     }
     val director = s.options["threadDirector"] == 1
@@ -125,7 +126,7 @@ private fun Options(s: PcState, texts: List<OptionText>, online: Boolean, onOpti
     @Composable fun Line(o: OptionText) {
         val value = s.options[o.key] ?: return
         val enabled = online && (o.key !in sub || director)
-        val held = if (o.key in s.held) "Held off by anti-cheat compatibility" else null
+        val held = if (o.key in s.held) stringResource(R.string.options_held) else null
         if (o.key == "heavyThreads") OptionRow(o.name, o.help, { info = o }, muted = true, note = held) {
             Seg(listOf("1", "2", "3", "4"), value - 1, Modifier.width(150.dp), enabled = enabled) { onOption(o.key, it + 1) }
         }
@@ -144,5 +145,5 @@ private fun Options(s: PcState, texts: List<OptionText>, online: Boolean, onOpti
             for (o in items) Line(o)
         }
     }
-    T("Saved on the PC as KOS Governor saves them; what gamemode changes is put back when it turns off.", color = Kos.Muted)
+    T(stringResource(R.string.options_footer), color = Kos.Muted)
 }

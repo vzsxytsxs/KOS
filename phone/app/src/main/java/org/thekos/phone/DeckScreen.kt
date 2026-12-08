@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,39 +38,43 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun DeckScreen(deck: List<DeckItem>, running: List<String>, online: Boolean, onPress: (String, Boolean) -> Unit) {
     if (deck.isEmpty()) {
-        KCard { T("No buttons yet. Add them in KOS Toolbox, System › Phone › Stream Deck.", color = Kos.Muted) }
+        KCard { T(stringResource(R.string.deck_empty), color = Kos.Muted) }
         return
     }
     val open = deck.filter { it.id in running }
     if (open.isNotEmpty()) {
-        Section("Running")
+        Section(stringResource(R.string.deck_running))
         for (pair in open.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (b in pair) Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Kos.S1)
-                    .combinedClickable(enabled = online, role = Role.Button, onClick = { onPress(b.id, false) }, onLongClick = { onPress(b.id, true) })
-                    .semantics { contentDescription = "${b.name}, running: tap to close, hold to force close" }.padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(b, 36.dp, 10.dp)
-                Column(Modifier.weight(1f)) {
-                    T(b.name, bold = true, maxLines = 1)
-                    T("Tap to close", color = Kos.Muted, maxLines = 1)
+            for (b in pair) {
+                val description = stringResource(R.string.deck_running_description, b.name)
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Kos.S1)
+                        .combinedClickable(enabled = online, role = Role.Button, onClick = { onPress(b.id, false) }, onLongClick = { onPress(b.id, true) })
+                        .semantics { contentDescription = description }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(b, 36.dp, 10.dp)
+                    Column(Modifier.weight(1f)) {
+                        T(b.name, bold = true, maxLines = 1)
+                        T(stringResource(R.string.deck_tap_to_close), color = Kos.Muted, maxLines = 1)
+                    }
                 }
             }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
-    Section("All", Modifier.padding(top = 6.dp))
+    Section(stringResource(R.string.deck_all), Modifier.padding(top = 6.dp))
     BoxWithConstraints {
         val columns = maxOf(4, (maxWidth / 96.dp).toInt())
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             for (row in deck.chunked(columns)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (b in row) {
                     val on = b.id in running
+                    val description = if (on) stringResource(R.string.deck_item_running, b.name) else b.name
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                             .combinedClickable(enabled = online, role = Role.Button, onClick = { onPress(b.id, false) }, onLongClick = { onPress(b.id, true) })
-                            .semantics { contentDescription = b.name + if (on) ", running" else "" },
+                            .semantics { contentDescription = description },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         // the ring: a gap in the background colour, then green
@@ -82,7 +87,7 @@ fun DeckScreen(deck: List<DeckItem>, running: List<String>, online: Boolean, onP
             }
         }
     }
-    T("Buttons are made in the Toolbox on the PC", Modifier.fillMaxWidth().padding(top = 8.dp), color = Kos.Muted, align = TextAlign.Center)
+    T(stringResource(R.string.deck_footer), Modifier.fillMaxWidth().padding(top = 8.dp), color = Kos.Muted, align = TextAlign.Center)
 }
 
 /** The program's icon from the PC (a PNG), or a plain tile with its initial. */

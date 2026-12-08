@@ -155,12 +155,12 @@ data class Audio(val volume: Int, val muted: Boolean, val outputs: List<AudioOut
 /** The summary the PC sends when gamemode turns off: -1 = unknown. */
 data class SessionSummary(val game: String, val minutes: Int, val fps: Int, val low1: Int, val cpuTemp: Int, val gpuTemp: Int, val summary: String) {
     /** The lines to show (label to value); an unknown value is left out. */
-    fun lines(): List<Pair<String, String>> = buildList {
-        add("Played" to "$minutes min")
-        if (fps >= 0) add("Average FPS" to fps.toString())
-        if (low1 >= 0) add("1 % low" to low1.toString())
-        if (cpuTemp >= 0) add("CPU average" to "$cpuTemp °C")
-        if (gpuTemp >= 0) add("GPU average" to "$gpuTemp °C")
+    fun lines(r: Res): List<Pair<String, String>> = buildList {
+        add(r.s(R.string.session_played) to "$minutes min")
+        if (fps >= 0) add(r.s(R.string.session_fps) to fps.toString())
+        if (low1 >= 0) add(r.s(R.string.session_low1) to low1.toString())
+        if (cpuTemp >= 0) add(r.s(R.string.session_cpu) to "$cpuTemp °C")
+        if (gpuTemp >= 0) add(r.s(R.string.session_gpu) to "$gpuTemp °C")
     }
 
     companion object {
@@ -359,47 +359,47 @@ object Alerts {
 
 /** What the app says when the PC refuses a request (the "error" of docs/phone-api.md). */
 object Replies {
-    fun text(error: String?): String = when (error) {
-        "profile" -> "The PC couldn't switch to that profile."
-        "deck-unknown" -> "That button is no longer on the PC's Stream Deck."
-        "deck-missing" -> "The program of that button isn't on the PC any more."
-        "deck-needs-admin" -> "That program needs administrator rights: the Stream Deck never opens a program as administrator."
-        "deck-no-window" -> "That program runs without a window to close: hold the button to end it."
-        "deck-not-running" -> "That program isn't running."
-        "deck-invalid", "deck-failed" -> "The PC couldn't run that button (see KOS Engine's log)."
-        "option" -> "The PC refused that setting (see KOS Engine's log)."
-        "device-unknown" -> "That device isn't connected to the PC any more: refresh."
-        "device-refused" -> "The device doesn't take that value (see KOS Engine's log)."
-        "device-dock-battery" -> "The dock is showing the mouse battery: turn that off first."
-        "device-failed" -> "The device didn't take the change (asleep or busy?): try again."
-        "term-off" -> "The terminal is off in KOS Toolbox (System › Phone › Terminal)."
-        "term-not-allowed" -> "This phone isn't allowed to open the terminal: allow it in KOS Toolbox."
-        "term-no-pin" -> "No terminal PIN is set yet: set one in KOS Toolbox."
-        "term-pin" -> "Wrong PIN."
-        "term-locked" -> "Too many wrong PINs: this phone is locked out of the terminal for 15 minutes."
-        "term-busy" -> "The PC already has as many terminals open as it allows."
-        "term-closed" -> "The terminal is closed: open it again."
-        "term-bad" -> "That line can't be sent (one line, no control characters, at most 900 characters)."
-        "term-history" -> "The PC couldn't write its terminal history, so nothing ran."
-        "term-failed" -> "The PC couldn't start the terminal (see KOS Engine's log)."
-        "term-uac-off" -> "UAC is off on the PC: the terminal can't run there without administrator rights, so it stays closed."
-        "term-admin-account" -> "The PC is signed in with an administrator account: the terminal opens only for a standard account (or with UAC at \"Always notify\")."
-        "game-unknown" -> "That game isn't in the PC's library any more."
-        "game-failed" -> "The PC couldn't start that game (see KOS Engine's log)."
-        "power-off" -> "Turn on Power from the phone in KOS Toolbox (System › Phone)."
-        "power-failed" -> "Windows didn't do it (see KOS Engine's log)."
-        "audio-unknown" -> "That sound device or program is gone."
-        "audio-failed" -> "The PC couldn't change the sound."
-        "shot-off" -> "Turn on Screenshots in KOS Toolbox (System › Phone)."
-        "shot-busy" -> "One screenshot every 3 seconds: try again in a moment."
-        "shot-failed" -> "The PC couldn't take the screenshot."
-        "clip-off" -> "Turn on Save clip in KOS Toolbox (System › Phone)."
-        "clip-busy" -> "One clip per clip length: try again when this one is over."
-        "clip-limit" -> "12 clips an hour from phones: try again later."
-        "replay-off" -> "Instant replay is off on the PC (KOS Governor › Instant replay)."
-        "replay-not-recording" -> "Instant replay isn't recording right now (it records while gamemode is on)."
-        "replay-unavailable" -> "Instant replay can't record on this PC (see KOS Governor › Instant replay)."
-        else -> "The PC refused: $error"
+    fun text(r: Res, error: String?): String = when (error) {
+        "profile" -> r.s(R.string.reply_profile)
+        "deck-unknown" -> r.s(R.string.reply_deck_unknown)
+        "deck-missing" -> r.s(R.string.reply_deck_missing)
+        "deck-needs-admin" -> r.s(R.string.reply_deck_needs_admin)
+        "deck-no-window" -> r.s(R.string.reply_deck_no_window)
+        "deck-not-running" -> r.s(R.string.reply_deck_not_running)
+        "deck-invalid", "deck-failed" -> r.s(R.string.reply_deck_failed)
+        "option" -> r.s(R.string.reply_option)
+        "device-unknown" -> r.s(R.string.reply_device_unknown)
+        "device-refused" -> r.s(R.string.reply_device_refused)
+        "device-dock-battery" -> r.s(R.string.reply_device_dock_battery)
+        "device-failed" -> r.s(R.string.reply_device_failed)
+        "term-off" -> r.s(R.string.reply_term_off)
+        "term-not-allowed" -> r.s(R.string.reply_term_not_allowed)
+        "term-no-pin" -> r.s(R.string.reply_term_no_pin)
+        "term-pin" -> r.s(R.string.reply_term_pin)
+        "term-locked" -> r.s(R.string.reply_term_locked)
+        "term-busy" -> r.s(R.string.reply_term_busy)
+        "term-closed" -> r.s(R.string.reply_term_closed)
+        "term-bad" -> r.s(R.string.reply_term_bad)
+        "term-history" -> r.s(R.string.reply_term_history)
+        "term-failed" -> r.s(R.string.reply_term_failed)
+        "term-uac-off" -> r.s(R.string.reply_term_uac_off)
+        "term-admin-account" -> r.s(R.string.reply_term_admin_account)
+        "game-unknown" -> r.s(R.string.reply_game_unknown)
+        "game-failed" -> r.s(R.string.reply_game_failed)
+        "power-off" -> r.s(R.string.reply_power_off)
+        "power-failed" -> r.s(R.string.reply_power_failed)
+        "audio-unknown" -> r.s(R.string.reply_audio_unknown)
+        "audio-failed" -> r.s(R.string.reply_audio_failed)
+        "shot-off" -> r.s(R.string.reply_shot_off)
+        "shot-busy" -> r.s(R.string.reply_shot_busy)
+        "shot-failed" -> r.s(R.string.reply_shot_failed)
+        "clip-off" -> r.s(R.string.reply_clip_off)
+        "clip-busy" -> r.s(R.string.reply_clip_busy)
+        "clip-limit" -> r.s(R.string.reply_clip_limit)
+        "replay-off" -> r.s(R.string.reply_replay_off)
+        "replay-not-recording" -> r.s(R.string.reply_replay_not_recording)
+        "replay-unavailable" -> r.s(R.string.reply_replay_unavailable)
+        else -> r.s(R.string.reply_other, error.toString()) // the PC's code as it came
     }
 }
 
