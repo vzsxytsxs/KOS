@@ -232,6 +232,8 @@ public sealed class GamesPageTests : IDisposable
         panel.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
         panel.VibranceOn = true;                                     // the slider's IsEnabled is bound to it: without the notice it stays disabled
         Assert.Contains(nameof(GamePanel.VibranceOn), raised);
+        panel.Vibrance = 80;                                         // the "N %" beside the slider follows it
+        Assert.Contains(nameof(GamePanel.Vibrance), raised);
     }
 
     [Fact]

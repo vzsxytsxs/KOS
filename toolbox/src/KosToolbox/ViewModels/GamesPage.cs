@@ -278,7 +278,9 @@ public sealed class GamePanel : ObservableObject
     bool _vibranceOn;
     /// <summary>The slider's IsEnabled follows it, so it has to notify (a plain property left the slider stuck).</summary>
     public bool VibranceOn { get => _vibranceOn; set => Set(ref _vibranceOn, value); }
-    public int Vibrance { get; set; } = 50;
+    int _vibrance = 50;
+    /// <summary>The "N %" next to the slider reads it too: it notifies, or the number stays behind the slider.</summary>
+    public int Vibrance { get => _vibrance; set => Set(ref _vibrance, value); }
     public string? VibranceUnavailable { get; private set; }
     public bool VibranceAvailable => VibranceUnavailable is null;
     public IReadOnlyList<GameChoice> HdrChoices { get; } = [new(Txt.GameUnchanged, null), new(Txt.GameHdrOn, true), new(Txt.GameHdrOff, false)];
