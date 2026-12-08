@@ -81,6 +81,8 @@ var
   DownloadPage: TDownloadWizardPage;
   NotKosPage: TOutputMsgWizardPage;
 
+#include "release-checks.iss"
+
 { ---------- the parts ---------- }
 
 function PartDir(Part: String): String;
@@ -136,6 +138,12 @@ end;
 function InstalledId(Part: String): String;
 begin
   if not RegQueryStringValue(HKLM64, InstallerKey, Part, Result) then Result := '';
+end;
+
+{ The release KOS Setup last installed here ('' when none). }
+function InstalledRelease: String;
+begin
+  if not RegQueryStringValue(HKLM64, InstallerKey, 'Release', Result) then Result := '';
 end;
 
 function IsInstalled(Part: String): Boolean;
@@ -225,6 +233,7 @@ end;
 function InitializeSetup: Boolean;
 var
   Retry: Boolean;
+  Problem: String;
 begin
   Parts[0] := 'toolbox'; Parts[1] := 'scripts'; Parts[2] := 'tools'; Parts[3] := 'governor';
   Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'equalizer'; Parts[7] := 'builder';
@@ -246,8 +255,7 @@ begin
         DownloadTemporaryFile(Source + 'kos-release.ini', 'kos-release.ini', '', nil)
       else
         FetchNow('kos-release.ini', '-');
-      Result := Info('release', 'version') <> '';
-      if not Result then RaiseException('kos-release.ini has no release version.');
+      Result := True;
     except
       Result := False;
       // KOS Firewall blocks programs without a rule, this setup too (it runs from a new temporary folder each time).
@@ -259,6 +267,15 @@ begin
         SuppressibleMsgBox('The KOS release couldn''t be read from ' + Source + ':' + #13#10 + GetExceptionMessage, mbCriticalError, MB_OK, IDOK);
     end;
   until not Retry;
+  // Read from the signed manifest (verified above on https): an expired list or an older release than this PC has stops here, with its own message.
+  if Result then begin
+    Problem := ReleaseProblem(Info('release', 'version'), Info('release', 'expires'), InstalledRelease, GetDateTimeString('yyyy/mm/dd', '-', #0));
+    Result := Problem = '';
+    if not Result then begin
+      Log('Refused: ' + Problem);
+      SuppressibleMsgBox(Problem, mbCriticalError, MB_OK, IDOK);
+    end;
+  end;
 end;
 
 { ---------- wizard ---------- }

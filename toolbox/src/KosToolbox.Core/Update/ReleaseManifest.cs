@@ -13,7 +13,7 @@ public sealed record RuntimeFile(string Url, string Sha256, string Signer);
 /// kos-release.ini: the version, what's new, the installer that applies the release and the parts. It is only parsed after its signature was
 /// verified (<see cref="IssigSignature"/>), but it is also parsed strictly: a field that is not what it should be rejects the whole manifest.
 /// </summary>
-public sealed record ReleaseManifest(string Version, IReadOnlyList<string> Notes, ReleaseFile Installer, RuntimeFile? Runtime, IReadOnlyDictionary<string, ReleaseFile> Parts)
+public sealed record ReleaseManifest(string Version, DateOnly Expires, IReadOnlyList<string> Notes, ReleaseFile Installer, RuntimeFile? Runtime, IReadOnlyDictionary<string, ReleaseFile> Parts)
 {
     public const int MaxBytes = 65536;
     public const string InstallerName = "KOS-Setup.exe";
@@ -45,6 +45,10 @@ public sealed record ReleaseManifest(string Version, IReadOnlyList<string> Notes
 
         var version = Get("release", "version");
         if (!IsVersion(version)) throw new FormatException("The release version is not numbers separated by dots.");
+        // Signed with the rest: a replayed old manifest stops being believed after this day (it could otherwise hide a newer release forever).
+        if (!Regex.IsMatch(Get("release", "expires"), @"^[0-9]{4}-[0-9]{2}-[0-9]{2}\z")
+            || !DateOnly.TryParseExact(Get("release", "expires"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var expires))
+            throw new FormatException("[release] expires is not a yyyy-mm-dd date.");
 
         var notes = new List<string>();
         if (sections.TryGetValue("notes", out var n))
@@ -72,7 +76,7 @@ public sealed record ReleaseManifest(string Version, IReadOnlyList<string> Notes
         var parts = new Dictionary<string, ReleaseFile>(StringComparer.Ordinal);
         foreach (var key in PartKeys)
             if (sections.ContainsKey(key)) parts[key] = File(key, Get(key, "file"));
-        return new ReleaseManifest(version, notes, installer, runtime, parts);
+        return new ReleaseManifest(version, expires, notes, installer, runtime, parts);
     }
 
     /// <summary>Numbers separated by dots (two to four parts, ASCII digits only), as KOS Setup's release versions are.</summary>

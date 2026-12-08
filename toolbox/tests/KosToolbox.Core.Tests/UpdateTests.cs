@@ -27,6 +27,7 @@ public class UpdateTests : IDisposable
     readonly Func<CancellationToken, Task<UpdateResult>> _check = UpdateInstaller.Check;
     readonly Func<string> _downloadFolder = UpdateInstaller.DownloadFolder;
     readonly TimeSpan _timeout = UpdateChecker.Timeout;
+    readonly Func<DateOnly> _today = UpdateChecker.Today;
     readonly string _folder = Path.Combine(Path.GetTempPath(), "kos-up-" + Guid.NewGuid().ToString("N"));
 
     public UpdateTests() => Downloader.DisableAria2 = true;
@@ -39,6 +40,7 @@ public class UpdateTests : IDisposable
         UpdateInstaller.Check = _check;
         UpdateInstaller.DownloadFolder = _downloadFolder;
         UpdateChecker.Timeout = _timeout;
+        UpdateChecker.Today = _today;
         try { Directory.Delete(_folder, recursive: true); }
         catch (IOException) { }                    // a temp folder that could not be removed is cleaned by the system later
         catch (UnauthorizedAccessException) { }    // same
@@ -96,7 +98,7 @@ public class UpdateTests : IDisposable
     public void AnAlteredOrBorrowedSignatureIsRejected()
     {
         var sig = Sig();
-        var flipped = sig.Replace("sig-s 46", "sig-s 47");
+        var flipped = sig.Replace("sig-s 1e", "sig-s 1f");
         Assert.NotEqual(sig, flipped);
         Assert.Equal(IssigResult.BadSignature, IssigSignature.Verify(Ini(), "kos-release.ini", flipped, Keys));
         Assert.Equal(IssigResult.WrongFile, IssigSignature.Verify(Ini(), "other.ini", sig, Keys));          // signed for another file name
@@ -127,7 +129,7 @@ public class UpdateTests : IDisposable
         Assert.Equal(file.KeyId, Assert.Single(keys).KeyId);                 // the copy in the Toolbox is the installer's key file
         Assert.NotEqual(TestKey().KeyId, keys[0].KeyId);
         Assert.Throws<FormatException>(() => IssigPublicKey.Parse(File.ReadAllText(Path.Combine(Fixtures(), "test.ispublickey")).Replace("public-x ", "public-x 0")));
-        Assert.Throws<FormatException>(() => IssigPublicKey.Parse(File.ReadAllText(Path.Combine(Fixtures(), "test.ispublickey")).Replace("key-id 2585", "key-id 2586"))); // the id must be the key's hash
+        Assert.Throws<FormatException>(() => IssigPublicKey.Parse(File.ReadAllText(Path.Combine(Fixtures(), "test.ispublickey")).Replace("key-id 0235", "key-id 0236"))); // the id must be the key's hash
     }
 
     // ---------- the manifest ----------
@@ -168,6 +170,10 @@ public class UpdateTests : IDisposable
     [InlineData("https://builds.dotnet.microsoft.com", "http://builds.dotnet.microsoft.com")]
     [InlineData("https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/8.0.32/windowsdesktop-runtime-8.0.32-win-x64.exe", "https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe")]
     [InlineData("1=KOS Updater", "x=KOS Updater")]                    // a note that is not numbered
+    [InlineData("expires=2099-12-31", "expiry=2099-12-31")]           // no expiry date
+    [InlineData("expires=2099-12-31", "expires=2099-13-01")]
+    [InlineData("expires=2099-12-31", "expires=31/12/2099")]
+    [InlineData("expires=2099-12-31", "expires=2099-12-31x")]
     public void AManifestThatIsNotWhatItShouldBeIsRejectedWholly(string from, string to)
     {
         var text = Encoding.ASCII.GetString(Ini());
@@ -187,6 +193,18 @@ public class UpdateTests : IDisposable
         Assert.Equal("2026.12.1", offered.Release!.Version);
         Assert.Equal(UpdateStatus.UpToDate, (await UpdateChecker.CheckAsync(Serving(Ini(), Sig()), Source, Keys, "2026.12.1", CancellationToken.None)).Status);
         Assert.Equal(UpdateStatus.UpToDate, (await UpdateChecker.CheckAsync(Serving(Ini(), Sig()), Source, Keys, "2027.1.5", CancellationToken.None)).Status); // a replayed old manifest never offers a downgrade
+    }
+
+    [Fact]
+    public async Task ASignedManifestPastItsExpiryIsRejected_ItsLastDayStillCounts()
+    {
+        UpdateChecker.Today = () => new DateOnly(2099, 12, 31);
+        Assert.Equal(UpdateStatus.Available, (await UpdateChecker.CheckAsync(Serving(Ini(), Sig()), Source, Keys, "2026.11.22", CancellationToken.None)).Status);
+        UpdateChecker.Today = () => new DateOnly(2100, 1, 1);
+        var r = await UpdateChecker.CheckAsync(Serving(Ini(), Sig()), Source, Keys, "2026.11.22", CancellationToken.None);
+        Assert.Equal(UpdateStatus.Rejected, r.Status);
+        Assert.Null(r.Release);
+        Assert.Contains("expired on 2099-12-31", r.Message);
     }
 
     [Fact]
