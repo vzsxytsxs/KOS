@@ -204,6 +204,32 @@ public sealed class AntiCheatViewModelTests
     }
 
     [Fact]
+    public async Task TheChecklistsAreShownWithWhatToChangeOnlyWhereALineDoesNotPass()
+    {
+        PlatformCheck[] pc = [new(PlatformItem.Tpm2, true, "TPM 2.0, seen by Windows"), new(PlatformItem.SecureBoot, false, "Off"), new(PlatformItem.Ca2023, null, "unknown")];
+        AntiCheatChecklist[] lists =
+        [
+            new("FACEIT", true, [new(PlatformItem.Tpm2, Requirement.Required, CheckResult.Pass, "https://a"), new(PlatformItem.SecureBoot, Requirement.Required, CheckResult.Fail, "https://b")], [PlatformItem.Iommu], "a note", "https://c"),
+            new(Txt.AcReqEac, null, [], Enum.GetValues<PlatformItem>(), null, null),
+        ];
+        var vm = Make(() => new([], [], true, true, pc, lists));
+        await vm.RunAsync();
+        Assert.Equal([Txt.AcReqPass, Txt.AcReqFail, Txt.AcReqUnknownResult], vm.Platform.Select(p => p.ResultLabel));
+        Assert.Null(vm.Platform[0].Fix);
+        Assert.Equal($"{Txt.AntiCheatFixLabel}: {Txt.AcReqFix(PlatformItem.SecureBoot)}", vm.Platform[1].Fix);
+        var faceit = vm.Checklists[0];
+        Assert.Equal(Txt.AcReqInstalled, faceit.Status);
+        Assert.Equal($"TPM 2.0 ({Txt.AcReqRequired})", faceit.Rows[0].Name);
+        Assert.Null(faceit.Rows[0].Fix);
+        Assert.Equal(HomeLevel.Warning, faceit.Rows[1].Level);
+        Assert.Equal("https://b", faceit.Rows[1].Source);
+        Assert.Contains(Txt.AcReqItem(PlatformItem.Iommu), faceit.NotStated);
+        Assert.Equal(Txt.AcReqNotDetected, vm.Checklists[1].Status);
+        Assert.Equal(Txt.AcReqNothingStated, vm.Checklists[1].NotStated);
+        Assert.Contains("{Binding Checklists}", Source("Views", "Templates.xaml"));
+    }
+
+    [Fact]
     public void TheRealEntryIsTheOneHomeShows()
     {
         var entry = KosCatalog.Find(AntiCheatCompat.TweakId);
