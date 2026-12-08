@@ -177,7 +177,7 @@ internal sealed class SessionRecorder : IDisposable
     /// <summary>The game's history entry for this session; null when no listed game was open.</summary>
     internal GameSessionSummary? Summary(DateTime end, string? driver, string? windows) => Program is null ? null : new GameSessionSummary
     {
-        Start = _start.ToUniversalTime(), Minutes = (int)Math.Round((end - _start).TotalMinutes),
+        Start = _start.ToUniversalTime(), Minutes = (int)(end - _start).TotalMinutes,
         Fps = Fps()?.Avg is { } a ? Math.Round(a, 1) : null, Low1 = Fps()?.Low1,
         CpuTemp = CpuTemp.Count > 0 ? (int)Math.Round(CpuTemp.Avg) : null, GpuTemp = GpuTemp.Count > 0 ? (int)Math.Round(GpuTemp.Avg) : null,
         Driver = driver, Windows = windows,
