@@ -10,7 +10,7 @@ public static partial class Txt
     public static string EveryGameNothing => L("nothing yet", "nada ainda");
     public static string EveryGameEdit => L("Edit", "Editar");
     public static string EveryGameSaved => L("Every game: saved. It applies the next time gamemode turns on.", "Todos os jogos: salvo. Vale na próxima vez que o Gamemode ligar.");
-    public static string GamesBack => L("Games", "Jogos");
+    public static string GamesBack => L("‹ Games", "‹ Jogos");
     public static string GamesBackTip => L("Back to the games", "Voltar aos jogos");
 
     // the inherit pattern

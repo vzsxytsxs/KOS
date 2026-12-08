@@ -96,7 +96,7 @@
     </Style>
     <!-- A value inherited from Every game (or "Don't change") is grey. -->
     <Style x:Key="GameCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-        <Setter Property="Width" Value="250" />
+        <Setter Property="Width" Value="300" />
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding IsInherited}" Value="True"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
@@ -162,7 +162,7 @@
                 <StackPanel Grid.Column="1">
                     <StackPanel Orientation="Horizontal" Visibility="{Binding Available, Converter={StaticResource BoolToVis}}">
                         <!-- empty: the inherited value shows as the placeholder (grey) -->
-                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Placeholder}" Width="250" HorizontalAlignment="Left"
+                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Placeholder}" Width="300" HorizontalAlignment="Left"
                                  AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Placeholder}" />
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameRowEnd}" />
                     </StackPanel>
@@ -180,7 +180,7 @@
                 <TextBlock Style="{StaticResource GameLabel}" Text="{Binding Label}" />
                 <StackPanel Grid.Column="1">
                     <StackPanel Orientation="Horizontal" Visibility="{Binding Available, Converter={StaticResource BoolToVis}}">
-                        <Slider x:Name="Bar" Width="250" Minimum="0" Maximum="100" Value="{Binding Position}" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10"
+                        <Slider x:Name="Bar" Width="300" Minimum="0" Maximum="100" Value="{Binding Position}" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10"
                                 VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}" />
                         <TextBlock x:Name="Number" Text="{Binding ValueText}" MinWidth="44" Margin="10,0,0,0" VerticalAlignment="Center" />
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameRowEnd}" />
@@ -216,10 +216,8 @@
     <!-- A game's page, or Every game's: header, tabs, the open tab, Save. -->
     <DataTemplate DataType="{x:Type vm:GameSettingsPage}">
         <StackPanel>
-            <Button Style="{StaticResource LinkButton}" Command="{Binding BackCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"
-                    ToolTip="{x:Static t:Txt.GamesBackTip}" AutomationProperties.Name="{x:Static t:Txt.GamesBackTip}">
-                <TextBlock><Run Text="‹ " /><Run Text="{x:Static t:Txt.GamesBack}" /></TextBlock>
-            </Button>
+            <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.GamesBack}" Command="{Binding BackCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"
+                    ToolTip="{x:Static t:Txt.GamesBackTip}" AutomationProperties.Name="{x:Static t:Txt.GamesBackTip}" />
 
             <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
