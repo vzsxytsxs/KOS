@@ -158,26 +158,29 @@ public sealed class PeripheralsPageTests : IDisposable
         row.GmWinLockCommand.Execute("on");
         Assert.Equal("on", row.GmWinLocks.Single(o => o.IsSelected).Key);
         Assert.Empty(driver.Setters);                                      // choosing writes nothing to the device
-        var entry = row.GamemodeEntry();                                   // the Windows key alone is a profile of its own
+        var entry = row.GamemodeEntry(null);                                   // the Windows key alone is a profile of its own
         Assert.Equal((true, (int?)null, (int?)null), (entry.WinLock, entry.Dpi, entry.PollingHz));
         row.GmWinLockCommand.Execute("");
-        Assert.Throws<InvalidOperationException>(() => row.GamemodeEntry()); // nothing chosen
+        Assert.Throws<InvalidOperationException>(() => row.GamemodeEntry(null)); // nothing chosen
         Assert.Equal("Windows key locked", Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { WinLock = true }, dock: false));
     }
 
     [Fact]
-    public async Task TheGamemodePollingRowHasAtMostFourPerRow()
+    public async Task ThisCardsGamemodeValuesKeepWhatEveryGameSetAndRemovingThemLeavesItAlone()
     {
         var (row, driver) = NewRow();
-        Assert.Equal(1, row.GmRateColumns);                                // nothing read yet
         await row.ReadAsync();
-        Assert.Equal(4, row.GmRateColumns);                                // Keep + 3 rates: one row
-        driver.Current = driver.Current with { Polling = new PeripheralPolling(1000, new[] { 125, 250, 500, 1000, 2000, 4000, 8000 }) };
-        await row.ReadAsync();
-        Assert.Equal(4, row.GmRateColumns);                                // Keep + 7 rates: two rows of four
-        driver.Current = driver.Current with { Polling = new PeripheralPolling(1000, new[] { 1000 }) };
-        await row.ReadAsync();
-        Assert.Equal(2, row.GmRateColumns);
+        driver.Lock = false;
+        var every = new GamemodePeripheralEntry { Dpi = 1600, PollingHz = 1000, Effect = LightingEffect.Static, Color = 0xFF0000, Brightness = null, DockBattery = null };
+        Assert.False(row.CanGmLightBar);                                   // DPI, polling and light are Every game's: nothing to choose here for them
+        Assert.True(row.HasGmExtras);                                      // the Windows key is still this card's
+        row.GmWinLockCommand.Execute("on");
+        var entry = row.GamemodeEntry(every);
+        Assert.Equal(((int?)1600, (int?)1000, (LightingEffect?)LightingEffect.Static, (int?)0xFF0000, (bool?)true), (entry.Dpi, entry.PollingHz, entry.Effect, entry.Color, entry.WinLock));
+        var left = row.EveryGameValues(entry);                             // "Remove" takes off this card's values only
+        Assert.Equal(((int?)1600, (int?)1000, (bool?)null), (left.Dpi, left.PollingHz, left.WinLock));
+        row.GmWinLockCommand.Execute("");
+        Assert.Equal(1600, row.GamemodeEntry(every).Dpi);                  // Every game's values alone are still a profile
     }
 
     [Fact]
@@ -458,7 +461,7 @@ public sealed class PeripheralsPageTests : IDisposable
     {
         var (row, _) = NewRow();
         await row.ReadAsync();
-        row.GmDpiOn = true;
+        row.GmWinLockCommand.Execute("on");
 
         row.GamemodeCommand.Execute(null);
         row.GamemodeClearCommand.Execute(null);
@@ -675,18 +678,5 @@ public sealed class PeripheralsPageTests : IDisposable
 
         Assert.All(bench.Drivers.Values, d => Assert.Empty(d.Setters));
         Assert.Contains(Toasted(), t => t.Kind == ToastKind.Error && t.Message.Contains(Txt.PeripheralSyncNone));
-    }
-
-    [Fact]
-    public async Task SavingTheSyncForGamemodeNeedsAdministrator_AndWritesNoFileWithout()
-    {
-        var bench = new Bench().Add("a", 1, "Mouse A").Add("b", 2, "Mouse B");
-        var page = await TwoLights(this, bench);
-
-        page.SyncGamemodeCommand.Execute(null);
-
-        Assert.All(bench.Drivers.Values, d => Assert.Empty(d.Setters)); // saving a profile never touches the device
-        Assert.False(Directory.Exists(Path.Combine(AppPaths.TheKosRoot, "Governor")));
-        Assert.Contains(Toasted(), t => t.Kind == ToastKind.Error && t.Message.Contains(Txt.GpuGamemodeNeedsAdmin));
     }
 }

@@ -568,25 +568,8 @@
                                Visibility="{Binding IsLightBar, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralGamemodeExperimental}" Foreground="{StaticResource WarningBrush}" Margin="0,-6,0,12"
                                Visibility="{Binding GmExperimental, Converter={StaticResource BoolToVis}}" />
-                    <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmDpi, Converter={StaticResource BoolToVis}}">
-                        <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralGamemodeSetDpi}" IsChecked="{Binding GmDpiOn}" HorizontalAlignment="Left" Margin="0,0,0,6" />
-                        <Grid IsEnabled="{Binding GmDpiOn}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
-                            <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding DpiLogMin}" Maximum="{Binding DpiLogMax}" IsSnapToTickEnabled="False" SmallChange="0.02"
-                                    LargeChange="0.1" Value="{Binding GmDpiSlider, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeSetDpi}" />
-                            <TextBox Grid.Column="2" Text="{Binding GmDpiText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeSetDpi}" />
-                        </Grid>
-                    </StackPanel>
-                    <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmPolling, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralPolling}" />
-                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmRates}" Tag="{Binding GmPollingCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralPolling}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><UniformGrid Columns="{Binding GmRateColumns}" /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
-                    </StackPanel>
-                    <!-- The light (not the dock's ring): kept, off, or an effect and color. -->
-                    <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmLightChoice, Converter={StaticResource BoolToVis}}">
+                    <!-- A DualShock 4's light bar: kept, off or one color (the other lights are set in Games › Every game). -->
+                    <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmLightBar, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralGamemodeLight}" />
                         <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmLights}" Tag="{Binding GmLightCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeLight}" />
                         <StackPanel Margin="0,8,0,0" Visibility="{Binding GmHasColor, Converter={StaticResource BoolToVis}}">
@@ -619,21 +602,15 @@
                             <TextBlock Text="{x:Static t:Txt.SharkGmDebounce}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </DockPanel>
                     </StackPanel>
-                    <!-- The dock's ring: kept, off, or the mouse battery shown on it or not during gamemode. -->
-                    <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmRing, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralGamemodeRing}" />
-                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmRings}" Tag="{Binding GmRingCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeRing}" />
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralGamemodeRingNote}" />
-                    </StackPanel>
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasGmExtras, Converter={StaticResource BoolToVis}}">
                             <Button Content="{x:Static t:Txt.PeripheralUseInGamemode}" Command="{Binding GamemodeCommand}" />
                             <Button Content="{x:Static t:Txt.PeripheralGamemodeClear}" Command="{Binding GamemodeClearCommand}" Margin="8,0,0,0"
                                     Visibility="{Binding HasGamemode, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock Style="{StaticResource PeriLabel}" Margin="0" Text="{x:Static t:Txt.PeripheralGamemodeSavedLabel}" />
-                            <TextBlock Text="{Binding GamemodeText}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding GamemodeSummary}" TextWrapping="Wrap" />
+                            <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.ChangeInGames}" Command="{Binding ChangeInGamesCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
                         </StackPanel>
                     </DockPanel>
                 </StackPanel>
@@ -872,7 +849,6 @@
                                 </StackPanel>
                                 <WrapPanel>
                                     <Button Content="{x:Static t:Txt.PeripheralSyncApply}" Command="{Binding SyncApplyCommand}" Margin="0,0,8,6" />
-                                    <Button Content="{x:Static t:Txt.PeripheralSyncGamemode}" Command="{Binding SyncGamemodeCommand}" Margin="0,0,0,6" />
                                 </WrapPanel>
                             </StackPanel>
                         </Border>

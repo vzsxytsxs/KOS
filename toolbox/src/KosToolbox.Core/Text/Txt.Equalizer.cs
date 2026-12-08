@@ -92,7 +92,6 @@ public static partial class Txt
     public static string EqCopyName(string name) => L($"{name} copy", $"Cópia de {name}");
     public static string EqConfigFailed(string error) => L($"The profiles couldn't be read, so nothing is saved over them: {error}", $"Não foi possível ler os perfis, então nada é salvo por cima deles: {error}");
     public static string EqActiveSet(string? profile) => L($"Active profile: {profile ?? "flat"}.", $"Perfil ativo: {profile ?? "plano"}.");
-    public static string EqGamemodeSet(string? profile) => L($"Gamemode profile: {profile ?? "none"}.", $"Perfil do Gamemode: {profile ?? "nenhum"}.");
     public static string EqCreated(string profile) => L($"Created {profile}.", $"{profile} criado.");
     public static string EqDeleted(string profile) => L($"Deleted {profile}.", $"{profile} excluído.");
     public static string EqRenamed(string from, string to) => L($"Renamed {from} to {to}.", $"{from} renomeado para {to}.");

@@ -4,7 +4,7 @@
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
     <!-- ===================== Games ===================== -->
-    <!-- One game: its cover (the launcher's cached one, or the program's icon on a plain tile), its name and launcher. -->
+    <!-- One game: its cover (the launcher's cached one, or the program's icon on a plain tile), its name and launcher; "N own" when it has settings of its own. -->
     <DataTemplate DataType="{x:Type vm:GameTile}">
         <StackPanel Width="132" Margin="0,0,0,2" ToolTip="{Binding Tooltip}">
             <Border Width="132" Height="198" CornerRadius="6" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ClipToBounds="True">
@@ -13,6 +13,11 @@
                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasImage, Converter={StaticResource InverseBoolToVis}}" />
                     <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                     <Image Source="{Binding Icon}" Width="64" Height="64" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Padding="6,1" CornerRadius="4" Background="#CC000000"
+                            BorderBrush="{StaticResource TextSecondaryBrush}" BorderThickness="1" ToolTip="{Binding OwnTip}"
+                            Visibility="{Binding HasOwn, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding OwnText}" FontSize="11" Foreground="{StaticResource TextBrush}" />
+                    </Border>
                 </Grid>
             </Border>
             <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="2,6,2,0" />
@@ -41,18 +46,185 @@
         </Setter>
     </Style>
 
-    <!-- One labelled setting of the panel: the name on the left, the control (or why it is unavailable) on the right. -->
-    <Style x:Key="GameLabel" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+    <!-- A tab of a game's page: its title, how many of its fields are the game's own, the bar under the open one. -->
+    <Style x:Key="GameTabButton" TargetType="Button">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Margin" Value="0,0,18,0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="Transparent">
+                        <StackPanel Orientation="Horizontal" Margin="2,6,2,10">
+                            <TextBlock Text="{Binding Title}" FontSize="14" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" />
+                            <Border Margin="6,0,0,0" Padding="6,0" CornerRadius="8" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" VerticalAlignment="Center"
+                                    ToolTip="{Binding CountTip}" Visibility="{Binding HasCount, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </StackPanel>
+                        <Border x:Name="Bar" Height="2" Background="{StaticResource TextBrush}" VerticalAlignment="Bottom" Opacity="0" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}" /></Trigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            <Setter TargetName="Bar" Property="Opacity" Value="1" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A field's label (left column). -->
+    <Style x:Key="GameLabel" TargetType="TextBlock">
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Margin" Value="0,0,12,0" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- "Default" (grey) or "This game" (bold), and ↺ back to the default. -->
+    <Style x:Key="GameTag" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="12,0,8,0" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsOwn}" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- A value inherited from Every game (or "Don't change") is grey. -->
+    <Style x:Key="GameCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+        <Setter Property="Width" Value="250" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsInherited}" Value="True"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
+        </Style.Triggers>
+    </Style>
 
-    <DataTemplate DataType="{x:Type vm:GamePanel}">
-        <StackPanel>
+    <!-- One row: label, control (or why this PC can't), tag, ↺; a note under it (RivaTuner's state). -->
+    <DataTemplate x:Key="GameRowEnd">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource GameTag}" Text="{Binding Tag}" Width="80" Visibility="{Binding IsGame, Converter={StaticResource BoolToVis}}" />
+            <Button Style="{StaticResource IconButton}" Content="&#xE7A7;" Width="28" Height="28" FontSize="12" Command="{Binding ResetCommand}"
+                    ToolTip="{x:Static t:Txt.FieldBackToDefault}" AutomationProperties.Name="{x:Static t:Txt.FieldBackToDefault}"
+                    Visibility="{Binding ShowReset, Converter={StaticResource BoolToVis}}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="GameNote">
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding Note, Converter={StaticResource NotEmptyToVis}}">
+            <TextBlock Text="{Binding Note}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" MaxWidth="460" VerticalAlignment="Center" />
+            <Button Style="{StaticResource LinkButton}" Content="{Binding NoteAction}" Command="{Binding NoteCommand}" Margin="8,0,0,0" VerticalAlignment="Center"
+                    Visibility="{Binding NoteAction, Converter={StaticResource NotEmptyToVis}}" />
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ChoiceField}">
+        <Border Style="{StaticResource SettingRow}">
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <Border Width="72" Height="108" CornerRadius="4" Background="{StaticResource ControlBrush}" ClipToBounds="True" Margin="0,0,14,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="210" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource GameLabel}" Text="{Binding Label}" />
+                <StackPanel Grid.Column="1">
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding Available, Converter={StaticResource BoolToVis}}">
+                        <ComboBox Style="{StaticResource GameCombo}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}" />
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameRowEnd}" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Unavailable}" TextWrapping="Wrap" Visibility="{Binding Unavailable, Converter={StaticResource NotEmptyToVis}}" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameNote}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:LightingField}">
+        <Border Style="{StaticResource SettingRow}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="210" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource GameLabel}" Text="{Binding Label}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <ComboBox Style="{StaticResource GameCombo}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}" />
+                    <TextBox Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" Width="90" Margin="8,0,0,0" MaxLength="7"
+                             ToolTip="{x:Static t:Txt.GameColorLabel}" AutomationProperties.Name="{x:Static t:Txt.GameColorLabel}"
+                             Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameRowEnd}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:NumberField}">
+        <Border Style="{StaticResource SettingRow}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="210" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource GameLabel}" Text="{Binding Label}" />
+                <StackPanel Grid.Column="1">
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding Available, Converter={StaticResource BoolToVis}}">
+                        <!-- empty: the inherited value shows as the placeholder (grey) -->
+                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Placeholder}" Width="250" HorizontalAlignment="Left"
+                                 AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Placeholder}" />
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameRowEnd}" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Unavailable}" TextWrapping="Wrap" Visibility="{Binding Unavailable, Converter={StaticResource NotEmptyToVis}}" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameNote}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:SliderField}">
+        <Border Style="{StaticResource SettingRow}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="210" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource GameLabel}" Text="{Binding Label}" />
+                <StackPanel Grid.Column="1">
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding Available, Converter={StaticResource BoolToVis}}">
+                        <Slider x:Name="Bar" Width="250" Minimum="0" Maximum="100" Value="{Binding Position}" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10"
+                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}" />
+                        <TextBlock x:Name="Number" Text="{Binding ValueText}" MinWidth="44" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameRowEnd}" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Unavailable}" TextWrapping="Wrap" Visibility="{Binding Unavailable, Converter={StaticResource NotEmptyToVis}}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsInherited}" Value="True">
+                <Setter TargetName="Bar" Property="Opacity" Value="0.5" />
+                <Setter TargetName="Number" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- A card of fields: a device (dimmed and read-only when not connected), an output device, or a tab's single group. -->
+    <DataTemplate DataType="{x:Type vm:FieldGroup}">
+        <Border x:Name="Box" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+                <StackPanel Visibility="{Binding HasTitle, Converter={StaticResource BoolToVis}}" Margin="0,0,0,4">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Subtitle}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Fields}" Focusable="False" IsEnabled="{Binding IsOn}" />
+            </StackPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsOff}" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.55" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- A game's page, or Every game's: header, tabs, the open tab, Save. -->
+    <DataTemplate DataType="{x:Type vm:GameSettingsPage}">
+        <StackPanel>
+            <Button Style="{StaticResource LinkButton}" Command="{Binding BackCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"
+                    ToolTip="{x:Static t:Txt.GamesBackTip}" AutomationProperties.Name="{x:Static t:Txt.GamesBackTip}">
+                <TextBlock><Run Text="‹ " /><Run Text="{x:Static t:Txt.GamesBack}" /></TextBlock>
+            </Button>
+
+            <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Border Width="72" Height="108" CornerRadius="6" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                        ClipToBounds="True" Margin="0,0,16,0" Visibility="{Binding IsGame, Converter={StaticResource BoolToVis}}">
                     <Grid>
                         <TextBlock Text="{Binding Initial}" FontSize="28" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Image Source="{Binding Cover}" Stretch="UniformToFill" />
@@ -60,162 +232,118 @@
                     </Grid>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Name}" TextWrapping="Wrap" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Subtitle}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GamePlay}" Command="{Binding PlayCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" MinWidth="96" />
+                    <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Subtitle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsGame, Converter={StaticResource BoolToVis}}">
+                    <CheckBox Content="{x:Static t:Txt.GameAutoTitle}" IsChecked="{Binding AutoGamemode}" VerticalAlignment="Center" Margin="0,0,16,0"
+                              ToolTip="{x:Static t:Txt.GameAutoHelp}" AutomationProperties.Name="{x:Static t:Txt.GameAutoTitle}" />
+                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GamePlay}" Command="{Binding PlayCommand}" MinWidth="96" />
                 </StackPanel>
             </Grid>
 
-            <WrapPanel Margin="0,14,0,0">
-                <Button Content="{x:Static t:Txt.GameOpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,8" ToolTip="{Binding Folder}" />
-                <Button Content="{x:Static t:Txt.GameStorage}" Command="{Binding StorageCommand}" Margin="0,0,8,8" Visibility="{Binding HasStorage, Converter={StaticResource BoolToVis}}" />
-                <Button Content="{x:Static t:Txt.GameCompress}" Command="{Binding CompressCommand}" Margin="0,0,8,8" />
-                <Button Content="{x:Static t:Txt.GameUncompress}" Command="{Binding UncompressCommand}" Margin="0,0,8,8" />
-                <Button Content="{x:Static t:Txt.GameRemoveAdded}" Command="{Binding RemoveCommand}" Margin="0,0,8,8" Visibility="{Binding IsAdded, Converter={StaticResource BoolToVis}}" />
-            </WrapPanel>
-            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Progress}" Visibility="{Binding Progress, Converter={StaticResource NotEmptyToVis}}" />
-
-            <!-- Automatic gamemode for this game -->
-            <Border Style="{StaticResource SettingRow}" Margin="0,8,0,0">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,12,0">
-                        <TextBlock Text="{x:Static t:Txt.GameAutoTitle}" FontWeight="SemiBold" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GameAutoHelp}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <CheckBox Grid.Column="1" IsChecked="{Binding AutoGamemode}" VerticalAlignment="Center"
-                              AutomationProperties.Name="{x:Static t:Txt.GameAutoTitle}" />
-                </Grid>
-            </Border>
-            <Border Style="{StaticResource SettingRow}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding ProgramText}" TextWrapping="Wrap" />
-                    <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.GameChooseProgram}" Command="{Binding ChooseProgramCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
-                </StackPanel>
-            </Border>
-
-            <!-- The game's own gamemode settings (the same ones KOS Governor's game list edits) -->
-            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.GamePanelSettingsTitle}" Margin="0,16,0,2" />
-            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GamePanelSettingsHelp}" TextWrapping="Wrap" Margin="0,0,0,6" />
-            <Grid IsEnabled="{Binding ProgramKnown}">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid.Resources>
-                    <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"><Setter Property="Margin" Value="0,4" /></Style>
-                    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Setter Property="Margin" Value="0,4" /></Style>
-                </Grid.Resources>
-
-                <TextBlock Grid.Row="0" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameProfileLabel}" />
-                <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" AutomationProperties.Name="{x:Static t:Txt.GameProfileLabel}" />
-
-                <TextBlock Grid.Row="1" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameGpuLabel}" />
-                <Grid Grid.Row="1" Grid.Column="1">
-                    <ComboBox ItemsSource="{Binding GpuProfiles}" SelectedItem="{Binding GpuProfile}" AutomationProperties.Name="{x:Static t:Txt.GameGpuLabel}"
-                              Visibility="{Binding GpuAvailable, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding GpuUnavailable}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,6"
-                               Visibility="{Binding GpuUnavailable, Converter={StaticResource NotEmptyToVis}}" />
-                </Grid>
-
-                <TextBlock Grid.Row="2" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameVibranceLabel}" />
-                <Grid Grid.Row="2" Grid.Column="1">
-                    <DockPanel Visibility="{Binding VibranceAvailable, Converter={StaticResource BoolToVis}}" Margin="0,4">
-                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding VibranceOn}" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="{x:Static t:Txt.GameVibranceLabel}" />
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Vibrance, StringFormat={}{0} %}" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
-                        <Slider Minimum="0" Maximum="100" Value="{Binding Vibrance}" IsSnapToTickEnabled="True" TickFrequency="1" IsEnabled="{Binding VibranceOn}"
-                                VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GameVibranceLabel}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding VibranceUnavailable}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,6"
-                               Visibility="{Binding VibranceUnavailable, Converter={StaticResource NotEmptyToVis}}" />
-                </Grid>
-
-                <TextBlock Grid.Row="3" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameHdrLabel}" />
-                <Grid Grid.Row="3" Grid.Column="1">
-                    <ComboBox ItemsSource="{Binding HdrChoices}" SelectedItem="{Binding Hdr}" AutomationProperties.Name="{x:Static t:Txt.GameHdrLabel}"
-                              Visibility="{Binding HdrAvailable, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding HdrUnavailable}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,6"
-                               Visibility="{Binding HdrUnavailable, Converter={StaticResource NotEmptyToVis}}" />
-                </Grid>
-
-                <TextBlock Grid.Row="4" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameDpiLabel}" ToolTip="{Binding DpiHelp}" />
-                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Dpi, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.GameUnchanged}" ToolTip="{Binding DpiHelp}"
-                         AutomationProperties.Name="{x:Static t:Txt.GameDpiLabel}" />
-
-                <TextBlock Grid.Row="5" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GamePollingLabel}" />
-                <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding PollingChoices}" SelectedItem="{Binding Polling}" ToolTip="{Binding DpiHelp}"
-                          AutomationProperties.Name="{x:Static t:Txt.GamePollingLabel}" />
-
-                <TextBlock Grid.Row="6" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameLightingLabel}" ToolTip="{Binding LightingHelp}" />
-                <Grid Grid.Row="6" Grid.Column="1">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="96" /></Grid.ColumnDefinitions>
-                    <ComboBox ItemsSource="{Binding LightingChoices}" SelectedItem="{Binding Lighting}" ToolTip="{Binding LightingHelp}" AutomationProperties.Name="{x:Static t:Txt.GameLightingLabel}" />
-                    <TextBox Grid.Column="1" Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" Tag="FFFFFF" Margin="8,4,0,4" MaxLength="7"
-                             ToolTip="{x:Static t:Txt.GameColorLabel}" AutomationProperties.Name="{x:Static t:Txt.GameColorLabel}" />
-                </Grid>
-
-                <TextBlock Grid.Row="7" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameEqLabel}" />
-                <ComboBox Grid.Row="7" Grid.Column="1" ItemsSource="{Binding EqChoices}" SelectedItem="{Binding Equalizer}" AutomationProperties.Name="{x:Static t:Txt.GameEqLabel}" />
-
-                <TextBlock Grid.Row="8" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameFpsLabel}" />
-                <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Fps, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.GameUnchanged}" AutomationProperties.Name="{x:Static t:Txt.GameFpsLabel}" />
-
-                <TextBlock Grid.Row="9" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameModeLabel}" />
-                <ComboBox Grid.Row="9" Grid.Column="1" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" AutomationProperties.Name="{x:Static t:Txt.GameModeLabel}" />
-
-                <TextBlock Grid.Row="10" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameReplayLabel}" ToolTip="{x:Static t:Txt.GameReplayHelp}" />
-                <ComboBox Grid.Row="10" Grid.Column="1" ItemsSource="{Binding ReplayChoices}" SelectedItem="{Binding Replay}" ToolTip="{x:Static t:Txt.GameReplayHelp}"
-                          AutomationProperties.Name="{x:Static t:Txt.GameReplayLabel}" />
-
-                <StackPanel Grid.Row="11" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,12,0,0">
-                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GameSave}" Command="{Binding SaveCommand}" Margin="0,0,8,0" MinWidth="80" />
-                    <Button Content="{x:Static t:Txt.GameReset}" Command="{Binding ResetCommand}" />
-                </StackPanel>
-            </Grid>
-
-            <!-- History: each gamemode session of this game (KOS Engine's game-history.json) -->
-            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.GameHistoryTitle}" Margin="0,20,0,4" />
-            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GameHistoryNone}" TextWrapping="Wrap"
-                       Visibility="{Binding HasHistory, Converter={StaticResource InverseBoolToVis}}" />
-            <StackPanel Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
-                <!-- FPS trend, oldest to newest; a bar in the warning color follows a driver or Windows change -->
-                <ItemsControl ItemsSource="{Binding Trend}" Height="52" Margin="0,0,0,6" Visibility="{Binding HasTrend, Converter={StaticResource BoolToVis}}"
-                              AutomationProperties.Name="{x:Static t:Txt.GameHistoryTitle}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <!-- tabs -->
+            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,14">
+                <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Grid Width="12" Margin="0,0,3,0" ToolTip="{Binding Tooltip}" Background="Transparent">
-                                <Rectangle Height="{Binding Height}" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{StaticResource TextSecondaryBrush}" />
-                                <Rectangle Height="{Binding Height}" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{StaticResource WarningBrush}"
-                                           Visibility="{Binding Marked, Converter={StaticResource BoolToVis}}" />
-                            </Grid>
+                            <Button Style="{StaticResource GameTabButton}" Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <ItemsControl ItemsSource="{Binding HistoryMarks}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,4" /></DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <ItemsControl ItemsSource="{Binding HistoryLines}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GameHistoryFpsNote}" TextWrapping="Wrap" Margin="0,6,0,0" />
+            </Border>
+
+            <!-- Overview (a game only): its files, its program, its history -->
+            <StackPanel Visibility="{Binding SelectedTab.IsOverview, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.GameFilesTitle}" />
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button Content="{x:Static t:Txt.GameOpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,8" ToolTip="{Binding Folder}" />
+                            <Button Content="{x:Static t:Txt.GameStorage}" Command="{Binding StorageCommand}" Margin="0,0,8,8" Visibility="{Binding HasStorage, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="{x:Static t:Txt.GameCompress}" Command="{Binding CompressCommand}" Margin="0,0,8,8" />
+                            <Button Content="{x:Static t:Txt.GameUncompress}" Command="{Binding UncompressCommand}" Margin="0,0,8,8" />
+                            <Button Content="{x:Static t:Txt.GameChooseProgram}" Command="{Binding ChooseProgramCommand}" Margin="0,0,8,8" />
+                            <Button Content="{x:Static t:Txt.GameRemoveAdded}" Command="{Binding RemoveCommand}" Margin="0,0,8,8" Visibility="{Binding IsAdded, Converter={StaticResource BoolToVis}}" />
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding ProgramText}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Progress}" Visibility="{Binding Progress, Converter={StaticResource NotEmptyToVis}}" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.GameHistoryTitle}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GameHistoryNone}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Visibility="{Binding HasHistory, Converter={StaticResource InverseBoolToVis}}" />
+                        <StackPanel Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                            <!-- FPS trend, oldest to newest; a bar in the warning color follows a driver or Windows change -->
+                            <ItemsControl ItemsSource="{Binding Trend}" Height="52" Margin="0,0,0,6" Visibility="{Binding HasTrend, Converter={StaticResource BoolToVis}}"
+                                          AutomationProperties.Name="{x:Static t:Txt.GameHistoryTitle}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Width="12" Margin="0,0,3,0" ToolTip="{Binding Tooltip}" Background="Transparent">
+                                            <Rectangle Height="{Binding Height}" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{StaticResource TextSecondaryBrush}" />
+                                            <Rectangle Height="{Binding Height}" VerticalAlignment="Bottom" RadiusX="2" RadiusY="2" Fill="{StaticResource WarningBrush}"
+                                                       Visibility="{Binding Marked, Converter={StaticResource BoolToVis}}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding HistoryMarks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,4" /></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding HistoryLines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GameHistoryFpsNote}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- a tab of fields -->
+            <StackPanel Visibility="{Binding SelectedTab.IsFields, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" MaxWidth="900" HorizontalAlignment="Left">
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding SelectedTab.Empty}" TextWrapping="Wrap" Margin="0,0,0,12"
+                           Visibility="{Binding SelectedTab.IsEmpty, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                <ItemsControl ItemsSource="{Binding SelectedTab.Groups}" Focusable="False" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding SelectedTab.Note}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Visibility="{Binding SelectedTab.Note, Converter={StaticResource NotEmptyToVis}}" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.OpenGovernor}" Command="{Binding OpenGovernorCommand}" HorizontalAlignment="Left" Margin="0,0,0,8"
+                        Visibility="{Binding SelectedTab.IsPerformance, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GameSave}" Command="{Binding SaveCommand}" MinWidth="96" Margin="0,0,8,0" />
+                    <Button Content="{x:Static t:Txt.GamePutAllBack}" Command="{Binding ResetAllCommand}" Visibility="{Binding IsGame, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GameLegend}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding IsGame, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
         </StackPanel>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:GamesPageViewModel}">
         <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="300" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel>
+            <!-- the open page -->
+            <ContentControl Content="{Binding Detail}" Focusable="False" Visibility="{Binding HasDetail, Converter={StaticResource BoolToVis}}" />
+
+            <!-- the grid, under the Every game row -->
+            <StackPanel Visibility="{Binding ShowsGrid, Converter={StaticResource BoolToVis}}">
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EveryGame}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding EveryGameText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{x:Static t:Txt.EveryGameEdit}" Command="{Binding EveryGameCommand}" VerticalAlignment="Center" MinWidth="80"
+                                AutomationProperties.Name="{x:Static t:Txt.EveryGame}" />
+                    </Grid>
+                </Border>
                 <!-- search, sort, count, add -->
                 <WrapPanel Margin="0,0,0,4">
                     <Grid Width="220" Margin="0,0,10,8">
@@ -244,16 +372,6 @@
                 </ListBox>
                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding NotReadNote}" TextWrapping="Wrap" Margin="0,8,0,0" />
             </StackPanel>
-
-            <!-- The chosen game's panel -->
-            <Border Grid.Column="1" Style="{StaticResource Card}" Width="400" Margin="16,0,0,0" VerticalAlignment="Top"
-                    Visibility="{Binding HasPanel, Converter={StaticResource BoolToVis}}">
-                <Grid>
-                    <ContentControl Content="{Binding Panel}" Focusable="False" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE711;" Width="28" Height="28" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Top"
-                            Command="{Binding CloseCommand}" ToolTip="{x:Static t:Txt.Close}" AutomationProperties.Name="{x:Static t:Txt.Close}" />
-                </Grid>
-            </Border>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

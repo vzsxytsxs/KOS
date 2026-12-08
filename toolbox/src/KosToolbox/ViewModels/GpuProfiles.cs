@@ -310,47 +310,22 @@ public sealed partial class GpuPageViewModel
         else FillGamemodeChoices();
     }
 
-    // ---------- gamemode (KOS Governor writes the chosen profiles) ----------
+    // ---------- gamemode (chosen in Games › Every game; KOS Engine writes them) ----------
 
     GamemodeGpu? _gamemode;
     string _gamemodeOn = Txt.GpuGamemodeNone, _gamemodeOff = Txt.GpuGamemodeBack;
-    public ObservableCollection<string> GamemodeOnChoices { get; } = new();
-    public ObservableCollection<string> GamemodeOffChoices { get; } = new();
     public string? GamemodeStatus => _gamemode is { Suspended: true, On: { } on } ? Txt.GpuGamemodeSuspended(on.Name) : null;
+    /// <summary>"In gamemode: …" — the profiles are chosen in Games › Every game; this page still makes and edits them.</summary>
+    public string GamemodeSummary => Txt.InGamemode(Txt.InGamemodeGpu(_gamemodeOn, _gamemodeOff));
+    public System.Windows.Input.ICommand ChangeGamemodeCommand { get; } = new RelayCommand(() => GamesPageViewModel.OpenEveryGame?.Invoke("performance"));
 
-    public string GamemodeOn
-    {
-        get => _gamemodeOn;
-        set { if (value is not null && value != _gamemodeOn) { _gamemodeOn = value; SaveGamemode(); } }
-    }
-
-    public string GamemodeOff
-    {
-        get => _gamemodeOff;
-        set { if (value is not null && value != _gamemodeOff) { _gamemodeOff = value; SaveGamemode(); } }
-    }
-
-    /// <summary>Rereads the saved choice; a profile missing from this user's list (deleted, or chosen by another user) stays listed.</summary>
+    /// <summary>Rereads the saved choice (saving a profile chosen there updates the copy KOS Engine writes).</summary>
     void FillGamemodeChoices()
     {
         _gamemode = GamemodeGpu.Load();
-        var on = _gamemode?.On?.Name ?? Txt.GpuGamemodeNone;
-        var off = _gamemode?.Off?.Name ?? Txt.GpuGamemodeBack;
-        // Clearing the lists sends null to the bindings, which the setters ignore.
-        Fill(GamemodeOnChoices, Txt.GpuGamemodeNone, on);
-        Fill(GamemodeOffChoices, Txt.GpuGamemodeBack, off);
-        (_gamemodeOn, _gamemodeOff) = (on, off);
-        Raise(nameof(GamemodeOn));
-        Raise(nameof(GamemodeOff));
+        (_gamemodeOn, _gamemodeOff) = (_gamemode?.On?.Name ?? Txt.GpuGamemodeNone, _gamemode?.Off?.Name ?? Txt.GpuGamemodeBack);
+        Raise(nameof(GamemodeSummary));
         Raise(nameof(GamemodeStatus));
-
-        void Fill(ObservableCollection<string> list, string first, string chosen)
-        {
-            list.Clear();
-            list.Add(first);
-            foreach (var n in ProfileNames) list.Add(n);
-            if (!list.Contains(chosen)) list.Add(chosen);
-        }
     }
 
     void SaveGamemode()
@@ -373,8 +348,7 @@ public sealed partial class GpuPageViewModel
             Log.Warn($"Gamemode GPU profiles not saved: {ex.Message}");
             Report(ex.Message, true);
         }
-        // After the combo box finishes its own selection change (a failed save puts the saved choice back).
-        System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(FillGamemodeChoices));
+        FillGamemodeChoices();
     }
 
     /// <summary>The chosen profile as a complete request for this card; null for "don't change" / "back to how it was". Throws if it doesn't fit the card.</summary>

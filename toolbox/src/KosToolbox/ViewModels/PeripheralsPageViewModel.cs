@@ -50,7 +50,6 @@ public sealed class PeripheralsPageViewModel : PageViewModel
         SyncEffectCommand = new RelayCommand(p => { if (p is string k && Enum.TryParse<LightingEffect>(k, out var e)) { _syncEffect = e; Raise(nameof(SyncEffects)); Raise(nameof(SyncHasColor)); } });
         SyncSwatchCommand = new RelayCommand(p => { if (p is string hex) SyncColorText = hex; });
         SyncApplyCommand = new AsyncCommand(ApplySync);
-        SyncGamemodeCommand = new RelayCommand(SyncGamemode);
     }
 
     /// <summary>The list and the selected device scroll on their own, side by side.</summary>
@@ -132,7 +131,6 @@ public sealed class PeripheralsPageViewModel : PageViewModel
     public ICommand SyncEffectCommand { get; }
     public ICommand SyncSwatchCommand { get; }
     public ICommand SyncApplyCommand { get; }
-    public ICommand SyncGamemodeCommand { get; }
 
     /// <summary>The checked devices and the color, or null after an error toast.</summary>
     (List<PeripheralRowViewModel> Rows, int Color)? SyncChoice()
@@ -150,38 +148,6 @@ public sealed class PeripheralsPageViewModel : PageViewModel
     {
         if (SyncChoice() is not { } choice) return;
         foreach (var row in choice.Rows) await row.ApplySync(_syncEffect, choice.Color);
-    }
-
-    /// <summary>The same light in each checked device's gamemode profile (off, or the effect and color); the rest of each profile kept.</summary>
-    void SyncGamemode()
-    {
-        if (SyncChoice() is not { } choice) return;
-        // A light bar takes off or one color, and needs a color set on its page to go back to
-        var rows = choice.Rows.Where(r => r.CanGmLightChoice && (_syncEffect == LightingEffect.Off || r.CanGmEffect)
-            && (!r.IsLightBar || r.LightBarNow is not null && _syncEffect is LightingEffect.Off or LightingEffect.Static)).ToList();
-        try
-        {
-            if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
-            if (rows.Count == 0) throw new InvalidOperationException(Txt.PeripheralSyncNone);
-            var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
-            foreach (var row in rows)
-            {
-                var e = config.Devices.FirstOrDefault(x => x.VendorId == row.Device.VendorId && x.ProductId == row.Device.ProductId);
-                if (e is null) config.Devices.Add(e = new GamemodePeripheralEntry { VendorId = row.Device.VendorId, ProductId = row.Device.ProductId, Name = row.Name });
-                var off = _syncEffect == LightingEffect.Off;
-                if (row.IsLightBar) (e.LightBar, e.LightBarAfter) = (off ? 0 : choice.Color, row.LightBarNow);
-                else (e.Brightness, e.Effect, e.Color) = (off ? 0 : null, off ? null : _syncEffect, SyncHasColor ? choice.Color : null);
-            }
-            config.Suspended = false;
-            config.Save();
-            foreach (var row in rows) row.ReloadGamemode();
-            Toasts.Show(Txt.PeripheralSyncGamemodeSaved);
-            Log.Info($"Peripherals: lighting sync saved for gamemode on {string.Join(", ", rows.Select(r => r.Name))}: {_syncEffect}.");
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
-        {
-            Toasts.Show(Txt.PeripheralWriteFailed(ex.Message), ToastKind.Error);
-        }
     }
 
     async Task Batteries()

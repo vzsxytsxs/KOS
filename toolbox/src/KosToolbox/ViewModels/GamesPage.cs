@@ -13,6 +13,7 @@ using KosToolbox.Core.Text;
 using KosToolbox.Views;
 using KosToolbox.Wpf;
 using Log = KosToolbox.Core.Persistence.Log;
+using GamemodeGpu_ = KosToolbox.Core.Gpu.GamemodeGpu;
 
 namespace KosToolbox.ViewModels;
 
@@ -42,6 +43,23 @@ internal interface IGamesHost
     string? PickProgram(string? folder);
     /// <summary>KOS Engine's per-game session history.</summary>
     GameHistoryFile History();
+    /// <summary>The gamemode GPU profiles by name (gamemode-gpu.json On and Off); nulls = none.</summary>
+    (string? On, string? Off) GamemodeGpu();
+    /// <summary>Writes the gamemode GPU profiles (null = don't change / back to how it was), built for this card, as the GPU page did.</summary>
+    void SetGamemodeGpu(string? on, string? off);
+    /// <summary>The connected devices with something gamemode can set, read from them now.</summary>
+    IReadOnlyList<GameDevice> Devices();
+    GamemodePeripheral? PeripheralConfig();
+    void SavePeripheralConfig(GamemodePeripheral config);
+    /// <summary>The output devices the equalizer is on for, and each one's gamemode profile.</summary>
+    IReadOnlyList<EqOutput> EqOutputs();
+    /// <summary>Sets each listed device's gamemode equalizer profile (null = its usual one) and plays what it should play now.</summary>
+    void SetEqGamemode(IReadOnlyDictionary<string, string?> byEndpoint);
+    (bool Installed, bool Running) Rtss();
+    /// <summary>Starts RivaTuner as the signed-in user; null = started (or already running), else why not.</summary>
+    string? StartRtss();
+    bool IsAdmin { get; }
+    void OpenGovernor();
 }
 
 /// <summary>One game in the grid.</summary>
@@ -62,12 +80,18 @@ public sealed class GameTile : ObservableObject
     public ImageSource? Cover => IsCover ? _image : null;
     public ImageSource? Icon => IsCover ? null : _image;
     public string Tooltip => $"{Game.Name} · {Game.Launcher}\n{Txt.GameLastPlayed(Game.LastPlayed)}";
+    int _own;
+    /// <summary>How many settings of its own the game has (its page shows the same per tab).</summary>
+    public int OwnCount { get => _own; set { if (Set(ref _own, value)) { Raise(nameof(HasOwn)); Raise(nameof(OwnText)); Raise(nameof(OwnTip)); } } }
+    public bool HasOwn => _own > 0;
+    public string OwnText => Txt.GameOwnCount(_own);
+    public string OwnTip => Txt.GameOwnCountTip(_own);
 }
 
 /// <summary>
 /// Games: the library KOS Engine keeps (games.json: every launcher's installed games, read from their own files), as a grid with
-/// covers, search and sorting. A game opens its panel: Play through its launcher, its folder, and what gamemode does for it, the same
-/// per-game settings KOS Governor's game list edits (config.json AutoGamemode.PerGame: one source).
+/// covers, search and sorting, under the Every game row (what gamemode changes for any game). A game opens its own page with the same
+/// tabs, keeping only what differs from Every game (<see cref="GameSettingsPage"/>).
 /// </summary>
 public sealed class GamesPageViewModel : PageViewModel
 {
@@ -76,12 +100,14 @@ public sealed class GamesPageViewModel : PageViewModel
     string _search = "";
     int _sort;
     GameTile? _selected;
-    GamePanel? _panel;
-    string? _status;
+    GameSettingsPage? _detail;
+    string? _status, _everyText;
 
     /// <summary>Where the real host reads the library: KOS Engine's cache (the ui-shot probe can read the launchers instead).</summary>
     public static Func<GameLibraryFile?> LibrarySource { get; set; } = GameLibrary.Load;
     public static Func<GameHistoryFile> HistorySource { get; set; } = () => GameHistory.Load();
+    /// <summary>Opens Games › Every game on a tab (the GPU and Peripherals pages' "In gamemode" links); set by the main window.</summary>
+    public static Action<string>? OpenEveryGame { get; set; }
 
     public GamesPageViewModel() : this(new GamesHost()) { }
 
@@ -90,7 +116,8 @@ public sealed class GamesPageViewModel : PageViewModel
         _host = host;
         AddCommand = new RelayCommand(Add);
         ReloadCommand = new RelayCommand(() => { _host.WakeEngine(); Toasts.Show(Txt.GamesRefresh + "…", ToastKind.Info); });
-        CloseCommand = new RelayCommand(() => Selected = null);
+        CloseCommand = new RelayCommand(() => { Detail = null; Selected = null; });
+        EveryGameCommand = new AsyncCommand(() => OpenAsync(null));
     }
 
     public ObservableCollection<GameTile> Tiles { get; } = new();
@@ -98,6 +125,9 @@ public sealed class GamesPageViewModel : PageViewModel
     public ICommand AddCommand { get; }
     public ICommand ReloadCommand { get; }
     public ICommand CloseCommand { get; }
+    public ICommand EveryGameCommand { get; }
+    /// <summary>The Every game row's line: what gamemode changes for any game.</summary>
+    public string EveryGameText { get => _everyText ?? Txt.EveryGameRow(Txt.EveryGameNothing); private set => Set(ref _everyText, value); }
     public string? Status { get => _status; private set => Set(ref _status, value); }
     public string CountText => Txt.GameCount(Tiles.Count, _all.Count);
     public string NotReadNote => Txt.GamesNotRead;
@@ -105,18 +135,57 @@ public sealed class GamesPageViewModel : PageViewModel
     public string SearchText { get => _search; set { if (Set(ref _search, value ?? "")) Fill(); } }
     public int SortIndex { get => _sort; set { if (value is >= 0 and <= 2 && Set(ref _sort, value)) Fill(); } }
 
+    /// <summary>The game whose page is open; choosing one in the grid opens its page.</summary>
     public GameTile? Selected
     {
         get => _selected;
         set
         {
             if (!Set(ref _selected, value)) return;
-            Panel = value is null ? null : new GamePanel(this, _host, value);
+            if (value is null) Detail = null;
+            else _ = OpenAsync(value);
         }
     }
 
-    public GamePanel? Panel { get => _panel; private set { if (Set(ref _panel, value)) Raise(nameof(HasPanel)); } }
-    public bool HasPanel => _panel is not null;
+    /// <summary>The open page (a game's, or Every game's); null = the grid.</summary>
+    public GameSettingsPage? Detail
+    {
+        get => _detail;
+        internal set
+        {
+            if (!Set(ref _detail, value)) return;
+            Raise(nameof(HasDetail)); Raise(nameof(ShowsGrid));
+            if (value is null && _selected is not null) { _selected = null; Raise(nameof(Selected)); }
+        }
+    }
+    public bool HasDetail => _detail is not null;
+    public bool ShowsGrid => _detail is null;
+
+    /// <summary>Opens a game's page (or Every game's with null), on a tab when one is named.</summary>
+    internal async Task OpenAsync(GameTile? tile, string? tab = null)
+    {
+        var page = new GameSettingsPage(this, _host, tile);
+        await page.LoadAsync();
+        if (tab is not null) page.SelectTab(tab);
+        if (tile is not null && _selected != tile) { _selected = tile; Raise(nameof(Selected)); }
+        Detail = page;
+    }
+
+    /// <summary>Opens Every game on a tab (the GPU and Peripherals pages' links, the equalizer, the command line).</summary>
+    public Task OpenEveryGameAsync(string? tab = null) => OpenAsync(null, tab);
+
+    /// <summary>Opens the page of the game whose program (or library id) is <paramref name="game"/>; false when the library has no such game.</summary>
+    public async Task<bool> OpenGameAsync(string game, string? tab = null)
+    {
+        if (_all.Count == 0) await RefreshAsync();
+        var key = GameList.Key(game);
+        var tile = _all.FirstOrDefault(t => t.Game.Id == game)
+            ?? _all.FirstOrDefault(t => t.Program is { } p && GameList.Key(p).Equals(key, StringComparison.OrdinalIgnoreCase))
+            ?? _all.FirstOrDefault(t => t.Game.Programs.Any(p => GameList.Key(p).Equals(key, StringComparison.OrdinalIgnoreCase)));
+        if (tile is null) return false;
+        await OpenAsync(tile, tab);
+        return true;
+    }
 
     public override async Task RefreshAsync()
     {
@@ -125,10 +194,54 @@ public sealed class GamesPageViewModel : PageViewModel
         var chosen = config?.AutoGamemode.Games ?? [];
         _all = (library?.Games ?? []).Select(g => new GameTile(g, g.Program ?? Chosen(chosen, g))).ToList();
         Status = library is null ? Txt.GamesNoEngine : _all.Count == 0 ? Txt.GamesEmpty : null;
-        var keep = _selected?.Game.Id;
         Fill();
-        Selected = keep is null ? null : _all.FirstOrDefault(t => t.Game.Id == keep);
+        if (config is not null) Count(config);
+        if (_selected is { } open && _all.FirstOrDefault(t => t.Game.Id == open.Game.Id) is { } again) { _selected = again; Raise(nameof(Selected)); }
         foreach (var t in _all) _ = LoadImage(t);
+    }
+
+    /// <summary>The badges (each game's own settings) and the Every game line, from the config as saved.</summary>
+    void Count(GovernorConfig config)
+    {
+        IReadOnlyCollection<GamemodePeripheralEntry>? devices = null;
+        try { devices = _host.PeripheralConfig()?.Devices; }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { Log.Warn($"Games: gamemode's peripherals can't be read: {ex.Message}"); }
+        foreach (var t in _all)
+        {
+            var g = t.Program is { } p ? config.AutoGamemode.SettingsFor(p) : null;
+            g?.Migrate(devices); // counted the way its page shows it (this config copy is never saved)
+            t.OwnCount = GameSettingsPage.CountOwn(g);
+        }
+        EveryGameText = Txt.EveryGameRow(EverySummary(config));
+    }
+
+    /// <summary>After a save: the badges and the Every game line again.</summary>
+    internal void Recount()
+    {
+        try { Count(_host.LoadGovernor()); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { Log.Warn($"Games: the Governor config can't be read: {ex.Message}"); }
+    }
+
+    /// <summary>Every game in a line: the GPU profile, each device's values, the equalizer and the screen (what's set only).</summary>
+    string EverySummary(GovernorConfig config)
+    {
+        var parts = new List<string>();
+        try
+        {
+            if (_host.GamemodeGpu().On is { } gpu) parts.Add("GPU " + gpu);
+            foreach (var e in _host.PeripheralConfig()?.Devices ?? [])
+                if (Txt.PeripheralGamemodeValues(e, e.DockBattery is not null) is { Length: > 0 } v) parts.Add($"{e.Name} {v}");
+            foreach (var o in _host.EqOutputs())
+                if (o.Gamemode is { } eq) parts.Add($"{Txt.GameEqLabel} {eq}");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { Log.Warn($"Games: Every game can't be read: {ex.Message}"); }
+        if (config.EveryGame is { } d)
+        {
+            if (d.Vibrance is { } v) parts.Add($"{Txt.GameVibranceLabel} {v} %");
+            if (d.Hdr is { } h) parts.Add($"HDR {(h ? Txt.GameHdrOn : Txt.GameHdrOff)}");
+            if (d.DisplayMode is { } m) parts.Add(m.ToString());
+        }
+        return parts.Count == 0 ? Txt.EveryGameNothing : string.Join(" · ", parts.Distinct());
     }
 
     /// <summary>A program the user chose for a game: marked a game in KOS Governor's list with the game's name.</summary>
@@ -189,298 +302,6 @@ public sealed class GamesPageViewModel : PageViewModel
     }
 }
 
-/// <summary>One session in the panel's FPS trend: its height (the highest = 48), its line, whether a driver or Windows change came before it.</summary>
-public sealed record HistoryBar(double Height, string Tooltip, bool Marked);
-
-/// <summary>Option of a choice box: its text and the value it stands for (null = unchanged).</summary>
-public sealed record GameChoice(string Text, object? Value)
-{
-    public override string ToString() => Text;
-}
-
-/// <summary>A game's panel: Play, its folder, whether it turns gamemode on, and its own gamemode settings.</summary>
-public sealed class GamePanel : ObservableObject
-{
-    readonly GamesPageViewModel _page;
-    readonly IGamesHost _host;
-    readonly GameTile _tile;
-    bool _auto, _busy;
-    string? _progress;
-
-    internal GamePanel(GamesPageViewModel page, IGamesHost host, GameTile tile)
-    {
-        (_page, _host, _tile) = (page, host, tile);
-        PlayCommand = new RelayCommand(Play, () => Launch is not null);
-        OpenFolderCommand = new RelayCommand(() => _host.OpenFolder(Game.Folder), () => Directory.Exists(Game.Folder));
-        StorageCommand = new RelayCommand(() => { if (GameLaunch.Storage(Game) is { } c) Report(_host.Start(c)); }, () => GameLaunch.Storage(Game) is not null);
-        CompressCommand = new AsyncCommand(() => Compress("XPRESS8K"), () => !_busy && FolderCompression.Problem(Game.Folder) is null);
-        UncompressCommand = new AsyncCommand(() => Compress(null), () => !_busy && FolderCompression.Problem(Game.Folder) is null);
-        ChooseProgramCommand = new RelayCommand(ChooseProgram);
-        SaveCommand = new RelayCommand(Save, () => Program is not null);
-        ResetCommand = new RelayCommand(Reset, () => Program is not null);
-        RemoveCommand = new RelayCommand(Remove, () => Game.Launcher == "Added");
-        Load();
-    }
-
-    public LibraryGame Game => _tile.Game;
-    public string Name => Game.Name;
-    public ImageSource? Cover => _tile.Cover;
-    public ImageSource? Icon => _tile.Icon;
-    public string Initial => _tile.Initial;
-    public string Subtitle => $"{Game.Launcher} · {Txt.GameLastPlayed(Game.LastPlayed)}";
-    public string? Program => _tile.Program;
-    public string ProgramText => Program is { } p ? Txt.GameProgram(p) : Txt.GameProgramUnknown(Game.Launcher);
-    public bool ProgramKnown => Program is not null;
-    public string Folder => Game.Folder;
-    public LaunchCommand? Launch => GameLaunch.For(Game, out _);
-    public string? Progress { get => _progress; private set => Set(ref _progress, value); }
-
-    public ICommand PlayCommand { get; }
-    public ICommand OpenFolderCommand { get; }
-    public ICommand StorageCommand { get; }
-    public ICommand CompressCommand { get; }
-    public ICommand UncompressCommand { get; }
-    public ICommand ChooseProgramCommand { get; }
-    public ICommand SaveCommand { get; }
-    public ICommand ResetCommand { get; }
-    public ICommand RemoveCommand { get; }
-    public bool HasStorage => GameLaunch.Storage(Game) is not null;
-    public bool IsAdded => Game.Launcher == "Added";
-
-    // ---------- turns gamemode on ----------
-    public bool AutoGamemode
-    {
-        get => _auto;
-        set
-        {
-            if (_auto == value) return;
-            var id = Game.Id;
-            if (_page.Mutate(c =>
-                {
-                    var off = c.AutoGamemode.LibraryOff ??= new();
-                    off.RemoveAll(x => x == id);
-                    if (!value) off.Add(id);
-                    if (off.Count == 0) c.AutoGamemode.LibraryOff = null;
-                }) is { } problem) { Toasts.Show(problem, ToastKind.Error); Raise(); return; }
-            _auto = value;
-            Raise();
-            Toasts.Show(value ? Txt.GameAutoOn(Name) : Txt.GameAutoOff(Name), ToastKind.Success);
-        }
-    }
-
-    // ---------- the settings (the same PerGameSettings KOS Governor's dialog edits) ----------
-    public IReadOnlyList<GameChoice> Profiles { get; private set; } = [];
-    public GameChoice? Profile { get; set; }
-    public IReadOnlyList<GameChoice> GpuProfiles { get; private set; } = [];
-    public GameChoice? GpuProfile { get; set; }
-    public string? GpuUnavailable { get; private set; }
-    public bool GpuAvailable => GpuUnavailable is null;
-    bool _vibranceOn;
-    /// <summary>The slider's IsEnabled follows it, so it has to notify (a plain property left the slider stuck).</summary>
-    public bool VibranceOn { get => _vibranceOn; set => Set(ref _vibranceOn, value); }
-    int _vibrance = 50;
-    /// <summary>The "N %" next to the slider reads it too: it notifies, or the number stays behind the slider.</summary>
-    public int Vibrance { get => _vibrance; set => Set(ref _vibrance, value); }
-    public string? VibranceUnavailable { get; private set; }
-    public bool VibranceAvailable => VibranceUnavailable is null;
-    public IReadOnlyList<GameChoice> HdrChoices { get; } = [new(Txt.GameUnchanged, null), new(Txt.GameHdrOn, true), new(Txt.GameHdrOff, false)];
-    public GameChoice? Hdr { get; set; }
-    public string? HdrUnavailable { get; private set; }
-    public bool HdrAvailable => HdrUnavailable is null;
-    public string Dpi { get; set; } = "";
-    public IReadOnlyList<GameChoice> PollingChoices { get; } =
-        [new(Txt.GameUnchanged, null), .. Validation.PollingRates.Select(hz => new GameChoice($"{hz} Hz", hz))];
-    public GameChoice? Polling { get; set; }
-    public IReadOnlyList<GameChoice> LightingChoices { get; } =
-        [new(Txt.GameUnchanged, null), .. new[] { LightingEffect.Off, LightingEffect.Static, LightingEffect.Breathing, LightingEffect.Spectrum }.Select(e => new GameChoice(e.ToString(), e))];
-    public GameChoice? Lighting { get; set; }
-    public string Color { get; set; } = "";
-    public IReadOnlyList<GameChoice> EqChoices { get; private set; } = [];
-    public GameChoice? Equalizer { get; set; }
-    public string Fps { get; set; } = "";
-    public IReadOnlyList<GameChoice> Modes { get; private set; } = [];
-    public GameChoice? Mode { get; set; }
-    public IReadOnlyList<GameChoice> ReplayChoices { get; } = [new(Txt.GameReplayAsSet, null), new(Txt.GameReplayOn, true), new(Txt.GameReplayOff, false)];
-    public GameChoice? Replay { get; set; }
-    public string LightingHelp => Txt.GameLightingHelp;
-    public string DpiHelp => Txt.GamePanelDpiHelp;
-
-    // ---------- history ----------
-    public IReadOnlyList<string> HistoryLines { get; private set; } = [];
-    public IReadOnlyList<string> HistoryMarks { get; private set; } = [];
-    public IReadOnlyList<HistoryBar> Trend { get; private set; } = [];
-    public bool HasHistory => HistoryLines.Count > 0;
-    public bool HasTrend => Trend.Count > 1;
-    const int ShownSessions = 12, TrendSessions = 20;
-
-    void LoadHistory()
-    {
-        GameHistoryFile file;
-        try { file = _host.History(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { file = new(); }
-        var sessions = GameHistory.For(file, Program is { } p ? Game.Programs.Append(p) : Game.Programs);
-        HistoryLines = sessions.Take(ShownSessions).Select(s => Txt.GameHistoryLine(s.Start, s.Minutes, s.Fps, s.Low1, s.CpuTemp, s.GpuTemp)).ToList();
-        var marks = GameHistory.Marks(sessions);
-        HistoryMarks = marks.Select(m => m.Dropped ? Txt.GameHistoryDrop(m.What, m.To, m.FpsBefore!.Value, m.FpsAfter!.Value) : Txt.GameHistoryChange(m.What, m.From, m.To)).ToList();
-        var measured = sessions.Where(s => s.Fps is not null).Take(TrendSessions).Reverse().ToList();
-        var max = measured.Count == 0 ? 1 : measured.Max(s => s.Fps!.Value);
-        var changed = marks.Select(m => m.Start).ToHashSet();
-        Trend = measured.Select(s => new HistoryBar(Math.Max(2, 48 * s.Fps!.Value / max), Txt.GameHistoryLine(s.Start, s.Minutes, s.Fps, s.Low1, s.CpuTemp, s.GpuTemp), changed.Contains(s.Start))).ToList();
-    }
-
-    void Load()
-    {
-        GovernorConfig config;
-        try { config = _host.LoadGovernor(); }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { config = new GovernorConfig(); Log.Warn($"Games: the Governor config can't be read: {ex.Message}"); }
-        _auto = config.AutoGamemode.LibraryOff?.Contains(Game.Id) != true;
-        var own = Program is { } p ? config.AutoGamemode.SettingsFor(p) : null;
-
-        Profiles = [new(Txt.GamePanelActiveProfile, null), .. config.Profiles.Select(x => new GameChoice(x.Name, x.Name))];
-        Profile = Pick(Profiles, own?.Profile);
-        var (gpus, gpuWhy) = _host.GpuProfiles();
-        GpuUnavailable = gpuWhy ?? (gpus.Count == 0 ? Txt.GameGpuNoProfiles : null);
-        GpuProfiles = [new(Txt.GameUnchanged, null), .. gpus.Select(n => new GameChoice(n, n))];
-        GpuProfile = Pick(GpuProfiles, own?.GpuProfile);
-        VibranceUnavailable = _host.VibranceUnavailable();
-        (VibranceOn, Vibrance) = own?.Vibrance is { } v ? (true, v) : (false, 50);
-        HdrUnavailable = _host.HdrUnavailable();
-        Hdr = Pick(HdrChoices, own?.Hdr);
-        Dpi = own?.Dpi?.ToString() ?? "";
-        Polling = Pick(PollingChoices, own?.PollingHz);
-        Lighting = Pick(LightingChoices, own?.Lighting);
-        Color = own?.Color is { } c ? c.ToString("X6") : "";
-        EqChoices = [new(Txt.GameUnchanged, null), .. _host.EqualizerProfiles().Select(n => new GameChoice(n, n))];
-        Equalizer = Pick(EqChoices, own?.Equalizer);
-        Fps = own?.FpsLimit?.ToString() ?? "";
-        Modes = [new(Txt.GameUnchanged, null), .. _host.DisplayModes().Select(m => new GameChoice(m.ToString(), m))];
-        Replay = Pick(ReplayChoices, own?.Replay);
-        Mode = own?.DisplayMode is { } mode ?Modes.FirstOrDefault(m => m.Value is DisplayModeSetting d && d.ToString() == mode.ToString()) ?? Modes[0] : Modes[0];
-        LoadHistory();
-        Raise(string.Empty);
-    }
-
-    static GameChoice Pick(IReadOnlyList<GameChoice> list, object? value) => list.FirstOrDefault(c => Equals(c.Value, value)) ?? list[0];
-
-    /// <summary>The fields as settings; null with the problem when a number isn't one.</summary>
-    internal PerGameSettings? Settings(out string? problem)
-    {
-        problem = null;
-        int? Number(string text, string field, ref string? why, System.Globalization.NumberStyles style = System.Globalization.NumberStyles.None)
-        {
-            if (text.Trim().Length == 0) return null;
-            if (int.TryParse(text.Trim(), style, System.Globalization.CultureInfo.InvariantCulture, out var n)) return n;
-            why ??= Txt.GameBadNumber(field);
-            return null;
-        }
-        string? bad = null;
-        var s = new PerGameSettings
-        {
-            Name = GameList.Key(Program!), Profile = Profile?.Value as string, GpuProfile = GpuAvailable ? GpuProfile?.Value as string : null,
-            Vibrance = VibranceAvailable && VibranceOn ? Math.Clamp(Vibrance, 0, 100) : null, Hdr = HdrAvailable ? Hdr?.Value as bool? : null,
-            Dpi = Number(Dpi, Txt.GameDpiLabel, ref bad), PollingHz = Polling?.Value as int?,
-            Lighting = Lighting?.Value as LightingEffect?, Color = Number(Color.TrimStart('#'), Txt.GameColorLabel, ref bad, System.Globalization.NumberStyles.AllowHexSpecifier),
-            Equalizer = Equalizer?.Value as string, FpsLimit = Number(Fps, Txt.GameFpsLabel, ref bad), DisplayMode = Mode?.Value as DisplayModeSetting,
-            Replay = Replay?.Value as bool?,
-        };
-        if (s.Lighting is null) s.Color = null;
-        problem = bad;
-        return bad is null ? s : null;
-    }
-
-    void Save()
-    {
-        if (Program is null) { Toasts.Show(Txt.GameNeedsProgram, ToastKind.Warning); return; }
-        if (Settings(out var problem) is not { } s) { Toasts.Show(problem!, ToastKind.Warning); return; }
-        if (Store(s) is { } failed) { Toasts.Show(failed, ToastKind.Error); return; }
-        Toasts.Show(Txt.GamePanelSaved(Name), ToastKind.Success);
-    }
-
-    void Reset()
-    {
-        if (Program is null) return;
-        if (Store(new PerGameSettings { Name = GameList.Key(Program) }) is { } failed) { Toasts.Show(failed, ToastKind.Error); return; }
-        Load();
-        Toasts.Show(Txt.GamePanelCleared(Name), ToastKind.Success);
-    }
-
-    /// <summary>Replaces the game's settings (empty ones remove them), then its GPU profile for this card. Null when saved, else why not.</summary>
-    string? Store(PerGameSettings s)
-    {
-        var key = s.Name;
-        var problem = _page.Mutate(c =>
-        {
-            c.AutoGamemode.PerGame?.RemoveAll(g => GameList.Key(g.Name).Equals(key, StringComparison.OrdinalIgnoreCase));
-            if (!s.IsEmpty) (c.AutoGamemode.PerGame ??= new()).Add(s);
-            if (c.AutoGamemode.PerGame is { Count: 0 }) c.AutoGamemode.PerGame = null;
-        });
-        if (problem is not null) return problem;
-        try { _host.SetGameGpu(key, s.GpuProfile); }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return ex.Message; }
-        return null;
-    }
-
-    void Play()
-    {
-        if (GameLaunch.For(Game, out var why) is not { } command) { Toasts.Show(Txt.GameNotStarted(Name, why ?? ""), ToastKind.Warning); return; }
-        if (_host.Start(command) is { } failed) Toasts.Show(Txt.GameNotStarted(Name, failed), ToastKind.Error);
-        else Toasts.Show(Txt.GameStarted(Name), ToastKind.Success);
-    }
-
-    void Report(string? failed) { if (failed is not null) Toasts.Show(failed, ToastKind.Error); }
-
-    void ChooseProgram()
-    {
-        if (_host.PickProgram(Directory.Exists(Game.Folder) ? Game.Folder : null) is not { } path) return;
-        var program = GameList.Key(Path.GetFileName(path));
-        if (GameLibrary.IsHelper(program)) { Toasts.Show(Txt.GameHelperProgram(program), ToastKind.Warning); return; }
-        if (_page.Mutate(c =>
-            {
-                c.AutoGamemode.Games.RemoveAll(g => GameList.Key(g.Name).Equals(program, StringComparison.OrdinalIgnoreCase));
-                c.AutoGamemode.Games.Add(new GameEntry(program, Game.Name, false));
-            }) is { } problem) { Toasts.Show(problem, ToastKind.Error); return; }
-        _tile.Program = program;
-        Load();
-        Raise(nameof(Program)); Raise(nameof(ProgramText)); Raise(nameof(ProgramKnown));
-    }
-
-    void Remove()
-    {
-        var id = Game.Id;
-        if (_page.Mutate(c =>
-            {
-                c.AutoGamemode.AddedGames?.RemoveAll(a => GameLibrary.AddedId(a.Path) == id);
-                if (c.AutoGamemode.AddedGames is { Count: 0 }) c.AutoGamemode.AddedGames = null;
-            }) is { } problem) Toasts.Show(problem, ToastKind.Error);
-        else _page.Selected = null;
-    }
-
-    async Task Compress(string? algorithm)
-    {
-        _busy = true;
-        CommandManager.InvalidateRequerySuggested();
-        try
-        {
-            var progress = new Progress<int>(n => Progress = Txt.CompressFilesProcessed(n));
-            var (before, after, code) = await FolderCompression.RunAsync(Game.Folder, algorithm, progress);
-            var saved = before.OnDisk - after.OnDisk;
-            Toasts.Show(Txt.GameCompressResult(Name, Txt.Size(before.OnDisk), Txt.Size(after.OnDisk), saved > 0 ? Txt.Size(saved) : null, code)
-                , code != 0 && saved == 0 ? ToastKind.Warning : ToastKind.Success);
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            Log.Error($"Compression of {Game.Folder} failed", ex);
-            Toasts.Show(ex.Message, ToastKind.Error);
-        }
-        finally
-        {
-            _busy = false;
-            Progress = null;
-            CommandManager.InvalidateRequerySuggested();
-        }
-    }
-}
-
 /// <summary>The real host: the engine's files, the Governor config, the card, the screen, the launchers.</summary>
 internal sealed class GamesHost : IGamesHost
 {
@@ -501,8 +322,8 @@ internal sealed class GamesHost : IGamesHost
 
     public void SetGameGpu(string program, string? profile)
     {
-        var config = GamemodeGpu.Load() ?? new GamemodeGpu();
-        var key = GamemodeGpu.GameKey(program);
+        var config = GamemodeGpu_.Load() ?? new GamemodeGpu_();
+        var key = GamemodeGpu_.GameKey(program);
         if (profile is null)
         {
             if (config.Games?.Remove(key) != true) return;
@@ -643,6 +464,97 @@ internal sealed class GamesHost : IGamesHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
+
+    public (string? On, string? Off) GamemodeGpu() => GamemodeGpu_.Load() is { } g ? (g.On?.Name, g.Off?.Name) : (null, null);
+
+    public void SetGamemodeGpu(string? on, string? off)
+    {
+        if (!Core.Execution.Elevation.IsAdmin) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
+        var saved = GamemodeGpu_.Load() ?? new GamemodeGpu_(); // the games' own profiles stay
+        if (saved.On?.Name == on && saved.Off?.Name == off && !saved.Suspended) return;
+        var profiles = GpuProfileStore.Load().Profiles;
+        if (GpuTuner.List().FirstOrDefault() is not { } card) throw new InvalidOperationException(Txt.GameGpuNoCard);
+        GamemodeGpuProfile? Build(string? name, GamemodeGpuProfile? kept, GpuState state) => name is null ? null
+            : profiles.FirstOrDefault(p => p.Name == name) is { } p ? GpuPageViewModel.Build(p, state)
+            : kept?.Name == name ? kept : throw new InvalidOperationException(string.Format(Txt.GameGpuNoProfile, name));
+        using (GpuTuner.UseNvml())
+        {
+            var state = GpuTuner.ReadState(card.BusId);
+            (saved.On, saved.Off, saved.Suspended) = (Build(on, saved.On, state), Build(off, saved.Off, state), false); // choosing again lifts a pause
+        }
+        saved.Save();
+        Log.Info($"Gamemode GPU profiles saved from Games › Every game: on = {on ?? "none"}; off = {off ?? "back to how it was"}.");
+    }
+
+    public IReadOnlyList<GameDevice> Devices()
+    {
+        var list = new List<GameDevice>();
+        try
+        {
+            foreach (var d in Core.Peripherals.Hid.HidDevices.List().Select(PeripheralRegistry.Claim).OfType<PeripheralDriver>())
+            {
+                if (d.BatteryOnly) continue;
+                try { if (Capabilities(d, d.Read()) is { } g && !list.Any(x => x.VendorId == g.VendorId && x.ProductId == g.ProductId)) list.Add(g); }
+                catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or IOException or TimeoutException) { Log.Info($"Games: {d.Device.Product} not read ({ex.Message})."); }
+            }
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException) { Log.Warn($"Games: the devices can't be listed: {ex.Message}"); }
+        return list;
+    }
+
+    /// <summary>What gamemode can set on a device, decided as the Peripherals page's gamemode card did: live DPI, a polling rate, its light
+    /// (off, or an effect where the driver writes one live or stores everything; a dock's ring). Null when nothing.</summary>
+    internal static GameDevice? Capabilities(PeripheralDriver d, PeripheralState s)
+    {
+        var dock = d is Core.Peripherals.Razer.RazerDriver { IsDock: true };
+        var writable = d.Writable;
+        var dpi = (d.HasLiveDpi || d is Core.Peripherals.AttackShark.AttackSharkDriver) && writable.Contains(PeripheralSetting.Dpi) && s.Dpi is { } x ? x : null;
+        var rates = writable.Contains(PeripheralSetting.PollingRate) && s.Polling is { } p ? p.Supported : [];
+        var off = d.HasLiveBrightness || d is Core.Peripherals.Royuan.RoyuanDriver || d is Core.Peripherals.AttackShark.AttackSharkDriver && (s.Brightness is not null || s.Lighting is not null);
+        var effects = writable.Contains(PeripheralSetting.Lighting) && !dock
+            && d is Core.Peripherals.Razer.RazerDriver or Core.Peripherals.Royuan.RoyuanDriver or Core.Peripherals.AttackShark.AttackSharkDriver
+            ? d.Effects.Where(e => e is not LightingEffect.Off and not LightingEffect.Other).ToList() : [];
+        if (dpi is null && rates.Count == 0 && !off && effects.Count == 0) return null;
+        var kind = dock ? Txt.PeriKindDock : d.Kind switch { PeripheralKind.Mouse => Txt.PeriKindMouse, PeripheralKind.Keyboard => Txt.PeriKindKeyboard, _ => Txt.PeriKindOther };
+        return new GameDevice(d.Device.VendorId, d.Device.ProductId, d.Model ?? s.Name ?? d.Device.Product ?? $"{d.Device.VendorId:X4}:{d.Device.ProductId:X4}", kind,
+            dpi?.Min ?? 0, dpi?.Max ?? 0, rates, effects, off, dock);
+    }
+
+    public GamemodePeripheral? PeripheralConfig() => GamemodePeripheral.Load();
+
+    public void SavePeripheralConfig(GamemodePeripheral config)
+    {
+        if (!Core.Execution.Elevation.IsAdmin) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
+        config.Save();
+        Log.Info($"Gamemode peripheral profiles saved from Games › Every game: {string.Join("; ", config.Devices.Select(e => $"{e.Name} {Txt.PeripheralGamemodeValues(e, e.DockBattery is not null)}"))}.");
+    }
+
+    public IReadOnlyList<EqOutput> EqOutputs()
+    {
+        try
+        {
+            var presets = EqPresets.All().Select(p => p.Name).ToList();
+            return EqConfig.Load().Devices.Select(d => new EqOutput(d.EndpointId, d.Name, d.Profiles.Select(p => p.Name).Concat(presets).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), d.Gamemode)).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { Log.Warn($"Games: the equalizer's devices can't be read: {ex.Message}"); return []; }
+    }
+
+    public void SetEqGamemode(IReadOnlyDictionary<string, string?> byEndpoint)
+    {
+        if (!Core.Execution.Elevation.IsAdmin) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
+        var config = EqConfig.Load();
+        var changed = config.Devices.Where(d => byEndpoint.TryGetValue(d.EndpointId, out var g) && d.Gamemode != g).ToList();
+        foreach (var d in changed) d.Gamemode = byEndpoint[d.EndpointId];
+        if (changed.Count == 0) return;
+        config.Save();
+        foreach (var d in changed) EqConfig.Play(d); // what it plays now (the gamemode profile while gamemode is on)
+        Log.Info($"Equalizer gamemode profiles saved from Games › Every game: {string.Join("; ", changed.Select(d => $"{d.Name} = {d.Gamemode ?? "its usual one"}"))}.");
+    }
+
+    public (bool Installed, bool Running) Rtss() => KosGovernor.Core.Rtss.State();
+    public string? StartRtss() => KosGovernor.Core.Rtss.EnsureRunning();
+    public bool IsAdmin => Core.Execution.Elevation.IsAdmin;
+    public void OpenGovernor() => Core.Execution.KosApps.Start("governor", "KosGovernor.exe");
 
     public string? PickProgram(string? folder)
     {

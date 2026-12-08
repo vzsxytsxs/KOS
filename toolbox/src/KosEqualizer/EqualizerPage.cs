@@ -24,8 +24,9 @@ public sealed class EqDeviceViewModel : ObservableObject
     EqStatus? _status;
     string? _statusError;
     bool _selected, _busy, _gamemodeOn, _loading;
-    IReadOnlyList<OptionItem> _activeItems = [], _gamemodeItems = [];
-    OptionItem? _activeItem, _gamemodeItem;
+    IReadOnlyList<OptionItem> _activeItems = [];
+    OptionItem? _activeItem;
+    string? _gamemodeName;
     EqProfile? _profile;
     IReadOnlyList<EqBandRow> _bands = [];
     IReadOnlyList<EqGraphicRow> _graphic = [];
@@ -263,19 +264,13 @@ public sealed class EqDeviceViewModel : ObservableObject
             _page.Apply(this, Txt.EqActiveSet(_profile?.Name));
         }
     }
-    public IReadOnlyList<OptionItem> GamemodeItems { get => _gamemodeItems; private set => Set(ref _gamemodeItems, value); }
-    public OptionItem? GamemodeItem
+    /// <summary>"In gamemode: …" — the gamemode profile is chosen in KOS Toolbox › Games › Every game › Audio.</summary>
+    public string GamemodeSummary => Txt.InGamemode(_gamemodeName ?? Txt.EqGamemodeNone);
+    public ICommand ChangeInGamesCommand { get; } = new RelayCommand(() =>
     {
-        get => _gamemodeItem;
-        set
-        {
-            if (_loading || value is null || value == _gamemodeItem || !CanEdit) return;
-            var entry = Entry();
-            entry.Gamemode = Adopt(entry, value.Key);
-            ShowProfiles();
-            _page.Apply(this, Txt.EqGamemodeSet(entry.Gamemode));
-        }
-    }
+        try { KosToolbox.Core.Execution.KosApps.Start("toolbox", "KosToolbox.exe", "--every-game", "audio"); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { Toasts.Show(ex.Message, ToastKind.Error); }
+    });
     /// <summary>
     /// The picked name (null: "" = flat or none). A built-in preset the device doesn't have yet (<see cref="EqPresets"/>, listed with
     /// its profiles) becomes one of its profiles now, its own copy.
@@ -354,13 +349,12 @@ public sealed class EqDeviceViewModel : ObservableObject
             if (_activeItems.Count == 0 || !_activeItems.Skip(1).Select(i => i.Key).SequenceEqual(names))
             {
                 ActiveItems = [new("", Txt.EqFlat), .. names.Select(n => new OptionItem(n, n))];
-                GamemodeItems = [new("", Txt.EqGamemodeNone), .. names.Select(n => new OptionItem(n, n))];
             }
             _profile = entry?.Find(entry.Active);
             _activeItem = ActiveItems.First(i => i.Key == (_profile?.Name ?? ""));
-            _gamemodeItem = GamemodeItems.First(i => i.Key == (entry?.Find(entry.Gamemode)?.Name ?? ""));
+            _gamemodeName = entry?.Find(entry.Gamemode)?.Name;
             _renameText = _profile?.Name ?? "";
-            foreach (var name in new[] { nameof(ActiveItem), nameof(GamemodeItem), nameof(RenameText), nameof(RenameProblem), nameof(HasProfile),
+            foreach (var name in new[] { nameof(ActiveItem), nameof(GamemodeSummary), nameof(RenameText), nameof(RenameProblem), nameof(HasProfile),
                          nameof(LevelerOn), nameof(LevelerTarget), nameof(IsEditable), nameof(ConfigError), nameof(Sub) }) Raise(name);
             ShowEditor();
         }

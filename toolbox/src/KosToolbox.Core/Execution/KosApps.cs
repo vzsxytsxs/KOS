@@ -26,8 +26,9 @@ public static class KosApps
     /// <summary>
     /// Starts the app. Elevated, only the installed copy and only when SYSTEM or Administrators own it (an elevated start of a
     /// file a user can replace would run that file as administrator). Not elevated, through the shell, so Windows asks (UAC).
+    /// <paramref name="args"/> go to a copy that starts now; a copy already running only comes to the front (no channel carries them to it).
     /// </summary>
-    public static void Start(string folder, string exe)
+    public static void Start(string folder, string exe, params string[] args)
     {
         if (Focus(exe, Installed(folder, exe), Find(folder, exe))) return;
         if (Elevation.IsAdmin)
@@ -35,12 +36,18 @@ public static class KosApps
             var path = Installed(folder, exe);
             if (!File.Exists(path)) throw new InvalidOperationException(Txt.AppNotInstalled(Path.GetFileNameWithoutExtension(exe), path));
             if (ToolDiscovery.OwnerProblem(path) is { } problem) throw new InvalidOperationException(problem);
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = false })?.Dispose();
+            Process.Start(With(new ProcessStartInfo(path) { UseShellExecute = false }, args))?.Dispose();
             return;
         }
         var found = Find(folder, exe) ?? throw new InvalidOperationException(Txt.AppNotInstalled(Path.GetFileNameWithoutExtension(exe), Installed(folder, exe)));
-        try { Process.Start(new ProcessStartInfo(found) { UseShellExecute = true })?.Dispose(); }
+        try { Process.Start(With(new ProcessStartInfo(found) { UseShellExecute = true }, args))?.Dispose(); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { } // UAC cancelled
+    }
+
+    static ProcessStartInfo With(ProcessStartInfo info, string[] args)
+    {
+        foreach (var a in args) info.ArgumentList.Add(a); // each quoted as one argument
+        return info;
     }
 
     /// <summary>

@@ -82,8 +82,6 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         GmLightCommand = new RelayCommand(p => { if (p is string k) { _gmLight = k; Raise(nameof(GmLights)); Raise(nameof(GmHasColor)); } });
         GmSwatchCommand = new RelayCommand(p => { if (p is string hex) GmColorText = hex; });
         GmRtCommand = new RelayCommand(p => { if (p is string k) { _gmRt = k; Raise(nameof(GmRts)); Raise(nameof(GmRtOn)); } });
-        GmRingCommand = new RelayCommand(p => { if (p is string k) { _gmRing = k; Raise(nameof(GmRings)); } });
-        GmPollingCommand = new RelayCommand(p => { if (p is string k) { _gmHz = int.TryParse(k, out var hz) ? hz : null; Raise(nameof(GmRates)); } });
         SwatchCommand = new RelayCommand(p => { if (p is string hex) ColorText = hex; });
         DockBatteryOnCommand = new AsyncCommand(() => SaveDockBattery(true));
         DockBatteryOffCommand = new AsyncCommand(() => SaveDockBattery(false));
