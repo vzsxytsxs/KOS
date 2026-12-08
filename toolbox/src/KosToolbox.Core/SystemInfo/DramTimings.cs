@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Text.RegularExpressions;
 
 namespace KosToolbox.Core.SystemInfo;
@@ -49,10 +50,10 @@ public static class DramTimings
         if (mts is > 0)
             foreach (var (code, ck) in FromSpd(spds, mts.Value)) values.TryAdd(code, (ck.ToString(), true));
         var groups = Layout.GroupBy(l => l.Group)
-            .Select(g => new DramTimingGroup(g.Key, g.Where(l => values.ContainsKey(l.Code))
+            .Select(g => new DramTimingGroup(g.Key switch { "Primary" => Txt.DramPrimary, "Secondary" => Txt.DramSecondary, "Tertiary" => Txt.DramTertiary, _ => g.Key }, g.Where(l => values.ContainsKey(l.Code))
                 .Select(l => new DramTiming(l.Code, l.Name, values[l.Code].Value, values[l.Code].Spd)).ToList()))
             .Where(g => g.Items.Count > 0).ToList();
-        if (other.Count > 0) groups.Add(new DramTimingGroup("Other", other));
+        if (other.Count > 0) groups.Add(new DramTimingGroup(Txt.DramOther, other));
         return groups;
     }
 

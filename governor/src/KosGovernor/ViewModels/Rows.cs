@@ -98,7 +98,7 @@ public sealed class ProcessRow : ObservableObject
         IoText = Labels.Short(d.Io);
         MemText = Labels.Short(d.Memory);
         ThreadsText = e.Threads.Count.ToString();
-        StatusText = e.Suspended ? "Suspended" : "Running";
+        StatusText = e.Suspended ? Txt.GcSuspended : Txt.Running;
         BoostText = Labels.Check(d.Boost);
         EcoText = d.Efficiency switch { null => "?", Efficiency.On => "✓", _ => "" };
         AffinityText = Labels.Mask(d.Affinity, topo.AllMask);
@@ -189,7 +189,7 @@ public sealed class ThreadRow : ObservableObject
         IoText = Labels.Short(d.Io);
         MemText = Labels.Short(d.Memory);
         IdealText = d.Ideal is { } i ? $"{i.Group}:{i.Number}" : "?";
-        StatusText = t.Suspended ? "Suspended" : "Running";
+        StatusText = t.Suspended ? Txt.GcSuspended : Txt.Running;
         BoostText = Labels.Check(d.Boost);
         if (module is not null) Module = module;
     }

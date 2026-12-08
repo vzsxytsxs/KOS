@@ -36,6 +36,7 @@ internal sealed class StatusWindow
     /// <summary>Opens the window above the tray, or brings the open one to the front.</summary>
     public void Show()
     {
+        KosToolbox.Core.Text.UiLanguage.Reload(); // its texts follow a language chosen while the engine runs
         if (_hwnd != IntPtr.Zero) { ShowWindow(_hwnd, 9); SetForegroundWindow(_hwnd); return; } // SW_RESTORE
         var instance = GetModuleHandle(null);
         if (!_registered)
@@ -162,13 +163,13 @@ internal sealed class StatusWindow
         }
 
         Draw("KOS Engine", title, Text, Pad, 16, 300, 30);
-        Draw($"CPU {EngineStatus.Cpu(view.CpuPercent)}  ·  Memory {EngineStatus.Memory(view.PrivateBytes, false)}", body, Secondary, Pad, 48, Width - 2 * Pad, 22);
+        Draw(KosToolbox.Core.Text.Txt.EngStTotals(EngineStatus.Cpu(view.CpuPercent), EngineStatus.Memory(view.PrivateBytes, false)), body, Secondary, Pad, 48, Width - 2 * Pad, 22);
 
         var y = HeaderHeight;
-        Draw("TASK", label, Secondary, Pad + 18, y, 150, ColumnsHeight);
-        Draw("STATUS", label, Secondary, ColState, y, 200, ColumnsHeight);
+        Draw(KosToolbox.Core.Text.Txt.EngStColTask, label, Secondary, Pad + 18, y, 150, ColumnsHeight);
+        Draw(KosToolbox.Core.Text.Txt.EngStColStatus, label, Secondary, ColState, y, 200, ColumnsHeight);
         Draw("CPU", label, Secondary, ColCpu, y, ColMemory - ColCpu - 8, ColumnsHeight, 0x0020 | 0x0004 | 0x0002); // right aligned
-        Draw("MEMORY", label, Secondary, ColMemory, y, Width - Pad - ColMemory, ColumnsHeight, 0x0020 | 0x0004 | 0x0002);
+        Draw(KosToolbox.Core.Text.Txt.EngStColMemory, label, Secondary, ColMemory, y, Width - Pad - ColMemory, ColumnsHeight, 0x0020 | 0x0004 | 0x0002);
         y += ColumnsHeight;
         Line(y, Border);
 
@@ -195,7 +196,7 @@ internal sealed class StatusWindow
             Line(y, Hairline);
         }
 
-        Draw("CPU is the share of all processors, measured only while this window is open. Memory per task is an estimate (≈): what the task took when it started plus what it has taken since.",
+        Draw(KosToolbox.Core.Text.Txt.EngStFooter,
             small, Secondary, Pad, y + 10, Width - 2 * Pad, FooterHeight - 16, 0x0010 | 0x0800); // WORDBREAK
         foreach (var f in new[] { title, body, strong, small, label }) DeleteObject(f);
     }

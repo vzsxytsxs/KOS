@@ -8,6 +8,11 @@
     "kind": "choice",
     "name": "Clipboard history",
     "description": "Clipboard history (Win+V), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it's off. \"Off, with notifications\" also turns off the notification services and toasts, which the Notifications setting controls too.",
+    "pt": {
+      "name": "Histórico da área de transferência",
+      "description": "O histórico da área de transferência (Win+V), a sincronização da área de transferência e o serviço da área de transferência (cbdhsvc). Copiar e colar continuam funcionando com ele desligado. \"Desligado, notificações também\" também desliga os serviços de notificação e os avisos (toasts), que o ajuste Notificações também controla.",
+      "options": {"history-off": "Desligado, manter notificações", "off": "Desligado, notificações também"}
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Clipboard and capture",
@@ -35,6 +40,10 @@
     "kind": "toggle",
     "name": "Windows screen capture shortcut (Win+Shift+S)",
     "description": "The Win+Shift+S shortcut and the Print Screen key opening the Snipping Tool. Off, KOS Engine's screenshots can take both keys (KOS Governor › Settings › General).",
+    "pt": {
+      "name": "Atalho de captura de tela do Windows (Win+Shift+S)",
+      "description": "O atalho Win+Shift+S e a tecla Print Screen abrindo a Ferramenta de Captura. Desligado, as capturas de tela do KOS Engine podem usar as duas teclas (KOS Governor › Configurações › Geral)."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Clipboard and capture",
@@ -52,6 +61,10 @@
     "kind": "toggle",
     "name": "Windows startup sound",
     "description": "The sound played at sign-in after Windows starts.",
+    "pt": {
+      "name": "Som de inicialização do Windows",
+      "description": "O som tocado no login depois que o Windows inicia."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Audio",
@@ -66,6 +79,10 @@
     "kind": "toggle",
     "name": "AutoPlay and AutoRun",
     "description": "Asking what to do, or running autorun.inf, when a drive, media or phone is connected.",
+    "pt": {
+      "name": "Reprodução Automática e AutoRun",
+      "description": "Perguntar o que fazer, ou executar o autorun.inf, quando uma unidade, mídia ou celular é conectado."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Devices",
@@ -82,6 +99,11 @@
     "kind": "choice",
     "name": "Communications activity",
     "description": "What Windows does to other sounds when it detects a call (Sound control panel › Communications). Voice apps such as Discord can trigger it.",
+    "pt": {
+      "name": "Atividade de comunicação",
+      "description": "O que o Windows faz com os outros sons quando detecta uma chamada (painel de controle Som › Comunicações). Apps de voz como o Discord podem acioná-lo.",
+      "options": {"0": "Silenciar os outros sons", "1": "Reduzir em 80%", "2": "Reduzir em 50%", "3": "Não fazer nada"}
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Audio",
@@ -103,6 +125,10 @@
     "kind": "toggle",
     "name": "Mono audio",
     "description": "Combines the left and right channels into one (Settings › Accessibility › Audio).",
+    "pt": {
+      "name": "Áudio mono",
+      "description": "Combina os canais esquerdo e direito em um só (Configurações › Acessibilidade › Áudio)."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Audio",
@@ -119,6 +145,11 @@
     "kind": "choice",
     "name": "Mouse input rate for background apps",
     "description": "How often apps in the background get raw mouse input; Windows 11 limits it to save power. The lower rate frees CPU time while a game is in front, but background apps that track the mouse (recorders, macro tools) may skip movements.",
+    "pt": {
+      "name": "Taxa de entrada do mouse para apps em segundo plano",
+      "description": "Com que frequência os apps em segundo plano recebem a entrada bruta do mouse; o Windows 11 a limita para economizar energia. A taxa menor libera tempo de CPU enquanto um jogo está em primeiro plano, mas apps em segundo plano que acompanham o mouse (gravadores, ferramentas de macro) podem perder movimentos.",
+      "options": {"50": "50 Hz (KOS)", "125": "125 Hz (Windows)"}
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Mouse and keyboard",
@@ -141,6 +172,10 @@
     "kind": "toggle",
     "name": "Enhance pointer precision (mouse acceleration)",
     "description": "Moves the pointer further when the mouse moves faster. Off, the same mouse movement always moves the pointer the same distance. Takes effect at the next sign-in.",
+    "pt": {
+      "name": "Aumentar precisão do ponteiro (aceleração do mouse)",
+      "description": "Move o ponteiro mais longe quando o mouse se move mais rápido. Desligado, o mesmo movimento do mouse sempre move o ponteiro a mesma distância. Vale no próximo login."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Mouse and keyboard",
@@ -160,6 +195,10 @@
     "kind": "toggle",
     "name": "Device software auto-install",
     "description": "Lets a device run its maker's co-installer when it's plugged in, which can install a whole suite by itself (Razer Synapse is the known case). Off blocks co-installers; the driver itself still installs. Some older printer and audio drivers rely on them.",
+    "pt": {
+      "name": "Instalação automática do software de dispositivos",
+      "description": "Permite que um dispositivo rode o coinstalador do fabricante quando é conectado, o que pode instalar uma suíte inteira sozinho (o Razer Synapse é o caso conhecido). Desligado bloqueia os coinstaladores; o driver em si continua sendo instalado. Alguns drivers antigos de impressora e de áudio dependem deles."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Devices",
@@ -176,6 +215,10 @@
     "kind": "toggle",
     "name": "Miracast (wireless display)",
     "description": "Projecting to a wireless display or TV over Wi-Fi Direct (Win+K).",
+    "pt": {
+      "name": "Miracast (tela sem fio)",
+      "description": "Projetar para uma tela ou TV sem fio por Wi-Fi Direct (Win+K)."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Devices",
@@ -193,6 +236,10 @@
     "kind": "toggle",
     "name": "USB power saving",
     "description": "USB selective suspend and link power management, in the registry and in the active power plan (plugged in). Turning it off can fix USB devices that disconnect or lag after idling. The Desktop power profile turns it off too.",
+    "pt": {
+      "name": "Economia de energia USB",
+      "description": "Suspensão seletiva USB e gerenciamento de energia do link, no registro e no plano de energia ativo (na tomada). Desligar pode corrigir dispositivos USB que desconectam ou ficam lentos depois de ficar ociosos. O perfil de energia Desktop também desliga isso."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Devices",

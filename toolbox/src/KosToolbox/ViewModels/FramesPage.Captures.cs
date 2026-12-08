@@ -226,7 +226,7 @@ public sealed partial class FramesViewModel
 
     void Import()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "PresentMon CSV or capture (*.csv;*.json)|*.csv;*.json|All files (*.*)|*.*", Title = Txt.FramesImport };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Txt.FramesImportFilter, Title = Txt.FramesImport };
         if (dialog.ShowDialog() != true) return;
         try
         {
@@ -286,7 +286,7 @@ public sealed partial class FramesViewModel
         if (g == FrameGraph.Bars)
             CompareBars = new[]
             {
-                new BarGroup("Average", Bars(s => s.AverageFps, "0.0")), new BarGroup("1 % low", Bars(s => s.P1LowFps, "0.0")), new BarGroup("0.1 % low", Bars(s => s.P01LowFps, "0.0")),
+                new BarGroup(Txt.FramesAverage, Bars(s => s.AverageFps, "0.0")), new BarGroup("1 % low", Bars(s => s.P1LowFps, "0.0")), new BarGroup("0.1 % low", Bars(s => s.P01LowFps, "0.0")),
             };
         else if (g == FrameGraph.Percentiles)
             CompareBars = new[]

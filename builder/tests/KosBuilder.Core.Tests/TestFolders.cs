@@ -9,5 +9,9 @@ static class TestFolders
     public static readonly string Root = Directory.CreateTempSubdirectory("kos-builder-folders-").FullName;
 
     [ModuleInitializer]
-    internal static void Init() => BuilderFolders.Prepare = name => Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
+    internal static void Init()
+    {
+        KosToolbox.Core.Text.UiLanguage.SetForProcess(false); // English, whatever language this PC chose: the tests read English texts
+        BuilderFolders.Prepare = name => Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
+    }
 }

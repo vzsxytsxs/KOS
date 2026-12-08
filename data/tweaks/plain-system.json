@@ -8,6 +8,10 @@
     "kind": "toggle",
     "name": "Driver updates through Windows Update",
     "description": "Windows Update and device setup download drivers by themselves, and can replace a GPU driver installed by hand. Off excludes drivers from quality updates and stops the driver search on Windows Update.",
+    "pt": {
+      "name": "Atualizações de drivers pelo Windows Update",
+      "description": "O Windows Update e a instalação de dispositivos baixam drivers sozinhos e podem substituir um driver de GPU instalado à mão. Desligado exclui os drivers das atualizações de qualidade e interrompe a busca de drivers no Windows Update."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Updates",
@@ -25,6 +29,10 @@
     "kind": "toggle",
     "name": "Stay on this Windows version",
     "description": "Windows Update installs security and quality updates but no feature update to the next Windows version (TargetReleaseVersion policy at this version, e.g. 26H2), which would undo the KOS changes. Off lets Windows Update offer the next version. Only matters with Windows Update on.",
+    "pt": {
+      "name": "Ficar nesta versão do Windows",
+      "description": "O Windows Update instala as atualizações de segurança e de qualidade, mas nenhuma atualização de recursos para a próxima versão do Windows (política TargetReleaseVersion nesta versão, por ex. 26H2), que desfaria as mudanças do KOS. Desligado deixa o Windows Update oferecer a próxima versão. Só importa com o Windows Update ligado."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Updates",
@@ -41,6 +49,10 @@
     "kind": "toggle",
     "name": "Microsoft Store",
     "description": "The Store app's install service (InstallService) and installs sent from the web or another device (PushToInstall). The Store app also downloads through Windows Update's services, which KOS turns off: set Windows Update to Microsoft Store only for that. Install › Microsoft Store installs Store apps without them.",
+    "pt": {
+      "name": "Microsoft Store",
+      "description": "O serviço de instalação do app Store (InstallService) e as instalações enviadas pela web ou por outro dispositivo (PushToInstall). O app Store também baixa pelos serviços do Windows Update, que o KOS desliga: para isso, coloque o Windows Update em Só Microsoft Store. Instalar › Microsoft Store instala apps da Store sem eles."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Apps",
@@ -59,6 +71,10 @@
     "kind": "toggle",
     "name": "App installs and licenses",
     "description": "AppX Deployment (AppXSvc), Client License (ClipSVC) and License Manager install, update and license every Store and MSIX app, Calculator, Photos, Notepad and Terminal included, and Install › Microsoft Store uses them. Off: those apps can't be installed or updated, and licensed ones may not start.",
+    "pt": {
+      "name": "Instalação e licenças de aplicativos",
+      "description": "Implantação do AppX (AppXSvc), Licença de Cliente (ClipSVC) e Gerenciador de Licenças instalam, atualizam e licenciam todo app da Store e MSIX, inclusive Calculadora, Fotos, Bloco de Notas e Terminal, e Instalar › Microsoft Store os usa. Desligado: esses apps não podem ser instalados nem atualizados, e os licenciados podem não iniciar."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Apps",
@@ -78,6 +94,11 @@
     "kind": "toggle",
     "name": "Windows Hello and PIN",
     "description": "Microsoft Passport (NgcSvc) and its container (NgcCtnrSvc): signing in with a PIN, fingerprint or face, and passkeys. Off: only the password signs in.",
+    "pt": {
+      "name": "Windows Hello e PIN",
+      "description": "Microsoft Passport (NgcSvc) e o contêiner dele (NgcCtnrSvc): entrar com PIN, digital ou rosto, e chaves de acesso. Desligado: só a senha entra.",
+      "confirmationNote": "Depois de reiniciar, uma conta que só entra com PIN, digital ou rosto (uma conta Microsoft sem senha, ou com \"Permitir apenas a entrada do Windows Hello\" ligado) fica sem nenhum jeito de entrar. Garanta que ela tenha uma senha antes de reiniciar."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Sign-in and input",
@@ -98,6 +119,10 @@
     "kind": "toggle",
     "name": "Notifications",
     "description": "System notifications (toasts) and the push notification services.",
+    "pt": {
+      "name": "Notificações",
+      "description": "Notificações do sistema (toasts) e os serviços de notificação por push."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Search and notifications",
@@ -115,6 +140,11 @@
     "kind": "choice",
     "name": "CTF Loader (ctfmon.exe)",
     "description": "Text Services Framework host: input methods (IMEs), handwriting, speech and touch keyboard input. Suspended turns the input service off, so ctfmon.exe stays running but idle instead of handling every keystroke. Disabled also points the Text Input Management service at MSCTF.DLL, so it fails to start. Apps keep typing through MSCTF.DLL in their own process.",
+    "pt": {
+      "name": "Carregador CTF (ctfmon.exe)",
+      "description": "Host do Text Services Framework: métodos de entrada (IMEs), escrita à mão, fala e teclado virtual. Suspenso desliga o serviço de entrada, então o ctfmon.exe continua rodando, mas ocioso, em vez de tratar cada tecla. Desativado também aponta o serviço Gerenciamento de Entrada de Texto para MSCTF.DLL, então ele falha ao iniciar. Os apps continuam digitando pelo MSCTF.DLL no próprio processo.",
+      "options": {"enabled": "Ativado", "suspended": "Suspenso", "disabled": "Desativado"}
+    },
     "page": "windows",
     "tab": "System",
     "group": "Sign-in and input",
@@ -143,6 +173,10 @@
     "kind": "toggle",
     "name": "Reliability Monitor",
     "description": "Data collection for Reliability Monitor (perfmon /rel).",
+    "pt": {
+      "name": "Monitor de Confiabilidade",
+      "description": "Coleta de dados do Monitor de Confiabilidade (perfmon /rel)."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Diagnostics",
@@ -159,6 +193,11 @@
     "kind": "choice",
     "name": "Short date format",
     "description": "How dates appear in the taskbar clock, Explorer and apps that follow Windows formats.",
+    "pt": {
+      "name": "Formato de data abreviada",
+      "description": "Como as datas aparecem no relógio da barra de tarefas, no Explorador de Arquivos e nos apps que seguem os formatos do Windows.",
+      "options": {"M/d/yyyy": "M/d/yyyy", "dd/MM/yyyy": "dd/MM/yyyy", "dd.MM.yyyy": "dd.MM.yyyy", "yyyy-MM-dd": "yyyy-MM-dd"}
+    },
     "page": "windows",
     "tab": "System",
     "group": "Date and time",
@@ -180,6 +219,11 @@
     "kind": "choice",
     "name": "Time format",
     "description": "12-hour or 24-hour clock in the taskbar and in apps that follow Windows formats.",
+    "pt": {
+      "name": "Formato de hora",
+      "description": "Relógio de 12 ou 24 horas na barra de tarefas e nos apps que seguem os formatos do Windows.",
+      "options": {"12": "12 horas (1:05 PM)", "24": "24 horas (13:05)"}
+    },
     "page": "windows",
     "tab": "System",
     "group": "Date and time",
@@ -200,6 +244,11 @@
     "kind": "choice",
     "name": "First day of the week",
     "description": "First day shown in the taskbar calendar and in apps that follow Windows formats.",
+    "pt": {
+      "name": "Primeiro dia da semana",
+      "description": "Primeiro dia mostrado no calendário da barra de tarefas e nos apps que seguem os formatos do Windows.",
+      "options": {"0": "Segunda-feira", "6": "Domingo", "5": "Sábado"}
+    },
     "page": "windows",
     "tab": "System",
     "group": "Date and time",
@@ -220,6 +269,11 @@
     "kind": "choice",
     "name": "Time server (NTP)",
     "description": "Server Windows uses to synchronize the clock. Takes effect when the Windows Time service restarts.",
+    "pt": {
+      "name": "Servidor de horário (NTP)",
+      "description": "Servidor que o Windows usa para sincronizar o relógio. Vale quando o serviço Horário do Windows reinicia.",
+      "options": {"kos": "pool.ntp.org, 4 servidores (KOS)", "time.windows.com,0x9": "time.windows.com (Windows)", "time.cloudflare.com,0x9": "time.cloudflare.com", "time.google.com,0x9": "time.google.com"}
+    },
     "page": "windows",
     "tab": "System",
     "group": "Date and time",
@@ -244,6 +298,10 @@
     "kind": "toggle",
     "name": "Background apps",
     "description": "Lets Store apps keep running in the background for notifications and live updates; messaging apps from the Store need it. Desktop programs aren't affected. Disabling denies it to every app (LetAppsRunInBackground policy), turns off the per-user switch; on desktops KOS also turns off the Background Activity Moderator driver (bam), which On turns back on and Off leaves as the device profile set it.",
+    "pt": {
+      "name": "Aplicativos em segundo plano",
+      "description": "Permite que apps da Store continuem rodando em segundo plano para notificações e atualizações ao vivo; apps de mensagens da Store precisam disso. Programas de desktop não são afetados. Desativar nega isso a todos os apps (política LetAppsRunInBackground) e desliga a chave por usuário; em desktops, o KOS também desliga o driver Moderador de Atividade em Segundo Plano (bam), que Ligado religa e Desligado deixa como o perfil do dispositivo o definiu."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Apps",
@@ -266,6 +324,10 @@
     "kind": "toggle",
     "name": "Cross Device Resume",
     "description": "Lets you continue on this PC what you were doing on your phone (Settings > Apps > Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \"Windows cannot find ...CrossDeviceResume.exe\" at every sign-in. Takes effect after a restart.",
+    "pt": {
+      "name": "Retomar entre dispositivos",
+      "description": "Permite continuar neste PC o que você estava fazendo no celular (Configurações > Aplicativos > Retomar). Desligado define a política DisableCrossDeviceResume, a chave que o Windows verifica antes de iniciar o CrossDeviceResume.exe no login. Desligue por aqui em vez de renomear o exe: sem o exe, o Windows mostra \"O Windows não pode encontrar ...CrossDeviceResume.exe\" a cada login. Vale depois de reiniciar."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Apps",
@@ -285,6 +347,10 @@
     "kind": "toggle",
     "name": "System usage and diagnostics",
     "description": "The Diagnostic Policy service and its hosts (problem detection, troubleshooters, the app history in Task Manager) and sleep study logging. Windows keeps working without them.",
+    "pt": {
+      "name": "Uso do sistema e diagnóstico",
+      "description": "O serviço Política de Diagnóstico e os hosts dele (detecção de problemas, solucionadores de problemas, o histórico de aplicativos no Gerenciador de Tarefas) e o registro do sleep study. O Windows continua funcionando sem eles."
+    },
     "page": "windows",
     "tab": "System",
     "group": "Diagnostics",

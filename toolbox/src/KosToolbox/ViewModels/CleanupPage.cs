@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.ViewModels;
 
@@ -11,7 +12,7 @@ public sealed class CleanupPageViewModel : PageViewModel
     readonly Dictionary<string, PageViewModel> _pages;
     PageViewModel _current;
 
-    public CleanupPageViewModel() : base("cleanup", "Cleanup", "", "Remove apps, junk files, old driver packages and devices that aren't connected anymore.")
+    public CleanupPageViewModel() : base("cleanup", Txt.TabCleanup, "", Txt.CleanupSubtitle)
     {
         _pages = new()
         {
@@ -22,8 +23,8 @@ public sealed class CleanupPageViewModel : PageViewModel
         };
         Tabs = new[]
         {
-            new GpuTab("apps", "Apps", "") { IsSelected = true }, new GpuTab("storage", "Storage", ""),
-            new GpuTab("drivers", "Drivers", ""), new GpuTab("ghosts", "Ghost devices", ""),
+            new GpuTab("apps", Txt.PageApps, "") { IsSelected = true }, new GpuTab("storage", Txt.PageStorage, ""),
+            new GpuTab("drivers", Txt.PageDrivers, ""), new GpuTab("ghosts", Txt.TabGhostDevices, ""),
         };
         _current = _pages["apps"];
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));

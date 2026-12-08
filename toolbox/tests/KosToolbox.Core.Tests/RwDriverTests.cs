@@ -9,15 +9,15 @@ public class RwDriverTests
     [Theory]
     [InlineData(0, null, (byte)0, null)]
     [InlineData(0, 0, (byte)0, null)]
-    [InlineData(null, null, (byte)0, Txt.RwBlocklistOn)]   // absent = Windows default, on
-    [InlineData(1, null, (byte)0, Txt.RwBlocklistOn)]
-    [InlineData(0, 1, (byte)0, Txt.RwBlocklistOn)]         // Smart App Control forces the blocklist
-    [InlineData(0, 2, (byte)0, Txt.RwBlocklistOn)]         // ... in evaluation mode too
-    [InlineData(0, null, (byte)1, Txt.RwVbsRunning)]
-    [InlineData(0, null, (byte)3, Txt.RwHvciRunning)]
-    [InlineData(0, null, null, Txt.RwVbsRunning)]          // unreadable counts as blocked
+    [InlineData(null, null, (byte)0, nameof(Txt.RwBlocklistOn))]   // absent = Windows default, on
+    [InlineData(1, null, (byte)0, nameof(Txt.RwBlocklistOn))]
+    [InlineData(0, 1, (byte)0, nameof(Txt.RwBlocklistOn))]         // Smart App Control forces the blocklist
+    [InlineData(0, 2, (byte)0, nameof(Txt.RwBlocklistOn))]         // ... in evaluation mode too
+    [InlineData(0, null, (byte)1, nameof(Txt.RwVbsRunning))]
+    [InlineData(0, null, (byte)3, nameof(Txt.RwHvciRunning))]
+    [InlineData(0, null, null, nameof(Txt.RwVbsRunning))]          // unreadable counts as blocked
     public void BlockedWhenTheBlocklistVbsOrHvciIsOn(int? blocklist, int? smartAppControl, byte? isolation, string? reason) =>
-        Assert.Equal(reason is null ? null : Txt.RwBlocked(reason), RwDriver.Reason(blocklist, smartAppControl, isolation));
+        Assert.Equal(reason is null ? null : Txt.RwBlocked(TxtByName.Get(reason)!), RwDriver.Reason(blocklist, smartAppControl, isolation));
 
     [Fact]
     public void EveryPortableProgramPinsItsPublisher() =>

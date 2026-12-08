@@ -170,7 +170,7 @@ internal sealed class FirewallWatch(Action<FirewallAsk> ask, Action<string, stri
             {
                 Log.Error($"KOS Firewall: saving the answer for {a.Path} failed", ex);
                 _asks.Dismissed(a.Path, DateTime.UtcNow);
-                warn("KOS Firewall", $"The rule for {a.Name} couldn't be saved: {ex.Message}");
+                warn("KOS Firewall", KosToolbox.Core.Text.Txt.EngFwRuleNotSaved(a.Name, ex.Message));
             }
         });
     }
@@ -189,7 +189,7 @@ internal sealed class FirewallWatch(Action<FirewallAsk> ask, Action<string, stri
                 // Turned off from the page, Windows Firewall comes back on first: then the filters are already gone and this removes
                 // none, and there's nothing to tell.
                 if (KosFirewall.TurnOff(restoreWindows: false) > 0)
-                    warn("KOS Firewall is off", "Windows Firewall was turned on, so KOS Firewall turned itself off. Turn it on again on the toolbox's Firewall page.");
+                    warn(KosToolbox.Core.Text.Txt.EngFwTurnedOffTitle, KosToolbox.Core.Text.Txt.EngFwTurnedOff);
             }
             catch (Exception ex) { Log.Error("KOS Firewall: turning off after Windows Firewall was turned on failed", ex); }
             _stamp = default;

@@ -36,6 +36,7 @@ internal sealed class FirewallPopup(Action<FirewallAsk, FirewallAnswer?> answer)
     /// <summary>Shows the question now, or after the ones before it (tray thread).</summary>
     public void Add(FirewallAsk ask)
     {
+        KosToolbox.Core.Text.UiLanguage.Reload(); // its texts follow a language chosen while the engine runs
         if (_current is not null)
         {
             if (_waiting.Count >= MaxWaiting) { answer(ask, null); return; }
@@ -205,13 +206,13 @@ internal sealed class FirewallPopup(Action<FirewallAsk, FirewallAnswer?> answer)
 
     static string Protocol(byte p) => p switch
     {
-        6 => "TCP", 17 => "UDP", 1 => "ICMP", 58 => "ICMPv6", 0 => "", _ => "protocol " + p.ToString(CultureInfo.InvariantCulture),
+        6 => "TCP", 17 => "UDP", 1 => "ICMP", 58 => "ICMPv6", 0 => "", _ => KosToolbox.Core.Text.Txt.EngFwProtocol(p.ToString(CultureInfo.InvariantCulture)),
     };
 
     /// <summary>"1.1.1.1:443 (TCP)", "[2606:4700::1111]:443 (TCP)".</summary>
     internal static string Target(FirewallAsk a)
     {
-        var address = a.Remote is null ? "an unknown address" : a.Remote.AddressFamily == AddressFamily.InterNetworkV6 && a.RemotePort > 0 ? $"[{a.Remote}]" : a.Remote.ToString();
+        var address = a.Remote is null ? KosToolbox.Core.Text.Txt.EngFwUnknownAddress : a.Remote.AddressFamily == AddressFamily.InterNetworkV6 && a.RemotePort > 0 ? $"[{a.Remote}]" : a.Remote.ToString();
         var port = a.RemotePort > 0 && a.Remote is not null ? ":" + a.RemotePort.ToString(CultureInfo.InvariantCulture) : "";
         var protocol = Protocol(a.Protocol);
         return address + port + (protocol.Length > 0 ? $" ({protocol})" : "");
@@ -260,7 +261,7 @@ internal sealed class FirewallPopup(Action<FirewallAsk, FirewallAnswer?> answer)
         DeleteObject(frame);
 
         Draw("KOS FIREWALL", label, Secondary, Pad, 12, 160, 24);
-        if (waiting > 0) Draw($"{waiting} more waiting", small, Secondary, Width - 200, 12, 152, 24, 0x0020 | 0x0004 | 0x0002); // right aligned
+        if (waiting > 0) Draw(KosToolbox.Core.Text.Txt.EngFwMoreWaiting(waiting), small, Secondary, Width - 200, 12, 152, 24, 0x0020 | 0x0004 | 0x0002); // right aligned
         // Close: a cross, with a hover square
         var close = HitRect(HitClose);
         if (hover == HitClose) Box(close, Hover, Hover);
@@ -280,13 +281,13 @@ internal sealed class FirewallPopup(Action<FirewallAsk, FirewallAnswer?> answer)
         }
         Draw(ask.Name, title, Text, textLeft, 40, Width - Pad - textLeft, 24);
         Draw(ask.Path, small, Secondary, textLeft, 64, Width - Pad - textLeft, 20, 0x0020 | 0x0004 | 0x4000); // PATH_ELLIPSIS
-        Draw("Blocked a connection to " + Target(ask), body, Secondary, Pad, 90, Width - 2 * Pad, 24);
-        Draw("Until restart allows it until Windows restarts. Closing keeps it blocked.", small, Secondary, Pad, 114, Width - 2 * Pad, 18);
+        Draw(KosToolbox.Core.Text.Txt.EngFwBlockedTo(Target(ask)), body, Secondary, Pad, 90, Width - 2 * Pad, 24);
+        Draw(KosToolbox.Core.Text.Txt.EngFwUntilRestartHelp, small, Secondary, Pad, 114, Width - 2 * Pad, 18);
 
         var allow = HitRect(HitAllow);
         Box(allow, hover == HitAllow ? 0x00FFFFFF : Text, Text);
-        Draw("Allow", strong, Dark, allow.Left, allow.Top, allow.Right - allow.Left, allow.Bottom - allow.Top, 0x0020 | 0x0004 | 0x0001); // centered
-        foreach (var (hit, caption) in new[] { (HitUntilRestart, "Until restart"), (HitBlock, "Block") })
+        Draw(KosToolbox.Core.Text.Txt.FwAllow, strong, Dark, allow.Left, allow.Top, allow.Right - allow.Left, allow.Bottom - allow.Top, 0x0020 | 0x0004 | 0x0001); // centered
+        foreach (var (hit, caption) in new[] { (HitUntilRestart, KosToolbox.Core.Text.Txt.FwUntilRestart), (HitBlock, KosToolbox.Core.Text.Txt.FwBlock) })
         {
             var r = HitRect(hit);
             Box(r, hover == hit ? Hover : Background, Border);

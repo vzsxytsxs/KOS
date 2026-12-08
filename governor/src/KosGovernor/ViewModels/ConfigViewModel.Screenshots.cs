@@ -17,31 +17,31 @@ public sealed partial class ConfigViewModel
     public bool ScreenshotsOn
     {
         get => _config.Screenshots.IsOn;
-        set { if (value != _config.Screenshots.IsOn) Mutate(c => c.Screenshots.Enabled = value, value ? "Screenshots on: KOS Engine takes the keys." : "Screenshots off."); }
+        set { if (value != _config.Screenshots.IsOn) Mutate(c => c.Screenshots.Enabled = value, Txt.GcScreenshots(value)); }
     }
 
     public string RegionHotkeyText => _capturing && _captureFor == "region" ? PressKeys : KeyText(_config.Screenshots.RegionHotkey);
     public string FullHotkeyText => _capturing && _captureFor == "full" ? PressKeys : KeyText(_config.Screenshots.FullHotkey);
-    public string ScreenshotFolderText => _config.Screenshots.Folder ?? "Pictures\\Screenshots";
+    public string ScreenshotFolderText => _config.Screenshots.Folder ?? Txt.GcScreenshotsDefaultFolder;
 
     public static IReadOnlyList<string> ScreenshotFormats => ScreenshotSettings.Formats;
     public string ScreenshotFormat
     {
         get => _config.Screenshots.Format;
-        set { if (value is not null && value != _config.Screenshots.Format) Mutate(c => c.Screenshots.Format = value, $"Screenshots are saved as {value.ToUpperInvariant()}."); }
+        set { if (value is not null && value != _config.Screenshots.Format) Mutate(c => c.Screenshots.Format = value, Txt.GcScreenshotsSavedAs(value.ToUpperInvariant())); }
     }
 
     void ResetScreenshotHotkeys()
     {
         var d = new ScreenshotSettings();
-        Mutate(c => { c.Screenshots.RegionHotkey = d.RegionHotkey; c.Screenshots.FullHotkey = d.FullHotkey; }, "Screenshot keys reset to Win+Shift+S and Print Screen.");
+        Mutate(c => { c.Screenshots.RegionHotkey = d.RegionHotkey; c.Screenshots.FullHotkey = d.FullHotkey; }, Txt.GcScreenshotKeysReset);
     }
 
     void ChooseScreenshotFolder()
     {
-        var pick = new OpenFolderDialog { Title = "Folder for screenshots" };
+        var pick = new OpenFolderDialog { Title = Txt.GcScreenshotFolder };
         if (pick.ShowDialog() != true) return;
         if (ScreenshotSettings.FolderProblem(pick.FolderName) is { } problem) { _main.Report(problem, true); return; }
-        Mutate(c => c.Screenshots.Folder = pick.FolderName, $"Screenshots go to {pick.FolderName}.");
+        Mutate(c => c.Screenshots.Folder = pick.FolderName, Txt.GcScreenshotsGoTo(pick.FolderName));
     }
 }

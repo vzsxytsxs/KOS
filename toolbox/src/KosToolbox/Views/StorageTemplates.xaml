@@ -112,13 +112,13 @@
                             <Button DockPanel.Dock="Left" Content="{x:Static t:Txt.ViewList}" Command="{Binding ShowMapCommand}" CommandParameter="false" IsEnabled="{Binding MapView}" Margin="8,0,0,0" />
                             <Button DockPanel.Dock="Left" Content="{x:Static t:Txt.ViewMap}" Command="{Binding ShowMapCommand}" CommandParameter="true" IsEnabled="{Binding ShowList}" Margin="4,0,0,0" />
                             <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.ShowInExplorer}" Margin="8,0,0,0" Command="{Binding ShowFolderCommand}" />
-                            <Button DockPanel.Dock="Right" Content="Uncompress" Margin="8,0,0,0" Command="{Binding UncompressCommand}"
-                                    ToolTip="Uncompresses the selected folder (or the one shown)" />
-                            <Button DockPanel.Dock="Right" Content="Compress" Margin="8,0,0,0" Command="{Binding CompressCommand}"
-                                    ToolTip="Compresses the selected folder (or the one shown) with Windows' executable compression, like a game folder: files stay usable and take less space. Not for folders whose files change often." />
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.GameUncompress}" Margin="8,0,0,0" Command="{Binding UncompressCommand}"
+                                    ToolTip="{x:Static t:Txt.StorageUncompressTip}" />
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.StorageCompress}" Margin="8,0,0,0" Command="{Binding CompressCommand}"
+                                    ToolTip="{x:Static t:Txt.StorageCompressTip}" />
                             <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Algorithms}" SelectedItem="{Binding Algorithm, Mode=TwoWay}" Margin="16,0,0,0" MinWidth="104"
-                                      AutomationProperties.Name="Compression algorithm"
-                                      ToolTip="XPRESS4K is fastest to read; LZX makes files smallest and costs the most CPU to read. XPRESS8K is the usual choice for games." />
+                                      AutomationProperties.Name="{x:Static t:Txt.StorageAlgorithm}"
+                                      ToolTip="{x:Static t:Txt.StorageAlgorithmTip}" />
                             <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.Open}" Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" />
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding CurrentText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                        ToolTip="{Binding CurrentText}" Margin="10,0,0,0" VerticalAlignment="Center" />

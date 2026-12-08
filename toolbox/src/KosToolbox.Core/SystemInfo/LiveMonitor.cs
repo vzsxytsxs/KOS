@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Gpu;
@@ -161,9 +162,9 @@ public sealed class LiveMonitor : IDisposable
     static (string Model, string Kind) DiskInfo(int number)
     {
         using var h = CreateFile($@"\\.\PhysicalDrive{number}", 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); // FILE_SHARE_READ|WRITE, OPEN_EXISTING
-        if (h.IsInvalid) return ($"Disk {number}", "Disk");
+        if (h.IsInvalid) return (Txt.LiveDiskN(number), Txt.LiveDisk);
         var buffer = new byte[1024];
-        string model = $"Disk {number}";
+        string model = Txt.LiveDiskN(number);
         var bus = -1;
         if (Query(h, 0, buffer)) // StorageDeviceProperty → STORAGE_DEVICE_DESCRIPTOR
         {
@@ -178,7 +179,7 @@ public sealed class LiveMonitor : IDisposable
             bus = BitConverter.ToInt32(buffer, 28);
         }
         bool? seekPenalty = Query(h, 7, buffer) ? buffer[8] != 0 : null; // StorageDeviceSeekPenaltyProperty
-        var kind = bus == 17 ? "SSD (NVMe)" : seekPenalty switch { false => "SSD", true => "HDD", null => "Disk" };
+        var kind = bus == 17 ? "SSD (NVMe)" : seekPenalty switch { false => "SSD", true => "HDD", null => Txt.LiveDisk };
         if (bus == 7) kind += " · USB";
         return (model, kind);
     }

@@ -169,7 +169,7 @@ public static class Rtss
         var frames = new List<string>();
         if (Has(RtssOsdItems.Fps)) frames.Add("<FR>");
         if (Has(RtssOsdItems.FrameTime)) frames.Add("<FT> ms");
-        Line(Has(RtssOsdItems.Fps) ? "FPS  " : "Frame time  ", frames);
+        Line(Has(RtssOsdItems.Fps) ? "FPS  " : KosToolbox.Core.Text.Txt.EngOsdFrameTime + "  ", frames);
         if (Has(RtssOsdItems.FrametimeGraph)) lines.Add(GraphTag);
         if (gpu is { } g)
         {
@@ -212,7 +212,7 @@ public static class Rtss
             if (Has(RtssOsdItems.FrameTime)) head += $"   {Small(V("<FT>") + " " + L("ms"))}";
             lines.Add(head);
         }
-        else if (Has(RtssOsdItems.FrameTime)) lines.Add($"{L("FRAME TIME")} {V("<FT>")} {L("ms")}");
+        else if (Has(RtssOsdItems.FrameTime)) lines.Add($"{L(KosToolbox.Core.Text.Txt.EngOsdFrameTimeCaps)} {V("<FT>")} {L("ms")}");
         if (Has(RtssOsdItems.FrametimeGraph)) lines.Add(GraphTag);
 
         if (gpu is { } g)

@@ -42,17 +42,39 @@ public static class FirewallRules
     /// <summary>What the target's rule is now: allow, block, or null with none.</summary>
     public static bool? Current(FirewallConfig config, FirewallRule target) => config.Rules.FirstOrDefault(r => Same(r, target))?.Allow;
 
-    /// <summary>Adds the custom rules no custom rule has the name of yet; returns how many were added.</summary>
+    /// <summary>
+    /// Adds the custom rules no custom rule has the name of yet, in either language for a preset's rule (the name is saved in the
+    /// language of the day it was added, so after a switch the same preset would otherwise come back as a second rule); returns how
+    /// many were added.
+    /// </summary>
     public static int AddMissing(FirewallConfig config, IEnumerable<FirewallRule> rules)
     {
         var added = 0;
         foreach (var rule in rules)
         {
-            if (config.Rules.Any(r => r.Kind == FirewallRuleKind.Custom && string.Equals(r.Name, rule.Name, StringComparison.OrdinalIgnoreCase))) continue;
+            var names = Names(rule.Name);
+            if (config.Rules.Any(r => r.Kind == FirewallRuleKind.Custom && names.Contains(r.Name, StringComparer.OrdinalIgnoreCase))) continue;
             config.Rules.Add(rule);
             added++;
         }
         return added;
+    }
+
+    /// <summary>Every custom rule a preset adds (FirewallRulesTests checks that no preset method is left out of this).</summary>
+    internal static FirewallRule[] AllPresets() => [.. Ntp(), .. NetworkDiscovery()];
+
+    /// <summary>
+    /// A preset rule's name in both languages; any other name as it is.
+    /// shortcut: a user's own custom rule named exactly like a preset counts as that preset; a stable preset id would tell them apart.
+    /// </summary>
+    static string[] Names(string name)
+    {
+        string[] en, pt;
+        using (UiLanguage.Use(false)) en = AllPresets().Select(r => r.Name).ToArray();
+        using (UiLanguage.Use(true)) pt = AllPresets().Select(r => r.Name).ToArray();
+        for (var i = 0; i < en.Length; i++)
+            if (string.Equals(name, en[i], StringComparison.OrdinalIgnoreCase) || string.Equals(name, pt[i], StringComparison.OrdinalIgnoreCase)) return [en[i], pt[i]];
+        return [name];
     }
 
     /// <summary>Time sync: UDP out to port 123.</summary>

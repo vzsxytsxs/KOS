@@ -8,6 +8,12 @@
     "kind": "choice",
     "name": "Windows Update",
     "description": "Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd).",
+    "pt": {
+      "name": "Windows Update",
+      "description": "Modo do Windows Update. Pausado mantém o Windows Update ligado, mas usa a pausa do próprio Windows Update, marcada para terminar em 2038, e impede as instalações automáticas; Retomar atualizações em Configurações ou Ativado desfaz isso. Desativado também desliga o serviço Update Health, o compartilhamento da Otimização de Entrega e as atualizações automáticas dos apps da Store. O KOS reaplica os modos Desativado e Só Microsoft Store a cada inicialização (bin\\3\\windows-update-policy.cmd).",
+      "risk": "O Windows vai parar de instalar atualizações de segurança. Vulnerabilidades conhecidas ficam sem correção até o Windows Update voltar para Ativado.",
+      "options": {"manual": "Manual, sem drivers", "paused": "Pausado até 2038", "store": "Só Microsoft Store"}
+    },
     "page": "windows",
     "tab": "System",
     "group": "Updates",
@@ -47,6 +53,10 @@
     "kind": "toggle",
     "name": "Microsoft Defender and SmartScreen",
     "description": "Whether Windows' antivirus (real-time protection) and SmartScreen run. A KOS image removes them (HKLM\\SOFTWARE\\TheKOS\\DefenderMode = Removed): there this control is unavailable and says why. On another Windows, Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on.",
+    "pt": {
+      "name": "Microsoft Defender e SmartScreen",
+      "description": "Se o antivírus do Windows (proteção em tempo real) e o SmartScreen rodam. Uma imagem KOS os remove (HKLM\\SOFTWARE\\TheKOS\\DefenderMode = Removed): lá este controle fica indisponível e diz por quê. Em outro Windows, Desligado grava as mesmas políticas da instalação do KOS e desativa os serviços do Defender; Ligado apaga essas políticas e devolve aos serviços os valores de inicialização do Windows. A Proteção contra Violações precisa estar desligada para desligá-lo (senão o Windows reverte as mudanças). O Windows ou uma atualização do Defender pode religá-lo."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Windows protections",
@@ -81,6 +91,13 @@
     "kind": "choice",
     "name": "Firewall",
     "description": "Which firewall runs. Enabled: Windows Firewall (the mpssvc and Base Filtering Engine services). KOS Firewall: KOS's own rules in the Base Filtering Engine, with the Windows Firewall profiles turned off (rules and popups in the KOS Firewall app). Disabled: no firewall, both services off.",
+    "pt": {
+      "name": "Firewall",
+      "description": "Qual firewall roda. Ativado: o Firewall do Windows (os serviços mpssvc e Mecanismo de Filtragem Base). KOS Firewall: as regras do próprio KOS no Mecanismo de Filtragem Base, com os perfis do Firewall do Windows desligados (regras e pop-ups no app KOS Firewall). Desativado: nenhum firewall, os dois serviços desligados.",
+      "securityNote": "Sem firewall, os serviços que escutam na rede ficam expostos. Desativar o BFE também afeta VPNs e o Compartilhamento de Conexão com a Internet.",
+      "risk": "O KOS Firewall substitui o Firewall do Windows e bloqueia tudo o que as regras dele não permitem: programas e serviços podem perder o acesso à rede até serem permitidos. Desligar o firewall deixa expostos os serviços que escutam na rede.",
+      "options": {"kos": "KOS Firewall"}
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Firewall",

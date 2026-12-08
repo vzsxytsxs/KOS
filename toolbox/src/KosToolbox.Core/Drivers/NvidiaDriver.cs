@@ -66,37 +66,37 @@ public static class NvidiaDriver
     public static readonly IReadOnlyList<string> Required = new[] { "Display.Driver", "NVI2" };
 
     /// <summary>Settings applied after setup, with the option they get. Recomputed after setup: a clean install can change the card's class key.</summary>
-    public static readonly IReadOnlyList<(string Id, string Option, string Name, string Description)> PostInstallTweaks = new[]
+    public static IReadOnlyList<(string Id, string Option, string Name, string Description)> PostInstallTweaks => new[]
     {
-        ("nv-msi", Tweak.On, "MSI mode", "Message-signaled interrupts for the GPU (GPU › Tweaks › MSI mode)."),
-        ("nv-hdcp", Tweak.Off, "Turn off HDCP", "Protected video (streaming services, Blu-ray) may stop playing (GPU › Tweaks › HDCP)."),
-        ("nv-telemetry", Tweak.Off, "Turn off driver telemetry", "SendTelemetryData = 0 (GPU › Tweaks › Driver telemetry)."),
+        ("nv-msi", Tweak.On, Txt.NvPostMsi, Txt.NvPostMsiNote),
+        ("nv-hdcp", Tweak.Off, Txt.NvPostHdcp, Txt.NvPostHdcpNote),
+        ("nv-telemetry", Tweak.Off, Txt.NvPostTelemetry, Txt.NvPostTelemetryNote),
     };
 
     /// <summary>Folder names of the 600-series packages, plus a few of older ones. The Control Panel app comes inside Display.Driver.</summary>
-    static readonly Dictionary<string, string> KnownComponents = new(StringComparer.OrdinalIgnoreCase)
+    static Dictionary<string, string> KnownComponents => new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Display.Driver"] = "Display driver (with the Control Panel app)",
-        ["NVI2"] = "Installer core (NVI2)",
-        ["HDAudio"] = "HD Audio (sound over HDMI and DisplayPort)",
-        ["PhysX"] = "PhysX system software",
+        ["Display.Driver"] = Txt.NvCompDisplayDriver,
+        ["NVI2"] = Txt.NvCompNvi2,
+        ["HDAudio"] = Txt.NvCompHdAudio,
+        ["PhysX"] = Txt.NvCompPhysX,
         ["NvApp"] = "NVIDIA app",
-        ["NvApp.MessageBus"] = "Message bus (NVIDIA app)",
-        ["NvBackend"] = "Backend (NVIDIA app)",
-        ["NvContainer"] = "NVIDIA Container (NVIDIA app services)",
-        ["ShadowPlay"] = "ShadowPlay (overlay and capture)",
-        ["NvDLISR"] = "DL image super resolution (NVIDIA app)",
+        ["NvApp.MessageBus"] = Txt.NvCompMessageBus,
+        ["NvBackend"] = Txt.NvCompBackend,
+        ["NvContainer"] = Txt.NvCompContainer,
+        ["ShadowPlay"] = Txt.NvCompShadowPlay,
+        ["NvDLISR"] = Txt.NvCompDlisr,
         ["FrameViewSDK"] = "FrameView SDK",
-        ["MSVCRT"] = "Visual C++ runtime (for the NVIDIA app)",
-        ["NvCpl"] = "NvCpl (Control Panel extras)",
-        ["NvTelemetry"] = "Telemetry",
-        ["NvVAD"] = "Virtual audio device (streaming)",
-        ["NVPCF"] = "Dynamic Boost (laptops, NVPCF)",
-        ["PPC"] = "USB-C driver (VirtualLink)",
+        ["MSVCRT"] = Txt.NvCompMsvcrt,
+        ["NvCpl"] = Txt.NvCompNvCpl,
+        ["NvTelemetry"] = Txt.NvCompTelemetry,
+        ["NvVAD"] = Txt.NvCompVad,
+        ["NVPCF"] = Txt.NvCompNvpcf,
+        ["PPC"] = Txt.NvCompPpc,
         ["GFExperience"] = "GeForce Experience",
-        ["Display.Nview"] = "nView desktop manager",
-        ["Display.Optimus"] = "Optimus (laptops with two GPUs)",
-        ["ShieldWirelessController"] = "SHIELD wireless controller",
+        ["Display.Nview"] = Txt.NvCompNview,
+        ["Display.Optimus"] = Txt.NvCompOptimus,
+        ["ShieldWirelessController"] = Txt.NvCompShield,
     };
 
     /// <summary>Where the elevated side copies, checks and extracts the package (only administrators can write).</summary>

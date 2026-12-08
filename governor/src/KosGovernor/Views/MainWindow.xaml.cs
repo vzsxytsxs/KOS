@@ -9,21 +9,21 @@ public partial class MainWindow : Window
 {
     static readonly ColumnDef[] Defs =
     {
-        new("Name", "Name", 240, "DisplayName", Center: false, Fill: true, TemplateKey: "NameCell"),
+        new("Name", Txt.ColName, 240, "DisplayName", Center: false, Fill: true, TemplateKey: "NameCell"),
         new("PID", "PID", 64, "PidText"),
         new("CPU %", "CPU %", 60, "CpuUseText"),
-        new("Memory", "Memory", 84, "MemUseText"),
-        new("Director", "Director", 150, "DirectorText", Center: false),
+        new("Memory", Txt.GcMemory, 84, "MemUseText"),
+        new("Director", Txt.EngDirSection, 150, "DirectorText", Center: false),
         new("GPU %", "GPU %", 60, "GpuText"),
         new("VRAM", "VRAM", 80, "VramText"),
         new("CPU Priority", "CPU", 86, "CpuText"),
         new("I/O Priority", "I/O", 70, "IoText"),
-        new("Memory Priority", "MemPri", 76, "MemText"),
+        new("Memory Priority", Txt.GcMemPriShort, 76, "MemText"),
         new("Threads", "Thrd", 52, "ThreadsText"),
-        new("Status", "Status", 80, "StatusText"),
+        new("Status", Txt.ColStatus, 95, "StatusText"), // fits "Em execução" too
         new("Boost", "Boost", 54, "BoostText"),
         new("Eco", "Eco", 48, "EcoText"),
-        new("Affinity", "Affinity", 84, "AffinityText"),
+        new("Affinity", Txt.GcAffinity, 84, "AffinityText"),
         new("CPU Sets", "CpuSets", 84, "CpuSetsText"),
     };
 
@@ -90,10 +90,10 @@ public partial class MainWindow : Window
         }
         menu.Items.Add(new Separator());
         void Add(string header, Action action) { var item = new MenuItem { Header = header }; item.Click += (_, _) => action(); menu.Items.Add(item); }
-        Add("New profile…", () => config.NewProfile(copy: false));
-        Add("Duplicate…", () => config.NewProfile(copy: true));
-        Add("Rename…", config.RenameProfile);
-        Add("Delete", config.DeleteProfile);
+        Add(Txt.GcNewProfileMenu, () => config.NewProfile(copy: false));
+        Add(Txt.GcDuplicateMenu, () => config.NewProfile(copy: true));
+        Add(Txt.GcRenameMenu, config.RenameProfile);
+        Add(Txt.GcDelete, config.DeleteProfile);
         menu.IsOpen = true;
     }
 

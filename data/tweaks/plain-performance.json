@@ -8,6 +8,11 @@
     "kind": "toggle",
     "name": "Write-cache buffer flushing",
     "description": "Windows makes each disk flush its write cache so data really reaches the disk. Off makes writes faster, but data still in the cache can be lost and files damaged on a power cut or crash: use it with a UPS or a drive with power-loss protection. USB drives aren't changed.",
+    "pt": {
+      "name": "Liberação do buffer de cache de gravação",
+      "description": "O Windows faz cada disco liberar o cache de gravação para que os dados cheguem de fato ao disco. Desligado deixa as gravações mais rápidas, mas dados ainda no cache podem se perder e arquivos podem ser danificados numa queda de energia ou travamento: use com um nobreak ou uma unidade com proteção contra perda de energia. Unidades USB não são alteradas.",
+      "securityNote": "Com a liberação do cache de gravação desligada, uma queda de energia ou travamento pode perder gravações recentes ou danificar arquivos."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Memory and storage",
@@ -28,6 +33,11 @@
     "kind": "choice",
     "name": "SystemResponsiveness (MMCSS)",
     "description": "Percentage of CPU the multimedia scheduler reserves for low-priority tasks. 100 turns MMCSS off altogether (Microsoft's documentation): audio, NDIS and KOS Governor's \"Desktop compositor in MMCSS\" gamemode step then get no MMCSS priority.",
+    "pt": {
+      "name": "SystemResponsiveness (MMCSS)",
+      "description": "Porcentagem da CPU que o agendador multimídia reserva para tarefas de baixa prioridade. 100 desliga o MMCSS de vez (documentação da Microsoft): o áudio, o NDIS e a etapa \"Compositor da área de trabalho no MMCSS\" do Gamemode do KOS Governor deixam de ter prioridade do MMCSS.",
+      "options": {"20": "20 (Windows)", "10": "10 (KOS)", "100": "100"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "MMCSS",
@@ -50,6 +60,10 @@
     "kind": "toggle",
     "name": "NoLazyMode (MMCSS)",
     "description": "Makes MMCSS run in a more \"real-time\" mode, using more CPU cycles. Experimental: test before keeping it.",
+    "pt": {
+      "name": "NoLazyMode (MMCSS)",
+      "description": "Faz o MMCSS rodar num modo mais \"tempo real\", usando mais ciclos de CPU. Experimental: teste antes de manter."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "MMCSS",
@@ -67,6 +81,11 @@
     "kind": "choice",
     "name": "LazyModeTimeout (MMCSS)",
     "description": "How long MMCSS waits between idle periods before suspending cycles. Experimental.",
+    "pt": {
+      "name": "LazyModeTimeout (MMCSS)",
+      "description": "Quanto tempo o MMCSS espera entre períodos ociosos antes de suspender ciclos. Experimental.",
+      "options": {"10000": "10000", "25000": "25000", "150000": "150000"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "MMCSS",
@@ -90,6 +109,10 @@
     "kind": "toggle",
     "name": "MMCSS service",
     "description": "Multimedia Class Scheduler. Disabling it can change latency in games and audio; test before keeping it. With it off, KOS Governor's \"Desktop compositor in MMCSS\" gamemode step has no effect.",
+    "pt": {
+      "name": "Serviço MMCSS",
+      "description": "Agendador de Classes Multimídia. Desativá-lo pode mudar a latência em jogos e áudio; teste antes de manter. Com ele desligado, a etapa \"Compositor da área de trabalho no MMCSS\" do Gamemode do KOS Governor não tem efeito."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "MMCSS",
@@ -106,6 +129,11 @@
     "kind": "choice",
     "name": "MMCSS preset",
     "description": "How the multimedia scheduler prioritizes audio and multimedia threads. Windows default puts back the Windows values. Low latency tunes for the lowest audio latency (scheduler period, idle detection, timer resolution, Audio task priority and the network receive thread). Background audio lowers the audio threads' priority (may crackle under load).",
+    "pt": {
+      "name": "Predefinição do MMCSS",
+      "description": "Como o agendador multimídia prioriza as threads de áudio e multimídia. Padrão do Windows volta aos valores do Windows. Baixa latência ajusta para a menor latência de áudio (período do agendador, detecção de ociosidade, resolução do timer, prioridade da tarefa Audio e a thread de recepção da rede). Áudio em segundo plano baixa a prioridade das threads de áudio (pode estalar sob carga).",
+      "options": {"default": "Padrão do Windows", "low-latency": "Baixa latência", "background": "Áudio em segundo plano"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "MMCSS",
@@ -135,6 +163,10 @@
     "kind": "toggle",
     "name": "Power Throttling",
     "description": "Power limiting for background processes. Disabling it can improve performance at the cost of more power use and heat.",
+    "pt": {
+      "name": "Limitação de energia (Power Throttling)",
+      "description": "Limitação de energia dos processos em segundo plano. Desativá-la pode melhorar o desempenho ao custo de mais consumo de energia e calor."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "CPU and scheduling",
@@ -153,6 +185,10 @@
     "kind": "toggle",
     "name": "Threaded DPC",
     "description": "Threaded DPCs, which can be preempted. Disabling them can improve responsiveness or cause hangs on unstable hardware.",
+    "pt": {
+      "name": "DPC em threads",
+      "description": "DPCs em threads, que podem ser preemptados. Desativá-los pode melhorar a responsividade ou causar travamentos em hardware instável."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Interrupts and DPC",
@@ -169,6 +205,10 @@
     "kind": "toggle",
     "name": "Interrupt Steering",
     "description": "Distribution of interrupts across CPU cores.",
+    "pt": {
+      "name": "Direcionamento de interrupções",
+      "description": "Distribuição das interrupções entre os núcleos da CPU."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Interrupts and DPC",
@@ -185,6 +225,10 @@
     "kind": "toggle",
     "name": "Global timer resolution requests",
     "description": "Since Windows 10 2004, a program's timer resolution request applies only to that program. Enabling brings back the old behavior, where one request raises the resolution for every process (Windows 11 and Server 2022 or later).",
+    "pt": {
+      "name": "Pedidos globais de resolução do timer",
+      "description": "Desde o Windows 10 2004, o pedido de resolução do timer de um programa vale só para aquele programa. Ativar traz de volta o comportamento antigo, em que um pedido aumenta a resolução para todos os processos (Windows 11 e Server 2022 ou mais novos)."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -202,6 +246,10 @@
     "kind": "toggle",
     "name": "Serialize timer expiration",
     "description": "Whether timer DPCs run serialized. On = serialized (1); off = the Windows default (absent).",
+    "pt": {
+      "name": "Expiração serializada dos timers",
+      "description": "Se os DPCs de timer rodam serializados. Ligado = serializado (1); desligado = o padrão do Windows (ausente)."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -219,6 +267,10 @@
     "kind": "toggle",
     "name": "Per-CPU clock tick scheduling",
     "description": "Schedules the clock tick per processor. On = enabled (1); off = the Windows default (absent).",
+    "pt": {
+      "name": "Tick do relógio por CPU",
+      "description": "Agenda o tick do relógio por processador. Ligado = ativado (1); desligado = o padrão do Windows (ausente)."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -236,6 +288,11 @@
     "kind": "choice",
     "name": "Cache-aware scheduling",
     "description": "How the scheduler places threads by the processors' caches. Windows default = absent.",
+    "pt": {
+      "name": "Agendamento ciente do cache",
+      "description": "Como o agendador posiciona as threads conforme os caches dos processadores. Padrão do Windows = ausente.",
+      "options": {"default": "Padrão do Windows", "optimized": "Otimizado (0x27)"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "CPU and scheduling",
@@ -257,6 +314,10 @@
     "kind": "toggle",
     "name": "Skip tick override",
     "description": "The power manager's skip-tick override. Off = disabled (0); on = the Windows default (absent).",
+    "pt": {
+      "name": "Substituição do skip tick",
+      "description": "A substituição de skip tick do gerenciador de energia. Desligado = desativado (0); ligado = o padrão do Windows (ausente)."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -274,6 +335,10 @@
     "kind": "toggle",
     "name": "Tick accumulation from accounting periods",
     "description": "Accumulates ticks from the accounting periods. On = enabled (1); off = the Windows default (absent).",
+    "pt": {
+      "name": "Acúmulo de ticks dos períodos de contabilização",
+      "description": "Acumula ticks dos períodos de contabilização. Ligado = ativado (1); desligado = o padrão do Windows (ausente)."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -291,6 +356,10 @@
     "kind": "toggle",
     "name": "Small processor mask",
     "description": "Which logical processors Windows treats as little (efficient) cores, read at boot. On = Windows decides from the CPU (absent); off = 0, no processor is treated as small. Only matters on hybrid CPUs where Windows gets the core types wrong.",
+    "pt": {
+      "name": "Máscara de processadores pequenos",
+      "description": "Quais processadores lógicos o Windows trata como núcleos pequenos (eficientes), lida na inicialização. Ligado = o Windows decide pela CPU (ausente); desligado = 0, nenhum processador é tratado como pequeno. Só importa em CPUs híbridas em que o Windows erra os tipos de núcleo."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "CPU and scheduling",
@@ -307,6 +376,11 @@
     "kind": "choice",
     "name": "Additional kernel worker threads",
     "description": "AdditionalCriticalWorkerThreads and AdditionalDelayedWorkerThreads. Experimental.",
+    "pt": {
+      "name": "Threads de trabalho adicionais do kernel",
+      "description": "AdditionalCriticalWorkerThreads e AdditionalDelayedWorkerThreads. Experimental.",
+      "options": {"0": "Padrão (0)", "1": "1 por núcleo", "2": "2 por núcleo"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Memory and storage",
@@ -329,6 +403,10 @@
     "kind": "toggle",
     "name": "LargeSystemCache",
     "description": "Favors the file system cache over process memory. Experimental.",
+    "pt": {
+      "name": "LargeSystemCache",
+      "description": "Favorece o cache do sistema de arquivos em vez da memória dos processos. Experimental."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Memory and storage",
@@ -344,6 +422,11 @@
     "kind": "choice",
     "name": "IoLatencyCap (StorPort)",
     "description": "Time after which StorPort holds new pending I/O requests. Experimental.",
+    "pt": {
+      "name": "IoLatencyCap (StorPort)",
+      "description": "Tempo depois do qual o StorPort segura novos pedidos de E/S pendentes. Experimental.",
+      "options": {"80": "80 (KOS)", "0": "0 (Windows)", "20": "20", "25": "25", "50": "50", "500": "500"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Memory and storage",
@@ -369,6 +452,11 @@
     "kind": "choice",
     "name": "IOPageLockLimit",
     "description": "Limit of memory locked for I/O. Experimental. (The script's \"based on RAM\" option was left out: it writes the total memory instead of the calculated value.)",
+    "pt": {
+      "name": "IOPageLockLimit",
+      "description": "Limite de memória travada para E/S. Experimental. (A opção \"com base na RAM\" do script ficou de fora: ela grava a memória total em vez do valor calculado.)",
+      "options": {"1048576": "1 MB", "2097152": "2 MB", "4194304": "4 MB", "8388608": "8 MB", "4294967295": "Máximo"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Memory and storage",
@@ -393,6 +481,11 @@
     "kind": "toggle",
     "name": "Native NVMe driver (experimental)",
     "description": "Turns on the new native Windows NVMe driver. It can stop some systems or SSDs from booting or make them unstable; use at your own risk.",
+    "pt": {
+      "name": "Driver NVMe nativo (experimental)",
+      "description": "Liga o novo driver NVMe nativo do Windows. Ele pode impedir alguns sistemas ou SSDs de iniciar ou deixá-los instáveis; use por sua conta e risco.",
+      "securityNote": "Este ajuste pode impedir o Windows de iniciar em alguns SSDs NVMe. Tenha uma opção de recuperação pronta."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Memory and storage",
@@ -414,6 +507,11 @@
     "kind": "choice",
     "name": "Processor scheduling (Win32PrioritySeparation)",
     "description": "How long a thread runs before Windows switches to another (the quantum), whether that length varies, and how much longer the program in front runs. On Windows 11, 2 picks the same short, variable quanta with a 3:1 boost as 38. Takes effect right away.",
+    "pt": {
+      "name": "Agendamento do processador (Win32PrioritySeparation)",
+      "description": "Quanto tempo uma thread roda antes de o Windows trocar para outra (o quantum), se essa duração varia e quanto tempo a mais roda o programa em primeiro plano. No Windows 11, 2 escolhe os mesmos quanta curtos e variáveis com boost de 3:1 que 38. Vale na hora.",
+      "options": {"38": "38 · curto, variável, 3:1 (KOS)", "42": "42 · curto, fixo, 3:1", "40": "40 · curto, fixo, sem boost", "24": "24 · longo, fixo, sem boost", "2": "2 (Windows)"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "CPU and scheduling",
@@ -438,6 +536,11 @@
     "kind": "choice",
     "name": "disabledynamictick (BCD)",
     "description": "Turns off the tickless timer: the clock interrupt keeps firing while the processor idles, for steadier timer behavior at a small cost in idle power.",
+    "pt": {
+      "name": "disabledynamictick (BCD)",
+      "description": "Desliga o timer sem ticks: a interrupção do relógio continua disparando enquanto o processador está ocioso, para um comportamento de timer mais estável a um pequeno custo de energia em repouso.",
+      "options": {"Yes": "Sim (KOS)", "No": "Não"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -461,6 +564,11 @@
     "kind": "choice",
     "name": "useplatformclock (BCD)",
     "description": "Forces HPET as the performance counter. It is slower to read than the processor's own counter (TSC), which games and Windows read constantly; KOS removes it.",
+    "pt": {
+      "name": "useplatformclock (BCD)",
+      "description": "Força o HPET como contador de desempenho. Ele é mais lento de ler que o contador do próprio processador (TSC), que os jogos e o Windows leem o tempo todo; o KOS o remove.",
+      "options": {"unset": "Não definido (KOS)", "Yes": "Sim (HPET)", "No": "Não"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -484,6 +592,11 @@
     "kind": "choice",
     "name": "useplatformtick (BCD)",
     "description": "Use the RTC as the clock tick source. Don't change it if HPET is disabled in the BIOS.",
+    "pt": {
+      "name": "useplatformtick (BCD)",
+      "description": "Usa o RTC como fonte do tick do relógio. Não mude se o HPET estiver desativado na BIOS.",
+      "options": {"Yes": "Sim (RTC)", "No": "Não (TSC)"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -506,6 +619,11 @@
     "kind": "choice",
     "name": "tscsyncpolicy (BCD)",
     "description": "TSC synchronization policy across cores.",
+    "pt": {
+      "name": "tscsyncpolicy (BCD)",
+      "description": "Política de sincronização do TSC entre os núcleos.",
+      "options": {"Enhanced": "Aprimorada", "Legacy": "Legada"}
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Timers",
@@ -526,6 +644,10 @@
     "kind": "toggle",
     "name": "IncreaseUserVA 3072 (BCD)",
     "description": "Raises the user virtual address space to 3072 MB.",
+    "pt": {
+      "name": "IncreaseUserVA 3072 (BCD)",
+      "description": "Aumenta o espaço de endereçamento virtual do usuário para 3072 MB."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Memory and storage",

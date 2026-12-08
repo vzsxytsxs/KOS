@@ -30,7 +30,7 @@ internal sealed class ReplayHost : IDisposable
     bool _starting, _disposed;
     string? _unavailable, _unavailableFor;
     DateTime? _waitingForWindow;
-    volatile string _state = "Off";
+    volatile Func<string> _state = () => KosToolbox.Core.Text.Txt.Off; // read when shown: it follows the language
 
     /// <summary>The engine's one (the phone API and the quick panel reach it here); null outside the engine.</summary>
     public static ReplayHost? Current { get; internal set; }
@@ -42,7 +42,7 @@ internal sealed class ReplayHost : IDisposable
     }
 
     /// <summary>The status window's and the panel's line.</summary>
-    public string State => _state;
+    public string State => _state();
     public bool Recording => _running is { Ready: true };
     /// <summary>The clip length in seconds (the phone saves at most one clip per length).</summary>
     public int ClipSeconds => _config().Replay.Seconds;
@@ -102,9 +102,9 @@ internal sealed class ReplayHost : IDisposable
                 _running = null;
                 ThreadPool.QueueUserWorkItem(_ => StopLogged(r)); // its quit and wait (a clip being written) never hold the engine's loop
             }
-            if (!wanted) { _state = s.Enabled ? "On: waits for gamemode" : "Off"; _waitingForWindow = null; return; }
+            if (!wanted) { _state = s.Enabled ? () => KosToolbox.Core.Text.Txt.EngReplayWaits : () => KosToolbox.Core.Text.Txt.Off; _waitingForWindow = null; return; }
             if (_running is not null || _starting) return;
-            if (_unavailable is not null) { _state = $"Unavailable: {_unavailable}"; return; }
+            if (_unavailable is not null) { var why = _unavailable; _state = () => KosToolbox.Core.Text.Txt.EngReplayUnavailableState(why); return; }
             var window = s.OnlyGame ? _gameWindow() : IntPtr.Zero;
             if (s.OnlyGame && window == IntPtr.Zero && _gamemode())
             {
@@ -113,10 +113,10 @@ internal sealed class ReplayHost : IDisposable
                 if (DateTime.UtcNow - _waitingForWindow < TimeSpan.FromSeconds(10)) return;
             }
             _waitingForWindow = null;
-            if (!StartHost.MayStart(_starts, DateTime.UtcNow)) { _state = "Stopped: it ended too often (tried again later)"; return; }
+            if (!StartHost.MayStart(_starts, DateTime.UtcNow)) { _state = () => KosToolbox.Core.Text.Txt.EngReplayStoppedOften; return; }
             _starts.Add(DateTime.UtcNow);
             _starting = true;
-            _state = "Starting";
+            _state = () => KosToolbox.Core.Text.Txt.EngReplayStarting;
             // Off the loop and the lock, like Stop: waiting for its pipes takes up to 10 s.
             new Thread(() => Starting(s, signature, window)) { IsBackground = true, Name = "KOS Replay start" }.Start();
         }
@@ -136,7 +136,8 @@ internal sealed class ReplayHost : IDisposable
         catch (Exception ex)
         {
             Log.Error("Instant replay: KosReplay.exe couldn't start", ex);
-            _state = $"Couldn't start: {ex.Message}";
+            var error = ex.Message;
+            _state = () => KosToolbox.Core.Text.Txt.EngReplayCouldntStart(error);
         }
         bool late;
         lock (_lock)
@@ -291,7 +292,7 @@ internal sealed class ReplayHost : IDisposable
         r.Ended = true;
         r.Ready = false;
         r.Gone.Set();
-        if (!r.Stopping) { Log.Warn("Instant replay: KosReplay.exe ended."); _state = "Ended (started again shortly)"; }
+        if (!r.Stopping) { Log.Warn("Instant replay: KosReplay.exe ended."); _state = () => KosToolbox.Core.Text.Txt.EngReplayEnded; }
     }
 
     void Handle(Running r, string line)
@@ -301,23 +302,23 @@ internal sealed class ReplayHost : IDisposable
         {
             case "ready":
                 r.Ready = true;
-                _state = $"Recording ({code}{(text.Length > 0 ? ", " + text : "")})";
+                _state = () => KosToolbox.Core.Text.Txt.EngReplayRecording(code, text);
                 Log.Info($"Instant replay: recording ({code}; {text}).");
                 break;
             case "saved":
                 Log.Info($"Instant replay: clip saved ({code} s): {text}");
                 var seconds = double.TryParse(code, NumberStyles.Float, CultureInfo.InvariantCulture, out var sec) ? $" ({Math.Round(sec)} s)" : "";
-                _notice("Clip saved", $"{Path.GetFileName(text)}{seconds} in {Path.GetDirectoryName(text)}", false);
+                _notice(KosToolbox.Core.Text.Txt.EngClipSavedTitle, KosToolbox.Core.Text.Txt.EngClipSaved(Path.GetFileName(text), seconds, Path.GetDirectoryName(text) ?? ""), false);
                 break;
             case "error":
                 Log.Warn($"Instant replay: {code}: {text}");
-                _notice(code is "mic" or "audio" ? "Instant replay" : "Clip not saved", text, true);
+                _notice(code is "mic" or "audio" ? KosToolbox.Core.Text.Txt.GameReplayLabel : KosToolbox.Core.Text.Txt.EngClipNotSaved, text, true);
                 break;
             case "unavailable":
                 Log.Warn($"Instant replay unavailable: {code}: {text}");
                 lock (_lock) { _unavailable = text; _unavailableFor = r.Signature; }
-                _state = $"Unavailable: {text}";
-                _notice("Instant replay unavailable", text, true);
+                _state = () => KosToolbox.Core.Text.Txt.EngReplayUnavailableState(text);
+                _notice(KosToolbox.Core.Text.Txt.EngReplayUnavailableTitle, text, true);
                 break;
             case "ended":
                 Log.Warn($"Instant replay ended: {code}: {text}");
@@ -344,11 +345,11 @@ internal sealed class ReplayHost : IDisposable
         }
         if (why is null && !Send(running!, "save")) why = "replay-not-recording"; // outside the lock: the engine's loop never waits on the pipe
         if (why is not null && fromKey)
-            _notice("Clip not saved", why switch
+            _notice(KosToolbox.Core.Text.Txt.EngClipNotSaved, why switch
             {
-                "replay-off" => "Instant replay is off. Turn it on in KOS Governor or with its hotkey.",
-                "replay-unavailable" => $"Instant replay is unavailable: {_unavailable}",
-                _ => s.When == ReplayWhen.Gamemode ? "Instant replay records only while gamemode is on." : "Instant replay isn't recording yet.",
+                "replay-off" => KosToolbox.Core.Text.Txt.EngReplayIsOff,
+                "replay-unavailable" => KosToolbox.Core.Text.Txt.EngReplayIsUnavailable(_unavailable ?? ""),
+                _ => s.When == ReplayWhen.Gamemode ? KosToolbox.Core.Text.Txt.EngReplayOnlyGamemode : KosToolbox.Core.Text.Txt.EngReplayNotYet,
             }, true);
         return why;
     }
@@ -361,14 +362,14 @@ internal sealed class ReplayHost : IDisposable
             var config = ConfigStore.Load();
             config.Replay.Enabled = !config.Replay.Enabled;
             ConfigStore.Save(config);
-            _notice("Instant replay", config.Replay.Enabled
-                ? config.Replay.When == ReplayWhen.Gamemode ? "On: it records while gamemode is on." : "On: it records now."
-                : "Off: nothing is recorded.", false);
+            _notice(KosToolbox.Core.Text.Txt.GameReplayLabel, config.Replay.Enabled
+                ? config.Replay.When == ReplayWhen.Gamemode ? KosToolbox.Core.Text.Txt.EngReplayOnGamemode : KosToolbox.Core.Text.Txt.EngReplayOnNow
+                : KosToolbox.Core.Text.Txt.EngReplayOffNothing, false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Log.Error("Instant replay: switching it failed", ex);
-            _notice("Instant replay", $"It couldn't be switched: {ex.Message}", true);
+            _notice(KosToolbox.Core.Text.Txt.GameReplayLabel, KosToolbox.Core.Text.Txt.EngReplaySwitchFailed(ex.Message), true);
         }
     }
 

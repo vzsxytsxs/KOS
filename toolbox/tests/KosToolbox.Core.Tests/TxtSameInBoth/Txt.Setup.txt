@@ -1,0 +1,3 @@
+# Txt.Setup.cs: the same in English and Portuguese on purpose
+TabSetupDownloads      # "Downloads" is the Portuguese word too (Windows' folder name)
+TabSetupStore          # product name

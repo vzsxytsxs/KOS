@@ -1,0 +1,2 @@
+# Txt.Network.cs: the same in English and Portuguese on purpose
+NetGlobalFailed        # netsh's own output (only the exit-code fallback is translated)

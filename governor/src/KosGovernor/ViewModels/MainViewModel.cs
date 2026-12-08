@@ -42,8 +42,8 @@ public sealed class MainViewModel : ObservableObject
         View.CustomSort = new ProcessComparer("Name", true);
         Sections = new[]
         {
-            new SectionItem("Processes", "Processes", "\uE8FD"), new SectionItem("Rules", "Rules", "\uE9D5"), new SectionItem("Gamemode", "Gamemode", "\uE7FC"),
-            new SectionItem("Director", "Director", "\uE9D9"), new SectionItem("Masks", "CPU masks", "\uE950"), new SectionItem("Rtss", "RTSS", "\uE7F4"), new SectionItem("Replay", "Instant replay", "\uE714"), new SectionItem("Panel", "Quick panel", "\uE8A1"),new SectionItem("Settings", "Settings", "\uE713"),
+            new SectionItem("Processes", Txt.GcSecProcesses, "\uE8FD"), new SectionItem("Rules", Txt.GcSecRules, "\uE9D5"), new SectionItem("Gamemode", "Gamemode", "\uE7FC"),
+            new SectionItem("Director", Txt.EngDirSection, "\uE9D9"), new SectionItem("Masks", Txt.GcSecMasks, "\uE950"), new SectionItem("Rtss", "RTSS", "\uE7F4"), new SectionItem("Replay", Txt.GameReplayLabel, "\uE714"), new SectionItem("Panel", Txt.PanelNoticeTitle, "\uE8A1"),new SectionItem("Settings", Txt.PageSettings, "\uE713"),
         };
         _section = Sections[0];
         Panel = new ProcessPanelViewModel(this);
@@ -89,8 +89,8 @@ public sealed class MainViewModel : ObservableObject
     public string MemoryText { get => _memory; private set => Set(ref _memory, value); }
     public bool EngineRunning { get => _engineRunning; private set { if (Set(ref _engineRunning, value)) Raise(nameof(EngineNote)); } }
     /// <summary>Under "Engine running/stopped" in the sidebar, as the Settings view says it.</summary>
-    public string EngineNote => !EngineRunning ? "Rules aren't applied."
-        : Config.StartWithWindows ? "In the tray. Starts with Windows." : Config.SignInProblem ?? "In the tray. Doesn't start with Windows.";
+    public string EngineNote => !EngineRunning ? Txt.GcEngineNoRules
+        : Config.StartWithWindows ? Txt.GcEngineStartsWithWindows : Config.SignInProblem ?? Txt.GcEngineNoStart;
     public bool GamemodeOn { get => _gamemode; private set => Set(ref _gamemode, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool MessageIsError { get => _messageIsError; private set => Set(ref _messageIsError, value); }
@@ -194,14 +194,14 @@ public sealed class MainViewModel : ObservableObject
         foreach (var gone in _byPid.Values.Where(r => !alive.Contains(r.Pid)).ToList()) Remove(gone);
 
         CpuText = $"CPU  {_load.CpuPercent():0.0}%";
-        CountsText = $"Processes  {reading.Processes.Count}     Threads  {reading.Processes.Sum(p => p.Threads.Count)}     Handles  {reading.Processes.Sum(p => (long)p.HandleCount)}";
+        CountsText = Txt.GcCounts(reading.Processes.Count, reading.Processes.Sum(p => p.Threads.Count), reading.Processes.Sum(p => (long)p.HandleCount));
         var (load, used, total) = SystemLoad.Memory();
-        MemoryText = $"Memory  {load}% ({used / 1073741824.0:0.0} / {total / 1073741824.0:0.0} GB)";
+        MemoryText = Txt.GcMemoryText($"{load}% ({used / 1073741824.0:0.0} / {total / 1073741824.0:0.0} GB)");
         EngineRunning = Names.EngineRunning;
         GamemodeOn = Names.Exists(Names.GamemodeOn);
         var config = Config.Config;
         (Sections[0].Count, Sections[1].Count, Sections[2].Count, Sections[3].Count, Sections[4].Count) =
-            (_byPid.Count.ToString(), config.Active.Rules.Count.ToString(), GamemodeOn ? "On" : "Off", Director.SideText, config.Masks.Count.ToString());
+            (_byPid.Count.ToString(), config.Active.Rules.Count.ToString(), GamemodeOn ? Txt.On : Txt.Off, Director.SideText, config.Masks.Count.ToString());
     }
 
     /// <summary>GPU counters, opened the first time a GPU column is shown; missing counters (no GPU driver) only blank the columns.</summary>
@@ -271,19 +271,19 @@ public sealed class MainViewModel : ObservableObject
             count++;
         }
         if (count == 0) return;
-        Report(errors.Count == 0 ? $"Applied to {count} process{(count == 1 ? "" : "es")}." : string.Join("\n", errors), errors.Count > 0);
+        Report(errors.Count == 0 ? Txt.GcAppliedToProcesses(count) : string.Join("\n", errors), errors.Count > 0);
         _ = RefreshAsync();
     }
 
     static bool Confirm(RuleAction action, ProcessRow r) => action == RuleAction.Terminate
-        ? Dialog.Confirm("Terminate", $"End {r.Name} ({r.Pid}) now? Unsaved work in it is lost.", "Terminate")
-        : Dialog.Confirm("Suspend", $"Freeze {r.Name} ({r.Pid})? It stays frozen until you resume it.", "Suspend");
+        ? Dialog.Confirm(Txt.GcTerminate, Txt.GcEndNowAsk(r.Name, r.Pid), Txt.GcTerminate)
+        : Dialog.Confirm(Txt.GcSuspend, Txt.GcFreezeAsk(r.Name, r.Pid), Txt.GcSuspend);
 
     public void Resume(IEnumerable<ProcessRow> rows)
     {
         foreach (var r in Owners(rows))
         {
-            try { ProcessControl.Resume(r.Pid); Report($"{r.Name} resumed."); }
+            try { ProcessControl.Resume(r.Pid); Report(Txt.GcResumed(r.Name)); }
             catch (Exception ex) { Report($"{r.Name}: {ex.Message}", true); }
         }
         _ = RefreshAsync();
@@ -299,8 +299,8 @@ public sealed class MainViewModel : ObservableObject
         if (targets.Count == 0) return false;
         var probe = new ProcessRule();
         set(probe);
-        if (probe.Action == RuleAction.Terminate && !Dialog.Confirm("Always terminate",
-                $"{string.Join(", ", targets.Select(t => t.Exe).Distinct())} will be ended every time it starts while this profile is active.", "Create rule")) return false;
+        if (probe.Action == RuleAction.Terminate && !Dialog.Confirm(Txt.GcAlwaysTerminate,
+                Txt.GcAlwaysTerminateAsk(string.Join(", ", targets.Select(t => t.Exe).Distinct())), Txt.GcCreateRule)) return false;
         return Config.Mutate(c =>
         {
             var list = gamemode ? c.Active.OnEnable.Rules : c.Active.Rules;
@@ -313,18 +313,18 @@ public sealed class MainViewModel : ObservableObject
                 if (s is null) rule.Services.Add(s = new ServiceRule { Service = service.Name });
                 set(s);
             }
-        }, $"Rule saved for {string.Join(", ", targets.Select(t => t.Service?.DisplayName ?? t.Exe).Distinct())}.");
+        }, Txt.GcRuleSavedFor(string.Join(", ", targets.Select(t => t.Service?.DisplayName ?? t.Exe).Distinct())));
     }
 
     public void OpenLocation(ProcessRow row)
     {
-        if ((row.Parent ?? row).ImagePath is not { } path) { Report("The program's path can't be read.", true); return; }
+        if ((row.Parent ?? row).ImagePath is not { } path) { Report(Txt.GcPathUnreadable, true); return; }
         Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true })?.Dispose();
     }
 
     public void Properties(ProcessRow row)
     {
-        if ((row.Parent ?? row).ImagePath is not { } path) { Report("The program's path can't be read.", true); return; }
+        if ((row.Parent ?? row).ImagePath is not { } path) { Report(Txt.GcPathUnreadable, true); return; }
         ShellProperties.Show(path);
     }
 }

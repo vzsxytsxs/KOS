@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Peripherals.Hid;
 
 namespace KosToolbox.Core.Peripherals.AttackShark;
@@ -128,50 +129,50 @@ public sealed class AttackSharkDriver : PeripheralDriver
     /// <summary>The DPI of the active stage (one axis: X and Y must match).</summary>
     public override PeripheralState SetDpi(int x, int y)
     {
-        Require(x == y, "This mouse has one DPI for both axes.");
-        Require(AttackSharkCodec.ValidDpi(x), "DPI goes from 50 to 22000 (steps of 50 up to 10000, 100 up to 20000, then 200).");
+        Require(x == y, Txt.PeriOneDpi);
+        Require(AttackSharkCodec.ValidDpi(x), Txt.PeriDpiRangeAttackShark);
         return Write(AttackSharkCodec.Dpi, r => AttackSharkCodec.WithStageDpi(r, r[24] - 1, x),
-            now => AttackSharkCodec.DecodeStages(now) is { } s && s.Stages[s.Active - 1] == x ? null : $"The mouse doesn't show {x} DPI on its active stage.");
+            now => AttackSharkCodec.DecodeStages(now) is { } s && s.Stages[s.Active - 1] == x ? null : Txt.PeriNoDpiOnActive($"{x}"));
     }
 
     public override PeripheralState SetActiveStage(int stage)
     {
         var count = Current(AttackSharkCodec.Dpi) is { } r && AttackSharkCodec.DecodeStages(r) is { } s ? s.Stages.Count : 0;
-        Require(stage >= 1 && stage <= count, $"Choose a stage from 1 to {count}.");
+        Require(stage >= 1 && stage <= count, Txt.PeriChooseStage($"{count}"));
         return Write(AttackSharkCodec.Dpi, r => AttackSharkCodec.WithActiveStage(r, stage),
-            now => now[24] == stage ? null : $"The mouse shows stage {now[24]} instead of {stage}.");
+            now => now[24] == stage ? null : Txt.PeriMouseShowsStage($"{now[24]}", $"{stage}"));
     }
 
     public override PeripheralState SetPollingRate(int hz)
     {
-        Require(AttackSharkCodec.Rates.Contains(hz), $"This mouse takes {string.Join(", ", AttackSharkCodec.Rates)} Hz.");
+        Require(AttackSharkCodec.Rates.Contains(hz), Txt.PeriMouseTakesHz(string.Join(", ", AttackSharkCodec.Rates)));
         return Write(AttackSharkCodec.Polling, r => AttackSharkCodec.WithPolling(r, hz),
-            now => AttackSharkCodec.DecodePolling(now) == hz ? null : $"The mouse shows {AttackSharkCodec.DecodePolling(now)?.ToString() ?? "an unknown"} Hz instead of {hz} Hz.");
+            now => AttackSharkCodec.DecodePolling(now) == hz ? null : (AttackSharkCodec.DecodePolling(now) is { } shown ? Txt.PeriMouseShowsHz($"{shown}", $"{hz}") : Txt.PeriMouseShowsUnknownHz($"{hz}")));
     }
 
     public override PeripheralState SetSleep(int seconds)
     {
         Require(seconds % 30 == 0 && seconds is >= AttackSharkCodec.SleepMinSeconds and <= AttackSharkCodec.SleepMaxSeconds,
-            "The sleep timer goes from 0.5 to 30 minutes in half minutes.");
+            Txt.PeriSleepHalfMinutes);
         return Write(AttackSharkCodec.Light, r => AttackSharkCodec.WithSleep(r, seconds),
-            now => AttackSharkCodec.DecodeSleepSeconds(now) == seconds ? null : $"The mouse shows {AttackSharkCodec.DecodeSleepSeconds(now)} s instead of {seconds} s.");
+            now => AttackSharkCodec.DecodeSleepSeconds(now) == seconds ? null : Txt.PeriMouseShowsSeconds($"{AttackSharkCodec.DecodeSleepSeconds(now)}", $"{seconds}"));
     }
 
     public override PeripheralState SetBrightness(int percent)
     {
-        Require(percent is >= 0 and <= 100, "Brightness goes from 0 to 100 %.");
+        Require(percent is >= 0 and <= 100, Txt.PeriBrightnessRange);
         var level = AttackSharkCodec.Level(percent);
         return Write(AttackSharkCodec.Light, r => AttackSharkCodec.WithBrightness(r, percent),
-            now => (now[5] & 0x0F) == level ? null : $"The mouse shows {AttackSharkCodec.DecodeBrightness(now)} % instead of {AttackSharkCodec.Percent(level)} %.");
+            now => (now[5] & 0x0F) == level ? null : Txt.PeriMouseShowsPercent($"{AttackSharkCodec.DecodeBrightness(now)}", $"{AttackSharkCodec.Percent(level)}"));
     }
 
     public override PeripheralState SetLighting(LightingEffect effect, int color)
     {
-        Require(effect is LightingEffect.Off or LightingEffect.Static or LightingEffect.Breathing or LightingEffect.Spectrum, "Choose off, static, breathing or spectrum.");
-        Require(color is >= 0 and <= 0xFFFFFF, "The color is #RRGGBB.");
+        Require(effect is LightingEffect.Off or LightingEffect.Static or LightingEffect.Breathing or LightingEffect.Spectrum, Txt.PeriChooseEffect4);
+        Require(color is >= 0 and <= 0xFFFFFF, Txt.PeriColorFormat);
         var want = new PeripheralLighting(effect, effect is LightingEffect.Static or LightingEffect.Breathing ? color : null);
         return Write(AttackSharkCodec.Light, r => AttackSharkCodec.WithLighting(r, effect, color),
-            now => AttackSharkCodec.DecodeLighting(now) is var l && l != want ? $"The mouse shows {l.Effect}{(l.Color is { } c ? $" #{c:X6}" : "")} instead." : null);
+            now => AttackSharkCodec.DecodeLighting(now) is var l && l != want ? Txt.PeriMouseShowsInstead($"{l.Effect}{(l.Color is { } c ? $" #{c:X6}" : "")}") : null);
     }
 
     // ---------- X11-only settings (no page rows yet; the probe and the next page slice use them) ----------
@@ -185,51 +186,51 @@ public sealed class AttackSharkDriver : PeripheralDriver
     /// <summary>Deep sleep, 1..60 minutes.</summary>
     public PeripheralState SetDeepSleep(int minutes)
     {
-        Require(minutes is >= 1 and <= 60, "Deep sleep goes from 1 to 60 minutes.");
+        Require(minutes is >= 1 and <= 60, Txt.PeriDeepSleepRange);
         return Write(AttackSharkCodec.Light, r => AttackSharkCodec.WithDeepSleep(r, minutes),
-            now => AttackSharkCodec.DecodeDeepSleepMinutes(now) == minutes ? null : $"The mouse shows {AttackSharkCodec.DecodeDeepSleepMinutes(now)} min instead of {minutes}.");
+            now => AttackSharkCodec.DecodeDeepSleepMinutes(now) == minutes ? null : Txt.PeriMouseShowsMinutes($"{AttackSharkCodec.DecodeDeepSleepMinutes(now)}", $"{minutes}"));
     }
 
     /// <summary>Key response (debounce), 4..50 ms in steps of 2.</summary>
     public PeripheralState SetDebounce(int ms)
     {
-        Require(ms is >= 4 and <= 50 && ms % 2 == 0, "Key response goes from 4 to 50 ms in steps of 2.");
+        Require(ms is >= 4 and <= 50 && ms % 2 == 0, Txt.PeriKeyResponseRange);
         return Write(AttackSharkCodec.Light, r => AttackSharkCodec.WithDebounce(r, ms),
-            now => AttackSharkCodec.DecodeDebounceMs(now) == ms ? null : $"The mouse shows {AttackSharkCodec.DecodeDebounceMs(now)} ms instead of {ms} ms.");
+            now => AttackSharkCodec.DecodeDebounceMs(now) == ms ? null : Txt.PeriMouseShowsMs($"{AttackSharkCodec.DecodeDebounceMs(now)}", $"{ms}"));
     }
 
     public PeripheralState SetRipple(bool on) => Write(AttackSharkCodec.Dpi, r => AttackSharkCodec.WithRipple(r, on),
-        now => AttackSharkCodec.DecodeRipple(now) == on ? null : "The mouse didn't keep the ripple control change.");
+        now => AttackSharkCodec.DecodeRipple(now) == on ? null : Txt.PeriRippleNotKept);
 
     public PeripheralState SetAngleSnap(bool on) => Write(AttackSharkCodec.Dpi, r => AttackSharkCodec.WithAngleSnap(r, on),
-        now => AttackSharkCodec.DecodeAngleSnap(now) == on ? null : "The mouse didn't keep the angle snap change.");
+        now => AttackSharkCodec.DecodeAngleSnap(now) == on ? null : Txt.PeriAngleSnapNotKept);
 
     /// <summary>The DPI of one stage (1-based, of the enabled ones); the others stay byte-identical.</summary>
     public PeripheralState SetStageDpi(int stage, int dpi)
     {
         var count = Current(AttackSharkCodec.Dpi) is { } r0 && AttackSharkCodec.DecodeStages(r0) is { } s0 ? s0.Stages.Count : 0;
-        Require(stage >= 1 && stage <= count, $"Choose a stage from 1 to {count}.");
-        Require(AttackSharkCodec.ValidDpi(dpi), "DPI goes from 50 to 22000 (steps of 50 up to 10000, 100 up to 20000, then 200).");
+        Require(stage >= 1 && stage <= count, Txt.PeriChooseStage($"{count}"));
+        Require(AttackSharkCodec.ValidDpi(dpi), Txt.PeriDpiRangeAttackShark);
         return Write(AttackSharkCodec.Dpi, r => AttackSharkCodec.WithStageDpi(r, stage - 1, dpi),
-            now => AttackSharkCodec.DecodeStage(now, stage - 1) == dpi ? null : $"The mouse shows {AttackSharkCodec.DecodeStage(now, stage - 1)} DPI on stage {stage} instead of {dpi}.");
+            now => AttackSharkCodec.DecodeStage(now, stage - 1) == dpi ? null : Txt.PeriMouseShowsStageDpi($"{AttackSharkCodec.DecodeStage(now, stage - 1)}", $"{stage}", $"{dpi}"));
     }
 
     /// <summary>The colour the mouse shows for a stage (1..8), 0xRRGGBB.</summary>
     public PeripheralState SetStageColor(int stage, int color)
     {
-        Require(stage is >= 1 and <= AttackSharkCodec.DpiStages, "Choose a stage from 1 to 8.");
-        Require(color is >= 0 and <= 0xFFFFFF, "The color is #RRGGBB.");
+        Require(stage is >= 1 and <= AttackSharkCodec.DpiStages, Txt.PeriChooseStage8);
+        Require(color is >= 0 and <= 0xFFFFFF, Txt.PeriColorFormat);
         return Write(AttackSharkCodec.Dpi, r => AttackSharkCodec.WithStageColor(r, stage - 1, color),
-            now => AttackSharkCodec.DecodeStageColor(now, stage - 1) == color ? null : $"The mouse shows #{AttackSharkCodec.DecodeStageColor(now, stage - 1):X6} on stage {stage}.");
+            now => AttackSharkCodec.DecodeStageColor(now, stage - 1) == color ? null : Txt.PeriMouseShowsStageColor($"{AttackSharkCodec.DecodeStageColor(now, stage - 1):X6}", $"{stage}"));
     }
 
     /// <summary>One button slot (0..17; the app's buttons 1..5 are slots 0, 1, 2, 6, 7). A map without a left click is refused.</summary>
     public PeripheralState SetButton(int slot, ButtonAction action)
     {
-        Require(slot is >= 0 and < AttackSharkCodec.ButtonSlots, "Choose a button slot from 0 to 17.");
+        Require(slot is >= 0 and < AttackSharkCodec.ButtonSlots, Txt.PeriChooseButtonSlot);
         if (Current(AttackSharkCodec.Buttons) is { } cached) AttackSharkCodec.WithButton(cached, slot, action); // refuses a map without a left click before anything is sent
         return Write(AttackSharkCodec.Buttons, r => AttackSharkCodec.WithButton(r, slot, action),
-            now => AttackSharkCodec.DecodeButton(now, slot) == action ? null : $"The mouse shows {AttackSharkCodec.DecodeButton(now, slot)} on slot {slot} instead of {action}.");
+            now => AttackSharkCodec.DecodeButton(now, slot) == action ? null : Txt.PeriMouseShowsSlot($"{AttackSharkCodec.DecodeButton(now, slot)}", $"{slot}", $"{action}"));
     }
 
     /// <summary>
@@ -240,7 +241,7 @@ public sealed class AttackSharkDriver : PeripheralDriver
     /// </summary>
     public bool?[] WriteMacro(int slot, IReadOnlyList<MacroStep> steps, int playMode = 0, int loops = 1, byte lastLength = 0x0C)
     {
-        if (!_isX11 || Current(AttackSharkCodec.Buttons) is null) throw new PeripheralException("The mouse hasn't answered a read yet; nothing is written.");
+        if (!_isX11 || Current(AttackSharkCodec.Buttons) is null) throw new PeripheralException(Txt.PeriMouseNotReadYet);
         var reports = AttackSharkCodec.EncodeMacro(slot, steps, playMode, loops, lastLength);
         return With(_events, true, ev => With(_config, false, t =>
         {
@@ -252,7 +253,7 @@ public sealed class AttackSharkDriver : PeripheralDriver
                     ev.FlushQueue();
                     t.SetFeature(AttackSharkCodec.Macro, reports[j].AsSpan(1), reports[j].Length);
                     acks[j] = WaitAck(ev, AttackSharkCodec.Macro, MacroChunkWaitMs);
-                    if (acks[j] == false) throw new PeripheralException($"The mouse refused part {j + 1} of the macro.");
+                    if (acks[j] == false) throw new PeripheralException(Txt.PeriMacroPartRefused(j + 1));
                 }
             return acks;
         }));
@@ -261,10 +262,10 @@ public sealed class AttackSharkDriver : PeripheralDriver
     /// <summary>Writes back a report read earlier (04, 05, 06 or 08, checksum intact), e.g. to undo a test; read back byte for byte.</summary>
     public PeripheralState Restore(byte[] report)
     {
-        Require(Restorable(report), $"Only a valid 04, 05, 06 or 08 report can be written back (this one has {report.Length} bytes).");
+        Require(Restorable(report), Txt.PeriRestorableReport(report.Length));
         var id = report[0];
         var want = report[..AttackSharkCodec.LengthOf(id)];
-        return Write(id, _ => want, now => now.AsSpan().SequenceEqual(want) ? null : $"Report {id:X2} reads back differently.");
+        return Write(id, _ => want, now => now.AsSpan().SequenceEqual(want) ? null : Txt.PeriReportReadsBack($"{id:X2}"));
     }
 
     /// <summary>A report <see cref="Restore"/> takes: 04, 05, 06 or 08 at its full length, checksum intact (an empty or cut one is refused, never indexed).</summary>
@@ -282,7 +283,7 @@ public sealed class AttackSharkDriver : PeripheralDriver
     /// </summary>
     PeripheralState Write(byte id, Func<byte[], byte[]> change, Func<byte[], string?> check)
     {
-        if (!_isX11 || Current(id) is null) throw new PeripheralException("The mouse hasn't answered a read yet; nothing is written.");
+        if (!_isX11 || Current(id) is null) throw new PeripheralException(Txt.PeriMouseNotReadYet);
         var problem = With(_events, true, ev => With(_config, false, t =>
         {
             var before = Get(t, id);
@@ -295,7 +296,7 @@ public sealed class AttackSharkDriver : PeripheralDriver
                 t.SetFeature(id, report.AsSpan(1), report.Length);
                 ack = WaitAck(ev, id, AckWaitMs);
             }
-            if (ack == false) return "The mouse refused the change.";
+            if (ack == false) return Txt.PeriMouseRefused;
             var now = Get(t, id);
             _reports[id] = now;
             return check(now);
@@ -339,7 +340,7 @@ public sealed class AttackSharkDriver : PeripheralDriver
             var r = t.GetFeature(id, len);
             if (AttackSharkCodec.Valid(r, id)) return r[..len];
         }
-        throw new PeripheralException($"The mouse didn't answer the read of report {id:X2}.");
+        throw new PeripheralException(Txt.PeriMouseNoAnswerReport($"{id:X2}"));
     }
 }
 

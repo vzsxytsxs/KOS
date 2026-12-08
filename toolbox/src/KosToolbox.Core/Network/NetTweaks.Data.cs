@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 namespace KosToolbox.Core.Network;
 
 /// <summary>
@@ -12,7 +13,7 @@ namespace KosToolbox.Core.Network;
 /// </summary>
 public static partial class NetTweaks
 {
-    static readonly NetTweakOption[] OffOn = { new("0", "Disabled"), new("1", "Enabled") };
+    static readonly NetTweakOption[] OffOn = { new("0", Txt.Disabled), new("1", Txt.Enabled) };
     static readonly NetTweakOption[] TxRx =
     {
         new("0", "Disabled"), new("1", "Tx Enabled"), new("2", "Rx Enabled"), new("3", "Rx & Tx Enabled"),
@@ -150,7 +151,7 @@ public static partial class NetTweaks
         yield return K("HwOptionV2", "Hardware Option V2", A, null, "4", 0, uint.MaxValue);         // 0x00000004
         yield return K("HwOptionV3", "Hardware Option V3", A, null, "262144", 0, uint.MaxValue);    // 0x00040000
         yield return K("PnPCapabilities", "Let Windows Turn Off The Device", A,
-            new NetTweakOption[] { new("0", "Allowed (Windows default)"), new("24", "Not allowed") }, "24");
+            new NetTweakOption[] { new("0", Txt.NetPnpAllowed), new("24", Txt.NetPnpNotAllowed) }, "24");
 
         // ----- Wake on LAN (off) -----
         yield return K("*WakeOnMagicPacket", "Wake on Magic Packet", A, OffOn, "0");
@@ -214,7 +215,5 @@ public static partial class NetTweaks
     /// <summary>The KOS scripts don't touch the bindings: no recommendation.</summary>
     public static IReadOnlyDictionary<string, bool> BindingRecommended { get; } = new Dictionary<string, bool>();
 
-    public const string InterruptNote =
-        "Controls how the adapter's hardware interrupts reach the CPU. Enabled groups interrupts together: less CPU usage, slightly more latency. " +
-        "Disabled gives the lowest network latency if your CPU can spare the extra interrupts.";
+    public static string InterruptNote => Txt.NetInterruptNote;
 }

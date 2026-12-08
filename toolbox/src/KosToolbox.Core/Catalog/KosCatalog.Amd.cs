@@ -107,12 +107,8 @@ public static partial class KosCatalog
         var keys = AmdGpus.ClassKeys();
         if (keys.Count == 0) yield break;
 
-        var driver = Choice("amd-radeon-tweaks", "Radeon driver tweaks",
-                "Driver overrides for Radeon cards. Safe turns off AMD telemetry, Chill, Boost, PCIe link power saving and spread spectrum, removes the ULPS overrides, " +
-                "disables the AMD crash defender and logging services, and turns off Multi-Plane Overlay. Experimental also turns off clock gating, power gating and deep sleep " +
-                "and forces the highest power state: more heat and power use, and not advised on RX 7000 and RX 9000 cards. Full (not recommended) adds about 250 more overrides, " +
-                "including turning off the driver's thermal management and the hardware thermal protection. Driver default removes the overrides the other modes write and sets the four AMD services back to automatic; it leaves the ULPS and D3cold values as they are. Applied to every AMD adapter.",
-                Pages.Gpu, null, AmdGroup, ("default", "Driver default"), ("safe", "Safe"), ("experimental", "Experimental"), ("full", "Full (not recommended)"));
+        var driver = Choice("amd-radeon-tweaks", Txt.AmdTweaksName, Txt.AmdTweaksDescription,
+                Pages.Gpu, null, AmdGroup, ("default", Txt.DrsDriverDefault), ("safe", Txt.AmdSafe), ("experimental", Txt.AmdExperimental), ("full", Txt.AmdFull));
         var full = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["MclkDownHyst"] = "2147483647" }; // 0x7FFFFFFF
         foreach (var n in AmdFullOne) full[n] = "1";
         foreach (var n in AmdFullZero) full[n] = "0";
@@ -136,13 +132,12 @@ public static partial class KosCatalog
         {
             t.RequiresReboot = true; t.Measurable = true; t.ConfirmationOption = "experimental";
             t.LessSecureOption = "full";
-            t.SecurityNote = "Full turns off the driver's thermal management, the hardware thermal protection and the VR-hot and thermal-out signals: nothing slows the card down when it overheats, which can damage it. Watch temperatures, and go back to Safe at the first crash or artifact.";
-            t.ConfirmationNote = "Experimental keeps the GPU at full clocks and turns off thermal auto-throttling: watch temperatures, and go back to Safe if you see crashes or artifacts.";
+            t.SecurityNote = Txt.AmdTweaksSecurityNote;
+            t.ConfirmationNote = Txt.AmdTweaksConfirmation;
             t.Source = AmdSetup + "AMD Regs.bat; " + AmdSetup + "AMD Dwords (imribiy).bat";
         });
 
-        yield return Toggle("amd-software-extras", "AMD Software extras",
-                "Automatic update checks, the tray icon, web content (news and ads), toast notifications and animations of AMD Software: Adrenalin Edition, for this user. Off turns them off.",
+        yield return Toggle("amd-software-extras", Txt.AmdExtrasName, Txt.AmdExtrasDescription,
                 Pages.Gpu, null, AmdGroup)
             .Add(R(CurrentUser, @"Software\AMD\CN", "AutoUpdate"), (On, Del), (Off, S("0")))
             .Add(Sz(CurrentUser, @"Software\AMD\CN", "SystemTray"), (On, Del), (Off, S("false")))
@@ -158,7 +153,7 @@ public static partial class KosCatalog
         yield return new ActionItem
         {
             Id = "amd-slimmer", Name = "Radeon Software Slimmer",
-            Description = "Removes the parts of AMD Software you don't use (installers, telemetry, the overlay and other components) and its startup entries and tasks. Opens the tool from the KOS tools folder.",
+            Description = Txt.AmdSlimmerDescription,
             Page = Pages.Gpu, Group = AmdGroup, ButtonText = Txt.Open, Run = _ => OpenKosTool(@"RadeonSoftwareSlimmer\RadeonSoftwareSlimmer.exe"),
             Source = @"tools\RadeonSoftwareSlimmer",
         };

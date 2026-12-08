@@ -38,9 +38,9 @@ public sealed record StandardTiming(int Width, int Height, int Hz)
 
     /// <summary>Null when it fits: width 256–2288 in steps of 8, a height of one of the four ratios, 60–123 Hz.</summary>
     public string? Problem() =>
-        Width is < 256 or > 2288 || Width % 8 != 0 ? "Width must be 256–2288, a multiple of 8." :
-        RatioCode < 0 ? "The height must give a 16:10, 4:3, 5:4 or 16:9 ratio." :
-        Hz is < 60 or > 123 ? "Refresh rate must be 60–123 Hz." : null;
+        Width is < 256 or > 2288 || Width % 8 != 0 ? Txt.StdTimingWidth :
+        RatioCode < 0 ? Txt.StdTimingRatio :
+        Hz is < 60 or > 123 ? Txt.StdTimingRate : null;
 
     public byte[] Encode()
     {
@@ -163,16 +163,16 @@ public sealed partial class Edid
             case 0x02:
                 var cta = new CtaBlock(b);
                 var parts = new List<string>();
-                if (cta.Timings.Count > 0) parts.Add(Txt.Count(cta.Timings.Count, "detailed resolution"));
-                if (cta.DataBlocks.Count > 0) parts.Add(Txt.Count(cta.DataBlocks.Count, "data block"));
-                return $"CTA-861: {(parts.Count == 0 ? "empty" : string.Join(", ", parts))}";
+                if (cta.Timings.Count > 0) parts.Add(Txt.DetailedResolutionsCount(cta.Timings.Count));
+                if (cta.DataBlocks.Count > 0) parts.Add(Txt.DataBlocksCount(cta.DataBlocks.Count));
+                return $"CTA-861: {(parts.Count == 0 ? Txt.EdidBlockEmpty : string.Join(", ", parts))}";
             case 0x70: return $"DisplayID {b[1] >> 4}.{b[1] & 0x0F}";
-            case 0xF0: return "Block map";
-            case 0x10: return "Video timing block";
-            case 0x40: return "Display information";
-            case 0x50: return "Localized strings";
-            case 0x60: return "Digital packet video link";
-            default: return $"Unknown (0x{b[0]:X2})";
+            case 0xF0: return Txt.EdidBlockMap;
+            case 0x10: return Txt.EdidBlockVideoTiming;
+            case 0x40: return Txt.EdidBlockDisplayInfo;
+            case 0x50: return Txt.EdidBlockLocalized;
+            case 0x60: return Txt.EdidBlockDpvl;
+            default: return Txt.EdidBlockUnknown($"{b[0]:X2}");
         }
     }
 

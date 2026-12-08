@@ -21,7 +21,7 @@ public static class SignIn
     /// </summary>
     public static string? FolderProblem(string exe) =>
         exe.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-            ? null : "Starting with Windows needs KOS installed under Program Files (a folder only administrators can change).";
+            ? null : KosToolbox.Core.Text.Txt.EngSignInFolder;
 
     public static bool Enabled() => Run($"/Query /TN \"{TaskName}\"").ExitCode == 0;
 
@@ -99,7 +99,7 @@ public static class SignIn
     /// PC would have no Start menu after the next sign-in (user decision 2026-12-06: Windows' menu never opens in its place).
     /// </summary>
     internal static string? DisableProblem(bool kosStartChosen, bool windowsStart) => kosStartChosen && !windowsStart
-        ? "KOS Start is the Start menu and Windows' own is off, and only KOS Engine starts KOS Start: without it there would be no Start menu after the next sign-in. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu first."
+        ? KosToolbox.Core.Text.Txt.EngSignInKosStart
         : null;
 
     public static void Disable()

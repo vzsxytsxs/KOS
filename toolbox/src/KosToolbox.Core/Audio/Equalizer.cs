@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Numerics;
 
 namespace KosToolbox.Core.Audio;
@@ -164,17 +165,17 @@ public static class Equalizer
     /// <summary>Null when the profile is valid, otherwise the reason it is not.</summary>
     public static string? Problem(EqProfile p)
     {
-        if (string.IsNullOrEmpty(p.Name) || p.Name.Length > 64) return "The name must be 1 to 64 characters.";
-        if (!(p.Preamp is >= -30 and <= 30)) return "The preamp must be between -30 and +30 dB.";
-        if (p.GraphicBands is not (0 or 10 or 15 or 31)) return "A graphic equalizer has 10, 15 or 31 bands.";
-        if (p.Bands.Count > 64) return "At most 64 bands are allowed.";
+        if (string.IsNullOrEmpty(p.Name) || p.Name.Length > 64) return Txt.EqProfileNameLength;
+        if (!(p.Preamp is >= -30 and <= 30)) return Txt.EqPreampRange;
+        if (p.GraphicBands is not (0 or 10 or 15 or 31)) return Txt.EqGraphicBandCount;
+        if (p.Bands.Count > 64) return Txt.EqMaxBands;
         for (var i = 0; i < p.Bands.Count; i++)
         {
             var b = p.Bands[i];
             var n = i + 1;
-            if (!(b.Frequency is >= 10 and <= 24000)) return $"Band {n}: the frequency must be between 10 and 24000 Hz.";
-            if (!(b.Q is >= 0.1 and <= 30)) return $"Band {n}: Q must be between 0.1 and 30.";
-            if (!(b.Gain is >= -30 and <= 30)) return $"Band {n}: the gain must be between -30 and +30 dB.";
+            if (!(b.Frequency is >= 10 and <= 24000)) return Txt.EqBandFrequency(n);
+            if (!(b.Q is >= 0.1 and <= 30)) return Txt.EqBandQ(n);
+            if (!(b.Gain is >= -30 and <= 30)) return Txt.EqBandGain(n);
         }
         return null;
     }

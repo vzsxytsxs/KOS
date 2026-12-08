@@ -152,7 +152,7 @@ public static class BuildRun
         log.Feed($"KOS Builder: {engine.BuildScript} {string.Join(" ", args)}");
         // A whole build with ESD compression takes hours; the engine itself stops on errors.
         var r = await runner.RunAsync(engine.BuildScript, args, log.Feed, TimeSpan.FromHours(8), ct).ConfigureAwait(false);
-        log.Feed(r.TimedOut ? Txt.BuilderBuildTimedOut : $"KOS Builder: build.ps1 exited with code {r.ExitCode}.");
+        log.Feed(r.TimedOut ? Txt.BuilderBuildTimedOut : Txt.BuilderBuildExited(r.ExitCode));
         return new BuildResult(r.ExitCode, r.TimedOut, log.Folder);
     }
 }

@@ -2,6 +2,7 @@ using KosToolbox.Core.Execution;
 using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Settings;
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Tweaks;
 using Microsoft.Win32;
 using static KosToolbox.Core.Settings.Hive;
@@ -66,22 +67,22 @@ public static partial class KosCatalog
     {
         var gpus = NvidiaGpus();
         var classKeys = gpus.Where(g => g.DriverKey is not null).Select(g => $@"SYSTEM\CurrentControlSet\Control\Class\{g.DriverKey}").ToList();
-        string? NoNvidia() => gpus.Count == 0 ? "No NVIDIA GPU was found." : classKeys.Count == 0 ? "The NVIDIA driver isn't installed." : null;
-        string? NoGpu() => gpus.Count == 0 ? "No NVIDIA GPU was found." : null;
+        string? NoNvidia() => gpus.Count == 0 ? Txt.GpuNoNvidia : classKeys.Count == 0 ? Txt.NvDriverNotInstalled : null;
+        string? NoGpu() => gpus.Count == 0 ? Txt.GpuNoNvidia : null;
         const string Driver = "Driver", Panel = "Control Panel and tray", Tasks = "Scheduled tasks";
 
-        var pstate = Toggle("nv-pstate", "Dynamic P-states",
-            "Lets the GPU lower clocks and voltage when idle. Off keeps it at full clocks (P0) all the time: more heat and power use.", Pages.Gpu, null, Driver);
+        var pstate = Toggle("nv-pstate", Txt.NvPstateName,
+            Txt.NvPstateDescription, Pages.Gpu, null, Driver);
         foreach (var k in classKeys) pstate.Add(R(LocalMachine, k, "DisableDynamicPstate"), (On, Target.SetOrAbsent("0")), (Off, S("1")));
         yield return pstate.With(t => { t.RequiresReboot = true; t.Measurable = true; t.Compatibility = NoNvidia; t.Source = NvTool + " (Dynamic Power State)"; });
 
-        var hdcp = Toggle("nv-hdcp", "HDCP (copy protection)",
-            "High-bandwidth Digital Content Protection on HDMI/DisplayPort. Off can stop protected video (streaming services, Blu-ray) from playing.", Pages.Gpu, null, Driver);
+        var hdcp = Toggle("nv-hdcp", Txt.NvHdcpName,
+            Txt.NvHdcpDescription, Pages.Gpu, null, Driver);
         foreach (var k in classKeys) hdcp.Add(R(LocalMachine, k, "RMHdcpKeyglobZero"), (On, Target.SetOrAbsent("0")), (Off, S("1")));
         yield return hdcp.With(t => { t.RequiresReboot = true; t.Compatibility = NoNvidia; t.Source = NvTool + " (HDCP)"; });
 
-        var msi = Toggle("nv-msi", "MSI mode (GPU)",
-            "Message-signaled interrupts for the GPU, with the interrupt priority left undefined. The same values as Devices › Interrupts.", Pages.Gpu, null, Driver);
+        var msi = Toggle("nv-msi", Txt.NvMsiName,
+            Txt.NvMsiDescription, Pages.Gpu, null, Driver);
         foreach (var (id, _) in gpus)
         {
             var irq = $@"SYSTEM\CurrentControlSet\Enum\{id}\Device Parameters\Interrupt Management";
@@ -90,39 +91,36 @@ public static partial class KosCatalog
         }
         yield return msi.With(t => { t.RequiresReboot = true; t.Measurable = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Basics Tweaks › MSI)"; });
 
-        yield return Toggle("nv-write-combining", "Write combining",
-                "The driver's write-combined memory writes. The NVIDIA tool turns it off (DisableWriteCombining).", Pages.Gpu, null, Driver)
+        yield return Toggle("nv-write-combining", Txt.NvWriteCombiningName,
+                Txt.NvWriteCombiningDescription, Pages.Gpu, null, Driver)
             .Reg(LocalMachine, Nvlddmkm, "DisableWriteCombining", RegistryValueKind.DWord, null, "1")
             .With(t => { t.RequiresReboot = true; t.Measurable = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Basics Tweaks › Write Combining)"; });
 
-        yield return Toggle("nv-telemetry", "Driver telemetry",
-                "Telemetry sent by the display driver (SendTelemetryData).", Pages.Gpu, null, Driver)
+        yield return Toggle("nv-telemetry", Txt.NvTelemetryName,
+                Txt.NvTelemetryDescription, Pages.Gpu, null, Driver)
             .Reg(LocalMachine, Nvlddmkm + @"\Global\Startup", "SendTelemetryData", RegistryValueKind.DWord, null, "0")
             .With(t => { t.RequiresReboot = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Basics Tweaks › Telemetry)"; });
 
-        var logging = Toggle("nv-logging", "Driver event logging", "Warning, paging, event and error entries the driver writes to the event log.", Pages.Gpu, null, Driver);
+        var logging = Toggle("nv-logging", Txt.NvLoggingName, Txt.NvLoggingDescription, Pages.Gpu, null, Driver);
         foreach (var name in new[] { "LogWarningEntries", "LogPagingEntries", "LogEventEntries", "LogErrorEntries" })
             logging.Add(R(LocalMachine, Nvlddmkm + @"\Parameters", name), (On, Target.SetOrAbsent("1")), (Off, S("0")));
         yield return logging.With(t => { t.RequiresReboot = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Misc › Nvidia Logging)"; });
 
-        yield return Toggle("nv-display-power-saving", "Display power saving", "The driver's display power saving.", Pages.Gpu, null, Driver)
+        yield return Toggle("nv-display-power-saving", Txt.NvDisplayPowerSavingName, Txt.NvDisplayPowerSavingDescription, Pages.Gpu, null, Driver)
             .Add(R(LocalMachine, Nvlddmkm + @"\Global\NVTweak", "DisplayPowerSaving"), (On, Target.SetOrAbsent("1")), (Off, S("0")))
             .Add(R(LocalMachine, NvSoftware + @"\Global\NVTweak", "DisplayPowerSaving"), (On, Target.SetOrAbsent("1")), (Off, S("0")))
             .With(t => { t.RequiresReboot = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Misc › Display Power Saving)"; });
 
         // ECC through NVML (like nvidia-smi -e): available when NVML reports support (professional cards and some GeForce RTX 40/50).
-        var ecc = Toggle("nv-ecc", "Error correcting code (ECC)", "ECC on the GPU memory: catches and fixes memory errors, at a small cost in performance and usable VRAM. Available on cards that support it (workstation and data-center cards, and some GeForce RTX 40/50 like the RTX 4090 and 5090); detected through the driver.", Pages.Gpu, null, Driver);
+        var ecc = Toggle("nv-ecc", Txt.NvEccName, Txt.NvEccDescription, Pages.Gpu, null, Driver);
         List<GpuDevice> nvml;
         try { nvml = gpus.Count == 0 ? new() : (NvmlDeviceSource ?? GpuTuner.List)(); }
         catch (Exception ex) { nvml = new(); Log.Warn($"ECC: NVML isn't available: {ex.Message}"); }
         foreach (var d in nvml) ecc.Add(new NvidiaEccSetting(d.BusId), (On, S("1")), (Off, S("0")));
         yield return ecc.With(t => { t.RequiresReboot = true; t.Compatibility = NoNvidia; t.Source = NvTool + " (Misc › ECC, nvidia-smi -e; here through NVML)"; });
 
-        var regTweaks = Choice("nv-registry-tweaks", "Driver registry tweaks",
-            "About 70 driver registry values that turn off power gating, clock gating, ASPM, idle slowdown and several protections. " +
-            "Optimized keeps the GPU at full power all the time: more heat and power. Driver default removes every override. " +
-            "Optimized also turns off DSC (high-refresh modes may go black), HDCP 2.2 (protected video stops) and ECC.",
-            Pages.Gpu, null, Driver, ("default", "Driver default"), ("optimized", "Optimized"));
+        var regTweaks = Choice("nv-registry-tweaks", Txt.NvRegistryTweaksName, Txt.NvRegistryTweaksDescription,
+            Pages.Gpu, null, Driver, ("default", Txt.DrsDriverDefault), ("optimized", Txt.NvOptimized));
         foreach (var k in classKeys)
             foreach (var (name, value) in NvRegistryTweaks())
                 regTweaks.Add(R(LocalMachine, k, name), ("default", Del), ("optimized", S(value.ToString())));
@@ -131,26 +129,26 @@ public static partial class KosCatalog
         {
             t.RequiresReboot = true; t.Measurable = true; t.WindowsDefault = "default"; t.Compatibility = NoNvidia; t.Source = "nvlddmkm registry values (driver class key)";
             t.ConfirmationOption = "optimized";
-            t.ConfirmationNote = "Optimized turns off DSC (high-refresh modes may go black), HDCP 2.2 (streaming DRM stops working) and ECC. The GPU stays at full power all the time. Driver default undoes it after a restart.";
+            t.ConfirmationNote = Txt.NvRegistryTweaksConfirmation;
         });
 
-        yield return Toggle("nv-container", "NVIDIA Control Panel (Display Container service)",
-                "The NVDisplay.ContainerLocalSystem service, which the NVIDIA Control Panel and the tray icon need.", Pages.Gpu, null, Panel)
+        yield return Toggle("nv-container", Txt.NvContainerName,
+                Txt.NvContainerDescription, Pages.Gpu, null, Panel)
             .Svc("NVDisplay.ContainerLocalSystem", "2", "4")
             .With(t => { t.RequiresReboot = true; t.Source = NvTool + " (Nvidia Control Panel)"; });
 
-        yield return Toggle("nv-tray", "NVIDIA tray icon", "The NVIDIA icon in the notification area.", Pages.Gpu, null, Panel)
+        yield return Toggle("nv-tray", Txt.NvTrayName, Txt.NvTrayDescription, Pages.Gpu, null, Panel)
             .Reg(LocalMachine, NvSoftware + @"\Global\CoProcManager", "ShowTrayIcon", RegistryValueKind.DWord, null, "0")
             .Reg(LocalMachine, NvSoftware + @"\NvTray", "StartOnLogin", RegistryValueKind.DWord, null, "0")
             .Reg(LocalMachine, Nvlddmkm + @"\Global\NVTweak", "HideXGpuTrayIcon", RegistryValueKind.DWord, null, "1")
             .With(t => { t.RequiresReboot = true; t.Compatibility = NoGpu; t.Source = NvTool + " (Misc › Nvidia Tray Icon)"; });
 
-        yield return Toggle("nv-dlss-indicator", "DLSS indicator", "Shows the DLSS version and mode in the corner of games that use it.", Pages.Gpu, null, Panel)
+        yield return Toggle("nv-dlss-indicator", Txt.NvDlssIndicatorName, Txt.NvDlssIndicatorDescription, Pages.Gpu, null, Panel)
             .Add(R(LocalMachine, NvSoftware + @"\Global\NGXCore", "ShowDlssIndicator"), (On, S("1024")), (Off, Target.SetOrAbsent("0")))
             .With(t => { t.Compatibility = NoGpu; t.Source = NvTool + " (Misc › DLSS Indicator)"; });
 
-        var tasks = Toggle("nv-tasks", "NVIDIA scheduled tasks",
-            "Crash reports (NvTmRep), the daily driver update check and the GeForce Experience self-update. Tasks that don't exist are skipped.", Pages.Gpu, null, Tasks);
+        var tasks = Toggle("nv-tasks", Txt.NvTasksName,
+            Txt.NvTasksDescription, Pages.Gpu, null, Tasks);
         foreach (var name in new[] { "NvTmRep_CrashReport1", "NvTmRep_CrashReport2", "NvTmRep_CrashReport3", "NvTmRep_CrashReport4", "NvDriverUpdateCheckDaily", "NVIDIA GeForce Experience SelfUpdate" })
             tasks.AddSpec(new ScheduledTaskSetting($@"\{name}_{{B2FE1952-0186-46C3-BAEC-A80AA35AC5B8}}"), optional: true, (On, S("1")), (Off, S("0")));
         yield return tasks.With(t => t.Source = NvTool + " (Basics Tweaks › Crash Report, Driver Update Check, GeForce Experience Self Update)");
@@ -159,33 +157,32 @@ public static partial class KosCatalog
     static IEnumerable<ActionItem> NvidiaActions()
     {
         const string Profiles = "Driver profiles (NVIDIA Profile Inspector)", Maintenance = "Maintenance";
-        foreach (var (id, name, label) in new[] { ("basic", "Basic profile", "Basic Profile"), ("latency", "Latency profile", "Latency Profile"), ("fps", "FPS average profile", "Fps Average") })
+        foreach (var (id, name, label) in new[] { ("basic", Txt.NvProfileBasic, "Basic Profile"), ("latency", Txt.NvProfileLatency, "Latency Profile"), ("fps", Txt.NvProfileFps, "Fps Average") })
             yield return new()
             {
-                Id = $"nvpi-{id}", Name = name, Page = Pages.Gpu, Group = Profiles, ButtonText = "Import",
-                Description = $"Imports the bundled {id}.nip (checked against its pinned SHA-256; nothing is downloaded) into the driver, replacing the settings of the profile it targets, the global Base profile (like Profile Inspector's Replace): it turns G-SYNC/VRR and V-Sync off, sets the power mode to maximum performance, limits pre-rendered frames to 1, removes the shader cache size limit, zeroes the driver's event-log thresholds and, in the latency and FPS profiles, changes texture LOD bias. The previous settings are saved as a .nip backup first.",
+                Id = $"nvpi-{id}", Name = name, Page = Pages.Gpu, Group = Profiles, ButtonText = Txt.NvImportButton,
+                Description = Txt.NvProfileDescription(id),
                 Run = ct => ImportNipAsync(id, ct), Source = NvTool + $" (Nvidia Profile Inspector › {label})",
             };
 
         yield return new()
         {
-            Id = "nv-shader-cache", Name = "Clear shader cache", Page = Pages.Gpu, Group = Maintenance, ButtonText = "Clear",
-            Description = @"Deletes the NVIDIA shader cache (%LocalAppData%\NVIDIA\DXCache and GLCache). Games rebuild it, so the first launch after is slower.",
+            Id = "nv-shader-cache", Name = Txt.NvShaderCacheName, Page = Pages.Gpu, Group = Maintenance, ButtonText = Txt.CatClearButton,
+            Description = Txt.NvShaderCacheDescription,
             Run = ClearNvidiaShaderCacheAsync, Source = NvTool + " (Clear Shader Cache)",
         };
 
         var debloat = new ScriptRef(@"Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd", "CECBCE195C6E195C6331F591ED96C80AEEFBBFE766CDCCEF2D5CFE1824CF9706") { Timeout = TimeSpan.FromMinutes(10) };
-        const string Removes = "telemetry (NvTelemetry64), NvCamera, NVWMI, the CUDA PTX JIT compiler, NVENC/NVDEC Media Foundation encoders (nvEncMFT/nvDevMFT), nvtopps, the profile updater and debug tools. Deleted driver files only come back by reinstalling the driver.";
         yield return new()
         {
-            Id = "nv-debloat", Name = "Driver debloat (keeps NVIDIA app / GeForce Experience)", Page = Pages.Gpu, Group = Maintenance, ButtonText = "Debloat", RequiresReboot = true,
-            Description = "Advanced. Deletes driver components: " + Removes + " Apps that use NVENC through Media Foundation or CUDA PTX may stop working until then.",
+            Id = "nv-debloat", Name = Txt.NvDebloatName, Page = Pages.Gpu, Group = Maintenance, ButtonText = Txt.NvDebloatButton, RequiresReboot = true,
+            Description = Txt.NvDebloatDescription,
             Script = debloat with { Args = "keepapp" }, Source = NvTool + " (Driver Debloat, answer y); converted to nvidia-debloat.cmd",
         };
         yield return new()
         {
-            Id = "nv-debloat-app", Name = "Driver debloat (without NVIDIA app / GeForce Experience)", Page = Pages.Gpu, Group = Maintenance, ButtonText = "Debloat", RequiresReboot = true,
-            Description = "Advanced. Same as above, and also removes C:\\Program Files\\NVIDIA Corporation and the capture libraries (NvFBC/NvIFR) the NVIDIA app, GeForce Experience and some streaming apps use.",
+            Id = "nv-debloat-app", Name = Txt.NvDebloatAppName, Page = Pages.Gpu, Group = Maintenance, ButtonText = Txt.NvDebloatButton, RequiresReboot = true,
+            Description = Txt.NvDebloatAppDescription,
             Script = debloat with { Args = "removeapp" }, Source = NvTool + " (Driver Debloat, answer n); converted to nvidia-debloat.cmd",
         };
     }
@@ -207,8 +204,7 @@ public static partial class KosCatalog
         // Always "Replace" (without Profile Inspector's prompt): the profile goes back to default and receives only what the .nip has.
         var (applied, refused, backups) = await Task.Run(() => DriverSettings.ReplaceFromNip(bytes, backupDir), ct);
         Log.Info($"Driver profile {name}.nip imported (replace): {applied} setting(s); refused: {string.Join(", ", refused)}; backup: {string.Join(", ", backups)}");
-        return $"{name}.nip imported: {applied} driver setting(s) written, replacing the profile's previous settings (backup in {backupDir})."
-               + (refused.Count > 0 ? $" Not in this driver: {string.Join(", ", refused)}." : "");
+        return Txt.NipImported(name, applied, backupDir) + (refused.Count > 0 ? Txt.NipNotInDriver(string.Join(", ", refused)) : "");
     }
     static Task<string> ClearNvidiaShaderCacheAsync(CancellationToken ct)
     {
@@ -222,6 +218,6 @@ public static partial class KosCatalog
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped++; } // in use by an open game
             }
         Log.Info($"NVIDIA shader cache: {deleted} files deleted, {skipped} skipped.");
-        return Task.FromResult(skipped == 0 ? $"{deleted} files deleted." : $"{deleted} files deleted; {skipped} in use were skipped (close the games and try again).");
+        return Task.FromResult(Txt.ShaderCacheCleared(deleted, skipped));
     }
 }

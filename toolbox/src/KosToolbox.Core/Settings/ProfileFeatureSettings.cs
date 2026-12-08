@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using Microsoft.Win32;
 
 namespace KosToolbox.Core.Settings;
@@ -98,8 +99,8 @@ public sealed class FirewallRulesSetting : ISetting
     {
         using var key = Registry.LocalMachine.OpenSubKey(Path);
         using var defaults = Registry.LocalMachine.OpenSubKey(Defaults);
-        return key is null ? "Firewall rules key is missing."
-            : defaults is null || defaults.ValueCount == 0 ? "The default Windows Firewall rules are missing." : null;
+        return key is null ? Txt.SetNoFirewallRulesKey
+            : defaults is null || defaults.ValueCount == 0 ? Txt.SetNoDefaultFirewallRules : null;
     }
 
     public string? Read()

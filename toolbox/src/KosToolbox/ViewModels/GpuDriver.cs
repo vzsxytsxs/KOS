@@ -194,7 +194,7 @@ public sealed class GpuDriverViewModel : ObservableObject
 
     async Task UseFileAsync()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = Txt.ChooseNvidiaPackage, Filter = "NVIDIA driver (*.exe)|*.exe" };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = Txt.ChooseNvidiaPackage, Filter = Txt.NvidiaDriverFilter };
         if (dialog.ShowDialog() != true) return;
         var file = dialog.FileName;
         await RunAsync(async () =>

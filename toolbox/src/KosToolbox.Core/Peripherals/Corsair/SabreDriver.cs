@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Peripherals.Hid;
 using KosToolbox.Core.Peripherals.Odm;
 
@@ -142,34 +143,34 @@ public sealed class SabreDriver : PeripheralDriver
 
     public override PeripheralState SetDpi(int x, int y)
     {
-        Require(x == y, "This mouse has one DPI for both axes.");
-        Require(SabreCodec.ValidDpi(x), $"DPI goes from {SabreCodec.DpiMin} to {SabreCodec.DpiMax} in steps of {SabreCodec.DpiStep}.");
-        return Write(s => (SabreCodec.StagesAt + 4 * (s.ActiveStage ?? throw Unread("active DPI stage")), SabreCodec.EncodeStage(x)));
+        Require(x == y, Txt.PeriOneDpi);
+        Require(SabreCodec.ValidDpi(x), Txt.PeriDpiRangeStep($"{SabreCodec.DpiMin}", $"{SabreCodec.DpiMax}", $"{SabreCodec.DpiStep}"));
+        return Write(s => (SabreCodec.StagesAt + 4 * (s.ActiveStage ?? throw Unread(Txt.PeriWhatActiveStage)), SabreCodec.EncodeStage(x)));
     }
 
     public override PeripheralState SetActiveStage(int stage)
     {
         var count = _settings?.StageCount ?? 0;
-        Require(stage >= 1 && stage <= count, $"Choose a stage from 1 to {count}.");
+        Require(stage >= 1 && stage <= count, Txt.PeriChooseStage($"{count}"));
         return Write(_ => (SabreCodec.ActiveStageAt, SabreCodec.Pair(stage - 1)));
     }
 
     public override PeripheralState SetPollingRate(int hz)
     {
-        Require(SabreCodec.Rates.Contains(hz), $"This mouse takes {string.Join(", ", SabreCodec.Rates)} Hz.");
+        Require(SabreCodec.Rates.Contains(hz), Txt.PeriMouseTakesHz(string.Join(", ", SabreCodec.Rates)));
         return Write(_ => (SabreCodec.PollingAt, SabreCodec.Pair(SabreCodec.RateCode(hz))));
     }
 
     /// <summary>The sleep time in seconds: one of the Web Hub's choices (1, 3, 5, 10, 20, 30 or 40 minutes).</summary>
     public override PeripheralState SetSleep(int seconds)
     {
-        Require(seconds % 60 == 0 && SabreCodec.SleepMinutes.Contains(seconds / 60), $"The sleep time is {string.Join(", ", SabreCodec.SleepMinutes)} minutes.");
+        Require(seconds % 60 == 0 && SabreCodec.SleepMinutes.Contains(seconds / 60), Txt.PeriSleepTimeIs(string.Join(", ", SabreCodec.SleepMinutes)));
         return Write(_ => (SabreCodec.SleepAt, SabreCodec.Pair(seconds / 10)));
     }
 
     public PeripheralState SetLiftOff(SabreLift lift) => Write(s =>
     {
-        if (s.SurfaceCalibration != false) throw new PeripheralException("The lift-off distance follows the surface calibration while that is on (iCUE greys it out too).");
+        if (s.SurfaceCalibration != false) throw new PeripheralException(Txt.PeriLiftOffCalibration);
         return (SabreCodec.LiftOffAt, SabreCodec.Pair((int)lift));
     });
 
@@ -180,17 +181,17 @@ public sealed class SabreDriver : PeripheralDriver
     /// <summary>Button <paramref name="key"/> (1 left, 2 right, 3 middle, 4 back, 5 forward). A map without a left click is refused.</summary>
     public PeripheralState SetButton(int key, SabreAction action)
     {
-        Require(key is >= 1 and <= SabreCodec.Keys, "Choose a button from 1 to 5.");
+        Require(key is >= 1 and <= SabreCodec.Keys, Txt.PeriChooseButton5);
         return Write(s =>
         {
-            var after = (s.Buttons ?? throw Unread("buttons")).ToArray();
+            var after = (s.Buttons ?? throw Unread(Txt.PeriWhatButtons)).ToArray();
             after[key - 1] = action;
-            if (!after.Contains(SabreAction.Left)) throw new PeripheralException("A left click has to stay on one button.");
+            if (!after.Contains(SabreAction.Left)) throw new PeripheralException(Txt.PeriLeftClickStays);
             return (SabreCodec.ButtonsAt + 4 * (key - 1), SabreCodec.EncodeButton(action));
         });
     }
 
-    static PeripheralException Unread(string what) => new($"The mouse's {what} didn't read back as expected; nothing is written.");
+    static PeripheralException Unread(string what) => new(Txt.PeriMouseUnread(what));
 
     /// <summary>
     /// Reads the memory, lets <paramref name="plan"/> choose the field and its new bytes (it may refuse), checks the field's current
@@ -203,11 +204,11 @@ public sealed class SabreDriver : PeripheralDriver
         {
             var image = ReadImage(t) ?? throw new PeripheralAsleepException();
             var (address, data) = plan(SabreCodec.Decode(image));
-            if (!SabreCodec.BlockValid(image, address, data.Length)) throw Unread($"field at {address:X2}");
+            if (!SabreCodec.BlockValid(image, address, data.Length)) throw Unread(Txt.PeriWhatField($"{address:X2}"));
             if (Exchange(t, SabreCodec.Request(SabreCodec.WriteMemory, address, data), attempts: 1) is { } ack && ack[2] != 0)
-                return $"The mouse refused the change (status {ack[2]:X2}).";
+                return Txt.PeriMouseRefusedStatus($"{ack[2]:X2}");
             return ReadBytes(t, address, data.Length) is { } back && back.AsSpan().SequenceEqual(data) ? null
-                : "The mouse doesn't show the new value when read back.";
+                : Txt.PeriMouseNoNewValue;
         });
         var state = Read();
         return problem is null ? state : throw new ReadBackException(problem, state);

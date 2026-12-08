@@ -66,8 +66,8 @@ public sealed class ScreenshotHost : IDisposable
             if (msg.message == WmHotkey && msg.hwnd == _overlay.Handle)
             {
                 var since = Stopwatch.StartNew();
-                try { if (!_overlay.IsOpen && _settings().IsOn) _overlay.Begin(full: msg.wParam == HotkeyFull, since); }
-                catch (Exception ex) { Log.Error("Screenshot failed", ex); _overlay.Close(); _notify("Screenshot failed", ex.Message, true); }
+                try { if (!_overlay.IsOpen && _settings().IsOn) { KosToolbox.Core.Text.UiLanguage.Reload(); _overlay.Begin(full: msg.wParam == HotkeyFull, since); } }
+                catch (Exception ex) { Log.Error("Screenshot failed", ex); _overlay.Close(); _notify(KosToolbox.Core.Text.Txt.EngShotFailed, ex.Message, true); }
                 continue;
             }
             TranslateMessage(ref msg);
@@ -97,7 +97,8 @@ public sealed class ScreenshotHost : IDisposable
         if (!ok && !same)
         {
             Log.Warn($"The {what} screenshot hotkey couldn't be registered (another program may use it): {Native.Win32Message(Marshal.GetLastWin32Error())}");
-            _notify("Screenshot hotkey doesn't work", $"Another program uses it, so the {what} screenshot key does nothing. Choose another in KOS Governor.", true);
+            KosToolbox.Core.Text.UiLanguage.Reload();
+            _notify(KosToolbox.Core.Text.Txt.EngShotKeyBusyTitle, KosToolbox.Core.Text.Txt.EngKeyBusy(id == HotkeyFull ? KosToolbox.Core.Text.Txt.EngKeyShotFull : KosToolbox.Core.Text.Txt.EngKeyShotRegion), true);
         }
     }
 

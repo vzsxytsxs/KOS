@@ -17,14 +17,14 @@ class ProtocolV2Test {
     @Test fun hello_carries_the_screenshot_switch_off_unless_said() {
         assertEquals(PcInfo(2, "", false, true), PcInfo.parse(JSONObject("""{"t":"hello","v":2,"power":false,"shot":true}""")))
         assertEquals(false, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"power":true}""")).shot) // a PC that doesn't send it: hidden
-        assertEquals("Turn on Screenshots in KOS Toolbox (System › Phone).", Replies.text("shot-off"))
+        assertEquals("Turn on Screenshots in KOS Toolbox (System › Phone).", Replies.text(StringsXml.en, "shot-off"))
     }
 
     @Test fun hello_carries_the_clip_switch_off_unless_said() {
         assertEquals(true, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"clip":true}""")).clip)
         assertEquals(false, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"shot":true}""")).clip) // an older PC: hidden
-        assertEquals("Turn on Save clip in KOS Toolbox (System › Phone).", Replies.text("clip-off"))
-        assertEquals("12 clips an hour from phones: try again later.", Replies.text("clip-limit"))
+        assertEquals("Turn on Save clip in KOS Toolbox (System › Phone).", Replies.text(StringsXml.en, "clip-off"))
+        assertEquals("12 clips an hour from phones: try again later.", Replies.text(StringsXml.en, "clip-limit"))
     }
 
     @Test fun hello_carries_the_version_the_mac_and_the_power_switch() {
@@ -91,11 +91,11 @@ class ProtocolV2Test {
     @Test fun the_session_summary_hides_what_wasn_t_measured() {
         val s = SessionSummary.parse(JSONObject("""{"t":"session","game":"Portal 2","minutes":42,"fps":143,"low1":-1,"cpuTemp":78,"gpuTemp":-7,"summary":"42 min of Portal 2."}"""))
         assertEquals(SessionSummary("Portal 2", 42, 143, -1, 78, -1, "42 min of Portal 2."), s)
-        assertEquals(listOf("Played" to "42 min", "Average FPS" to "143", "CPU average" to "78 °C"), s.lines())
-        val all = s.copy(low1 = 98, gpuTemp = 71).lines().map { it.first }
+        assertEquals(listOf("Played" to "42 min", "Average FPS" to "143", "CPU average" to "78 °C"), s.lines(StringsXml.en))
+        val all = s.copy(low1 = 98, gpuTemp = 71).lines(StringsXml.en).map { it.first }
         assertEquals(listOf("Played", "Average FPS", "1 % low", "CPU average", "GPU average"), all)
         val bare = SessionSummary.parse(JSONObject("""{"t":"session"}"""))
-        assertEquals(listOf("Played" to "0 min"), bare.lines()) // nothing measured: only the time
+        assertEquals(listOf("Played" to "0 min"), bare.lines(StringsXml.en)) // nothing measured: only the time
     }
 
     @Test fun a_screenshot_is_a_jpeg_and_its_file_name_is_cleaned() {
@@ -137,7 +137,7 @@ class ProtocolV2Test {
         assertTrue(on.apply(JSONObject("""{"cpu":3}""")).replay) // a line without it keeps it
         assertFalse(on.apply(JSONObject("""{"replay":false}""")).replay)
         for (code in listOf("replay-off", "replay-not-recording", "replay-unavailable", "clip-busy", "clip-off", "clip-limit"))
-            assertFalse(code, Replies.text(code).startsWith("The PC refused:"))
+            assertFalse(code, Replies.text(StringsXml.en, code).startsWith("The PC refused:"))
     }
 
     @Test fun covers_are_asked_one_at_a_time_and_each_once() {
@@ -157,10 +157,10 @@ class ProtocolV2Test {
     }
 
     @Test fun refusals_say_what_to_do() {
-        assertTrue("Power from the phone" in Replies.text("power-off"))
-        assertTrue("3 seconds" in Replies.text("shot-busy"))
-        assertFalse(Replies.text("game-unknown").startsWith("The PC refused:"))
+        assertTrue("Power from the phone" in Replies.text(StringsXml.en, "power-off"))
+        assertTrue("3 seconds" in Replies.text(StringsXml.en, "shot-busy"))
+        assertFalse(Replies.text(StringsXml.en, "game-unknown").startsWith("The PC refused:"))
         for (code in listOf("game-failed", "power-failed", "audio-unknown", "audio-failed", "shot-failed"))
-            assertFalse(code, Replies.text(code).startsWith("The PC refused:"))
+            assertFalse(code, Replies.text(StringsXml.en, code).startsWith("The PC refused:"))
     }
 }

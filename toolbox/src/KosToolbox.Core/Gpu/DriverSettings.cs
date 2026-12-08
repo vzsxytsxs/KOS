@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -28,7 +29,7 @@ public sealed class DrsSession : IDisposable
 /// <summary>Driver profile (the global one or a game/app one).</summary>
 public sealed record DrsProfile(IntPtr Handle, string Name, bool Predefined, bool IsGlobal)
 {
-    public override string ToString() => IsGlobal ? "Global driver profile" : Name;
+    public override string ToString() => IsGlobal ? Txt.DrsGlobalProfile : Name;
 }
 
 /// <summary>

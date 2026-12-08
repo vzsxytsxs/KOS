@@ -1,0 +1,31 @@
+# Txt.Peripherals.cs: the same in English and Portuguese on purpose
+PeripheralInfo         # "Info" is used in Portuguese too
+PeripheralVidPid       # ids
+Bluetooth              # brand name
+PeripheralDpi          # unit
+PeripheralFirmware     # same word in Portuguese
+HidInterfaceHeader     # same word in Portuguese
+PeripheralSwitches     # keyboard switches: the word Portuguese users use
+PeripheralMacros       # same word in Portuguese
+PeripheralMacroSlot
+SharkFnMacro
+SharkMacroHeader
+PeripheralModePlain    # "Normal" is Portuguese too
+PeripheralModeNone     # symbol
+PeripheralGamemodeRt   # feature name (rapid trigger)
+PeripheralRapidTrigger
+PeripheralModeSnap     # feature name (snap tap)
+PeripheralModeModTap   # feature name (mod-tap)
+CorsairHeader          # brand and model names
+SharkHeader
+CorsairMotionSync      # feature name
+CorsairWinLock         # the key's own label
+PeripheralDpiRange     # numbers only
+PeripheralStage
+HidIds
+HidInterface
+HidCollectionNumber
+HidLocation
+HidRevision
+HidUsage               # ids; the name part follows HidUsageName
+PeripheralGamemodeValues # the dump reaches only the empty "—"; the parts are pairs

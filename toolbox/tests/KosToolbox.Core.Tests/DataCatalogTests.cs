@@ -190,8 +190,9 @@ public class DataCatalogTests
     public void ATextLivesInTheDataOrInTxtNeverInBoth()
     {
         // the user's condition for moving texts into data/: one place per text. A text that is a Txt constant is written "@Txt.Name" in the JSON, never copied.
-        var txt = typeof(KosToolbox.Core.Text.Txt).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-            .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (f.Name, Value: (string)f.GetRawConstantValue()!)).Where(x => x.Value.Length >= MinDuplicateLength).ToList();
+        // a Txt text is a property (English and Portuguese, Phase 16); the tests read its English
+        var txt = typeof(KosToolbox.Core.Text.Txt).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(p => p.PropertyType == typeof(string)).Select(p => (p.Name, Value: (string)p.GetValue(null)!)).Where(x => x.Value.Length >= MinDuplicateLength).ToList();
         var byValue = txt.GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.First().Name);
         var strings = new List<(string Where, string Text)>();
         void Add(JsonElement owner, string property, string where)
@@ -217,7 +218,7 @@ public class DataCatalogTests
             Assert.False(byValue.TryGetValue(text, out var name), $"{where}: the text \"{(text.Length > 50 ? text[..50] + "..." : text)}\" is also KosToolbox.Core.Text.Txt.{name}: write \"@Txt.{name}\" in the data, or delete the constant");
         // every reference names a constant that exists
         foreach (var (where, text) in strings.Where(s => s.Text.StartsWith("@Txt.", StringComparison.Ordinal)))
-            Assert.True(typeof(KosToolbox.Core.Text.Txt).GetField(text["@Txt.".Length..]) is not null, $"{where}: {text} is not a Txt constant");
+            Assert.True(typeof(KosToolbox.Core.Text.Txt).GetProperty(text["@Txt.".Length..]) is { PropertyType: var t } && t == typeof(string), $"{where}: {text} is not a Txt text");
     }
 
     // ---------- the generator ----------

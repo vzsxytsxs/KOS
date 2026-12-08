@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Peripherals.Hid;
 
 namespace KosToolbox.Core.Peripherals.Batteries;
@@ -156,7 +157,7 @@ public sealed class PlayStationDriver : PeripheralDriver
     public override PeripheralState SetLighting(LightingEffect effect, int color)
     {
         if (!HasLightBar) throw Unsupported();
-        Require(effect is LightingEffect.Off or LightingEffect.Static, "The light bar takes one color, or off.");
+        Require(effect is LightingEffect.Off or LightingEffect.Static, Txt.PeriLightBar);
         var rgb = effect == LightingEffect.Off ? 0 : color & 0xFFFFFF;
         With(_gamepad, true, t =>
         {

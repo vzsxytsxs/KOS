@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Peripherals.Hid;
 
 namespace KosToolbox.Core.Peripherals.Royuan;
@@ -120,7 +121,7 @@ public sealed class RoyuanDriver : PeripheralDriver
         if (_model is null)
         {
             var id = Ask(t, RoyuanCodec.Request(new[] { RoyuanCodec.Identify }), RoyuanCodec.Identify)
-                ?? throw new PeripheralException("The keyboard didn't answer Identify.");
+                ?? throw new PeripheralException(Txt.PeriKbNoIdentify);
             var deviceId = RoyuanCodec.DeviceId(id);
             if (RoyuanCatalog.Find(Device.VendorId, Device.ProductId, deviceId) is not { } model)
             {
@@ -150,7 +151,7 @@ public sealed class RoyuanDriver : PeripheralDriver
         };
     });
 
-    PeripheralState Unidentified(uint id) => new() { Name = Device.Product, Protocol = $"Board {id} (not supported: nothing is written)" };
+    PeripheralState Unidentified(uint id) => new() { Name = Device.Product, Protocol = Txt.PeriBoardUnsupported($"{id}") };
 
     /// <summary>Nothing to read and nothing sent: KOS Governor asks every device for its battery on a timer.</summary>
     public override PeripheralBattery? ReadBattery() => null;
@@ -159,19 +160,19 @@ public sealed class RoyuanDriver : PeripheralDriver
     public override PeripheralState SetPollingRate(int hz)
     {
         var model = CatalogModel();
-        Require(model.PollingRates.Contains(hz), $"This keyboard takes {string.Join(", ", model.PollingRates)} Hz.");
+        Require(model.PollingRates.Contains(hz), Txt.PeriKeyboardTakesHz(string.Join(", ", model.PollingRates)));
         return Write(RoyuanCodec.EncodePolling(hz), t =>
         {
             var now = Ask(t, RoyuanCodec.Request(new[] { RoyuanCodec.GetPolling }), RoyuanCodec.GetPolling) is { } r ? RoyuanCodec.DecodePolling(r) : null;
-            return now == hz ? null : $"The keyboard shows {(now is null ? "no polling rate" : $"{now} Hz")} instead of {hz} Hz.";
+            return now == hz ? null : (now is null ? Txt.PeriKbShowsNoRate($"{hz}") : Txt.PeriKbShowsHz($"{now}", $"{hz}"));
         });
     }
 
     /// <summary>The board stores five steps (0..4): the percentage is rounded to 0, 25, 50, 75 or 100 % and that step is read back.</summary>
     public override PeripheralState SetBrightness(int percent)
     {
-        Require(percent is >= 0 and <= 100, "Brightness goes from 0 to 100 %.");
-        var light = _light ?? throw new PeripheralException("The lighting hasn't been read yet; nothing is written.");
+        Require(percent is >= 0 and <= 100, Txt.PeriBrightnessRange);
+        var light = _light ?? throw new PeripheralException(Txt.PeriLightingNotRead);
         return SetLight(light with { Brightness = (byte)Math.Round(percent / 25.0, MidpointRounding.AwayFromZero) });
     }
 
@@ -183,9 +184,9 @@ public sealed class RoyuanDriver : PeripheralDriver
 
     RoyuanLight Lighting(LightingEffect effect, int color, bool lit)
     {
-        Require(effect is LightingEffect.Static or LightingEffect.Breathing or LightingEffect.Spectrum, "Choose static, breathing or spectrum.");
-        Require(color is >= 0 and <= 0xFFFFFF, "The color is #RRGGBB.");
-        var light = _light ?? throw new PeripheralException("The lighting hasn't been read yet; nothing is written.");
+        Require(effect is LightingEffect.Static or LightingEffect.Breathing or LightingEffect.Spectrum, Txt.PeriChooseEffect3);
+        Require(color is >= 0 and <= 0xFFFFFF, Txt.PeriColorFormat);
+        var light = _light ?? throw new PeripheralException(Txt.PeriLightingNotRead);
         if (lit && light.Brightness == 0) light = light with { Brightness = 4 };
         return effect == LightingEffect.Spectrum
             ? light with { Mode = 3, Flags = RoyuanCodec.Rainbow }
@@ -196,12 +197,12 @@ public sealed class RoyuanDriver : PeripheralDriver
     public PeripheralState SetRapidTrigger(bool on, double stepMm)
     {
         CatalogModel();
-        var unit = RoyuanCodec.TravelUnitMm(_version ?? throw new PeripheralException("The firmware version wasn't read; nothing is written."));
-        if (on) Require(stepMm >= unit && stepMm <= PeripheralMagnetic.RtMaxMm, $"Rapid-trigger steps go from {unit} to {PeripheralMagnetic.RtMaxMm} mm.");
+        var unit = RoyuanCodec.TravelUnitMm(_version ?? throw new PeripheralException(Txt.PeriFirmwareNotRead));
+        if (on) Require(stepMm >= unit && stepMm <= PeripheralMagnetic.RtMaxMm, Txt.PeriRtStepsRange($"{unit}", $"{PeripheralMagnetic.RtMaxMm}"));
         return Write(t =>
         {
-            var now = ReadColumns(t) ?? throw new PeripheralException("The keyboard didn't answer the switch read; nothing is written.");
-            if (!now.Keys.Any()) throw new PeripheralException("The keyboard reports no keys; nothing is written.");
+            var now = ReadColumns(t) ?? throw new PeripheralException(Txt.PeriKbNoSwitchRead);
+            if (!now.Keys.Any()) throw new PeripheralException(Txt.PeriKbNoKeys);
             return SendColumns(t, now, RoyuanCodec.WithRapidTrigger(now, on, (ushort)Math.Round(stepMm / unit)));
         });
     }
@@ -209,23 +210,23 @@ public sealed class RoyuanDriver : PeripheralDriver
     /// <summary>The stored lighting bytes as given (modes 0..19, speed and brightness 0..4); restores what <see cref="StoredLight"/> read.</summary>
     public PeripheralState SetLight(RoyuanLight light)
     {
-        Require(light.Mode <= 19 && light.Speed <= 4 && light.Brightness <= 4 && light.Color is >= 0 and <= 0xFFFFFF, "Lighting: mode 0..19, speed and brightness 0..4, color #RRGGBB.");
+        Require(light.Mode <= 19 && light.Speed <= 4 && light.Brightness <= 4 && light.Color is >= 0 and <= 0xFFFFFF, Txt.PeriLightingFormat);
         var want = light with { Color = light.Color == 0xFFFFFF ? 0xFAFAFA : light.Color };
         return Write(RoyuanCodec.EncodeLight(light), t =>
         {
             var now = Ask(t, RoyuanCodec.Request(new[] { RoyuanCodec.GetLight }), RoyuanCodec.GetLight) is { } r ? RoyuanCodec.DecodeLight(r) : null;
-            return now == want ? null : now is null ? "The keyboard didn't answer the lighting read." : $"The keyboard shows lighting {now} instead of {want}.";
+            return now == want ? null : now is null ? Txt.PeriKbNoLightingRead : Txt.PeriKbShowsLighting($"{now}", $"{want}");
         });
     }
 
     public override PeripheralState SetProfile(int profile)
     {
         var model = CatalogModel();
-        Require(profile >= 1 && profile <= model.Profiles, $"Profiles go from 1 to {model.Profiles}.");
+        Require(profile >= 1 && profile <= model.Profiles, Txt.PeriProfilesRange($"{model.Profiles}"));
         return Write(RoyuanCodec.EncodeProfile(profile - 1), t =>
         {
             var now = Ask(t, RoyuanCodec.Request(new[] { RoyuanCodec.GetProfile }), RoyuanCodec.GetProfile) is { } r ? RoyuanCodec.DecodeProfile(r) + 1 : (int?)null;
-            return now == profile ? null : $"The keyboard shows profile {now?.ToString() ?? "(none)"} instead of {profile}.";
+            return now == profile ? null : Txt.PeriKbShowsProfile(now?.ToString() ?? Txt.PeriNoneShown, $"{profile}");
         });
     }
 
@@ -240,19 +241,19 @@ public sealed class RoyuanDriver : PeripheralDriver
     public PeripheralState SetKeyTravel(IReadOnlyCollection<int>? slots, PeripheralMagnetic travel)
     {
         CatalogModel();
-        Require(slots is null || slots.Count > 0 && slots.All(s => s is >= 0 and < RoyuanCodec.Slots), "Choose at least one key.");
-        var unit = RoyuanCodec.TravelUnitMm(_version ?? throw new PeripheralException("The firmware version wasn't read; nothing is written."));
+        Require(slots is null || slots.Count > 0 && slots.All(s => s is >= 0 and < RoyuanCodec.Slots), Txt.PeriChooseKeys);
+        var unit = RoyuanCodec.TravelUnitMm(_version ?? throw new PeripheralException(Txt.PeriFirmwareNotRead));
         const double A0 = PeripheralMagnetic.ActuationMinMm, A1 = PeripheralMagnetic.ActuationMaxMm;
-        Require(travel.ActuationMm is >= A0 and <= A1, $"Actuation goes from {A0} to {A1} mm.");
-        Require(travel.BottomDeadZoneMm is >= 0 and <= PeripheralMagnetic.DeadZoneMaxMm, $"The bottom dead zone goes from 0 to {PeripheralMagnetic.DeadZoneMaxMm} mm.");
+        Require(travel.ActuationMm is >= A0 and <= A1, Txt.PeriActuationRange($"{A0}", $"{A1}"));
+        Require(travel.BottomDeadZoneMm is >= 0 and <= PeripheralMagnetic.DeadZoneMaxMm, Txt.PeriDeadZoneRange($"{PeripheralMagnetic.DeadZoneMaxMm}"));
         if (travel.RapidTrigger)
             Require(travel.RtPressMm >= unit && travel.RtPressMm <= PeripheralMagnetic.RtMaxMm && travel.RtReleaseMm >= unit && travel.RtReleaseMm <= PeripheralMagnetic.RtMaxMm,
-                $"Rapid-trigger steps go from {unit} to {PeripheralMagnetic.RtMaxMm} mm.");
+                Txt.PeriRtStepsRange($"{unit}", $"{PeripheralMagnetic.RtMaxMm}"));
         ushort Counts(double mm) => (ushort)Math.Round(mm / unit);
         return Write(t =>
         {
-            var now = ReadColumns(t) ?? throw new PeripheralException("The keyboard didn't answer the switch read; nothing is written.");
-            if (!now.Keys.Any()) throw new PeripheralException("The keyboard reports no keys; nothing is written.");
+            var now = ReadColumns(t) ?? throw new PeripheralException(Txt.PeriKbNoSwitchRead);
+            if (!now.Keys.Any()) throw new PeripheralException(Txt.PeriKbNoKeys);
             return SendColumns(t, now, RoyuanCodec.WithTravel(now, Counts(travel.ActuationMm), travel.RapidTrigger,
                 Counts(travel.RtPressMm), Counts(travel.RtReleaseMm), Counts(travel.BottomDeadZoneMm), slots));
         });
@@ -262,8 +263,8 @@ public sealed class RoyuanDriver : PeripheralDriver
     public PeripheralState WriteColumns(RoyuanColumns want)
     {
         CatalogModel();
-        Require(want.Travel.All(c => c.Values.Length == RoyuanCodec.Slots) && want.Mode.Length == RoyuanCodec.Slots, $"A column has {RoyuanCodec.Slots} values.");
-        return Write(t => SendColumns(t, ReadColumns(t) ?? throw new PeripheralException("The keyboard didn't answer the switch read; nothing is written."), want));
+        Require(want.Travel.All(c => c.Values.Length == RoyuanCodec.Slots) && want.Mode.Length == RoyuanCodec.Slots, Txt.PeriColumnValues($"{RoyuanCodec.Slots}"));
+        return Write(t => SendColumns(t, ReadColumns(t) ?? throw new PeripheralException(Txt.PeriKbNoSwitchRead), want));
     }
 
     /// <summary>
@@ -293,21 +294,21 @@ public sealed class RoyuanDriver : PeripheralDriver
         }
         if (sent.Count == 0) return null;
         var back = ReadColumns(t);
-        if (back is null) return "The keyboard didn't answer the switch read-back.";
+        if (back is null) return Txt.PeriKbNoSwitchReadBack;
         var wrong = back.Travel.Zip(want.Travel).Where(p => sent.Contains(p.First.SubOp) && !p.First.Values.AsSpan().SequenceEqual(p.Second.Values))
             .Select(p => p.First.SubOp)
             .Concat(back.Bytes.Zip(want.Bytes).Where(p => sent.Contains(p.First.SubOp) && !p.First.Values.AsSpan().SequenceEqual(p.Second.Values)).Select(p => p.First.SubOp))
             .ToList();
         if (sent.Contains(RoyuanCodec.DksActionsColumn) && !back.DksActions.AsSpan().SequenceEqual(want.DksActions)) wrong.Add(RoyuanCodec.DksActionsColumn);
-        return wrong.Count == 0 ? null : $"The keyboard shows other values for: {string.Join(", ", wrong.Select(Name))}.";
+        return wrong.Count == 0 ? null : Txt.PeriKbOtherValues(string.Join(", ", wrong.Select(Name)));
     }
 
     static string Name(byte subop) => subop switch
     {
-        RoyuanCodec.ActuationColumn => "actuation", RoyuanCodec.ReleaseColumn => "release point", RoyuanCodec.RtPressColumn => "rapid-trigger press",
-        RoyuanCodec.RtReleaseColumn => "rapid-trigger release", RoyuanCodec.DksPointColumn => "dynamic-keystroke first point",
-        RoyuanCodec.HoldTimeColumn => "mod-tap hold time", RoyuanCodec.DeadZoneColumn => "bottom dead zone", RoyuanCodec.DksActionsColumn => "dynamic-keystroke actions",
-        RoyuanCodec.PartnerColumn => "snap-tap partner", _ => "key mode",
+        RoyuanCodec.ActuationColumn => Txt.PeriColActuation, RoyuanCodec.ReleaseColumn => Txt.PeriColRelease, RoyuanCodec.RtPressColumn => Txt.PeriColRtPress,
+        RoyuanCodec.RtReleaseColumn => Txt.PeriColRtRelease, RoyuanCodec.DksPointColumn => Txt.PeriColDksPoint,
+        RoyuanCodec.HoldTimeColumn => Txt.PeriColHoldTime, RoyuanCodec.DeadZoneColumn => Txt.PeriColDeadZone, RoyuanCodec.DksActionsColumn => Txt.PeriColDksActions,
+        RoyuanCodec.PartnerColumn => Txt.PeriColPartner, _ => Txt.PeriColKeyMode,
     };
 
     void SendPages(IHidTransport t, List<byte[]> pages)
@@ -381,7 +382,7 @@ public sealed class RoyuanDriver : PeripheralDriver
         foreach (var l in changed) Send(t, RoyuanCodec.KeymapWrite(profile, slot, l, want[l]));
         foreach (var l in changed)
             if (ReadKeymap(t, profile, l) is not { } back || back[slot] != want[l])
-                return $"The keyboard shows another key in sub-layer {l}.";
+                return Txt.PeriKbOtherKeySubLayer($"{l}");
         return null;
     }
 
@@ -403,19 +404,19 @@ public sealed class RoyuanDriver : PeripheralDriver
     {
         CatalogModel();
         var unit = RoyuanCodec.TravelUnitMm(_version!.Value);
-        Require(_columns is { } c0 && slot is >= 0 and < RoyuanCodec.Slots && c0.Actuation[slot] != 0, "Choose a key.");
+        Require(_columns is { } c0 && slot is >= 0 and < RoyuanCodec.Slots && c0.Actuation[slot] != 0, Txt.PeriChooseKey);
         Require(mode.Kind is RoyuanCodec.KindPlain or RoyuanCodec.KindDks or RoyuanCodec.KindModTap or RoyuanCodec.KindToggle
-            or RoyuanCodec.KindToggleRepeat or RoyuanCodec.KindSnap, "Unknown key mode.");
-        Require(mode.Layers.Count == 4 && mode.Actions.Count == 4, "A key has four sub-layers.");
+            or RoyuanCodec.KindToggleRepeat or RoyuanCodec.KindSnap, Txt.PeriUnknownKeyMode);
+        Require(mode.Layers.Count == 4 && mode.Actions.Count == 4, Txt.PeriFourSubLayers);
         Require(mode.Kind != RoyuanCodec.KindSnap || mode.Partner is { } p0 && p0 != slot && p0 is >= 0 and < RoyuanCodec.Slots && _columns!.Actuation[p0] != 0,
-            "Snap tap needs another key as its partner.");
-        Require(mode.Kind != RoyuanCodec.KindModTap || mode.HoldMs is >= 10 and <= 2550, "The mod-tap hold time goes from 10 to 2550 ms.");
+            Txt.PeriSnapTapPartner);
+        Require(mode.Kind != RoyuanCodec.KindModTap || mode.HoldMs is >= 10 and <= 2550, Txt.PeriModTapHoldRange);
         Require(mode.Kind != RoyuanCodec.KindDks || mode.DksPointMm is >= PeripheralMagnetic.ActuationMinMm and <= PeripheralMagnetic.ActuationMaxMm,
-            $"The first point goes from {PeripheralMagnetic.ActuationMinMm} to {PeripheralMagnetic.ActuationMaxMm} mm.");
+            Txt.PeriFirstPointRange($"{PeripheralMagnetic.ActuationMinMm}", $"{PeripheralMagnetic.ActuationMaxMm}"));
         return Write(t =>
         {
-            var now = ReadColumns(t) ?? throw new PeripheralException("The keyboard didn't answer the switch read; nothing is written.");
-            var layers = ReadLayers(t, out var profile) ?? throw new PeripheralException("The keyboard didn't answer the keymap read; nothing is written.");
+            var now = ReadColumns(t) ?? throw new PeripheralException(Txt.PeriKbNoSwitchRead);
+            var layers = ReadLayers(t, out var profile) ?? throw new PeripheralException(Txt.PeriKbNoKeymapRead);
             var want = now.Copy();
             void Plain(int s) { want.Mode[s] = (byte)(want.Mode[s] & RoyuanCodec.RapidTriggerBit); want.Partner[s] = RoyuanCodec.NoPartner; }
             void LeavePair(int s)
@@ -461,13 +462,13 @@ public sealed class RoyuanDriver : PeripheralDriver
     public PeripheralState SetFnKey(int slot, RoyuanKey key)
     {
         CatalogModel();
-        Require(slot is >= 0 and < RoyuanCodec.Slots, "Choose a key.");
+        Require(slot is >= 0 and < RoyuanCodec.Slots, Txt.PeriChooseKey);
         return Write(t =>
         {
-            if (Ask(t, RoyuanCodec.Request(new[] { RoyuanCodec.GetProfile }), RoyuanCodec.GetProfile) is not { } p) throw new PeripheralException("The keyboard didn't answer the profile read; nothing is written.");
+            if (Ask(t, RoyuanCodec.Request(new[] { RoyuanCodec.GetProfile }), RoyuanCodec.GetProfile) is not { } p) throw new PeripheralException(Txt.PeriKbNoProfileRead);
             var profile = RoyuanCodec.DecodeProfile(p);
             Send(t, RoyuanCodec.FnWrite(profile, slot, key));
-            return ReadFn(t, profile) is { } back && back[slot] == key ? null : "The keyboard shows another key in the Fn layer.";
+            return ReadFn(t, profile) is { } back && back[slot] == key ? null : Txt.PeriKbOtherFnKey;
         });
     }
 
@@ -478,7 +479,7 @@ public sealed class RoyuanDriver : PeripheralDriver
     public RoyuanMacro? ReadMacro(int index)
     {
         CatalogModel();
-        Require(index is >= 0 and < RoyuanMacro.Slots, $"Macros go from 1 to {RoyuanMacro.Slots}.");
+        Require(index is >= 0 and < RoyuanMacro.Slots, Txt.PeriMacrosRange($"{RoyuanMacro.Slots}"));
         return Locked(t => ReadMacroBlob(t, index) is { } blob ? RoyuanMacro.Decode(blob) : null);
     }
 
@@ -503,14 +504,14 @@ public sealed class RoyuanDriver : PeripheralDriver
     /// </summary>
     public PeripheralState SetMacro(int index, RoyuanMacro macro)
     {
-        if (!CatalogModel().MacroWrites) throw new PeripheralException("This keyboard doesn't keep macros sent by KOS Toolbox; nothing is written.");
-        Require(index is >= 0 and < RoyuanMacro.Slots, $"Macros go from 1 to {RoyuanMacro.Slots}.");
+        if (!CatalogModel().MacroWrites) throw new PeripheralException(Txt.PeriNoMacroWrites);
+        Require(index is >= 0 and < RoyuanMacro.Slots, Txt.PeriMacrosRange($"{RoyuanMacro.Slots}"));
         var blob = macro.Encode(); // refuses steps out of range or too long, before anything is sent
         return Write(t =>
         {
             SendPages(t, RoyuanMacro.Pages(index, blob));
             return ReadMacroBlob(t, index) is { } back && RoyuanMacro.Decode(back) is var got && got.Repeat == macro.Repeat && got.Steps.SequenceEqual(macro.Steps)
-                ? null : "The keyboard shows another macro in that slot.";
+                ? null : Txt.PeriKbOtherMacro;
         });
     }
 
@@ -524,9 +525,9 @@ public sealed class RoyuanDriver : PeripheralDriver
     {
         CatalogModel();
         var pages = RoyuanCodec.PicturePages(0, colors); // validates before anything is sent
-        var light = _light ?? throw new PeripheralException("The lighting hasn't been read yet; nothing is written.");
+        var light = _light ?? throw new PeripheralException(Txt.PeriLightingNotRead);
         var since = Environment.TickCount64 - _lastPicture;
-        if (since < PictureSpacingMs) throw new PeripheralException($"Wait {(PictureSpacingMs - since + 999) / 1000} s before the next picture: quick uploads can stall the keyboard.");
+        if (since < PictureSpacingMs) throw new PeripheralException(Txt.PeriPictureWait($"{(PictureSpacingMs - since + 999) / 1000}"));
         Locked(t =>
         {
             foreach (var page in pages)
@@ -546,10 +547,10 @@ public sealed class RoyuanDriver : PeripheralDriver
     public PeripheralState SetKey(int slot, int subLayer, RoyuanKey key)
     {
         CatalogModel();
-        Require(slot is >= 0 and < RoyuanCodec.Slots && subLayer is >= 0 and < 4, "Choose a key and a sub-layer.");
+        Require(slot is >= 0 and < RoyuanCodec.Slots && subLayer is >= 0 and < 4, Txt.PeriChooseKeyAndSubLayer);
         return Write(t =>
         {
-            var layers = ReadLayers(t, out var profile) ?? throw new PeripheralException("The keyboard didn't answer the keymap read; nothing is written.");
+            var layers = ReadLayers(t, out var profile) ?? throw new PeripheralException(Txt.PeriKbNoKeymapRead);
             var want = layers.Select(l => l[slot]).ToArray();
             want[subLayer] = key;
             return SendKeys(t, profile, slot, layers, want);
@@ -573,7 +574,7 @@ public sealed class RoyuanDriver : PeripheralDriver
         CatalogModel();
         var unit = RoyuanCodec.TravelUnitMm(_version!.Value);
         var input = Device.Collections.FirstOrDefault(c => c.UsagePage == RoyuanCodec.UsagePage && c.Usage == RoyuanCodec.TravelUsage && c.InputLength >= 5)
-            ?? throw new PeripheralException("This keyboard has no travel collection.");
+            ?? throw new PeripheralException(Txt.PeriNoTravelCollection);
         var transport = Opener(input, true);
         try
         {
@@ -623,10 +624,10 @@ public sealed class RoyuanDriver : PeripheralDriver
             if (Environment.TickCount64 > until) break;
             Thread.Sleep(200);
         }
-        throw new PeripheralException("Another KOS program is using the keyboard; try again in a moment.");
+        throw new PeripheralException(Txt.PeriKbBusyOtherProgram);
     }
 
-    RoyuanModel CatalogModel() => _model ?? throw new PeripheralException("The keyboard hasn't been identified yet; nothing is written.");
+    RoyuanModel CatalogModel() => _model ?? throw new PeripheralException(Txt.PeriKbNotIdentified);
 
     PeripheralState Write(byte[] request, Func<IHidTransport, string?> verify) => Write(t => { Send(t, request); return verify(t); });
 
@@ -671,7 +672,7 @@ public sealed class RoyuanDriver : PeripheralDriver
             if (RoyuanCodec.Answers(r, RoyuanCodec.Identify) && RoyuanCodec.DeviceId(r) == _model!.DeviceId) return;
             Delay(ReadyPoll);
         }
-        throw new PeripheralException("The keyboard is still busy storing the last change; nothing more was sent. Read it again in a moment.");
+        throw new PeripheralException(Txt.PeriKbStillBusy);
     }
 
     /// <summary>A getter: SET, wait, GET; the reply must echo the opcode. One retry.</summary>

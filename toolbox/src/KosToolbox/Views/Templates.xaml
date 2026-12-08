@@ -15,7 +15,7 @@
                 <TextBlock x:Name="Icon" Style="{StaticResource Icon}" Text="{Binding Icon}" FontSize="15" Foreground="#4DA3FF" Margin="0,0,10,0" />
                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxWidth="540" VerticalAlignment="Center" />
                 <Button Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="10" Width="26" Height="26" Margin="12,0,0,0"
-                        Command="{Binding CloseCommand}" ToolTip="Close" AutomationProperties.Name="Close" />
+                        Command="{Binding CloseCommand}" ToolTip="{x:Static t:Txt.Close}" AutomationProperties.Name="{x:Static t:Txt.Close}" />
             </StackPanel>
         </Border>
         <DataTemplate.Triggers>
@@ -258,7 +258,7 @@
             </Border.Style>
             <StackPanel>
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="Parked" FontSize="10.5" Foreground="{StaticResource WarningBrush}" Visibility="{Binding Parked, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock DockPanel.Dock="Right" Text="{x:Static t:Txt.CpuParked}" FontSize="10.5" Foreground="{StaticResource WarningBrush}" Visibility="{Binding Parked, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
                     <TextBlock Text="{Binding Detail, StringFormat='  ·  {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Opacity="0.75"
                                Visibility="{Binding Detail, Converter={StaticResource NotEmptyToVis}}" TextTrimming="CharacterEllipsis" />
@@ -403,7 +403,7 @@
                                             <DockPanel Margin="0,0,0,7">
                                                 <Border x:Name="box" DockPanel.Dock="Right" MinWidth="66" Padding="8,4" CornerRadius="4" VerticalAlignment="Center"
                                                         Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1"
-                                                        ToolTip="Read live from the memory controller (CPU-Z)">
+                                                        ToolTip="{x:Static t:Txt.DramLiveTip}">
                                                     <TextBlock x:Name="value" Text="{Binding Value}" FontWeight="SemiBold" HorizontalAlignment="Center" />
                                                 </Border>
                                                 <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
@@ -415,7 +415,7 @@
                                                 <DataTrigger Binding="{Binding FromSpd}" Value="True">
                                                     <Setter TargetName="box" Property="Background" Value="Transparent" />
                                                     <Setter TargetName="box" Property="BorderBrush" Value="{StaticResource BorderBrush}" />
-                                                    <Setter TargetName="box" Property="ToolTip" Value="Calculated from the SPD for the current speed" />
+                                                    <Setter TargetName="box" Property="ToolTip" Value="{x:Static t:Txt.DramCalculatedTip}" />
                                                     <Setter TargetName="value" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
                                                     <Setter TargetName="value" Property="FontWeight" Value="Normal" />
                                                 </DataTrigger>
@@ -429,7 +429,7 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
             <TextBlock Style="{StaticResource Secondary}" FontSize="12" Margin="0,8,0,0"
-                       Text="Filled boxes: read live from the memory controller. Outlined: calculated from the SPD and the JEDEC rules for the current speed, which is what the BIOS uses on Auto; a value set by hand in the BIOS isn't seen there." />
+                       Text="{x:Static t:Txt.DramLegend}" />
         </StackPanel>
     </DataTemplate>
 
@@ -583,7 +583,7 @@
                             <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,6">
                                 <DockPanel>
                                     <Border x:Name="pill" DockPanel.Dock="Left" Style="{StaticResource Pill}" BorderBrush="{StaticResource WarningBrush}" VerticalAlignment="Top" Margin="0,1,12,0" MinWidth="64">
-                                        <TextBlock x:Name="kind" Text="Warning" FontSize="11.5" Foreground="{StaticResource WarningBrush}" HorizontalAlignment="Center" />
+                                        <TextBlock x:Name="kind" Text="{x:Static t:Txt.UiWarning}" FontSize="11.5" Foreground="{StaticResource WarningBrush}" HorizontalAlignment="Center" />
                                     </Border>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Detail}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -594,7 +594,7 @@
                             </Border>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsError}" Value="True">
-                                    <Setter TargetName="kind" Property="Text" Value="Error" />
+                                    <Setter TargetName="kind" Property="Text" Value="{x:Static t:Txt.UiError}" />
                                     <Setter TargetName="kind" Property="Foreground" Value="{StaticResource ErrorBrush}" />
                                     <Setter TargetName="pill" Property="BorderBrush" Value="{StaticResource ErrorBrush}" />
                                 </DataTrigger>

@@ -15,7 +15,7 @@ public sealed record Opt(string Label, object? Value)
 public partial class RuleDialog : Window
 {
     static readonly object Custom = new();
-    const string NoChange = "(no change)";
+    static string NoChange => Txt.GcNoChange;
     readonly CpuTopology _topo = CpuTopology.Current;
     GovernorConfig _config = new();
     Func<RuleDialog, string?> _validate = _ => null;
@@ -25,7 +25,7 @@ public partial class RuleDialog : Window
 
     public static ProcessRule? EditProcess(ProcessRule? rule, IEnumerable<string> names, GovernorConfig config, Func<ProcessRule, string?> validate)
     {
-        var d = Create(rule is null ? "Add Process Rule" : $"Edit Rule: {rule.Exe}", "Process name:", names, config);
+        var d = Create(rule is null ? Txt.GcAddProcessRule : Txt.GcEditRule(rule.Exe), Txt.GcProcessNameLabel, names, config);
         d.Collapse(d.ModuleLabel, d.ModuleBox, d.IdealLabel, d.IdealBox);
         d.FillActions(d.ActionBox, Actions, rule?.Action ?? RuleAction.Apply);
         d.Fill(d.PriorityBox, Enum.GetValues<CpuPriority>().Reverse(), rule?.Priority);
@@ -35,7 +35,7 @@ public partial class RuleDialog : Window
         d.FillExtras(rule);
         d.ChildrenBox.IsChecked = rule?.IncludeChildren == true;
         var delay = rule?.DelaySeconds ?? 0;
-        d.DelayBox.ItemsSource = Delays.Union(new[] { delay }).Order().Select(s => new Opt(s == 0 ? "None" : s % 60 == 0 ? $"{s / 60} min" : $"{s} s", s)).ToList();
+        d.DelayBox.ItemsSource = Delays.Union(new[] { delay }).Order().Select(s => new Opt(s == 0 ? Txt.GcNone : s % 60 == 0 ? $"{s / 60} min" : $"{s} s", s)).ToList();
         d.Select(d.DelayBox, delay);
         d.NameBox.Text = rule?.Exe ?? "";
         d._validate = x => validate(x.ReadProcess());
@@ -44,7 +44,7 @@ public partial class RuleDialog : Window
 
     public static ServiceRule? EditService(ServiceRule? rule, string exe, IEnumerable<string> services, GovernorConfig config, Func<ServiceRule, string?> validate)
     {
-        var d = Create(rule is null ? $"Add Service Rule ({exe})" : $"Edit Service Rule: {rule.Service}", "Service name:", services, config);
+        var d = Create(rule is null ? Txt.GcAddServiceRule(exe) : Txt.GcEditServiceRule(rule.Service), Txt.GcServiceNameLabel, services, config);
         d.Collapse(d.ModuleLabel, d.ModuleBox, d.IdealLabel, d.IdealBox, d.ActionLabel, d.ActionBox, d.ChildrenBox, d.DelayLabel, d.DelayBox);
         d.CollapseExtras();
         d.FillActions(d.ActionBox, Actions.Take(1), RuleAction.Apply);
@@ -59,10 +59,10 @@ public partial class RuleDialog : Window
 
     public static ThreadRule? EditThread(ThreadRule? rule, string exe, IEnumerable<string> descriptions, IEnumerable<string> modules, GovernorConfig config)
     {
-        var d = Create(rule is null ? $"Add Thread Rule ({exe})" : $"Edit Thread Rule ({exe})", "Description:", descriptions, config);
+        var d = Create(rule is null ? Txt.GcAddThreadRule(exe) : Txt.GcEditThreadRule(exe), Txt.GcDescriptionLabel, descriptions, config);
         d.Collapse(d.EfficiencyLabel, d.EfficiencyBox, d.GpuLabel, d.GpuBox, d.ChildrenBox, d.DelayLabel, d.DelayBox);
         d.CollapseExtras();
-        d.PriorityLabel.Text = "Priority:";
+        d.PriorityLabel.Text = Txt.GcPriorityLabel;
         d.ModuleBox.ItemsSource = modules.ToList();
         d.FillActions(d.ActionBox, Actions, rule?.Action ?? RuleAction.Apply);
         d.PriorityBox.ItemsSource = new[] { new Opt(NoChange, null) }
@@ -79,7 +79,7 @@ public partial class RuleDialog : Window
 
     static readonly int[] Delays = { 0, 5, 10, 15, 30, 60, 120, 300 };
 
-    static readonly (string, RuleAction)[] Actions = { ("Apply settings", RuleAction.Apply), ("Suspend", RuleAction.Suspend), ("Terminate", RuleAction.Terminate) };
+    static (string, RuleAction)[] Actions => [(Txt.GcApplySettings, RuleAction.Apply), (Txt.GcSuspend, RuleAction.Suspend), (Txt.GcTerminate, RuleAction.Terminate)];
 
     static RuleDialog Create(string title, string nameLabel, IEnumerable<string> names, GovernorConfig config)
     {
@@ -118,7 +118,7 @@ public partial class RuleDialog : Window
     {
         Fill(IoBox, Enum.GetValues<IoPriority>().Reverse(), rule?.Io);
         Fill(MemoryBox, Enum.GetValues<MemoryPriority>().Reverse(), rule?.Memory);
-        BoostBox.ItemsSource = new[] { new Opt(NoChange, null), new Opt("On", true), new Opt("Off", false) };
+        BoostBox.ItemsSource = new[] { new Opt(NoChange, null), new Opt(Txt.On, true), new Opt(Txt.Off, false) };
         Select(BoostBox, rule?.Boost);
         FillCpu(AffinityBox, rule?.Affinity, none: false);
         FillCpu(CpuSetsBox, rule?.CpuSets, none: thread);
@@ -127,12 +127,12 @@ public partial class RuleDialog : Window
 
     void FillCpu(ComboBox box, string? current, bool none)
     {
-        var opts = new List<Opt> { new(NoChange, null), new("All", CpuSpec.All) };
-        if (none) opts.Add(new Opt("None (use the process's)", CpuSpec.None));
+        var opts = new List<Opt> { new(NoChange, null), new(Txt.GcAllCpus, CpuSpec.All) };
+        if (none) opts.Add(new Opt(Txt.GcNoneProcess, CpuSpec.None));
         opts.AddRange(CpuSpec.Presets(_topo).Select(p => new Opt(p.Label, p.Spec)));
-        opts.AddRange(_config.Masks.Select(m => new Opt($"Mask: {m.Name}", CpuSpec.MaskPrefix + m.Name)));
+        opts.AddRange(_config.Masks.Select(m => new Opt(Txt.GcMaskOption(m.Name), CpuSpec.MaskPrefix + m.Name)));
         if (current is not null && opts.All(o => (string?)o.Value != current)) opts.Add(new Opt(current, current));
-        opts.Add(new Opt("Custom…", Custom));
+        opts.Add(new Opt(Txt.GcCustom, Custom));
         box.ItemsSource = opts;
         Select(box, current);
         _lastCpu[box] = (Opt)box.SelectedItem;
@@ -144,7 +144,7 @@ public partial class RuleDialog : Window
         if (opt.Value != Custom) { _lastCpu[box] = opt; return; }
         var previous = _lastCpu[box];
         var initial = previous?.Value is string spec ? CpuSpec.Resolve(spec, _topo, _config.Masks, out _) ?? 0 : 0;
-        var (ok, mask, _) = CpuDialog.Pick(box == AffinityBox ? "CPU Affinity" : "CPU Sets", initial == 0 ? _topo.AllMask : initial, _config);
+        var (ok, mask, _) = CpuDialog.Pick(box == AffinityBox ? Txt.GcCpuAffinity : "CPU Sets",initial == 0 ? _topo.AllMask : initial, _config);
         if (!ok) { box.SelectedItem = previous; return; }
         var list = CpuSpec.FormatList(mask);
         var opts = (List<Opt>)box.ItemsSource;
@@ -173,20 +173,20 @@ public partial class RuleDialog : Window
         var plans = new List<Opt> { new(NoChange, null) };
         try { plans.AddRange(KosToolbox.Core.Power.PowerPlans.List().Select(p => new Opt(p.Name, p.Id))); }
         catch (Exception ex) { Log.Warn($"Listing power plans failed: {ex.Message}"); }
-        if (rule?.PowerPlan is { } plan && plans.All(o => !Equals(o.Value, plan))) plans.Add(new Opt($"Plan {plan}", plan));
+        if (rule?.PowerPlan is { } plan && plans.All(o => !Equals(o.Value, plan))) plans.Add(new Opt(Txt.GcSumPlan(plan.ToString()), plan));
         PlanBox.ItemsSource = plans;
         Select(PlanBox, rule?.PowerPlan);
 
         var limit = rule?.CpuLimit;
         var percents = new[] { 10, 25, 50, 75, 90 }.Union(limit is null ? Array.Empty<int>() : new[] { limit.Percent }).Order();
-        LimitPercentBox.ItemsSource = new[] { new Opt("Off", null) }.Concat(percents.Select(p => new Opt($"Above {p} % of the CPU", p))).ToList();
+        LimitPercentBox.ItemsSource = new[] { new Opt(Txt.Off, null) }.Concat(percents.Select(p => new Opt(Txt.GcAboveCpu(p), p))).ToList();
         Select(LimitPercentBox, limit?.Percent);
         LimitOverBox.ItemsSource = new[] { 3, 5, 10, 30, 60 }.Union(new[] { limit?.OverSeconds ?? 10 }).Order().Select(s => new Opt($"{s} s", s)).ToList();
         Select(LimitOverBox, limit?.OverSeconds ?? 10);
         var cpus = _topo.Cpus.Count;
         LimitCoresBox.ItemsSource = Enumerable.Range(1, Math.Max(1, cpus - 1)).Select(n => new Opt($"−{n} CPU", n)).ToList();
         Select(LimitCoresBox, Math.Min(limit?.Cores ?? 2, Math.Max(1, cpus - 1)));
-        LimitForBox.ItemsSource = new[] { 10, 30, 60, 120, 300 }.Union(new[] { limit?.ForSeconds ?? 30 }).Order().Select(s => new Opt($"for {s} s", s)).ToList();
+        LimitForBox.ItemsSource = new[] { 10, 30, 60, 120, 300 }.Union(new[] { limit?.ForSeconds ?? 30 }).Order().Select(s => new Opt(Txt.GcForSeconds(s), s)).ToList();
         Select(LimitForBox, limit?.ForSeconds ?? 30);
 
         var screens = new List<Opt> { new(NoChange, null) };

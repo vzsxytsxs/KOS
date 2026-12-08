@@ -103,7 +103,7 @@ public sealed class GpuVramTestViewModel : ObservableObject
         var elapsed = _clock.Elapsed;
         (Status, IsError) = p.ErrorsFound ? (Txt.VramTestErrors(p.Errors, elapsed), true)
             : p.Failure is { } f ? (Txt.VramTestFailed(f), true)
-            : p.Iterations == 0 ? (Txt.VramTestFailed(_run?.LastError ?? $"memtest_vulkan ended (exit code {_run?.ExitCode})"), true)
+            : p.Iterations == 0 ? (Txt.VramTestFailed(_run?.LastError ?? Txt.VramTestEnded($"{_run?.ExitCode}")), true)
             : (Txt.VramTestPassed(elapsed, p.Iterations, p.WriteGBps, p.CheckGBps, p.StandardPassed, _stoppedByUser), false);
         Log.Info($"VRAM test: {Status}");
         Toasts.Show(Status, IsError ? ToastKind.Error : ToastKind.Success);

@@ -60,11 +60,11 @@ public partial class CpuDialog : Window
     void Validate()
     {
         var name = NameBox.Text.Trim();
-        var error = Mask == 0 ? "Pick at least one processor."
+        var error = Mask == 0 ? Txt.GcPickProcessor
             : !_askName ? null
-            : name.Length is 0 or > 40 ? "Give the mask a name (up to 40 characters)."
-            : name.Contains(':') ? "The name can't have \":\"."
-            : _names.Contains(name, StringComparer.OrdinalIgnoreCase) ? "There's already a mask with this name." : null;
+            : name.Length is 0 or > 40 ? Txt.GcMaskNameNeeded
+            : name.Contains(':') ? Txt.GcMaskNameColon
+            : _names.Contains(name, StringComparer.OrdinalIgnoreCase) ? Txt.GcMaskExists : null;
         Error.Text = error ?? "";
         Error.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
         Ok.IsEnabled = error is null;
@@ -82,7 +82,7 @@ public partial class CpuDialog : Window
             if (CpuSpec.Resolve(spec, _topo, _config.Masks, out _) is { } preset) Add(label, preset);
         foreach (var m in _config.Masks)
             if (CpuSpec.ParseList(m.Cpus, _topo, out _) is { } mask) Add(m.Name, mask);
-        if (menu.Items.Count == 0) Add("All", _topo.AllMask);
+        if (menu.Items.Count == 0) Add(Txt.GcAllCpus, _topo.AllMask);
         menu.IsOpen = true;
     }
 

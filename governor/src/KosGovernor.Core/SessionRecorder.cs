@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Net.NetworkInformation;
 using KosToolbox.Core.Devices;
 using KosToolbox.Core.Gpu;
@@ -27,12 +28,12 @@ internal sealed class SessionRecorder : IDisposable
     }
 
     /// <summary>NVML clock event (throttle) reasons worth reporting; "bad" ones are warnings.</summary>
-    internal static readonly (ulong Bit, string Name, bool Bad)[] GpuReasons =
-    {
-        (0x4, "Power limit", false), (0x20, "Thermal limit (driver)", true), (0x40, "Thermal slowdown (hardware)", true),
-        (0x8, "Hardware slowdown", true), (0x80, "Power brake (power supply signal)", true), (0x10, "Sync boost", false),
-        (0x2, "Application clock setting", false), (0x100, "Display clock setting", false),
-    };
+    internal static (ulong Bit, string Name, bool Bad)[] GpuReasons =>
+    [
+        (0x4, Txt.EngSrReasonPower, false), (0x20, Txt.EngSrReasonThermalDriver, true), (0x40, Txt.EngSrReasonThermalHardware, true),
+        (0x8, Txt.EngSrReasonHardware, true), (0x80, Txt.EngSrReasonPowerBrake, true), (0x10, Txt.EngSrReasonSyncBoost, false),
+        (0x2, Txt.EngSrReasonAppClock, false), (0x100, Txt.EngSrReasonDisplayClock, false),
+    ];
 
     /// <summary>Device classes whose removal is reported (others are software devices that come and go).</summary>
     static readonly HashSet<string> DeviceClasses = new(StringComparer.OrdinalIgnoreCase)
@@ -101,7 +102,7 @@ internal sealed class SessionRecorder : IDisposable
             _pdh.Collect();
         }
         catch (Exception ex) { Log.Warn($"Session report: no performance counters ({ex.Message})."); }
-        if (PawnIo.InstallFolder is null) CpuSensorProblem = "install PawnIO from the toolbox's Setup page to record it";
+        if (PawnIo.InstallFolder is null) CpuSensorProblem = Txt.EngSrInstallPawnIo;
         else
         {
             try
@@ -357,60 +358,60 @@ internal sealed class SessionRecorder : IDisposable
         }
 
         var duration = Duration(end - _start);
-        var info = Section("Session");
-        Line(info, "Game", _game ?? "No listed game was open");
-        Line(info, "Profile", _profile);
-        Line(info, "Time", $"{_start:g} – {end:t} ({duration})");
-        if (Fps() is { } fps) Line(info, "FPS", $"average {fps.Avg:0}, 1 % low {fps.Low1:0} (RTSS, once a second)");
+        var info = Section(Txt.EngSrSession);
+        Line(info, Txt.EngSrGame, _game ?? Txt.EngSrNoGame);
+        Line(info, Txt.EngSrProfile, _profile);
+        Line(info, Txt.EngSrTime, $"{_start:g} – {end:t} ({duration})");
+        if (Fps() is { } fps) Line(info, "FPS", Txt.EngSrFps($"{fps.Avg:0}", $"{fps.Low1:0}"));
 
         var cpu = Section("CPU");
-        if (Cpu.Count == 0) Line(cpu, "Load", "Not recorded (session shorter than a second)");
+        if (Cpu.Count == 0) Line(cpu, Txt.EngSrLoad, Txt.EngSrTooShort);
         else
         {
-            Line(cpu, "Load", $"average {Cpu.Avg:0}%, peak {Cpu.Max:0}%");
-            if (BusyMhz.Count > 0) Line(cpu, "Clock while busy", $"average {BusyMhz.Avg / 1000:0.00} GHz, lowest {BusyMhz.Min / 1000:0.00} GHz");
+            Line(cpu, Txt.EngSrLoad, Txt.EngSrAvgPeak($"{Cpu.Avg:0}", $"{Cpu.Max:0}"));
+            if (BusyMhz.Count > 0) Line(cpu, Txt.EngSrClockBusy, Txt.EngSrGhz($"{BusyMhz.Avg / 1000:0.00}", $"{BusyMhz.Min / 1000:0.00}"));
             if (PerfLimit.Count > 0)
             {
                 var share = 100.0 * Limited / PerfLimit.Count;
-                if (Limited == 0) Line(cpu, "Speed limit", "Never held below full speed");
-                else Line(cpu, "Speed limit", $"Held below full speed {share:0}% of the time (down to {PerfLimit.Min:0}%): heat, a power limit or the power plan", share >= 5, "CPU speed limited");
+                if (Limited == 0) Line(cpu, Txt.EngSrSpeedLimit, Txt.EngSrNeverBelow);
+                else Line(cpu, Txt.EngSrSpeedLimit, Txt.EngSrHeldBelow($"{share:0}", $"{PerfLimit.Min:0}"), share >= 5, Txt.EngSrCpuLimited);
             }
-            if (Dpc.Count > 0) Line(cpu, "DPC time", $"average {Dpc.Avg:0.0}%, peak {Dpc.Max:0.0}% of the CPU");
-            if (Isr.Count > 0) Line(cpu, "Interrupt time", $"average {Isr.Avg:0.0}%, peak {Isr.Max:0.0}% of the CPU");
+            if (Dpc.Count > 0) Line(cpu, Txt.EngSrDpcTime, Txt.EngSrOfCpu($"{Dpc.Avg:0.0}", $"{Dpc.Max:0.0}"));
+            if (Isr.Count > 0) Line(cpu, Txt.EngSrInterruptTime, Txt.EngSrOfCpu($"{Isr.Avg:0.0}", $"{Isr.Max:0.0}"));
         }
         if (CpuTemp.Count > 0)
         {
-            Line(cpu, "Temperature", $"average {CpuTemp.Avg:0} °C, peak {CpuTemp.Max:0} °C ({CpuSensorSource})", CpuTemp.Max >= 95, "CPU temperature");
-            if (CpuWatts.Count > 0) Line(cpu, "Package power", $"average {CpuWatts.Avg:0} W, peak {CpuWatts.Max:0} W");
+            Line(cpu, Txt.EngSrTemperature, Txt.EngSrTemp($"{CpuTemp.Avg:0}", $"{CpuTemp.Max:0}", $"{CpuSensorSource}"), CpuTemp.Max >= 95, Txt.EngSrCpuTemp);
+            if (CpuWatts.Count > 0) Line(cpu, Txt.EngSrPackagePower, Txt.EngSrWatts($"{CpuWatts.Avg:0}", $"{CpuWatts.Max:0}"));
             if (CpuFlagSamples > 0)
             {
                 var hot = 100.0 * CpuThrottled / CpuFlagSamples;
-                Line(cpu, "Thermal throttling", CpuThrottled == 0 ? "Never" : $"{hot:0.#}% of the time", CpuThrottled > 0, "CPU thermal throttling");
-                Line(cpu, "Power limit", CpuPowerLimited == 0 ? "Never reached" : $"Held by the package power limit {100.0 * CpuPowerLimited / CpuFlagSamples:0.#}% of the time");
+                Line(cpu, Txt.EngSrThermal, CpuThrottled == 0 ? Txt.EngSrNever : Txt.EngSrOfTime($"{hot:0.#}"), CpuThrottled > 0, Txt.EngSrCpuThermal);
+                Line(cpu, Txt.EngSrPowerLimit, CpuPowerLimited == 0 ? Txt.EngSrNeverReached : Txt.EngSrPackageLimit($"{100.0 * CpuPowerLimited / CpuFlagSamples:0.#}"));
             }
         }
-        else Line(cpu, "Temperature", $"Not recorded: {CpuSensorProblem ?? (CpuSensorFailures > 0 ? "every PawnIO reading failed" : "no reading yet")}");
+        else Line(cpu, Txt.EngSrTemperature, Txt.EngSrNotRecordedWhy(CpuSensorProblem ?? (CpuSensorFailures > 0 ? Txt.EngSrPawnIoFailed : Txt.EngSrNoReading)));
 
         if (TotalPhys > 0)
         {
-            var mem = Section("Memory");
+            var mem = Section(Txt.EngSrMemory);
             var freePct = 100.0 * MinAvail / TotalPhys;
-            Line(mem, "Lowest available", $"{Gb(MinAvail)} of {Gb(TotalPhys)} ({freePct:0}%)", freePct < 5, "Low memory");
-            Line(mem, "Peak commit", $"{PeakCommit:0}% of the commit limit", PeakCommit >= 90, "Commit near the limit");
-            if (_pdh is not null || PagesRead > 0) Line(mem, "Read from disk (hard faults)", $"{PagesRead * 4 / 1024:N0} MB in total, peak {PagesPeak * 4 / 1024:N0} MB/s");
+            Line(mem, Txt.EngSrLowestAvailable, Txt.EngSrOfTotal(Gb(MinAvail), Gb(TotalPhys), $"{freePct:0}"), freePct < 5, Txt.EngSrLowMemory);
+            Line(mem, Txt.EngSrPeakCommit, Txt.EngSrCommit($"{PeakCommit:0}"), PeakCommit >= 90, Txt.EngSrCommitNear);
+            if (_pdh is not null || PagesRead > 0) Line(mem, Txt.EngSrHardFaults, Txt.EngSrHardFaultsValue($"{PagesRead * 4 / 1024:N0}", $"{PagesPeak * 4 / 1024:N0}"));
         }
 
         var gpu = Section(GpuName is null ? "GPU" : $"GPU · {GpuName}");
-        if (GpuLoad.Count == 0) Line(gpu, "Not recorded", GpuProblem ?? (GpuFailures > 0 ? "every reading failed" : "only NVIDIA cards are read"));
+        if (GpuLoad.Count == 0) Line(gpu, Txt.EngSrNotRecorded, GpuProblem ?? (GpuFailures > 0 ? Txt.EngSrEveryReadingFailed : Txt.EngSrOnlyNvidia));
         else
         {
-            Line(gpu, "Load", $"average {GpuLoad.Avg:0}%, peak {GpuLoad.Max:0}%");
-            if (GpuMhz.Count > 0) Line(gpu, "Clock under load", $"average {GpuMhz.Avg:0} MHz, lowest {GpuMhz.Min:0} MHz");
+            Line(gpu, Txt.EngSrLoad, Txt.EngSrAvgPeak($"{GpuLoad.Avg:0}", $"{GpuLoad.Max:0}"));
+            if (GpuMhz.Count > 0) Line(gpu, Txt.EngSrClockLoad, Txt.EngSrMhz($"{GpuMhz.Avg:0}", $"{GpuMhz.Min:0}"));
             if (GpuTemp.Count > 0)
-                Line(gpu, "Temperature", $"peak {GpuTemp.Max:0} °C" + (Hotspot.Count > 0 ? $", hotspot {Hotspot.Max:0} °C" : "") + (Junction.Count > 0 ? $", memory {Junction.Max:0} °C" : ""));
-            if (PowerW.Count > 0) Line(gpu, "Power", $"peak {PowerW.Max:0} W" + (PowerLimitW is { } limit ? $" of {limit} W" : ""));
-            if (VramTotal > 0) Line(gpu, "VRAM", $"peak {VramPeak / 1048576:N0} of {VramTotal / 1048576:N0} MB", VramPeak >= VramTotal * 0.95, "VRAM full");
-            if (GpuBusy == 0) Line(gpu, "Limits", "The card was never above 50% load");
+                Line(gpu, Txt.EngSrTemperature, Txt.EngSrPeakC($"{GpuTemp.Max:0}") + (Hotspot.Count > 0 ? Txt.EngSrHotspot($"{Hotspot.Max:0}") : "") + (Junction.Count > 0 ? Txt.EngSrMemoryC($"{Junction.Max:0}") : ""));
+            if (PowerW.Count > 0) Line(gpu, Txt.EngSrPower, Txt.EngSrPeakW($"{PowerW.Max:0}") + (PowerLimitW is { } limit ? Txt.EngSrOfW($"{limit}") : ""));
+            if (VramTotal > 0) Line(gpu, "VRAM", Txt.EngSrVram($"{VramPeak / 1048576:N0}", $"{VramTotal / 1048576:N0}"), VramPeak >= VramTotal * 0.95, Txt.EngSrVramFull);
+            if (GpuBusy == 0) Line(gpu, Txt.EngSrLimits, Txt.EngSrNever50);
             else
             {
                 var any = false;
@@ -419,38 +420,38 @@ internal sealed class SessionRecorder : IDisposable
                     {
                         any = true;
                         var share = 100.0 * n / GpuBusy;
-                        Line(gpu, $"Limited by: {name}", $"{share:0}% of the time under load", bad && share >= 1, name);
+                        Line(gpu, Txt.EngSrLimitedBy(name), Txt.EngSrUnderLoad($"{share:0}"), bad && share >= 1, name);
                     }
-                if (!any) Line(gpu, "Limits", "No clock limit under load");
-                if (GpuFailures > 0) Line(gpu, "Failed readings", $"{GpuFailures} (a driver reset makes the card unreadable for a moment)");
+                if (!any) Line(gpu, Txt.EngSrLimits, Txt.EngSrNoClockLimit);
+                if (GpuFailures > 0) Line(gpu, Txt.EngSrFailedReadings, Txt.EngSrFailedValue(GpuFailures));
             }
         }
 
-        var other = Section("Interference");
+        var other = Section(Txt.EngSrInterference);
         var busy = Busy.Select(b => (Name: b.Key, Avg: _seconds > 0 ? b.Value.Sum / _seconds : 0, b.Value.Peak))
             .Where(b => b.Avg >= 1).OrderByDescending(b => b.Avg).Take(5).ToList();
-        if (busy.Count == 0) Line(other, "Busy background programs", "None above 1% of the CPU");
-        foreach (var b in busy) Line(other, b.Name, $"average {b.Avg:0.0}%, peak {b.Peak:0}% of the CPU", b.Avg >= 5, $"{b.Name} busy");
-        if (!GameSeen) Line(other, "Game focus", "Not tracked: no listed game was open");
-        else if (FocusLost.Count == 0) Line(other, "Game focus", "The game never lost focus");
-        else Line(other, "Game lost focus", $"{FocusLost.Values.Sum()} times: " + string.Join(", ", FocusLost.OrderByDescending(f => f.Value).Take(5).Select(f => $"{f.Key} ({f.Value})")));
-        if (Removed.Count == 0) Line(other, "Devices disconnected", "None");
+        if (busy.Count == 0) Line(other, Txt.EngSrBusyPrograms, Txt.EngSrNoneAbove);
+        foreach (var b in busy) Line(other, b.Name, Txt.EngSrOfCpu($"{b.Avg:0.0}", $"{b.Peak:0}"), b.Avg >= 5, Txt.EngSrBusy(b.Name));
+        if (!GameSeen) Line(other, Txt.EngSrGameFocus, Txt.EngSrNotTracked);
+        else if (FocusLost.Count == 0) Line(other, Txt.EngSrGameFocus, Txt.EngSrNeverLostFocus);
+        else Line(other, Txt.EngSrLostFocus, Txt.EngSrTimesList(FocusLost.Values.Sum(), string.Join(", ", FocusLost.OrderByDescending(f => f.Value).Take(5).Select(f => $"{f.Key} ({f.Value})"))));
+        if (Removed.Count == 0) Line(other, Txt.EngSrDevicesDisconnected, Txt.EngSrNone);
         foreach (var (name, (first, count)) in Removed.OrderBy(r => r.Value.First))
-            Line(other, "Disconnected", $"{name} · {Times(count, first)}", true, $"{name} disconnected");
-        if (LinkDrops.Count == 0) Line(other, "Network link drops", "None");
+            Line(other, Txt.EngSrDisconnected, $"{name} · {Times(count, first)}", true, Txt.EngSrDisconnectedBrief(name));
+        if (LinkDrops.Count == 0) Line(other, Txt.EngSrLinkDrops, Txt.EngSrNoneDrops);
         foreach (var (name, (first, count)) in LinkDrops.OrderBy(l => l.Value.First))
-            Line(other, "Network link down", $"{name} · {Times(count, first)}", true, $"{name} link down");
-        foreach (var e in events.OrderBy(e => e.Time)) Line(other, $"{e.Title} at {e.Time:T}", e.Detail, e.Severe || e.Kind is StabilityKind.DriverReset or StabilityKind.HardwareError, e.Title);
+            Line(other, Txt.EngSrLinkDown, $"{name} · {Times(count, first)}", true, Txt.EngSrLinkDownBrief(name));
+        foreach (var e in events.OrderBy(e => e.Time)) Line(other, Txt.EngSrAt(e.Title, $"{e.Time:T}"), e.Detail, e.Severe || e.Kind is StabilityKind.DriverReset or StabilityKind.HardwareError, e.Title);
 
         var parts = new List<string> { duration };
-        if (Cpu.Count > 0) parts.Add($"CPU average {Cpu.Avg:0}%");
-        if (GpuTemp.Count > 0) parts.Add($"GPU peak {GpuTemp.Max:0} °C");
-        parts.Add(warnings.Count == 0 ? "nothing interfered" : $"{warnings.Count} warning{(warnings.Count == 1 ? "" : "s")}: {string.Join(", ", warnings.Distinct().Take(3))}");
+        if (Cpu.Count > 0) parts.Add(Txt.EngSrCpuAverage($"{Cpu.Avg:0}"));
+        if (GpuTemp.Count > 0) parts.Add(Txt.EngSrGpuPeak($"{GpuTemp.Max:0}"));
+        parts.Add(warnings.Count == 0 ? Txt.EngSrNothing : Txt.EngSrWarnings(warnings.Count, string.Join(", ", warnings.Distinct().Take(3))));
         report.Summary = string.Join(" · ", parts);
         return report;
     }
 
-    static string Times(int count, DateTime first) => count == 1 ? $"at {first:T}" : $"{count} times, first at {first:T}";
+    static string Times(int count, DateTime first) => Txt.EngSrTimes(count, $"{first:T}");
 
     internal static string Duration(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes} min" : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} min" : $"{Math.Max(0, (int)t.TotalSeconds)} s";

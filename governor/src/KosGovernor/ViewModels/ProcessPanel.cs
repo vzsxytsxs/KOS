@@ -36,7 +36,7 @@ public sealed class ProcessPanelViewModel : ObservableObject
         IoPriorities = Enum.GetValues<IoPriority>().Select(v => new PanelOption(Labels.Long(v), new RelayCommand(() => Change(r => r.Io = v)))).ToList();
         MemoryPriorities = Enum.GetValues<MemoryPriority>()
             .Select(v => new PanelOption(((int)v + 1).ToString(), new RelayCommand(() => Change(r => r.Memory = v)), Labels.Long(v))).ToList();
-        Modes = new[] { new PanelOption("Affinity", new RelayCommand(() => SetMode(false))), new PanelOption("CPU sets", new RelayCommand(() => SetMode(true))) };
+        Modes = new[] { new PanelOption(Txt.GcAffinity, new RelayCommand(() => SetMode(false))), new PanelOption("CPU sets", new RelayCommand(() => SetMode(true))) };
         Cpus = main.Topology.Cpus.Select(c => new PanelOption(c.Index.ToString(), new RelayCommand(() => ToggleCpu(c.Index)), $"CPU {c.Index}")).ToList();
         ToggleRuleCommand = new RelayCommand(ToggleRule);
         ToggleGamemodeOnlyCommand = new RelayCommand(ToggleGamemodeOnly);
@@ -68,7 +68,7 @@ public sealed class ProcessPanelViewModel : ObservableObject
         _owners = rows.Select(r => r.Parent ?? r).Distinct().ToList();
         foreach (var o in _owners) o.PropertyChanged += OnRowChanged;
         if (_owners.Count == 0) { IsOpen = false; return; }
-        _description = Single && _rows[0].Service is { } service ? $"{service.DisplayName} (service)" : Single ? Description(Owner!.ImagePath) : "";
+        _description = Single && _rows[0].Service is { } service ? Txt.GcServiceSuffix(service.DisplayName) :Single ? Description(Owner!.ImagePath) : "";
         var d = Owner!.Details;
         _cpuSets = d.Affinity is not { } affinity || affinity == _main.Topology.AllMask; // affinity mode when that's what limits the process
         IsOpen = true;
@@ -98,14 +98,14 @@ public sealed class ProcessPanelViewModel : ObservableObject
     // ---------- header and Now ----------
 
     public ImageSource? Icon => Single ? Owner?.Icon : null;
-    public string Title => Single ? Owner!.Name : $"{_owners.Count} processes";
+    public string Title => Single ? Owner!.Name : Txt.GcProcessCount(_owners.Count);
     public string Subtitle => Single
         ? string.Join(" · ", new[] { _description, $"PID {Owner!.Pid}" }.Where(s => s.Length > 0))
         : string.Join(", ", _owners.Select(o => o.Name).Distinct(StringComparer.OrdinalIgnoreCase));
     public bool CanOpenThreads => Single;
     public string ThreadsText => $"Threads ({Owner?.ThreadCount})";
     public string? Path => Single ? Owner!.ImagePath : null;
-    public string PathText => Path ?? (Single ? "The program's path can't be read." : "");
+    public string PathText => Path ?? (Single ? Txt.GcPathUnreadable : "");
 
     public string CpuNow => $"{_owners.Sum(o => o.CpuUse):0.0}%";
     public string MemoryNow => Size(_owners.Sum(o => o.MemUse));
@@ -116,7 +116,7 @@ public sealed class ProcessPanelViewModel : ObservableObject
 
     /// <summary>The game being directed: its threads with a core of their own, and a link to the Director page.</summary>
     public bool IsDirectedGame => Single && _main.Director.IsGame(Owner!.Pid);
-    public string DirectorText => IsDirectedGame ? _main.Director.OwnCoresFor(Owner!.Pid) is { Length: > 0 } t ? $"Own core:{Environment.NewLine}{t}" : "Directed: no thread has a core of its own yet" : "";
+    public string DirectorText => IsDirectedGame ? _main.Director.OwnCoresFor(Owner!.Pid) is { Length: > 0 } t ? Txt.GcOwnCoreLines(t) : Txt.GcDirectedNoOwn : "";
 
     void RaiseNow()
     {
@@ -137,7 +137,7 @@ public sealed class ProcessPanelViewModel : ObservableObject
     }
 
     public string ProcessorsText => Owner?.Details is { } d
-        ? _cpuSets ? $"CPU sets: {Labels.CpuSets(d.CpuSets, _main.Topology.AllMask)}" : $"Affinity: {Labels.Mask(d.Affinity, _main.Topology.AllMask)}"
+        ? _cpuSets ? $"CPU sets: {Labels.CpuSets(d.CpuSets, _main.Topology.AllMask)}" : Txt.GcAffinityValue(Labels.Mask(d.Affinity, _main.Topology.AllMask))
         : "";
 
     void RaiseValues()
@@ -174,7 +174,7 @@ public sealed class ProcessPanelViewModel : ObservableObject
         var mask = (CurrentMask ?? _main.Topology.AllMask) ^ 1UL << index;
         if (mask == 0)
         {
-            _main.Report("At least one processor stays on.");
+            _main.Report(Txt.GcOneProcessorStays);
             RaiseValues();
             return;
         }
@@ -204,14 +204,14 @@ public sealed class ProcessPanelViewModel : ObservableObject
         return (always, profile.OnEnable.Rules.FirstOrDefault(r => r.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)));
     }
 
-    public string RuleLabel => Single ? $"Apply every time {(_rows[0].Service is { } s ? s.DisplayName : Owner!.Name)} starts" : "Apply every time they start";
+    public string RuleLabel => Single ? Txt.GcApplyEveryTime(_rows[0].Service is { } s ? s.DisplayName : Owner!.Name) : Txt.GcApplyEveryTimeThey;
     public bool RuleOn => _rows.Count > 0 && _rows.All(r => RulesOf(r) is { Always: not null } or { Gamemode: not null });
     public bool GamemodeOnly => _rows.Count > 0 && _rows.All(r => RulesOf(r) is { Always: null, Gamemode: not null });
     /// <summary>Service rules live inside the program's rule and have no gamemode version.</summary>
     public bool CanGamemode => RuleOn && _rows.All(r => r.Service is null);
     public string RuleNote => RuleOn
-        ? $"In the {_main.Config.ProfileName} profile. Applied every time it starts{(GamemodeOnly ? " while gamemode is on" : "")}."
-        : "Changes here last until the process closes.";
+        ? Txt.GcRuleNote(_main.Config.ProfileName, GamemodeOnly)
+        : Txt.GcChangesLast;
 
     void RaiseRule()
     {
@@ -245,8 +245,7 @@ public sealed class ProcessPanelViewModel : ObservableObject
     {
         // Confirmed only when the rule holds more than this panel shows (it would be lost without a trace).
         var hidden = _rows.Select(RulesOf).SelectMany(x => new[] { x.Always, x.Gamemode }).OfType<ProcessLevelRule>().Where(HasMore).ToList();
-        if (hidden.Count > 0 && !Dialog.Confirm("Remove the rule",
-                "The rule also has settings this panel doesn't show (in Rules). Removing it removes them too.", "Remove")) return;
+        if (hidden.Count > 0 && !Dialog.Confirm(Txt.GcRemoveRuleTitle, Txt.GcRemoveRuleText, Txt.Remove)) return;
         var names = string.Join(", ", _rows.Select(r => r.Service?.DisplayName ?? (r.Parent ?? r).Name).Distinct());
         _main.Config.Mutate(c =>
         {
@@ -262,7 +261,7 @@ public sealed class ProcessPanelViewModel : ObservableObject
                     c.Active.OnEnable.Rules.RemoveAll(Same);
                 }
             }
-        }, $"Rule removed for {names}.");
+        }, Txt.GcRuleRemovedFor(names));
     }
 
     static bool HasMore(ProcessLevelRule r) => r.Action != RuleAction.Apply || r.Boost is not null || r.Efficiency is not null
@@ -284,14 +283,14 @@ public sealed class ProcessPanelViewModel : ObservableObject
                     bool Same(ProcessRule r) => r.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase);
                     if (to.Any(Same))
                         throw new InvalidOperationException(toGamemode
-                            ? $"{exe} already has a gamemode rule: change or remove it in Gamemode."
-                            : $"{exe} already has a rule in Rules: change or remove it there.");
+                            ? Txt.GcHasGamemodeRule(exe)
+                            : Txt.GcHasRule(exe));
                     var rule = from.FirstOrDefault(Same);
                     if (rule is null) continue;
                     from.Remove(rule);
                     to.Add(rule);
                 }
-            }, toGamemode ? $"{string.Join(", ", exes)}: applied only while gamemode is on." : $"{string.Join(", ", exes)}: applied every time it starts.");
+            }, toGamemode ? Txt.GcAppliedWhileGamemode(string.Join(", ", exes)) : Txt.GcAppliedEveryTime(string.Join(", ", exes)));
         }
         RaiseRule();
     }

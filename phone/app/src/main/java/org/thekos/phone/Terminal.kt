@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,10 +37,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** What the terminal tab says at the top right: before it opens, that it runs without administrator rights; then the time left. */
-fun terminalLabel(open: Boolean, leftMs: Long): String = when {
-    !open -> "Not elevated"
-    leftMs >= 60_000 -> "Ends in ${(leftMs + 59_999) / 60_000} min"
-    else -> "Ends in ${maxOf(0, (leftMs + 999) / 1000)} s"
+fun terminalLabel(r: Res, open: Boolean, leftMs: Long): String = when {
+    !open -> r.s(R.string.term_not_elevated)
+    leftMs >= 60_000 -> r.s(R.string.term_ends_min, (leftMs + 59_999) / 60_000)
+    else -> r.s(R.string.term_ends_s, maxOf(0, (leftMs + 999) / 1000))
 }
 
 /**
@@ -50,29 +51,32 @@ fun terminalLabel(open: Boolean, leftMs: Long): String = when {
 fun TerminalPin(online: Boolean, onOpen: (String) -> Unit, initialPin: String = "") {
     var pin by remember { mutableStateOf(initialPin) }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        T("PC PIN", size = Kos.Body, bold = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.semantics { contentDescription = "${pin.length} digits typed" }) {
+        T(stringResource(R.string.term_pin_title), size = Kos.Body, bold = true)
+        val typed = stringResource(R.string.term_pin_typed, pin.length)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.semantics { contentDescription = typed }) {
             repeat(maxOf(6, pin.length)) { i -> Box(Modifier.size(width = 36.dp, height = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (i < pin.length) Kos.S3 else Kos.S2)) }
         }
         Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "Open", "0", "⌫")
+            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "Open", "0", "⌫") // "Open" and "⌫" are the keys' ids
+            val openLabel = stringResource(R.string.term_open)
+            val delete = stringResource(R.string.term_delete)
             for (row in keys.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (k in row) {
                     val enabled = when (k) { "Open" -> online && pin.length >= 6; "⌫" -> pin.isNotEmpty(); else -> pin.length < 12 }
-                    T(k, Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(Kos.S1)
+                    T(if (k == "Open") openLabel else k, Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(Kos.S1)
                         .clickable(enabled = enabled, role = Role.Button) {
                             when (k) {
                                 "Open" -> { onOpen(pin); pin = "" }
                                 "⌫" -> pin = pin.dropLast(1)
                                 else -> pin += k
                             }
-                        }.semantics { if (k == "⌫") contentDescription = "Delete" }.padding(vertical = 14.dp),
+                        }.semantics { if (k == "⌫") contentDescription = delete }.padding(vertical = 14.dp),
                         size = Kos.Title, bold = true, align = TextAlign.Center,
                         color = when { k == "Open" && enabled -> Kos.Go; enabled -> Kos.Text; else -> Kos.Muted })
                 }
             }
         }
-        T("The terminal must be on in KOS Toolbox (System › Phone › Terminal), with this phone allowed there.", color = Kos.Muted, align = TextAlign.Center)
+        T(stringResource(R.string.term_pin_help), color = Kos.Muted, align = TextAlign.Center)
     }
 }
 
@@ -80,6 +84,7 @@ fun TerminalPin(online: Boolean, onOpen: (String) -> Unit, initialPin: String = 
 @Composable
 fun TerminalSession(screen: String, online: Boolean, onSend: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     var line by remember { mutableStateOf("") }
+    val command = stringResource(R.string.term_command)
     val scroll = rememberScrollState()
     LaunchedEffect(screen) { scroll.scrollTo(scroll.maxValue) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -88,19 +93,19 @@ fun TerminalSession(screen: String, online: Boolean, onSend: (String) -> Unit, o
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Kos.S2).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                if (line.isEmpty()) T("Command", color = Kos.Muted)
+                if (line.isEmpty()) T(command, color = Kos.Muted)
                 BasicTextField(
                     value = line, onValueChange = { line = it.replace("\n", "").take(900) }, singleLine = true,
                     textStyle = TextStyle(color = Kos.Text, fontSize = Kos.Small, fontFamily = Kos.TermFont, fontWeight = Kos.Regular), cursorBrush = SolidColor(Kos.Go),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { if (online) { onSend(line); line = "" } }),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Command" },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = command },
                 )
             }
-            T("Send", Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = online, role = Role.Button) { onSend(line); line = "" }.padding(14.dp),
+            T(stringResource(R.string.term_send), Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = online, role = Role.Button) { onSend(line); line = "" }.padding(14.dp),
                 bold = true, color = if (online) Kos.Text else Kos.Muted)
         }
-        T("Close the terminal", Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = online, role = Role.Button, onClick = onClose).padding(8.dp),
+        T(stringResource(R.string.term_close), Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = online, role = Role.Button, onClick = onClose).padding(8.dp),
             color = Kos.Muted, align = TextAlign.Center)
     }
 }

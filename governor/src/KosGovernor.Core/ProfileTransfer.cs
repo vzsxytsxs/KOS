@@ -67,9 +67,9 @@ public static class ProfileTransfer
     /// <summary>A game's settings in a line, for the preview.</summary>
     internal static string Describe(PerGameSettings g) => string.Join(", ", new[]
     {
-        g.Profile is { } p ? $"profile {p}" : null, g.Dpi is { } d ? $"{d} DPI" : null, g.PollingHz is { } hz ? $"{hz} Hz polling" : null,
-        g.Equalizer is { } e ? $"equalizer {e}" : null, g.FpsLimit is { } f ? $"{f} FPS limit" : null, g.DisplayMode is { } m ? $"screen {m}" : null,
-        g.Vibrance is { } v ? $"vibrance {v} %" : null, g.Hdr is { } h ? (h ? "HDR on" : "HDR off") : null, g.Lighting is { } l ? $"lighting {l}" : null,
+        g.Profile is { } p ? Txt.EngGameProfile(p) : null, g.Dpi is { } d ? $"{d} DPI" : null, g.PollingHz is { } hz ? Txt.EngGamePolling(hz) : null,
+        g.Equalizer is { } e ? Txt.EngGameEqualizer(e) : null, g.FpsLimit is { } f ? Txt.EngGameFpsLimit(f) : null, g.DisplayMode is { } m ? Txt.EngGameScreen(m.ToString()) : null,
+        g.Vibrance is { } v ? Txt.EngGameVibrance(v) : null, g.Hdr is { } h ? Txt.EngGameHdr(h) : null, g.Lighting is { } l ? Txt.EngGameLighting(l.ToString()) : null,
     }.OfType<string>());
 
     public static List<string> ExportAll(GovernorConfig config) => config.Profiles.Select(p => ConfigStore.Export(config, p)).ToList();

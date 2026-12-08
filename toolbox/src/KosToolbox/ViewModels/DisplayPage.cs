@@ -53,12 +53,12 @@ public sealed partial class DisplayPageViewModel : PageViewModel
 
         AddStandardCommand = new RelayCommand(AddStandard, () => _work is not null && _standard.Count < Edid.StandardSlots && !_busy);
         EditStandardCommand = new RelayCommand(EditStandard, () => _selectedStandard is not null && !_busy);
-        DeleteStandardCommand = new RelayCommand(() => SetStandard(l => l.RemoveAt(_selectedStandard!.Index), "Delete standard resolution"), () => _selectedStandard is not null && !_busy);
-        ClearStandardCommand = new RelayCommand(() => SetStandard(l => l.Clear(), "Delete all standard resolutions"), () => _standard.Count > 0 && !_busy);
+        DeleteStandardCommand = new RelayCommand(() => SetStandard(l => l.RemoveAt(_selectedStandard!.Index), Txt.EdidChangeDeleteStandard), () => _selectedStandard is not null && !_busy);
+        ClearStandardCommand = new RelayCommand(() => SetStandard(l => l.Clear(), Txt.EdidChangeClearStandard), () => _standard.Count > 0 && !_busy);
         StandardUpCommand = new RelayCommand(() => MoveStandard(-1), () => _selectedStandard is { Index: > 0 } && !_busy);
         StandardDownCommand = new RelayCommand(() => MoveStandard(1), () => _selectedStandard is { } s && s.Index < _standard.Count - 1 && !_busy);
 
-        AddExtensionCommand = new RelayCommand(() => Edit($"ext:add:{_changes.Count}", "Add CTA-861 extension block", e => e.AddCtaBlock()), () => _work is { Extensions: < Edid.MaxBlocks - 1 } && !_busy);
+        AddExtensionCommand = new RelayCommand(() => Edit($"ext:add:{_changes.Count}", Txt.EdidChangeAddCta, e => e.AddCtaBlock()), () => _work is { Extensions: < Edid.MaxBlocks - 1 } && !_busy);
         EditExtensionCommand = new RelayCommand(EditExtension, () => _selectedExtension is { IsCta: true } && !_busy);
         DeleteExtensionCommand = new RelayCommand(DeleteExtension, () => _selectedExtension is not null && !_busy);
         ExtensionUpCommand = new RelayCommand(() => MoveExtension(-1), () => _selectedExtension is { Index: > 1 } && !_busy);
@@ -143,14 +143,14 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         set
         {
             if (value == AudioEnabled) return;
-            Edit("audio", value ? Txt.EnableHdmiAudio : "Disable HDMI audio", e => { if (value) e.EnableBasicAudio(); else e.DisableAudio(); });
+            Edit("audio", value ? Txt.EnableHdmiAudio : Txt.EdidChangeDisableAudio, e => { if (value) e.EnableBasicAudio(); else e.DisableAudio(); });
         }
     }
     public string AudioStatus => _work is not { HasCta: true } ? Txt.EdidNoCta
-        : (AudioEnabled ? "HDMI audio enabled." : "HDMI audio disabled.") + " Applied on the next driver restart.";
+        : Txt.EdidAudioStatus(AudioEnabled);
 
     internal void SetAudioFormat(AudioFormatItem item, bool on) =>
-        Edit($"audio:{item.Code}", $"{(on ? "Add" : "Remove")} {item.Label} audio", e => e.SetAudioFormat(item.Code, on));
+        Edit($"audio:{item.Code}", Txt.EdidChangeAudioFormat(on, item.Label), e => e.SetAudioFormat(item.Code, on));
 
     // ---------- range (VRR) ----------
     public bool RangeEnabled
@@ -159,7 +159,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         set
         {
             if (value == RangeEnabled) return;
-            if (!value) { Edit("range", "Disable refresh rate range", e => e.RemoveRange()); return; }
+            if (!value) { Edit("range", Txt.EdidChangeDisableRange, e => e.RemoveRange()); return; }
             var native = _work?.NativeTiming;
             var max = (int)Math.Round(native?.RefreshHz ?? 60);
             var clock = (int)Math.Ceiling((native?.PixelClockKhz ?? 150_000) / 10_000.0) * 10;
@@ -169,7 +169,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     public string MinHz { get => _minHz; set { _minHz = value ?? ""; RangeEdited(); } }
     public string MaxHz { get => _maxHz; set { _maxHz = value ?? ""; RangeEdited(); } }
     public string MaxPixelClock { get => _maxClock; set { _maxClock = value ?? ""; RangeEdited(); } }
-    public string RangeNote => _work?.Range is { } r ? $"Horizontal {r.MinHKhz}-{r.MaxHKhz} kHz (auto). Applied on the next driver restart." : "No range: the driver uses the display's fixed refresh rates.";
+    public string RangeNote => _work?.Range is { } r ? Txt.EdidRangeNote(r.MinHKhz, r.MaxHKhz) : Txt.EdidNoRangeNote;
 
     void RangeEdited()
     {
@@ -192,9 +192,9 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     static string StandardRatio(int w, int h) => new StandardTiming(w, h, 60).Ratio;
 
     // ---------- established resolutions ----------
-    void SetEstablished(BitItem item) => Edit("established", "Established resolutions", e => e.SetEstablished(item.Bit, item.IsOn));
+    void SetEstablished(BitItem item) => Edit("established", Txt.EdidChangeEstablished, e => e.SetEstablished(item.Bit, item.IsOn));
 
-    void SetAllEstablished(bool on) => Edit("established", "Established resolutions", e =>
+    void SetAllEstablished(bool on) => Edit("established", Txt.EdidChangeEstablished, e =>
     {
         foreach (var m in Edid.EstablishedModes) e.SetEstablished(m.Bit, on);
     });
@@ -202,25 +202,25 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     // ---------- detailed resolutions (base block descriptors) ----------
     public IReadOnlyList<DescriptorRow> Detailed { get => _descriptors; private set => Set(ref _descriptors, value); }
     public DescriptorRow? SelectedDetailed { get => _selectedDescriptor; set { Set(ref _selectedDescriptor, value); CommandManager.InvalidateRequerySuggested(); } }
-    public string DetailedSlotsText => _work is null ? "" : $"Detailed resolutions ({Txt.Count(_work.FreeDescriptors, "slot")} left)";
+    public string DetailedSlotsText => _work is null ? "" : Txt.EdidDetailedSlotsLeft(_work.FreeDescriptors);
 
     string DescribeDescriptor(EdidDescriptor d) => d.Kind switch
     {
-        DescriptorKind.Timing => Describe(d.Timing!) + (d.Preferred ? "  · preferred" : ""),
-        DescriptorKind.Name => $"Name: {d.Text}",
-        DescriptorKind.Serial => $"Serial number: {d.Text}",
-        DescriptorKind.Text => $"Text: {d.Text}",
-        DescriptorKind.Range => _work?.Range is { } r ? $"Range limits: {r.MinVHz}-{r.MaxVHz} Hz, {r.MaxPixelClockMhz} MHz" : "Range limits",
-        DescriptorKind.StandardTimings => "More standard resolutions",
-        DescriptorKind.ColorPoint => "Color point",
-        _ => $"Descriptor {d.Text}",
+        DescriptorKind.Timing => Describe(d.Timing!) + (d.Preferred ? Txt.EdidPreferredSuffix : ""),
+        DescriptorKind.Name => Txt.EdidDescName(d.Text),
+        DescriptorKind.Serial => Txt.EdidDescSerial(d.Text),
+        DescriptorKind.Text => Txt.EdidDescText(d.Text),
+        DescriptorKind.Range => _work?.Range is { } r ? Txt.EdidDescRange(r.MinVHz, r.MaxVHz, r.MaxPixelClockMhz) : Txt.EdidDescRangeLimits,
+        DescriptorKind.StandardTimings => Txt.EdidDescMoreStandard,
+        DescriptorKind.ColorPoint => Txt.EdidDescColorPoint,
+        _ => Txt.EdidDescOther(d.Text),
     };
 
     void AddDetailed()
     {
         if (_work is null) return;
         var native = _work.NativeTiming;
-        if (TimingDialog.Open(new TimingEditorViewModel("Add resolution", "Add", NewTiming(native), TimingMode.LcdStandard, native, false)) is not { } r) return;
+        if (TimingDialog.Open(new TimingEditorViewModel(Txt.AddResolution, Txt.UiAdd, NewTiming(native), TimingMode.LcdStandard, native, false)) is not { } r) return;
         Edit($"add:{Describe(r.Timing)}", Txt.EdidChangeAdded(Describe(r.Timing)), e =>
         {
             e.AddBaseTiming(r.Timing);
@@ -231,9 +231,9 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     void EditDetailed()
     {
         if (_work is null || _selectedDescriptor is not { Descriptor: { Timing: { } timing } d }) return;
-        if (TimingDialog.Open(new TimingEditorViewModel("Edit resolution", "Save", timing, TimingMode.Manual, _work.NativeTiming, d.Preferred)) is not { } r) return;
+        if (TimingDialog.Open(new TimingEditorViewModel(Txt.EdidEditResolution, Txt.EdidSaveButton, timing, TimingMode.Manual, _work.NativeTiming, d.Preferred)) is not { } r) return;
         var at = new EdidTiming(0, d.Offset, timing, d.Preferred);
-        Edit($"edit:0:{d.Offset}", $"Edit resolution → {Describe(r.Timing)}", e =>
+        Edit($"edit:0:{d.Offset}", Txt.EdidChangeEditResolution(Describe(r.Timing)), e =>
         {
             e.ReplaceTiming(at, r.Timing);
             if (r.Preferred) e.MakePreferred(at with { Timing = r.Timing });
@@ -243,14 +243,14 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     void DeleteDetailed()
     {
         if (_selectedDescriptor is not { } row) return;
-        Edit($"clear:{row.Descriptor.Offset}", $"Delete {row.Text}", e => e.ClearDescriptor(row.Descriptor.Offset));
+        Edit($"clear:{row.Descriptor.Offset}", Txt.EdidChangeDelete(row.Text), e => e.ClearDescriptor(row.Descriptor.Offset));
     }
 
     void MoveDetailed(int delta)
     {
         if (_selectedDescriptor is not { } row) return;
         var offset = row.Descriptor.Offset;
-        Edit($"move:{_changes.Count}", "Reorder detailed resolutions", e => e.MoveDescriptor(offset, delta));
+        Edit($"move:{_changes.Count}", Txt.EdidChangeReorderDetailed, e => e.MoveDescriptor(offset, delta));
         _selectedDescriptor = _descriptors.FirstOrDefault(x => x.Descriptor.Offset == offset + delta * 18);
         Raise(nameof(SelectedDetailed));
     }
@@ -258,7 +258,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     // ---------- standard resolutions ----------
     public IReadOnlyList<StandardRow> Standard { get => _standard; private set => Set(ref _standard, value); }
     public StandardRow? SelectedStandard { get => _selectedStandard; set { Set(ref _selectedStandard, value); CommandManager.InvalidateRequerySuggested(); } }
-    public string StandardSlotsText => _work is null ? "" : $"Standard resolutions ({Txt.Count(Edid.StandardSlots - _standard.Count, "slot")} left)";
+    public string StandardSlotsText => _work is null ? "" : Txt.EdidStandardSlotsLeft(Edid.StandardSlots - _standard.Count);
 
     void SetStandard(Action<List<StandardTiming>> change, string description, int? select = null)
     {
@@ -274,28 +274,28 @@ public sealed partial class DisplayPageViewModel : PageViewModel
 
     void AddStandard()
     {
-        var vm = new StandardEditorViewModel("Standard Resolution", new StandardTiming(1920, 1080, 60));
-        if (EditorDialog.Open(vm)) { var t = vm.Build(); SetStandard(l => l.Add(t), $"Add {t}", _standard.Count); }
+        var vm = new StandardEditorViewModel(Txt.EdidStandardResolutionTitle, new StandardTiming(1920, 1080, 60));
+        if (EditorDialog.Open(vm)) { var t = vm.Build(); SetStandard(l => l.Add(t), Txt.EdidChangeAdded($"{t}"), _standard.Count); }
     }
 
     void EditStandard()
     {
         if (_selectedStandard is not { } row) return;
-        var vm = new StandardEditorViewModel("Standard Resolution", row.Timing);
-        if (EditorDialog.Open(vm)) { var t = vm.Build(); SetStandard(l => l[row.Index] = t, $"Edit {row.Timing} → {t}", row.Index); }
+        var vm = new StandardEditorViewModel(Txt.EdidStandardResolutionTitle, row.Timing);
+        if (EditorDialog.Open(vm)) { var t = vm.Build(); SetStandard(l => l[row.Index] = t, Txt.EdidChangeEdit($"{row.Timing}", $"{t}"), row.Index); }
     }
 
     void MoveStandard(int delta)
     {
         if (_selectedStandard is not { } row) return;
         var j = row.Index + delta;
-        SetStandard(l => (l[row.Index], l[j]) = (l[j], l[row.Index]), "Reorder standard resolutions", j);
+        SetStandard(l => (l[row.Index], l[j]) = (l[j], l[row.Index]), Txt.EdidChangeReorderStandard, j);
     }
 
     // ---------- extension blocks ----------
     public IReadOnlyList<ExtensionBlockInfo> Extensions { get => _extensions; private set => Set(ref _extensions, value); }
     public ExtensionBlockInfo? SelectedExtension { get => _selectedExtension; set { Set(ref _selectedExtension, value); CommandManager.InvalidateRequerySuggested(); } }
-    public string ExtensionSlotsText => _work is null ? "" : $"Extension blocks ({Txt.Count(Edid.MaxBlocks - 1 - _work.Extensions, "slot")} left)";
+    public string ExtensionSlotsText => _work is null ? "" : Txt.EdidExtensionSlotsLeft(Edid.MaxBlocks - 1 - _work.Extensions);
 
     void EditExtension()
     {
@@ -304,7 +304,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         if (!EditorDialog.Open(vm)) return;
         var bytes = vm.Result;
         if (bytes.AsSpan(0, 127).SequenceEqual(_work.Block(x.Index).AsSpan(0, 127))) return;
-        Edit($"ext:{x.Index}:{_changes.Count}", $"Edit extension block {x.Index}", e => e.SetBlock(x.Index, bytes));
+        Edit($"ext:{x.Index}:{_changes.Count}", Txt.EdidChangeEditBlock(x.Index), e => e.SetBlock(x.Index, bytes));
         _selectedExtension = _extensions.FirstOrDefault(e => e.Index == x.Index);
         Raise(nameof(SelectedExtension));
     }
@@ -312,13 +312,13 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     void DeleteExtension()
     {
         if (_selectedExtension is not { } x) return;
-        Edit($"ext:del:{_changes.Count}", $"Delete extension block {x.Index} ({x.Text})", e => e.RemoveBlock(x.Index));
+        Edit($"ext:del:{_changes.Count}", Txt.EdidChangeDeleteBlock(x.Index, x.Text), e => e.RemoveBlock(x.Index));
     }
 
     void MoveExtension(int delta)
     {
         if (_selectedExtension is not { } x) return;
-        Edit($"ext:move:{_changes.Count}", "Reorder extension blocks", e => e.MoveBlock(x.Index, delta));
+        Edit($"ext:move:{_changes.Count}", Txt.EdidChangeReorderBlocks, e => e.MoveBlock(x.Index, delta));
         _selectedExtension = _extensions.FirstOrDefault(e => e.Index == x.Index + delta);
         Raise(nameof(SelectedExtension));
     }
@@ -357,7 +357,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     {
         string? name = null, product = null;
         try { var e = Edid.Parse(m.Edid); name = e.Name; product = e.ProductId; } catch (FormatException) { } // an unreadable EDID: the label falls back to the instance id
-        return $"{product ?? m.InstanceId.Split('\\')[1]} - {name ?? "Monitor"}{(m.Active ? $" ({Txt.ActiveMonitor.ToLowerInvariant()})" : "")}{(m.Override is not null ? $" · {Txt.OverridePill}" : "")}";
+        return $"{product ?? m.InstanceId.Split('\\')[1]} - {name ?? Txt.Monitor}{(m.Active ? $" ({Txt.ActiveMonitor.ToLowerInvariant()})" : "")}{(m.Override is not null ? $" · {Txt.OverridePill}" : "")}";
     }
 
     /// <summary>Working copy built from what the driver will use (the override, if any; otherwise the monitor's EDID).</summary>
@@ -394,7 +394,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         foreach (var item in Established.SelectMany(g => g.Items)) item.Show(_work?.Established(item.Bit) == true);
         var formats = _work?.AudioFormats ?? Array.Empty<int>();
         foreach (var f in AudioFormats) f.Show(formats.Contains(f.Code));
-        foreach (var item in _monitorItems) item.Label = item.BaseLabel + (item == _selected && _changes.Count > 0 ? " (unsaved)" : "");
+        foreach (var item in _monitorItems) item.Label = item.BaseLabel + (item == _selected && _changes.Count > 0 ? Txt.EdidUnsavedSuffix : "");
         // The range fields are not re-read while they are being typed in.
         foreach (var name in new[] { nameof(HasEdid), nameof(MonitorName), nameof(IsActive), nameof(ProductId), nameof(ExtensionBlocks), nameof(RegistryKey),
             nameof(DeviceName), nameof(NativeResolution), nameof(SourceText), nameof(HasOverride), nameof(NoCtaText), nameof(HasCta), nameof(HasPending), nameof(PendingText),
@@ -489,17 +489,17 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     }
     public bool HasWindowsDisplays => _wins.Count > 0;
     public bool CanMakePrimary => _win is { Primary: false } && _wins.Count > 1;
-    public string WinName => _win is { } w ? $"{w.Number}. {w.Name}{(w.Primary ? " (Primary)" : "")}" : "";
+    public string WinName => _win is { } w ? $"{w.Number}. {w.Name}{(w.Primary ? Txt.DisplayPrimarySuffix : "")}" : "";
 
-    public IReadOnlyList<Choice> Scales => _scale is { } s ? s.Options.Select(p => new Choice(p, p == s.Recommended ? $"{p}% (Recommended)" : $"{p}%")).ToList() : Array.Empty<Choice>();
+    public IReadOnlyList<Choice> Scales => _scale is { } s ? s.Options.Select(p => new Choice(p, p == s.Recommended ? Txt.DisplayScaleRecommended(p) : $"{p}%")).ToList() : Array.Empty<Choice>();
     public bool ScaleAvailable => _scale is not null;
     public int SelectedScale
     {
         get => _scale?.Current ?? 100;
-        set { if (_scale is { } s && value != s.Current && Target is { } t) ApplyWin(() => DisplaySettings.SetScale(t, value), $"Display scale set to {value}%.", confirm: false); }
+        set { if (_scale is { } s && value != s.Current && Target is { } t) ApplyWin(() => DisplaySettings.SetScale(t, value), Txt.DisplayScaleSet(value), confirm: false); }
     }
 
-    static readonly string[] OrientationNames = { "Landscape", "Portrait", "Landscape (flipped)", "Portrait (flipped)" };
+    static string[] OrientationNames => Txt.DisplayOrientations;
     public IReadOnlyList<Choice> Rotations { get; } = OrientationNames.Select((n, i) => new Choice(i, n)).ToList();
     public int SelectedRotation
     {
@@ -508,7 +508,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         {
             if (_win is not { } w || value == w.Orientation) return;
             var (lw, lh) = Landscape(w);
-            ApplyMode(lw, lh, w.Hz, value, $"Rotation set to {OrientationNames[value]}.");
+            ApplyMode(lw, lh, w.Hz, value, Txt.DisplayRotationSet(OrientationNames[value]));
         }
     }
 
@@ -524,7 +524,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
             int width = value / 100_000, height = value % 100_000;
             var rates = _modes.Where(m => m.Width == width && m.Height == height).Select(m => m.Hz).ToList();
             var hz = rates.Contains(w.Hz) ? w.Hz : rates.DefaultIfEmpty(60).Max();
-            ApplyMode(width, height, hz, w.Orientation, $"Resolution set to {width} × {height}.");
+            ApplyMode(width, height, hz, w.Orientation, Txt.DisplayResolutionSet(width, height));
         }
     }
     public IReadOnlyList<int> RefreshRates => _win is { } w && Landscape(w) is var (lw, lh)
@@ -537,14 +537,14 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         {
             if (_win is not { } w || value == w.Hz || value <= 0) return;
             var (lw, lh) = Landscape(w);
-            ApplyMode(lw, lh, value, w.Orientation, $"Refresh rate set to {value} Hz.");
+            ApplyMode(lw, lh, value, w.Orientation, Txt.DisplayRefreshSet(value));
         }
     }
     public bool HdrSupported => _hdrSupported && !_applyingWin;
     public bool Hdr
     {
         get => _hdr;
-        set { if (value != _hdr && Target is { } t) ApplyWin(() => DisplaySettings.SetHdr(t, value), value ? "HDR on." : "HDR off.", confirm: false); }
+        set { if (value != _hdr && Target is { } t) ApplyWin(() => DisplaySettings.SetHdr(t, value), value ? Txt.DisplayHdrOn : Txt.DisplayHdrOff, confirm: false); }
     }
 
     DisplayTarget? Target => _targets.FirstOrDefault(t => string.Equals(t.GdiName, _win?.GdiName, StringComparison.OrdinalIgnoreCase));
@@ -662,13 +662,13 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         }
         if (best.X == w.X && best.Y == w.Y) { LayoutArrangement(); return; }
         var positions = _wins.ToDictionary(z => z.GdiName, z => z.GdiName == w.GdiName ? (best.X, best.Y) : (z.X, z.Y));
-        ApplyWin(() => WindowsDisplays.SetLayout(positions), "Display arrangement applied.", confirm: false);
+        ApplyWin(() => WindowsDisplays.SetLayout(positions), Txt.DisplayArrangementApplied, confirm: false);
     }
 
     void MakePrimary()
     {
         if (_win is not { } w) return;
-        ApplyWin(() => WindowsDisplays.SetLayout(_wins.ToDictionary(z => z.GdiName, z => (z.X, z.Y)), w.GdiName), $"{w.Name} is now the main display.", confirm: false);
+        ApplyWin(() => WindowsDisplays.SetLayout(_wins.ToDictionary(z => z.GdiName, z => (z.X, z.Y)), w.GdiName), Txt.DisplayNowMain(w.Name), confirm: false);
     }
 
     void ApplyMode(int landscapeW, int landscapeH, int hz, int orientation, string done)
@@ -703,7 +703,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
                 if (confirm && revert is not null && !KeepChanges())
                 {
                     await Task.Run(revert);
-                    Report("Display settings reverted.", false);
+                    Report(Txt.DisplaySettingsReverted, false);
                 }
                 else Report(done, false);
             }
@@ -731,7 +731,7 @@ public sealed partial class DisplayPageViewModel : PageViewModel
             foreach (var d in Application.Current.Windows.OfType<Dialog>().ToList()) d.Close();
         };
         timer.Start();
-        try { return Dialog.Confirm("Keep these display settings?", $"If you don't answer, the previous settings come back in {Seconds} seconds.", "Keep changes"); }
+        try { return Dialog.Confirm(Txt.DisplayKeepTitle, Txt.DisplayKeepMessage(Seconds), Txt.DisplayKeepButton); }
         finally { timer.Stop(); }
     }
 }

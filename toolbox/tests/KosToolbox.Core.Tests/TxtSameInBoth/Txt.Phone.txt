@@ -1,0 +1,4 @@
+# Txt.Phone.cs: the same in English and Portuguese on purpose
+DeckTitle              # product name (Stream Deck)
+TermTitle              # "Terminal" is the Portuguese word too
+TermHistoryLine        # only a date and the parameters

@@ -39,28 +39,29 @@ public sealed partial class ConfigViewModel
     {
         exe = exe.Trim();
         if (exe.Length > 0 && !exe.Contains('.')) exe += ".exe";
-        if (!Rtss.IsGameName(exe)) { _main.Report("Type the program name of the game, for example game.exe (letters, digits, spaces and . _ ( ) - only).", true); Raise(nameof(RtssGameRows)); return false; }
+        if (!Rtss.IsGameName(exe)) { _main.Report(Txt.GcTypeGameName, true); Raise(nameof(RtssGameRows)); return false; }
         if (!int.TryParse(fpsText.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var fps) || fps is < 10 or > 1000)
-        { _main.Report("Type the frame limit as a whole number of FPS, 10 to 1000.", true); Raise(nameof(RtssGameRows)); return false; }
+        { _main.Report(Txt.GcTypeFrameLimit, true); Raise(nameof(RtssGameRows)); return false; }
         return Mutate(c =>
         {
             var list = c.Active.System.RtssGameLimits;
             var at = list.FindIndex(g => g.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase));
             if (at >= 0) list[at].Fps = fps;
             else if (!replaceOnly) list.Add(new RtssGameLimit { Exe = exe, Fps = fps });
-        }, $"{exe}: {fps} FPS while gamemode is on.");
+        }, Txt.GcGameFps(exe, fps));
     }
 
-    void RemoveGameLimit(string exe) => Mutate(c => c.Active.System.RtssGameLimits.RemoveAll(g => g.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)), $"{exe}'s frame limit removed.");
+    void RemoveGameLimit(string exe) => Mutate(c => c.Active.System.RtssGameLimits.RemoveAll(g => g.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)), Txt.GcGameFpsRemoved(exe));
 
     public sealed record LimiterOption(string Label, RtssLimiterMode Value, string Description = "");
 
     /// <summary>The limiter modes side by side, each with one line (the long comparison is in the page's (i)).</summary>
     public IReadOnlyList<LimiterOption> LimiterModeOptions { get; } = new LimiterOption[]
     {
-        new("RTSS's own setting", RtssLimiterMode.Own, "Leave the mode as RTSS has it."), new("Async", RtssLimiterMode.Async, "Strictest limit, lowest latency."),
-        new("Front edge sync", RtssLimiterMode.FrontEdgeSync, "Most even frame times, some latency."),
-        new("Back edge sync", RtssLimiterMode.BackEdgeSync, "Even frame starts, close to async."), new("NVIDIA Reflex", RtssLimiterMode.Reflex, "Driver limiter (D3D11/12, works with DLSS FG)."),
+        // the mode names are RTSS's own (it has no Portuguese)
+        new(Txt.GcLimiterOwn, RtssLimiterMode.Own, Txt.GcLimiterOwnHelp), new("Async", RtssLimiterMode.Async, Txt.GcLimiterAsyncHelp),
+        new("Front edge sync", RtssLimiterMode.FrontEdgeSync, Txt.GcLimiterFrontHelp),
+        new("Back edge sync", RtssLimiterMode.BackEdgeSync, Txt.GcLimiterBackHelp), new("NVIDIA Reflex", RtssLimiterMode.Reflex, Txt.GcLimiterReflexHelp),
     };
 
     /// <summary>RTSS installed / running, read when the page shows (the status card on top).</summary>
@@ -69,7 +70,7 @@ public sealed partial class ConfigViewModel
         get
         {
             var (installed, running) = Rtss.State();
-            return !installed ? "Not installed" : running ? "Installed · running" : "Installed · not running";
+            return !installed ? Txt.GcRtssNotInstalled : running ? Txt.GcRtssRunning : Txt.GcRtssNotRunning;
         }
     }
 
@@ -79,13 +80,13 @@ public sealed partial class ConfigViewModel
     public RtssLimiterMode SysRtssLimiterMode
     {
         get => Sys.RtssLimiterMode;
-        set { if (value != Sys.RtssLimiterMode) SetSystem(s => s.RtssLimiterMode = value, "Saved."); }
+        set { if (value != Sys.RtssLimiterMode) SetSystem(s => s.RtssLimiterMode = value, Txt.GcSaved); }
     }
 
     public bool SysDirector
     {
         get => Sys.ThreadDirector;
-        set { if (value != Sys.ThreadDirector) SetSystem(s => s.ThreadDirector = value, "Saved."); }
+        set { if (value != Sys.ThreadDirector) SetSystem(s => s.ThreadDirector = value, Txt.GcSaved); }
     }
 
     public IReadOnlyList<int> HeavyThreadOptions { get; } = new[] { 1, 2, 3, 4 };
@@ -93,37 +94,37 @@ public sealed partial class ConfigViewModel
     public int SysHeavyThreads
     {
         get => Sys.HeavyThreads;
-        set { if (value != Sys.HeavyThreads) SetSystem(s => s.HeavyThreads = value, "Saved."); }
+        set { if (value != Sys.HeavyThreads) SetSystem(s => s.HeavyThreads = value, Txt.GcSaved); }
     }
 
     public bool SysMoveBackground
     {
         get => Sys.MoveBackground;
-        set { if (value != Sys.MoveBackground) SetSystem(s => s.MoveBackground = value, "Saved."); }
+        set { if (value != Sys.MoveBackground) SetSystem(s => s.MoveBackground = value, Txt.GcSaved); }
     }
 
     public bool SysNormalizePriorities
     {
         get => Sys.NormalizePriorities;
-        set { if (value != Sys.NormalizePriorities) SetSystem(s => s.NormalizePriorities = value, "Saved."); }
+        set { if (value != Sys.NormalizePriorities) SetSystem(s => s.NormalizePriorities = value, Txt.GcSaved); }
     }
 
     public bool SysAvoidInterrupts
     {
         get => Sys.AvoidInterrupts;
-        set { if (value != Sys.AvoidInterrupts) SetSystem(s => s.AvoidInterrupts = value, "Saved."); }
+        set { if (value != Sys.AvoidInterrupts) SetSystem(s => s.AvoidInterrupts = value, Txt.GcSaved); }
     }
 
     public bool SysWifi
     {
         get => Sys.WifiLowLatency;
-        set { if (value != Sys.WifiLowLatency) SetSystem(s => s.WifiLowLatency = value, "Saved."); }
+        set { if (value != Sys.WifiLowLatency) SetSystem(s => s.WifiLowLatency = value, Txt.GcSaved); }
     }
 
     public bool SysAudio
     {
         get => Sys.LowLatencyAudio;
-        set { if (value != Sys.LowLatencyAudio) SetSystem(s => s.LowLatencyAudio = value, "Saved."); }
+        set { if (value != Sys.LowLatencyAudio) SetSystem(s => s.LowLatencyAudio = value, Txt.GcSaved); }
     }
 
     // ---------- timer resolution (all profiles) ----------
@@ -132,7 +133,7 @@ public sealed partial class ConfigViewModel
 
     public IReadOnlyList<TimerModeOption> TimerModeOptions { get; } = new TimerModeOption[]
     {
-        new("Off (Windows decides)", Core.TimerMode.Off), new("While gamemode is on", Core.TimerMode.Gamemode), new("Always", Core.TimerMode.Always),
+        new(Txt.GcTimerOff, Core.TimerMode.Off), new(Txt.GcWhileGamemode, Core.TimerMode.Gamemode), new(Txt.GcAlways, Core.TimerMode.Always),
     };
 
     public IReadOnlyList<IntOption> TimerResolutionOptions => new[] { 5000, 5040, 5070, 5100, 5200, 5500, 6000, 7500, 10000 }
@@ -146,9 +147,9 @@ public sealed partial class ConfigViewModel
             if (value == _config.Timer.Mode) return;
             Mutate(c => c.Timer.Mode = value, value switch
             {
-                Core.TimerMode.Off => "Timer resolution left to Windows.",
-                Core.TimerMode.Gamemode => "The engine raises the timer resolution while gamemode is on.",
-                _ => "The engine keeps the timer resolution raised.",
+                Core.TimerMode.Off => Txt.GcTimerLeft,
+                Core.TimerMode.Gamemode => Txt.GcTimerGamemode,
+                _ => Txt.GcTimerAlways,
             });
         }
     }
@@ -156,20 +157,18 @@ public sealed partial class ConfigViewModel
     public int TimerResolution
     {
         get => _config.Timer.Resolution;
-        set { if (value != _config.Timer.Resolution) Mutate(c => c.Timer.Resolution = value, "Saved."); }
+        set { if (value != _config.Timer.Resolution) Mutate(c => c.Timer.Resolution = value, Txt.GcSaved); }
     }
 
     public bool TimerOn => _config.Timer.Mode != Core.TimerMode.Off;
 
     /// <summary>Without "Global timer resolution requests", Windows 11 applies a process's request to that process only.</summary>
-    public string? TimerNote => TimerOn && !Core.TimerResolution.GlobalRequests
-        ? "\"Global timer resolution requests\" is off (KOS Toolbox › Windows › Performance): Windows only applies the engine's request to the engine itself. Turn it on there and restart for the timer to apply to games."
-        : null;
+    public string? TimerNote => TimerOn && !Core.TimerResolution.GlobalRequests ? Txt.GcTimerNote : null;
 
     public bool SysBackgroundEfficiency
     {
         get => Sys.BackgroundEfficiency;
-        set { if (value != Sys.BackgroundEfficiency) SetSystem(s => s.BackgroundEfficiency = value, "Saved."); }
+        set { if (value != Sys.BackgroundEfficiency) SetSystem(s => s.BackgroundEfficiency = value, Txt.GcSaved); }
     }
 
     public sealed record CoresOption(string Label, string Spec);
@@ -177,7 +176,7 @@ public sealed partial class ConfigViewModel
     /// <summary>This CPU's presets and the saved masks (the same choices as a rule's CPU sets, without "All" and "None").</summary>
     public IReadOnlyList<CoresOption> GameCoresOptions =>
         CpuSpec.Presets(_main.Topology).Select(p => new CoresOption(p.Label, p.Spec))
-            .Concat(_config.Masks.Select(m => new CoresOption($"Mask: {m.Name}", CpuSpec.MaskPrefix + m.Name))).ToList();
+            .Concat(_config.Masks.Select(m => new CoresOption(Txt.GcMaskOption(m.Name), CpuSpec.MaskPrefix + m.Name))).ToList();
 
     public bool SysGameCores
     {
@@ -189,15 +188,15 @@ public sealed partial class ConfigViewModel
             var options = GameCoresOptions;
             var pick = Sys.GameCoresSpec ?? options.FirstOrDefault(o => o.Spec == CpuSpec.VCache)?.Spec ?? options.FirstOrDefault(o => o.Spec == CpuSpec.PCores)?.Spec
                 ?? options.FirstOrDefault()?.Spec;
-            if (value && pick is null) { _main.Report("This processor has no core groups to pick; make a mask first."); Raise(nameof(SysGameCores)); return; }
-            SetSystem(s => { s.GameCores = value; s.GameCoresSpec ??= pick; }, value ? "Games get these cores in gamemode." : "Games keep all cores in gamemode.");
+            if (value && pick is null) { _main.Report(Txt.GcNoCoreGroups); Raise(nameof(SysGameCores)); return; }
+            SetSystem(s => { s.GameCores = value; s.GameCoresSpec ??= pick; }, Txt.GcGameCores(value));
         }
     }
 
     public string? SysGameCoresSpec
     {
         get => Sys.GameCoresSpec;
-        set { if (value is not null && value != Sys.GameCoresSpec) SetSystem(s => s.GameCoresSpec = value, "Saved."); }
+        set { if (value is not null && value != Sys.GameCoresSpec) SetSystem(s => s.GameCoresSpec = value, Txt.GcSaved); }
     }
 
     GameListWindow? _gameList;
@@ -213,7 +212,7 @@ public sealed partial class ConfigViewModel
 
     void AddGame()
     {
-        var (ok, name) = Dialog.Prompt("Add game", "Program name of the game (as in Task Manager › Details), like game.exe.", "", Validation.GameNameProblem);
+        var (ok, name) = Dialog.Prompt(Txt.GcAddGame, Txt.GcAddGameAsk, "", Validation.GameNameProblem);
         if (ok) SetGame(name, true);
     }
 
@@ -235,6 +234,18 @@ public sealed partial class ConfigViewModel
         set { if (value != _config.General.SessionReport) Mutate(c => c.General.SessionReport = value); }
     }
 
+    /// <summary>0 English, 1 Portuguese (Brazil): KOS's one language choice (UiLanguage, shared with KOS Toolbox). This window keeps the language it opened with.</summary>
+    public int LanguageIndex
+    {
+        get => KosToolbox.Core.Text.UiLanguage.ReadSaved() ? 1 : 0;
+        set
+        {
+            try { KosToolbox.Core.Text.UiLanguage.Save(value == 1); _main.Report(Txt.LanguageSaved); }
+            catch (Exception ex) { _main.Report(Txt.LanguageNotSaved(ex.Message), true); }
+            Raise();
+        }
+    }
+
     public string? SignInProblem => SignIn.FolderProblem(Environment.ProcessPath ?? "");
     public bool CanStartWithWindows => SignInProblem is null || StartWithWindows;
 
@@ -246,7 +257,7 @@ public sealed partial class ConfigViewModel
             try
             {
                 if (value) SignIn.Enable(); else SignIn.Disable();
-                _main.Report(value ? "KOS Governor starts with Windows (rules apply after sign-in)." : "KOS Governor no longer starts with Windows.");
+                _main.Report(Txt.GcStartsWithWindows(value));
             }
             catch (Exception ex) { _main.Report(ex.Message, true); }
             _signIn = SafeEnabled();

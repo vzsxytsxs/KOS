@@ -56,7 +56,7 @@ public sealed class ArrangeItem(WinDisplay display, DisplayPageViewModel owner) 
     Point? _grab;
     public WinDisplay Display { get; } = display;
     public string Number => Display.Number.ToString();
-    public string Name => Display.Name + (Display.Primary ? " - Primary" : "");
+    public string Name => Display.Name + (Display.Primary ? Txt.DisplayPrimaryDash : "");
     public string Mode => $"{Display.Width} x {Display.Height} - {Display.Hz} Hz";
     public double Left { get => _left; set => Set(ref _left, value); }
     public double Top { get => _top; set => Set(ref _top, value); }

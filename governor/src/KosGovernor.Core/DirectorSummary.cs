@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.SystemInfo;
 
 namespace KosGovernor.Core;
@@ -35,14 +36,14 @@ public sealed class DirectorSummary
     public SessionSection? Section()
     {
         if (!_seen) return null;
-        var s = new SessionSection { Title = "Director" };
+        var s = new SessionSection { Title = Txt.EngDirSection };
         void Line(string label, string value) => s.Lines.Add(new SessionLine { Label = label, Value = value });
-        Line("Game", _game);
-        Line("Game cores", $"CPU {_cores}");
-        Line("Own core", _own.Count == 0 ? "None" : $"{_own.Count} thread(s): {string.Join(", ", _own.Select(o => $"{o.Key} {o.Value}"))}");
-        Line("Widened", _widenings == 0 ? "Never" : $"{_widenings}× · {_wideSeconds:0} s in total");
-        Line("Moved", _moved.Count == 0 ? "None" : $"{_moved.Count} program(s): {string.Join(", ", _moved.Take(8))}{(_moved.Count > 8 ? ", …" : "")}");
-        Line("Lowered", _lowered.Count == 0 ? "None" : $"{string.Join(", ", _lowered)}{(_loweredThreads > 0 ? $" ({_loweredThreads} time-critical thread(s))" : "")}");
+        Line(Txt.EngSrGame, _game);
+        Line(Txt.EngDirGameCores, $"CPU {_cores}");
+        Line(Txt.EngDirOwnCoreLabel, _own.Count == 0 ? Txt.EngSrNone : Txt.EngDirThreads(_own.Count, string.Join(", ", _own.Select(o => $"{o.Key} {o.Value}"))));
+        Line(Txt.EngDirWidenedLabel, _widenings == 0 ? Txt.EngSrNever : Txt.EngDirWidenings(_widenings, $"{_wideSeconds:0}"));
+        Line(Txt.EngDirMovedLabel, _moved.Count == 0 ? Txt.EngSrNone : Txt.EngDirPrograms(_moved.Count, $"{string.Join(", ", _moved.Take(8))}{(_moved.Count > 8 ? ", …" : "")}"));
+        Line(Txt.EngDirLoweredLabel, _lowered.Count == 0 ? Txt.EngSrNone : $"{string.Join(", ", _lowered)}{(_loweredThreads > 0 ? Txt.EngDirTimeCritical(_loweredThreads) : "")}");
         return s;
     }
 }

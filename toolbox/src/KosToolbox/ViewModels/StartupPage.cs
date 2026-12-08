@@ -32,7 +32,7 @@ public sealed class StartupRowViewModel(StartupEntry entry) : ObservableObject
     /// <summary>Null = can be removed; otherwise, the reason (trash button tooltip).</summary>
     public string? CannotRemove { get; } = StartupRemoval.CannotRemove(entry);
     public bool CanRemove => CannotRemove is null;
-    public string RemoveTip => CannotRemove ?? "Remove this entry (a backup is saved first)";
+    public string RemoveTip => CannotRemove ?? Txt.StartupRemoveTip;
 
     /// <summary>Icon loaded only when the row appears on screen (virtualized list).</summary>
     public ImageSource? Icon
@@ -79,7 +79,7 @@ public sealed class StartupPageViewModel : PageViewModel
             var signer = signers.GetValueOrDefault(p);
             var host = _svc.IsHost(p);
             r.MicrosoftSigned = !host && _svc.IsMicrosoft(signer); // a script or DLL run by a Windows host always shows
-            r.Signer = signer is null ? (System.IO.File.Exists(Environment.ExpandEnvironmentVariables(p)) ? "Not signed" : "File not found")
+            r.Signer = signer is null ? (System.IO.File.Exists(Environment.ExpandEnvironmentVariables(p)) ? Txt.StartupNotSigned : Txt.StartupFileNotFound)
                 : host ? $"{signer} ({System.IO.Path.GetFileName(p)})" : signer;
         }
         if (_hideMicrosoft) Refilter();
@@ -111,7 +111,7 @@ public sealed class StartupPageViewModel : PageViewModel
         DisableCommand = new AsyncCommand(() => ToggleAsync(false), () => CanToggle(true));
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
         RemoveCommand = new AsyncCommand(p => RemoveAsync(p as StartupRowViewModel ?? _selected), p => !_busy && !_loading && (p as StartupRowViewModel ?? _selected) is { CanRemove: true });
-        DelayChoices = new[] { new OptionItem("0", "At sign-in") }.Concat(DelayedStartup.Choices.Select(s => new OptionItem(s.ToString(), s < 60 ? $"{s} s" : $"{s / 60} min"))).ToArray();
+        DelayChoices = new[] { new OptionItem("0", Txt.StartupAtSignIn) }.Concat(DelayedStartup.Choices.Select(s => new OptionItem(s.ToString(), s < 60 ? $"{s} s" : $"{s / 60} min"))).ToArray();
         SelectDelayCommand = new AsyncCommand(p => SetDelayAsync(int.Parse((string)p!)), _ => !_busy && !_loading && CanDelaySelected);
     }
 
@@ -141,7 +141,7 @@ public sealed class StartupPageViewModel : PageViewModel
         {
             if (seconds == 0) await _svc.RemoveDelayAsync(e, enable: true);
             else await _svc.SetDelayAsync(e, seconds);
-            Message = seconds == 0 ? $"\"{e.Name}\" starts at sign-in again." : $"\"{e.Name}\" starts {DelayChoices.First(c => c.Key == seconds.ToString()).Label} after sign-in (task \"{_svc.DelayTaskName(e)}\").";
+            Message = seconds == 0 ? Txt.StartupAtSignInAgain(e.Name) : Txt.StartupDelayed(e.Name, DelayChoices.First(c => c.Key == seconds.ToString()).Label, _svc.DelayTaskName(e));
         }
         catch (ElevationCancelledException ex) { Message = ex.Message; }
         catch (Exception ex)
@@ -166,7 +166,7 @@ public sealed class StartupPageViewModel : PageViewModel
         {
             if (_svc.CanDelay(e)) await _svc.RemoveDelayAsync(e, enable: false);
             var backup = await _svc.RemoveAsync(e);
-            Message = $"\"{e.Name}\" removed. Backup: {backup}";
+            Message = Txt.StartupRemoved(e.Name, $"{backup}");
         }
         catch (Exception ex)
         {

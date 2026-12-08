@@ -25,10 +25,13 @@ public sealed class RuleRow
     public string[] Chips => IsStart ? [] : Summary.Split(" · ", StringSplitOptions.RemoveEmptyEntries);
 }
 
-public sealed class ColumnOption(string key, bool visible, Action<string, bool> changed) : ObservableObject
+public sealed class ColumnOption(string key, bool visible, Action<string, bool> changed, string? label = null) : ObservableObject
 {
     bool _visible = visible;
+    /// <summary>The name saved in the settings (English, never shown translated).</summary>
     public string Key => key;
+    /// <summary>What the check box shows.</summary>
+    public string Label => label ?? key;
     public bool IsVisible { get => _visible; set { if (Set(ref _visible, value)) changed(key, value); } }
 }
 
@@ -40,6 +43,15 @@ public sealed partial class ConfigViewModel : ObservableObject
 {
     public static readonly string[] ProcessColumns = { "Icon", "PID", "CPU %", "Memory", "GPU %", "VRAM", "CPU Priority", "I/O Priority", "Memory Priority", "Threads", "Status", "Boost", "Eco", "Affinity", "CPU Sets" };
     public static readonly string[] ThreadColumns = { "Description", "Priority", "Base", "I/O", "Memory", "Ideal CPU", "Status", "Boost", "Module" };
+
+    /// <summary>The shown name of a column key above (the keys are saved in the settings, so they stay English).</summary>
+    public static string ColumnLabel(string key) => key switch
+    {
+        "Icon" => Txt.GcColIcon, "Memory" => Txt.GcMemory, "CPU Priority" => Txt.GcCpuPriority, "I/O Priority" => Txt.GcIoPriority,
+        "Memory Priority" => Txt.GcMemoryPriority, "Status" => Txt.ColStatus, "Affinity" => Txt.GcAffinity, "Description" => Txt.GcDescription,
+        "Priority" => Txt.ColPriority, "Ideal CPU" => Txt.GcIdealCpu, "Module" => Txt.GcModule,
+        _ => key, // PID, CPU %, GPU %, VRAM, Threads, Boost, Eco, CPU Sets, Base, I/O: the same in both languages
+    };
 
     readonly MainViewModel _main;
     GovernorConfig _config = new();
@@ -64,16 +76,16 @@ public sealed partial class ConfigViewModel : ObservableObject
         ImportCommand = new RelayCommand(Import);
         ExportCommand = new RelayCommand(Export);
         ChangeHotkeyCommand = new RelayCommand(() => Capture("gamemode"));
-        ResetHotkeyCommand = new RelayCommand(() => Mutate(c => c.Hotkey = new Hotkey(), "Hotkey reset to Ctrl+Alt+G."));
+        ResetHotkeyCommand = new RelayCommand(() => Mutate(c => c.Hotkey = new Hotkey(), Txt.GcHotkeyReset));
         ChangeKillswitchHotkeyCommand = new RelayCommand(() => Capture("killswitch"));
-        ResetKillswitchHotkeyCommand = new RelayCommand(() => Mutate(c => c.KillswitchHotkey = new GovernorConfig().KillswitchHotkey, "Killswitch hotkey reset to Ctrl+Alt+K."));
-        StartEngineCommand = new RelayCommand(() => { EngineHost.EnsureRunning(); _main.Report("Engine started."); });
-        StopEngineCommand = new RelayCommand(() => { Names.Signal(Names.Stop); _main.Report("Engine stopped: rules aren't applied until it starts again."); });
+        ResetKillswitchHotkeyCommand = new RelayCommand(() => Mutate(c => c.KillswitchHotkey = new GovernorConfig().KillswitchHotkey, Txt.GcKillswitchHotkeyReset));
+        StartEngineCommand = new RelayCommand(() => { EngineHost.EnsureRunning(); _main.Report(Txt.GcEngineStarted); });
+        StopEngineCommand = new RelayCommand(() => { Names.Signal(Names.Stop); _main.Report(Txt.GcEngineStopped); });
         ChangeRegionHotkeyCommand = new RelayCommand(() => Capture("region"));
         ChangeFullHotkeyCommand = new RelayCommand(() => Capture("full"));
         ResetScreenshotHotkeysCommand = new RelayCommand(ResetScreenshotHotkeys);
         ChooseScreenshotFolderCommand = new RelayCommand(ChooseScreenshotFolder);
-        DefaultScreenshotFolderCommand = new RelayCommand(() => Mutate(c => c.Screenshots.Folder = null, "Screenshots go to Pictures\\Screenshots."));
+        DefaultScreenshotFolderCommand = new RelayCommand(() => Mutate(c => c.Screenshots.Folder = null, Txt.GcScreenshotsGoTo(Txt.GcScreenshotsDefaultFolder)));
         InitReplay();
         InitPanel();
         Load(firstRun: true);
@@ -134,9 +146,7 @@ public sealed partial class ConfigViewModel : ObservableObject
 
     public bool IsEnablePhase { get => _enablePhase; set { if (value && !_enablePhase) { _enablePhase = true; RaisePhase(); } } }
     public bool IsDisablePhase { get => !_enablePhase; set { if (value && _enablePhase) { _enablePhase = false; RaisePhase(); } } }
-    public string PhaseHint => _enablePhase
-        ? "While gamemode is on, these rules replace the profile's rules for the same program. Programs below open when it turns on."
-        : "When gamemode turns off, these rules are applied once to the programs that are open. Programs below open when it turns off.";
+    public string PhaseHint => _enablePhase ? Txt.GcPhaseHintOn : Txt.GcPhaseHintOff;
 
     void RaisePhase()
     {
@@ -163,7 +173,7 @@ public sealed partial class ConfigViewModel : ObservableObject
         catch (Exception ex)
         {
             _config = new GovernorConfig();
-            LoadProblem = $"The configuration can't be read: {ex.Message}";
+            LoadProblem = Txt.GcConfigUnreadable(ex.Message);
             Log.Error("Loading the configuration failed", ex);
         }
         RaiseAll();

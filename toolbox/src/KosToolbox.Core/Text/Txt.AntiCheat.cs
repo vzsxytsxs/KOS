@@ -5,153 +5,182 @@ namespace KosToolbox.Core.Text;
 /// <summary>Texts for the anti-cheat compatibility check and its switch (Windows › Security, Home).</summary>
 public static partial class Txt
 {
-    public const string AntiCheatTitle = "Anti-cheat compatibility",
-        AntiCheatCheckAgain = "Check again",
-        AntiCheatFixLabel = "What to do",
-        AntiCheatAppliesLabel = "Applies to",
-        AntiCheatSwitchHeading = "Compatibility switch",
-        AntiCheatNote = "A read-only check of what this PC shows that an anti-cheat may object to. It does not know which games or anti-cheats you play and never says an anti-cheat will accept this PC; it says one refuses it only where that anti-cheat's official pages require what this PC fails.",
-        AntiCheatSwitchOnDefaultBasic = "On (the Basic profile's default)",
-        AntiCheatSwitchOffDefaultAdvanced = "Off (the Advanced profile's default)",
-        AntiCheatSwitchOnSet = "On",
-        AntiCheatSwitchOffSet = "Off",
-        AntiCheatSwitchOnUnknown = "On (the profile or the value couldn't be read, so KOS stays on the cautious side)",
-        AntiCheatAnyKernel = "any kernel anti-cheat",
-        AntiCheatGenericTag = "General caution, not tied to a named anti-cheat: nothing in this project's own text says which ones care.";
+    public static string AntiCheatTitle => L("Anti-cheat compatibility", "Compatibilidade com anticheat");
+    public static string AntiCheatCheckAgain => L("Check again", "Verificar de novo");
+    public static string AntiCheatFixLabel => L("What to do", "O que fazer");
+    public static string AntiCheatAppliesLabel => L("Applies to", "Vale para");
+    public static string AntiCheatSwitchHeading => L("Compatibility switch", "Chave de compatibilidade");
+    public static string AntiCheatNote => L("A read-only check of what this PC shows that an anti-cheat may object to. It does not know which games or anti-cheats you play and never says an anti-cheat will accept this PC; it says one refuses it only where that anti-cheat's official pages require what this PC fails.", "Uma verificação somente leitura do que este PC mostra e que um anticheat pode recusar. Ela não sabe quais jogos ou anticheats você usa e nunca diz que um anticheat vai aceitar este PC; diz que um o recusa só quando as páginas oficiais desse anticheat exigem algo que este PC não cumpre.");
+    public static string AntiCheatSwitchOnDefaultBasic => L("On (the Basic profile's default)", "Ligado (o padrão do perfil Básico)");
+    public static string AntiCheatSwitchOffDefaultAdvanced => L("Off (the Advanced profile's default)", "Desligado (o padrão do perfil Avançado)");
+    public static string AntiCheatSwitchOnSet => L("On", "Ligado");
+    public static string AntiCheatSwitchOffSet => L("Off", "Desligado");
+    public static string AntiCheatSwitchOnUnknown => L("On (the profile or the value couldn't be read, so KOS stays on the cautious side)", "Ligado (não foi possível ler o perfil ou o valor, então o KOS fica do lado cauteloso)");
+    public static string AntiCheatAnyKernel => L("any kernel anti-cheat", "qualquer anticheat de kernel");
+    public static string AntiCheatGenericTag => L("General caution, not tied to a named anti-cheat: nothing in this project's own text says which ones care.", "Cuidado geral, sem ligação com um anticheat específico: nada no próprio texto deste projeto diz quais se importam.");
 
     // ---------- the switch (catalog entry anticheat-compat) ----------
-    public const string AntiCheatToggleName = "Anti-cheat compatibility",
-        AntiCheatToggleDescription = "While on, KOS skips what could conflict with an anti-cheat: KOS Governor's RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director " +
-            "(cores of their own for the game's threads, moving other programs off the game's cores, lowering other programs' priorities), gamemode's memory clean, and the RW driver option " +
-            "(USB interrupt moderation off). Rules you set for a game's own priority and CPU sets stay as you configured them. Nothing is removed: turn it off and they work again. " +
-            "This shows the state KOS acts on: with the value absent it follows the security profile (on in Basic, off in Advanced), a DWORD 0 is off and any other value that is present is on. " +
-            "It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on.";
+    public static string AntiCheatToggleName => L("Anti-cheat compatibility", "Compatibilidade com anticheat");
+    public static string AntiCheatToggleDescription => L("While on, KOS skips what could conflict with an anti-cheat: KOS Governor's RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director " +
+        "(cores of their own for the game's threads, moving other programs off the game's cores, lowering other programs' priorities), gamemode's memory clean, and the RW driver option " +
+        "(USB interrupt moderation off). Rules you set for a game's own priority and CPU sets stay as you configured them. Nothing is removed: turn it off and they work again. " +
+        "This shows the state KOS acts on: with the value absent it follows the security profile (on in Basic, off in Advanced), a DWORD 0 is off and any other value that is present is on. " +
+        "It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on.", "Enquanto ligado, o KOS pula o que pode conflitar com um anticheat: o controle do RTSS pelo KOS Governor (iniciar o RTSS, a exibição na tela e os limites de quadros dele), o diretor de threads " +
+        "(núcleos exclusivos para as threads do jogo, tirar outros programas dos núcleos do jogo, baixar a prioridade de outros programas), a limpeza de memória do gamemode e a opção do driver RW " +
+        "(moderação de interrupções USB desligada). As regras de prioridade e de conjuntos de CPU do próprio jogo ficam como você configurou. Nada é removido: desligue e tudo volta a funcionar. " +
+        "Isto mostra o estado em que o KOS se baseia: sem o valor, segue o perfil de segurança (ligado no Básico, desligado no Avançado), um DWORD 0 é desligado e qualquer outro valor presente é ligado. " +
+        "Não garante que algum anticheat aceite este PC. O KOS Governor o lê quando o gamemode liga.");
 
-    public const string AntiCheatToggleSource = "HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; absent = the security profile's default, Basic on, Advanced off)";
+    public static string AntiCheatToggleSource => L("HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; absent = the security profile's default, Basic on, Advanced off)", "HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; ausente = o padrão do perfil de segurança, Básico ligado, Avançado desligado)");
 
     // ---------- findings ----------
-    public const string AntiCheatNoneInstalled = "No anti-cheat that KOS knows is installed. KOS looks for Riot Vanguard and FACEIT only, so any other anti-cheat is not seen; what follows is information.";
-    public static string AntiCheatInstalledList(IEnumerable<string> names) => $"Installed anti-cheat: {string.Join(", ", names)}.";
+    public static string AntiCheatNoneInstalled => L("No anti-cheat that KOS knows is installed. KOS looks for Riot Vanguard and FACEIT only, so any other anti-cheat is not seen; what follows is information.", "Nenhum anticheat que o KOS conhece está instalado. O KOS procura só o Riot Vanguard e o FACEIT, então qualquer outro anticheat não é visto; o que segue é informativo.");
+    public static string AntiCheatInstalledList(IEnumerable<string> names) => L($"Installed anti-cheat: {string.Join(", ", names)}.", $"Anticheat instalado: {string.Join(", ", names)}.");
 
-    public const string AntiCheatVbsOff = "Virtualization-based security (VBS) isn't running.",
-        AntiCheatHvciOff = "Memory integrity (HVCI) isn't running.",
-        AntiCheatVbsFix = "Turn on Virtualization-based security under Windows › Security (a restart applies it).",
-        AntiCheatHvciFix = "Turn on Memory integrity (HVCI) under Windows › Security (a restart applies it).";
+    public static string AntiCheatVbsOff => L("Virtualization-based security (VBS) isn't running.", "A segurança baseada em virtualização (VBS) não está em execução.");
+    public static string AntiCheatHvciOff => L("Memory integrity (HVCI) isn't running.", "A integridade da memória (HVCI) não está em execução.");
+    public static string AntiCheatVbsFix => L("Turn on Virtualization-based security under Windows › Security (a restart applies it).", "Ligue Segurança baseada em virtualização em Windows › Segurança (uma reinicialização aplica).");
+    public static string AntiCheatHvciFix => L("Turn on Memory integrity (HVCI) under Windows › Security (a restart applies it).", "Ligue Integridade da memória (HVCI) em Windows › Segurança (uma reinicialização aplica).");
 
-    public const string AntiCheatBlocklistOff = "The vulnerable driver blocklist is off, so Windows can load drivers Microsoft lists as vulnerable. Kernel anti-cheats may refuse a PC like that.",
-        AntiCheatBlocklistFix = "Turn the Vulnerable driver blocklist on under Windows › Security (a restart applies it).";
+    public static string AntiCheatBlocklistOff => L("The vulnerable driver blocklist is off, so Windows can load drivers Microsoft lists as vulnerable. Kernel anti-cheats may refuse a PC like that.", "A lista de bloqueio de drivers vulneráveis está desligada, então o Windows pode carregar drivers que a Microsoft lista como vulneráveis. Anticheats de kernel podem recusar um PC assim.");
+    public static string AntiCheatBlocklistFix => L("Turn the Vulnerable driver blocklist on under Windows › Security (a restart applies it).", "Ligue a Lista de bloqueio de drivers vulneráveis em Windows › Segurança (uma reinicialização aplica).");
 
-    public const string AntiCheatSigningOn = "Windows is set to load unsigned drivers (test signing or integrity checks off in the boot configuration). Kernel anti-cheats may refuse a PC like that.",
-        AntiCheatSigningFix = "Run bcdedit /set testsigning off from an administrator prompt (and remove nointegritychecks if set), then restart. KOS has no switch for it.";
-    public static string AntiCheatSigningUnknown(string why) => $"The boot configuration couldn't be read ({why}), so test signing wasn't checked. Run the Toolbox as administrator to check it.";
+    public static string AntiCheatSigningOn => L("Windows is set to load unsigned drivers (test signing or integrity checks off in the boot configuration). Kernel anti-cheats may refuse a PC like that.", "O Windows está configurado para carregar drivers sem assinatura (assinatura de teste ou verificações de integridade desligadas na configuração de inicialização). Anticheats de kernel podem recusar um PC assim.");
+    public static string AntiCheatSigningFix => L("Run bcdedit /set testsigning off from an administrator prompt (and remove nointegritychecks if set), then restart. KOS has no switch for it.", "Execute bcdedit /set testsigning off num prompt de administrador (e remova nointegritychecks, se estiver definido) e reinicie. O KOS não tem chave para isso.");
+    public static string AntiCheatSigningUnknown(string why) => L($"The boot configuration couldn't be read ({why}), so test signing wasn't checked. Run the Toolbox as administrator to check it.", $"Não foi possível ler a configuração de inicialização ({why}), então a assinatura de teste não foi verificada. Execute o Toolbox como administrador para verificá-la.");
 
-    public const string AntiCheatRwInstalled = "RW (the pinned Rw.exe and its driver, which Microsoft lists as vulnerable) is installed by the USB interrupt moderation option or is set to load at sign-in. Kernel anti-cheats may refuse a vulnerable driver.",
-        AntiCheatRwFix = "Turn USB interrupt moderation off (XHCI IMOD) off under Windows › Performance: it removes RW. The switch below only stops KOS from installing it.";
+    public static string AntiCheatRwInstalled => L("RW (the pinned Rw.exe and its driver, which Microsoft lists as vulnerable) is installed by the USB interrupt moderation option or is set to load at sign-in. Kernel anti-cheats may refuse a vulnerable driver.", "O RW (o Rw.exe fixado e o driver dele, que a Microsoft lista como vulnerável) foi instalado pela opção de moderação de interrupções USB ou está configurado para carregar no login. Anticheats de kernel podem recusar um driver vulnerável.");
+    public static string AntiCheatRwFix => L("Turn USB interrupt moderation off (XHCI IMOD) off under Windows › Performance: it removes RW. The switch below only stops KOS from installing it.", "Desligue Moderação de interrupções USB desligada (XHCI IMOD) em Windows › Desempenho: isso remove o RW. A chave abaixo só impede o KOS de instalá-lo.");
 
-    public const string AntiCheatRtssGovernor = "KOS Governor is set to start RTSS, draw its on-screen display or set its frame limits while gamemode is on. RTSS hooks into the game to draw and limit, which some anti-cheats refuse.",
-        AntiCheatRtssGovernorSkipped = "KOS Governor is set to use RTSS, but the compatibility switch is on, so it is skipped: RTSS is not started and nothing is written to it.",
-        AntiCheatRtssRunning = "RTSS is running. RTSS hooks into the game to draw and limit, which some anti-cheats refuse.",
-        AntiCheatRtssFix = "Turn the compatibility switch on, or turn off the RTSS options in KOS Governor.",
-        AntiCheatRtssRunningFix = "Close RTSS before the game. The switch only stops KOS from starting it; it doesn't close a copy you started.";
+    public static string AntiCheatRtssGovernor => L("KOS Governor is set to start RTSS, draw its on-screen display or set its frame limits while gamemode is on. RTSS hooks into the game to draw and limit, which some anti-cheats refuse.", "O KOS Governor está configurado para iniciar o RTSS, desenhar a exibição na tela dele ou definir os limites de quadros dele enquanto o gamemode está ligado. O RTSS se injeta no jogo para desenhar e limitar, o que alguns anticheats recusam.");
+    public static string AntiCheatRtssGovernorSkipped => L("KOS Governor is set to use RTSS, but the compatibility switch is on, so it is skipped: RTSS is not started and nothing is written to it.", "O KOS Governor está configurado para usar o RTSS, mas a chave de compatibilidade está ligada, então isso é pulado: o RTSS não é iniciado e nada é escrito nele.");
+    public static string AntiCheatRtssRunning => L("RTSS is running. RTSS hooks into the game to draw and limit, which some anti-cheats refuse.", "O RTSS está em execução. O RTSS se injeta no jogo para desenhar e limitar, o que alguns anticheats recusam.");
+    public static string AntiCheatRtssFix => L("Turn the compatibility switch on, or turn off the RTSS options in KOS Governor.", "Ligue a chave de compatibilidade ou desligue as opções do RTSS no KOS Governor.");
+    public static string AntiCheatRtssRunningFix => L("Close RTSS before the game. The switch only stops KOS from starting it; it doesn't close a copy you started.", "Feche o RTSS antes do jogo. A chave só impede o KOS de iniciá-lo; ela não fecha uma cópia que você abriu.");
 
-    public const string AntiCheatDirector = "KOS Governor's thread director is on: it gives the game's busiest threads cores of their own, can move other programs off the game's cores and lowers other programs' priorities while gamemode is on. An anti-cheat may protect the game's threads, and changes to other programs near it are a general caution.",
-        AntiCheatDirectorSkipped = "KOS Governor's thread director is on in the profile, but the compatibility switch is on, so it is skipped.",
-        AntiCheatDirectorFix = "Turn the compatibility switch on, or turn the thread director off in KOS Governor.";
+    public static string AntiCheatDirector => L("KOS Governor's thread director is on: it gives the game's busiest threads cores of their own, can move other programs off the game's cores and lowers other programs' priorities while gamemode is on. An anti-cheat may protect the game's threads, and changes to other programs near it are a general caution.", "O diretor de threads do KOS Governor está ligado: ele dá núcleos exclusivos às threads mais ocupadas do jogo, pode tirar outros programas dos núcleos do jogo e baixa a prioridade de outros programas enquanto o gamemode está ligado. Um anticheat pode proteger as threads do jogo, e mudanças em outros programas perto dele são um cuidado geral.");
+    public static string AntiCheatDirectorSkipped => L("KOS Governor's thread director is on in the profile, but the compatibility switch is on, so it is skipped.", "O diretor de threads do KOS Governor está ligado no perfil, mas a chave de compatibilidade está ligada, então ele é pulado.");
+    public static string AntiCheatDirectorFix => L("Turn the compatibility switch on, or turn the thread director off in KOS Governor.", "Ligue a chave de compatibilidade ou desligue o diretor de threads no KOS Governor.");
 
-    public const string AntiCheatMemory = "KOS Governor's gamemode memory clean is on: it empties the working set of other open programs once after gamemode turns on. Anti-cheats are left alone by it, but trimming other programs' memory around a running anti-cheat is a general caution.",
-        AntiCheatMemorySkipped = "KOS Governor's gamemode memory clean is on in the profile, but the compatibility switch is on, so it is skipped.",
-        AntiCheatMemoryFix = "Turn the compatibility switch on, or turn Clean memory off in KOS Governor.";
+    public static string AntiCheatMemory => L("KOS Governor's gamemode memory clean is on: it empties the working set of other open programs once after gamemode turns on. Anti-cheats are left alone by it, but trimming other programs' memory around a running anti-cheat is a general caution.", "A limpeza de memória do gamemode do KOS Governor está ligada: ela esvazia o working set dos outros programas abertos uma vez depois que o gamemode liga. Ela não mexe nos anticheats, mas reduzir a memória de outros programas perto de um anticheat em execução é um cuidado geral.");
+    public static string AntiCheatMemorySkipped => L("KOS Governor's gamemode memory clean is on in the profile, but the compatibility switch is on, so it is skipped.", "A limpeza de memória do gamemode do KOS Governor está ligada no perfil, mas a chave de compatibilidade está ligada, então ela é pulada.");
+    public static string AntiCheatMemoryFix => L("Turn the compatibility switch on, or turn Clean memory off in KOS Governor.", "Ligue a chave de compatibilidade ou desligue Limpar memória no KOS Governor.");
 
-    public const string AntiCheatShell = "KOS Shell is on (taskbar style, dark mode for classic Windows tools, the folder fix or menu icons). It loads KosShell.dll into Explorer and a few Windows programs, never into games.",
-        AntiCheatShellFix = "To turn it off, set the taskbar style to Windows and turn off the dark mode, folder and menu icon switches under Windows › Visuals.";
-    public const string AntiCheatReplay = "KOS Engine's instant replay is on: KosReplay.exe records the screen through Windows' own capture and the GPU's video encoder. Information only: nothing is put into a game.";
-    public const string AntiCheatKosStart = "KOS Start (injected into Explorer) is the Start menu: KosShell.dll is in Explorer for the Start button and KosStart.exe watches the Windows key. Information only: it stays on in anticheat mode, and it is never in a game.";
+    public static string AntiCheatShell => L("KOS Shell is on (taskbar style, dark mode for classic Windows tools, the folder fix or menu icons). It loads KosShell.dll into Explorer and a few Windows programs, never into games.", "O KOS Shell está ligado (estilo da barra de tarefas, modo escuro para ferramentas clássicas do Windows, a correção de pastas ou ícones de menu). Ele carrega o KosShell.dll no Explorer e em alguns programas do Windows, nunca em jogos.");
+    public static string AntiCheatShellFix => L("To turn it off, set the taskbar style to Windows and turn off the dark mode, folder and menu icon switches under Windows › Visuals.", "Para desligá-lo, defina o estilo da barra de tarefas como Windows e desligue as chaves de modo escuro, pastas e ícones de menu em Windows › Visual.");
+    public static string AntiCheatReplay => L("KOS Engine's instant replay is on: KosReplay.exe records the screen through Windows' own capture and the GPU's video encoder. Information only: nothing is put into a game.", "O replay instantâneo do KOS Engine está ligado: o KosReplay.exe grava a tela pela captura do próprio Windows e pelo codificador de vídeo da GPU. Só informativo: nada é colocado num jogo.");
+    public static string AntiCheatKosStart => L("KOS Start (injected into Explorer) is the Start menu: KosShell.dll is in Explorer for the Start button and KosStart.exe watches the Windows key. Information only: it stays on in anticheat mode, and it is never in a game.", "O KOS Start (injetado no Explorer) é o menu Iniciar: o KosShell.dll fica no Explorer para o botão Iniciar e o KosStart.exe observa a tecla Windows. Só informativo: ele continua ligado no modo anticheat e nunca fica num jogo.");
 
-    public const string AntiCheatFirewall = "KOS Firewall is on. It blocks everything its own rules do not allow, so an anti-cheat's programs and services can lose network access until you allow them.",
-        AntiCheatFirewallFix = "Allow the anti-cheat's programs and services on the Firewall page, or use the Windows firewall.";
+    public static string AntiCheatFirewall => L("KOS Firewall is on. It blocks everything its own rules do not allow, so an anti-cheat's programs and services can lose network access until you allow them.", "O KOS Firewall está ligado. Ele bloqueia tudo o que as regras dele não permitem, então os programas e serviços de um anticheat podem perder acesso à rede até serem permitidos.");
+    public static string AntiCheatFirewallFix => L("Allow the anti-cheat's programs and services on the Firewall page, or use the Windows firewall.", "Permita os programas e serviços do anticheat na página Firewall, ou use o firewall do Windows.");
 
-    public const string AntiCheatSecureBootOff = "Secure Boot is off or not available on this PC. The anti-cheat requirements below say which anti-cheats ask for it.";
+    public static string AntiCheatSecureBootOff => L("Secure Boot is off or not available on this PC. The anti-cheat requirements below say which anti-cheats ask for it.", "O Secure Boot está desligado ou não está disponível neste PC. Os requisitos de anticheat abaixo dizem quais anticheats o exigem.");
 
     // ---------- the requirements checklist (AntiCheatRequirements) ----------
-    public const string AcReqHeading = "Anti-cheat requirements",
-        AcReqThisPc = "This PC",
-        AcReqIntro = "What each anti-cheat's official support pages say it requires, against what this PC shows. Only what those pages state is listed; nothing is guessed. A pass doesn't mean the anti-cheat accepts this PC.",
-        AcReqPass = "Pass", AcReqFail = "Fail", AcReqUnknownResult = "Unknown",
-        AcReqRequired = "required", AcReqRequiredForSome = "required for some players or modes",
-        AcReqInstalled = "installed", AcReqNotInstalled = "not installed", AcReqNotDetected = "KOS doesn't detect whether it's installed",
-        AcReqNotStatedLabel = "Its official pages say nothing about",
-        AcReqNothingStated = "Its official pages that KOS could read state none of these requirements.",
-        AcReqYes = "yes", AcReqNo = "no",
-        AcReqNoStatement = "No official statement found (checked 2026-12-07).",
-        AcReqTpm20 = "TPM 2.0, seen by Windows",
-        AcReqTpmNone = "Windows sees no TPM (absent, or off in the BIOS)",
-        AcReqSecureBootOn = "On",
-        AcReqSecureBootOff = "Off (the PC boots in UEFI mode)",
-        AcReqSecureBootNone = "Not available (legacy BIOS boot, or Windows doesn't report it)",
-        AcReqRunning = "Running", AcReqNotRunning = "Not running";
+    public static string AcReqHeading => L("Anti-cheat requirements", "Requisitos de anticheat");
+    public static string AcReqThisPc => L("This PC", "Este PC");
+    public static string AcReqIntro => L("What each anti-cheat's official support pages say it requires, against what this PC shows. Only what those pages state is listed; nothing is guessed. A pass doesn't mean the anti-cheat accepts this PC.", "O que as páginas oficiais de suporte de cada anticheat dizem que ele exige, comparado com o que este PC mostra. Só o que essas páginas afirmam é listado; nada é suposto. Passar não quer dizer que o anticheat aceita este PC.");
+    public static string AcReqPass => L("Pass", "Passa");
+    public static string AcReqFail => L("Fail", "Falha");
+    public static string AcReqUnknownResult => L("Unknown", "Desconhecido");
+    public static string AcReqRequired => L("required", "exigência");
+    public static string AcReqRequiredForSome => L("required for some players or modes", "exigência para alguns jogadores ou modos");
+    public static string AcReqInstalled => L("installed", "instalado");
+    public static string AcReqNotInstalled => L("not installed", "não instalado");
+    public static string AcReqNotDetected => L("KOS doesn't detect whether it's installed", "o KOS não detecta se ele está instalado");
+    public static string AcReqNotStatedLabel => L("Its official pages say nothing about", "As páginas oficiais dele não dizem nada sobre");
+    public static string AcReqNothingStated => L("Its official pages that KOS could read state none of these requirements.", "As páginas oficiais dele que o KOS conseguiu ler não afirmam nenhum destes requisitos.");
+    public static string AcReqYes => L("yes", "sim");
+    public static string AcReqNo => L("no", "não");
+    public static string AcReqNoStatement => L("No official statement found (checked 2026-12-07).", "Nenhuma declaração oficial encontrada (verificado em 2026-12-07).");
+    public static string AcReqTpm20 => L("TPM 2.0, seen by Windows", "TPM 2.0, visto pelo Windows");
+    public static string AcReqTpmNone => L("Windows sees no TPM (absent, or off in the BIOS)", "O Windows não vê nenhum TPM (ausente, ou desligado na BIOS)");
+    public static string AcReqSecureBootOn => L("On", "Ligado");
+    public static string AcReqSecureBootOff => L("Off (the PC boots in UEFI mode)", "Desligado (o PC inicia em modo UEFI)");
+    public static string AcReqSecureBootNone => L("Not available (legacy BIOS boot, or Windows doesn't report it)", "Indisponível (inicialização por BIOS legado, ou o Windows não o informa)");
+    public static string AcReqRunning => L("Running", "Em execução");
+    public static string AcReqNotRunning => L("Not running", "Fora de execução");
 
-    public const string AcReqRicochet = "Ricochet (Call of Duty)", AcReqJavelin = "EA Javelin (Battlefield 6)", AcReqBattlEye = "BattlEye", AcReqEac = "Easy Anti-Cheat",
-        AcReqEsea = "ESEA", AcReqGameGuard = "nProtect GameGuard";
+    public static string AcReqRicochet => "Ricochet (Call of Duty)";
+    public static string AcReqJavelin => "EA Javelin (Battlefield 6)";
+    public static string AcReqBattlEye => "BattlEye";
+    public static string AcReqEac => "Easy Anti-Cheat";
+    public static string AcReqEsea => "ESEA";
+    public static string AcReqGameGuard => "nProtect GameGuard";
 
-    public const string AcReqVanguardNote = "Riot says Kernel DMA protection is not a Vanguard requirement (IOMMU on in the BIOS is what it checks), and VAN:RESTRICTION also asks for Windows build 19045 or 26100 and later.",
-        AcReqFaceitNote = "FACEIT requires IOMMU for a share of players (everyone above 3,000 Elo since August 2025) and VBS with it. Its Secure Boot page speaks of \"the required 2023 Microsoft certificates\" that modern BIOS updates bring.",
-        AcReqRicochetNote = "Black Ops 7: without them some modes, Ranked included, are closed; the page also says other security measures may be enforced.",
-        AcReqBattlEyeNote = "BattlEye's FAQ says Kernel-mode Hardware-enforced Stack Protection (under Core isolation) stops its driver from loading, and test signing mode isn't supported.",
-        AcReqEacNote = "No official Easy Anti-Cheat page could be read; requirements vary by game.",
-        AcReqEseaNote = "ESEA's support now sends to FACEIT's help center; no ESEA statement found.";
+    public static string AcReqVanguardNote => L("Riot says Kernel DMA protection is not a Vanguard requirement (IOMMU on in the BIOS is what it checks), and VAN:RESTRICTION also asks for Windows build 19045 or 26100 and later.", "A Riot diz que a Proteção de DMA de Kernel não é um requisito do Vanguard (o que ele verifica é o IOMMU ligado na BIOS), e o VAN:RESTRICTION também exige o Windows build 19045 ou 26100 e posteriores.");
+    public static string AcReqFaceitNote => L("FACEIT requires IOMMU for a share of players (everyone above 3,000 Elo since August 2025) and VBS with it. Its Secure Boot page speaks of \"the required 2023 Microsoft certificates\" that modern BIOS updates bring.", "O FACEIT exige IOMMU de parte dos jogadores (todos acima de 3.000 Elo desde agosto de 2025) e VBS junto. A página dele sobre Secure Boot fala dos \"certificados Microsoft 2023 exigidos\" que as atualizações de BIOS modernas trazem.");
+    public static string AcReqRicochetNote => L("Black Ops 7: without them some modes, Ranked included, are closed; the page also says other security measures may be enforced.", "Black Ops 7: sem eles alguns modos, incluindo o Ranqueado, ficam fechados; a página também diz que outras medidas de segurança podem ser exigidas.");
+    public static string AcReqBattlEyeNote => L("BattlEye's FAQ says Kernel-mode Hardware-enforced Stack Protection (under Core isolation) stops its driver from loading, and test signing mode isn't supported.", "O FAQ do BattlEye diz que a Proteção de pilha imposta por hardware no modo kernel (em Isolamento de núcleo) impede o driver dele de carregar, e que o modo de assinatura de teste não é suportado.");
+    public static string AcReqEacNote => L("No official Easy Anti-Cheat page could be read; requirements vary by game.", "Nenhuma página oficial do Easy Anti-Cheat pôde ser lida; os requisitos variam por jogo.");
+    public static string AcReqEseaNote => L("ESEA's support now sends to FACEIT's help center; no ESEA statement found.", "O suporte do ESEA agora leva à central de ajuda do FACEIT; nenhuma declaração do ESEA encontrada.");
 
     public static string AcReqItem(PlatformItem item) => item switch
     {
         PlatformItem.Tpm2 => "TPM 2.0",
         PlatformItem.SecureBoot => "Secure Boot",
-        PlatformItem.Ca2023 => "Secure Boot 2023 certificate (Windows UEFI CA 2023)",
-        PlatformItem.Vbs => "Virtualization-based security (VBS)",
-        PlatformItem.Hvci => "Memory integrity (HVCI)",
+        PlatformItem.Ca2023 => L("Secure Boot 2023 certificate (Windows UEFI CA 2023)", "Certificado 2023 do Secure Boot (Windows UEFI CA 2023)"),
+        PlatformItem.Vbs => L("Virtualization-based security (VBS)", "Segurança baseada em virtualização (VBS)"),
+        PlatformItem.Hvci => L("Memory integrity (HVCI)", "Integridade da memória (HVCI)"),
         _ => "IOMMU (Intel VT-d / AMD-Vi)",
     };
 
     public static string AcReqFix(PlatformItem item) => item switch
     {
-        PlatformItem.Tpm2 => "In the BIOS, turn on the firmware TPM (Intel PTT or AMD fTPM) or the TPM chip; tpm.msc shows what Windows sees. A BIOS update may be needed.",
-        PlatformItem.SecureBoot => "In the BIOS, boot in UEFI mode with CSM (legacy boot) off, then turn Secure Boot on. The system disk must be GPT.",
-        PlatformItem.Ca2023 => "Install the latest Windows updates and the PC maker's latest BIOS: Windows adds the 2023 certificates to the Secure Boot database (it can take several restarts).",
-        PlatformItem.Vbs => "Turn virtualization (Intel VT-x / AMD SVM) on in the BIOS, then Virtualization-based security on under Windows › Security (a restart applies it).",
+        PlatformItem.Tpm2 => L("In the BIOS, turn on the firmware TPM (Intel PTT or AMD fTPM) or the TPM chip; tpm.msc shows what Windows sees. A BIOS update may be needed.",
+            "Na BIOS, ligue o TPM de firmware (Intel PTT ou AMD fTPM) ou o chip TPM; o tpm.msc mostra o que o Windows vê. Pode ser preciso atualizar a BIOS."),
+        PlatformItem.SecureBoot => L("In the BIOS, boot in UEFI mode with CSM (legacy boot) off, then turn Secure Boot on. The system disk must be GPT.",
+            "Na BIOS, inicie em modo UEFI com o CSM (inicialização legada) desligado e ligue o Secure Boot. O disco do sistema precisa ser GPT."),
+        PlatformItem.Ca2023 => L("Install the latest Windows updates and the PC maker's latest BIOS: Windows adds the 2023 certificates to the Secure Boot database (it can take several restarts).",
+            "Instale as atualizações mais recentes do Windows e a BIOS mais recente do fabricante do PC: o Windows adiciona os certificados 2023 ao banco de dados do Secure Boot (pode levar várias reinicializações)."),
+        PlatformItem.Vbs => L("Turn virtualization (Intel VT-x / AMD SVM) on in the BIOS, then Virtualization-based security on under Windows › Security (a restart applies it).",
+            "Ligue a virtualização (Intel VT-x / AMD SVM) na BIOS e depois Segurança baseada em virtualização em Windows › Segurança (uma reinicialização aplica)."),
         PlatformItem.Hvci => AntiCheatHvciFix,
-        _ => "In the BIOS, turn on VT-d (Intel) or IOMMU / AMD-Vi (AMD).",
+        _ => L("In the BIOS, turn on VT-d (Intel) or IOMMU / AMD-Vi (AMD).", "Na BIOS, ligue o VT-d (Intel) ou o IOMMU / AMD-Vi (AMD)."),
     };
 
-    public static string AcReqNotRead(string why) => $"Couldn't be read ({why})";
-    public static string AcReqTpmOther(int version) => version == 1 ? "TPM 1.2 (not 2.0)" : $"TPM of an unknown version ({version})";
-    public static string AcReqCertsFromDb(string windows, string uefi, string optionRom, string kek) =>
-        $"Secure Boot database: Windows UEFI CA 2023 {windows}, Microsoft UEFI CA 2023 {uefi}, Microsoft Option ROM UEFI CA 2023 {optionRom}; KEK 2K CA 2023 in KEK: {kek}";
-    public static string AcReqCertsFromRegistry(int? capable, string? status, string why) =>
-        $"From Windows' servicing values (the database itself needs administrator{(why.Length > 0 ? ": " + why : "")}): WindowsUEFICA2023Capable {(capable?.ToString() ?? "absent")}, UEFICA2023Status {status ?? "absent"}";
+    public static string AcReqNotRead(string why) => L($"Couldn't be read ({why})", $"Não foi possível ler ({why})");
+    public static string AcReqTpmOther(int version) => version == 1 ? L("TPM 1.2 (not 2.0)", "TPM 1.2 (não 2.0)") : L($"TPM of an unknown version ({version})", $"TPM de versão desconhecida ({version})");
+    public static string AcReqCertsFromDb(string windows, string uefi, string optionRom, string kek) => L($"Secure Boot database: Windows UEFI CA 2023 {windows}, Microsoft UEFI CA 2023 {uefi}, Microsoft Option ROM UEFI CA 2023 {optionRom}; KEK 2K CA 2023 in KEK: {kek}", $"Banco de dados do Secure Boot: Windows UEFI CA 2023 {windows}, Microsoft UEFI CA 2023 {uefi}, Microsoft Option ROM UEFI CA 2023 {optionRom}; KEK 2K CA 2023 no KEK: {kek}");
+    public static string AcReqCertsFromRegistry(int? capable, string? status, string why) => L($"From Windows' servicing values (the database itself needs administrator{(why.Length > 0 ? ": " + why : "")}): WindowsUEFICA2023Capable {(capable?.ToString() ?? "absent")}, UEFICA2023Status {status ?? "absent"}", $"Pelos valores de manutenção do Windows (o banco de dados em si exige administrador{(why.Length > 0 ? ": " + why : "")}): WindowsUEFICA2023Capable {(capable?.ToString() ?? "ausente")}, UEFICA2023Status {status ?? "ausente"}");
     public static string AcReqIommu(string? table, bool? kernelDma) =>
-        (table switch { "DMAR" => "The firmware publishes the IOMMU table (DMAR, Intel VT-d)", "IVRS" => "The firmware publishes the IOMMU table (IVRS, AMD-Vi)", _ => "The firmware publishes no IOMMU table (DMAR or IVRS)" })
-        + "; Kernel DMA protection " + (kernelDma switch { true => "on", false => "off", _ => "not reported" });
-    public static string AcReqFailed(string name, IEnumerable<string> items) =>
-        $"{name} requires, per its official support pages, what this PC fails: {string.Join(", ", items)}.";
+        (table switch { "DMAR" => L("The firmware publishes the IOMMU table (DMAR, Intel VT-d)", "O firmware publica a tabela do IOMMU (DMAR, Intel VT-d)"), "IVRS" => L("The firmware publishes the IOMMU table (IVRS, AMD-Vi)", "O firmware publica a tabela do IOMMU (IVRS, AMD-Vi)"), _ => L("The firmware publishes no IOMMU table (DMAR or IVRS)", "O firmware não publica nenhuma tabela do IOMMU (DMAR ou IVRS)") })
+        + L("; Kernel DMA protection ", "; Proteção de DMA de Kernel ") + (kernelDma switch { true => L("on", "ligada"), false => L("off", "desligada"), _ => L("not reported", "não informada") });
+    public static string AcReqFailed(string name, IEnumerable<string> items) => L($"{name} requires, per its official support pages, what this PC fails: {string.Join(", ", items)}.", $"{name} exige, segundo as páginas oficiais de suporte dele, o que este PC não cumpre: {string.Join(", ", items)}.");
 
-    public static string AntiCheatUnknown(string what, string why) => $"{what} couldn't be read ({why}).";
-    public const string AntiCheatIsolationUnknown = "The state of VBS and memory integrity couldn't be read (Windows tells only an administrator when VBS is off). Run the Toolbox as administrator to check it.";
+    public static string AntiCheatUnknown(string what, string why) => L($"{what} couldn't be read ({why}).", $"Não foi possível ler: {what} ({why}).");
+    public static string AntiCheatIsolationUnknown => L("The state of VBS and memory integrity couldn't be read (Windows tells only an administrator when VBS is off). Run the Toolbox as administrator to check it.", "Não foi possível ler o estado da VBS e da integridade da memória (o Windows só informa a um administrador quando a VBS está desligada). Execute o Toolbox como administrador para verificar.");
 
     // ---------- what the check was reading when a read fails ----------
-    public const string AntiCheatSrcNotRead = "not read",
-        AntiCheatWhatInstalled = "The installed anti-cheats", AntiCheatWhatSwitch = "The compatibility switch", AntiCheatWhatVbs = "The state of VBS and memory integrity",
-        AntiCheatWhatBlocklist = "The vulnerable driver blocklist", AntiCheatWhatSigning = "Test signing", AntiCheatWhatRw = "RW", AntiCheatWhatRtss = "Whether RTSS is running",
-        AntiCheatWhatGovernor = "KOS Governor's settings", AntiCheatWhatShell = "KOS Shell's switches", AntiCheatWhatKosStart = "the Start menu choice", AntiCheatWhatFirewall = "KOS Firewall's state", AntiCheatWhatSecureBoot = "Secure Boot";
+    public static string AntiCheatSrcNotRead => L("not read", "não lido");
+    public static string AntiCheatWhatInstalled => L("The installed anti-cheats", "Os anticheats instalados");
+    public static string AntiCheatWhatSwitch => L("The compatibility switch", "A chave de compatibilidade");
+    public static string AntiCheatWhatVbs => L("The state of VBS and memory integrity", "O estado da VBS e da integridade da memória");
+    public static string AntiCheatWhatBlocklist => L("The vulnerable driver blocklist", "A lista de bloqueio de drivers vulneráveis");
+    public static string AntiCheatWhatSigning => L("Test signing", "Assinatura de teste");
+    public static string AntiCheatWhatRw => "RW";
+    public static string AntiCheatWhatRtss => L("Whether RTSS is running", "Se o RTSS está em execução");
+    public static string AntiCheatWhatGovernor => L("KOS Governor's settings", "Configurações do KOS Governor");
+    public static string AntiCheatWhatShell => L("KOS Shell's switches", "Chaves do KOS Shell");
+    public static string AntiCheatWhatKosStart => L("the Start menu choice", "a escolha do menu Iniciar");
+    public static string AntiCheatWhatFirewall => L("KOS Firewall's state", "Estado do KOS Firewall");
+    public static string AntiCheatWhatSecureBoot => "Secure Boot";
 
     // ---------- RW gate ----------
-    public const string RwAntiCheatCompat = "Anti-cheat compatibility is on, so KOS does not install RW: its driver is on Microsoft's vulnerable driver blocklist and kernel anti-cheats may refuse a vulnerable driver. " +
+    public static string RwAntiCheatCompat => L("Anti-cheat compatibility is on, so KOS does not install RW: its driver is on Microsoft's vulnerable driver blocklist and kernel anti-cheats may refuse a vulnerable driver. " +
         "An RW that is already installed keeps loading at sign-in until USB interrupt moderation off is turned off. " +
-        "Turn Anti-cheat compatibility off under Windows › Security to use this option.";
+        "Turn Anti-cheat compatibility off under Windows › Security to use this option.", "A compatibilidade com anticheat está ligada, então o KOS não instala o RW: o driver dele está na lista de bloqueio de drivers vulneráveis da Microsoft e anticheats de kernel podem recusar um driver vulnerável. " +
+        "Um RW já instalado continua carregando no login até Moderação de interrupções USB desligada ser desligada. " +
+        "Desligue Compatibilidade com anticheat em Windows › Segurança para usar esta opção.");
 
     // ---------- Home row ----------
-    public const string AntiCheatChecking = "Checking…",
-        AntiCheatSevBlocks = "Blocks", AntiCheatSevMayBlock = "May block", AntiCheatSevInfo = "Info";
-    public static string AntiCheatCheckFailed(string why) => $"The check couldn't run: {why}";
+    public static string AntiCheatChecking => L("Checking…", "Verificando…");
+    public static string AntiCheatSevBlocks => L("Blocks", "Bloqueia");
+    public static string AntiCheatSevMayBlock => L("May block", "Pode bloquear");
+    public static string AntiCheatSevInfo => "Info";
+    public static string AntiCheatCheckFailed(string why) => L($"The check couldn't run: {why}", $"Não foi possível fazer a verificação: {why}");
     /// <summary>The row's second line: what was found, and whether the compatibility switch is on.</summary>
     public static string AntiCheatRowSub(int blocks, int mayBlock, bool installedAny, bool switchOn) =>
-        (blocks > 0 ? $"{blocks} blocking · {mayBlock} may block" : mayBlock > 0 ? $"{mayBlock} may block" : installedAny ? "Nothing found" : "No anti-cheat installed")
-        + (switchOn ? " · switch on" : " · switch off");
+        (blocks > 0 ? L($"{blocks} blocking · {mayBlock} may block", $"{blocks} com bloqueio · {mayBlock} com possível bloqueio") : mayBlock > 0 ? L($"{mayBlock} may block", $"{mayBlock} com possível bloqueio") : installedAny ? L("Nothing found", "Nada encontrado") : L("No anti-cheat installed", "Nenhum anticheat instalado"))
+        + (switchOn ? L(" · switch on", " · chave ligada") : L(" · switch off", " · chave desligada"));
 }

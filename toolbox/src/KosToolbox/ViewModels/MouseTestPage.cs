@@ -46,12 +46,12 @@ public sealed class MouseTestViewModel : ObservableObject
         _svc = service;
         Graphs = new Choice<MouseGraph>[]
         {
-            new("Interval vs. time", MouseGraph.Interval), new("Frequency vs. time", MouseGraph.Frequency),
-            new("X counts vs. time", MouseGraph.XCounts), new("Y counts vs. time", MouseGraph.YCounts), new("X and Y counts vs. time", MouseGraph.XYCounts),
-            new("X velocity vs. time", MouseGraph.XVelocity), new("Y velocity vs. time", MouseGraph.YVelocity), new("X and Y velocity vs. time", MouseGraph.XYVelocity),
-            new("X vs. Y (path)", MouseGraph.XvsY),
+            new(Txt.MouseGraphInterval, MouseGraph.Interval), new(Txt.MouseGraphFrequency, MouseGraph.Frequency),
+            new(Txt.MouseGraphXCounts, MouseGraph.XCounts), new(Txt.MouseGraphYCounts, MouseGraph.YCounts), new(Txt.MouseGraphXYCounts, MouseGraph.XYCounts),
+            new(Txt.MouseGraphXVelocity, MouseGraph.XVelocity), new(Txt.MouseGraphYVelocity, MouseGraph.YVelocity), new(Txt.MouseGraphXYVelocity, MouseGraph.XYVelocity),
+            new(Txt.MouseGraphPath, MouseGraph.XvsY),
         };
-        Styles = new Choice<PlotStyle>[] { new("Dots", PlotStyle.Dots), new("Lines", PlotStyle.Lines), new("Stems", PlotStyle.Stem) };
+        Styles = new Choice<PlotStyle>[] { new(Txt.MouseStyleDots, PlotStyle.Dots), new(Txt.MouseStyleLines, PlotStyle.Lines), new(Txt.MouseStyleStems, PlotStyle.Stem) };
         _graph = Graphs[1]; // frequency vs. time, MouseTester's own first graph
         _style = Styles[0];
         MeasureCommand = new RelayCommand(() => Arm(Mode.ArmedMeasure), () => _mode == Mode.Idle);
@@ -85,14 +85,14 @@ public sealed class MouseTestViewModel : ObservableObject
     public IReadOnlyList<InfoRow> Stats { get => _stats; private set => Set(ref _stats, value); }
     public IReadOnlyList<IReadOnlyList<Point>>? Series { get => _series; private set => Set(ref _series, value); }
     public PlotStyle PlotStyle => _style.Value;
-    public string XTitle => _graph.Value == MouseGraph.XvsY ? "X (counts)" : "Time (ms)";
+    public string XTitle => _graph.Value == MouseGraph.XvsY ? Txt.MouseAxisXCounts : Txt.MouseAxisTime;
     public string YTitle => _graph.Value switch
     {
-        MouseGraph.Interval => "Interval (ms)",
-        MouseGraph.Frequency => "Frequency (Hz)",
-        MouseGraph.XVelocity or MouseGraph.YVelocity or MouseGraph.XYVelocity => _cpi is null ? "Velocity (counts/ms)" : "Velocity (m/s)",
-        MouseGraph.XvsY => "Y (counts)",
-        _ => "Counts",
+        MouseGraph.Interval => Txt.MouseAxisInterval,
+        MouseGraph.Frequency => Txt.MouseAxisFrequency,
+        MouseGraph.XVelocity or MouseGraph.YVelocity or MouseGraph.XYVelocity => _cpi is null ? Txt.MouseAxisVelocityCounts : Txt.MouseAxisVelocity,
+        MouseGraph.XvsY => Txt.MouseAxisYCounts,
+        _ => Txt.MouseAxisCounts,
     };
 
     public Choice<MouseGraph> Graph { get => _graph; set { if (value is not null && Set(ref _graph, value)) Plot(); } }
@@ -205,11 +205,11 @@ public sealed class MouseTestViewModel : ObservableObject
         var ms = CultureInfo.CurrentCulture;
         Stats = new InfoRow[]
         {
-            new("Report rate", $"{s.RateHz:N0} Hz"), new("Stable intervals", $"{s.StablePercent:0.0} % within 10 % of the median"),
-            new("Median interval", $"{s.MedianMs.ToString("0.000", ms)} ms"), new("Average interval", $"{s.MeanMs.ToString("0.000", ms)} ms"),
-            new("Standard deviation", $"{s.StdDevMs.ToString("0.000", ms)} ms"), new("Shortest / longest", $"{s.MinMs.ToString("0.000", ms)} / {s.MaxMs.ToString("0.000", ms)} ms"),
-            new("Reports", $"{s.Events:N0} in {s.DurationMs / 1000:0.00} s"), new("Sum X / Y", $"{s.SumX:N0} / {s.SumY:N0} counts"),
-            new("Path", $"{s.Path:N0} counts"), new("CPI", Cpi),
+            new(Txt.PadRate, $"{s.RateHz:N0} Hz"), new(Txt.MouseStableIntervals, Txt.MouseStableValue(s.StablePercent)),
+            new(Txt.MouseMedianInterval, $"{s.MedianMs.ToString("0.000", ms)} ms"), new(Txt.MouseAverageInterval, $"{s.MeanMs.ToString("0.000", ms)} ms"),
+            new(Txt.MouseStdDev, $"{s.StdDevMs.ToString("0.000", ms)} ms"), new(Txt.MouseShortestLongest, $"{s.MinMs.ToString("0.000", ms)} / {s.MaxMs.ToString("0.000", ms)} ms"),
+            new(Txt.MouseReports, Txt.MouseReportsValue(s.Events, s.DurationMs / 1000)), new(Txt.MouseSumXY, Txt.MouseCountsPair(s.SumX, s.SumY)),
+            new(Txt.MousePath, Txt.MouseCountsValue(s.Path)), new(Txt.MouseCpi, Cpi),
         };
     }
 
@@ -252,7 +252,7 @@ public sealed class MouseTestViewModel : ObservableObject
 
     void Load()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "CSV (*.csv)|*.csv|All files (*.*)|*.*", Title = Txt.MouseLoad };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Txt.CsvOpenFilter, Title = Txt.MouseLoad };
         if (dialog.ShowDialog() != true) return;
         try
         {

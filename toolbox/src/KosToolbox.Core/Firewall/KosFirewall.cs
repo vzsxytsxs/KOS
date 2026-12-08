@@ -80,8 +80,8 @@ public static class KosFirewall
     public static string? BfeProblem()
     {
         using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\BFE");
-        if (key?.GetValue("Start") is 4) return "The Base Filtering Engine service is disabled (Windows › Security › Firewall set to Disabled). Set it to Enabled and restart first.";
-        return ServiceControl.State("BFE") == ServiceControl.StateRunning ? null : "The Base Filtering Engine service isn't running.";
+        if (key?.GetValue("Start") is 4) return Txt.FwBfeDisabled;
+        return ServiceControl.State("BFE") == ServiceControl.StateRunning ? null : Txt.FwBfeNotRunning;
     }
 
     /// <summary>KOS's filters currently in the filter engine (persistent, boot-time and until restart).</summary>

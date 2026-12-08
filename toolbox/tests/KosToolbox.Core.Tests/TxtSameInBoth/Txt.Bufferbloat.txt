@@ -1,0 +1,4 @@
+# Txt.Bufferbloat.cs: the same in English and Portuguese on purpose
+BloatDownload          # the word Brazilian Portuguese uses too
+BloatUpload
+GradeName              # letter grades

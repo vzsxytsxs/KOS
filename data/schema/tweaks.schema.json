@@ -50,6 +50,12 @@
           "type": "array",
           "minItems": 2,
           "items": { "$ref": "#/$defs/startType" }
+        },
+        "pt": {
+          "description": "Portuguese (Brazil) of the entry's texts, by the same keys (the generator requires one for each text that isn't \"@Txt.\").",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "friendly": { "type": "string", "minLength": 1 }, "description": { "type": "string", "minLength": 1 } }
         }
       }
     },
@@ -170,6 +176,15 @@
           "additionalProperties": false,
           "required": ["level", "note"],
           "properties": { "level": { "type": "string", "enum": ["placebo", "marginal", "proven"] }, "note": { "$ref": "#/$defs/text" } }
+        },
+        "pt": {
+          "description": "Portuguese (Brazil) of the entry's texts, by the same keys: risk is risk.note, evidence is evidence.note, options maps an option key to its label. The generator requires one for each shown text that isn't \"@Txt.\" and refuses any other key.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 }, "description": { "type": "string", "minLength": 1 }, "securityNote": { "type": "string", "minLength": 1 }, "confirmationNote": { "type": "string", "minLength": 1 }, "risk": { "type": "string", "minLength": 1 }, "evidence": { "type": "string", "minLength": 1 },
+            "options": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } }
+          }
         },
         "measurable": {
           "description": "true: the entry can change performance or latency (CPU scheduling, timers, interrupts/DPC, GPU presentation, power states), so Latency › A/B offers it. Absent = not offered.",

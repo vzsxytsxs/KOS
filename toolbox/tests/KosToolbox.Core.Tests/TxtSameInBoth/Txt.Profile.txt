@@ -1,0 +1,2 @@
+# Txt.Profile.cs: the same in English and Portuguese on purpose
+ProfileSettingName     # the dump reaches only the fallback (the key itself); the named settings are translated

@@ -8,6 +8,11 @@
     "kind": "choice",
     "name": "Alt+Tab style",
     "description": "Modern (immersive) or classic window switcher.",
+    "pt": {
+      "name": "Estilo do Alt+Tab",
+      "description": "Alternador de janelas moderno (imersivo) ou clássico.",
+      "options": {"immersive": "Moderno", "classic": "Clássico"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Interface",
@@ -30,6 +35,10 @@
     "kind": "toggle",
     "name": "Transparency effects",
     "description": "Translucent taskbar, Start menu and windows (Settings › Personalization › Colors).",
+    "pt": {
+      "name": "Efeitos de transparência",
+      "description": "Barra de tarefas, menu Iniciar e janelas translúcidos (Configurações › Personalização › Cores)."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Interface",
@@ -47,6 +56,10 @@
     "kind": "toggle",
     "name": "Recent files",
     "description": "Windows keeps a list of the files you open: Start's recent files, File Explorer's Recent and the apps' jump lists. KOS turns it off; KOS Start's B3 layout shows it while it is on. The KOS image also clears the list at each sign-out (ClearRecentDocsOnExit), so there B3 starts empty after signing in again.",
+    "pt": {
+      "name": "Arquivos recentes",
+      "description": "O Windows mantém uma lista dos arquivos que você abre: os arquivos recentes do Iniciar, os Recentes do Explorador de Arquivos e as listas de atalhos dos apps. O KOS a desliga; o layout B3 do KOS Start a mostra enquanto ela está ligada. A imagem KOS também limpa a lista a cada saída (ClearRecentDocsOnExit), então lá o B3 começa vazio depois de entrar de novo."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",
@@ -63,6 +76,11 @@
     "kind": "choice",
     "name": "Taskbar style (KOS Shell)",
     "description": "How the taskbar is drawn, Windows 10 or Windows 11 style: Windows' own look, transparent, blurred, or acrylic (frosted and mostly the tint, like Windows' own). Blur and Acrylic need Transparency effects, which choosing them turns on (Start and menus turn translucent too; going back to another style leaves it on); while it's off the taskbar stays transparent. KOS Engine applies it and keeps it while it runs; for the Windows 11 taskbar it loads KOS Shell (KosShell.dll, beside the engine) into Explorer. Windows gives the taskbar its own look back. If Explorer closes right after KOS Shell loads, it isn't loaded again until this is set to Windows and back.",
+    "pt": {
+      "name": "Estilo da barra de tarefas (KOS Shell)",
+      "description": "Como a barra de tarefas é desenhada, no estilo do Windows 10 ou do Windows 11: a aparência do próprio Windows, transparente, com desfoque ou acrílica (fosca e quase só a cor, como a do próprio Windows). Desfoque e Acrílico precisam dos efeitos de transparência, que são ligados ao escolhê-los (o Iniciar e os menus também ficam translúcidos; voltar para outro estilo os deixa ligados); enquanto estiverem desligados, a barra fica transparente. O KOS Engine aplica o estilo e o mantém enquanto roda; para a barra de tarefas do Windows 11, ele carrega o KOS Shell (KosShell.dll, ao lado do engine) no Explorer. Windows devolve à barra de tarefas a aparência dela. Se o Explorer fechar logo depois de o KOS Shell carregar, ele não é carregado de novo até isto ser posto em Windows e de volta.",
+      "options": {"off": "Windows", "on": "Transparente", "blur": "Desfoque", "acrylic": "Acrílico"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Taskbar",
@@ -89,6 +107,11 @@
     "kind": "choice",
     "name": "Taskbar tint (KOS Shell)",
     "description": "A color over the taskbar style (not over Windows' own look): black at three strengths, or Windows' accent color at half strength. Acrylic with no tint is dark gray. With Transparent, the Windows 11 hidden icons flyout (^) gets the same: transparent with this tint.",
+    "pt": {
+      "name": "Tom da barra de tarefas (KOS Shell)",
+      "description": "Uma cor sobre o estilo da barra de tarefas (não sobre a aparência do próprio Windows): preto em três intensidades, ou a cor de destaque do Windows a meia intensidade. Acrílico sem tom é cinza-escuro. Com Transparente, o menu de ícones ocultos (^) do Windows 11 recebe o mesmo: transparente com este tom.",
+      "options": {"none": "Nenhum", "light": "Preto, claro", "medium": "Preto, médio", "dark": "Preto, escuro", "accent": "Cor de destaque"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Taskbar",
@@ -112,6 +135,11 @@
     "kind": "choice",
     "name": "Taskbar buttons and indicators (KOS Shell)",
     "description": "With a taskbar style on, the Windows 11 taskbar's hover and active button backgrounds (apps, Start and the tray) and the line under open apps in white or Windows' accent color, at Windows' own strength. The Windows 10 taskbar keeps its own.",
+    "pt": {
+      "name": "Botões e indicadores da barra de tarefas (KOS Shell)",
+      "description": "Com um estilo de barra de tarefas ligado, os fundos dos botões ao passar o mouse e ativos da barra de tarefas do Windows 11 (apps, Iniciar e a bandeja) e a linha sob os apps abertos em branco ou na cor de destaque do Windows, na intensidade do próprio Windows. A barra de tarefas do Windows 10 mantém os seus.",
+      "options": {"windows": "Windows", "white": "Branco", "accent": "Cor de destaque"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Taskbar",
@@ -133,6 +161,10 @@
     "kind": "toggle",
     "name": "Dark Registry Editor (KOS Shell)",
     "description": "Registry Editor in dark mode: title bar, menus, tree, list, status bar and its dialogs. When its window opens, KOS Engine loads KOS Shell (KosShell.dll, beside the engine) into regedit only, never into other programs. Turning it off applies the next time it's opened; an open window stays dark until it's closed.",
+    "pt": {
+      "name": "Editor do Registro escuro (KOS Shell)",
+      "description": "O Editor do Registro no modo escuro: barra de título, menus, árvore, lista, barra de status e as caixas de diálogo dele. Quando a janela dele abre, o KOS Engine carrega o KOS Shell (KosShell.dll, ao lado do engine) só no regedit, nunca em outros programas. Desligar vale na próxima vez que ele for aberto; uma janela aberta continua escura até ser fechada."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Dark mode",
@@ -149,6 +181,10 @@
     "kind": "toggle",
     "name": "Dark management consoles (KOS Shell)",
     "description": "Services, Device Manager, Computer Management and the other consoles (mmc) in dark mode: title bar, menus, trees, lists and dialogs. Parts a snap-in draws itself (Event Viewer's panes) can stay light. KOS Engine loads KOS Shell (KosShell.dll) into mmc only, when its window opens. Turning it off applies the next time a console is opened.",
+    "pt": {
+      "name": "Consoles de gerenciamento escuros (KOS Shell)",
+      "description": "Serviços, Gerenciador de Dispositivos, Gerenciamento do Computador e os outros consoles (mmc) no modo escuro: barra de título, menus, árvores, listas e caixas de diálogo. Partes que um snap-in desenha sozinho (os painéis do Visualizador de Eventos) podem ficar claras. O KOS Engine carrega o KOS Shell (KosShell.dll) só no mmc, quando a janela dele abre. Desligar vale na próxima vez que um console for aberto."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Dark mode",
@@ -165,6 +201,10 @@
     "kind": "toggle",
     "name": "Dark classic Notepad (KOS Shell)",
     "description": "The classic Notepad (System32\\notepad.exe, the one left when the Store Notepad is removed) in dark mode: title bar, menus, text area, scroll bars and status bar. KOS Engine loads KOS Shell (KosShell.dll) into Notepad only, when its window opens. Turning it off applies the next time Notepad is opened.",
+    "pt": {
+      "name": "Bloco de Notas clássico escuro (KOS Shell)",
+      "description": "O Bloco de Notas clássico (System32\\notepad.exe, o que fica quando o Bloco de Notas da Store é removido) no modo escuro: barra de título, menus, área de texto, barras de rolagem e barra de status. O KOS Engine carrega o KOS Shell (KosShell.dll) só no Bloco de Notas, quando a janela dele abre. Desligar vale na próxima vez que o Bloco de Notas for aberto."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Dark mode",
@@ -181,6 +221,10 @@
     "kind": "toggle",
     "name": "Dark Control Panel and Properties dialogs (KOS Shell)",
     "description": "Control Panel applets (Sound, Mouse, Network and the others that open as a dialog), System Properties, System Configuration (msconfig), Color Management, ODBC Data Sources and File Explorer's dialogs (Properties, Folder Options) in dark mode. Confirmation boxes keep their light body and the Run box stays as it is (it paints its own light body). In File Explorer KOS Shell (KosShell.dll) is loaded once a dialog opens and touches only dialogs; its folder windows and the taskbar are left as they are. Turning it off applies to dialogs opened after Explorer restarts.",
+    "pt": {
+      "name": "Painel de Controle e caixas de Propriedades escuros (KOS Shell)",
+      "description": "Os applets do Painel de Controle (Som, Mouse, Rede e os outros que abrem como caixa de diálogo), Propriedades do Sistema, Configuração do Sistema (msconfig), Gerenciamento de Cores, Fontes de Dados ODBC e as caixas de diálogo do Explorador de Arquivos (Propriedades, Opções de Pasta) no modo escuro. As caixas de confirmação mantêm o corpo claro e a caixa Executar fica como está (ela pinta o próprio corpo claro). No Explorador de Arquivos, o KOS Shell (KosShell.dll) é carregado quando uma caixa de diálogo abre e só mexe em caixas de diálogo; as janelas de pasta e a barra de tarefas ficam como estão. Desligar vale para as caixas de diálogo abertas depois que o Explorer reiniciar."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Dark mode",
@@ -197,6 +241,10 @@
     "kind": "toggle",
     "name": "Dark classic tools (KOS Shell, system colors)",
     "description": "Character Map, System Information, Add Hardware, User Accounts (netplwiz) and Disk Cleanup in dark mode. These paint parts of themselves with the system colors (Character Map's grid, a wizard's header band, a drive list), so in these apps only KOS Shell (KosShell.dll) also replaces GetSysColor and GetSysColorBrush in their import tables. Turning it off applies the next time the app is opened.",
+    "pt": {
+      "name": "Ferramentas clássicas escuras (KOS Shell, cores do sistema)",
+      "description": "Mapa de Caracteres, Informações do Sistema, Adicionar Hardware, Contas de Usuário (netplwiz) e Limpeza de Disco no modo escuro. Eles pintam partes de si com as cores do sistema (a grade do Mapa de Caracteres, a faixa do cabeçalho de um assistente, uma lista de unidades), então só nesses apps o KOS Shell (KosShell.dll) também substitui GetSysColor e GetSysColorBrush nas tabelas de importação. Desligar vale na próxima vez que o app for aberto."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Dark mode",
@@ -213,6 +261,10 @@
     "kind": "toggle",
     "name": "No blank between folders in File Explorer (KOS Shell)",
     "description": "File Explorer keeps the folder you're leaving on screen until the next one is ready, instead of an empty view with \"Working on it...\" each time a folder opens: what pressing F11 twice does, for every window and tab. KOS Shell (KosShell.dll) is loaded into File Explorer once a folder window opens and only holds the tab's redraw while Explorer swaps the folder view. Turning it off works at once (the DLL stays in Explorer until it restarts).",
+    "pt": {
+      "name": "Sem tela vazia entre pastas no Explorador de Arquivos (KOS Shell)",
+      "description": "O Explorador de Arquivos mantém na tela a pasta que você está deixando até a próxima ficar pronta, em vez de uma exibição vazia com \"Trabalhando nisso...\" a cada pasta aberta: o que apertar F11 duas vezes faz, para todas as janelas e abas. O KOS Shell (KosShell.dll) é carregado no Explorador de Arquivos quando uma janela de pasta abre e só segura o redesenho da aba enquanto o Explorer troca a exibição da pasta. Desligar funciona na hora (a DLL fica no Explorer até ele reiniciar)."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "File Explorer",
@@ -229,6 +281,10 @@
     "kind": "toggle",
     "name": "Context menu icons (KOS Shell)",
     "description": "A monochrome icon on the common commands of File Explorer's classic context menus that have none (Cut, Copy, Paste, Delete, Rename, Properties, Refresh, Sort by and others), in the menu's text color. English command names only. KOS Shell (KosShell.dll) is loaded into File Explorer at its first menu and only draws into its menus; the first menu after Explorer starts has no icons yet. Turning it off works at once.",
+    "pt": {
+      "name": "Ícones do menu de contexto (KOS Shell)",
+      "description": "Um ícone monocromático nos comandos comuns dos menus de contexto clássicos do Explorador de Arquivos que não têm um (Recortar, Copiar, Colar, Excluir, Renomear, Propriedades, Atualizar, Classificar por e outros), na cor do texto do menu. Só funciona com os nomes de comando em inglês. O KOS Shell (KosShell.dll) é carregado no Explorador de Arquivos no primeiro menu e só desenha nos menus dele; o primeiro menu depois que o Explorer inicia ainda não tem ícones. Desligar funciona na hora."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "File Explorer",
@@ -245,6 +301,11 @@
     "kind": "choice",
     "name": "Context menu style",
     "description": "Windows 11 menu or the classic full menu without \"Show more options\". Classic blocks the Windows 11 menu's COM class for this user.",
+    "pt": {
+      "name": "Estilo do menu de contexto",
+      "description": "Menu do Windows 11 ou o menu clássico completo sem \"Mostrar mais opções\". Clássico bloqueia a classe COM do menu do Windows 11 para este usuário.",
+      "options": {"modern": "Windows 11", "classic": "Clássico"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Interface",
@@ -265,6 +326,10 @@
     "kind": "toggle",
     "name": "Visual styles (Themes service)",
     "description": "The Themes service draws the Windows visual styles. Off gives classic windows and dialogs their basic look; some apps look different.",
+    "pt": {
+      "name": "Estilos visuais (serviço Temas)",
+      "description": "O serviço Temas desenha os estilos visuais do Windows. Desligado deixa as janelas e caixas de diálogo clássicas com a aparência básica; alguns apps ficam diferentes."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Interface",
@@ -282,6 +347,10 @@
     "kind": "toggle",
     "name": "Quick Access in File Explorer",
     "description": "The Quick Access entry in File Explorer's navigation pane.",
+    "pt": {
+      "name": "Acesso rápido no Explorador de Arquivos",
+      "description": "A entrada Acesso rápido no painel de navegação do Explorador de Arquivos."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "File Explorer",
@@ -300,6 +369,11 @@
     "kind": "choice",
     "name": "Visual effects",
     "description": "Window, taskbar and menu animations, shadows under the pointer and desktop icons, the translucent selection rectangle and Peek. Reduced is what KOS sets (Performance Options shows \"Custom\"). It rewrites the whole UserPreferencesMask value, as KOS does. Applies after signing out.",
+    "pt": {
+      "name": "Efeitos visuais",
+      "description": "Animações de janelas, barra de tarefas e menus, sombras sob o ponteiro e os ícones da área de trabalho, o retângulo de seleção translúcido e o Espiar (Peek). Reduzido é o que o KOS define (Opções de Desempenho mostra \"Personalizar\"). Reescreve o valor UserPreferencesMask inteiro, como o KOS faz. Vale depois de sair.",
+      "options": {"reduced": "Reduzido (KOS)", "full": "Completo (Windows)"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Interface",
@@ -329,6 +403,10 @@
     "kind": "toggle",
     "name": "End task in the taskbar",
     "description": "Adds End task to a taskbar button's right-click menu: it closes the program the way Task Manager does.",
+    "pt": {
+      "name": "Finalizar tarefa na barra de tarefas",
+      "description": "Adiciona Finalizar tarefa ao menu de clique com o botão direito de um botão da barra de tarefas: fecha o programa do jeito que o Gerenciador de Tarefas faz."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Interface",
@@ -345,6 +423,10 @@
     "kind": "toggle",
     "name": "Home in File Explorer",
     "description": "The Home entry (recent and favorite files) in File Explorer's navigation pane.",
+    "pt": {
+      "name": "Início no Explorador de Arquivos",
+      "description": "A entrada Início (arquivos recentes e favoritos) no painel de navegação do Explorador de Arquivos."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "File Explorer",

@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Interop;
 using KosToolbox.Core.Persistence;
@@ -55,7 +56,7 @@ public static class WindowsFirewall
         var after = State();
         var wrong = wanted.Where(i => after[i] != on).Select(i => Profiles[i]).ToList();
         if (wrong.Count > 0)
-            throw new InvalidOperationException($"Windows Firewall ({string.Join(", ", wrong)}) is still {(on ? "off" : "on")}" +
-                (wrong.Any(p => ForcedByPolicy(Array.IndexOf(Profiles, p))) ? ": a group policy sets it." : on && !ServiceRunning ? ": its service isn't running." : "."));
+            throw new InvalidOperationException(Txt.WinFwStill(string.Join(", ", wrong.Select(Txt.FwProfileName)), on,
+                wrong.Any(p => ForcedByPolicy(Array.IndexOf(Profiles, p))) ? Txt.WinFwByPolicy : on && !ServiceRunning ? Txt.WinFwServiceOff : "."));
     }
 }

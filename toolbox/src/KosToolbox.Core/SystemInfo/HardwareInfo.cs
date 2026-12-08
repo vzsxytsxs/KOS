@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
@@ -42,7 +43,7 @@ public static class HardwareInfo
             { } v => v,
         };
         var detail = s.Word(0x13) ?? 0;
-        var buffering = (detail & 0x8000) != 0 ? "LRDIMM" : (detail & 0x2000) != 0 ? "Registered" : (detail & 0x4000) != 0 ? "Unbuffered" : null;
+        var buffering = (detail & 0x8000) != 0 ? "LRDIMM" : (detail & 0x2000) != 0 ? Txt.HwRegistered : (detail & 0x4000) != 0 ? Txt.HwUnbuffered : null;
         ushort? Mv(int o) => s.Word(o) is { } v and > 0 ? v : null;
         ushort? Width(int o) => s.Word(o) is { } v and not (0 or 0xFFFF) ? v : null;
         return new MemoryModule(s.Text(0x10) ?? "?", s.Text(0x11), mb, TypeName(s.Byte(0x12)), buffering, FormFactor(s.Byte(0x0E)),
@@ -58,7 +59,7 @@ public static class HardwareInfo
         ulong? max = 0;
         foreach (var a in arrays)
             max += a.Dword(0x07) is { } kb and not 0x80000000 ? kb * 1024UL : a.Qword(0x0F);
-        var ecc = arrays[0].Byte(0x06) switch { 3 => "None", 4 => "Parity", 5 => "Single-bit ECC", 6 => "Multi-bit ECC", 7 => "CRC", _ => null };
+        var ecc = arrays[0].Byte(0x06) switch { 3 => Txt.HwEccNone, 4 => Txt.HwEccParity, 5 => Txt.HwEccSingle, 6 => Txt.HwEccMulti, 7 => "CRC", _ => null };
         return new MemoryBanks(arrays.Sum(a => a.Word(0x0D) ?? 0), max is 0 ? null : max, ecc);
     }
 
@@ -70,7 +71,7 @@ public static class HardwareInfo
 
     static string? FormFactor(byte? f) => f switch
     {
-        0x09 => "DIMM", 0x0B => "Soldered", 0x0D => "SO-DIMM", 0x0F => "FB-DIMM", 0x10 => "Die", 0x11 => "CAMM", _ => null,
+        0x09 => "DIMM", 0x0B => Txt.HwSoldered, 0x0D => "SO-DIMM", 0x0F => "FB-DIMM", 0x10 => "Die", 0x11 => "CAMM", _ => null,
     };
 
     /// <summary>Firmware fills fields with no data with "Unknown", "Not Specified" or zeros.</summary>
@@ -90,26 +91,26 @@ public static class HardwareInfo
 
         var rows = new List<InfoRow>();
         void Add(string label, string? value) { if (value is not null) rows.Add(new InfoRow(label, value)); }
-        Add("Name", (reg?.GetValue("ProcessorNameString") as string)?.Trim());
-        Add("Vendor", (reg?.GetValue("VendorIdentifier") as string) switch { "GenuineIntel" => "Intel", "AuthenticAMD" => "AMD", var v => v });
-        Add("Signature", Signature());
+        Add(Txt.HwName, (reg?.GetValue("ProcessorNameString") as string)?.Trim());
+        Add(Txt.HwVendor, (reg?.GetValue("VendorIdentifier") as string) switch { "GenuineIntel" => "Intel", "AuthenticAMD" => "AMD", var v => v });
+        Add(Txt.HwSignature, Signature());
         // 4 bytes on newer builds; with 8, Intel stores the revision in the high dword.
         Add("Microcode", reg?.GetValue("Update Revision") is byte[] { Length: >= 4 } rev
             ? $"0x{(rev.Length >= 8 && BitConverter.ToUInt32(rev, 4) is var high and > 0 ? high : BitConverter.ToUInt32(rev, 0)):X}" : null);
         Add("Socket", socket?.Text(0x04));
-        Add("Packages", topology.Packages.ToString());
-        Add("Cores", Cores(topology));
-        Add("Logical processors", logical.ToString());
-        Add("Hyper-threading", logical > topology.Cores.Count ? $"On ({logical / Math.Max(1, topology.Cores.Count)} threads per core)" : "Off");
+        Add(Txt.HwPackages, topology.Packages.ToString());
+        Add(Txt.HwCores, Cores(topology));
+        Add(Txt.HwLogical, logical.ToString());
+        Add("Hyper-threading", logical > topology.Cores.Count ? Txt.HwHtOn(logical / Math.Max(1, topology.Cores.Count)) : Txt.HwHtOff);
         // No "maximum speed": Windows reports only the nominal one (no turbo); the live speed already shows the turbo.
-        Add("Base speed", reg?.GetValue("~MHz") is int mhz ? $"{mhz} MHz" : null);
-        Add("Bus clock", socket?.Word(0x12) is { } bus and > 0 ? $"{bus} MHz" : null);
-        Add("NUMA nodes", topology.NumaNodes > 0 ? topology.NumaNodes.ToString() : null);
-        Add("Virtualization", IsProcessorFeaturePresent(21) ? "Enabled in firmware" : "Disabled in firmware"); // PF_VIRT_FIRMWARE_ENABLED
+        Add(Txt.HwBaseSpeed, reg?.GetValue("~MHz") is int mhz ? $"{mhz} MHz" : null);
+        Add(Txt.HwBusClock, socket?.Word(0x12) is { } bus and > 0 ? $"{bus} MHz" : null);
+        Add(Txt.HwNumaNodes, topology.NumaNodes > 0 ? topology.NumaNodes.ToString() : null);
+        Add(Txt.HwVirtualization, IsProcessorFeaturePresent(21) ? Txt.HwVirtOn : Txt.HwVirtOff); // PF_VIRT_FIRMWARE_ENABLED
 
         var platform = new List<InfoRow>();
         if (table.FirstOrDefault(s => s.Type == 2) is { } board)
-            platform.Add(new InfoRow("Motherboard", string.Join(" ", new[] { board.Text(0x04), board.Text(0x05) }.Where(t => t is not null))));
+            platform.Add(new InfoRow(Txt.HwMotherboard, string.Join(" ", new[] { board.Text(0x04), board.Text(0x05) }.Where(t => t is not null))));
         if (table.FirstOrDefault(s => s.Type == 0) is { } bios)
             platform.Add(new InfoRow("BIOS", string.Join(" · ", new[] { bios.Text(0x04), bios.Text(0x05), bios.Text(0x08) }.Where(t => t is not null))));
 
@@ -121,7 +122,7 @@ public static class HardwareInfo
         var classes = t.Cores.Select(c => c.EfficiencyClass).Distinct().OrderByDescending(c => c).ToList();
         if (classes.Count < 2) return t.Cores.Count.ToString();
         // Hybrid: the highest class is the performance cores.
-        return $"{t.Cores.Count} ({t.Cores.Count(c => c.EfficiencyClass == classes[0])} performance + {t.Cores.Count(c => c.EfficiencyClass != classes[0])} efficient)";
+        return Txt.HwHybridCores(t.Cores.Count, t.Cores.Count(c => c.EfficiencyClass == classes[0]), t.Cores.Count(c => c.EfficiencyClass != classes[0]));
     }
 
     /// <summary>Family, model and stepping from CPUID leaf 1 (extended family and model applied); null without CPUID.</summary>
@@ -136,12 +137,12 @@ public static class HardwareInfo
     }
 
     static string? Signature() =>
-        CpuIdSignature() is { } s ? $"Family {s.Family:X} · Model {s.Model:X} · Stepping {s.Stepping} (CPUID {s.Eax:X})" : null;
+        CpuIdSignature() is { } s ? Txt.HwCpuSignature($"{s.Family:X}", $"{s.Model:X}", s.Stepping, $"{s.Eax:X}") : null;
 
     static List<InfoRow> CacheRows(CpuTopology t) => t.Caches.OrderBy(c => c.Level).ThenByDescending(c => c.Type)
-        .Select(c => new InfoRow($"L{c.Level}{c.Type switch { 1 => " instruction", 2 => " data", 3 => " trace", _ => "" }}",
-            (c.Count > 1 ? $"{c.Count} × " : "") + Size(c.SizeBytes) + (c.Ways is > 0 and < 255 ? $", {c.Ways}-way" : "")
-            + (c.SharedBy > 1 && c.Count == 1 ? $", shared by {c.SharedBy} logical processors" : "")))
+        .Select(c => new InfoRow(Txt.HwCacheName(c.Level, c.Type),
+            (c.Count > 1 ? $"{c.Count} × " : "") + Size(c.SizeBytes) + (c.Ways is > 0 and < 255 ? Txt.HwCacheWays(c.Ways) : "")
+            + (c.SharedBy > 1 && c.Count == 1 ? Txt.HwCacheShared(c.SharedBy) : "")))
         .ToList();
 
     static string Size(uint bytes) => bytes >= 1 << 20 ? $"{bytes / 1048576.0:0.#} MB" : $"{bytes / 1024} KB";

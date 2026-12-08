@@ -7,7 +7,19 @@ namespace KosToolbox.Views;
 /// <summary>The first-boot assistant's window: the pages come from <see cref="FirstBootViewModel"/>; closing goes through it.</summary>
 public partial class FirstBootWindow : Window
 {
-    public FirstBootWindow() => InitializeComponent();
+    public FirstBootWindow()
+    {
+        InitializeComponent();
+        // A language chosen on the welcome page: the same window shows the assistant built again in that language.
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is FirstBootViewModel old) old.Replaced -= OnReplaced;
+            if (e.NewValue is FirstBootViewModel now) now.Replaced += OnReplaced;
+        };
+    }
+
+    // after the radio button's binding has finished updating the old view model
+    void OnReplaced(FirstBootViewModel next) => Dispatcher.InvokeAsync(() => DataContext = next);
 
     FirstBootViewModel Vm => (FirstBootViewModel)DataContext;
 

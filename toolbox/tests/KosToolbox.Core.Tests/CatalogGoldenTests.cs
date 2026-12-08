@@ -25,7 +25,10 @@ public class CatalogGoldenTests
     const string DisplayClass = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
     /// <summary>Every tweak and action of the catalog, in catalog order, one block each, built for the fixed hardware.</summary>
-    internal static string DumpForFixedHardware()
+    internal static string DumpForFixedHardware() => WithFixedHardware(() => Dump(KosCatalog.BuildAllTweaks(), KosCatalog.BuildAllActions()));
+
+    /// <summary>Runs <paramref name="build"/> (which builds the catalog) with the fixed GPUs below in place of this PC's.</summary>
+    internal static T WithFixedHardware<T>(Func<T> build)
     {
         _ = KosCatalog.Tweaks; // finish the catalog's own static initialisation (with the PC's real GPUs) before the adapters are replaced below
         var amd = AmdGpus.ClassKeys;
@@ -38,7 +41,7 @@ public class CatalogGoldenTests
                 (@"PCI\VEN_10DE&DEV_2204&SUBSYS_00000000&REV_A1\4&0000000B&0&0010", null),
             };
             KosCatalog.NvmlDeviceSource = () => new List<GpuDevice> { new("Fake GPU A", "0000:01:00.0"), new("Fake GPU B", "0000:02:00.0") };
-            return Dump(KosCatalog.BuildAllTweaks(), KosCatalog.BuildAllActions());
+            return build();
         }
         finally { AmdGpus.ClassKeys = amd; KosCatalog.NvidiaAdapterSource = null; KosCatalog.NvmlDeviceSource = null; }
     }

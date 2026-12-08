@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.Views;
 
@@ -25,13 +26,13 @@ internal sealed class RawMouse : IDisposable
 
     public RawMouse(Window window)
     {
-        _source = (HwndSource)PresentationSource.FromVisual(window) ?? throw new InvalidOperationException("The window has no handle yet.");
+        _source = (HwndSource)PresentationSource.FromVisual(window) ?? throw new InvalidOperationException(Txt.RawMouseNoHandle);
         _source.AddHook(Hook);
         if (!Register(_source.Handle, 0))
         {
             _source.RemoveHook(Hook);
             Marshal.FreeHGlobal(_buffer);
-            throw new InvalidOperationException($"Windows didn't register the raw mouse input ({Marshal.GetLastWin32Error()}).");
+            throw new InvalidOperationException(Txt.RawMouseNotRegistered(Marshal.GetLastWin32Error()));
         }
     }
 

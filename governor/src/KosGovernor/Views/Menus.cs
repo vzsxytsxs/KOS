@@ -38,23 +38,23 @@ static class Menus
         var list = options.ToList();
         var nowItems = list.Select(o => (object)Item(o.Label, () => now(o.Value), isChecked: Equals(o.Value, current)));
         var alwaysItems = list.Select(o => (object)Item(o.Label, () => always(o.Value), isChecked: Equals(o.Value, ruleValue)))
-            .Append(new Separator()).Append(Item("Don't change", () => always(null), isChecked: ruleValue is null));
-        return Sub(header, new object[] { Sub("Apply Now", nowItems), Sub("Always", alwaysItems) });
+            .Append(new Separator()).Append(Item(Txt.GcDontChange, () => always(null), isChecked: ruleValue is null));
+        return Sub(header, new object[] { Sub(Txt.GcApplyNow, nowItems), Sub(Txt.GcAlways, alwaysItems) });
     }
 
     /// <summary>From highest to lowest (High … Very low).</summary>
     static IEnumerable<(string, T)> Values<T>() where T : struct, Enum => Enum.GetValues<T>().Reverse().Select(v => (Labels.Long(v), v));
 
-    static readonly (string, bool)[] OnOff = { ("On", true), ("Off", false) };
+    static (string, bool)[] OnOff => [(Txt.On, true), (Txt.Off, false)];
 
     /// <summary>Processor options; "Custom…" opens the picker and returns the list ("0-3,8").</summary>
     static IEnumerable<(string, string)> CpuOptions(GovernorConfig config, bool none)
     {
-        yield return ("All", CpuSpec.All);
-        if (none) yield return ("None (use the process's)", CpuSpec.None);
+        yield return (Txt.GcAllCpus, CpuSpec.All);
+        if (none) yield return (Txt.GcNoneProcess, CpuSpec.None);
         foreach (var preset in CpuSpec.Presets(CpuTopology.Current)) yield return preset;
-        foreach (var m in config.Masks) yield return ($"Mask: {m.Name}", CpuSpec.MaskPrefix + m.Name);
-        yield return ("Custom…", "");
+        foreach (var m in config.Masks) yield return (Txt.GcMaskOption(m.Name), CpuSpec.MaskPrefix + m.Name);
+        yield return (Txt.GcCustom, "");
     }
 
     /// <summary>Turns the "Custom…" choice (empty text) into a list through the dialog; null = cancelled.</summary>
@@ -88,19 +88,19 @@ static class Menus
         void Now(Action<ProcessLevelRule> set) => vm.ApplyNow(rows, set);
         void Always(Action<ProcessLevelRule> set) => vm.Always(rows, set);
 
-        menu.Items.Add(NowAlways("CPU Priority", Values<CpuPriority>(), d.Priority, rule?.Priority,
+        menu.Items.Add(NowAlways(Txt.GcCpuPriority, Values<CpuPriority>(), d.Priority, rule?.Priority,
             v => { if (v != CpuPriority.Realtime || ConfirmRealtime()) Now(r => r.Priority = v); },
             v => { if (v != CpuPriority.Realtime || ConfirmRealtime()) Always(r => r.Priority = v); }));
-        menu.Items.Add(NowAlways("I/O Priority", Values<IoPriority>(), d.Io, rule?.Io, v => Now(r => r.Io = v), v => Always(r => r.Io = v)));
-        menu.Items.Add(NowAlways("Memory Priority", Values<MemoryPriority>(), d.Memory, rule?.Memory, v => Now(r => r.Memory = v), v => Always(r => r.Memory = v)));
-        menu.Items.Add(NowAlways("Priority Boost", OnOff, d.Boost, rule?.Boost, v => Now(r => r.Boost = v), v => Always(r => r.Boost = v)));
-        menu.Items.Add(NowAlways("Efficiency Mode", new[] { ("On", Efficiency.On), ("Off", Efficiency.Off), ("Auto", Efficiency.Auto) }, d.Efficiency, rule?.Efficiency,
+        menu.Items.Add(NowAlways(Txt.GcIoPriority, Values<IoPriority>(), d.Io, rule?.Io, v => Now(r => r.Io = v), v => Always(r => r.Io = v)));
+        menu.Items.Add(NowAlways(Txt.GcMemoryPriority, Values<MemoryPriority>(), d.Memory, rule?.Memory, v => Now(r => r.Memory = v), v => Always(r => r.Memory = v)));
+        menu.Items.Add(NowAlways(Txt.GcPriorityBoost, OnOff, d.Boost, rule?.Boost, v => Now(r => r.Boost = v), v => Always(r => r.Boost = v)));
+        menu.Items.Add(NowAlways(Txt.GcEfficiencyMode, new[] { (Txt.On, Efficiency.On), (Txt.Off, Efficiency.Off), (Txt.GcAuto, Efficiency.Auto) }, d.Efficiency, rule?.Efficiency,
             v => Now(r => r.Efficiency = v), v => Always(r => r.Efficiency = v)));
         // The current GPU priority can't be read back: nothing is checked under Apply Now.
-        menu.Items.Add(NowAlways("GPU Priority", Labels.GpuPriorities.Select(v => (Labels.Long(v), v)), null, rule?.GpuPriority,
+        menu.Items.Add(NowAlways(Txt.GcGpuPriority, Labels.GpuPriorities.Select(v => (Labels.Long(v), v)), null, rule?.GpuPriority,
             v => { if (v != GpuPriority.Realtime || ConfirmGpuRealtime()) Now(r => r.GpuPriority = v); },
             v => { if (v != GpuPriority.Realtime || ConfirmGpuRealtime()) Always(r => r.GpuPriority = v); }));
-        menu.Items.Add(CpuMenu("CPU Affinity", config, none: false, CurrentSpec(d.Affinity, topo.AllMask), rule?.Affinity, d.Affinity ?? topo.AllMask,
+        menu.Items.Add(CpuMenu(Txt.GcCpuAffinity, config,none: false, CurrentSpec(d.Affinity, topo.AllMask), rule?.Affinity, d.Affinity ?? topo.AllMask,
             s => Now(r => r.Affinity = s), s => Always(r => r.Affinity = s)));
         menu.Items.Add(CpuMenu("CPU Sets", config, none: false, CurrentSpec(d.CpuSets, topo.AllMask, zeroIsAll: true), rule?.CpuSets,
             d.CpuSets is null or 0 ? topo.AllMask : d.CpuSets.Value, s => Now(r => r.CpuSets = s), s => Always(r => r.CpuSets = s)));
@@ -109,24 +109,24 @@ static class Menus
         // Suspend/terminate always apply to the program (a service rule only applies adjustments).
         var owners = rows.Select(r => r.Parent ?? r).Distinct().ToList();
         var ownerRule = single ? processRule : null;
-        menu.Items.Add(Sub("Suspend", new object[]
+        menu.Items.Add(Sub(Txt.GcSuspend, new object[]
         {
-            Item("Apply Now", () => vm.ApplyNow(owners, r => r.Action = RuleAction.Suspend)),
-            Item("Resume", () => vm.Resume(owners)),
+            Item(Txt.GcApplyNow, () => vm.ApplyNow(owners, r => r.Action = RuleAction.Suspend)),
+            Item(Txt.GcResume, () => vm.Resume(owners)),
             new Separator(),
-            Item("Always", () => vm.Always(owners, r => r.Action = r.Action == RuleAction.Suspend ? RuleAction.Apply : RuleAction.Suspend),
+            Item(Txt.GcAlways, () => vm.Always(owners, r => r.Action = r.Action == RuleAction.Suspend ? RuleAction.Apply : RuleAction.Suspend),
                 isChecked: ownerRule?.Action == RuleAction.Suspend),
         }));
         if (single) menu.Items.Add(GameMenu(vm, owner.Name, config));
         if (single && !first.IsService && owner.ImagePath is { } image) menu.Items.Add(WindowsSettingsMenu(vm, image));
         menu.Items.Add(Item("Threads", () => openThreads(owner)));
-        menu.Items.Add(Item("Open File Location", () => vm.OpenLocation(first)));
-        menu.Items.Add(Item("Properties", () => vm.Properties(first)));
+        menu.Items.Add(Item(Txt.GcOpenFileLocation, () => vm.OpenLocation(first)));
+        menu.Items.Add(Item(Txt.GcProperties, () => vm.Properties(first)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Sub("Terminate", new object[]
+        menu.Items.Add(Sub(Txt.GcTerminate, new object[]
         {
-            Item("Apply Now", () => vm.ApplyNow(owners, r => r.Action = RuleAction.Terminate), danger: true),
-            Item("Always", () => vm.Always(owners, r => r.Action = r.Action == RuleAction.Terminate ? RuleAction.Apply : RuleAction.Terminate),
+            Item(Txt.GcApplyNow, () => vm.ApplyNow(owners, r => r.Action = RuleAction.Terminate), danger: true),
+            Item(Txt.GcAlways, () =>vm.Always(owners, r => r.Action = r.Action == RuleAction.Terminate ? RuleAction.Apply : RuleAction.Terminate),
                 danger: true, isChecked: ownerRule?.Action == RuleAction.Terminate),
         }, danger: true));
         return menu;
@@ -156,8 +156,8 @@ static class Menus
             items.Add(Toggle(GameSetting.HighPerformanceGpu, s.HighPerformanceGpu));
             items.Add(new Separator());
         }
-        items.Add(Item("All programs…", () => GameSettingsWindow.ShowSingle(vm)));
-        return Sub("Windows Settings", items);
+        items.Add(Item(Txt.GcAllPrograms, () => GameSettingsWindow.ShowSingle(vm)));
+        return Sub(Txt.GcWindowsSettingsMenu, items);
     }
 
     /// <summary>Automatic gamemode: the program is a game, never a game, or follows the built-in list (whatever is in effect is checked).</summary>
@@ -169,22 +169,20 @@ static class Menus
         var games = new GameList(config.AutoGamemode.Games);
         var entry = games.Find(exe);
         var mine = games.IsUserEntry(exe);
-        var builtIn = Item("Use the built-in list", () => vm.Config.SetGame(exe, null), isChecked: !mine);
+        var builtIn = Item(Txt.GcUseBuiltIn, () => vm.Config.SetGame(exe, null), isChecked: !mine);
         builtIn.IsEnabled = mine;
         return new object[]
         {
-            Item("Add as a game", () => vm.Config.SetGame(exe, true), isChecked: entry is { IsBlacklisted: false }),
-            Item("Never a game", () => vm.Config.SetGame(exe, false), isChecked: entry is { IsBlacklisted: true }),
+            Item(Txt.GcAddAsGame, () => vm.Config.SetGame(exe, true), isChecked: entry is { IsBlacklisted: false }),
+            Item(Txt.GcNeverAGame, () => vm.Config.SetGame(exe, false), isChecked: entry is { IsBlacklisted: true }),
             new Separator(),
             builtIn,
         };
     }
 
-    static bool ConfirmGpuRealtime() => Dialog.Confirm("Realtime GPU priority",
-        "A program at Realtime GPU priority runs ahead of the desktop compositor: a busy one can freeze the screen until it stops. Use High unless you know you need it.", "Use Realtime");
+    static bool ConfirmGpuRealtime() => Dialog.Confirm(Txt.GcGpuRealtimeTitle, Txt.GcGpuRealtimeText, Txt.GcUseRealtime);
 
-    internal static bool ConfirmRealtime() => Dialog.Confirm("Realtime priority",
-        "Realtime runs ahead of the mouse, keyboard and disk drivers: a busy program can freeze Windows. Use High unless you know you need it.", "Use Realtime");
+    internal static bool ConfirmRealtime() => Dialog.Confirm(Txt.GcRealtimeTitle, Txt.GcRealtimeText, Txt.GcUseRealtime);
 
     // ---------- threads ----------
 
@@ -201,28 +199,28 @@ static class Menus
         void Always(Action<ThreadRule> set) => window.Always(rows, set);
 
         var currentPriority = d.Priority is { } p && Array.IndexOf(ThreadControl.Priorities, p) is >= 0 and var i ? (ThreadPriority?)i : null;
-        menu.Items.Add(NowAlways("Priority", Values<ThreadPriority>(), currentPriority, rule?.Priority, v => Now(r => r.Priority = v), v => Always(r => r.Priority = v)));
-        menu.Items.Add(NowAlways("I/O Priority", Values<IoPriority>(), d.Io, rule?.Io, v => Now(r => r.Io = v), v => Always(r => r.Io = v)));
-        menu.Items.Add(NowAlways("Memory Priority", Values<MemoryPriority>(), d.Memory, rule?.Memory, v => Now(r => r.Memory = v), v => Always(r => r.Memory = v)));
-        menu.Items.Add(NowAlways("Priority Boost", OnOff, d.Boost, rule?.Boost, v => Now(r => r.Boost = v), v => Always(r => r.Boost = v)));
-        menu.Items.Add(NowAlways("Ideal Processor", topo.Cpus.Select(c => ($"CPU {c.Index}", c.Index)), d.Ideal is { Group: 0 } ideal ? ideal.Number : (int?)null, rule?.IdealCpu,
+        menu.Items.Add(NowAlways(Txt.ColPriority, Values<ThreadPriority>(), currentPriority, rule?.Priority, v => Now(r => r.Priority = v), v => Always(r => r.Priority = v)));
+        menu.Items.Add(NowAlways(Txt.GcIoPriority, Values<IoPriority>(), d.Io, rule?.Io, v => Now(r => r.Io = v), v => Always(r => r.Io = v)));
+        menu.Items.Add(NowAlways(Txt.GcMemoryPriority, Values<MemoryPriority>(), d.Memory, rule?.Memory, v => Now(r => r.Memory = v), v => Always(r => r.Memory = v)));
+        menu.Items.Add(NowAlways(Txt.GcPriorityBoost, OnOff, d.Boost, rule?.Boost, v => Now(r => r.Boost = v), v => Always(r => r.Boost = v)));
+        menu.Items.Add(NowAlways(Txt.GcIdealProcessor, topo.Cpus.Select(c => ($"CPU {c.Index}", c.Index)), d.Ideal is { Group: 0 } ideal ? ideal.Number : (int?)null, rule?.IdealCpu,
             v => Now(r => r.IdealCpu = v), v => Always(r => r.IdealCpu = v)));
-        menu.Items.Add(Cpu("CPU Affinity", none: false, CurrentSpec(d.Affinity, topo.AllMask), rule?.Affinity, d.Affinity ?? topo.AllMask,
+        menu.Items.Add(Cpu(Txt.GcCpuAffinity, none: false,CurrentSpec(d.Affinity, topo.AllMask), rule?.Affinity, d.Affinity ?? topo.AllMask,
             s => Now(r => r.Affinity = s), s => Always(r => r.Affinity = s)));
         menu.Items.Add(Cpu("CPU Sets", none: true, d.CpuSets is 0 ? CpuSpec.None : CurrentSpec(d.CpuSets, topo.AllMask), rule?.CpuSets,
             d.CpuSets is null or 0 ? topo.AllMask : d.CpuSets.Value, s => Now(r => r.CpuSets = s), s => Always(r => r.CpuSets = s)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Sub("Suspend", new object[]
+        menu.Items.Add(Sub(Txt.GcSuspend, new object[]
         {
-            Item("Apply Now", () => Now(r => r.Action = RuleAction.Suspend)),
-            Item("Resume", () => window.Resume(rows)),
+            Item(Txt.GcApplyNow, () => Now(r => r.Action = RuleAction.Suspend)),
+            Item(Txt.GcResume, () => window.Resume(rows)),
             new Separator(),
-            Item("Always", () => Always(r => r.Action = r.Action == RuleAction.Suspend ? RuleAction.Apply : RuleAction.Suspend), isChecked: rule?.Action == RuleAction.Suspend),
+            Item(Txt.GcAlways, () => Always(r => r.Action = r.Action == RuleAction.Suspend ? RuleAction.Apply : RuleAction.Suspend), isChecked: rule?.Action == RuleAction.Suspend),
         }));
-        menu.Items.Add(Sub("Terminate", new object[]
+        menu.Items.Add(Sub(Txt.GcTerminate, new object[]
         {
-            Item("Apply Now", () => Now(r => r.Action = RuleAction.Terminate), danger: true),
-            Item("Always", () => Always(r => r.Action = r.Action == RuleAction.Terminate ? RuleAction.Apply : RuleAction.Terminate), danger: true,
+            Item(Txt.GcApplyNow, () => Now(r => r.Action = RuleAction.Terminate), danger: true),
+            Item(Txt.GcAlways, () =>Always(r => r.Action = r.Action == RuleAction.Terminate ? RuleAction.Apply : RuleAction.Terminate), danger: true,
                 isChecked: rule?.Action == RuleAction.Terminate),
         }, danger: true));
         return menu;

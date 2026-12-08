@@ -32,8 +32,8 @@ public static class RwPackage
 
     /// <summary>Null when <paramref name="bytes"/> are exactly the pinned file; otherwise what is wrong.</summary>
     internal static string? Problem(byte[] bytes, string sha256 = Sha256, long size = Size) =>
-        bytes.LongLength != size ? Txt.RwWrongFile($"{bytes.LongLength} bytes, expected {size}")
-        : !Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? Txt.RwWrongFile("SHA-256 differs")
+        bytes.LongLength != size ? Txt.RwWrongFile(Txt.FileWrongSize(bytes.LongLength, size))
+        : !Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? Txt.RwWrongFile(Txt.FileShaDiffers)
         : null;
 
     /// <summary>
@@ -107,7 +107,7 @@ public static class RwPackage
         if (File.Exists(DropPath))
         {
             var length = new FileInfo(DropPath).Length;
-            if (length != size) return Txt.RwWrongFile($"{length} bytes, expected {size}");
+            if (length != size) return Txt.RwWrongFile(Txt.FileWrongSize(length, size));
             bytes = File.ReadAllBytes(DropPath);
         }
         else if (url.Length > 0)
@@ -116,7 +116,7 @@ public static class RwPackage
             catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or InvalidOperationException)
             {
                 Log.Warn($"RW: the download failed: {ex.Message}");
-                return Txt.RwWrongFile($"the download failed: {ex.Message}");
+                return Txt.RwWrongFile(Txt.FileDownloadFailed(ex.Message));
             }
         }
         else return Txt.RwNotInstalled(DropPath);

@@ -235,16 +235,16 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         var dib = ImageFiles.Dib(w, h, px);
         // The memory first: a failure here leaves the user's clipboard as it was
         var mem = GlobalAlloc(0x0002, (UIntPtr)dib.Length); // GMEM_MOVEABLE
-        if (mem == IntPtr.Zero) { _notify("Not copied", "Not enough memory for the image.", true); return false; }
+        if (mem == IntPtr.Zero) { _notify(KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotNoMemory, true); return false; }
         var p = GlobalLock(mem);
-        if (p == IntPtr.Zero) { GlobalFree(mem); _notify("Not copied", "Not enough memory for the image.", true); return false; }
+        if (p == IntPtr.Zero) { GlobalFree(mem); _notify(KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotNoMemory, true); return false; }
         Marshal.Copy(dib, 0, p, dib.Length);
         GlobalUnlock(mem);
-        if (!OpenClipboard(_hwnd)) { GlobalFree(mem); _notify("Not copied", "Another program has the clipboard open. Try again.", true); return false; }
+        if (!OpenClipboard(_hwnd)) { GlobalFree(mem); _notify(KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotClipboardBusy, true); return false; }
         try
         {
             EmptyClipboard();
-            if (SetClipboardData(8, mem) == IntPtr.Zero) { GlobalFree(mem); _notify("Not copied", "Windows didn't take the image.", true); return false; } // CF_DIB; the clipboard owns it when this succeeds
+            if (SetClipboardData(8, mem) == IntPtr.Zero) { GlobalFree(mem); _notify(KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotClipboardRefused, true); return false; } // CF_DIB; the clipboard owns it when this succeeds
             return true;
         }
         finally { CloseClipboard(); }
@@ -265,7 +265,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             Log.Warn($"Screenshot: not saved: {ex.Message}");
-            _notify("Screenshot not saved", ex.Message, true);
+            _notify(KosToolbox.Core.Text.Txt.EngShotNotSaved, ex.Message, true);
             return null;
         }
     }
@@ -287,7 +287,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             }
             catch (IOException) when (File.Exists(path)) { /* that name is taken: the next number */ }
         }
-        throw new IOException("No free file name in the screenshot folder.");
+        throw new IOException(KosToolbox.Core.Text.Txt.EngShotNoFileName);
     }
 
     // ---------- window ----------
@@ -468,7 +468,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             case ShotLayout.Button.Undo: Undo(); break;
             case ShotLayout.Button.Copy: if (Copy()) Close(); return;
             case ShotLayout.Button.Save:
-                if (Save() is { } path) { Close(); _notify("Screenshot saved", path, false); }
+                if (Save() is { } path) { Close(); _notify(KosToolbox.Core.Text.Txt.PanelScreenshotSaved, path, false); }
                 return;
             case ShotLayout.Button.Close: Close(); return;
             default: Commit(); var t = ShotLayout.ToolOf(b); _tool = _tool == t ? ShotTool.None : t; break;
@@ -535,7 +535,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
                 foreach (var q in ShotLayout.HandleSquares(s, Scale(7))) { Fill(f, q, 0xFFFFFF); Box(f, q, 0x202020, 1); }
             Label(f, $"{s.Width} × {s.Height}", s.Left, Math.Max(0, s.Top - Scale(24)), Scale(13), 0xFFFFFF, 0x202020);
         }
-        else Label(f, "Drag to select · click for the whole screen · Esc to close", _monitor.Left + Scale(16), _monitor.Top + Scale(16), Scale(14), 0xFFFFFF, 0x202020);
+        else Label(f, KosToolbox.Core.Text.Txt.EngShotHint, _monitor.Left + Scale(16), _monitor.Top + Scale(16), Scale(14), 0xFFFFFF, 0x202020);
         if (_editing) PaintBar(f);
         BitBlt(dc, a.Left, a.Top, a.Width, a.Height, f, a.Left, a.Top, SrcCopy);
     }
@@ -586,9 +586,9 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
 
     internal static string Tip(ShotLayout.Button b) => b switch
     {
-        ShotLayout.Button.Pen => "Pen", ShotLayout.Button.Line => "Line", ShotLayout.Button.Arrow => "Arrow", ShotLayout.Button.Rectangle => "Rectangle",
-        ShotLayout.Button.Marker => "Marker", ShotLayout.Button.Text => "Text", ShotLayout.Button.Color => "Color",
-        ShotLayout.Button.Undo => "Undo (Ctrl+Z)", ShotLayout.Button.Copy => "Copy (Ctrl+C)", ShotLayout.Button.Save => "Save (Ctrl+S)", _ => "Close (Esc)",
+        ShotLayout.Button.Pen => KosToolbox.Core.Text.Txt.EngShotPen, ShotLayout.Button.Line => KosToolbox.Core.Text.Txt.EngShotLine, ShotLayout.Button.Arrow => KosToolbox.Core.Text.Txt.EngShotArrow, ShotLayout.Button.Rectangle => KosToolbox.Core.Text.Txt.EngShotRectangle,
+        ShotLayout.Button.Marker => KosToolbox.Core.Text.Txt.EngShotMarker, ShotLayout.Button.Text => KosToolbox.Core.Text.Txt.EngShotText, ShotLayout.Button.Color => KosToolbox.Core.Text.Txt.EngShotColor,
+        ShotLayout.Button.Undo => KosToolbox.Core.Text.Txt.EngShotUndo, ShotLayout.Button.Copy => KosToolbox.Core.Text.Txt.EngShotCopy, ShotLayout.Button.Save => KosToolbox.Core.Text.Txt.EngShotSave, _ => KosToolbox.Core.Text.Txt.EngShotClose,
     };
 
     void Label(IntPtr dc, string text, int x, int y, int size, int fg, int bg)

@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Text.Json;
 
 namespace KosGovernor.Core;
@@ -37,9 +38,9 @@ public sealed class DirectorSnapshot
     public string ColumnFor(int pid, string name)
     {
         if (!Active) return "";
-        if (pid == Pid) return OwnCount > 0 ? $"Game · {OwnCount} own core{(OwnCount == 1 ? "" : "s")}" : "Game";
-        if (Lowered.Contains(name, StringComparer.OrdinalIgnoreCase)) return "Realtime lowered";
-        if (Moved.Contains(name, StringComparer.OrdinalIgnoreCase)) return "Moved off game cores";
+        if (pid == Pid) return Txt.EngDirGameColumn(OwnCount);
+        if (Lowered.Contains(name, StringComparer.OrdinalIgnoreCase)) return Txt.EngDirRealtimeLowered;
+        if (Moved.Contains(name, StringComparer.OrdinalIgnoreCase)) return Txt.EngDirMovedOff;
         return "";
     }
 

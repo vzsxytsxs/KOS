@@ -251,7 +251,7 @@
                 <Grid>
                     <ContentControl Content="{Binding Panel}" Focusable="False" />
                     <Button Style="{StaticResource IconButton}" Content="&#xE711;" Width="28" Height="28" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Top"
-                            Command="{Binding CloseCommand}" ToolTip="Close" AutomationProperties.Name="Close" />
+                            Command="{Binding CloseCommand}" ToolTip="{x:Static t:Txt.Close}" AutomationProperties.Name="{x:Static t:Txt.Close}" />
                 </Grid>
             </Border>
         </Grid>

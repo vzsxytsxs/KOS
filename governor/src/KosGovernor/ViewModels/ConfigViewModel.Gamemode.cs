@@ -22,32 +22,32 @@ public sealed partial class ConfigViewModel
             var s = starts[i];
             yield return new RuleRow
             {
-                Title = $"Start: {Path.GetFileName(s.Path)}", Summary = string.IsNullOrWhiteSpace(s.Arguments) ? s.Path : $"{s.Path}  {s.Arguments}",
+                Title = Txt.GcStartRow(Path.GetFileName(s.Path)), Summary = string.IsNullOrWhiteSpace(s.Arguments) ? s.Path : $"{s.Path}  {s.Arguments}",
                 Indent = new Thickness(12, 0, 0, 0), Weight = FontWeights.SemiBold, IsStart = true,
                 EditCommand = new RelayCommand(() => EditStart(index)),
-                DeleteCommand = new RelayCommand(() => Delete($"\"{Path.GetFileName(s.Path)}\" from the list", c => Phase(c.Active).Start.RemoveAt(index))),
+                DeleteCommand = new RelayCommand(() => Delete(Txt.GcFromTheList(Path.GetFileName(s.Path)),c => Phase(c.Active).Start.RemoveAt(index))),
             };
         }
     }
 
     void AddStart()
     {
-        var pick = new OpenFileDialog { Title = "Program to open", Filter = "Programs (*.exe)|*.exe" };
+        var pick = new OpenFileDialog { Title = Txt.GcProgramToOpen, Filter = Txt.GcExeFilter };
         if (pick.ShowDialog() != true) return;
-        var (ok, args) = Dialog.Prompt("Arguments", $"Arguments for {Path.GetFileName(pick.FileName)} (optional).", "", _ => null);
+        var (ok, args) = Dialog.Prompt(Txt.GcArguments, Txt.GcArgumentsFor(Path.GetFileName(pick.FileName)), "", _ => null);
         if (!ok) return;
         var entry = new StartEntry { Path = pick.FileName, Arguments = args.Length == 0 ? null : args };
-        Mutate(c => Phase(c.Active).Start.Add(entry), $"{Path.GetFileName(entry.Path)} added.");
+        Mutate(c => Phase(c.Active).Start.Add(entry), Txt.GcAdded(Path.GetFileName(entry.Path)));
     }
 
     void EditStart(int index)
     {
         var s = Phase(_config.Active).Start[index];
-        var (ok, args) = Dialog.Prompt("Arguments", $"Arguments for {Path.GetFileName(s.Path)} (optional).", s.Arguments ?? "", _ => null);
-        if (ok) Mutate(c => Phase(c.Active).Start[index].Arguments = args.Length == 0 ? null : args, "Saved.");
+        var (ok, args) = Dialog.Prompt(Txt.GcArguments, Txt.GcArgumentsFor(Path.GetFileName(s.Path)), s.Arguments ?? "", _ => null);
+        if (ok) Mutate(c => Phase(c.Active).Start[index].Arguments = args.Length == 0 ? null : args, Txt.GcSaved);
     }
 
-    const string PressKeys = "Press the new shortcut… (Esc cancels)";
+    static string PressKeys => Txt.GcPressKeys;
     public string HotkeyText => _capturing && _captureFor == "gamemode" ? PressKeys : KeyText(_config.Hotkey);
     /// <summary>KOS Engine's network killswitch (KOS Firewall says whether it cuts the local network too).</summary>
     public string KillswitchHotkeyText => _capturing && _captureFor == "killswitch" ? PressKeys : KeyText(_config.KillswitchHotkey);
@@ -78,16 +78,16 @@ public sealed partial class ConfigViewModel
         CapturingHotkey = false;
         var hk = new Hotkey { Modifiers = mods, Key = (uint)KeyInterop.VirtualKeyFromKey(key) };
         var bare = _captureFor is "region" or "full" ? ScreenshotSettings.HotkeyProblem(hk) is null : mods != 0; // Print Screen alone, for a screenshot key
-        if (!bare) { _main.Report("Use at least one of Ctrl, Alt, Shift or Win with the key.", true); return; }
+        if (!bare) { _main.Report(Txt.GcUseModifier, true); return; }
         switch (_captureFor)
         {
-            case "killswitch": Mutate(c => c.KillswitchHotkey = hk, "Killswitch hotkey saved."); break;
-            case "region": Mutate(c => c.Screenshots.RegionHotkey = hk, "Screenshot key saved."); break;
-            case "full": Mutate(c => c.Screenshots.FullHotkey = hk, "Screenshot key saved."); break;
-            case "replay-save": Mutate(c => c.Replay.SaveHotkey = hk, "Save clip key saved."); break;
-            case "replay-toggle": Mutate(c => c.Replay.ToggleHotkey = hk, "Replay on/off key saved."); break;
-            case "panel": Mutate(c => c.Panel.Hotkey = hk, "Quick panel key saved."); break;
-            default: Mutate(c => c.Hotkey = hk, "Hotkey saved."); break;
+            case "killswitch": Mutate(c => c.KillswitchHotkey = hk, Txt.GcKillswitchHotkeySaved); break;
+            case "region": Mutate(c => c.Screenshots.RegionHotkey = hk, Txt.GcScreenshotKeySaved); break;
+            case "full": Mutate(c => c.Screenshots.FullHotkey = hk, Txt.GcScreenshotKeySaved); break;
+            case "replay-save": Mutate(c => c.Replay.SaveHotkey = hk, Txt.GcSaveClipKeySaved); break;
+            case "replay-toggle": Mutate(c => c.Replay.ToggleHotkey = hk, Txt.GcReplayKeySaved); break;
+            case "panel": Mutate(c => c.Panel.Hotkey = hk, Txt.GcPanelKeySaved); break;
+            default: Mutate(c => c.Hotkey = hk, Txt.GcHotkeySaved); break;
         }
     }
 
@@ -99,14 +99,14 @@ public sealed partial class ConfigViewModel
     {
         var name = m.Name;
         return new MaskRow(name, m.Cpus, new RelayCommand(() => EditMask(name)),
-            new RelayCommand(() => Delete($"the mask \"{name}\"", c => c.Masks.RemoveAll(x => x.Name == name))));
+            new RelayCommand(() => Delete(Txt.GcTheMask(name), c =>c.Masks.RemoveAll(x => x.Name == name))));
     }).ToList();
 
     void EditMask(string? name)
     {
         var existing = name is null ? null : _config.Masks.FirstOrDefault(m => m.Name == name);
         var initial = existing is null ? 0 : CpuSpec.ParseList(existing.Cpus, _main.Topology, out _) ?? 0;
-        var (ok, mask, newName) = CpuDialog.Pick(existing is null ? "New mask" : "Edit mask", initial, _config, name ?? "", askName: true);
+        var (ok, mask, newName) = CpuDialog.Pick(existing is null ? Txt.GcNewMask : Txt.GcEditMask,initial, _config, name ?? "", askName: true);
         if (!ok) return;
         Mutate(c =>
         {
@@ -121,7 +121,7 @@ public sealed partial class ConfigViewModel
                 }
             m.Name = newName;
             m.Cpus = CpuSpec.FormatList(mask);
-        }, $"Mask \"{newName}\" saved.");
+        }, Txt.GcMaskSaved(newName));
     }
 
     // ---------- profiles ----------
@@ -130,7 +130,7 @@ public sealed partial class ConfigViewModel
 
     public void NewProfile(bool copy)
     {
-        var (ok, name) = Dialog.Prompt(copy ? "Duplicate profile" : "New profile", "Name of the profile.", copy ? $"{ProfileName} copy" : $"Profile {_config.Profiles.Count + 1}",
+        var (ok, name) = Dialog.Prompt(copy ? Txt.GcDuplicateProfile : Txt.GcNewProfile, Txt.GcProfileNameAsk, copy ? Txt.GcProfileCopyName(ProfileName) : Txt.GcProfileNumber(_config.Profiles.Count + 1),
             n => NameProblem(n, null));
         if (!ok) return;
         Mutate(c =>
@@ -139,24 +139,24 @@ public sealed partial class ConfigViewModel
             p.Name = name;
             c.Profiles.Add(p);
             c.ActiveProfile = c.Profiles.Count - 1;
-        }, $"Profile \"{name}\" created and active.");
+        }, Txt.GcProfileCreated(name));
     }
 
     public void RenameProfile()
     {
         var current = ProfileName;
-        var (ok, name) = Dialog.Prompt("Rename profile", "New name of the profile.", current, n => NameProblem(n, current));
+        var (ok, name) = Dialog.Prompt(Txt.GcRenameProfile, Txt.GcNewProfileNameAsk, current, n => NameProblem(n, current));
         if (ok && name != current) Mutate(c =>
         {
             foreach (var g in c.AutoGamemode.PerGame ?? []) if (string.Equals(g.Profile, current, StringComparison.OrdinalIgnoreCase)) g.Profile = name; // games that use it follow
             c.Active.Name = name;
-        }, "Profile renamed.");
+        }, Txt.GcProfileRenamed);
     }
 
     public void DeleteProfile()
     {
-        if (_config.Profiles.Count == 1) { _main.Report("The only profile can't be deleted.", true); return; }
-        if (!Dialog.Confirm("Delete profile", $"Delete the profile \"{ProfileName}\" and its rules?", "Delete")) return;
+        if (_config.Profiles.Count == 1) { _main.Report(Txt.GcOnlyProfile, true); return; }
+        if (!Dialog.Confirm(Txt.GcDeleteProfile, Txt.GcDeleteProfileAsk(ProfileName), Txt.GcDelete)) return;
         Mutate(c =>
         {
             var name = c.Active.Name;
@@ -165,32 +165,32 @@ public sealed partial class ConfigViewModel
             if (c.AutoGamemode.PerGame is { Count: 0 }) c.AutoGamemode.PerGame = null;
             c.Profiles.RemoveAt(c.ActiveProfile);
             c.ActiveProfile = 0;
-        }, "Profile deleted.");
+        }, Txt.GcProfileDeleted);
     }
 
     string? NameProblem(string name, string? current) =>
-        name.Length is 0 or > 60 ? "Use 1 to 60 characters."
-        : _config.Profiles.Any(p => p.Name != current && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? "There's already a profile with this name." : null;
+        name.Length is 0 or > 60 ? Txt.GcNameLength
+        : _config.Profiles.Any(p => p.Name != current && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? Txt.GcProfileExists : null;
 
     void Export()
     {
-        var save = new SaveFileDialog { Title = "Export profile", FileName = $"{ProfileName}.json", Filter = "Governor profile (*.json)|*.json" };
+        var save = new SaveFileDialog { Title = Txt.GcExportProfile, FileName = $"{ProfileName}.json", Filter = Txt.GcProfileFilter };
         if (save.ShowDialog() != true) return;
         try
         {
             File.WriteAllText(save.FileName, ConfigStore.Export(_config, _config.Active));
-            _main.Report($"Profile exported to {save.FileName}.");
+            _main.Report(Txt.GcProfileExported(save.FileName));
         }
-        catch (Exception ex) { _main.Report($"Export failed: {ex.Message}", true); }
+        catch (Exception ex) { _main.Report(Txt.GcExportFailed(ex.Message), true); }
     }
 
     void Import()
     {
-        var open = new OpenFileDialog { Title = "Import profile", Filter = "Governor profile (*.json)|*.json" };
+        var open = new OpenFileDialog { Title = Txt.GcImportProfile, Filter = Txt.GcProfileFilter };
         if (open.ShowDialog() != true) return;
         string json;
         try { json = File.ReadAllText(open.FileName); }
-        catch (Exception ex) { _main.Report($"The file can't be read: {ex.Message}", true); return; }
+        catch (Exception ex) { _main.Report(Txt.GcFileUnreadable(ex.Message), true); return; }
         Profile? imported = null;
         Mutate(c =>
         {
@@ -198,28 +198,27 @@ public sealed partial class ConfigViewModel
             var starts = imported.OnEnable.Start.Concat(imported.OnDisable.Start).Select(s => s.Path).ToList();
             var kills = Validation.AllRules(imported).OfType<ProcessRule>().Where(r => r.Action == RuleAction.Terminate).Select(r => r.Exe).ToList();
             // The imported profile runs as administrator: shows what it opens and terminates before accepting.
-            if ((starts.Count > 0 || kills.Count > 0) && !Dialog.Confirm("Import profile",
-                    $"This profile{(starts.Count > 0 ? $" opens these programs with gamemode: {string.Join(", ", starts)}" : "")}" +
-                    $"{(starts.Count > 0 && kills.Count > 0 ? " and" : "")}{(kills.Count > 0 ? $" ends these programs: {string.Join(", ", kills)}" : "")}. Import it?", "Import"))
-                throw new OperationCanceledException("Import cancelled.");
+            if ((starts.Count > 0 || kills.Count > 0) && !Dialog.Confirm(Txt.GcImportProfile,
+                    Txt.GcImportAsk(starts.Count > 0 ? string.Join(", ", starts) : null, kills.Count > 0 ? string.Join(", ", kills) : null), Txt.GcImport))
+                throw new OperationCanceledException(Txt.GcImportCancelled);
         }, null);
-        if (imported is not null && _config.Profiles.Any(p => p.Name == imported.Name)) _main.Report($"Profile \"{imported.Name}\" imported. Pick it in the profile menu to use it.");
+        if (imported is not null && _config.Profiles.Any(p => p.Name == imported.Name)) _main.Report(Txt.GcProfileImported(imported.Name));
     }
 
     // ---------- general ----------
 
     public IReadOnlyList<ColumnOption> ProcessColumnOptions => ProcessColumns.Select(k => new ColumnOption(k, !_config.General.HiddenProcessColumns.Contains(k),
-        (key, visible) => Mutate(c => { c.General.HiddenProcessColumns.Remove(key); if (!visible) c.General.HiddenProcessColumns.Add(key); }))).ToList();
+        (key, visible) => Mutate(c => { c.General.HiddenProcessColumns.Remove(key); if (!visible) c.General.HiddenProcessColumns.Add(key); }), ColumnLabel(k))).ToList();
 
     public IReadOnlyList<ColumnOption> ThreadColumnOptions => ThreadColumns.Select(k => new ColumnOption(k, !_config.General.HiddenThreadColumns.Contains(k),
-        (key, visible) => Mutate(c => { c.General.HiddenThreadColumns.Remove(key); if (!visible) c.General.HiddenThreadColumns.Add(key); }))).ToList();
+        (key, visible) => Mutate(c => { c.General.HiddenThreadColumns.Remove(key); if (!visible) c.General.HiddenThreadColumns.Add(key); }), ColumnLabel(k))).ToList();
 
     // ---------- automatic gamemode ----------
 
     public bool AutoGamemode
     {
         get => _config.AutoGamemode.Enabled;
-        set { if (value != _config.AutoGamemode.Enabled) Mutate(c => c.AutoGamemode.Enabled = value, value ? "Automatic gamemode on." : "Automatic gamemode off."); }
+        set { if (value != _config.AutoGamemode.Enabled) Mutate(c => c.AutoGamemode.Enabled = value, Txt.GcAutoGamemode(value)); }
     }
 
     public int AutoOffDelay
@@ -240,15 +239,14 @@ public sealed partial class ConfigViewModel
         get
         {
             var builtIn = GameList.BuiltIn;
-            return $"Built-in list: {builtIn.Count(g => !g.IsBlacklisted)} games; {builtIn.Count(g => g.IsBlacklisted)} programs are never treated as games (launchers, browsers, tools). "
-                   + (_config.AutoGamemode.Games.Count == 0 ? "Right-click a process › Gamemode to change it." : "Your changes:");
+            return Txt.GcGameListText(builtIn.Count(g => !g.IsBlacklisted), builtIn.Count(g => g.IsBlacklisted), _config.AutoGamemode.Games.Count != 0);
         }
     }
 
     public sealed record GameRow(string Name, string Kind, ICommand RemoveCommand);
 
     public IReadOnlyList<GameRow> GameRows => _config.AutoGamemode.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
-        .Select(g => new GameRow(g.Name + ".exe", g.IsBlacklisted ? "never a game" : "game", new RelayCommand(() => SetGame(g.Name, null)))).ToList();
+        .Select(g => new GameRow(g.Name + ".exe", g.IsBlacklisted ? Txt.GcKindNever : Txt.GcKindGame,new RelayCommand(() => SetGame(g.Name, null)))).ToList();
 
     /// <summary>
     /// Saves a game's own settings (replacing what it had); empty settings remove them. The list stays absent while no game has any.
@@ -283,9 +281,9 @@ public sealed partial class ConfigViewModel
                 c.AutoGamemode.Games.Add(new GameEntry(key, builtIn?.DisplayName, !game));
         }, isGame switch
         {
-            true => $"{label} turns gamemode on when it starts.",
-            false => $"{label} is never treated as a game.",
-            null => $"{label} follows the built-in list again.",
+            true => Txt.GcGameOn(label),
+            false => Txt.GcGameNever(label),
+            null => Txt.GcGameBuiltIn(label),
         });
     }
 }

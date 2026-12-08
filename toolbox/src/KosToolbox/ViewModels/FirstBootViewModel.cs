@@ -32,6 +32,8 @@ public interface IFirstBootServices
     string StartLayout { get; set; }
     /// <summary>Windows keeps a list of recent files for this user (what B3 shows).</summary>
     bool RecentFilesOn { get; }
+    /// <summary>The KOS language (UiLanguage: English unless Portuguese was chosen, never Windows' language). Setting it saves it for this user and switches this process.</summary>
+    bool Portuguese { get; set; }
 }
 
 /// <summary>One page of the assistant. A page adds lines to the summary and steps to Apply.</summary>
@@ -45,12 +47,18 @@ public abstract class FirstBootPage : ObservableObject
     public virtual IEnumerable<FirstBootStep> Steps => [];
 }
 
-public sealed class WelcomePage(IFirstBootServices s) : FirstBootPage
+public sealed class WelcomePage(IFirstBootServices s, Action<bool>? setLanguage = null) : FirstBootPage
 {
     public override string Heading => Txt.FirstBootWelcomeHeading;
     public string Text => Txt.FirstBootWelcomeText;
     public string ProfileText => Txt.FirstBootProfile(s.Profile);
     public string AntiCheatText => Txt.FirstBootAntiCheat(s.AntiCheatOn);
+    public string LanguageLabel => Txt.PrefLanguage;
+    public string EnglishText => Txt.LanguageEnglish;
+    public string PortugueseText => Txt.LanguagePortuguese;
+    /// <summary>The language choice: applied at once (saved, and the assistant shows itself again in it).</summary>
+    public bool IsPortuguese { get => s.Portuguese; set { if (value != s.Portuguese) setLanguage?.Invoke(value); } }
+    public bool IsEnglish { get => !IsPortuguese; set { if (value) IsPortuguese = false; } }
 }
 
 public sealed class FirstBootChoice(string id, string name, bool installed, bool isChecked) : ObservableObject
@@ -134,7 +142,7 @@ public sealed class UpdatesPage(IFirstBootServices s) : FirstBootPage
 
 public sealed class StartLayoutPage : FirstBootPage
 {
-    static readonly (string Key, string Label)[] Layouts = [("B5c", Txt.FirstBootLayoutB5c), ("B1", Txt.FirstBootLayoutB1), ("B3", Txt.FirstBootLayoutB3)];
+    static (string Key, string Label)[] Layouts => [("B5c", Txt.FirstBootLayoutB5c), ("B1", Txt.FirstBootLayoutB1), ("B3", Txt.FirstBootLayoutB3)];
     readonly IFirstBootServices _s;
 
     public StartLayoutPage(IFirstBootServices s)
@@ -211,6 +219,7 @@ public sealed class FirstBootViewModel : ObservableObject
     public static readonly List<Func<IFirstBootServices, FirstBootPage>> ExtraPages = [];
 
     readonly IFirstBootServices _s;
+    readonly IReadOnlySet<string> _installed;
     readonly ProgressPage _progress = new();
     int _index;
     bool _busy, _applied;
@@ -220,8 +229,8 @@ public sealed class FirstBootViewModel : ObservableObject
 
     FirstBootViewModel(IFirstBootServices s, IReadOnlySet<string> installed)
     {
-        _s = s;
-        var choices = new List<FirstBootPage> { new WelcomePage(s), new RuntimesPage(s, installed), new BrowserPage(s, installed), new GpuPage(s), new UpdatesPage(s), new StartLayoutPage(s) };
+        (_s, _installed) = (s, installed);
+        var choices = new List<FirstBootPage> { new WelcomePage(s, SetLanguage), new RuntimesPage(s, installed), new BrowserPage(s, installed), new GpuPage(s), new UpdatesPage(s), new StartLayoutPage(s) };
         choices.AddRange(ExtraPages.Select(f => f(s)));
         Summary = new SummaryPage(() => choices.SelectMany(p => p.Summary).ToList());
         Pages = [.. choices, Summary, _progress, new DonePage(_progress)];
@@ -240,6 +249,22 @@ public sealed class FirstBootViewModel : ObservableObject
         catch (Exception ex) { Log.Error("First-boot assistant: its pages couldn't be built", ex); return null; }
     }
 
+    /// <summary>The language was changed on the welcome page: the window shows this new assistant (its texts in the new language) in place of this one.</summary>
+    public event Action<FirstBootViewModel>? Replaced;
+
+    void SetLanguage(bool portuguese)
+    {
+        _s.Portuguese = portuguese;
+        // Every text is built again in the new language; only the welcome page was seen, so nothing chosen is lost.
+        Replaced?.Invoke(new FirstBootViewModel(_s, _installed));
+    }
+
+    public string Title => Txt.FirstBootTitle;
+    public string SkipText => Txt.FirstBootSkip;
+    public string CancelText => Txt.FirstBootCancel;
+    public string BackText => Txt.FirstBootBack;
+    public string OpenToolboxText => Txt.FirstBootOpenToolbox;
+    public string CloseText => Txt.FirstBootClose;
     public IReadOnlyList<FirstBootPage> Pages { get; }
     public SummaryPage Summary { get; }
     public FirstBootPage Current => Pages[_index];

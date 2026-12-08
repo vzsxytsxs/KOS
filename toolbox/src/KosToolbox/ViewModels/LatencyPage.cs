@@ -30,7 +30,7 @@ public sealed class LatencyRowViewModel(LatencyRow row)
         }
     }
 
-    public string RunsOnTip => row.OnCpus is { Count: > 0 } on ? string.Join(Environment.NewLine, on.Select(c => $"CPU {c.Cpu}: {c.Count:N0} routines")) : "";
+    public string RunsOnTip => row.OnCpus is { Count: > 0 } on ? string.Join(Environment.NewLine, on.Select(c => Txt.LatencyRoutinesOnCpu(c.Cpu, c.Count))) : "";
 }
 
 /// <summary>
@@ -65,7 +65,7 @@ public sealed class LatencyPageViewModel : PageViewModel
         Ping = new PingTestViewModel(service);
         Bloat = new BufferbloatViewModel(service);
         Ab = ab ?? new AbViewModel(service, isAdmin, new RealAbTweaks(), KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t), new RealAbPendingStore(), AbViewModel.RestartWindows);
-        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("controller", "Controller", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", ""), new GpuTab("bufferbloat", "Bufferbloat", ""), new GpuTab("ab", "A/B", "") };
+        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("controller", Txt.PadDeviceLabel, ""), new GpuTab("timer", Txt.LatencyTabTimer, ""), new GpuTab("frames", Txt.LatencyTabFrames, ""), new GpuTab("ping", "Ping", ""), new GpuTab("bufferbloat", "Bufferbloat", ""), new GpuTab("ab", "A/B", "") };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
         ToggleCommand = new AsyncCommand(ToggleAsync, () => _isAdmin());
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
@@ -199,7 +199,7 @@ public sealed class LatencyPageViewModel : PageViewModel
     {
         Update(); // the latest totals while it still measures
         if (_report is not { } report) return;
-        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Markdown (*.md)|*.md|Text (*.txt)|*.txt", FileName = $"stutter-report-{DateTime.Now:yyyyMMdd-HHmmss}.md", Title = Txt.StutterSave };
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = Txt.StutterSaveFilter, FileName = $"stutter-report-{DateTime.Now:yyyyMMdd-HHmmss}.md", Title = Txt.StutterSave };
         if (dialog.ShowDialog() != true) return;
         try
         {

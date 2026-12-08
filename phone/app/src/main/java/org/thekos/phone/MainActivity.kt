@@ -1,6 +1,7 @@
 package org.thekos.phone
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -64,13 +66,15 @@ class MainActivity : ComponentActivity() {
     /** Process start to the first frame drawn, in milliseconds (shown in the settings menu). */
     private var openedMs by mutableStateOf<Long?>(null)
 
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(Language.wrap(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        session = PcSession(applicationContext)
+        session = PcSession(Language.wrap(applicationContext)) // its messages in the app's language too, not the phone's
         setContent {
             LaunchedEffect(Unit) {
                 withFrameNanos { }
-                if (openedMs == null) {
+                if (openedMs == null && savedInstanceState == null) { // rebuilt (a language change): not an opening, nothing to time
                     openedMs = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
                     reportFullyDrawn()
                 }
@@ -90,12 +94,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-val TABS = listOf("PC", "Gamemode", "Deck", "Devices", "Terminal")
+val TABS = listOf(R.string.tab_pc, R.string.tab_gamemode, R.string.tab_deck, R.string.tab_devices, R.string.tab_terminal)
 
 @Composable
 private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity) {
     if (session.saved == null) {
-        Frame(null, {}, "KOS", { LinkLabel(session.link) }, session.message, session::dismissMessage) { PairScreen(session, activity) }
+        Frame(null, {}, stringResource(R.string.app_name), { LinkLabel(session.link) }, session.message, session::dismissMessage) { PairScreen(session, activity) }
         return
     }
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -108,18 +112,18 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     val v2 = session.pcVersion >= 2
     val deckTab = if (v2) deckTabSaved else 0
     if (settings) SettingsSheet(session.pcName, footer(openedMs, session), { activity.assets.open("third-party.txt").bufferedReader().use { it.readText() } },
-        onForget = { settings = false; session.forget() }, onClose = { settings = false })
+        onForget = { settings = false; session.forget() }, onClose = { settings = false }) { LanguageChoice(activity) }
     session.summary?.let { SessionSheet(it, session::dismissSummary) }
     // the terminal's time left, from when the PC last restarted its idle timer
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(session.terminalOpen) { while (session.terminalOpen) { now = SystemClock.elapsedRealtime(); delay(1000) } }
-    val title = if (tab == 0) session.pcName.ifEmpty { "PC" } else TABS[tab]
+    val title = if (tab == 0) session.pcName.ifEmpty { stringResource(R.string.tab_pc) } else stringResource(TABS[tab])
     val right: @Composable () -> Unit = when (tab) {
         0 -> { { Row(verticalAlignment = Alignment.CenterVertically) { LinkLabel(session.link); MoreButton { settings = true } } } }
         1 -> { { T(s.profiles.getOrNull(s.profile) ?: "", Modifier.padding(end = 8.dp), color = Kos.Muted, maxLines = 1) } }
-        2 -> { { T(when (deckTab) { 0 -> "Hold to force close"; 1 -> session.games?.let { "${it.size} games" } ?: ""; else -> "" }, Modifier.padding(end = 8.dp), color = Kos.Muted) } }
-        3 -> { { T(session.devices?.let { list -> "${list.count { !it.asleep }} connected" } ?: "", Modifier.padding(end = 8.dp), color = Kos.Muted) } }
-        else -> { { T(terminalLabel(session.terminalOpen, TERMINAL_IDLE_MS - (now - session.terminalActiveAt)), Modifier.padding(end = 8.dp), color = Kos.Muted) } }
+        2 -> { { T(when (deckTab) { 0 -> stringResource(R.string.deck_hold_hint); 1 -> session.games?.let { stringResource(R.string.deck_games_count, it.size) } ?: ""; else -> "" }, Modifier.padding(end = 8.dp), color = Kos.Muted) } }
+        3 -> { { T(session.devices?.let { list -> stringResource(R.string.devices_connected, list.count { !it.asleep }) } ?: "", Modifier.padding(end = 8.dp), color = Kos.Muted) } }
+        else -> { { T(terminalLabel(res(), session.terminalOpen, TERMINAL_IDLE_MS - (now - session.terminalActiveAt)), Modifier.padding(end = 8.dp), color = Kos.Muted) } }
     }
     LaunchedEffect(tab, online) { if (tab == 3 && online && session.devices == null) session.refreshDevices() }
     // the library and the sound are read each time their tab is shown
@@ -137,7 +141,7 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
             }
             1 -> GamemodeScreen(s, session.optionTexts, online, gamemodeTab, { gamemodeTab = it }, session::option)
             2 -> {
-                if (v2) Seg(listOf("Deck", "Games", "Sound"), deckTab, perRow = 3) { deckTabSaved = it }
+                if (v2) Seg(listOf(stringResource(R.string.tab_deck), stringResource(R.string.deck_tab_games), stringResource(R.string.deck_tab_sound)), deckTab, perRow = 3) { deckTabSaved = it }
                 when (deckTab) {
                     0 -> DeckScreen(session.deck, s.running, online, session::press)
                     1 -> GamesScreen(session.games, session.covers, if (s.gamemode) s.gameId else "", s.gameProfile, online,
@@ -179,7 +183,8 @@ fun Frame(
 fun BottomBar(tab: Int, onTab: (Int) -> Unit) = Row(
     Modifier.fillMaxWidth().background(Kos.S1).navigationBarsPadding().padding(top = 10.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly,
 ) {
-    TABS.forEachIndexed { i, name ->
+    TABS.forEachIndexed { i, id ->
+        val name = stringResource(id)
         val on = i == tab
         Column(
             Modifier.widthIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).semantics { selected = on }.clickable(role = Role.Tab) { onTab(i) }.padding(vertical = 4.dp, horizontal = 4.dp),
@@ -191,24 +196,26 @@ fun BottomBar(tab: Int, onTab: (Int) -> Unit) = Row(
     }
 }
 
+@Composable
 private fun footer(openedMs: Long?, s: PcSession) = buildList {
-    openedMs?.let { add("Opened in $it ms") }
-    s.gamemodeAckMs?.let { add("gamemode answered in $it ms") }
-    s.gamemodeSeenMs?.let { add("confirmed in $it ms") }
+    openedMs?.let { add(stringResource(R.string.footer_opened, it)) }
+    s.gamemodeAckMs?.let { add(stringResource(R.string.footer_answered, it)) }
+    s.gamemodeSeenMs?.let { add(stringResource(R.string.footer_confirmed, it)) }
 }.joinToString(" · ")
 
-/** The menu behind the dots: this PC, forgetting it, the libraries' licences, and how fast the app and the PC answered. */
+/** The menu behind the dots: this PC, forgetting it, the app's [language], the libraries' licences, and how fast the app and the PC answered. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsSheet(pcName: String, footer: String, licences: () -> String, onForget: () -> Unit, onClose: () -> Unit) {
+fun SettingsSheet(pcName: String, footer: String, licences: () -> String, onForget: () -> Unit, onClose: () -> Unit, language: @Composable () -> Unit) {
     var shown by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Kos.S1) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            T(pcName.ifEmpty { "PC" }, size = Kos.Title, bold = true)
-            T("Forget this PC deletes the pairing on this phone; revoke it in KOS Toolbox too.", color = Kos.Muted)
-            T("Forget this PC", Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Kos.S2).clickable(role = Role.Button, onClick = onForget).padding(12.dp),
+            T(pcName.ifEmpty { stringResource(R.string.tab_pc) }, size = Kos.Title, bold = true)
+            T(stringResource(R.string.settings_forget_help), color = Kos.Muted)
+            T(stringResource(R.string.settings_forget), Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Kos.S2).clickable(role = Role.Button, onClick = onForget).padding(12.dp),
                 bold = true, color = Kos.Warn, align = TextAlign.Center)
-            KButton(if (shown == null) "Licences" else "Hide licences") { shown = if (shown == null) licences() else null }
+            language()
+            KButton(stringResource(if (shown == null) R.string.settings_licences else R.string.settings_hide_licences)) { shown = if (shown == null) licences() else null }
             shown?.let { T(it, Modifier.fillMaxWidth().aspectRatio(0.8f).verticalScroll(rememberScrollState()), color = Kos.Muted) }
             if (footer.isNotEmpty()) T(footer, color = Kos.Muted)
         }
@@ -225,24 +232,25 @@ private fun PairScreen(session: PcSession, activity: ComponentActivity) {
     }, onCancel = { scanning = false }) {
         QrScanner(activity, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))) { code -> scanning = false; session.pair(code) }
     }
+    LanguageChoice(activity)
 }
 
 /** Pairing: scan the toolbox's QR code, or paste its link. */
 @Composable
 fun PairContent(scanning: Boolean, onPair: (String) -> Unit, onScan: () -> Unit, onCancel: () -> Unit, scanner: @Composable () -> Unit) {
     var pasted by remember { mutableStateOf("") }
+    val pairingLink = stringResource(R.string.pair_link)
     Column(Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        T("Pair with your PC", size = Kos.Title, bold = true)
-        T("In KOS Toolbox, open System › Phone and turn the phone API on. Then scan its QR code. Phone and PC must be on the same network.",
-            size = Kos.Body, color = Kos.Muted)
-        if (scanning) { scanner(); KButton("Cancel", onClick = onCancel) }
-        else KButton("Scan QR code", primary = true, onClick = onScan)
+        T(stringResource(R.string.pair_title), size = Kos.Title, bold = true)
+        T(stringResource(R.string.pair_help), size = Kos.Body, color = Kos.Muted)
+        if (scanning) { scanner(); KButton(stringResource(R.string.pair_cancel), onClick = onCancel) }
+        else KButton(stringResource(R.string.pair_scan), primary = true, onClick = onScan)
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Kos.S2).padding(12.dp)) {
-            if (pasted.isEmpty()) T("Or paste the link (kos://pair?…)", color = Kos.Muted)
+            if (pasted.isEmpty()) T(stringResource(R.string.pair_paste), color = Kos.Muted)
             BasicTextField(pasted, { pasted = it.take(512) }, singleLine = true, cursorBrush = SolidColor(Kos.Go),
                 textStyle = TextStyle(color = Kos.Text, fontSize = Kos.Small, fontWeight = Kos.Regular),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Pairing link" })
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = pairingLink })
         }
-        KButton("Pair", enabled = pasted.isNotBlank()) { onPair(pasted) }
+        KButton(stringResource(R.string.pair_button), enabled = pasted.isNotBlank()) { onPair(pasted) }
     }
 }

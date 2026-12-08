@@ -138,8 +138,8 @@ public sealed partial class GpuPageViewModel
         var before = Capture();
         Restore(profile);
         if (!Same(before, Capture())) PushUndo(before);
-        Report(PendingCount > 0 ? $"Profile \"{profile.Name}\" loaded. Press Apply to write it to the card."
-            : $"Profile \"{profile.Name}\" loaded. The card already has these settings.", false);
+        Report(PendingCount > 0 ? Txt.GpuProfileLoadedPending(profile.Name)
+            : Txt.GpuProfileLoadedSame(profile.Name), false);
     }
 
     void InitProfiles()
@@ -266,8 +266,8 @@ public sealed partial class GpuPageViewModel
 
     void NewProfile()
     {
-        var (ok, name, _) = Dialog.Prompt("New profile", "Name for a profile with the current GPU settings:", $"Profile{ProfileNames.Count + 1}",
-            text => text.Trim().Length == 0 ? "Enter a name." : ProfileNames.Contains(text.Trim()) ? "A profile with this name already exists." : null);
+        var (ok, name, _) = Dialog.Prompt(Txt.GpuNewOcProfile, Txt.GpuNewProfilePrompt, Txt.GpuDefaultProfileName(ProfileNames.Count + 1),
+            text => text.Trim().Length == 0 ? Txt.GpuEnterName : ProfileNames.Contains(text.Trim()) ? Txt.GpuProfileNameTaken : null);
         if (!ok) return;
         name = name.Trim();
         _profiles.Profiles.Add(Capture(name));
@@ -277,7 +277,7 @@ public sealed partial class GpuPageViewModel
         Raise(nameof(SelectedProfile));
         SaveProfiles();
         FillGamemodeChoices();
-        Report($"Profile \"{name}\" created with the current settings. To update it later, press Save.", false);
+        Report(Txt.GpuProfileCreated(name), false);
     }
 
     void SaveProfile()
@@ -287,7 +287,7 @@ public sealed partial class GpuPageViewModel
         if (i < 0) { NewProfile(); return; }
         _profiles.Profiles[i] = Capture(name);
         SaveProfiles();
-        Report($"Current settings saved to \"{name}\" (replacing what it had).", false);
+        Report(Txt.GpuProfileSaved(name), false);
         if (_gamemodeOn == name || _gamemodeOff == name) SaveGamemode(); // KOS Governor gets the new values
     }
 
@@ -300,7 +300,7 @@ public sealed partial class GpuPageViewModel
         _profiles.Selected = null;
         Raise(nameof(SelectedProfile));
         SaveProfiles();
-        Report($"Profile \"{name}\" deleted. The card keeps its current settings.", false);
+        Report(Txt.GpuProfileDeleted(name), false);
         if (_gamemodeOn == name || _gamemodeOff == name)
         {
             if (_gamemodeOn == name) _gamemodeOn = Txt.GpuGamemodeNone;
@@ -383,7 +383,7 @@ public sealed partial class GpuPageViewModel
         if (choice == Txt.GpuGamemodeNone || choice == Txt.GpuGamemodeBack) return null;
         if (_profiles.Profiles.FirstOrDefault(p => p.Name == choice) is not { } p)
             return _gamemode?.On?.Name == choice ? _gamemode.On : _gamemode?.Off?.Name == choice ? _gamemode.Off : null;
-        return Build(p, _state ?? throw new InvalidOperationException(Txt.GpuGamemodeInvalid(p.Name, "the card hasn't been read yet.")));
+        return Build(p, _state ?? throw new InvalidOperationException(Txt.GpuGamemodeInvalid(p.Name, Txt.GpuCardNotRead)));
     }
 
     /// <summary>A saved profile as a complete request for this card (also the Games page's per-game GPU profile). Throws if it doesn't fit the card.</summary>

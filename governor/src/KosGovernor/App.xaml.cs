@@ -35,7 +35,7 @@ public partial class App : Application
     void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Log.Error("Unhandled error in the interface", e.Exception);
-        Dialog.Show("Something went wrong", $"{e.Exception.Message}\n\nDetails are in the log: {Log.Directory}");
+        Dialog.Show(Txt.GcErrorTitle, Txt.GcErrorDetails(e.Exception.Message, Log.Directory));
         e.Handled = true;
         if (MainWindow is not { IsVisible: true }) Shutdown(1);
     }

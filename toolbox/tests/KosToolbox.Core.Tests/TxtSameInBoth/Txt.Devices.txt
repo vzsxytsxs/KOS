@@ -1,0 +1,4 @@
+# Txt.Devices.cs: the same in English and Portuguese on purpose
+NotSetShort            # a symbol
+ColMsi                 # technical name
+IrqMsi

@@ -48,35 +48,35 @@ public sealed record CtaDataBlock(byte[] Raw)
 
     public string Name => Kind switch
     {
-        CtaKind.Audio => "Audio formats",
-        CtaKind.Video => "TV resolutions",
-        CtaKind.Hdmi => "HDMI support",
-        CtaKind.HdmiForum => "HDMI 2.x support",
-        CtaKind.FreeSync => "FreeSync range",
-        CtaKind.Vendor => $"Vendor-specific ({Oui:X6})",
-        CtaKind.Speaker => "Speaker setup",
-        CtaKind.VideoCapability => "Video capability",
-        CtaKind.Colorimetry => "Colorimetry",
-        CtaKind.HdrStatic => "HDR static metadata",
-        CtaKind.HdrDynamic => "HDR dynamic metadata",
-        CtaKind.Ycbcr420Video => "YCbCr 4:2:0 resolutions",
-        CtaKind.Ycbcr420Map => "YCbCr 4:2:0 capability map",
-        _ => ExtendedTag is { } e ? ExtendedName(e) : Tag == 5 ? "VESA display transfer" : $"Unknown (tag {Tag})",
+        CtaKind.Audio => Txt.CtaAudioFormats,
+        CtaKind.Video => Txt.EdidTvResolutions,
+        CtaKind.Hdmi => Txt.CtaHdmiSupport,
+        CtaKind.HdmiForum => Txt.CtaHdmi2Support,
+        CtaKind.FreeSync => Txt.CtaFreeSyncRange,
+        CtaKind.Vendor => Txt.CtaVendorSpecific($"{Oui:X6}"),
+        CtaKind.Speaker => Txt.CtaSpeakerSetup,
+        CtaKind.VideoCapability => Txt.CtaVideoCapability,
+        CtaKind.Colorimetry => Txt.EdidColorimetry,
+        CtaKind.HdrStatic => Txt.CtaHdrStatic,
+        CtaKind.HdrDynamic => Txt.CtaHdrDynamic,
+        CtaKind.Ycbcr420Video => Txt.CtaYcbcr420Video,
+        CtaKind.Ycbcr420Map => Txt.CtaYcbcr420Map,
+        _ => ExtendedTag is { } e ? ExtendedName(e) : Tag == 5 ? Txt.CtaVesaTransfer : Txt.CtaUnknownTag(Tag),
     };
 
     static string ExtendedName(int e) => e switch
     {
-        1 => "Vendor-specific video", 2 => "VESA display device", 3 => "VESA video timing", 8 => "Native video resolution",
-        13 => "Video format preference", 17 => "Vendor-specific audio", 18 => "HDMI audio", 19 => "Room configuration",
-        20 => "Speaker location", 32 => "InfoFrame", 34 => "DisplayID type VII timing", 35 => "DisplayID type VIII timing",
-        42 => "DisplayID type X timing", 120 => "HDMI EDID extension override", 121 => "HDMI sink capability",
-        _ => $"Extended (tag {e})",
+        1 => Txt.CtaExtVendorVideo, 2 => Txt.CtaExtVesaDevice, 3 => Txt.CtaExtVesaTiming, 8 => Txt.CtaExtNativeVideo,
+        13 => Txt.CtaExtFormatPreference, 17 => Txt.CtaExtVendorAudio, 18 => Txt.HdmiAudio, 19 => Txt.CtaExtRoom,
+        20 => Txt.CtaExtSpeakerLocation, 32 => "InfoFrame", 34 => Txt.CtaExtDisplayIdTiming("VII"), 35 => Txt.CtaExtDisplayIdTiming("VIII"),
+        42 => Txt.CtaExtDisplayIdTiming("X"), 120 => Txt.CtaExtHdmiOverride, 121 => Txt.CtaExtHdmiSink,
+        _ => Txt.CtaExtended(e),
     };
 
     /// <summary>Short contents for the list (CRU's third column).</summary>
     public string Summary => Kind switch
     {
-        CtaKind.Video => Txt.Count(CtaFormats.ReadVideo(this).Count, "resolution"),
+        CtaKind.Video => Txt.ResolutionsCount(CtaFormats.ReadVideo(this).Count),
         CtaKind.Audio => string.Join(", ", CtaFormats.ReadAudio(this).Select(s => CtaFormats.AudioName(s[0] >> 3 & 0x0F))),
         CtaKind.Speaker => CtaFormats.SpeakerSummary(this),
         CtaKind.FreeSync => CtaFormats.ReadFreeSync(this) is var (min, max) ? $"{min}-{max} Hz" : "",

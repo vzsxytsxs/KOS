@@ -9,6 +9,10 @@
     "kind": "toggle",
     "name": "Processor idle states",
     "description": "Lets the CPU enter power-saving states when idle, in the active power plan (plugged in). Disabling keeps the CPU always active (more power use and heat).",
+    "pt": {
+      "name": "Estados ociosos do processador",
+      "description": "Permite que a CPU entre em estados de economia de energia quando ociosa, no plano de energia ativo (na tomada). Desativar mantém a CPU sempre ativa (mais consumo de energia e calor)."
+    },
     "page": "power",
     "group": "KOS profiles",
     "settings": [
@@ -23,6 +27,10 @@
     "kind": "toggle",
     "name": "Core parking",
     "description": "Windows parks idle cores (no threads scheduled on them) and unparks them as load rises, in the active power plan (plugged in; minimum unparked cores 0%). Off keeps every core unparked (100%), as the KOS plan does. AMD's V-Cache driver for Ryzen X3D with two CCDs keeps games on the cache CCD by parking the other one, so it needs this on (and Game Bar, which KOS removes; KOS Governor's V-Cache affinity does the same job without it). On Intel hybrid CPUs it only covers the P-cores.",
+    "pt": {
+      "name": "Estacionamento de núcleos",
+      "description": "O Windows estaciona núcleos ociosos (nenhuma thread agendada neles) e os libera conforme a carga sobe, no plano de energia ativo (na tomada; mínimo de núcleos não estacionados 0%). Desligado mantém todos os núcleos livres (100%), como faz o plano do KOS. O driver V-Cache da AMD para Ryzen X3D com dois CCDs mantém os jogos no CCD com cache estacionando o outro, então precisa disso ligado (e da Xbox Game Bar, que o KOS remove; a afinidade V-Cache do KOS Governor faz o mesmo trabalho sem ela). Em CPUs híbridas da Intel, só cobre os núcleos P."
+    },
     "page": "power",
     "group": "KOS profiles",
     "settings": [
@@ -37,6 +45,10 @@
     "kind": "toggle",
     "name": "Hibernation",
     "description": "Hibernate, with its hibernation file hiberfil.sys (powercfg /hibernate; enabling makes it the full size Hibernate needs), the AllowHibernate policy and the Hibernate entry in the power menu (ShowHibernateOption policy). Hybrid sleep and fast startup also need it. The Desktop/Laptop profile turns it off or on too.",
+    "pt": {
+      "name": "Hibernação",
+      "description": "Hibernar, com o arquivo de hibernação hiberfil.sys (powercfg /hibernate; ativar o deixa do tamanho total que a hibernação precisa), a política AllowHibernate e a opção Hibernar no menu de energia (política ShowHibernateOption). A suspensão híbrida e a Inicialização Rápida também precisam dela. O perfil Desktop/Notebook também a desliga ou liga."
+    },
     "page": "power",
     "group": "Sleep and hibernation",
     "settings": [

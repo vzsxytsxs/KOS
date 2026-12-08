@@ -53,6 +53,6 @@ public static class Toasts
     /// <summary>Kind from the text when the page only knows "error or not".</summary>
     public static ToastKind KindOf(string message, bool error) =>
         error ? ToastKind.Error
-        : message.Contains("restart", StringComparison.OrdinalIgnoreCase) || message.Contains("reboot", StringComparison.OrdinalIgnoreCase) ? ToastKind.Warning
+        : new[] { "restart", "reboot", "reinici", "reiníci" }.Any(w => message.Contains(w, StringComparison.OrdinalIgnoreCase)) ? ToastKind.Warning // reinici/reiníci: the Portuguese texts
         : ToastKind.Success;
 }

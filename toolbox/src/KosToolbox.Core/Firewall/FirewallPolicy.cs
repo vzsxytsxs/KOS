@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Net;
 using System.Net.Sockets;
 
@@ -60,7 +61,7 @@ public static class FirewallPolicy
         foreach (var rule in config.Rules.Where(r => r.Enabled))
         {
             if (Problem(rule) is { } problem) { skipped.Add($"{Label(rule)}: {problem}"); continue; }
-            if (rule.Path is { Length: > 0 } path && !exists(path)) { skipped.Add($"{Label(rule)}: {path} doesn't exist."); continue; }
+            if (rule.Path is { Length: > 0 } path && !exists(path)) { skipped.Add(Txt.FwSkippedNoPath(Label(rule), path)); continue; }
 
             var identity = new List<WfpCondition>();
             if (rule.Path is { Length: > 0 }) identity.Add(WfpCondition.App(rule.Path));
@@ -81,7 +82,7 @@ public static class FirewallPolicy
             // An address condition only fits the layers of its IP version: each version gets its own filters.
             if (addresses.Count > 0 && v4.Count == 0) layers &= Layers.V6;
             if (addresses.Count > 0 && v6.Count == 0) layers &= Layers.V4;
-            if (layers == 0) { skipped.Add($"{Label(rule)}: the protocol and the addresses are of different IP versions."); continue; }
+            if (layers == 0) { skipped.Add(Txt.FwSkippedIpVersions(Label(rule))); continue; }
 
             // A rule until restart only allows, above the block rules.
             var allow = rule.Allow || rule.UntilRestart;
@@ -117,21 +118,21 @@ public static class FirewallPolicy
     public static string Label(FirewallRule rule) =>
         rule.Name is { Length: > 0 } n ? n : rule.Path is { Length: > 0 } p ? Path.GetFileName(p) : rule.Service ?? rule.Sid ?? "rule";
 
-    /// <summary>Null if the rule can be turned into filters; otherwise the reason (English).</summary>
+    /// <summary>Null if the rule can be turned into filters; otherwise the reason (in the UI language).</summary>
     public static string? Problem(FirewallRule rule)
     {
-        if (rule.Path is { Length: > 0 } path && !Path.IsPathFullyQualified(path)) return "the program's path isn't a full path.";
+        if (rule.Path is { Length: > 0 } path && !Path.IsPathFullyQualified(path)) return Txt.FwProblemNotFullPath;
         switch (rule.Kind)
         {
-            case FirewallRuleKind.App when rule.Path is not { Length: > 0 }: return "no program.";
-            case FirewallRuleKind.Service when !IsSid(rule.Sid, "S-1-5-80-"): return "no valid service SID.";
-            case FirewallRuleKind.StoreApp when !IsSid(rule.Sid, "S-1-15-2-"): return "no valid package SID.";
+            case FirewallRuleKind.App when rule.Path is not { Length: > 0 }: return Txt.FwProblemNoProgram;
+            case FirewallRuleKind.Service when !IsSid(rule.Sid, "S-1-5-80-"): return Txt.FwProblemNoServiceSid;
+            case FirewallRuleKind.StoreApp when !IsSid(rule.Sid, "S-1-15-2-"): return Txt.FwProblemNoPackageSid;
         }
-        if (rule.Protocol is < 0 or > 255) return "the protocol must be 0 to 255.";
-        if (Ports(rule.RemotePorts) is not { } remote) return "the remote ports aren't valid (e.g. 80, 443, 27000-27050).";
-        if (Ports(rule.LocalPorts) is not { } local) return "the local ports aren't valid (e.g. 80, 443, 27000-27050).";
-        if ((remote.Count > 0 || local.Count > 0) && rule.Protocol is not (Tcp or Udp)) return "ports need TCP or UDP.";
-        if (Addresses(rule.RemoteAddresses) is null) return "the remote addresses aren't valid (e.g. 1.1.1.1, 10.0.0.0/8, fe80::/10).";
+        if (rule.Protocol is < 0 or > 255) return Txt.FwProblemProtocol;
+        if (Ports(rule.RemotePorts) is not { } remote) return Txt.FwProblemRemotePorts;
+        if (Ports(rule.LocalPorts) is not { } local) return Txt.FwProblemLocalPorts;
+        if ((remote.Count > 0 || local.Count > 0) && rule.Protocol is not (Tcp or Udp)) return Txt.FwProblemPortsNeedTcpUdp;
+        if (Addresses(rule.RemoteAddresses) is null) return Txt.FwProblemRemoteAddresses;
         return null;
     }
 

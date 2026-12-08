@@ -51,7 +51,7 @@
             <!-- Remove the entry (with backup); disabled with the reason in the tooltip when it can't be done. -->
             <Button Grid.Column="6" Style="{StaticResource IconButton}" Content="&#xE74D;" FontSize="13" Width="30" Height="28" HorizontalAlignment="Right"
                     CommandParameter="{Binding}" Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                    ToolTip="{Binding RemoveTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Remove" />
+                    ToolTip="{Binding RemoveTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{x:Static t:Txt.Remove}" />
             <DockPanel Margin="0,0,10,0">
                 <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality" />
@@ -166,7 +166,7 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                             <Button Content="{x:Static t:Txt.Enable}" MinWidth="92" Command="{Binding EnableCommand}" />
                             <Button Content="{x:Static t:Txt.Disable}" MinWidth="92" Margin="8,0,0,0" Command="{Binding DisableCommand}" />
-                            <Button Content="Remove" MinWidth="92" Margin="8,0,0,0" Command="{Binding RemoveCommand}" ToolTip="{Binding Selected.RemoveTip}" ToolTipService.ShowOnDisabled="True" />
+                            <Button Content="{x:Static t:Txt.Remove}" MinWidth="92" Margin="8,0,0,0" Command="{Binding RemoveCommand}" ToolTip="{Binding Selected.RemoveTip}" ToolTipService.ShowOnDisabled="True" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,0">
                             <StackPanel Orientation="Horizontal">
@@ -178,10 +178,10 @@
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding SelectedReadOnly}" Margin="0,6,0,0"
                                        Visibility="{Binding SelectedReadOnly, Converter={StaticResource NotEmptyToVis}}" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding CanDelaySelected, Converter={StaticResource BoolToVis}}"
-                                        ToolTip="A later start turns the Run entry off and creates a scheduled task of this account that starts the same command after the delay. An entry for all users then starts only for this account.">
-                                <TextBlock Style="{StaticResource Secondary}" Text="Starts" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        ToolTip="{x:Static t:Txt.StartupDelayTip}">
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StartupStarts}" VerticalAlignment="Center" Margin="0,0,10,0" />
                                 <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding DelayChoices}" Tag="{Binding SelectDelayCommand}" VerticalAlignment="Center"
-                                              AutomationProperties.Name="Starts" />
+                                              AutomationProperties.Name="{x:Static t:Txt.StartupStarts}" />
                             </StackPanel>
                         </StackPanel>
                     </DockPanel>
@@ -599,8 +599,8 @@
                 </DockPanel>
                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding Folder, StringFormat={x:Static t:Txt.ToolsFolderFormat}}" Margin="0,0,0,4" />
                 <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,4" TextWrapping="Wrap">
-                    <Run Text="More tools to download, such as CapFrameX, NVIDIA FrameView and MSI Afterburner, are in" />
-                    <Hyperlink Command="{Binding OpenSetupCommand}" Foreground="{StaticResource TextBrush}">Install › Tools</Hyperlink><Run Text="." />
+                    <Run Text="{x:Static t:Txt.ToolsMoreIn}" />
+                    <Hyperlink Command="{Binding OpenSetupCommand}" Foreground="{StaticResource TextBrush}"><Run Text="{x:Static t:Txt.ToolsInstallTools}" /></Hyperlink><Run Text="." />
                 </TextBlock>
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ToolsElevatedNote}" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,4"
                            Visibility="{Binding ShowElevatedNote, Converter={StaticResource BoolToVis}}" />
@@ -1108,19 +1108,19 @@
             <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding NeedsAdmin, Converter={StaticResource BoolToVis}}">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource Secondary}" Text="Searching and installing updates turns Windows Update's services on for a moment, which needs administrator." VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.WuNeedsAdmin}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap" />
                     <Button Grid.Column="1" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Command="{Binding RestartAsAdminCommand}" />
                 </Grid>
             </Border>
             <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"
-                               Text="Windows Update stays as set in Windows › System › Windows Update. Each button here lets it run for that one operation (its services on manual and the policies that block it removed), then puts every value back and stops the services again. Nothing installs unless you check it." />
+                               Text="{x:Static t:Txt.WuIntro}" />
                     <WrapPanel Margin="0,12,0,0">
-                        <Button Style="{StaticResource PrimaryButton}" Content="Search for updates" Command="{Binding SearchCommand}" Margin="0,0,8,6" />
-                        <Button Content="Install selected" Command="{Binding InstallCommand}" Margin="0,0,8,6" />
-                        <Button Content="Hide selected" Command="{Binding HideCommand}" ToolTip="Windows Update stops offering them (a mandatory update can't be hidden)" Margin="0,0,8,6" />
-                        <Button Content="Show selected again" Command="{Binding ShowCommand}" Margin="0,0,8,6" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.WuSearch}" Command="{Binding SearchCommand}" Margin="0,0,8,6" />
+                        <Button Content="{x:Static t:Txt.WuInstallSelected}" Command="{Binding InstallCommand}" Margin="0,0,8,6" />
+                        <Button Content="{x:Static t:Txt.WuHideSelected}" Command="{Binding HideCommand}" ToolTip="{x:Static t:Txt.WuHideSelectedTip}" Margin="0,0,8,6" />
+                        <Button Content="{x:Static t:Txt.WuShowSelected}" Command="{Binding ShowCommand}" Margin="0,0,8,6" />
                     </WrapPanel>
                     <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}">
                         <TextBlock.Style>
@@ -1138,8 +1138,8 @@
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource Secondary}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"
-                               Text="Updates can put back services, tasks and settings the KOS changed. After restarting, check KOS state and put back what you want." />
-                    <Button Grid.Column="1" Content="Open KOS state" VerticalAlignment="Center" Command="{Binding OpenKosStateCommand}" />
+                               Text="{x:Static t:Txt.WuKosStateNote}" />
+                    <Button Grid.Column="1" Content="{x:Static t:Txt.WuOpenKosState}" VerticalAlignment="Center" Command="{Binding OpenKosStateCommand}" />
                 </Grid>
             </Border>
             <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Visibility="{Binding HasRows, Converter={StaticResource BoolToVis}}">
@@ -1415,7 +1415,7 @@
                                 <TextBox Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" Tag="1.1.1.1" MinWidth="160" Margin="0,0,6,6" VerticalAlignment="Center"
                                          AutomationProperties.Name="{x:Static t:Txt.PingHostLabel}" IsEnabled="{Binding IsIdle}" />
                                 <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding PickedHost}" DisplayMemberPath="Label" MinWidth="190" Margin="0,0,16,6"
-                                          AutomationProperties.Name="Suggested hosts" IsEnabled="{Binding IsIdle}" />
+                                          AutomationProperties.Name="{x:Static t:Txt.HostsSuggested}" IsEnabled="{Binding IsIdle}" />
                                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PingIntervalLabel}" VerticalAlignment="Center" Margin="0,0,6,6" />
                                 <ComboBox ItemsSource="{Binding Intervals}" SelectedItem="{Binding Interval}" DisplayMemberPath="Label" MinWidth="80" Margin="0,0,16,6"
                                           AutomationProperties.Name="{x:Static t:Txt.PingIntervalLabel}" IsEnabled="{Binding IsIdle}" />

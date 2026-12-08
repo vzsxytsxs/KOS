@@ -97,4 +97,15 @@ public sealed class FirstBootServices : IFirstBootServices
     }
 
     public bool RecentFilesOn => StartMenus.RecentFilesOn();
+
+    public bool Portuguese
+    {
+        get => UiLanguage.IsPortuguese;
+        set
+        {
+            try { UiLanguage.Save(value); }
+            catch (Exception ex) { Log.Warn($"First boot: the language couldn't be saved: {ex.Message}"); } // shown now anyway; Settings can save it again
+            UiLanguage.SetForProcess(value);
+        }
+    }
 }

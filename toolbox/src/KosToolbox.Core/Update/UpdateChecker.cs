@@ -111,11 +111,11 @@ public static class UpdateChecker
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !ct.IsCancellationRequested)
         {
-            return new(UpdateStatus.Failed, null, Txt.UpdateCouldNotRead(ex is OperationCanceledException ? "no answer in time" : ex.Message));
+            return new(UpdateStatus.Failed, null, Txt.UpdateCouldNotRead(ex is OperationCanceledException ? Txt.UpdNoAnswer : ex.Message));
         }
         string text;
         try { text = new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetString(sig); }
-        catch (ArgumentException) { return new(UpdateStatus.Rejected, null, Txt.UpdateRejected("the signature file is not text")); }
+        catch (ArgumentException) { return new(UpdateStatus.Rejected, null, Txt.UpdateRejected(Txt.UpdSigNotText)); }
         var verdict = IssigSignature.Verify(ini, ManifestName, text, keys);
         if (verdict != IssigResult.Valid) return new(UpdateStatus.Rejected, null, Txt.UpdateRejected(Why(verdict)));
         ReleaseManifest release;
@@ -129,11 +129,11 @@ public static class UpdateChecker
 
     static string Why(IssigResult r) => r switch
     {
-        IssigResult.BadFormat => "the signature isn't in the expected format",
-        IssigResult.WrongFile => "the signature is for another file",
-        IssigResult.KeyNotAllowed => "it was signed with a key KOS doesn't trust",
-        IssigResult.ContentDiffers => "the manifest isn't the file that was signed",
-        _ => "the signature doesn't verify",
+        IssigResult.BadFormat => Txt.UpdSigBadFormat,
+        IssigResult.WrongFile => Txt.UpdSigWrongFile,
+        IssigResult.KeyNotAllowed => Txt.UpdSigUntrustedKey,
+        IssigResult.ContentDiffers => Txt.UpdSigContentDiffers,
+        _ => Txt.UpdSigInvalid,
     };
 
     /// <summary>The check as the Toolbox runs it: the embedded key, the real source, the release KOS Setup installed.</summary>

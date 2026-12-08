@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 namespace KosToolbox.Core.Display;
 
 /// <summary>A CTA-861 video format (VIC): size, interlacing, picture aspect and frame rate.</summary>
@@ -58,7 +59,7 @@ public static class CtaFormats
     public static string AudioName(int code) => code switch
     {
         1 => "LPCM", 2 => "AC-3", 3 => "MPEG-1", 4 => "MP3", 5 => "MPEG-2", 6 => "AAC", 7 => "DTS", 8 => "ATRAC", 9 => "DSD",
-        10 => "E-AC-3", 11 => "DTS-HD", 12 => "TrueHD", 13 => "DST", 14 => "WMA Pro", _ => $"Format {code}",
+        10 => "E-AC-3", 11 => "DTS-HD", 12 => "TrueHD", 13 => "DST", 14 => "WMA Pro", _ => Txt.CtaAudioFormat(code),
     };
 
     /// <summary>The 3-byte descriptors of an audio data block.</summary>
@@ -81,12 +82,7 @@ public static class CtaFormats
 
     // ---------- speaker setup ----------
     /// <summary>The speaker allocation bits (byte 1 bit 0 first), with CRU's names.</summary>
-    public static readonly string[] Speakers =
-    {
-        "Front left/right", "Low frequency effects", "Front center", "Rear left/right", "Rear center", "Front left/right center", "Rear left/right center", "Front left/right wide",
-        "Top front left/right", "Top center", "Top front center", "Left/right surround", "Low frequency effects 2", "Top back center", "Side left/right", "Top side left/right",
-        "Top back left/right", "Bottom front center", "Bottom front left/right", "Top left/right surround",
-    };
+    public static string[] Speakers => Txt.CtaSpeakers;
 
     public static int ReadSpeakers(CtaDataBlock b) => b.Raw.Skip(1).Take(3).Select((v, i) => v << i * 8).Aggregate(0, (a, v) => a | v);
     public static CtaDataBlock BuildSpeakers(int bits) => CtaDataBlock.Create(4, new[] { (byte)bits, (byte)(bits >> 8), (byte)(bits >> 16 & 0x0F) });
@@ -94,7 +90,7 @@ public static class CtaFormats
 
     public static string SpeakerSummary(CtaDataBlock b) => ReadSpeakers(b) switch
     {
-        Stereo => "Stereo", Surround51 => "5.1 surround", Surround71 => "7.1 surround", var bits => $"{Enumerable.Range(0, 20).Count(i => (bits >> i & 1) != 0)} speaker groups",
+        Stereo => Txt.EdidStereo, Surround51 => Txt.CtaSurround("5.1"), Surround71 => Txt.CtaSurround("7.1"), var bits => Txt.CtaSpeakerGroups(Enumerable.Range(0, 20).Count(i => (bits >> i & 1) != 0)),
     };
 
     // ---------- FreeSync range (AMD vendor block) ----------
@@ -124,16 +120,16 @@ public static class CtaFormats
 
     // ---------- colorimetry, HDR static metadata, video capability (extended tags 5, 6, 0) ----------
     /// <summary>Colorimetry bits (bytes 3 and 4 of the block, low bit first) with CRU's names; bits 8–11 are MD0–MD3.</summary>
-    public static readonly (int Bit, string Name)[] ColorimetryBits =
-    {
+    public static (int Bit, string Name)[] ColorimetryBits =>
+    [
         (0, "xvYCC601"), (1, "xvYCC709"), (2, "sYCC601"), (3, "Adobe/opYCC601"), (4, "Adobe/opRGB"), (5, "BT.2020 cYCC"), (6, "BT.2020 YCC"), (7, "BT.2020 RGB"),
-        (15, "DCI-P3"), (14, "ICtCp"), (13, "sRGB"), (12, "Default RGB"), (8, "MD0"), (9, "MD1"), (10, "MD2"), (11, "MD3"),
-    };
+        (15, "DCI-P3"), (14, "ICtCp"), (13, "sRGB"), (12, Txt.CtaDefaultRgb), (8, "MD0"), (9, "MD1"), (10, "MD2"), (11, "MD3"),
+    ];
 
     public static int ReadColorimetry(CtaDataBlock b) => (b.Raw.Length > 2 ? b.Raw[2] : 0) | (b.Raw.Length > 3 ? b.Raw[3] << 8 : 0);
     public static CtaDataBlock BuildColorimetry(int bits) => CtaDataBlock.Create(7, new byte[] { 5, (byte)bits, (byte)(bits >> 8) });
 
-    public static readonly string[] Eotfs = { "Traditional gamma - SDR", "Traditional gamma - HDR", "SMPTE ST 2084 (PQ)", "Hybrid Log-Gamma" };
+    public static string[] Eotfs => [Txt.CtaGammaSdr, Txt.CtaGammaHdr, "SMPTE ST 2084 (PQ)", "Hybrid Log-Gamma"];
 
     /// <summary>HDR static metadata: EOTF bits, metadata type 1, and the three luminance codes (0 = not given).</summary>
     public sealed record HdrStatic(int Eotfs, bool Type1, int MaxCode, int AvgCode, int MinCode)
@@ -160,7 +156,7 @@ public static class CtaFormats
         return CtaDataBlock.Create(7, payload.ToArray());
     }
 
-    public static readonly string[] ScanModes = { "Not supported", "Overscanned", "Not overscanned", "Selectable overscan" };
+    public static string[] ScanModes => [Txt.CtaScanNotSupported, Txt.CtaScanOverscanned, Txt.CtaScanNotOverscanned, Txt.CtaScanSelectable];
 
     /// <summary>Video capability: QY (selectable RGB range), QS (selectable YCC range), and the PT/IT/CE scan modes (0–3).</summary>
     public sealed record VideoCapability(bool Qy, bool Qs, int Pt, int It, int Ce);

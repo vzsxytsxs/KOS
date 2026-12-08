@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using Microsoft.Win32;
 
 namespace KosToolbox.Core.Settings;
@@ -26,7 +27,7 @@ public sealed class RegistrySetting : ISetting
         new(Hive.LocalMachine, $@"SYSTEM\CurrentControlSet\Services\{service}", "Start", RegistryValueKind.DWord)
         {
             RequiredKey = $@"SYSTEM\CurrentControlSet\Services\{service}",
-            RequiredKeyMessage = $"The {service} service doesn't exist on this installation.",
+            RequiredKeyMessage = Txt.SetNoService(service),
         };
 
     string HiveName => Hive == Hive.LocalMachine ? "HKLM" : "HKCU";
@@ -43,7 +44,7 @@ public sealed class RegistrySetting : ISetting
         if (RequiredKey is null) return null;
         using var root = Root;
         using var key = root.OpenSubKey(RequiredKey);
-        return key is null ? RequiredKeyMessage ?? $"Key not found: {RequiredKey}" : null;
+        return key is null ? RequiredKeyMessage ?? Txt.SetKeyNotFound(RequiredKey) : null;
     }
 
     public string? Read()

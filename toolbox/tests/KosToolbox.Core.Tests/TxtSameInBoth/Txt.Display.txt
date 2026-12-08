@@ -1,0 +1,5 @@
+# Txt.Display.cs: the same in English and Portuguese on purpose
+Monitor                # same word in Portuguese
+TimingMode             # "Timing" is the term Portuguese users use
+TimingText             # numbers and units ("total" is Portuguese too)
+Count                  # composes a number and a noun the caller gives in the current language (plural "s")

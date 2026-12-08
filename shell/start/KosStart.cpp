@@ -188,6 +188,16 @@ namespace
         return RegGetValueW(root, key, name, RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS ? v : fallback;
     }
 
+    /// KOS's language (UiLanguage): HKCU\Software\TheKOS, Language exactly "pt-BR" is Portuguese; absent, unreadable or anything else
+    /// is English (never Windows' language). True when it changed since the last read.
+    bool ReadLanguage()
+    {
+        wchar_t v[8] = L"";
+        DWORD size = sizeof v;
+        const bool pt = RegGetValueW(HKEY_CURRENT_USER, L"Software\\TheKOS", L"Language", RRF_RT_REG_SZ, nullptr, v, &size) == ERROR_SUCCESS && wcscmp(v, L"pt-BR") == 0;
+        return Text::Portuguese.exchange(pt) != pt;
+    }
+
     // ---------- config ----------
     Config g_config;
     FILETIME g_configTime{};
@@ -753,11 +763,11 @@ namespace
         int changed = 0;
         const auto line = KosStateLine(ReadText(StatePath()), WindowsBuild(), changed);
         warn = line == KosLine::WindowsChanged || line == KosLine::Changed;
-        if (line == KosLine::AsSet) return Text::KosAsSet;
-        if (line == KosLine::WindowsChanged) return Text::KosWindowsChanged;
-        if (line == KosLine::NotChecked) return Text::KosNotChecked;
+        if (line == KosLine::AsSet) return Text::KosAsSet();
+        if (line == KosLine::WindowsChanged) return Text::KosWindowsChanged();
+        if (line == KosLine::NotChecked) return Text::KosNotChecked();
         wchar_t buffer[96];
-        swprintf_s(buffer, Text::KosChangedFormat, changed);
+        swprintf_s(buffer, Text::KosChangedFormat(), changed);
         return buffer;
     }
 
@@ -766,52 +776,52 @@ namespace
         QuickState q{ id };
         if (id == L"wifi")
         {
-            q.Label = Text::Wifi; q.Glyph = 0xE701;
+            q.Label = Text::Wifi(); q.Glyph = 0xE701;
             if (!read) return q;
             const int w = g_wifi;
-            if (w < 0) { q.Available = false; q.Value = Text::NotAvailable; }
-            else { q.On = w == 1; std::lock_guard g(g_radioLock); q.Value = q.On ? (g_ssid.empty() ? Text::On : g_ssid) : Text::Off; }
+            if (w < 0) { q.Available = false; q.Value = Text::NotAvailable(); }
+            else { q.On = w == 1; std::lock_guard g(g_radioLock); q.Value = q.On ? (g_ssid.empty() ? Text::On() : g_ssid) : Text::Off(); }
         }
         else if (id == L"bluetooth")
         {
-            q.Label = Text::Bluetooth; q.Glyph = 0xE702;
+            q.Label = Text::Bluetooth(); q.Glyph = 0xE702;
             if (!read) return q;
-            if (BluetoothServiceDisabled()) { q.Locked = true; q.Tip = Text::BluetoothOffInToolbox; q.Value = Text::Off; }
-            else if (const int b = g_bluetooth; b < 0) { q.Available = false; q.Value = Text::NotAvailable; }
-            else { q.On = b == 1; q.Value = q.On ? Text::On : Text::Off; }
+            if (BluetoothServiceDisabled()) { q.Locked = true; q.Tip = Text::BluetoothOffInToolbox(); q.Value = Text::Off(); }
+            else if (const int b = g_bluetooth; b < 0) { q.Available = false; q.Value = Text::NotAvailable(); }
+            else { q.On = b == 1; q.Value = q.On ? Text::On() : Text::Off(); }
         }
         else if (id == L"volume")
         {
-            q.Label = Text::Volume; q.Glyph = 0xE767;
+            q.Label = Text::Volume(); q.Glyph = 0xE767;
             if (!read) return q;
             float level = 0; BOOL muted = FALSE;
             if (auto v = Speakers(); v && SUCCEEDED(v->GetMasterVolumeLevelScalar(&level)) && SUCCEEDED(v->GetMute(&muted)))
             {
                 q.On = !muted;
-                q.Value = muted ? Text::Muted : std::to_wstring(static_cast<int>(level * 100 + 0.5f)) + L"%";
+                q.Value = muted ? Text::Muted() : std::to_wstring(static_cast<int>(level * 100 + 0.5f)) + L"%";
                 if (muted) q.Glyph = 0xE74F;
             }
-            else { q.Available = false; q.Value = Text::NotAvailable; }
+            else { q.Available = false; q.Value = Text::NotAvailable(); }
         }
         else if (id == L"kos")
         {
             bool warn;
-            q.Label = Text::KosState; q.Glyph = 0xE73E;
+            q.Label = Text::KosState(); q.Glyph = 0xE73E;
             if (!read) return q;
             q.Value = KosStateText(warn);
             q.On = !warn;
         }
         else if (id == L"gamemode")
         {
-            q.Label = Text::Gamemode; q.Glyph = 0xE7FC;
+            q.Label = Text::Gamemode(); q.Glyph = 0xE7FC;
             if (!read) return q;
             auto state = OpenEventW(SYNCHRONIZE, FALSE, L"Local\\KosGovernor.GamemodeOn");
             const DWORD error = state ? 0 : GetLastError();
             if (state) CloseHandle(state);
             q.On = state || error == ERROR_ACCESS_DENIED; // the engine creates it only while gamemode is on
             auto toggle = OpenEventW(EVENT_MODIFY_STATE, FALSE, L"Local\\KosGovernor.ToggleGamemode");
-            if (toggle) CloseHandle(toggle); else { q.Locked = true; q.Tip = Text::GamemodeNeedsGovernor; }
-            q.Value = q.On ? Text::On : Text::Off;
+            if (toggle) CloseHandle(toggle); else { q.Locked = true; q.Tip = Text::GamemodeNeedsGovernor(); }
+            q.Value = q.On ? Text::On() : Text::Off();
         }
         if (q.Tip.empty()) q.Tip = q.Label + L": " + q.Value;
         return q;
@@ -1144,8 +1154,12 @@ namespace
         std::vector<Item> items;
         std::vector<Result> all;
         for (auto& a : *apps) { items.push_back({ a.Name, L"", Kind::App }); all.push_back({ a.Name, L"", a.Id, Kind::App }); }
-        for (auto& g : g_games) { items.push_back({ g.Name, L"", Kind::Game }); all.push_back({ g.Name, Text::GameDetail + g.Launcher, GamePrefix + g.Id, Kind::Game }); }
-        for (auto& s : Text::SettingsPages) { items.push_back({ s.Name, s.Keys, Kind::Setting }); all.push_back({ s.Name, L"Settings", s.Uri, Kind::Setting }); }
+        for (auto& g : g_games) { items.push_back({ g.Name, L"", Kind::Game }); all.push_back({ g.Name, Text::GameDetail() + g.Launcher, GamePrefix + g.Id, Kind::Game }); }
+        for (auto& s : Text::SettingsPages) // found by either language's name and keywords, whatever the language shown
+        {
+            items.push_back({ s.Name(), std::wstring(s.Name.En) + L' ' + s.Name.Pt + L' ' + s.Keys.En + L' ' + s.Keys.Pt, Kind::Setting });
+            all.push_back({ s.Name(), Text::Settings(), s.Uri, Kind::Setting });
+        }
         for (auto& f : g_folders) if (!f.Path.empty()) { items.push_back({ f.Name, L"", Kind::Folder }); all.push_back({ f.Name, f.Path, f.Path, Kind::Folder }); }
         if (g_filesFor == g_searchAsked)
             for (auto& f : g_files) { items.push_back({ f.Name, L"", Kind::File }); all.push_back({ f.Name, f.Path, f.Path, Kind::File }); }
@@ -1168,7 +1182,7 @@ namespace
 
     const wchar_t* KindName(Kind kind)
     {
-        return kind == Kind::App ? Text::Apps : kind == Kind::Game ? Text::Games : kind == Kind::Setting ? Text::Settings : kind == Kind::Folder ? Text::FoldersGroup : kind == Kind::Command ? Text::Commands : Text::Files;
+        return kind == Kind::App ? Text::Apps() : kind == Kind::Game ? Text::Games() : kind == Kind::Setting ? Text::Settings() : kind == Kind::Folder ? Text::FoldersGroup() : kind == Kind::Command ? Text::Commands() : Text::Files();
     }
 
     void AskFiles()
@@ -1205,7 +1219,7 @@ namespace
             const D2D1_RECT_F p{ right, y + 4, right + 36, y + 40 };
             if (Hovered(Act::PowerMenu, 0)) HoverFill(p, 8);
             Glyph(0xE7E8, p, g_powerOpen ? Light : S3);
-            AddHit(p, Act::PowerMenu, 0, Text::Power);
+            AddHit(p, Act::PowerMenu, 0, Text::Power());
             if (g_query.empty())
                 for (int i = static_cast<int>(g_quick.size()) - 1; i >= 0; i--)
                 {
@@ -1228,7 +1242,7 @@ namespace
         const D2D1_RECT_F t{ x + 40, y, right - 4, y + 44 };
         AddHit(t, Act::Search); // first, so the buttons inside it win
         std::rotate(g_hits.begin(), g_hits.end() - 1, g_hits.end());
-        if (g_query.empty()) Write(shortPlaceholder ? Text::SearchShort : Text::SearchLong, { t.left + 4, t.top, t.right, t.bottom }, Size::Normal, false, S3);
+        if (g_query.empty()) Write(shortPlaceholder ? Text::SearchShort() : Text::SearchLong(), { t.left + 4, t.top, t.right, t.bottom }, Size::Normal, false, S3);
         else Write(g_query, t, Size::Normal, false, Light);
         if (focused && g_caretOn)
         {
@@ -1242,7 +1256,7 @@ namespace
     {
         if (g_results.empty())
         {
-            Write(Text::NoResults, { x + 10, y, x + w, y + 40 }, Size::Normal, false, S3);
+            Write(Text::NoResults(), { x + 10, y, x + w, y + 40 }, Size::Normal, false, S3);
             y += 40;
         }
         Kind last = Kind::App;
@@ -1273,13 +1287,13 @@ namespace
         if (!g_indexOn)
         {
             y += 6;
-            Write(Text::FilesOff, { x + 10, y, x + w - 10, y + 32 }, Size::Small, false, S3);
+            Write(Text::FilesOff(), { x + 10, y, x + w - 10, y + 32 }, Size::Small, false, S3);
             y += 32;
-            const float bw = Width(Text::FilesTurnOn, Size::Small, true) + 28;
+            const float bw = Width(Text::FilesTurnOn(), Size::Small, true) + 28;
             const D2D1_RECT_F b{ x + 10, y, x + 10 + bw, y + 32 };
             Fill(b, S1, 8);
             if (Hovered(Act::IndexOn, 0)) HoverFill(b, 8);
-            Write(Text::FilesTurnOn, b, Size::Small, true, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+            Write(Text::FilesTurnOn(), b, Size::Small, true, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
             AddHit(b, Act::IndexOn);
             y += 40;
         }
@@ -1394,13 +1408,13 @@ namespace
         const D2D1_RECT_F p{ right - 36, y + 10, right, y + 46 };
         if (Hovered(Act::PowerMenu, 0)) HoverFill(p, 8);
         Glyph(0xE7E8, p, g_powerOpen ? Light : S3);
-        AddHit(p, Act::PowerMenu, 0, Text::Power);
+        AddHit(p, Act::PowerMenu, 0, Text::Power());
         right -= 44;
         if (g_powerOpen)
             for (int k = 4; k >= 0; k--)
             {
                 const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777, 0xE7E8 };
-                const wchar_t* tips[] = { Text::Lock, Text::SignOut, Text::Sleep, Text::Restart, Text::ShutDown };
+                const wchar_t* tips[] = { Text::Lock(), Text::SignOut(), Text::Sleep(), Text::Restart(), Text::ShutDown() };
                 const D2D1_RECT_F b{ right - 36, y + 10, right, y + 46 };
                 if (Hovered(Act::PowerDo, k)) HoverFill(b, 8);
                 Glyph(glyphs[k], b, S3);
@@ -1457,7 +1471,7 @@ namespace
                 for (int k = 4; k >= 0; k--)
                 {
                     const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777, 0xE7E8 };
-                    const wchar_t* tips[] = { Text::Lock, Text::SignOut, Text::Sleep, Text::Restart, Text::ShutDown };
+                    const wchar_t* tips[] = { Text::Lock(), Text::SignOut(), Text::Sleep(), Text::Restart(), Text::ShutDown() };
                     const D2D1_RECT_F b{ right - 36, y, right, y + 36 };
                     if (Hovered(Act::PowerDo, k)) HoverFill(b, 8);
                     Glyph(glyphs[k], b, S3);
@@ -1483,17 +1497,17 @@ namespace
             if (searching) y = DrawResults(x, y + 10, iw) + Pad;
             else if (g_allApps)
             {
-                y = Header(Text::AllApps, x, y, iw, Text::Back, Act::Back);
+                y = Header(Text::AllApps(), x, y, iw, Text::Back(), Act::Back);
                 y = DrawAllApps(x, y, iw, 380) + Pad;
             }
             else
             {
-                y = Header(Text::Pinned, x, y, iw, Text::AllApps, Act::AllApps);
+                y = Header(Text::Pinned(), x, y, iw, Text::AllApps(), Act::AllApps);
                 y = DrawPins(x, y, iw, 6, true, 12);
                 if (!b3)
                 {
-                    if (!g_quick.empty()) { y = Header(Text::Quick, x, y, iw); y = DrawQuickBlocks(x, y, iw); }
-                    y = Header(Text::Folders, x, y, iw);
+                    if (!g_quick.empty()) { y = Header(Text::Quick(), x, y, iw); y = DrawQuickBlocks(x, y, iw); }
+                    y = Header(Text::Folders(), x, y, iw);
                     float fx = x + 4;
                     for (size_t i = 0; i < g_folders.size(); i++)
                     {
@@ -1510,12 +1524,12 @@ namespace
                     }
                     if (g_folders.empty()) // all removed: the way to add one stays (the right-click menu has it too)
                     {
-                        const float fw = Width(Text::AddFolder, Size::Normal, false) + 34;
+                        const float fw = Width(Text::AddFolder(), Size::Normal, false) + 34;
                         const bool hovered = Hovered(Act::AddFolder, 0);
                         const UINT32 c = hovered ? Light : S3;
                         if (hovered) HoverFill({ fx - 8, y, fx + fw + 8, y + 32 }, 8);
                         Glyph(0xE710, { fx, y, fx + 20, y + 32 }, c);
-                        Write(Text::AddFolder, { fx + 26, y, fx + fw, y + 32 }, Size::Normal, false, c);
+                        Write(Text::AddFolder(), { fx + 26, y, fx + fw, y + 32 }, Size::Normal, false, c);
                         AddHit({ fx, y, fx + fw, y + 32 }, Act::AddFolder, 0);
                     }
                     y += 32 + Pad;
@@ -1524,20 +1538,20 @@ namespace
                 {
                     // The section is gone while Windows keeps no recent files; the switch to bring them back (not when a policy holds it).
                     y += 16;
-                    Write(Text::RecentOff, { x + 4, y, x + iw - 120, y + 32 }, Size::Small, false, S3);
+                    Write(Text::RecentOff(), { x + 4, y, x + iw - 120, y + 32 }, Size::Small, false, S3);
                     if (!g_recentPolicy)
                     {
                         const D2D1_RECT_F b{ x + iw - 110, y, x + iw, y + 32 };
                         Fill(b, S1, 8);
                         if (Hovered(Act::RecentOn, 0)) HoverFill(b, 8);
-                        Write(Text::RecentTurnOn, b, Size::Small, true, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+                        Write(Text::RecentTurnOn(), b, Size::Small, true, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
                         AddHit(b, Act::RecentOn);
                     }
                     y += 32 + Pad;
                 }
                 else
                 {
-                    y = Header(Text::Recent, x, y, iw);
+                    y = Header(Text::Recent(), x, y, iw);
                     for (size_t i = 0; i < g_recent.size(); i++)
                     {
                         const D2D1_RECT_F row{ x, y, x + iw, y + 40 };
@@ -1877,6 +1891,7 @@ namespace
     /// Everything the menu shows, read now (opening is the only time KOS Start reads the system).
     void Refresh()
     {
+        if (ReadLanguage()) { g_quick.clear(); g_kosText.clear(); } // texts kept from the last open are in the other language
         LoadConfig();
         if (std::any_of(g_config.Pins.begin(), g_config.Pins.end(), IsGamePin)) LoadGames(); // a pinned game is shown by its library entry
         const auto apps = Apps();
@@ -1990,7 +2005,7 @@ namespace
                     FILEOPENDIALOGOPTIONS options = 0;
                     dialog->GetOptions(&options);
                     dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-                    dialog->SetTitle(Text::PickFolder);
+                    dialog->SetTitle(Text::PickFolder());
                     com_ptr<IShellItem> item;
                     wchar_t* path = nullptr;
                     if (SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
@@ -2021,11 +2036,11 @@ namespace
         std::vector<PopRow> rows;
         if (h.What == Act::Folder || h.What == Act::AddFolder) // B1's folders: add one, or take this one off
         {
-            rows.push_back({ Text::AddFolder, false, g_config.Folders.size() >= MaxFolders, [] { PickFolder(); } });
+            rows.push_back({ Text::AddFolder(), false, g_config.Folders.size() >= MaxFolders, [] { PickFolder(); } });
             if (h.What == Act::Folder)
             {
                 const size_t i = static_cast<size_t>(h.Arg);
-                rows.push_back({ Text::RemoveFolder, false, false, [i] { if (RemoveFolder(g_config, i)) SaveConfig(); } });
+                rows.push_back({ Text::RemoveFolder(), false, false, [i] { if (RemoveFolder(g_config, i)) SaveConfig(); } });
             }
             OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
             return;
@@ -2063,7 +2078,7 @@ namespace
             if (h.What == Act::Result && g_results[h.Arg].What == Kind::Command)
             {
                 const auto r = g_results[h.Arg];
-                rows.push_back({ Text::RunAdmin, false, false, [r] { Hide(); RunCommand(r.Target, r.Arguments, true); } });
+                rows.push_back({ Text::RunAdmin(), false, false, [r] { Hide(); RunCommand(r.Target, r.Arguments, true); } });
                 OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
                 return;
             }
@@ -2072,14 +2087,14 @@ namespace
             // named like a pinned app ("Settings") never unpins the app.
             const bool game = IsGamePin(id);
             if (!game && id.find(L'!') == std::wstring::npos) // a packaged app (its id has a '!') can't be started as administrator
-                rows.push_back({ Text::RunAdmin, false, false, [id] { Hide(); OpenParsing(id, true, true); } });
+                rows.push_back({ Text::RunAdmin(), false, false, [id] { Hide(); OpenParsing(id, true, true); } });
             const auto same = [id, name, game](const std::wstring& p)
             {
                 return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || (!game && CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL);
             };
             const auto& pins = g_config.Pins;
             const bool pinned = std::any_of(pins.begin(), pins.end(), same);
-            rows.push_back({ pinned ? Text::Unpin : Text::Pin, false, !pinned && pins.size() >= 24, [id, same]
+            rows.push_back({ pinned ? Text::Unpin() : Text::Pin(), false, !pinned && pins.size() >= 24, [id, same]
             {
                 auto& pins = g_config.Pins;
                 const auto it = std::find_if(pins.begin(), pins.end(), same);

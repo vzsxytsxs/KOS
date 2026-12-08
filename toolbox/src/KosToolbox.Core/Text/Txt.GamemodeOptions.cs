@@ -9,63 +9,67 @@ public static partial class Txt
     // ---------- KOS Governor › Gamemode options ----------
     // The same name and explanation on KOS Governor's Gamemode page and in the phone app (the engine sends them: PhoneOptions), so the two
     // never say different things. The phone app keeps only a fallback copy for an older PC.
-    public const string GmGroupCpu = "CPU", GmGroupWindows = "Windows", GmGroupMemory = "Memory", GmGroupNetworkAudio = "Network and audio",
-        GmGroupBackground = "Background programs", GmGroupTurningOn = "Turning on";
+    public static string GmGroupCpu => "CPU";
+    public static string GmGroupWindows => "Windows";
+    public static string GmGroupMemory => L("Memory", "Memória");
+    public static string GmGroupNetworkAudio => L("Network and audio", "Rede e áudio");
+    public static string GmGroupBackground => L("Background programs", "Programas em segundo plano");
+    public static string GmGroupTurningOn => L("Turning on", "Ao ligar");
 
-    public const string GmAutoName = "Turn on when a game starts",
-        GmAutoShort = "When a listed game opens.",
-        GmAutoHelp = "Gamemode turns on by itself when a listed game opens, and off after the last one closes. Turned on by hand stays on until you turn it off; turned off by hand while a game runs stays off until that game closes.";
-    public const string GmDirectorName = "Thread director",
-        GmDirectorShort = "The game's busiest threads get a core of their own.",
-        GmDirectorHelp = "The game's busiest threads (by CPU cycles) get a core of their own that the rest of the game stays off; worker and pool threads, threads the game pinned and threads with a rule are left alone. Undone when the game closes.";
-    public const string GmHeavyName = "Threads with their own core",
-        GmHeavyShort = "How many of the busiest threads (1 to 4).",
-        GmHeavyHelp = "How many of the game's busiest threads (1 to 4) get a core of their own.";
-    public const string GmMoveName = "Move other programs off the game's cores",
-        GmMoveShort = "Other programs leave the game's cores.",
-        GmMoveHelp = "While the thread director runs, other programs leave the cores the game uses.";
-    public const string GmNormalizeName = "Lower other programs' Realtime and time-critical threads",
-        GmNormalizeShort = "Realtime drops to High.",
-        GmNormalizeHelp = "While the thread director runs, other programs' Realtime priority drops to High and their time-critical threads to Highest, so none can push the game's threads aside.";
-    public const string GmInterruptsName = "Avoid the cores with the most interrupt work",
-        GmInterruptsShort = "Off the cores busiest with driver work.",
-        GmInterruptsHelp = "The game's busiest threads stay off the cores busiest with driver work (DPC/ISR). A short trace once a minute outside gamemode finds them.";
-    public const string GmCStatesName = "Disable processor idle states",
-        GmCStatesShort = "Lower latency; more power and heat, even idle.",
-        GmCStatesHelp = "On the active power plan. Lower latency; higher power use and temperature, even when idle.";
-    public const string GmEfficiencyName = "Efficiency mode for background programs",
-        GmEfficiencyShort = "Programs behind the game run in EcoQoS.",
-        GmEfficiencyHelp = "Programs behind the game run in efficiency mode (EcoQoS), back to automatic when gamemode turns off. Left alone: games, the program in front, Windows' own, voice and capture programs (Discord, OBS, Voicemeeter) and programs with a rule: add a rule to keep one out.";
-    public const string GmRestrainName = "Lower busy background programs",
-        GmRestrainShort = "Over 15 % CPU for 6 s drops to Below normal.",
-        GmRestrainHelp = "A background program that keeps using more than 15 % of the CPU for 6 s drops to Below normal priority until it has been quiet for 15 s. The same programs are left alone as for efficiency mode.";
-    public const string GmUpdateName = "Stop Windows Update",
-        GmUpdateShort = "Update, Orchestrator and Delivery Optimization.",
-        GmUpdateHelp = "Stops Windows Update, Update Orchestrator and Delivery Optimization (startup type unchanged); stopped again if Windows restarts them.";
-    public const string GmSearchName = "Stop Windows Search indexing",
-        GmSearchShort = "Search still works, without the index.",
-        GmSearchHelp = "Stops the indexer (WSearch); searching files still works, without the index.";
-    public const string GmCleanName = "Clean memory when gamemode turns on",
-        GmCleanShort = "Trims open programs and purges the standby list.",
-        GmCleanHelp = "Once, after the wait you choose: trims the memory of open programs and purges the standby list. Left alone: Windows processes like Explorer, the games, what they opened, their launcher and anti-cheats.";
-    public const string GmDwmName = "Desktop compositor in MMCSS",
-        GmDwmShort = "DWM runs in the multimedia scheduling class.",
-        GmDwmHelp = "DWM (the desktop compositor) runs in the multimedia scheduling class while gamemode is on, for steadier frame pacing in windowed and borderless games.";
-    public const string GmTransparencyName = "Turn off transparency effects",
-        GmTransparencyShort = "Same as Personalization › Colors.",
-        GmTransparencyHelp = "Windows' transparency effects are off while gamemode is on. Same as Personalization › Colors › Transparency effects.";
-    public const string GmAwakeName = "Keep the PC and the screen awake",
-        GmAwakeShort = "For controller play and long loading screens.",
-        GmAwakeHelp = "For controller play and long loading screens, where nothing resets the idle timer: the PC and the screen don't sleep while gamemode is on.";
-    public const string GmAudioName = "Low-latency audio",
-        GmAudioShort = "Smallest driver buffer instead of 10 ms.",
-        GmAudioHelp = "The default playback device runs at the driver's smallest buffer instead of 10 ms. Only if the driver supports it; can crackle under heavy CPU load.";
-    public const string GmWifiName = "Wi-Fi without background scans",
-        GmWifiShort = "No scans for other networks (ping spikes).",
-        GmWifiHelp = "Connected Wi-Fi adapters stop scanning for other networks (ping spikes) and use the driver's streaming mode. No effect on wired connections.";
+    public static string GmAutoName => L("Turn on when a game starts", "Ligar quando um jogo abrir");
+    public static string GmAutoShort => L("When a listed game opens.", "Quando um jogo da lista abre.");
+    public static string GmAutoHelp => L("Gamemode turns on by itself when a listed game opens, and off after the last one closes. Turned on by hand stays on until you turn it off; turned off by hand while a game runs stays off until that game closes.", "O Gamemode liga sozinho quando um jogo da lista abre, e desliga depois que o último fecha. Ligado à mão, fica ligado até ser desligado; desligado à mão com um jogo rodando, fica desligado até esse jogo fechar.");
+    public static string GmDirectorName => L("Thread director", "Diretor de threads");
+    public static string GmDirectorShort => L("The game's busiest threads get a core of their own.", "As threads mais ocupadas do jogo ganham um núcleo só delas.");
+    public static string GmDirectorHelp => L("The game's busiest threads (by CPU cycles) get a core of their own that the rest of the game stays off; worker and pool threads, threads the game pinned and threads with a rule are left alone. Undone when the game closes.", "As threads mais ocupadas do jogo (por ciclos de CPU) ganham um núcleo só delas, do qual o resto do jogo fica fora; threads de trabalho e de pool, threads que o jogo fixou e threads com regra ficam como estão. Desfeito quando o jogo fecha.");
+    public static string GmHeavyName => L("Threads with their own core", "Threads com núcleo próprio");
+    public static string GmHeavyShort => L("How many of the busiest threads (1 to 4).", "Quantas das threads mais ocupadas (1 a 4).");
+    public static string GmHeavyHelp => L("How many of the game's busiest threads (1 to 4) get a core of their own.", "Quantas das threads mais ocupadas do jogo (1 a 4) ganham um núcleo só delas.");
+    public static string GmMoveName => L("Move other programs off the game's cores", "Tirar outros programas dos núcleos do jogo");
+    public static string GmMoveShort => L("Other programs leave the game's cores.", "Os outros programas saem dos núcleos do jogo.");
+    public static string GmMoveHelp => L("While the thread director runs, other programs leave the cores the game uses.", "Enquanto o diretor de threads roda, os outros programas saem dos núcleos que o jogo usa.");
+    public static string GmNormalizeName => L("Lower other programs' Realtime and time-critical threads", "Baixar Tempo real e threads de tempo crítico de outros programas");
+    public static string GmNormalizeShort => L("Realtime drops to High.", "Tempo real cai para Alta.");
+    public static string GmNormalizeHelp => L("While the thread director runs, other programs' Realtime priority drops to High and their time-critical threads to Highest, so none can push the game's threads aside.", "Enquanto o diretor de threads roda, a prioridade Tempo real de outros programas cai para Alta e as threads de tempo crítico deles para Mais alta, para que nenhum tire as threads do jogo do caminho.");
+    public static string GmInterruptsName => L("Avoid the cores with the most interrupt work", "Evitar os núcleos com mais trabalho de interrupção");
+    public static string GmInterruptsShort => L("Off the cores busiest with driver work.", "Fora dos núcleos mais ocupados com drivers.");
+    public static string GmInterruptsHelp => L("The game's busiest threads stay off the cores busiest with driver work (DPC/ISR). A short trace once a minute outside gamemode finds them.", "As threads mais ocupadas do jogo ficam fora dos núcleos mais ocupados com trabalho de drivers (DPC/ISR). Um rastreamento curto uma vez por minuto, fora do Gamemode, os encontra.");
+    public static string GmCStatesName => L("Disable processor idle states", "Desativar os estados ociosos do processador");
+    public static string GmCStatesShort => L("Lower latency; more power and heat, even idle.", "Latência menor; mais consumo e calor, mesmo ocioso.");
+    public static string GmCStatesHelp => L("On the active power plan. Lower latency; higher power use and temperature, even when idle.", "No plano de energia ativo. Latência menor; consumo e temperatura maiores, mesmo ocioso.");
+    public static string GmEfficiencyName => L("Efficiency mode for background programs", "Modo de eficiência para programas em segundo plano");
+    public static string GmEfficiencyShort => L("Programs behind the game run in EcoQoS.", "Programas atrás do jogo rodam em EcoQoS.");
+    public static string GmEfficiencyHelp => L("Programs behind the game run in efficiency mode (EcoQoS), back to automatic when gamemode turns off. Left alone: games, the program in front, Windows' own, voice and capture programs (Discord, OBS, Voicemeeter) and programs with a rule: add a rule to keep one out.", "Programas atrás do jogo rodam no modo de eficiência (EcoQoS), e voltam ao automático quando o Gamemode desliga. Ficam como estão: jogos, o programa em primeiro plano, os do próprio Windows, programas de voz e captura (Discord, OBS, Voicemeeter) e programas com regra: adicione uma regra para deixar um de fora.");
+    public static string GmRestrainName => L("Lower busy background programs", "Baixar programas ocupados em segundo plano");
+    public static string GmRestrainShort => L("Over 15 % CPU for 6 s drops to Below normal.", "Acima de 15 % de CPU por 6 s cai para Abaixo do normal.");
+    public static string GmRestrainHelp => L("A background program that keeps using more than 15 % of the CPU for 6 s drops to Below normal priority until it has been quiet for 15 s. The same programs are left alone as for efficiency mode.", "Um programa em segundo plano que usa mais de 15 % da CPU por 6 s seguidos cai para a prioridade Abaixo do normal até ficar quieto por 15 s. Ficam como estão os mesmos programas que no modo de eficiência.");
+    public static string GmUpdateName => L("Stop Windows Update", "Parar o Windows Update");
+    public static string GmUpdateShort => L("Update, Orchestrator and Delivery Optimization.", "Update, Orchestrator e Otimização de Entrega.");
+    public static string GmUpdateHelp => L("Stops Windows Update, Update Orchestrator and Delivery Optimization (startup type unchanged); stopped again if Windows restarts them.", "Para o Windows Update, o Update Orchestrator e a Otimização de Entrega (o tipo de inicialização não muda); parados de novo se o Windows os reiniciar.");
+    public static string GmSearchName => L("Stop Windows Search indexing", "Parar a indexação do Windows Search");
+    public static string GmSearchShort => L("Search still works, without the index.", "A pesquisa continua funcionando, sem o índice.");
+    public static string GmSearchHelp => L("Stops the indexer (WSearch); searching files still works, without the index.", "Para o indexador (WSearch); pesquisar arquivos continua funcionando, sem o índice.");
+    public static string GmCleanName => L("Clean memory when gamemode turns on", "Limpar a memória quando o Gamemode liga");
+    public static string GmCleanShort => L("Trims open programs and purges the standby list.", "Reduz os programas abertos e esvazia a lista de standby.");
+    public static string GmCleanHelp => L("Once, after the wait you choose: trims the memory of open programs and purges the standby list. Left alone: Windows processes like Explorer, the games, what they opened, their launcher and anti-cheats.", "Uma vez, depois da espera escolhida: reduz a memória dos programas abertos e esvazia a lista de standby. Ficam como estão: processos do Windows como o Explorer, os jogos, o que eles abriram, o launcher deles e os anticheats.");
+    public static string GmDwmName => L("Desktop compositor in MMCSS", "Compositor da área de trabalho no MMCSS");
+    public static string GmDwmShort => L("DWM runs in the multimedia scheduling class.", "O DWM roda na classe de agendamento multimídia.");
+    public static string GmDwmHelp => L("DWM (the desktop compositor) runs in the multimedia scheduling class while gamemode is on, for steadier frame pacing in windowed and borderless games.", "O DWM (o compositor da área de trabalho) roda na classe de agendamento multimídia enquanto o Gamemode está ligado, para um ritmo de quadros mais estável em jogos em janela e sem bordas.");
+    public static string GmTransparencyName => L("Turn off transparency effects", "Desligar os efeitos de transparência");
+    public static string GmTransparencyShort => L("Same as Personalization › Colors.", "O mesmo que Personalização › Cores.");
+    public static string GmTransparencyHelp => L("Windows' transparency effects are off while gamemode is on. Same as Personalization › Colors › Transparency effects.", "Os efeitos de transparência do Windows ficam desligados enquanto o Gamemode está ligado. O mesmo que Personalização › Cores › Efeitos de transparência.");
+    public static string GmAwakeName => L("Keep the PC and the screen awake", "Manter o PC e a tela acordados");
+    public static string GmAwakeShort => L("For controller play and long loading screens.", "Para jogar com controle e telas de carregamento longas.");
+    public static string GmAwakeHelp => L("For controller play and long loading screens, where nothing resets the idle timer: the PC and the screen don't sleep while gamemode is on.", "Para jogar com controle e telas de carregamento longas, em que nada zera o tempo de inatividade: o PC e a tela não suspendem enquanto o Gamemode está ligado.");
+    public static string GmAudioName => L("Low-latency audio", "Áudio de baixa latência");
+    public static string GmAudioShort => L("Smallest driver buffer instead of 10 ms.", "Menor buffer do driver em vez de 10 ms.");
+    public static string GmAudioHelp => L("The default playback device runs at the driver's smallest buffer instead of 10 ms. Only if the driver supports it; can crackle under heavy CPU load.", "O dispositivo de reprodução padrão roda com o menor buffer do driver em vez de 10 ms. Só se o driver aceitar; pode estalar com a CPU muito carregada.");
+    public static string GmWifiName => L("Wi-Fi without background scans", "Wi-Fi sem buscas em segundo plano");
+    public static string GmWifiShort => L("No scans for other networks (ping spikes).", "Sem buscar outras redes (picos de ping).");
+    public static string GmWifiHelp => L("Connected Wi-Fi adapters stop scanning for other networks (ping spikes) and use the driver's streaming mode. No effect on wired connections.", "Adaptadores Wi-Fi conectados param de buscar outras redes (picos de ping) e usam o modo de streaming do driver. Sem efeito em conexões cabeadas.");
 
     /// <summary>Every option the phone may change, in the order and groups the phone shows them.</summary>
-    public static readonly IReadOnlyList<GamemodeOptionText> GamemodeOptions =
+    public static IReadOnlyList<GamemodeOptionText> GamemodeOptions =>
     [
         new("autoGamemode", GmGroupTurningOn, GmAutoName, GmAutoShort, GmAutoHelp),
         new("threadDirector", GmGroupCpu, GmDirectorName, GmDirectorShort, GmDirectorHelp),

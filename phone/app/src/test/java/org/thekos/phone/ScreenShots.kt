@@ -27,12 +27,16 @@ import org.junit.runners.Parameterized
 @RunWith(Parameterized::class)
 class ScreenShots(private val device: String) {
     companion object {
-        @JvmStatic @Parameterized.Parameters(name = "{0}") fun devices() = listOf("phone360", "tablet")
+        /** phone360_pt: the 360 dp phone in Portuguese (Brazil), where the texts are longest (the test data stays English). */
+        @JvmStatic @Parameterized.Parameters(name = "{0}") fun devices() = listOf("phone360", "tablet", "phone360_pt")
     }
 
     @get:Rule val paparazzi = Paparazzi(
-        deviceConfig = if (device == "phone360") DeviceConfig.PIXEL_5.copy(density = Density.XXHIGH, screenHeight = 2340) // 1080 px / 3 = 360 dp
-        else DeviceConfig.PIXEL_C,
+        deviceConfig = when (device) {
+            "phone360" -> DeviceConfig.PIXEL_5.copy(density = Density.XXHIGH, screenHeight = 2340) // 1080 px / 3 = 360 dp
+            "phone360_pt" -> DeviceConfig.PIXEL_5.copy(density = Density.XXHIGH, screenHeight = 2340, locale = "pt-rBR")
+            else -> DeviceConfig.PIXEL_C
+        },
         maxPercentDifference = 0.0,
     )
 
@@ -104,7 +108,7 @@ class ScreenShots(private val device: String) {
 
     @Test fun terminal_pin() = shot(4, "Terminal", "Not elevated") { TerminalPin(true, {}, initialPin = "48") }
 
-    @Test fun terminal_session() = shot(4, "Terminal", terminalLabel(true, 4 * 60_000L - 1), scroll = false) {
+    @Test fun terminal_session() = shot(4, "Terminal", terminalLabel(StringsXml.en, true, 4 * 60_000L - 1), scroll = false) {
         TerminalSession("C:\\Users\\hos>ipconfig\n\nEthernet adapter Ethernet:\n   IPv4 Address. . . : 192.168.0.12\n   Default Gateway . : 192.168.0.1\n\nC:\\Users\\hos>",
             true, {}, {}, Modifier.weight(1f))
     }

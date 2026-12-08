@@ -1,0 +1,10 @@
+# Txt.Equalizer.cs: the same in English and Portuguese on purpose
+EqEditorTitle          # "Editor" is the Portuguese word too
+EqQ                    # the filter's Q, a symbol
+EqRowOther             # the other equalizer's product name
+EqLevelerNormal        # "Normal" is the Portuguese word too
+EqDb                   # numbers and units only
+EqDbShort
+EqHz
+EqNumber
+EqGraphicTip

@@ -52,9 +52,9 @@ public sealed class DevicesPageViewModel : PageViewModel
 {
     const string IrqTab = "irq", GhostTab = "ghost";
     public static readonly IReadOnlyList<OptionItem> MsiModes = Options(("", Txt.NotSet), ("0", Txt.IrqLineBased), ("1", Txt.IrqMsi));
-    public static readonly IReadOnlyList<OptionItem> Priorities = Options(("", Txt.NotSet), ("0", "Undefined"), ("1", "Low"), ("2", "Normal"), ("3", "High"));
-    public static readonly IReadOnlyList<OptionItem> Policies = Options(("", Txt.NotSet), ("0", "Machine default"), ("1", "All close processors"),
-        ("2", "One close processor"), ("3", "All processors"), ("4", "Specified processors"), ("5", "Spread messages across all processors"));
+    public static readonly IReadOnlyList<OptionItem> Priorities = Options(("", Txt.NotSet), ("0", Txt.IrqPrioUndefined), ("1", Txt.IrqPrioLow), ("2", Txt.IrqPrioNormal), ("3", Txt.IrqPrioHigh));
+    public static readonly IReadOnlyList<OptionItem> Policies = Options(("", Txt.NotSet), ("0", Txt.IrqPolicyMachineDefault), ("1", Txt.IrqPolicyAllClose),
+        ("2", Txt.IrqPolicyOneClose), ("3", Txt.IrqPolicyAll), ("4", Txt.IrqPolicySpecified), ("5", Txt.IrqPolicySpread));
 
     ListCollectionView _irqView = new(new List<IrqRowViewModel>()), _ghostView = new(new List<GhostRowViewModel>());
     IrqRowViewModel? _selected;
@@ -74,7 +74,7 @@ public sealed class DevicesPageViewModel : PageViewModel
     /// </summary>
     public DevicesPageViewModel(bool ghostsOnly = false)
         : base(ghostsOnly ? "ghosts" : "devices", ghostsOnly ? Txt.TabGhostDevices : Txt.PageDevices, "\uE772",
-            ghostsOnly ? "Devices that aren't connected anymore." : "Interrupt settings (MSI, priority, affinity) of connected PCI devices.")
+            ghostsOnly ? Txt.DevicesGhostSubtitle : Txt.DevicesIrqSubtitle)
     {
         _ghostsOnly = ghostsOnly;
         Tabs = ghostsOnly ? new[] { new OptionItem(GhostTab, Txt.TabGhostDevices) { IsSelected = true } } : new[] { new OptionItem(IrqTab, Txt.TabInterrupts) { IsSelected = true } };

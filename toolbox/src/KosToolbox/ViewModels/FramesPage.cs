@@ -6,6 +6,7 @@ using KosToolbox.Core.Latency;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.SystemInfo;
 using KosToolbox.Views;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.ViewModels;
 
@@ -40,7 +41,7 @@ public sealed partial class FramesViewModel : ObservableObject
 
     bool _available;
     public bool Available { get => _available; private set { if (Set(ref _available, value)) Raise(nameof(MissingNote)); } }
-    public string? MissingNote => Available ? null : "PresentMon isn't in the KOS folder (bin\\3\\PresentMon), so frames can't be captured.";
+    public string? MissingNote => Available ? null : Txt.FramesPresentMonMissing;
     public bool NeedsAdmin => !_isAdmin();
     public IReadOnlyList<Choice<int>> Durations { get; }
     public Choice<int> Duration { get => _duration; set => Set(ref _duration, value ?? _duration); }
@@ -76,9 +77,9 @@ public sealed partial class FramesViewModel : ObservableObject
         CommandManager.InvalidateRequerySuggested();
         var started = DateTime.Now;
         var tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        tick.Tick += (_, _) => Status = $"Capturing {program}: {Math.Max(0, seconds - (int)(DateTime.Now - started).TotalSeconds)} s left. Keep the game in front and playing.";
+        tick.Tick += (_, _) => Status = Txt.FramesCapturing(program, Math.Max(0, seconds - (int)(DateTime.Now - started).TotalSeconds));
         tick.Start();
-        Status = $"Capturing {program}: {seconds} s left. Keep the game in front and playing.";
+        Status = Txt.FramesCapturing(program, seconds);
         try
         {
             var report = await _svc.CaptureFramesAsync(program, seconds);
@@ -106,32 +107,32 @@ public sealed partial class FramesViewModel : ObservableObject
         (_shown, _shownTimes) = (r.FrameTimesMs, FrameStats.Cumulative(r.FrameTimesMs));
         Plot();
         Status = r.IndependentFlip
-            ? $"{r.Program} presents with independent flip: its frames skip the desktop compositor."
-            : $"{r.Program} presents through the desktop compositor ({r.PresentModes.FirstOrDefault()?.Mode}). Exclusive fullscreen, fullscreen optimizations or borderless with MPO usually gives independent flip.";
+            ? Txt.FramesIndependentFlip(r.Program)
+            : Txt.FramesComposed(r.Program, $"{r.PresentModes.FirstOrDefault()?.Mode}");
     }
 
     internal static IReadOnlyList<InfoRow> Format(FrameReport r)
     {
         var rows = new List<InfoRow>
         {
-            new("Average", $"{r.AverageFps:0.0} FPS ({r.Frames:N0} frames in {r.Seconds:0.0} s)"),
+            new(Txt.FramesAverage, Txt.FramesAverageValue(r.AverageFps, r.Frames, r.Seconds)),
             new("1 % low", $"{r.Low1Fps:0.0} FPS"),
             new("0.1 % low", $"{r.Low01Fps:0.0} FPS"),
-            new("Frame time", $"median {r.MedianMs:0.00} ms · worst {r.MaxMs:0.0} ms"),
-            new("Spikes", $"{r.Spikes:N0} frame(s) over twice the median"),
+            new(Txt.FramesFrameTime, Txt.FramesFrameTimeValue(r.MedianMs, r.MaxMs)),
+            new(Txt.FramesSpikes, Txt.FramesSpikesValue(r.Spikes)),
         };
         if (FrameStats.Of(r.FrameTimesMs) is { } s)
             rows.AddRange(new InfoRow[]
             {
-                new("Worst 1 % / 0.1 % average", $"{s.Worst1Fps:0.0} / {s.Worst01Fps:0.0} FPS"),
-                new("99th / 99.9th percentile", $"{s.P99Ms:0.00} / {s.P999Ms:0.00} ms"),
-                new("Frame time deviation", $"{s.StdDevMs:0.00} ms"),
-                new("Over 16.7 / 8.3 ms", $"{s.Over16Share:P1} / {s.Over8Share:P1} of frames"),
+                new(Txt.FramesWorstAverage, $"{s.Worst1Fps:0.0} / {s.Worst01Fps:0.0} FPS"),
+                new(Txt.FramesPercentile99, $"{s.P99Ms:0.00} / {s.P999Ms:0.00} ms"),
+                new(Txt.FramesDeviation, $"{s.StdDevMs:0.00} ms"),
+                new(Txt.FramesOver16And8, Txt.FramesShares(s.Over16Share, s.Over8Share)),
             });
         if (r.PresentModes.Count > 0)
         {
-            rows.Add(new("Present mode", string.Join(" · ", r.PresentModes.Take(3).Select(m => $"{m.Mode} {m.Share:P0}"))));
-            rows.Add(new("Tearing allowed", $"{r.TearingShare:P0} of frames"));
+            rows.Add(new(Txt.FramesPresentMode, string.Join(" · ", r.PresentModes.Take(3).Select(m => $"{m.Mode} {m.Share:P0}"))));
+            rows.Add(new(Txt.FramesTearing, Txt.FramesShareOfFrames(r.TearingShare)));
         }
         return rows;
     }

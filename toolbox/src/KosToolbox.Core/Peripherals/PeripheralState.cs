@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Peripherals.Hid;
 
 namespace KosToolbox.Core.Peripherals;
@@ -74,7 +75,7 @@ public enum PeripheralSetting { Dpi, ActiveStage, PollingRate, Sleep, LowBattery
 public class PeripheralException(string message) : Exception(message);
 
 /// <summary>The receiver answered for a wireless device that didn't (asleep, off or out of range).</summary>
-public sealed class PeripheralAsleepException() : PeripheralException("The device didn't answer: it may be asleep, off or out of range.");
+public sealed class PeripheralAsleepException() : PeripheralException(Txt.PeriAsleep);
 
 /// <summary>A write that the read-back doesn't confirm; <see cref="State"/> holds what the device has now.</summary>
 public sealed class ReadBackException(string message, PeripheralState state) : PeripheralException(message)
@@ -156,7 +157,7 @@ public abstract class PeripheralDriver
     public virtual uint? WinLockKeySelection => null;
     public virtual PeripheralState SetWinLockKeySelection(uint keys) => throw Unsupported();
 
-    protected static NotSupportedException Unsupported() => new("This device doesn't offer that setting.");
+    protected static NotSupportedException Unsupported() => new(Txt.PeriUnsupported);
 
     /// <summary>Opens <paramref name="collection"/> through <see cref="Opener"/>, runs <paramref name="work"/> and closes it.</summary>
     protected static T With<T>(HidCollection collection, bool readWrite, Func<IHidTransport, T> work)

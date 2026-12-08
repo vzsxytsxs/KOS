@@ -8,6 +8,10 @@
     "kind": "toggle",
     "name": "Printing",
     "description": "Print spooler, scanning (WIA), print notifications and USB printers. The script also turns virtual printers, scheduled tasks and the printing optional features (DISM) on or off, which can take a while; the check verifies the services.",
+    "pt": {
+      "name": "Impressão",
+      "description": "Spooler de impressão, digitalização (WIA), notificações de impressão e impressoras USB. O script também liga ou desliga impressoras virtuais, tarefas agendadas e os recursos opcionais de impressão (DISM), o que pode demorar; a verificação confere os serviços."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Devices",
@@ -34,6 +38,12 @@
     "kind": "choice",
     "name": "Start menu",
     "description": "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows' own menu never opens in its place (if KOS Start can't open, the Windows key opens nothing; Win+R, Win+X and Win+E still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn't installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell.",
+    "pt": {
+      "name": "Menu Iniciar",
+      "description": "Qual menu Iniciar o botão Iniciar e a tecla Windows abrem. KOS Start é o menu do KOS (o layout dele é o próximo ajuste); ele renomeia o app do menu Iniciar do Windows para .old, então o menu do próprio Windows nunca abre no lugar dele (se o KOS Start não abrir, a tecla Windows não abre nada; Win+R, Win+X e Win+E continuam funcionando). Ele precisa que o KOS Engine inicie com o Windows, que inicia o KOS Start. Windows traz de volta o menu Iniciar do Windows. Os dois desligam o Open-Shell para esta conta (ele fecha e para de iniciar no login; continua instalado). Open-Shell é baixado da versão dele no GitHub quando não está instalado (um arquivo com hash fixado, verificado antes de rodar), depois renomeia o app do menu Iniciar do Windows para .old e inicia o Open-Shell.",
+      "confirmationNote": "O menu Iniciar do próprio Windows está desligado agora: se o KOS Start não abrir, a tecla Windows não abre nada. Para trazê-lo de volta, escolha Windows aqui (Win+R e depois KOS Toolbox funciona sem menu Iniciar).",
+      "options": {"kosstart": "KOS Start", "windows": "Windows", "openshell": "Open-Shell"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",
@@ -65,6 +75,12 @@
     "kind": "choice",
     "name": "KOS Start layout",
     "description": "How KOS Start looks. B5c: compact, the pins above the search box, which holds the quick buttons. B1: wide, with pins, quick buttons and folders. B3: round quick buttons, pins and your recent files. Pins and quick buttons are changed in the menu itself (right-click). Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens.",
+    "pt": {
+      "name": "Layout do KOS Start",
+      "description": "Como o KOS Start fica. B5c: compacto, os itens fixados acima da caixa de pesquisa, que contém os botões rápidos. B1: largo, com itens fixados, botões rápidos e pastas. B3: botões rápidos redondos, itens fixados e os seus arquivos recentes. Os itens fixados e os botões rápidos são mudados no próprio menu (clique com o botão direito). Salvo nas configurações do seu KOS Start (%LocalAppData%\\KOS\\Start\\start.json); vale na próxima vez que o menu abrir.",
+      "confirmationNote": "O B3 mostra os arquivos que o Windows lista como recentes. Enquanto o Windows não guarda arquivos recentes (Configurações, Personalização, Iniciar: Mostrar itens abertos recentemente), essa seção fica oculta e o menu mostra um botão para religá-los.",
+      "options": {"B5c": "B5c (compacto)", "B1": "B1 (largo)", "B3": "B3 (arquivos recentes)"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",
@@ -87,6 +103,11 @@
     "kind": "choice",
     "name": "KOS Start animations",
     "description": "The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. With \"Same as KOS Toolbox\" it follows the Animations switch in the toolbox's Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens.",
+    "pt": {
+      "name": "Animações do KOS Start",
+      "description": "As animações curtas do KOS Start: o menu abrindo e fechando, o fundo ao passar o mouse e a troca entre os itens fixados e os resultados da pesquisa. Duram no máximo 150 ms e nunca seguram uma tecla ou um clique. Com \"Igual ao KOS Toolbox\", segue a chave Ativar animações nas Configurações do Toolbox. Salvo nas configurações do seu KOS Start (%LocalAppData%\\KOS\\Start\\start.json); vale na próxima vez que o menu abrir.",
+      "options": {"kos": "Igual ao KOS Toolbox", "on": "Ligado", "off": "Desligado"}
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",
@@ -108,6 +129,11 @@
     "kind": "choice",
     "name": "Windows Search",
     "description": "On: the search indexer and the search app. No indexing: the Windows Search service is off; searching still works, more slowly. Off: also blocks the search app (SearchHost.exe renamed to .old, as KOS does, and redirected to a program that does nothing) and hides the taskbar search box. Open-Shell's Start menu search uses neither.",
+    "pt": {
+      "name": "Windows Search",
+      "description": "Ativado: o indexador de pesquisa e o app de pesquisa. Sem indexação: o serviço Windows Search fica desligado; a pesquisa continua funcionando, mais devagar. Desativado: também bloqueia o app de pesquisa (SearchHost.exe renomeado para .old, como o KOS faz, e redirecionado para um programa que não faz nada) e esconde a caixa de pesquisa da barra de tarefas. A pesquisa do menu Iniciar do Open-Shell não usa nenhum dos dois.",
+      "options": {"no-index": "Sem indexação"}
+    },
     "page": "windows",
     "tab": "System",
     "group": "Search and notifications",
@@ -140,6 +166,10 @@
     "kind": "toggle",
     "name": "Serial and parallel ports",
     "description": "COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they're rarely used. On first boot KOS keeps them on laptops.",
+    "pt": {
+      "name": "Portas serial e paralela",
+      "description": "Portas COM e LPT e os drivers delas. Alguns touchpads de notebook e adaptadores seriais USB (Arduino, modems) precisam delas; em desktops quase não são usadas. Na primeira inicialização, o KOS as mantém em notebooks."
+    },
     "page": "windows",
     "tab": "Peripherals",
     "group": "Devices",
@@ -164,6 +194,12 @@
     "kind": "toggle",
     "name": "Windows Firewall rules",
     "description": "Whether the default Windows Firewall rules are kept. Advanced clears the rules while leaving the firewall service running. Only the Windows default rules are compared: rules that apps add later don't change the state.",
+    "pt": {
+      "name": "Regras do Firewall do Windows",
+      "description": "Se as regras padrão do Firewall do Windows são mantidas. Avançado apaga as regras e deixa o serviço do firewall rodando. Só as regras padrão do Windows são comparadas: regras que os apps adicionam depois não mudam o estado.",
+      "securityNote": "Apagar todas as regras do firewall pode expor serviços e remove para sempre as regras personalizadas.",
+      "confirmationNote": "Restaurar as regras padrão do Firewall do Windows redefine o firewall e remove para sempre as regras criadas por você ou pelos seus apps."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Firewall",
@@ -187,6 +223,10 @@
     "kind": "toggle",
     "name": "Hyper-V",
     "description": "Everything virtual machines, WSL 2, Docker and Android emulators need: the optional features (Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform), the Hyper-V drivers and services, the virtualization infrastructure device and the hypervisor at boot. Turning it off also disables the Hyper-V guest drivers, so don't turn it off inside a Hyper-V virtual machine. The optional features take a few minutes; the state shown is the configured one, which takes effect after a restart.",
+    "pt": {
+      "name": "Hyper-V",
+      "description": "Tudo o que máquinas virtuais, WSL 2, Docker e emuladores de Android precisam: os recursos opcionais (Hyper-V, Plataforma de Máquina Virtual, Plataforma do Hipervisor do Windows), os drivers e serviços do Hyper-V, o dispositivo de infraestrutura de virtualização e o hipervisor na inicialização. Desligar também desativa os drivers de convidado do Hyper-V, então não o desligue dentro de uma máquina virtual Hyper-V. Os recursos opcionais levam alguns minutos; o estado mostrado é o configurado, que vale depois de reiniciar."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Virtualization",
@@ -225,6 +265,11 @@
     "kind": "toggle",
     "name": "Driver DMA remapping",
     "description": "Hardware DMA protection declared by drivers. Advanced saves each original value and writes zero; Basic restores the saved values.",
+    "pt": {
+      "name": "Remapeamento de DMA dos drivers",
+      "description": "Proteção de DMA por hardware declarada pelos drivers. Avançado salva cada valor original e grava zero; Básico restaura os valores salvos.",
+      "securityNote": "Sem o remapeamento de DMA, um dispositivo malicioso ou comprometido pode acessar a memória do sistema mais diretamente."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Virtualization",
@@ -247,6 +292,10 @@
     "kind": "toggle",
     "name": "Wi-Fi",
     "description": "WLAN service and the virtual Wi-Fi filter. Enabling also turns on netprofm and NlaSvc. On first boot, KOS enables it on laptops and disables it on desktops.",
+    "pt": {
+      "name": "Wi-Fi",
+      "description": "Serviço WLAN e o filtro de Wi-Fi virtual. Ativar também liga o netprofm e o NlaSvc. Na primeira inicialização, o KOS o ativa em notebooks e o desativa em desktops."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Wireless",
@@ -269,6 +318,10 @@
     "kind": "toggle",
     "name": "Bluetooth",
     "description": "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops.",
+    "pt": {
+      "name": "Bluetooth",
+      "description": "Serviços e drivers de Bluetooth (incluindo a rede Bluetooth e o driver Bluetooth da Intel), os dispositivos Bluetooth e a tarefa de limpeza de dispositivos. Na primeira inicialização, o KOS os ativa em notebooks e os desativa em desktops."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Wireless",
@@ -304,6 +357,10 @@
     "kind": "toggle",
     "name": "GDID tracking",
     "description": "Connected Devices Platform and Microsoft account services (CDPSvc, wlidsvc), and domain blocking in the hosts file. KOS leaves it on: the Microsoft account sign-in (Microsoft Store, Xbox, Game Pass, the Minecraft launcher) needs wlidsvc. Disabled, those sign-ins and Store downloads can fail.",
+    "pt": {
+      "name": "Rastreamento GDID",
+      "description": "Serviços da Plataforma de Dispositivos Conectados e da conta Microsoft (CDPSvc, wlidsvc), e bloqueio de domínios no arquivo hosts. O KOS o deixa ligado: o login da conta Microsoft (Microsoft Store, Xbox, Game Pass, o launcher do Minecraft) precisa do wlidsvc. Desativado, esses logins e os downloads da Store podem falhar."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Privacy",
@@ -330,6 +387,11 @@
     "kind": "choice",
     "name": "Power saving profile",
     "description": "Desktop turns off USB/PCI device power saving, \"Allow the computer to turn off this device\", sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan (co.pow). Laptop turns power saving back on (sound devices get their driver's values back) and activates the Balanced plan.",
+    "pt": {
+      "name": "Perfil de economia de energia",
+      "description": "Desktop desliga a economia de energia dos dispositivos USB/PCI, \"O computador pode desligar o dispositivo para economizar energia\", o desligamento dos dispositivos de som em silêncio, o gerenciamento de energia do link PCIe, os tempos limite de ociosidade do disco e do NVMe, o gerenciamento de energia do link AHCI, a hibernação e o Power Throttling, e ativa o plano do KOS (co.pow). Notebook religa a economia de energia (os dispositivos de som recebem de volta os valores do driver) e ativa o plano Equilibrado.",
+      "options": {"desktop": "Desktop", "laptop": "Notebook"}
+    },
     "page": "power",
     "group": "KOS profiles",
     "options": [

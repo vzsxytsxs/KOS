@@ -1,0 +1,6 @@
+# Txt.Audio.cs: the same in English and Portuguese on purpose
+AudioVolumeTitle       # "Volume" is the Portuguese word too
+AudioApplied           # only other texts and punctuation
+AudioFormatText        # a format (numbers and units)
+AudioVolumeText        # a number and %
+AudioVolumeState       # "volume" is the Portuguese word too

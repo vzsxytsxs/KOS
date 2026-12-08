@@ -30,8 +30,8 @@ public static class MemtestVulkan
 
     /// <summary>Null when <paramref name="bytes"/> are exactly the pinned exe; otherwise what is wrong.</summary>
     internal static string? Problem(byte[] bytes, string sha256 = Sha256, long size = Size) =>
-        bytes.LongLength != size ? Txt.MemtestWrongFile($"{bytes.LongLength} bytes, expected {size}")
-        : !Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? Txt.MemtestWrongFile("SHA-256 differs")
+        bytes.LongLength != size ? Txt.MemtestWrongFile(Txt.FileWrongSize(bytes.LongLength, size))
+        : !Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? Txt.MemtestWrongFile(Txt.FileShaDiffers)
         : null;
 
     /// <summary>The verified exe's path (downloaded the first time), or <see cref="DownloadUnavailableException"/> with the reason. Needs administrator.</summary>

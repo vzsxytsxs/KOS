@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -151,7 +152,7 @@ public static class StoreDownloader
         var files = new List<string>();
         try
         {
-            step.Report($"Downloading {product.Main.Name}");
+            step.Report(Txt.StoreDownloading(product.Main.Name));
             var app = await DownloadAsync(product.Main, progress, ct).ConfigureAwait(false);
             files.Add(app);
             var offered = product.Packages.Take(product.Packages.Count - 1).ToList();
@@ -159,17 +160,17 @@ public static class StoreDownloader
             var downloaded = new List<string>();
             foreach (var f in frameworks)
             {
-                step.Report($"Downloading {f.Name}");
+                step.Report(Txt.StoreDownloading(f.Name));
                 var file = await DownloadAsync(f, progress, ct).ConfigureAwait(false);
                 files.Add(file);
                 downloaded.Add(file);
             }
             for (var i = 0; i < frameworks.Count; i++)
             {
-                step.Report($"Installing {frameworks[i].Name}");
+                step.Report(Txt.StoreInstalling(frameworks[i].Name));
                 await AddAsync(frameworks[i], downloaded[i], framework: true, ct).ConfigureAwait(false);
             }
-            step.Report($"Installing {product.Title}");
+            step.Report(Txt.StoreInstalling(product.Title));
             await AddAsync(product.Main, app, framework: false, ct).ConfigureAwait(false);
             return frameworks.Append(product.Main).ToList();
         }
@@ -278,8 +279,8 @@ public static class StoreDownloader
         var usable = all.Where(p => !p.Encrypted && (p.Arch == arch || p.Arch == "neutral") && p.MinOs <= os).ToList();
         var app = usable.Where(IsApp).OrderByDescending(p => p.Version).ThenByDescending(p => p.Bundle).FirstOrDefault()
                   ?? throw new InvalidOperationException(all.Any(p => IsApp(p) && p.Encrypted)
-                      ? "This app only comes encrypted (paid or protected): install it from the Store app."
-                      : "The Store has no package of this app for this PC.");
+                      ? Txt.StoreEncryptedOnly
+                      : Txt.StoreNoPackage);
         var frameworks = usable.Where(p => !IsApp(p)).GroupBy(p => (p.Name.ToLowerInvariant(), p.Publisher.ToLowerInvariant()))
             .Select(g => g.MaxBy(p => p.Version)!)
             .Where(p => installed(p.Name, p.Publisher) is not { } v || v < p.Version)

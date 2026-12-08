@@ -32,7 +32,7 @@
                 <ColumnDefinition Width="0.8*" />
                 <ColumnDefinition Width="0.9*" />
             </Grid.ColumnDefinitions>
-            <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" ToolTip="Check to uninstall several programs in one run" AutomationProperties.Name="{Binding Name}" />
+            <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.AppsCheckTip}" AutomationProperties.Name="{Binding Name}" />
             <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Margin="0,0,10,0" VerticalAlignment="Center" />
             <TextBlock Grid.Column="2" Text="{Binding Publisher}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
             <TextBlock Grid.Column="3" Text="{Binding Version}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
@@ -177,7 +177,7 @@
                         <Button Content="{x:Static t:Txt.OpenLocation}" Command="{Binding OpenLocationCommand}" />
                         <Button Content="{x:Static t:Txt.ForceRemoval}" Margin="8,0,0,0" Command="{Binding ForceRemoveCommand}" ToolTip="{x:Static t:Txt.ForceRemovalTooltip}" />
                         <Button Content="{Binding UninstallCheckedText}" Margin="8,0,0,0" Command="{Binding UninstallCheckedCommand}" Visibility="{Binding HasChecked, Converter={StaticResource BoolToVis}}"
-                                ToolTip="Removes the checked programs one after another: silently when the uninstaller allows it (it can't be stopped midway), else with its own wizard. Then one leftovers search for all of them." />
+                                ToolTip="{x:Static t:Txt.AppsUninstallCheckedTip}" />
                         <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.Uninstall}" MinWidth="92" Margin="8,0,0,0" Command="{Binding UninstallCommand}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Visibility="{Binding ShowFeatures, Converter={StaticResource BoolToVis}}">

@@ -1,0 +1,2 @@
+# Txt.Frames.cs: the same in English and Portuguese on purpose
+FramesAxisFps          # unit

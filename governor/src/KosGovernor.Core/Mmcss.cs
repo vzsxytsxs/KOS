@@ -14,8 +14,8 @@ public static class Mmcss
     /// <summary>Why MMCSS is off for <paramref name="responsiveness"/> (SystemResponsiveness) and <paramref name="serviceStart"/>
     /// (the MMCSS service's Start); null when it runs.</summary>
     public static string? Problem(int? responsiveness, int? serviceStart) =>
-        serviceStart == 4 ? "the MMCSS service is disabled"
-        : responsiveness >= 100 ? "SystemResponsiveness is 100, which turns MMCSS off"
+        serviceStart == 4 ? KosToolbox.Core.Text.Txt.EngMmcssDisabled
+        : responsiveness >= 100 ? KosToolbox.Core.Text.Txt.EngMmcssResponsiveness
         : null;
 
     /// <summary>The same, read from this PC; null when MMCSS runs or the values can't be read.</summary>

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using KosToolbox.ViewModels;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.Views;
 
@@ -51,7 +52,7 @@ public partial class MainWindow : Window
         // Closing now would end the process before Windows Update's services and policies are put back.
         if (Core.Updates.WindowsUpdates.Busy)
         {
-            ViewModels.Toasts.Show("Windows Update is still working. Close the toolbox when it finishes, so its services and policies go back as they were.", ViewModels.ToastKind.Warning);
+            ViewModels.Toasts.Show(Txt.WuStillWorking, ViewModels.ToastKind.Warning);
             e.Cancel = true;
             base.OnClosing(e);
             return;

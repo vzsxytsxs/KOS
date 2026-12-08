@@ -1,4 +1,5 @@
 using KosToolbox.Core.Setup;
+using KosToolbox.Core.Text;
 using KosToolbox.ViewModels;
 using Xunit;
 
@@ -43,6 +44,10 @@ public sealed class FirstBootViewModelTests
         public bool KeepLayout = true;          // false: KOS Start's settings don't keep what is written
         public string StartLayout { get => _layout; set { LayoutWrites++; if (KeepLayout) _layout = value; } }
         public bool RecentFilesOn { get; init; } = true;
+        // The language seam: never the registry. A choice is recorded and switches only this test's flow (UiLanguage.Use), not the process.
+        bool _portuguese;
+        public List<bool> LanguageSaves { get; } = [];
+        public bool Portuguese { get => _portuguese; set { _portuguese = value; LanguageSaves.Add(value); UiLanguage.Use(value); } }
     }
 
     static async Task<FirstBootViewModel> Make(Fake f) => await FirstBootViewModel.CreateAsync(f);
@@ -241,6 +246,40 @@ public sealed class FirstBootViewModelTests
         var row = Page<DonePage>(vm).Rows.Single(r => r.Name == "Start menu");
         Assert.Equal(StepState.Failed, row.State);
         Assert.Contains("didn't keep", row.Detail);
+    }
+
+    [Fact]
+    public async Task ChoosingPortugueseOnTheWelcomePage_SavesIt_AndTheAssistantIsBuiltAgainInPortuguese()
+    {
+        using var english = UiLanguage.Use(false); // whatever this PC chose: the assistant starts in English unless Portuguese was saved
+        string ptNone, ptLayout, ptFirefox, enFirefox;
+        using (UiLanguage.Use(true)) (ptNone, ptLayout, ptFirefox) = (Txt.FirstBootNoBrowser, Txt.FirstBootLayoutB5c, Txt.SetupDescFirefox);
+        enFirefox = Txt.SetupDescFirefox;
+        var f = new Fake();
+        var vm = await Make(f);
+        var welcome = Page<WelcomePage>(vm);
+        Assert.True(welcome.IsEnglish);
+        FirstBootViewModel? next = null;
+        vm.Replaced += n => next = n;
+
+        welcome.IsEnglish = true; // the language it already shows: nothing saved, nothing rebuilt
+        Assert.Empty(f.LanguageSaves);
+        Assert.Null(next);
+
+        welcome.IsPortuguese = true;
+        Assert.Equal([true], f.LanguageSaves);
+        Assert.NotNull(next);
+        Assert.NotSame(vm, next);
+        Assert.Same(next!.Pages[0], next.Current); // still on the welcome page
+        Assert.True(Page<WelcomePage>(next).IsPortuguese);
+        // texts fixed when the pages were built are in Portuguese in the new assistant (the old one kept its English)
+        Assert.Equal(ptNone, Page<BrowserPage>(next).Items[0].Name);
+        Assert.Equal(ptLayout, Page<StartLayoutPage>(next).Items[0].Name);
+        Assert.NotEqual(ptNone, Page<BrowserPage>(vm).Items[0].Name);
+        // the Install page's catalog, read while the assistant was in English, follows too (the Toolbox it opens next shows it)
+        Assert.Equal(ptFirefox, SetupCatalog.Find("firefox")!.Description);
+        Assert.NotEqual(enFirefox, ptFirefox);
+        Assert.False(f.Done); // changing the language doesn't finish the assistant
     }
 
     sealed class StartMenuPage : FirstBootPage

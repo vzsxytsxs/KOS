@@ -1,0 +1,19 @@
+# Txt.Ui.cs: the same in English and Portuguese on purpose (terms kept in English, units, symbols)
+EdidUnderscan
+EdidDeepColorYcbcr444
+TimingLabel
+TimingHorizontal
+TimingVertical
+TimingPixels
+TimingFrontPorchLabel
+TimingBackPorchLabel
+TimingBlankingLabel
+TimingTotalLabel
+TimingHorizontalLabel
+IrqPrioNormal
+HwTimings
+HwTotal
+HwSlot
+HwRanks
+HwCoresThreads
+HwThreads

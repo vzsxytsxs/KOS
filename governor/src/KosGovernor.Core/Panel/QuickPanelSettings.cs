@@ -1,3 +1,5 @@
+using KosToolbox.Core.Text;
+
 namespace KosGovernor.Core;
 
 /// <summary>
@@ -19,10 +21,10 @@ public sealed class QuickPanelSettings
     public static IEnumerable<string> Problems(GovernorConfig c)
     {
         var p = c.Panel;
-        if (p is null) { yield return "The quick panel settings are missing."; yield break; }
+        if (p is null) { yield return Txt.EngPanelSettingsMissing; yield break; }
         if (p.Items is null || p.Items.Any(i => Array.IndexOf(AllItems, i) < 0) || p.Items.Distinct().Count() != p.Items.Count)
-            yield return "The quick panel's parts must be from its list, each once.";
-        if (ScreenshotSettings.HotkeyProblem(p.Hotkey) is { } e) yield return $"The quick panel hotkey {e}";
+            yield return Txt.EngPanelPartsWrong;
+        if (ScreenshotSettings.HotkeyProblem(p.Hotkey) is { } e) yield return Txt.EngHotkeyProblem(Txt.EngKeyQuickPanel, e);
     }
 
     /// <summary>A configuration from before the panel: the defaults, and its key moved aside when another feature has it.</summary>

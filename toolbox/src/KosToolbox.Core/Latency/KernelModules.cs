@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -9,7 +10,7 @@ namespace KosToolbox.Core.Latency;
 /// <summary>Loaded kernel modules (drivers) by address, to name the driver a DPC or ISR routine belongs to.</summary>
 public sealed class KernelModules
 {
-    public const string Unknown = "(unknown driver)";
+    public static string Unknown => Txt.LatUnknownDriver;
     readonly (ulong Base, ulong End, string Name)[] _modules;
 
     public KernelModules(IEnumerable<(ulong Base, uint Size, string Name)> modules) =>

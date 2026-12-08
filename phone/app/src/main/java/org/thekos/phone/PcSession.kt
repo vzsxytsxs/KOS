@@ -51,6 +51,8 @@ const val TERMINAL_IDLE_MS = 5 * 60_000L
  * after a drop, closes on stop. No background work: nothing runs when the app isn't open.
  */
 class PcSession(private val context: Context) {
+    /** The app's texts in its language ([context] is wrapped with it). */
+    private val r = context.res()
     private val main = Handler(Looper.getMainLooper())
     private var client: KosClient? = null
     private var started = false
@@ -112,7 +114,7 @@ class PcSession(private val context: Context) {
     /** Pairs with the link of a QR code (or pasted); the PC is saved once it answers. */
     fun pair(text: String) {
         val l = PairLink.parse(text)
-        if (l == null) { message = "That isn't a KOS pairing code (it must come from the toolbox, for an address on this network)."; return }
+        if (l == null) { message = r.s(R.string.msg_not_a_pairing_code); return }
         message = null
         connect(l.hosts, l.port, l.fingerprint, l)
     }
@@ -181,7 +183,7 @@ class PcSession(private val context: Context) {
     fun termIn(text: String) {
         val c = client ?: return
         terminal = TermScreen.append(terminal, "> $text\n")
-        io { if (c.termIn(text) < 0) main.post { message = Replies.text("term-bad") } }
+        io { if (c.termIn(text) < 0) main.post { message = Replies.text(r, "term-bad") } }
     }
 
     fun dismissMessage() { message = null }
@@ -228,7 +230,7 @@ class PcSession(private val context: Context) {
     /** Asks the PC to save the instant replay's last seconds (the PC shows its own notice when the clip is written). */
     fun saveClip() {
         val c = client ?: return
-        io { if (c.clip() >= 0) main.post { message = "Saving a clip on the PC." } }
+        io { if (c.clip() >= 0) main.post { message = r.s(R.string.msg_saving_clip) } }
     }
 
     fun dismissSummary() { summary = null }
@@ -247,7 +249,7 @@ class PcSession(private val context: Context) {
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             val ok = uri != null && try { resolver.openOutputStream(uri)?.use { it.write(s.image) } != null } catch (_: Exception) { false }
             if (!ok && uri != null) resolver.delete(uri, null, null)
-            main.post { message = if (ok) "Saved to Pictures/KOS." else "The screenshot couldn't be saved on the phone." }
+            main.post { message = r.s(if (ok) R.string.msg_shot_saved else R.string.msg_shot_not_saved) }
         }
     }
 
@@ -268,7 +270,7 @@ class PcSession(private val context: Context) {
                     sent++
                 }
             } catch (_: Exception) { } // that network refused it: the others may still reach the PC
-            main.post { woke = if (sent > 0) "Wake-up packet sent. The PC wakes only if its network adapter allows it (KOS Toolbox, System › Phone)." else "The phone couldn't send the wake-up packet: is Wi-Fi on?" }
+            main.post { woke = r.s(if (sent > 0) R.string.wake_sent else R.string.wake_not_sent) }
         }
     }
 
@@ -291,7 +293,7 @@ class PcSession(private val context: Context) {
                 if (pairing != null) c.pair(pairing.code, deviceName()) else saved?.let { c.auth(it.id, it.token) }
                 main.post { if (client === c) saved = saved?.copy(hosts = ordered) }
             } catch (e: Exception) {
-                main.post { if (client === c) dropped(if (pairing != null) "The PC didn't answer: same network? Is the phone API on in the toolbox? (${e.message})" else null) }
+                main.post { if (client === c) dropped(if (pairing != null) r.s(R.string.msg_no_answer, e.message.toString()) else null) }
             }
         }, "kos-connect").start()
     }
@@ -362,7 +364,7 @@ class PcSession(private val context: Context) {
             val bitmap = shot?.let { decode(it.image, 4096, 4096, Bitmap.Config.ARGB_8888) }
             main.post {
                 shotPending = false
-                if (shot != null && bitmap != null) this@PcSession.shot = shot to bitmap else message = Replies.text("shot-failed")
+                if (shot != null && bitmap != null) this@PcSession.shot = shot to bitmap else message = Replies.text(r, "shot-failed")
             }
         }
 
@@ -385,7 +387,7 @@ class PcSession(private val context: Context) {
 
         override fun onTermEnd(why: String) = main.post {
             terminalOpen = false
-            terminal = TermScreen.append(terminal, "\n[terminal closed: $why]\n")
+            terminal = TermScreen.append(terminal, "\n" + r.s(R.string.term_closed, why) + "\n")
         }.let {}
 
         override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) = main.post {
@@ -395,20 +397,20 @@ class PcSession(private val context: Context) {
             if (what == "cover") { if (!ok) coverDone(null, null); return@post } // cover-none: the name shows instead
             if (what == "shot" && !ok) shotPending = false
             if (what == "mute" && ok) refreshAudio() // the PC answers volume and output with "audio" itself, not mute
-            if (!ok) message = Replies.text(error)
+            if (!ok) message = Replies.text(r, error)
         }.let {}
 
         override fun onEnded(how: Ended, error: String?) = main.post {
             if (how == Ended.Closed) return@post
             if (how == Ended.Refused) {
                 val text = when (error) {
-                    "expired", "auth" -> { Saved.forget(context); saved = null; "This phone's access ended (expired or revoked): pair it again from the toolbox." }
-                    "pair-code", "pair-closed", "pair-expired" -> "That code was used or has expired: make a new QR code in the toolbox."
-                    "full" -> "The PC already has as many phones as it allows: revoke one in the toolbox."
-                    else -> "The PC refused ($error)."
+                    "expired", "auth" -> { Saved.forget(context); saved = null; r.s(R.string.msg_access_ended) }
+                    "pair-code", "pair-closed", "pair-expired" -> r.s(R.string.msg_code_used)
+                    "full" -> r.s(R.string.msg_full)
+                    else -> r.s(R.string.msg_refused, error.toString())
                 }
                 dropped(text)
-            } else dropped(if (saved == null) "The connection to the PC was lost." else null)
+            } else dropped(if (saved == null) r.s(R.string.msg_lost) else null)
         }.let {}
     }
 }

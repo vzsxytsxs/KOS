@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Runtime.InteropServices;
 
 namespace KosToolbox.Core.Audio;
@@ -59,34 +60,34 @@ public sealed class MicMonitor : IDisposable
         IntPtr fmt = IntPtr.Zero;
         try
         {
-            Check(enumerator.GetDevice(micId, out var mic), "Opening the microphone");
-            Check(enumerator.GetDefaultAudioEndpoint(0, 1, out var speakers), "Opening the default playback device");
+            Check(enumerator.GetDevice(micId, out var mic), Txt.AudOpeningMic);
+            Check(enumerator.GetDefaultAudioEndpoint(0, 1, out var speakers), Txt.AudOpeningPlayback);
             var iid = typeof(IAudioClient).GUID;
-            Check(mic.Activate(ref iid, 23, IntPtr.Zero, out captureObj), "Opening the microphone's audio client");
-            Check(speakers.Activate(ref iid, 23, IntPtr.Zero, out renderObj), "Opening the playback device's audio client");
+            Check(mic.Activate(ref iid, 23, IntPtr.Zero, out captureObj), Txt.AudOpeningMicClient);
+            Check(speakers.Activate(ref iid, 23, IntPtr.Zero, out renderObj), Txt.AudOpeningPlaybackClient);
             var capture = (IAudioClient)captureObj;
             var render = (IAudioClient)renderObj;
 
-            Check(capture.GetMixFormat(out fmt), "Reading the microphone's format");
+            Check(capture.GetMixFormat(out fmt), Txt.AudReadingMicFormat);
             var format = Marshal.PtrToStructure<WaveFormat>(fmt);
             var frameBytes = format.BlockAlign;
             if (frameBytes <= 0) throw new InvalidOperationException("The microphone's format has no frame size.");
             // 100 ms buffers; the playback side converts the microphone's format to its own (sample rate and channels).
-            Check(capture.Initialize(0, 0, 1_000_000, 0, fmt, IntPtr.Zero), "Starting the microphone");
+            Check(capture.Initialize(0, 0, 1_000_000, 0, fmt, IntPtr.Zero), Txt.AudStartingMic);
             const uint AutoConvert = 0x80000000, SrcDefaultQuality = 0x08000000;
-            Check(render.Initialize(0, AutoConvert | SrcDefaultQuality, 1_000_000, 0, fmt, IntPtr.Zero), "Starting playback");
+            Check(render.Initialize(0, AutoConvert | SrcDefaultQuality, 1_000_000, 0, fmt, IntPtr.Zero), Txt.AudStartingPlayback);
 
             var gc = typeof(IAudioCaptureClient).GUID;
-            Check(capture.GetService(ref gc, out var capService), "Reading the microphone's buffer");
+            Check(capture.GetService(ref gc, out var capService), Txt.AudReadingMicBuffer);
             var reader = (IAudioCaptureClient)capService;
             var gr = typeof(IAudioRenderClient).GUID;
-            Check(render.GetService(ref gr, out var renService), "Writing the playback buffer");
+            Check(render.GetService(ref gr, out var renService), Txt.AudWritingPlaybackBuffer);
             var writer = (IAudioRenderClient)renService;
-            Check(render.GetBufferSize(out var renderFrames), "Reading the playback buffer size");
+            Check(render.GetBufferSize(out var renderFrames), Txt.AudReadingPlaybackBufferSize);
 
             var take = live ? null : new MemoryStream();
             var needBytes = (long)(seconds ?? 0) * format.SamplesPerSec * frameBytes;
-            Check(capture.Start(), "Starting the microphone");
+            Check(capture.Start(), Txt.AudStartingMic);
             var started = false;
             var lastReport = 0;
 
@@ -94,23 +95,23 @@ public sealed class MicMonitor : IDisposable
             // Recording: packets go to memory until the take is long enough.
             while (!ct.IsCancellationRequested)
             {
-                Check(reader.GetNextPacketSize(out var packet), "Reading the microphone");
+                Check(reader.GetNextPacketSize(out var packet), Txt.AudReadingMic);
                 if (packet == 0) { Thread.Sleep(4); continue; }
                 while (packet > 0 && !ct.IsCancellationRequested)
                 {
-                    Check(reader.GetBuffer(out var data, out var frames, out var flags, out _, out _), "Reading the microphone");
+                    Check(reader.GetBuffer(out var data, out var frames, out var flags, out _, out _), Txt.AudReadingMic);
                     var silent = (flags & 2) != 0; // AUDCLNT_BUFFERFLAGS_SILENT
                     if (live)
                     {
-                        Check(render.GetCurrentPadding(out var padding), "Reading the playback buffer");
+                        Check(render.GetCurrentPadding(out var padding), Txt.AudReadingPlaybackBuffer);
                         var room = renderFrames - padding;
                         var n = Math.Min(frames, room);
                         if (n > 0)
                         {
-                            Check(writer.GetBuffer(n, out var dst), "Writing the playback buffer");
+                            Check(writer.GetBuffer(n, out var dst), Txt.AudWritingPlaybackBuffer);
                             if (silent) Zero(dst, (int)n * frameBytes, ref scratch, owner); else Copy(data, dst, (int)n * frameBytes, ref scratch, format, owner);
-                            Check(writer.ReleaseBuffer(n, 0), "Writing the playback buffer");
-                            if (!started) { Check(render.Start(), "Starting playback"); started = true; }
+                            Check(writer.ReleaseBuffer(n, 0), Txt.AudWritingPlaybackBuffer);
+                            if (!started) { Check(render.Start(), Txt.AudStartingPlayback); started = true; }
                         }
                     }
                     else
@@ -121,13 +122,13 @@ public sealed class MicMonitor : IDisposable
                         if (owner is not null) owner._peak = silent ? 0 : PeakOf(chunk, bytes, format);
                         take!.Write(chunk, 0, bytes);
                     }
-                    Check(reader.ReleaseBuffer(frames), "Reading the microphone");
-                    Check(reader.GetNextPacketSize(out packet), "Reading the microphone");
+                    Check(reader.ReleaseBuffer(frames), Txt.AudReadingMic);
+                    Check(reader.GetNextPacketSize(out packet), Txt.AudReadingMic);
                 }
                 if (take is not null)
                 {
                     var sec = (int)(take.Length / (format.SamplesPerSec * frameBytes));
-                    if (sec != lastReport) { lastReport = sec; owner?.Progress?.Invoke($"Recording {sec}/{seconds} s"); }
+                    if (sec != lastReport) { lastReport = sec; owner?.Progress?.Invoke(Txt.MicRecording($"{sec}", $"{seconds}")); }
                     if (take.Length >= needBytes) break;
                 }
             }
@@ -137,23 +138,23 @@ public sealed class MicMonitor : IDisposable
             // Playback of the take.
             var bytesAll = take.ToArray();
             var pos = 0;
-            owner?.Progress?.Invoke("Playing");
-            Check(render.Start(), "Starting playback");
+            owner?.Progress?.Invoke(Txt.MicPlaying);
+            Check(render.Start(), Txt.AudStartingPlayback);
             while (pos < bytesAll.Length && !ct.IsCancellationRequested)
             {
-                Check(render.GetCurrentPadding(out var padding), "Reading the playback buffer");
+                Check(render.GetCurrentPadding(out var padding), Txt.AudReadingPlaybackBuffer);
                 var room = (int)(renderFrames - padding);
                 var n = Math.Min(room, (bytesAll.Length - pos) / frameBytes);
                 if (n <= 0) { Thread.Sleep(10); continue; }
-                Check(writer.GetBuffer((uint)n, out var dst), "Writing the playback buffer");
+                Check(writer.GetBuffer((uint)n, out var dst), Txt.AudWritingPlaybackBuffer);
                 Marshal.Copy(bytesAll, pos, dst, n * frameBytes);
-                Check(writer.ReleaseBuffer((uint)n, 0), "Writing the playback buffer");
+                Check(writer.ReleaseBuffer((uint)n, 0), Txt.AudWritingPlaybackBuffer);
                 pos += n * frameBytes;
             }
             // Let what is already queued finish.
             while (!ct.IsCancellationRequested)
             {
-                Check(render.GetCurrentPadding(out var padding), "Reading the playback buffer");
+                Check(render.GetCurrentPadding(out var padding), Txt.AudReadingPlaybackBuffer);
                 if (padding == 0) break;
                 Thread.Sleep(20);
             }
@@ -204,10 +205,10 @@ public sealed class MicMonitor : IDisposable
         if (hr == 0) return;
         throw new InvalidOperationException(hr switch
         {
-            unchecked((int)0x88890004) => $"{what} failed: the device was removed.",
-            unchecked((int)0x8889000A) => $"{what} failed: the device is in use by a program that wants it exclusively.",
-            unchecked((int)0x80070005) => $"{what} failed: access denied (Windows' microphone privacy setting may be off for desktop apps).",
-            _ => $"{what} failed: 0x{hr:X8}.",
+            unchecked((int)0x88890004) => Txt.AudFailedRemoved(what),
+            unchecked((int)0x8889000A) => Txt.AudFailedExclusive(what),
+            unchecked((int)0x80070005) => Txt.AudFailedDenied(what),
+            _ => Txt.AudFailedCode(what, $"{hr:X8}"),
         });
     }
 

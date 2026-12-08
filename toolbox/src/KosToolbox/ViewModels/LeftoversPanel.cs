@@ -76,7 +76,7 @@ public sealed class LeftoversViewModel : ObservableObject
         UncheckAllCommand = new RelayCommand(() => Check(false), () => !_busy && _rows.Any(r => r.IsChecked));
     }
 
-    string Name => _traces.Count == 1 ? _traces[0].Name : $"{_traces.Count} programs";
+    string Name => _traces.Count == 1 ? _traces[0].Name : Txt.LeftoversPrograms(_traces.Count);
     public string Title => _force ? Txt.ForceRemovalTitle(Name) : Txt.LeftoversTitle(Name);
 
     /// <summary>Every trace's leftovers, each item once (programs of one vendor share folders and keys).</summary>

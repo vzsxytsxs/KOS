@@ -133,13 +133,13 @@ internal sealed class GamemodePeripheralHost(
                 if (changed.Count > 0) Log.Info($"Gamemode mouse: {before.Name}: {string.Join(", ", changed)} changed since gamemode set it: left as it is.");
             }
             var ok = Write(drivers, entry, $"the settings from before gamemode for {before.Name}", out var reached);
-            if (!ok && reached) WarnOnce(before.Name ?? "a device", "its settings from before gamemode couldn't be written back; gamemode off tries again. Check it in its maker's app.");
+            if (!ok && reached) WarnOnce(before.Name ?? KosToolbox.Core.Text.Txt.EngPeriADevice, KosToolbox.Core.Text.Txt.EngPeriNotWrittenBack);
             return ok;
         }
         catch (Exception ex) // one device never stops the others from going back
         {
             Log.Error($"Gamemode mouse: putting back {before.Name} failed", ex);
-            WarnOnce(before.Name ?? "a device", "its settings from before gamemode couldn't be written back; gamemode off tries again. Check it in its maker's app.");
+            WarnOnce(before.Name ?? KosToolbox.Core.Text.Txt.EngPeriADevice, KosToolbox.Core.Text.Txt.EngPeriNotWrittenBack);
             return false;
         }
     }
@@ -277,7 +277,7 @@ internal sealed class GamemodePeripheralHost(
     static void WriteAttackShark(AttackSharkDriver x, PeripheralState now, GamemodePeripheralEntry e)
     {
         var hasDpi = e.Dpi is not null || e.AngleSnap is not null || e.Ripple is not null;
-        if (Usable(e, e.MouseDpiReport, "DPI settings", hasDpi) is { } dpi) { if (x.Raw(AttackSharkCodec.Dpi) is not { } cur || !cur.AsSpan().SequenceEqual(dpi)) x.Restore(dpi); }
+        if (Usable(e, e.MouseDpiReport, KosToolbox.Core.Text.Txt.EngPeriDpiSettings, hasDpi) is { } dpi) { if (x.Raw(AttackSharkCodec.Dpi) is not { } cur || !cur.AsSpan().SequenceEqual(dpi)) x.Restore(dpi); }
         else
         {
             if (e.Dpi is { } v && now.Dpi?.X != v) x.SetDpi(v, v);
@@ -285,7 +285,7 @@ internal sealed class GamemodePeripheralHost(
             if (e.Ripple is { } rp && x.Extras?.Ripple != rp) x.SetRipple(rp);
         }
         var hasLight = e.Brightness == 0 || e.Effect is not null || e.DebounceMs is not null; // what the else branch below can write
-        if (Usable(e, e.MouseLightReport, "light settings", hasLight) is { } light) { if (x.Raw(AttackSharkCodec.Light) is not { } cur || !cur.AsSpan().SequenceEqual(light)) x.Restore(light); }
+        if (Usable(e, e.MouseLightReport, KosToolbox.Core.Text.Txt.EngPeriLightSettings, hasLight) is { } light) { if (x.Raw(AttackSharkCodec.Light) is not { } cur || !cur.AsSpan().SequenceEqual(light)) x.Restore(light); }
         else
         {
             if (e.Brightness == 0) { if (now.Lighting?.Effect != LightingEffect.Off) x.SetLighting(LightingEffect.Off, 0); }
@@ -302,9 +302,7 @@ internal sealed class GamemodePeripheralHost(
     static byte[]? Usable(GamemodePeripheralEntry e, byte[]? report, string what, bool decoded)
     {
         if (report is null || AttackSharkDriver.Restorable(report)) return report;
-        WarnOnce(e.Name ?? "Attack Shark X11", decoded
-            ? $"the saved {what} from before gamemode were unreadable ({report.Length} bytes); the values read before gamemode that the mouse takes back went back instead. Check it in its maker's app if anything differs."
-            : $"the saved {what} from before gamemode were unreadable ({report.Length} bytes) and can't be put back. Check the mouse in its maker's app.");
+        WarnOnce(e.Name ?? "Attack Shark X11", KosToolbox.Core.Text.Txt.EngPeriUnreadable(what, report.Length, decoded));
         return null;
     }
 
@@ -450,16 +448,16 @@ internal sealed class PeripheralBatteryMonitor
             var id = (uint)device.VendorId << 16 | device.ProductId;
             var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon (the tooltip line and the low-battery balloon stay)
             if (hide) _shown.Remove(device.Key);
-            var name = Short(driver.Model ?? device.Product ?? "Device");
+            var name = Short(driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice);
             if (b.Asleep) { asleep = true; continue; }
             if (b.Percent is not { } p) continue;
             if (driver is RazerDriver) mouse = b;
-            if (!hide) _shown[device.Key] = new TrayDevice(device.Key, id, driver.Model ?? device.Product ?? "Device", Glyph(driver.Kind), p, b.Charging == true);
+            if (!hide) _shown[device.Key] = new TrayDevice(device.Key, id, driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice, Glyph(driver.Kind), p, b.Charging == true);
             parts.Add($"{name} {p} %{(b.Charging == true ? "+" : "")}");
             if (p <= Threshold && b.Charging != true && (!_warned.TryGetValue(device.Key, out var at) || DateTime.UtcNow - at > Cooldown))
             {
                 _warned[device.Key] = DateTime.UtcNow;
-                _balloon("Low battery", $"{name}: {p} %. Charge it soon.");
+                _balloon(KosToolbox.Core.Text.Txt.EngLowBatteryTitle, KosToolbox.Core.Text.Txt.EngLowBattery(name, p));
             }
         }
         Line = string.Join(", ", parts);

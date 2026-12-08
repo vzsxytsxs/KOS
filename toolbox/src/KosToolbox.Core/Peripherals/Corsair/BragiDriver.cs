@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.ComponentModel;
 using KosToolbox.Core.Peripherals.Batteries;
 using KosToolbox.Core.Peripherals.Hid;
@@ -129,28 +130,28 @@ public sealed class BragiDriver : PeripheralDriver
     public override PeripheralState SetPollingRate(int hz)
     {
         var rates = _writable.Contains(PeripheralSetting.PollingRate) ? Array.IndexOf(PollingHz, hz) : -1;
-        Require(rates >= 0, "That polling rate isn't one this keyboard reports.");
+        Require(rates >= 0, Txt.PeriRateNotReported);
         return Put((Polling, (uint)rates + 1));
     }
 
     public override PeripheralState SetBrightness(int percent)
     {
-        Require(percent is >= 0 and <= 100, "Brightness goes from 0 to 100 %.");
+        Require(percent is >= 0 and <= 100, Txt.PeriBrightnessRange);
         return Put((Brightness, (uint)percent * 10));
     }
 
     /// <summary>The headset's auto-off after this many seconds (whole minutes, 1 to 90); the timer is switched on with it.</summary>
     public override PeripheralState SetSleep(int seconds)
     {
-        Require(Headset, "This device has no auto-off.");
-        Require(seconds % 60 == 0 && seconds is >= SleepMinSeconds and <= SleepMaxSeconds, "The auto-off goes from 1 to 90 minutes in whole minutes.");
+        Require(Headset, Txt.PeriNoAutoOff);
+        Require(seconds % 60 == 0 && seconds is >= SleepMinSeconds and <= SleepMaxSeconds, Txt.PeriAutoOffRange);
         return Put((SleepEnabled, 1), (SleepMs, (uint)seconds * 1000));
     }
 
     /// <summary>The keyboard's Win Lock. Turning it on while no key is selected also selects the Windows key (as OpenLinkHub's K65 does).</summary>
     public override PeripheralState SetWinLock(bool on)
     {
-        Require(!Headset && _winLock is not null, "This device has no Win Lock.");
+        Require(!Headset && _winLock is not null, Txt.PeriNoWinLock);
         if (!on) return Put((WinLockProperty, 0));
         var mask = With(_collection, true, t => Value(new BragiLink(t), BragiLink.SelfTarget, WinLockKeys));
         return mask is 0 ? Put((WinLockKeys, WindowsKeyBit), (WinLockProperty, 1)) : Put((WinLockProperty, 1));
@@ -161,7 +162,7 @@ public sealed class BragiDriver : PeripheralDriver
 
     public override PeripheralState SetWinLockKeySelection(uint keys)
     {
-        Require(!Headset && _winLockKeys is not null, "This device has no Win Lock.");
+        Require(!Headset && _winLockKeys is not null, Txt.PeriNoWinLock);
         return Put((WinLockKeys, keys));
     }
 
@@ -176,7 +177,7 @@ public sealed class BragiDriver : PeripheralDriver
     }
 
     // A SET whose reply never came: the change may have landed (a polling change restarts the keyboard), so it is read back, not called lost.
-    static IOException LostReply() => new("The device didn't acknowledge the change.");
+    static IOException LostReply() => new(Txt.PeriDeviceNoAck);
 
     string? Apply(BragiLink l, byte target, (ushort Property, uint Value)[] writes)
     {
@@ -189,11 +190,11 @@ public sealed class BragiDriver : PeripheralDriver
                 if (r.Status == 9 && original == BragiLink.HardwareMode && !_enteredSoftware)
                 {
                     if (l.SetProperty(target, BragiLink.ModeProperty, BragiLink.SoftwareMode) is not { Ok: true })
-                        throw new PeripheralException("The device refused the change outside software mode and didn't accept software mode.");
+                        throw new PeripheralException(Txt.PeriSoftwareModeRefused);
                     _enteredSoftware = true;
                     r = l.SetProperty(target, property, value) ?? throw LostReply();
                 }
-                if (!r.Ok) return $"The device refused the change (status {r.Status}).";
+                if (!r.Ok) return Txt.PeriDeviceRefusedStatus($"{r.Status}");
             }
         }
         finally { if (_enteredSoftware) LeaveSoftwareMode(l, target); }
@@ -212,11 +213,11 @@ public sealed class BragiDriver : PeripheralDriver
             }
             Delay(300);
         }
-        throw new PeripheralException("The device stayed in software mode; unplug it and plug it back in.");
+        throw new PeripheralException(Txt.PeriStuckSoftwareMode);
     }
 
     static string? Verify(BragiLink l, byte target, (ushort Property, uint Value)[] writes) =>
-        writes.All(w => Value(l, target, w.Property) == w.Value) ? null : "The device doesn't show the new value when read back.";
+        writes.All(w => Value(l, target, w.Property) == w.Value) ? null : Txt.PeriDeviceNoNewValue;
 
     /// <summary>The handle died (the device restarted): waits for it to answer again, leaves software mode if this driver entered it, then reads back.</summary>
     string? AfterRestart((ushort Property, uint Value)[] writes)
@@ -236,6 +237,6 @@ public sealed class BragiDriver : PeripheralDriver
             }
             catch (Exception ex) when (ex is Win32Exception or IOException or PeripheralAsleepException) { } // the device is still restarting: try again (8 attempts, then the method reports the failure)
         }
-        throw new PeripheralException("The device didn't answer after the change: it may have restarted. Read it again to see what it has.");
+        throw new PeripheralException(Txt.PeriDeviceNoAnswerAfter);
     }
 }

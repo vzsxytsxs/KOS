@@ -68,37 +68,37 @@ public sealed class ReplaySettings
     public static IEnumerable<string> Problems(GovernorConfig c)
     {
         var r = c.Replay;
-        if (r is null) { yield return "The instant replay settings are missing."; yield break; }
-        if (!Enum.IsDefined(r.When) || !Enum.IsDefined(r.Quality) || !Enum.IsDefined(r.Audio)) yield return "Unknown instant replay setting.";
-        if (Array.IndexOf(Heights, r.Height) < 0) yield return "The replay resolution must be native, 1080p or 720p.";
-        if (Array.IndexOf(FrameRates, r.Fps) < 0) yield return "The replay frame rate must be 30, 60 or 120 FPS.";
-        if (r.Codec is null || Array.IndexOf(Codecs, r.Codec) < 0) yield return "The replay codec must be H.264, HEVC or AV1.";
-        if (r.Seconds is < MinSeconds or > MaxSeconds) yield return $"The clip length must be {MinSeconds} s to {MaxSeconds / 60} min.";
+        if (r is null) { yield return KosToolbox.Core.Text.Txt.EngRsMissing; yield break; }
+        if (!Enum.IsDefined(r.When) || !Enum.IsDefined(r.Quality) || !Enum.IsDefined(r.Audio)) yield return KosToolbox.Core.Text.Txt.EngRsUnknown;
+        if (Array.IndexOf(Heights, r.Height) < 0) yield return KosToolbox.Core.Text.Txt.EngRsResolution;
+        if (Array.IndexOf(FrameRates, r.Fps) < 0) yield return KosToolbox.Core.Text.Txt.EngRsFrameRate;
+        if (r.Codec is null || Array.IndexOf(Codecs, r.Codec) < 0) yield return KosToolbox.Core.Text.Txt.EngRsCodec;
+        if (r.Seconds is < MinSeconds or > MaxSeconds) yield return KosToolbox.Core.Text.Txt.EngRsLength(MinSeconds, MaxSeconds / 60);
         if (r.Quality == ReplayQuality.Custom)
         {
-            if (r.Kbps is < MinKbps or > MaxKbps) yield return $"The replay bitrate must be {MinKbps / 1000}–{MaxKbps / 1000} Mbit/s.";
+            if (r.Kbps is < MinKbps or > MaxKbps) yield return KosToolbox.Core.Text.Txt.EngRsBitrate(MinKbps / 1000, MaxKbps / 1000);
             else if (r.Kbps > BudgetKbps(r.Seconds))
-                yield return $"At {r.Kbps / 1000.0:0.#} Mbit/s a {r.Seconds} s clip takes too much memory: at most {BudgetKbps(r.Seconds) / 1000.0:0.#} Mbit/s for that length.";
+                yield return KosToolbox.Core.Text.Txt.EngRsTooMuchMemory(r.Kbps / 1000.0, r.Seconds, BudgetKbps(r.Seconds) / 1000.0);
         }
-        if (r.OutVolume is < 0 or > MaxVolume || r.MicVolume is < 0 or > MaxVolume) yield return $"The replay volumes must be 0–{MaxVolume} %.";
-        if (r.Apps is null || r.Apps.Count > MaxApps || r.Apps.Any(a => AppProblem(a) is not null)) yield return $"The replay's programs must be up to {MaxApps} program names, like game.exe.";
-        else if (r.Audio == ReplayAudio.Apps && r.Apps.Count == 0) yield return "Choose the programs whose sound the replay records.";
+        if (r.OutVolume is < 0 or > MaxVolume || r.MicVolume is < 0 or > MaxVolume) yield return KosToolbox.Core.Text.Txt.EngRsVolumes(MaxVolume);
+        if (r.Apps is null || r.Apps.Count > MaxApps || r.Apps.Any(a => AppProblem(a) is not null)) yield return KosToolbox.Core.Text.Txt.EngRsApps(MaxApps);
+        else if (r.Audio == ReplayAudio.Apps && r.Apps.Count == 0) yield return KosToolbox.Core.Text.Txt.EngRsChooseApps;
         if (r.Mic is not null && MicProblem(r.Mic) is { } mic) yield return mic;
-        if (r.Folder is not null && ScreenshotSettings.FolderProblem(r.Folder) is not null) yield return "The clip folder must be a full local path, like D:\\Clips.";
-        if (r.FolderLimitGb is < 0 or > MaxFolderLimitGb) yield return "The clip folder's limit must be 0 (none) to 16384 GB.";
-        foreach (var (key, name) in new[] { (r.SaveHotkey, "save clip"), (r.ToggleHotkey, "replay on/off") })
-            if (ScreenshotSettings.HotkeyProblem(key) is { } e) yield return $"The {name} hotkey {e}";
+        if (r.Folder is not null && ScreenshotSettings.FolderProblem(r.Folder) is not null) yield return KosToolbox.Core.Text.Txt.EngRsFolder;
+        if (r.FolderLimitGb is < 0 or > MaxFolderLimitGb) yield return KosToolbox.Core.Text.Txt.EngRsFolderLimit;
+        foreach (var (key, name) in new[] { (r.SaveHotkey, KosToolbox.Core.Text.Txt.EngKeySaveClip), (r.ToggleHotkey, KosToolbox.Core.Text.Txt.EngKeyReplayToggle) })
+            if (ScreenshotSettings.HotkeyProblem(key) is { } e) yield return KosToolbox.Core.Text.Txt.EngHotkeyProblem(name, e);
     }
 
     /// <summary>A program name the replay may record: a file name ending in .exe, no path.</summary>
     public static string? AppProblem(string? name) =>
         name is { Length: >= 5 and <= 64 } && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && name.Trim() == name
-            ? null : "Enter a program name, like game.exe.";
+            ? null : KosToolbox.Core.Text.Txt.EngRsAppName;
 
     /// <summary>"default" or a Windows sound device id ({0.0.1.00000000}.{guid}).</summary>
     public static string? MicProblem(string mic) =>
         mic == "default" || mic is { Length: > 0 and <= 160 } && mic.All(ch => char.IsAsciiLetterOrDigit(ch) || "{}.-#&_".Contains(ch))
-            ? null : "The replay's microphone isn't a sound device.";
+            ? null : KosToolbox.Core.Text.Txt.EngRsMic;
 
     /// <summary>A configuration from before the replay, or edited by hand: missing parts get the defaults, and a replay key another
     /// feature already has moves aside (the others keep theirs).</summary>
@@ -123,13 +123,13 @@ public static class Hotkeys
 {
     public static IEnumerable<(string Id, string Name, Hotkey? Key)> All(GovernorConfig c)
     {
-        yield return ("gamemode", "gamemode", c.Hotkey);
-        yield return ("killswitch", "killswitch", c.KillswitchHotkey);
-        yield return ("shot-region", "region screenshot", c.Screenshots?.RegionHotkey);
-        yield return ("shot-full", "full-screen screenshot", c.Screenshots?.FullHotkey);
-        yield return ("replay-save", "save clip", c.Replay?.SaveHotkey);
-        yield return ("replay-toggle", "replay on/off", c.Replay?.ToggleHotkey);
-        yield return ("panel", "quick panel", c.Panel?.Hotkey);
+        yield return ("gamemode", KosToolbox.Core.Text.Txt.EngKeyGamemode, c.Hotkey);
+        yield return ("killswitch", KosToolbox.Core.Text.Txt.EngKeyKillswitch, c.KillswitchHotkey);
+        yield return ("shot-region", KosToolbox.Core.Text.Txt.EngKeyShotRegion, c.Screenshots?.RegionHotkey);
+        yield return ("shot-full", KosToolbox.Core.Text.Txt.EngKeyShotFull, c.Screenshots?.FullHotkey);
+        yield return ("replay-save", KosToolbox.Core.Text.Txt.EngKeySaveClip, c.Replay?.SaveHotkey);
+        yield return ("replay-toggle", KosToolbox.Core.Text.Txt.EngKeyReplayToggle, c.Replay?.ToggleHotkey);
+        yield return ("panel", KosToolbox.Core.Text.Txt.EngKeyQuickPanel, c.Panel?.Hotkey);
     }
 
     /// <summary>Whether another feature than <paramref name="id"/> has that key.</summary>
@@ -146,6 +146,6 @@ public static class Hotkeys
         for (var i = 0; i < all.Count; i++)
             for (var j = 0; j < i; j++)
                 if ((all[i].Id.StartsWith("replay", StringComparison.Ordinal) || all[i].Id == "panel") && all[i].Key is { } a && all[j].Key is { } b && a.Modifiers == b.Modifiers && a.Key == b.Key)
-                    yield return $"The {all[i].Name} hotkey is the same as the {all[j].Name} hotkey.";
+                    yield return KosToolbox.Core.Text.Txt.EngHotkeysSame(all[i].Name, all[j].Name);
     }
 }

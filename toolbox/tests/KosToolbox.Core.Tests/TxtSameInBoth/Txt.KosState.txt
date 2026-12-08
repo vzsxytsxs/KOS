@@ -1,0 +1,13 @@
+# Txt.KosState.cs: the same in English and Portuguese on purpose
+SfcCommand             # commands
+DismCommand
+StoreAnalyzeCommand
+StoreCleanupCommand
+StoreResetBaseCommand
+RepairRunning          # percent and the tool's own status line
+HealthColName          # "Item" is the Portuguese word too
+HealthOk
+HealthStore            # product names
+HealthWinget
+HealthNotRecorded      # a dash
+KosShortValue          # the value itself (only "(empty)" is translated)

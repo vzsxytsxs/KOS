@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Diagnostics;
 using System.Security.Cryptography;
 
@@ -12,7 +13,7 @@ public sealed class UtilmanSetting : ISetting
     public string Key => "file:system32-utilman";
     public string Display => @"System32\Utilman.exe";
     public bool MachineWide => true;
-    public string? Unavailable() => File.Exists(Utilman) && File.Exists(Cmd) ? null : "Utilman.exe or cmd.exe is missing.";
+    public string? Unavailable() => File.Exists(Utilman) && File.Exists(Cmd) ? null : Txt.SetNoUtilman;
 
     public string? Read()
     {

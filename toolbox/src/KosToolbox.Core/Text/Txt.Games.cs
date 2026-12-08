@@ -3,62 +3,87 @@ namespace KosToolbox.Core.Text;
 /// <summary>Texts for the Games page: the library KOS Engine reads from the launchers, and each game's panel (its gamemode settings).</summary>
 public static partial class Txt
 {
-    public const string PageGames = "Games",
-        PageGamesSubtitle = "Every game your launchers installed, with what gamemode does for each one.";
-    public const string GamesSearch = "Search games", GamesSortLastPlayed = "Last played", GamesSortName = "Name", GamesSortLauncher = "Launcher",
-        GamesAdd = "Add a game…", GamesAddTitle = "A game's program", GamesRefresh = "Read the launchers again",
-        GamesEmpty = "No games found. KOS reads Steam, Epic, GOG, EA app, Ubisoft Connect and Riot from their own files; add any other game with Add a game.",
-        GamesNoEngine = "KOS Engine hasn't listed the games yet: it reads the launchers when it starts. Is it running?",
-        GamesNotRead = "Battle.net and Xbox app games aren't read (their lists aren't in a format KOS can check): add them with Add a game.";
+    public static string PageGames => L("Games", "Jogos");
+    public static string PageGamesSubtitle => L("Every game your launchers installed, with what gamemode does for each one.", "Todos os jogos que os seus launchers instalaram, com o que o Gamemode faz em cada um.");
+    public static string GamesSearch => L("Search games", "Pesquisar jogos");
+    public static string GamesSortLastPlayed => L("Last played", "Jogado por último");
+    public static string GamesSortName => L("Name", "Nome");
+    public static string GamesSortLauncher => "Launcher";
+    public static string GamesAdd => L("Add a game…", "Adicionar um jogo…");
+    public static string GamesAddTitle => L("A game's program", "O programa de um jogo");
+    public static string GamesRefresh => L("Read the launchers again", "Ler os launchers de novo");
+    public static string GamesEmpty => L("No games found. KOS reads Steam, Epic, GOG, EA app, Ubisoft Connect and Riot from their own files; add any other game with Add a game.", "Nenhum jogo encontrado. O KOS lê Steam, Epic, GOG, EA app, Ubisoft Connect e Riot pelos arquivos deles; adicione qualquer outro jogo com Adicionar um jogo.");
+    public static string GamesNoEngine => L("KOS Engine hasn't listed the games yet: it reads the launchers when it starts. Is it running?", "O KOS Engine ainda não listou os jogos: ele lê os launchers quando inicia. Ele está rodando?");
+    public static string GamesNotRead => L("Battle.net and Xbox app games aren't read (their lists aren't in a format KOS can check): add them with Add a game.", "Jogos do Battle.net e do app Xbox não são lidos (as listas deles não estão num formato que o KOS consiga conferir): adicione-os com Adicionar um jogo.");
 
     // the panel
-    public const string GamePlay = "Play", GameOpenFolder = "Open folder", GameStorage = "Storage", GameCompress = "Compress folder", GameUncompress = "Uncompress",
-        GameSave = "Save", GameReset = "Remove this game's settings", GameRemoveAdded = "Remove from the library",
-        GameAutoTitle = "Turns gamemode on", GameAutoHelp = "Gamemode turns on by itself while this game runs. Off: the game is left out of automatic gamemode.",
-        GameChooseProgram = "Choose its program…",
-        GamePanelSettingsTitle = "When this game turns gamemode on",
-        GamePanelSettingsHelp = "Applied when the game opens and put back when gamemode ends, only where it is still as gamemode left it. KOS Governor's game list shows the same settings.",
-        GameProfileLabel = "Governor profile", GameGpuLabel = "GPU overclock profile", GameVibranceLabel = "Digital vibrance", GameHdrLabel = "HDR",
-        GameDpiLabel = "Mouse DPI", GamePollingLabel = "Polling rate", GameLightingLabel = "Lighting", GameColorLabel = "Color (hex)",
-        GameEqLabel = "Equalizer", GameFpsLabel = "FPS limit", GameModeLabel = "Resolution and refresh rate",
-        GameUnchanged = "Unchanged", GamePanelActiveProfile = "The active profile", GameHdrOn = "On", GameHdrOff = "Off",
-        GameReplayLabel = "Instant replay", GameReplayAsSet = "As KOS Governor's replay settings say", GameReplayOff = "Off for this game",
-        GameReplayOn = "On for this game (also with the replay off)",
-        GameReplayHelp = "Whether KOS Engine's instant replay records while this game has gamemode on (KOS Governor › Instant replay has the rest of its settings).",
-        GameHistoryTitle = "History", GameHistoryNone = "No session recorded yet: the history starts the next time this game turns gamemode on.";
+    public static string GamePlay => L("Play", "Jogar");
+    public static string GameOpenFolder => L("Open folder", "Abrir pasta");
+    public static string GameStorage => L("Storage", "Armazenamento");
+    public static string GameCompress => L("Compress folder", "Compactar pasta");
+    public static string GameUncompress => L("Uncompress", "Descompactar");
+    public static string GameSave => L("Save", "Salvar");
+    public static string GameReset => L("Remove this game's settings", "Remover as configurações deste jogo");
+    public static string GameRemoveAdded => L("Remove from the library", "Remover da biblioteca");
+    public static string GameAutoTitle => L("Turns gamemode on", "Liga o Gamemode");
+    public static string GameAutoHelp => L("Gamemode turns on by itself while this game runs. Off: the game is left out of automatic gamemode.", "O Gamemode liga sozinho enquanto este jogo roda. Desligado: o jogo fica fora do Gamemode automático.");
+    public static string GameChooseProgram => L("Choose its program…", "Escolher o programa…");
+    public static string GamePanelSettingsTitle => L("When this game turns gamemode on", "Quando este jogo liga o Gamemode");
+    public static string GamePanelSettingsHelp => L("Applied when the game opens and put back when gamemode ends, only where it is still as gamemode left it. KOS Governor's game list shows the same settings.", "Aplicadas quando o jogo abre e desfeitas quando o Gamemode termina, só onde ainda está como o Gamemode deixou. A lista de jogos do KOS Governor mostra as mesmas configurações.");
+    public static string GameProfileLabel => L("Governor profile", "Perfil do Governor");
+    public static string GameGpuLabel => L("GPU overclock profile", "Perfil de overclock da GPU");
+    public static string GameVibranceLabel => L("Digital vibrance", "Vibração digital");
+    public static string GameHdrLabel => "HDR";
+    public static string GameDpiLabel => L("Mouse DPI", "DPI do mouse");
+    public static string GamePollingLabel => L("Polling rate", "Taxa de polling");
+    public static string GameLightingLabel => L("Lighting", "Iluminação");
+    public static string GameColorLabel => L("Color (hex)", "Cor (hex)");
+    public static string GameEqLabel => L("Equalizer", "Equalizador");
+    public static string GameFpsLabel => L("FPS limit", "Limite de FPS");
+    public static string GameModeLabel => L("Resolution and refresh rate", "Resolução e taxa de atualização");
+    public static string GameUnchanged => L("Unchanged", "Sem mudança");
+    public static string GamePanelActiveProfile => L("The active profile", "O perfil ativo");
+    public static string GameHdrOn => L("On", "Ligado");
+    public static string GameHdrOff => L("Off", "Desligado");
+    public static string GameReplayLabel => L("Instant replay", "Replay instantâneo");
+    public static string GameReplayAsSet => L("As KOS Governor's replay settings say", "Como dizem as configurações de replay do KOS Governor");
+    public static string GameReplayOff => L("Off for this game", "Desligado para este jogo");
+    public static string GameReplayOn => L("On for this game (also with the replay off)", "Ligado para este jogo (mesmo com o replay desligado)");
+    public static string GameReplayHelp => L("Whether KOS Engine's instant replay records while this game has gamemode on (KOS Governor › Instant replay has the rest of its settings).", "Se o replay instantâneo do KOS Engine grava enquanto este jogo está com o Gamemode ligado (KOS Governor › Replay instantâneo tem o resto das configurações).");
+    public static string GameHistoryTitle => L("History", "Histórico");
+    public static string GameHistoryNone => L("No session recorded yet: the history starts the next time this game turns gamemode on.", "Nenhuma sessão registrada ainda: o histórico começa na próxima vez que este jogo ligar o Gamemode.");
 
-    public static string GameProgramUnknown(string launcher) =>
-        $"KOS doesn't know this game's program yet: it learns it the first time the game runs, or choose it. {launcher}'s files don't name it.";
-    public static string GameProgram(string program) => $"Program: {program}.exe";
-    public static string GameHelperProgram(string program) => $"{program}.exe looks like a helper (installer, crash reporter), not the game.";
-    public static string GameLastPlayed(DateTime? utc) => utc is { } t ? $"Last played {t.ToLocalTime():d}" : "Never played (as far as the launcher knows)";
-    public static string GameCount(int shown, int all) => shown == all ? Count(all, "game") : $"{shown} of {Count(all, "game")}";
-    public static string GamePanelSaved(string name) => $"{name}: settings saved. They apply the next time it turns gamemode on.";
-    public static string GamePanelCleared(string name) => $"{name}: its own settings removed.";
-    public static string GameStarted(string name) => $"{name}: started through its launcher.";
-    public static string GameNotStarted(string name, string why) => $"{name} wasn't started: {why}";
-    public static string GameAutoOff(string name) => $"{name} no longer turns gamemode on by itself.";
-    public static string GameAutoOn(string name) => $"{name} turns gamemode on by itself again.";
-    public static string GameAdded(string name) => $"{name} added to the library. KOS Engine lists it in a few seconds.";
-    public static string GameBadNumber(string field) => $"{field} must be a whole number.";
-    public static string GameNeedsProgram => "Save needs the game's program: run the game once, or choose its program.";
+    public static string GameProgramUnknown(string launcher) => L($"KOS doesn't know this game's program yet: it learns it the first time the game runs, or choose it. {launcher}'s files don't name it.", $"O KOS ainda não conhece o programa deste jogo: ele aprende na primeira vez que o jogo roda, ou escolha-o. Os arquivos do {launcher} não o citam.");
+    public static string GameProgram(string program) => L($"Program: {program}.exe", $"Programa: {program}.exe");
+    public static string GameHelperProgram(string program) => L($"{program}.exe looks like a helper (installer, crash reporter), not the game.", $"{program}.exe parece um auxiliar (instalador, relator de erros), não o jogo.");
+    public static string GameLastPlayed(DateTime? utc) => utc is { } t ? L($"Last played {t.ToLocalTime():d}", $"Jogado por último em {t.ToLocalTime():d}") : L("Never played (as far as the launcher knows)", "Nunca jogado (pelo que o launcher sabe)");
+    public static string GameCount(int shown, int all) => shown == all ? Count(all, L("game", "jogo")) : L($"{shown} of {Count(all, "game")}", $"{shown} de {Count(all, "jogo")}");
+    public static string GamePanelSaved(string name) => L($"{name}: settings saved. They apply the next time it turns gamemode on.", $"{name}: configurações salvas. Valem na próxima vez que ele ligar o Gamemode.");
+    public static string GamePanelCleared(string name) => L($"{name}: its own settings removed.", $"{name}: as configurações próprias foram removidas.");
+    public static string GameStarted(string name) => L($"{name}: started through its launcher.", $"{name}: iniciado pelo launcher.");
+    public static string GameNotStarted(string name, string why) => L($"{name} wasn't started: {why}", $"{name} não foi iniciado: {why}");
+    public static string GameAutoOff(string name) => L($"{name} no longer turns gamemode on by itself.", $"{name} não liga mais o Gamemode sozinho.");
+    public static string GameAutoOn(string name) => L($"{name} turns gamemode on by itself again.", $"{name} liga o Gamemode sozinho de novo.");
+    public static string GameAdded(string name) => L($"{name} added to the library. KOS Engine lists it in a few seconds.", $"{name} adicionado à biblioteca. O KOS Engine o lista em alguns segundos.");
+    public static string GameBadNumber(string field) => L($"{field} must be a whole number.", $"{field} deve ser um número inteiro.");
+    public static string GameNeedsProgram => L("Save needs the game's program: run the game once, or choose its program.", "Salvar precisa do programa do jogo: rode o jogo uma vez, ou escolha o programa.");
 
     // why an option is unavailable (shown instead of the control)
-    public const string GameVibranceNone = "Unavailable: NVIDIA's driver doesn't report digital vibrance for the main screen (KOS sets it only through NVIDIA's driver).",
-        GameHdrNone = "Unavailable: the main screen can't do HDR (or Windows doesn't report it).",
-        GameGpuNoCard = "Unavailable: GPU profiles are for NVIDIA cards, and none was found.",
-        GameGpuNoProfile = "There is no GPU profile \"{0}\".",
-        GameGpuNoProfiles = "No GPU profile saved yet: make one on GPU › Overclock.",
-        GameLightingHelp = "On each device whose gamemode profile on the Peripherals page sets lighting.",
-        GamePanelDpiHelp = "On each device whose gamemode profile on the Peripherals page sets DPI or polling rate.";
+    public static string GameVibranceNone => L("Unavailable: NVIDIA's driver doesn't report digital vibrance for the main screen (KOS sets it only through NVIDIA's driver).", "Indisponível: o driver da NVIDIA não informa a vibração digital da tela principal (o KOS só a define pelo driver da NVIDIA).");
+    public static string GameHdrNone => L("Unavailable: the main screen can't do HDR (or Windows doesn't report it).", "Indisponível: a tela principal não tem HDR (ou o Windows não o informa).");
+    public static string GameGpuNoCard => L("Unavailable: GPU profiles are for NVIDIA cards, and none was found.", "Indisponível: perfis de GPU são para placas NVIDIA, e nenhuma foi encontrada.");
+    public static string GameGpuNoProfile => L("There is no GPU profile \"{0}\".", "Não existe perfil de GPU \"{0}\".");
+    public static string GameGpuNoProfiles => L("No GPU profile saved yet: make one on GPU › Overclock.", "Nenhum perfil de GPU salvo ainda: crie um em GPU › Overclock.");
+    public static string GameLightingHelp => L("On each device whose gamemode profile on the Peripherals page sets lighting.", "Em cada dispositivo cujo perfil de Gamemode na página Periféricos define a iluminação.");
+    public static string GamePanelDpiHelp => L("On each device whose gamemode profile on the Peripherals page sets DPI or polling rate.", "Em cada dispositivo cujo perfil de Gamemode na página Periféricos define DPI ou taxa de polling.");
 
     // history (item 3)
     public static string GameHistoryLine(DateTime start, int minutes, double? fps, double? low, int? cpuTemp, int? gpuTemp) =>
         $"{start.ToLocalTime():g} · {minutes} min" + (fps is { } f ? $" · {f:0} FPS" : "") + (low is { } l ? $" · 1 % low {l:0}" : "")
         + (cpuTemp is { } c ? $" · CPU {c} °C" : "") + (gpuTemp is { } g ? $" · GPU {g} °C" : "");
-    public static string GameHistoryChange(string what, string from, string to) => $"{what} changed: {from} → {to}";
-    public static string GameHistoryDrop(string what, string version, double before, double after) =>
-        $"Average FPS fell from {before:0} to {after:0} after {what} {version}.";
-    public const string GameHistoryDriver = "GPU driver", GameHistoryWindows = "Windows build",
-        GameHistoryFpsNote = "FPS and 1 % low come from RTSS while it measured the game; sessions without RTSS show none.";
+    public static string GameHistoryChange(string what, string from, string to) => L($"{what} changed: {from} → {to}", $"{what} mudou: {from} → {to}");
+    public static string GameHistoryDrop(string what, string version, double before, double after) => L($"Average FPS fell from {before:0} to {after:0} after {what} {version}.", $"O FPS médio caiu de {before:0} para {after:0} depois de {what} {version}.");
+    public static string GameHistoryDriver => L("GPU driver", "Driver da GPU");
+    public static string GameHistoryWindows => L("Windows build", "Build do Windows");
+    public static string GameHistoryFpsNote => L("FPS and 1 % low come from RTSS while it measured the game; sessions without RTSS show none.", "O FPS e o 1 % low vêm do RTSS enquanto ele mediu o jogo; sessões sem RTSS não mostram nada.");
 }

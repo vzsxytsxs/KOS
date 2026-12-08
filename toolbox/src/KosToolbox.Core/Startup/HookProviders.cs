@@ -31,7 +31,7 @@ public sealed class SystemHookProvider : IStartupProvider
         var system32 = Environment.SystemDirectory;
 
         // AppInit DLLs: loaded into every program that loads user32 when LoadAppInit_DLLs is 1 (and Secure Boot is off).
-        foreach (var (path, bits) in new[] { (NtCurrent, ""), (NtCurrent32, " (32-bit)") })
+        foreach (var (path, bits) in new[] { (NtCurrent, ""), (NtCurrent32, Txt.Suffix32Bit) })
         {
             using var k = hklm.OpenSubKey($@"{path}\Windows");
             if (k?.GetValue("AppInit_DLLs") is not string dlls || dlls.Trim().Length == 0) continue;
@@ -42,7 +42,7 @@ public sealed class SystemHookProvider : IStartupProvider
         }
 
         // Image hijacks: Windows starts the Debugger instead of the program (KOS uses systray.exe to keep programs from starting).
-        foreach (var (path, bits) in new[] { (NtCurrent, ""), (NtCurrent32, " (32-bit)") })
+        foreach (var (path, bits) in new[] { (NtCurrent, ""), (NtCurrent32, Txt.Suffix32Bit) })
         {
             using var root = hklm.OpenSubKey($@"{path}\Image File Execution Options");
             if (root is null) continue;
@@ -104,7 +104,7 @@ public sealed class SystemHookProvider : IStartupProvider
 
         // Winsock: transport and name-space providers loaded into every program that uses the network (one row per DLL).
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (catalog, bits) in new[] { ("Catalog_Entries64", ""), ("Catalog_Entries", " (32-bit)") })
+        foreach (var (catalog, bits) in new[] { ("Catalog_Entries64", ""), ("Catalog_Entries", Txt.Suffix32Bit) })
         {
             using (var protocols = hklm.OpenSubKey($@"{Winsock}\Protocol_Catalog9\{catalog}"))
                 if (protocols is not null)

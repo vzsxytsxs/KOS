@@ -1,0 +1,15 @@
+# Txt.Startup.cs: the same in English and Portuguese on purpose
+SourceDrivers          # "Drivers" is the Portuguese word too
+SourceDriver
+GroupDrivers
+WordDriver
+GroupLogon             # Windows uses "logon" in Portuguese
+SourceRunHkcu          # registry key names
+SourceRunOnceHkcu
+SourceRunHklm
+SourceRunOnceHklm
+SourceAppInit          # Windows mechanism names
+SourceBootExecute
+SourceKnownDlls
+SourceActiveSetup
+SourceWinlogon

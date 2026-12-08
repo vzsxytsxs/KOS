@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows.Input;
 using KosToolbox.Core.Display;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.ViewModels;
 
@@ -35,9 +36,9 @@ public sealed class TimingEditorViewModel : ObservableObject
         _preferred = preferred;
         Modes = new[]
         {
-            new Choice((int)TimingMode.Manual, "Manual"), new Choice((int)TimingMode.LcdStandard, "Automatic - LCD standard"),
-            new Choice((int)TimingMode.LcdNative, "Automatic - LCD native"), new Choice((int)TimingMode.LcdReduced, "Automatic - LCD reduced"),
-            new Choice((int)TimingMode.Exact, "Exact"), new Choice((int)TimingMode.ExactReduced, "Exact reduced"),
+            new Choice((int)TimingMode.Manual, Txt.StartManual), new Choice((int)TimingMode.LcdStandard, Txt.TimingAutoLcdStandard),
+            new Choice((int)TimingMode.LcdNative, Txt.TimingAutoLcdNative), new Choice((int)TimingMode.LcdReduced, Txt.TimingAutoLcdReduced),
+            new Choice((int)TimingMode.Exact, Txt.TimingExact), new Choice((int)TimingMode.ExactReduced, Txt.TimingExactReduced),
         };
         CopyCommand = new RelayCommand(() => { _clipboard = Build(); Raise(nameof(CanPaste)); try { System.Windows.Clipboard.SetText(Summary); } catch { /* clipboard busy */ } });
         PasteCommand = new RelayCommand(() => { if (_clipboard is { } t) { _mode = TimingMode.Manual; Load(t); } }, () => _clipboard is not null);
@@ -116,10 +117,10 @@ public sealed class TimingEditorViewModel : ObservableObject
     int VTot => _va + _vb;
     public double ActualHz => HTot == 0 || VTot == 0 ? 0 : _clock * 1000.0 / ((double)HTot * VTot);
     public double ActualKhz => HTot == 0 ? 0 : _clock / (double)HTot;
-    public string ActualRefresh => $"Actual: {ActualHz.ToString("0.000", CultureInfo.InvariantCulture)} Hz";
-    public string ActualHorizontal => $"Actual: {ActualKhz.ToString("0.000", CultureInfo.InvariantCulture)} kHz";
+    public string ActualRefresh => Txt.TimingActual($"{ActualHz.ToString("0.000", CultureInfo.InvariantCulture)} Hz");
+    public string ActualHorizontal => Txt.TimingActual($"{ActualKhz.ToString("0.000", CultureInfo.InvariantCulture)} kHz");
     public string Summary => $"{_ha} x {_va}{(_interlaced ? "i" : "")} @ {ActualHz.ToString("0.000", CultureInfo.InvariantCulture)} Hz ({(_clock / 1000.0).ToString("0.00", CultureInfo.InvariantCulture)} MHz) [{HPolarity}/{VPolarity}]";
-    public string? Error => Build().Problem() is { } p ? $"This timing can't be stored in an EDID ({p})." : null;
+    public string? Error => Build().Problem() is { } p ? Txt.TimingNotStorable(p) : null;
     public bool IsValid => Error is null;
 
     string T(string name) => _text.GetValueOrDefault(name, "");

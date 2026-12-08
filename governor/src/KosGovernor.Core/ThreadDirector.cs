@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -190,12 +191,12 @@ public sealed class ThreadDirector(CpuTopology topo)
 
     /// <summary>The decision shown for a thread of the game: its own core, or why it was left alone or waits.</summary>
     internal static string Decision(bool own, ulong core, double busy, bool refused, bool spinner, string? ineligible) =>
-        own ? $"Own core: CPU {CpuSpec.FormatList(core)}"
-        : refused ? "Left alone: can't be changed"
-        : ineligible is not null ? $"Left alone: {ineligible}"
-        : spinner ? "Left alone: spins on a wait"
-        : busy < HeavyShare ? $"Waits: under {HeavyShare:P0}"
-        : "Waits for a free core";
+        own ? Txt.EngDirOwnCore(CpuSpec.FormatList(core))
+        : refused ? Txt.EngDirRefused
+        : ineligible is not null ? Txt.EngDirLeftAlone(ineligible)
+        : spinner ? Txt.EngDirSpins
+        : busy < HeavyShare ? Txt.EngDirWaitsUnder($"{HeavyShare:P0}")
+        : Txt.EngDirWaitsFree;
 
     bool Undo(GamemodeSystemState state)
     {
@@ -232,7 +233,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         Log.Info($"Thread director: {game.Name} on CPUs {CpuSpec.FormatList(_gameCores)}"
                  + (_cores.Count == 0 ? " (too few cores to give its busiest threads their own)." : $"; CPUs {CpuSpec.FormatList(reserved)} kept for its {_cores.Count} busiest thread(s).")
                  + (interrupts is null ? "" : $" Most interrupt work: {interrupts.Busiest()}."));
-        Note($"Started on {game.Name} (CPUs {CpuSpec.FormatList(_gameCores)})");
+        Note(Txt.EngDirStarted(game.Name, CpuSpec.FormatList(_gameCores)));
         Measure(game, 0); // the starting point of the first window
         return changed;
     }
@@ -273,7 +274,7 @@ public sealed class ThreadDirector(CpuTopology topo)
             var input = inputCpus is not null && c.Any(l => inputCpus.Contains(l.Index));
             var work = interrupts is null ? 0 : c.Sum(l => interrupts.GetValueOrDefault(l.Index));
             if (!input && work < QuietInterruptMs) continue;
-            var why = input ? "input stack in the last trace" : $"interrupt work ({work:0.#} ms in the last trace)";
+            var why = input ? Txt.EngDirInputStack : Txt.EngDirInterruptWork($"{work:0.#}");
             foreach (var l in c) result[l.Index] = why;
         }
         return result;
@@ -380,7 +381,7 @@ public sealed class ThreadDirector(CpuTopology topo)
             state.Isolated.Remove(t);
             changed = true;
             Log.Info($"Thread director: {game.Name} thread {t.Tid} calmed down; back to the game's cores.");
-            Note($"Thread {t.Tid} calmed down; back to the game's cores");
+            Note(Txt.EngDirCalmed(t.Tid));
         }
         var free = new Queue<ulong>(_cores.Where(c => !state.Isolated.Exists(t => t.Pid == game.Pid && t.Mask == c)));
         foreach (var key in add)
@@ -425,7 +426,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         _widened = wide;
         Log.Info(wide ? $"Thread director: {game.Name} kept its cores {load:P0} busy for {WidenSeconds:0} s; widened to CPUs {CpuSpec.FormatList(wideMask == 0 ? topo.AllMask : wideMask)}."
                       : $"Thread director: {game.Name} calmed down; back to CPUs {CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)}.");
-        Note(wide ? $"Widened: game at {load:P0} for {WidenSeconds:0} s" : $"Narrowed back to CPUs {CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)}");
+        Note(wide ? Txt.EngDirWidened($"{load:P0}", $"{WidenSeconds:0}") : Txt.EngDirNarrowed(CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)));
         return true;
     }
 
@@ -440,14 +441,14 @@ public sealed class ThreadDirector(CpuTopology topo)
 
     string? Ineligible(int tid, long created, ulong processAffinity, Func<int, long, bool> threadHasRule)
     {
-        if (threadHasRule(tid, created)) return "has a rule";
-        if (ThreadControl.Description(tid) is { } d && PoolWords.Any(w => d.Contains(w, StringComparison.OrdinalIgnoreCase))) return "worker or pool thread";
+        if (threadHasRule(tid, created)) return Txt.EngDirHasRule;
+        if (ThreadControl.Description(tid) is { } d && PoolWords.Any(w => d.Contains(w, StringComparison.OrdinalIgnoreCase))) return Txt.EngDirWorker;
         using var h = ThreadControl.Open(tid, Native.ThreadQueryLimited);
-        if (h is null) return "can't be read";
-        if (ThreadControl.ReadCpuSets(h, topo) is not 0) return "pinned by the game";
+        if (h is null) return Txt.EngDirUnreadable;
+        if (ThreadControl.ReadCpuSets(h, topo) is not 0) return Txt.EngDirPinned;
         var basic = new Native.ThreadBasicInformation();
         return Native.NtQueryInformationThread(h, Native.ThreadBasicInformationClass, ref basic, Marshal.SizeOf<Native.ThreadBasicInformation>(), out _) >= 0
-               && (ulong)basic.AffinityMask == processAffinity ? null : "pinned by the game";
+               && (ulong)basic.AffinityMask == processAffinity ? null : Txt.EngDirPinned;
     }
 
     bool Pin(GamemodeSystemState state, ProcessEntry game, int tid, long created, ulong core)
@@ -470,7 +471,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         state.Isolated.Add(new DirectedThread { Pid = game.Pid, Tid = tid, Create = created, Mask = core, Ideal = ideal });
         var name = ThreadControl.Description(tid) is { } d ? $" ({d})" : "";
         Log.Info($"Thread director: {game.Name} thread {tid}{name} gets CPUs {CpuSpec.FormatList(core)} to itself.");
-        Note($"Thread {tid}{name} got CPU {CpuSpec.FormatList(core)}");
+        Note(Txt.EngDirGotCore(tid, name, CpuSpec.FormatList(core)));
         return true;
     }
 
@@ -552,7 +553,7 @@ public sealed class ThreadDirector(CpuTopology topo)
             }
         }
         if (names.Count > 0) Log.Info($"Thread director: Realtime priority or time-critical threads lowered in {string.Join(", ", names)}.");
-        if (names.Count > 0) { _loweredNames.UnionWith(names); Note($"Lowered in {string.Join(", ", names)}"); }
+        if (names.Count > 0) { _loweredNames.UnionWith(names); Note(Txt.EngDirLowered(string.Join(", ", names))); }
         return names.Count > 0;
     }
 

@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -166,16 +167,16 @@ public static class EqRegistration
                 replaces = true;
                 if (otherChild?.GetValueOrDefault(FxKey(5)) is { } wrapped && IsClsid(wrapped) && !IsOther(wrapped) && !IsOurs(wrapped)
                     && !wrapped.Equals(WindowsStreamEffect, StringComparison.OrdinalIgnoreCase))
-                    return new EqFxPlan([], replaces, $"its driver has a stream effect of its own ({wrapped}, hosted by {OtherEqualizerName}); KOS Equalizer doesn't stack with it yet.");
+                    return new EqFxPlan([], replaces, Txt.EqRefuseStreamHosted($"{wrapped}", OtherEqualizerName));
             }
             else if (sfx is not null && !IsOurs(sfx.Text) && !string.Equals(sfx.Text?.Trim(), WindowsStreamEffect, StringComparison.OrdinalIgnoreCase))
-                return new EqFxPlan([], replaces, $"its driver has a stream effect of its own ({sfx}); KOS Equalizer doesn't stack with it yet.");
+                return new EqFxPlan([], replaces, Txt.EqRefuseStream($"{sfx}"));
             var inEndpointSlot = Get(FxKey(7));
             if (inEndpointSlot is not null && !IsOurs(inEndpointSlot.Text) && !IsOther(inEndpointSlot.Text))
-                return new EqFxPlan([], replaces, $"its driver has an endpoint effect of its own ({inEndpointSlot}); KOS Equalizer doesn't stack with it yet.");
+                return new EqFxPlan([], replaces, Txt.EqRefuseEndpoint($"{inEndpointSlot}"));
             var composite5 = changes.FirstOrDefault(c => c.Name == FxKey(15)) is { } c5 ? c5.After : Get(FxKey(15));
             if (composite5 is not null && composite5.Items.Any(i => !IsOurs(i)))
-                return new EqFxPlan([], replaces, $"its driver has endpoint effects of its own ({composite5}); KOS Equalizer doesn't stack with them yet.");
+                return new EqFxPlan([], replaces, Txt.EqRefuseEndpoints($"{composite5}"));
             Change(FxKey(5), FxValue.String(ClsidText));
             if (Get(ModesKey(5)) is null) Change(ModesKey(5), FxValue.Multi([ModeDefault]));
             return new EqFxPlan(changes, replaces, null);
@@ -184,17 +185,17 @@ public static class EqRegistration
         // The endpoint-effect slot: KOS Equalizer, unless the driver has an effect of its own there.
         var efx = Get(FxKey(7));
         if (efx is not null && !IsOurs(efx.Text) && !IsOther(efx.Text))
-            return new EqFxPlan([], replaces, $"its driver has an endpoint effect of its own ({efx}); KOS Equalizer doesn't stack with it yet.");
+            return new EqFxPlan([], replaces, Txt.EqRefuseEndpoint($"{efx}"));
         if (efx is not null && IsOther(efx.Text))
         {
             replaces = true;
             // What the other equalizer wrapped there is the driver's own endpoint effect (speaker protection, say): refused too.
             if (otherChild?.GetValueOrDefault(FxKey(7)) is { } hosted && IsClsid(hosted) && !IsOther(hosted) && !IsOurs(hosted))
-                return new EqFxPlan([], replaces, $"its driver has an endpoint effect of its own ({hosted}, hosted by {OtherEqualizerName}); KOS Equalizer doesn't stack with it yet.");
+                return new EqFxPlan([], replaces, Txt.EqRefuseEndpointHosted($"{hosted}", OtherEqualizerName));
         }
         var composite = changes.FirstOrDefault(c => c.Name == FxKey(15)) is { } c15 ? c15.After : Get(FxKey(15));
         if (composite is not null && composite.Items.Any(i => !IsOurs(i)))
-            return new EqFxPlan([], replaces, $"its driver has endpoint effects of its own ({composite}); KOS Equalizer doesn't stack with them yet.");
+            return new EqFxPlan([], replaces, Txt.EqRefuseEndpoints($"{composite}"));
         Change(FxKey(7), FxValue.String(ClsidText));
         if (Get(ModesKey(7)) is null) Change(ModesKey(7), FxValue.Multi([ModeDefault]));
         return new EqFxPlan(changes, replaces, null);
@@ -324,10 +325,10 @@ public static class EqRegistration
             return new EqStatus(EqDeviceState.On, null, record.ReplacedOther, line, time);
         }
         if (record is not null)
-            return new EqStatus(EqDeviceState.ChangedSince, "The device's effects were changed since (a driver update?): turn it off, then on again.", record.ReplacedOther);
-        if (fx is null) return new EqStatus(EqDeviceState.Unsupported, "This device has no audio effects key.", false);
+            return new EqStatus(EqDeviceState.ChangedSince, Txt.EqChangedSince, record.ReplacedOther);
+        if (fx is null) return new EqStatus(EqDeviceState.Unsupported, Txt.EqNoEffectsKey, false);
         var plan = Plan(fx, ReadOtherChild(endpointId), EffectSlot(endpointId));
-        if (plan.Refused is { } refused) return new EqStatus(EqDeviceState.Unsupported, "This device " + refused, false);
+        if (plan.Refused is { } refused) return new EqStatus(EqDeviceState.Unsupported, Txt.EqThisDevice(refused), false);
         return new EqStatus(plan.ReplacesOther ? EqDeviceState.OtherEqualizer : EqDeviceState.Off, null, false);
     }
 
@@ -365,7 +366,7 @@ public static class EqRegistration
         if (Record(journal, endpointId) is not null) throw new InvalidOperationException("KOS Equalizer is already on for this device.");
         var fx = ReadFx(endpointId) ?? throw new InvalidOperationException("This device has no audio effects key, so an effect can't be added to it.");
         var plan = Plan(fx, ReadOtherChild(endpointId), EffectSlot(endpointId));
-        if (plan.Refused is { } refused) throw new InvalidOperationException("This device " + refused);
+        if (plan.Refused is { } refused) throw new InvalidOperationException(Txt.EqThisDevice(refused));
 
         var record = new EqEndpointRecord { EndpointId = endpointId, Name = name, Changes = plan.Changes.ToList(), ReplacedOther = plan.ReplacesOther, Activated = DateTime.UtcNow };
         journal.Endpoints.Add(record);
@@ -438,7 +439,7 @@ public static class EqRegistration
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"KOS Equalizer: deleting {EqSettingsFile.PathFor(endpointId)} failed: {ex.Message}"); }
         Log.Info($"KOS Equalizer off for {record.Name} ({endpointId}); left as found: {(changedSince.Count == 0 ? "none" : string.Join(", ", changedSince))}");
-        RestartAudio($"KOS Equalizer is off for {record.Name}");
+        RestartAudio(Txt.EqOffFor(record.Name));
         return changedSince;
     }
 
@@ -499,8 +500,7 @@ public static class EqRegistration
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or TimeoutException)
         {
             Log.Error($"KOS Equalizer: {done ?? "turning on"}: the audio service didn't restart", ex);
-            throw new InvalidOperationException(done is null ? $"Windows Audio didn't restart ({ex.Message})."
-                : $"{done}, but Windows Audio didn't restart ({ex.Message}). Restart Windows Audio in Services, or the PC.");
+            throw new InvalidOperationException(done is null ? Txt.EqAudioNoRestart(ex.Message) : Txt.EqAudioNoRestartAfter(done, ex.Message));
         }
     }
 }

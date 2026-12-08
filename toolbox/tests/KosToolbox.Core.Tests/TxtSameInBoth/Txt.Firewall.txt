@@ -1,0 +1,9 @@
+# Txt.Firewall.cs: the same in English and Portuguese on purpose
+PageFirewall           # "Firewall" is the Portuguese word too
+FwKosSwitch            # product name
+FwTabLog               # "Log", as the other pages say it
+FwTabHosts             # the hosts file's name
+FwPresetNtp            # protocol name
+FwPresetWindowsUpdate  # product name
+FwTurnedOn             # "KOS Firewall: <status>." has no word to translate
+FwProfileName          # a table of the three profile keys: a text it doesn't know (the dump's "[p0]") comes back unchanged; TxtLanguageTests' FirewallProfiles checks the three

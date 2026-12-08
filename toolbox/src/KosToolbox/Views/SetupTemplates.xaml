@@ -213,10 +213,10 @@
             <StackPanel Visibility="{Binding ShowUpdates, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowUpdates}">
                 <StackPanel DataContext="{Binding Updates}">
                     <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,10"
-                               Text="Programs from the Apps tab with a newer version: Chocolatey's own list for the ones it installed, and the developer's newest release for the downloaded ones. Updating goes through the same downloads and signature check as installing." />
+                               Text="{x:Static t:Txt.SetupUpdatesIntro}" />
                     <DockPanel LastChildFill="False" Margin="0,0,0,10">
-                        <Button Style="{StaticResource PrimaryButton}" Content="Update selected" Command="{Binding UpdateCommand}" />
-                        <Button Content="Check again" Margin="8,0,0,0" Command="{Binding CheckCommand}" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.SetupUpdateSelected}" Command="{Binding UpdateCommand}" />
+                        <Button Content="{x:Static t:Txt.UpdateCheckAgain}" Margin="8,0,0,0" Command="{Binding CheckCommand}" />
                     </DockPanel>
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
                     <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
@@ -247,15 +247,15 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"
-                                       Text="Installs a free Microsoft Store app without the Store app, a Microsoft account or Windows Update: its packages come from the Store's own delivery service, are checked against the hash it lists and installed for this user. Type the app's name, or paste its Store link (apps.microsoft.com) or its id." />
+                                       Text="{x:Static t:Txt.StoreIntro}" />
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding ServicesNote}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
                                        Visibility="{Binding ServicesNote, Converter={StaticResource NotEmptyToVis}}" />
                             <DockPanel Margin="0,12,0,0">
                                 <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.Cancel}" Command="{Binding CancelCommand}" Margin="6,0,0,0"
                                         Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Find" Command="{Binding FindCommand}" Margin="6,0,0,0" MinWidth="80" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.StoreFind}" Command="{Binding FindCommand}" Margin="6,0,0,0" MinWidth="80" />
                                 <TextBox Text="{Binding Link, UpdateSourceTrigger=PropertyChanged}" Tag="https://apps.microsoft.com/detail/9WZDNCRFHVN5" VerticalContentAlignment="Center"
-                                         AutomationProperties.Name="App name, Store link or product id" />
+                                         AutomationProperties.Name="{x:Static t:Txt.StoreQueryName}" />
                             </DockPanel>
                             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}">
                                 <TextBlock.Style>
@@ -274,7 +274,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,3,0,3">
-                                        <Button DockPanel.Dock="Right" Content="Select" Margin="12,0,0,0" VerticalAlignment="Center"
+                                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.SetupSelect}" Margin="12,0,0,0" VerticalAlignment="Center"
                                                 Command="{Binding DataContext.PickCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
@@ -290,7 +290,7 @@
                     <Border Style="{StaticResource Card}" Visibility="{Binding HasProduct, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Install" Command="{Binding InstallCommand}" MinWidth="90" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.SetupInstall}" Command="{Binding InstallCommand}" MinWidth="90" />
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                             <ItemsControl ItemsSource="{Binding Packages}" Focusable="False" Margin="0,8,0,0">

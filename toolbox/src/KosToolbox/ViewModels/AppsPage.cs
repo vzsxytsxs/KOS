@@ -114,7 +114,7 @@ public sealed class AppsPageViewModel : PageViewModel
     public ICommand UninstallCommand { get; }
     public ICommand UninstallCheckedCommand { get; }
     public int CheckedCount => _allPrograms.Count(p => p.IsChecked);
-    public string UninstallCheckedText => $"Uninstall checked ({CheckedCount})";
+    public string UninstallCheckedText => Txt.AppsUninstallChecked(CheckedCount);
     public bool HasChecked => CheckedCount > 0;
 
     void CheckedChanged()
@@ -141,11 +141,11 @@ public sealed class AppsPageViewModel : PageViewModel
             {
                 var p = targets[i];
                 var silent = await Task.Run(() => InstalledPrograms.Silent(p)) is not null;
-                Report($"{p.Name} ({i + 1} of {targets.Count}): {(silent ? "uninstalling silently…" : "finish its uninstaller…")}", false);
+                Report(Txt.AppsUninstallProgress(p.Name, i + 1, targets.Count, silent), false);
                 var trace = await Task.Run(() => Core.Apps.Leftovers.Trace(p));
                 try { await InstalledPrograms.UninstallAsync(p, silent: true); }
                 catch (Exception ex) { problems.Add($"{p.Name}: {ex.Message}"); continue; }
-                if (await Task.Run(() => InstalledPrograms.StillInstalled(p))) problems.Add($"{p.Name} is still listed.");
+                if (await Task.Run(() => InstalledPrograms.StillInstalled(p))) problems.Add(Txt.AppsStillListed(p.Name));
                 else traces.Add(trace);
             }
             await RefreshAsync();
@@ -155,7 +155,7 @@ public sealed class AppsPageViewModel : PageViewModel
                 Report(Txt.ScanningLeftovers, false);
                 found = await ShowLeftoversAsync(traces, force: false);
             }
-            var done = $"{traces.Count} of {targets.Count} removed" + (found > 0 ? $", {found} leftover(s) found: check what to delete." : ".");
+            var done = Txt.AppsUninstallDone(traces.Count, targets.Count, found);
             return (problems.Count == 0 ? done : $"{done} {string.Join(" ", problems)}", problems.Count > 0);
         });
     }

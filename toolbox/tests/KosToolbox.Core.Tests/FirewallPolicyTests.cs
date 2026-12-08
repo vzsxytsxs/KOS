@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Firewall;
+using KosToolbox.Core.Text;
 using Xunit;
 
 namespace KosToolbox.Core.Tests;
@@ -422,6 +423,40 @@ public class FirewallRulesTests
         Assert.Equal(3, config.Rules.Count);
         // They build into filters: none is left out.
         Assert.Empty(FirewallPolicy.Build(config, [], _ => true).Skipped);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void APresetAddedInOneLanguageIsThereInTheOther(bool addedIn, bool switchedTo)
+    {
+        var config = new FirewallConfig();
+        using (UiLanguage.Use(addedIn)) FirewallRules.AddMissing(config, FirewallRules.Ntp().Concat(FirewallRules.NetworkDiscovery()));
+        foreach (var r in config.Rules) r.Enabled = false; // the user turned them off: the preset must not bring a second, enabled allow
+
+        using (UiLanguage.Use(switchedTo))
+        {
+            Assert.NotEqual(config.Rules[2].Name, FirewallRules.NetworkDiscovery()[1].Name); // the names do differ
+            Assert.Equal(0, FirewallRules.AddMissing(config, FirewallRules.Ntp().Concat(FirewallRules.NetworkDiscovery())));
+        }
+        Assert.Equal(3, config.Rules.Count);
+        Assert.All(config.Rules, r => Assert.False(r.Enabled));
+        // A custom rule of the user's own keeps its name as the only one.
+        Assert.Equal(1, FirewallRules.AddMissing(config, [new FirewallRule { Kind = FirewallRuleKind.Custom, Name = "Mine", Protocol = Wfp.ProtocolUdp, RemotePorts = "9" }]));
+        Assert.Equal(0, FirewallRules.AddMissing(config, [new FirewallRule { Kind = FirewallRuleKind.Custom, Name = "mine", Protocol = Wfp.ProtocolUdp, RemotePorts = "9" }]));
+    }
+
+    [Fact]
+    public void EveryPresetIsInTheLanguageDedup()
+    {
+        // Every public method of FirewallRules that builds rules is a preset the Firewall page offers: each must be in AllPresets, or
+        // its rules would be added again after a language switch.
+        var presets = typeof(FirewallRules).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(m => m.ReturnType == typeof(FirewallRule[]) && m.GetParameters().Length == 0).ToList();
+        Assert.Equal(new[] { "NetworkDiscovery", "Ntp" }, presets.Select(m => m.Name).Order());
+        var all = FirewallRules.AllPresets().Select(r => r.Name).ToList();
+        foreach (var m in presets)
+            Assert.All((FirewallRule[])m.Invoke(null, null)!, r => Assert.Contains(r.Name, all));
     }
 
     [Fact]

@@ -187,7 +187,7 @@ public sealed class MainViewModel : ObservableObject
             var q = _search.Trim();
             if (q.Length < 2) { Current = _selected; return; }
             var results = new CatalogPageViewModel("search", Txt.SearchResults(q), "", Txt.SearchSubtitle,
-                _all.Where(i => Matches(i.SearchText, q)), i => PageTitle(i.Page) + (i.Tab is null ? "" : " › " + i.Tab), singleTab: true);
+                _all.Where(i => Matches(i.SearchText, q)), i => PageTitle(i.Page) + (i.Tab is null ? "" : " › " + Txt.CatalogHeading(i.Tab)), singleTab: true);
             Current = results;
             Fire(results.EnsureLoadedAsync());
         }

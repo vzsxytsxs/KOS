@@ -256,7 +256,7 @@ public sealed class BiosPageViewModel : PageViewModel
             if (!_cpu.IsAmd && !_cpu.IsIntel) return Txt.BiosRecommendedNone;
             var found = _rows.Where(r => r.HasRecommended).ToList();
             var differ = found.Where(r => !r.IsRecommended).ToList();
-            var processor = _cpu.IsIntel ? "Intel" : _cpu.IsNewerRyzen ? "AMD Ryzen 7000 and newer" : "AMD";
+            var processor = _cpu.IsIntel ? "Intel" : _cpu.IsNewerRyzen ? Txt.BiosRyzen7000AndNewer : "AMD";
             return Txt.BiosRecommendedStatus(processor, found.Count, differ.Count, differ.Count(r => r.Recommendation!.Optional));
         }
     }

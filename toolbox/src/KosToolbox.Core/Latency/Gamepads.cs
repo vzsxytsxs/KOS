@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -19,14 +20,14 @@ public static class Gamepads
     {
         var list = new List<PadDevice>();
         for (var slot = 0; slot < 4; slot++)
-            if (PadNative.XInputGetState(slot, out _) == 0) list.Add(new PadDevice($"Xbox controller (XInput {slot + 1})", PadKind.XInput, slot));
+            if (PadNative.XInputGetState(slot, out _) == 0) list.Add(new PadDevice(Txt.PadXbox(slot + 1), PadKind.XInput, slot));
         foreach (var c in HidDevices.Collections())
         {
             if (c.UsagePage != 0x01 || c.Usage is not (0x04 or 0x05) || c.InputLength == 0) continue;
             // XInput pads also have a HID collection ("IG_" in the path, Microsoft's documented marker): read once, through XInput
             if (c.Path.Contains("IG_", StringComparison.OrdinalIgnoreCase)) continue;
             var kind = ControllerTest.KindOf(c.VendorId, c.ProductId);
-            var name = c.Product ?? kind switch { PadKind.DualShock4 => "DualShock 4", PadKind.DualSense => "DualSense", _ => $"Controller {c.VendorId:X4}:{c.ProductId:X4}" };
+            var name = c.Product ?? kind switch { PadKind.DualShock4 => "DualShock 4", PadKind.DualSense => "DualSense", _ => Txt.PadController($"{c.VendorId:X4}:{c.ProductId:X4}") };
             list.Add(new PadDevice(c.Bluetooth ? $"{name} (Bluetooth)" : name, kind, Path: c.Path, Bluetooth: c.Bluetooth));
         }
         return list;

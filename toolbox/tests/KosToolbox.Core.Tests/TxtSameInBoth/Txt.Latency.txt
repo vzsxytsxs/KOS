@@ -1,0 +1,10 @@
+# Txt.Latency.cs: the same in English and Portuguese on purpose
+LatencyDrivers         # "Drivers" is the Portuguese word too
+ColDriver
+ColIsrs                # technical names
+ColDpcs
+Microseconds           # number and unit only
+Milliseconds
+MouseCpi               # unit
+PingHostLabel          # technical names used in Portuguese
+PingJitterLabel
