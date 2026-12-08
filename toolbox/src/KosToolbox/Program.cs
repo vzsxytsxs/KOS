@@ -74,6 +74,10 @@ public static class Program
         if (args.Length >= 2 && args[0] == "--screenshot-harness") return ScreenshotHarnessEntry.Run(args);
 #endif
 
+        // SYSTEM task at every boot (boot safety net): counts the boot, or puts back a change Windows didn't come up well after; exits.
+        if (args.Length == 1 && args[0] == "--boot-guard")
+            return Core.Safety.BootGuard.RunAtBoot();
+
         // Logon task of the GPU page: applies the saved values (revalidated) and exits.
         if (args.Length == 1 && args[0] == "--gpu-apply")
             return Core.Gpu.GpuTuner.RunAtSignIn();

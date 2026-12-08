@@ -43,6 +43,19 @@ public class GamemodeNoticeTests
         => Assert.Equal(refused, SignIn.DisableProblem(kosStartChosen, windowsStart) is not null);
 
     [Fact]
+    public void TurningTheSignInTaskOff_DropsTheChangeWaitingForAGoodBoot() // nothing would confirm it: kept, not put back after two boots
+    {
+        var guard = KosToolbox.Core.Safety.GuardFiles.Folder; // under the test sandbox's TheKOS
+        Directory.CreateDirectory(guard);
+        File.WriteAllText(KosToolbox.Core.Safety.GuardFiles.Pending, "boots=0\r\nconfirm=120\r\nchange=hvci on off\r\n");
+        File.WriteAllText(KosToolbox.Core.Safety.GuardFiles.UndoScript, "@echo off\r\n");
+        SignIn.DropBootGuard();
+        Assert.False(File.Exists(KosToolbox.Core.Safety.GuardFiles.Pending));
+        Assert.False(File.Exists(KosToolbox.Core.Safety.GuardFiles.UndoScript));
+        SignIn.DropBootGuard(); // nothing pending: nothing to do
+    }
+
+    [Fact]
     public void AShortTextKeepsOneLineOfRoom_ALongOneGrows()
     {
         Assert.Equal(NoticePopup.Height(0), NoticePopup.Height(20));

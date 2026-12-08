@@ -84,8 +84,15 @@ public static class EngineHost
         {
             var handles = new WaitHandle[] { stop, reload, toggle, engine.Wake, showStatus, firewall.Wake };
             var trimmed = false;
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            var guardOpen = true; // boot safety net: confirms a good boot once the engine has run long enough (up to an hour after start)
             while (true)
             {
+                if (guardOpen && started.Elapsed >= TimeSpan.FromSeconds(KosToolbox.Core.Safety.GuardState.MinConfirm))
+                {
+                    try { guardOpen = started.Elapsed < TimeSpan.FromHours(1) && File.Exists(KosToolbox.Core.Safety.GuardFiles.Pending) && !KosToolbox.Core.Safety.GuardFiles.Confirm(started.Elapsed); }
+                    catch (Exception ex) { Log.Error("Boot safety net: confirming the boot failed", ex); guardOpen = false; }
+                }
                 try { using (TaskMeter.Measure(EngineTask.Rules)) engine.Tick(); }
                 catch (Exception ex) { Log.Error("Engine tick failed", ex); }
                 try { using (TaskMeter.Measure(EngineTask.FanCurve)) fans.Sync(); }

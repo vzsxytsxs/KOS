@@ -80,6 +80,7 @@ public sealed class TweakEngine
                 return new(true, Txt.AlreadySet(label), before);
 
             var snapshot = TakeSnapshot(tweak, before);
+            string? notProtected = null;
             Log.Info($"Apply {tweak.Id} -> {option}: started (before: {before.Status} {before.Option})");
             try
             {
@@ -103,6 +104,7 @@ public sealed class TweakEngine
                     else
                     {
                         if (tweak.Prepare?.Invoke(option) is { } notReady) return new(false, notReady, before);
+                        if (machine.Count > 0) notProtected = Safety.BootGuard.Arm(tweak, option, before); // a restart change: put back if Windows doesn't come up well
                         foreach (var (s, v) in machine) Write(s, v);
                     }
                     foreach (var (s, v) in UserWrites(tweak, option)) Write(s, v);
@@ -114,7 +116,7 @@ public sealed class TweakEngine
 
             var result = await VerifyAsync(tweak, option, label);
             Remember(tweak, snapshot, option, result.State);
-            return result;
+            return notProtected is null ? result : result with { Message = $"{result.Message} {Txt.BootGuardNotProtected(notProtected)}" };
         }
         catch (ElevationCancelledException ex) { return Fail(tweak, ex.Message); }
         catch (Exception ex) { Log.Error($"Apply {tweak.Id} -> {option}: failed", ex); return Fail(tweak, ex.Message); }

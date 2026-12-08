@@ -842,6 +842,11 @@ begin
       else begin
         if (Part = 'engine') and (EngineCommand('--setup sign-in off') <> 0) then // Windows' Start menu is back already (above)
           Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
+        // The boot safety net needs both: the Toolbox runs its SYSTEM task, KOS Engine confirms a good start. Without one, it would undo for nothing.
+        if (Part = 'engine') or (Part = 'toolbox') then begin
+          Run(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "TheKOS\Boot safety net" /F');
+          DeleteFile(ExpandConstant('{commonappdata}\TheKOS\BootGuard\pending.txt'));
+        end;
         RemovePart(Part);
       end;
     end;
@@ -1050,6 +1055,9 @@ begin
   Sleep(1000);
   // The phone API's Windows Firewall rule (KOS Firewall's own rule goes with its config); exit 1 when there is none.
   Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="KOS Phone API"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // The boot safety net: its SYSTEM task runs the Toolbox, and nothing would confirm a good start without KOS Engine.
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "TheKOS\Boot safety net" /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  DelIf(Data + '\BootGuard');
   DelIf(Kos + '\toolbox'); DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder');
   if not KeepEqualizer then DelIf(Kos + '\equalizer');
   RemoveDir(Kos);
