@@ -133,8 +133,8 @@ public static partial class KosCatalog
             .Add(new RegistrySetting(Hive.LocalMachine, "SYSTEM\\CurrentControlSet\\Control\\Power", "EnergyEstimationEnabled", RegistryValueKind.DWord), ("desktop", S("0")), ("laptop", S("1")))
             .Add(new PowerSetting(new Guid("501a4d13-42af-4429-9fd1-a8218c268e20"), new Guid("ee12f906-d277-404b-b6da-e5fa1a576df5"), "PCI Express link state power management"), ("desktop", S("0")), ("laptop", S("1")))
             .Add(new PowerSetting(new Guid("0012ee47-9041-4b5d-9b77-535fba8b1442"), new Guid("d639518a-e56d-4345-8af2-b9f32fb26109"), "Primary NVMe idle timeout"), ("desktop", S("0")), ("laptop", Any))
-            .Script("desktop", new ScriptRef("Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1") { Args = "desktop" })
-            .Script("laptop", new ScriptRef("Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "1D8B233A3DBE6E3E4202DA2700307E98AA56C796FE5DCA17E3E662EF277E87E1") { Args = "laptop" })
+            .Script("desktop", new ScriptRef("Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "C1FC32FD8D8BFF2D61EFAF275B901CE1077C8AC6424F3CA7601A253DF9C41CFC") { Args = "desktop" })
+            .Script("laptop", new ScriptRef("Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "C1FC32FD8D8BFF2D61EFAF275B901CE1077C8AC6424F3CA7601A253DF9C41CFC") { Args = "laptop" })
             .With(t => { t.RequiresReboot = true; t.Source = "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"; t.Measurable = true; }),
     };
 }
