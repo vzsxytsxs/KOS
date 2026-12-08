@@ -364,7 +364,7 @@ internal sealed class QuickPanelWindow : IDisposable
         if (first > 0 || first + count < rows.Count)
         {
             SelectObject(hdc, small);
-            Text(hdc, $"{first + 1}–{first + count} of {rows.Count}", new Rect { Left = 0, Top = height - S(QuickPanelModel.Pad + 2), Right = width - S(QuickPanelModel.Pad), Bottom = height }, S3, 0x0020 | 0x0004 | 0x0002);
+            Text(hdc, KosToolbox.Core.Text.Txt.EngPanelPage(first + 1, first + count, rows.Count), new Rect { Left = 0, Top = height - S(QuickPanelModel.Pad + 2), Right = width - S(QuickPanelModel.Pad), Bottom = height }, S3, 0x0020 | 0x0004 | 0x0002);
         }
         SelectObject(hdc, old);
         foreach (var f in new[] { label, bold, small, head }) DeleteObject(f);

@@ -32,7 +32,7 @@ public class BuilderPackagingTests
     public void KosEngineTrayDoesNotOpenKosBuilder()
     {
         var host = Read("governor", "src", "KosGovernor.Core", "EngineHost.cs");
-        Assert.Contains("Open KOS Equalizer", host); // the tray's app entries are here
+        Assert.Contains("EngMenuOpen(\"KOS Equalizer\")", host); // the tray's app entries are here ("Open KOS Equalizer", a Txt pair)
         Assert.DoesNotMatch(new Regex(@"KosBuilder|""builder""|KOS Builder", RegexOptions.IgnoreCase), host);
     }
 }

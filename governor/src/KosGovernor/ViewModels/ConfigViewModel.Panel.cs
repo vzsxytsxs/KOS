@@ -21,7 +21,7 @@ public sealed partial class ConfigViewModel
                 if (value == IsShown) return;
                 // The list keeps the panel's own order, whatever order the parts are switched on in.
                 owner.Mutate(c => c.Panel.Items = value ? QuickPanelSettings.AllItems.Where(i => i == id || c.Panel.Items.Contains(i)).ToList() : c.Panel.Items.Where(i => i != id).ToList(),
-                    value ? $"The panel shows {Name.ToLowerInvariant()}." : $"The panel doesn't show {Name.ToLowerInvariant()}.");
+                    Txt.GcPanelShows(Name.ToLowerInvariant(), value));
             }
         }
         internal void Refresh() => Raise(nameof(IsShown));
@@ -36,25 +36,25 @@ public sealed partial class ConfigViewModel
         ChangePanelHotkeyCommand = new RelayCommand(() => Capture("panel"));
         PanelParts =
         [
-            new(this, "gamemode", "Gamemode", "Its switch"),
-            new(this, "profile", "Profile", "The active Governor profile"),
-            new(this, "fps-limit", "FPS limit", "Gamemode's RTSS frame limit (with RTSS)"),
-            new(this, "volume", "Volume", "The default output's volume and mute"),
-            new(this, "apps", "Programs' volume", "Up to 5 programs playing sound"),
-            new(this, "output", "Sound output", "The default output"),
-            new(this, "readings", "Readings", "FPS (RTSS), CPU and GPU load and temperature"),
-            new(this, "clip", "Save clip", "The instant replay's last seconds"),
-            new(this, "screenshot", "Screenshot", "Saved where screenshots go"),
-            new(this, "deck", "Stream Deck", "Up to 6 of the toolbox's Phone › Stream Deck buttons"),
-            new(this, "gpu", "GPU profile", "The toolbox's gamemode GPU profile, on or back"),
+            new(this, "gamemode", Txt.PanelGamemode, Txt.GcPartGamemodeHelp),
+            new(this, "profile", Txt.PanelProfile, Txt.GcPartProfileHelp),
+            new(this, "fps-limit", Txt.PanelFpsLimit, Txt.GcPartFpsHelp),
+            new(this, "volume", Txt.PanelVolume, Txt.GcPartVolumeHelp),
+            new(this, "apps", Txt.GcPartApps, Txt.GcPartAppsHelp),
+            new(this, "output", Txt.GcPartOutput, Txt.GcPartOutputHelp),
+            new(this, "readings", Txt.GcPartReadings, Txt.GcPartReadingsHelp),
+            new(this, "clip", Txt.PanelSaveClip, Txt.GcPartClipHelp),
+            new(this, "screenshot", Txt.PanelScreenshot, Txt.GcPartScreenshotHelp),
+            new(this, "deck", Txt.DeckTitle, Txt.GcPartDeckHelp),
+            new(this, "gpu", Txt.PanelGpuProfile, Txt.GcPartGpuHelp),
         ];
     }
 
-    public bool PanelOn { get => P.Enabled; set { if (value != P.Enabled) Mutate(c => c.Panel.Enabled = value, value ? $"Quick panel on: {KeyText(P.Hotkey)} opens it." : "Quick panel off: its key is free."); } }
+    public bool PanelOn { get => P.Enabled; set { if (value != P.Enabled) Mutate(c => c.Panel.Enabled = value, value ? Txt.GcPanelOn(KeyText(P.Hotkey)) : Txt.GcPanelOff); } }
     public bool PanelInCaptures
     {
         get => P.ShowInCaptures;
-        set { if (value != P.ShowInCaptures) Mutate(c => c.Panel.ShowInCaptures = value, value ? "Screenshots and clips can show the panel." : "Screenshots and clips leave the panel out."); }
+        set { if (value != P.ShowInCaptures) Mutate(c => c.Panel.ShowInCaptures = value, Txt.GcPanelInCaptures(value)); }
     }
     public string PanelHotkeyText => _capturing && _captureFor == "panel" ? PressKeys : KeyText(P.Hotkey);
 

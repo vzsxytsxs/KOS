@@ -23,7 +23,7 @@ public sealed partial class ConfigViewModel
             {
                 Title = exe, Summary = Labels.Summary(r), IsProcess = true, Weight = FontWeights.SemiBold, Indent = new Thickness(12, 0, 0, 0),
                 EditCommand = new RelayCommand(() => EditRule(list, exe)),
-                DeleteCommand = new RelayCommand(() => Delete($"the rule for {exe}", c => list(c.Active).RemoveAll(x => x.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)))),
+                DeleteCommand = new RelayCommand(() => Delete(Txt.GcTheRuleFor(exe),c => list(c.Active).RemoveAll(x => x.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)))),
                 AddServiceCommand = new RelayCommand(() => EditService(list, exe, null)),
                 AddThreadCommand = new RelayCommand(() => EditThread(list, exe, null)),
             };
@@ -32,9 +32,9 @@ public sealed partial class ConfigViewModel
                 var name = s.Service;
                 yield return new RuleRow
                 {
-                    Title = $"Service: {name}", Summary = Labels.Summary(s), Indent = new Thickness(36, 0, 0, 0),
+                    Title = Txt.GcServiceRow(name),Summary = Labels.Summary(s), Indent = new Thickness(36, 0, 0, 0),
                     EditCommand = new RelayCommand(() => EditService(list, exe, name)),
-                    DeleteCommand = new RelayCommand(() => Delete($"the rule for the service {name}", c => Find(list(c.Active), exe)?.Services.RemoveAll(x => x.Service == name))),
+                    DeleteCommand = new RelayCommand(() => Delete(Txt.GcTheServiceRule(name),c => Find(list(c.Active), exe)?.Services.RemoveAll(x => x.Service == name))),
                 };
             }
             for (var i = 0; i < r.Threads.Count; i++)
@@ -46,7 +46,7 @@ public sealed partial class ConfigViewModel
                 {
                     Title = title, Summary = Labels.Summary(t), Indent = new Thickness(36, 0, 0, 0),
                     EditCommand = new RelayCommand(() => EditThread(list, exe, index)),
-                    DeleteCommand = new RelayCommand(() => Delete("this thread rule", c => Find(list(c.Active), exe)?.Threads.RemoveAt(index))),
+                    DeleteCommand = new RelayCommand(() => Delete(Txt.GcThisThreadRule,c => Find(list(c.Active), exe)?.Threads.RemoveAt(index))),
                 };
             }
         }
@@ -56,7 +56,7 @@ public sealed partial class ConfigViewModel
 
     void Delete(string what, Action<GovernorConfig> remove)
     {
-        if (Dialog.Confirm("Delete", $"Delete {what}?", "Delete")) Mutate(remove, "Deleted.");
+        if (Dialog.Confirm(Txt.GcDelete, Txt.GcDeleteAsk(what), Txt.GcDelete)) Mutate(remove, Txt.GcDeleted);
     }
 
     void EditRule(Func<Profile, List<ProcessRule>> list, string? exe)
@@ -73,7 +73,7 @@ public sealed partial class ConfigViewModel
             edited.Threads = old?.Threads ?? new();
             if (old is null) l.Add(edited);
             else l[l.IndexOf(old)] = edited;
-        }, $"Rule for {edited.Exe} saved.");
+        }, Txt.GcRuleForSaved(edited.Exe));
     }
 
     /// <summary>
@@ -93,7 +93,7 @@ public sealed partial class ConfigViewModel
                 if (pick.Children) rule.IncludeChildren = true;
                 if (Validation.RuleProblem(rule, c.Active.Rules, c.Masks, _main.Topology) is { } problem) throw new InvalidOperationException($"{p.Name}: {problem}");
             }
-        }, $"Rules saved for {pick.Programs.Count} program(s).");
+        }, Txt.GcRulesSavedForPrograms(pick.Programs.Count));
     }
 
     void EditService(Func<Profile, List<ProcessRule>> list, string exe, string? service)
@@ -101,15 +101,15 @@ public sealed partial class ConfigViewModel
         var parent = Find(list(_config.Active), exe);
         var existing = service is null ? null : parent?.Services.FirstOrDefault(s => s.Service == service);
         var edited = RuleDialog.EditService(existing is null ? null : Clone(existing), exe, _main.ServicesOf(exe), _config,
-            s => s.Service.Length == 0 ? "Enter the service name (as in services.msc → Service name)."
-                : parent?.Services.Any(o => o != existing && o.Service.Equals(s.Service, StringComparison.OrdinalIgnoreCase)) == true ? $"There's already a rule for {s.Service}." : null);
+            s => s.Service.Length == 0 ? Txt.GcEnterServiceName
+                : parent?.Services.Any(o => o != existing && o.Service.Equals(s.Service, StringComparison.OrdinalIgnoreCase)) == true ? Txt.GcRuleExistsFor(s.Service) : null);
         if (edited is null) return;
         Mutate(c =>
         {
-            var p = Find(list(c.Active), exe) ?? throw new InvalidOperationException($"The rule for {exe} no longer exists.");
+            var p = Find(list(c.Active), exe) ?? throw new InvalidOperationException(Txt.GcRuleGone(exe));
             var i = service is null ? -1 : p.Services.FindIndex(s => s.Service == service);
             if (i < 0) p.Services.Add(edited); else p.Services[i] = edited;
-        }, $"Service rule for {edited.Service} saved.");
+        }, Txt.GcServiceRuleSaved(edited.Service));
     }
 
     void EditThread(Func<Profile, List<ProcessRule>> list, string exe, int? index)
@@ -121,8 +121,8 @@ public sealed partial class ConfigViewModel
         if (edited is null) return;
         Mutate(c =>
         {
-            var p = Find(list(c.Active), exe) ?? throw new InvalidOperationException($"The rule for {exe} no longer exists.");
+            var p = Find(list(c.Active), exe) ?? throw new InvalidOperationException(Txt.GcRuleGone(exe));
             if (index is { } at && at < p.Threads.Count) p.Threads[at] = edited; else p.Threads.Add(edited);
-        }, "Thread rule saved.");
+        }, Txt.GcThreadRuleSaved);
     }
 }

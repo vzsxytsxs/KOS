@@ -6,8 +6,16 @@ namespace KosGovernor.ViewModels;
 /// <summary>Texts for the values (lists, menus and rule summary).</summary>
 public static class Labels
 {
-    /// <summary>"BelowNormal" → "Below normal", "TimeCritical" → "Time critical".</summary>
-    public static string Long(Enum value)
+    /// <summary>"BelowNormal" → "Below normal", "TimeCritical" → "Time critical" (in the interface's language).</summary>
+    public static string Long(Enum value) => value.ToString() switch
+    {
+        "Idle" => Txt.GcLvIdle, "Lowest" => Txt.GcLvLowest, "BelowNormal" => Txt.GcLvBelowNormal, "AboveNormal" => Txt.GcLvAboveNormal,
+        "Highest" => Txt.GcLvHighest, "TimeCritical" => Txt.GcLvTimeCritical, "High" => Txt.GcLvHigh, "Realtime" => Txt.GcLvRealtime,
+        "VeryLow" => Txt.GcLvVeryLow, "Low" => Txt.GcLvLow, "Medium" => Txt.GcLvMedium, "On" => Txt.On, "Off" => Txt.Off, "Auto" => Txt.GcAuto,
+        _ => Split(value), // Normal, and names of other enums
+    };
+
+    static string Split(Enum value)
     {
         var s = value.ToString();
         var sb = new StringBuilder(s.Length + 4);
@@ -24,33 +32,37 @@ public static class Labels
         { GpuPriority.Realtime, GpuPriority.High, GpuPriority.AboveNormal, GpuPriority.Normal, GpuPriority.BelowNormal, GpuPriority.Idle };
 
     /// <summary>Narrow column: "AboveNorm", "BelowNorm".</summary>
-    public static string Short(Enum? value) => value?.ToString() switch { null => "?", "Normal" => "Normal", var s => s.Replace("Normal", "Norm") };
+    public static string Short(Enum? value) => value?.ToString() switch
+    {
+        null => "?", "BelowNormal" => Txt.GcShBelowNormal, "AboveNormal" => Txt.GcShAboveNormal, "VeryLow" => Txt.GcShVeryLow,
+        _ => Long(value), // one-word names: the same as the long one
+    };
 
     public static string ThreadPriority(int? value) => value switch
     {
         null => "?",
-        -15 => "Idle",
-        -2 => "Lowest",
-        -1 => "Below Normal",
+        -15 => Txt.GcLvIdle,
+        -2 => Txt.GcLvLowest,
+        -1 => Txt.GcTpBelowNormal,
         0 => "Normal",
-        1 => "Above Normal",
-        2 => "Highest",
-        15 => "Time Critical",
+        1 => Txt.GcTpAboveNormal,
+        2 => Txt.GcLvHighest,
+        15 => Txt.GcTpTimeCritical,
         _ => value.Value.ToString(),
     };
 
-    public static string Mask(ulong? mask, ulong all) => mask is null ? "?" : mask == all ? "All" : CpuSpec.FormatList(mask.Value);
+    public static string Mask(ulong? mask, ulong all) => mask is null ? "?" : mask == all ? Txt.GcAllCpus : CpuSpec.FormatList(mask.Value);
 
     /// <summary>CPU sets: 0 = none set, which is the same as all.</summary>
-    public static string CpuSets(ulong? mask, ulong all) => mask is null ? "?" : mask == 0 || mask == all ? "All" : CpuSpec.FormatList(mask.Value);
+    public static string CpuSets(ulong? mask, ulong all) => mask is null ? "?" : mask == 0 || mask == all ? Txt.GcAllCpus : CpuSpec.FormatList(mask.Value);
 
     public static string Check(bool? value) => value switch { null => "?", true => "✓", false => "" };
 
     public static string Summary(RuleBase r)
     {
-        var after = r is ProcessRule { DelaySeconds: > 0 and var s } ? $" (after {s} s)" : "";
-        if (r.Action == RuleAction.Terminate) return "Terminate" + after;
-        if (r.Action == RuleAction.Suspend) return "Suspend" + after;
+        var after = r is ProcessRule { DelaySeconds: > 0 and var s } ? Txt.GcSumAfter(s) : "";
+        if (r.Action == RuleAction.Terminate) return Txt.GcTerminate + after;
+        if (r.Action == RuleAction.Suspend) return Txt.GcSuspend + after;
         var parts = new List<string>();
         switch (r)
         {
@@ -58,21 +70,21 @@ public static class Labels
                 if (p.Priority is { } cpu) parts.Add($"CPU {Long(cpu)}");
                 break;
             case ThreadRule t:
-                if (t.Priority is { } tp) parts.Add($"Priority {Long(tp)}");
+                if (t.Priority is { } tp) parts.Add(Txt.GcSumPriority(Long(tp)));
                 break;
         }
         if (r.Io is { } io) parts.Add($"I/O {Long(io)}");
-        if (r.Memory is { } m) parts.Add($"Memory {Long(m)}");
-        if (r.Boost is { } b) parts.Add($"Boost {(b ? "on" : "off")}");
-        if (r is ProcessLevelRule { Efficiency: { } e }) parts.Add($"Efficiency {Long(e).ToLowerInvariant()}");
+        if (r.Memory is { } m) parts.Add(Txt.GcSumMemory(Long(m)));
+        if (r.Boost is { } b) parts.Add(Txt.GcSumBoost(b));
+        if (r is ProcessLevelRule { Efficiency: { } e }) parts.Add(Txt.GcSumEfficiency(Long(e).ToLowerInvariant()));
         if (r is ProcessLevelRule { GpuPriority: { } gpu }) parts.Add($"GPU {Long(gpu)}");
-        if (r is ThreadRule { IdealCpu: { } ideal }) parts.Add($"Ideal CPU {ideal}");
-        if (r.Affinity is { } a) parts.Add($"Affinity {CpuSpec.Label(a)}");
+        if (r is ThreadRule { IdealCpu: { } ideal }) parts.Add(Txt.GcSumIdealCpu(ideal));
+        if (r.Affinity is { } a) parts.Add(Txt.GcSumAffinity(CpuSpec.Label(a)));
         if (r.CpuSets is { } c) parts.Add($"CPU sets {CpuSpec.Label(c)}");
-        if (r is ProcessRule { IncludeChildren: true }) parts.Add("Also the programs it opens");
-        if (r is ProcessRule { PowerPlan: { } plan }) parts.Add($"Plan {PlanName(plan)}");
-        if (r is ProcessRule { CpuLimit: { } l }) parts.Add($"Limit above {l.Percent} %: −{l.Cores} CPU for {l.ForSeconds} s");
-        if (r is ProcessRule { DisplayMode: { } d }) parts.Add($"Screen {d}");
+        if (r is ProcessRule { IncludeChildren: true }) parts.Add(Txt.GcSumChildren);
+        if (r is ProcessRule { PowerPlan: { } plan }) parts.Add(Txt.GcSumPlan(PlanName(plan)));
+        if (r is ProcessRule { CpuLimit: { } l }) parts.Add(Txt.GcSumLimit(l.Percent, l.Cores, l.ForSeconds));
+        if (r is ProcessRule { DisplayMode: { } d }) parts.Add(Txt.GcSumScreen(d.ToString()!));
         return parts.Count == 0 ? "—" : string.Join(" · ", parts) + after;
     }
 

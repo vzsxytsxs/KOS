@@ -23,7 +23,7 @@ public sealed class GameSettingsRow : ObservableObject
     public string FullPath { get; }
     public bool HasFullPath { get; }
     public string Program => Path.GetFileName(FullPath);
-    public string Folder => HasFullPath ? Path.GetDirectoryName(FullPath) ?? "" : "Any folder (network priority only)";
+    public string Folder => HasFullPath ? Path.GetDirectoryName(FullPath) ?? "" : Txt.GcAnyFolder;
     public bool Dscp { get => _dscp; set => Change(GameSetting.Dscp, value); }
     public bool Fse { get => _fse; set => Change(GameSetting.FullscreenOptimizationsOff, value); }
     public bool Gpu { get => _gpu; set => Change(GameSetting.HighPerformanceGpu, value); }
@@ -52,11 +52,11 @@ public partial class GameSettingsWindow : Window
 {
     static readonly ColumnDef[] Defs =
     {
-        new("Program", "Program", 190, "Program", Center: false),
-        new("Folder", "Folder", 330, "Folder", Center: false, Fill: true),
-        new("Dscp", "Network priority", 120, "Dscp", TemplateKey: "DscpCell"),
-        new("Fse", "Fullscreen opt. off", 130, "Fse", TemplateKey: "FseCell"),
-        new("Gpu", "High-perf. GPU", 110, "Gpu", TemplateKey: "GpuCell"),
+        new("Program", Txt.FwColProgram, 190, "Program", Center: false),
+        new("Folder", Txt.GcFolder, 330, "Folder", Center: false, Fill: true),
+        new("Dscp", Txt.GcNetworkPriority, 120, "Dscp", TemplateKey: "DscpCell"),
+        new("Fse", Txt.GcFullscreenOptOff, 130, "Fse", TemplateKey: "FseCell"),
+        new("Gpu", Txt.GcHighPerfGpu, 110, "Gpu", TemplateKey: "GpuCell"),
         new("Remove", "", 90, "", TemplateKey: "RemoveCell"),
     };
 
@@ -85,9 +85,9 @@ public partial class GameSettingsWindow : Window
     void Load()
     {
         try { _rows = GameSettings.List().Select(s => new GameSettingsRow(s, Change)).ToList(); }
-        catch (Exception ex) { Status.Text = $"The settings couldn't be read: {ex.Message}"; return; }
+        catch (Exception ex) { Status.Text = Txt.GcGsUnreadable(ex.Message); return; }
         List.ItemsSource = _rows;
-        Status.Text = _rows.Count == 0 ? "No program has any of these settings. Add one, or right-click a process › Windows Settings." : $"{_rows.Count} program(s).";
+        Status.Text = _rows.Count == 0 ? Txt.GcGsNone : Txt.GcProgramCount(_rows.Count);
     }
 
     GameWindowsSettings? Change(GameSettingsRow row, GameSetting what, bool on)
@@ -111,28 +111,27 @@ public partial class GameSettingsWindow : Window
             var now = GameSettings.Read(path);
             var kept = what switch { GameSetting.Dscp => now.Dscp, GameSetting.FullscreenOptimizationsOff => now.FullscreenOptimizationsOff, _ => now.HighPerformanceGpu } == on;
             Log.Info($"Game settings: {Name(what)} {(on ? "on" : "off")} for {path}{(kept ? "" : " (not confirmed by reading back)")}.");
-            return kept ? (now, null) : (null, $"{Path.GetFileName(path)}: Windows reads {Name(what)} back as {(on ? "off" : "on")}.");
+            return kept ? (now, null) : (null, Txt.GcGsReadBack(Path.GetFileName(path), Name(what), on));
         }
         catch (Exception ex)
         {
             Log.Warn($"Game settings: {Name(what)} for {path} failed: {ex.Message}");
-            return (null, $"{Path.GetFileName(path)}: {Name(what)} wasn't changed: {ex.Message}");
+            return (null, Txt.GcGsNotChanged(Path.GetFileName(path), Name(what), ex.Message));
         }
     }
 
     internal static string Name(GameSetting what) => what switch
     {
-        GameSetting.Dscp => "network priority (DSCP 46)",
-        GameSetting.FullscreenOptimizationsOff => "fullscreen optimizations off",
-        _ => "high-performance GPU",
+        GameSetting.Dscp => Txt.GcGsDscp,
+        GameSetting.FullscreenOptimizationsOff => Txt.GcGsFse,
+        _ => Txt.GcGsGpu,
     };
 
-    internal static string Done(string path, GameSetting what, bool on) =>
-        $"{Path.GetFileName(path)}: {Name(what)} {(on ? "on" : "off")}" + (what == GameSetting.Dscp ? "" : " (takes effect the next time it starts)") + ".";
+    internal static string Done(string path, GameSetting what, bool on) => Txt.GcGsDone(Path.GetFileName(path), Name(what), on, what != GameSetting.Dscp);
 
     void OnAdd(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Choose the game's program", Filter = "Programs (*.exe)|*.exe" };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = Txt.GcChooseGameProgram, Filter = Txt.GcExeFilter };
         if (dialog.ShowDialog(this) != true) return;
         var path = dialog.FileName;
         if (_rows.FirstOrDefault(r => r.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } existing) { List.SelectedItem = existing; List.ScrollIntoView(existing); return; }
@@ -141,7 +140,7 @@ public partial class GameSettingsWindow : Window
         List.ItemsSource = null;
         List.ItemsSource = _rows;
         List.SelectedItem = row;
-        Status.Text = $"{row.Program}: tick what it should have.";
+        Status.Text = Txt.GcTickWhat(row.Program);
     }
 
     void OnRemove(object sender, RoutedEventArgs e)
@@ -155,6 +154,6 @@ public partial class GameSettingsWindow : Window
             if (Apply(row.FullPath, what, false).Error is { } error) errors.Add(error);
         }
         Load();
-        Status.Text = errors.Count == 0 ? $"{row.Program}: all three off." : string.Join(" ", errors);
+        Status.Text = errors.Count == 0 ? Txt.GcAllThreeOff(row.Program) : string.Join(" ", errors);
     }
 }

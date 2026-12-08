@@ -182,24 +182,24 @@ public static class CpuSpec
             case All: return topo.AllMask;
             case None: return 0;
             case SmtOff: return topo.SmtOffMask;
-            case PCores: return topo.IsHybrid ? topo.PCoreMask : Fail("This CPU has no E-cores.", out error);
-            case ECores: return topo.IsHybrid ? topo.ECoreMask : Fail("This CPU has no E-cores.", out error);
-            case LpECores: return topo.LpECoreMask != 0 ? topo.LpECoreMask : Fail("This CPU has no LP E-cores.", out error);
-            case VCache: return topo.VCacheMask ?? Fail("This CPU has no CCD with 3D V-Cache.", out error);
-            case FrequencyCcd: return topo.FrequencyMask ?? Fail("This CPU has no CCD with 3D V-Cache.", out error);
-            case NoCore0: return topo.NoCore0Mask != 0 ? topo.NoCore0Mask : Fail("This CPU has a single core.", out error);
+            case PCores: return topo.IsHybrid ? topo.PCoreMask : Fail(KosToolbox.Core.Text.Txt.EngCpuNoECores, out error);
+            case ECores: return topo.IsHybrid ? topo.ECoreMask : Fail(KosToolbox.Core.Text.Txt.EngCpuNoECores, out error);
+            case LpECores: return topo.LpECoreMask != 0 ? topo.LpECoreMask : Fail(KosToolbox.Core.Text.Txt.EngCpuNoLpECores, out error);
+            case VCache: return topo.VCacheMask ?? Fail(KosToolbox.Core.Text.Txt.EngCpuNoVCache, out error);
+            case FrequencyCcd: return topo.FrequencyMask ?? Fail(KosToolbox.Core.Text.Txt.EngCpuNoVCache, out error);
+            case NoCore0: return topo.NoCore0Mask != 0 ? topo.NoCore0Mask : Fail(KosToolbox.Core.Text.Txt.EngCpuSingleCore, out error);
         }
         if (spec.StartsWith(CcdPrefix, StringComparison.Ordinal))
             return int.TryParse(spec.AsSpan(CcdPrefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ccd)
                 && topo.HasCcds && ccd < topo.CacheGroups.Count
                 ? topo.CacheGroups[ccd]
-                : Fail(topo.HasCcds ? $"This CPU has CCDs 0 to {topo.CacheGroups.Count - 1}." : "This CPU has a single CCD.", out error);
+                : Fail(topo.HasCcds ? KosToolbox.Core.Text.Txt.EngCpuCcds(topo.CacheGroups.Count - 1) : KosToolbox.Core.Text.Txt.EngCpuSingleCcd, out error);
         if (spec.StartsWith(MaskPrefix, StringComparison.Ordinal))
         {
             var name = spec[MaskPrefix.Length..];
             return masks.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } m
                 ? ParseList(m.Cpus, topo, out error)
-                : Fail($"Mask \"{name}\" doesn't exist.", out error);
+                : Fail(KosToolbox.Core.Text.Txt.EngCpuNoMask(name), out error);
         }
         return ParseList(spec, topo, out error);
     }
@@ -215,10 +215,10 @@ public static class CpuSpec
         {
             var range = raw.Split('-', StringSplitOptions.TrimEntries);
             if (range.Length is 0 or > 2 || !int.TryParse(range[0], out var a) || !int.TryParse(range[^1], out var b) || a < 0 || a > b || b > 63)
-                return Fail("Use processor numbers like 0-3,6.", out error);
+                return Fail(KosToolbox.Core.Text.Txt.EngCpuListFormat, out error);
             for (var i = a; i <= b; i++) mask |= 1UL << i;
         }
-        if ((mask & ~topo.AllMask) != 0) return Fail($"This PC has processors 0 to {topo.Cpus.Count - 1}.", out error);
+        if ((mask & ~topo.AllMask) != 0) return Fail(KosToolbox.Core.Text.Txt.EngCpuRange(topo.Cpus.Count - 1), out error);
         return mask;
     }
 
@@ -227,16 +227,16 @@ public static class CpuSpec
 
     public static string Label(string? spec) => spec switch
     {
-        null or "" => "(no change)",
-        All => "All",
-        None => "None",
-        SmtOff => "SMT / HT off",
+        null or "" => KosToolbox.Core.Text.Txt.EngCpuNoChange,
+        All => KosToolbox.Core.Text.Txt.EngCpuAll,
+        None => KosToolbox.Core.Text.Txt.EngCpuNone,
+        SmtOff => KosToolbox.Core.Text.Txt.EngCpuSmtOff,
         PCores => "P-cores",
         ECores => "E-cores",
         LpECores => "LP E-cores",
-        VCache => "3D V-Cache CCD",
-        FrequencyCcd => "Frequency CCD",
-        NoCore0 => "All but core 0",
+        VCache => KosToolbox.Core.Text.Txt.EngCpuVCacheCcd,
+        FrequencyCcd => KosToolbox.Core.Text.Txt.EngCpuFrequencyCcd,
+        NoCore0 => KosToolbox.Core.Text.Txt.EngCpuNoCore0,
         _ when spec.StartsWith(CcdPrefix, StringComparison.Ordinal) => $"CCD {spec[CcdPrefix.Length..]}",
         _ when spec.StartsWith(MaskPrefix, StringComparison.Ordinal) => spec[MaskPrefix.Length..],
         _ => spec,

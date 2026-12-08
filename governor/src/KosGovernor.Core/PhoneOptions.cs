@@ -38,8 +38,8 @@ public static class PhoneOptions
 
     public static IEnumerable<string> Keys => All.Select(o => o.Key);
 
-    /// <summary>Each option's group, name and explanation from Txt, as KOS Governor's Gamemode page shows them (sent in "hello").</summary>
-    public static readonly PhoneOptionText[] Texts = KosToolbox.Core.Text.Txt.GamemodeOptions
+    /// <summary>Each option's group, name and explanation from Txt, as KOS Governor's Gamemode page shows them (sent in "hello"), in the language of the moment.</summary>
+    public static PhoneOptionText[] Texts => KosToolbox.Core.Text.Txt.GamemodeOptions
         .Select(t => new PhoneOptionText { Key = t.Key, Group = t.Group, Name = t.Name, Help = t.Help }).ToArray();
 
     /// <summary>The options as saved in the active profile (key → 0/1, or the number).</summary>

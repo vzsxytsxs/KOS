@@ -30,25 +30,30 @@ public sealed class DirectorViewModel : ObservableObject
     public bool Active => _s?.Active == true;
     public bool Waiting => !Active;
 
-    public string Title => Active ? $"Directing {Pretty(_s!.Game)}" : "Waiting for a game";
-    public string Subtitle => Active ? $"{_s!.Game} · pid {_s.Pid} · for {Since(_s.At - _s.Since)}" : "";
+    public string Title => Active ? Txt.GcDirTitle(Pretty(_s!.Game)) : Txt.GcDirWaiting;
+    public string Subtitle => Active ? Txt.GcDirSubtitle(_s!.Game, _s.Pid, Since(_s.At - _s.Since)) : "";
     public string Summary => Active
-        ? $"Game on CPU {_s!.GameCores}{(_s.Widened ? " (widened to all cores)" : "")} · {OwnCount} busiest thread(s) on their own core · game load {_s.Load:P0}"
-        : "When gamemode is on and a listed game runs, its busiest threads get a core of their own; other programs move off the game's cores.";
+        ? Txt.GcDirSummary(_s!.GameCores, _s.Widened, OwnCount, $"{_s.Load:P0}")
+        : Txt.GcDirIdleSummary;
     public double Load => _s?.Load ?? 0;
     public string WidenText => _s is null ? "" : _s.Widened
-        ? $"Narrows back below {_s.NarrowAt:P0} for {_s.NarrowSeconds:0} s ({_s.CoolSeconds:0} s so far)"
-        : $"Widens to all cores at {_s.WidenAt:P0} for {_s.WidenSeconds:0} s ({_s.HotSeconds:0} s so far)";
+        ? Txt.GcDirNarrows($"{_s.NarrowAt:P0}", $"{_s.NarrowSeconds:0}", $"{_s.CoolSeconds:0}")
+        : Txt.GcDirWidens($"{_s.WidenAt:P0}", $"{_s.WidenSeconds:0}", $"{_s.HotSeconds:0}");
     public IReadOnlyList<DirectorCoreTile> Cores => _s?.Active != true ? [] : _s.Cores.Select(Tile).ToList();
-    public IReadOnlyList<DirectorThreadRow> Threads => _s?.Active != true ? [] : _s.Threads.Select(t => new DirectorThreadRow(t.Tid.ToString(), t.Name ?? "(no name)",
-        $"{t.Busy:P0}", t.Switches is { } x ? x.ToString("N0") : "—", t.Decision, t.Decision.StartsWith("Left alone", StringComparison.Ordinal))).ToList();
+    public IReadOnlyList<DirectorThreadRow> Threads => _s?.Active != true ? [] : _s.Threads.Select(t => new DirectorThreadRow(t.Tid.ToString(), t.Name ?? Txt.GcDirNoName,
+        $"{t.Busy:P0}", t.Switches is { } x ? x.ToString("N0") : "—", t.Decision, LeftAlone(t.Decision))).ToList();
+    /// <summary>The engine writes the decision in its own language, which may differ from this window's.</summary>
+    static bool LeftAlone(string decision) => LeftAlonePrefixes.Any(p => decision.StartsWith(p, StringComparison.Ordinal));
+    /// <summary>The "Left alone: " start of Txt.EngDirLeftAlone in both languages, from the text itself.</summary>
+    static readonly string[] LeftAlonePrefixes = [Prefix(false), Prefix(true)];
+    static string Prefix(bool portuguese) { using (KosToolbox.Core.Text.UiLanguage.Use(portuguese)) return Txt.EngDirLeftAlone(""); }
     public IReadOnlyList<DirectorEventRow> History => _s?.History.Select(e => new DirectorEventRow(e.Time.ToString("T"), e.Text)).ToList() ?? [];
-    public string MovedText => _s is { Moved.Count: > 0 } s ? $"{s.Moved.Count} program(s): {string.Join(", ", s.Moved)}" : "None";
+    public string MovedText => _s is { Moved.Count: > 0 } s ? Txt.EngDirPrograms(s.Moved.Count, string.Join(", ", s.Moved)) : Txt.GcNone;
     public string LoweredText => _s is { } s && (s.Lowered.Count > 0 || s.LoweredThreads > 0)
-        ? $"{string.Join(", ", s.Lowered)}{(s.LoweredThreads > 0 ? $" · {s.LoweredThreads} time-critical thread(s)" : "")}" : "None";
+        ? $"{string.Join(", ", s.Lowered)}{(s.LoweredThreads > 0 ? Txt.GcDirTimeCriticalThreads(s.LoweredThreads) : "")}" : Txt.GcNone;
     public string AvoidedText => _s?.Cores.Where(c => c.Role == "Avoided").Select(c => $"CPU {c.Cpu}: {c.Reason}").DefaultIfEmpty("").Aggregate((a, b) => a.Length == 0 ? b : $"{a} · {b}") ?? "";
     /// <summary>The sidebar's count: the game's name while directing, else "idle".</summary>
-    public string SideText => Active ? Pretty(_s!.Game) : "idle";
+    public string SideText => Active ? Pretty(_s!.Game) : Txt.GcDirIdle;
     int OwnCount => _s?.Cores.Count(c => c.Role == "Own") ?? 0;
 
     /// <summary>The Processes column: what the director did to that process.</summary>
@@ -70,11 +75,11 @@ public sealed class DirectorViewModel : ObservableObject
 
     static DirectorCoreTile Tile(DirectorCore c) => c.Role switch
     {
-        "Own" => new($"CPU {c.Cpu}", $"Own core · thread {c.Tid}", c.Thread ?? "", c.Busy, "Own"),
-        "Free" => new($"CPU {c.Cpu}", "Kept for a busy thread", "", 0, "Free"),
-        "Avoided" => new($"CPU {c.Cpu}", "Game · no own core here", c.Reason ?? "", 0, "Avoided"),
-        "Game" => new($"CPU {c.Cpu}", "Game", "", 0, "Game"),
-        _ => new($"CPU {c.Cpu}", "Other programs", "", 0, "Other"),
+        "Own" => new($"CPU {c.Cpu}", Txt.GcDirOwnTile(c.Tid), c.Thread ?? "", c.Busy, "Own"),
+        "Free" => new($"CPU {c.Cpu}", Txt.GcDirFreeTile, "", 0, "Free"),
+        "Avoided" => new($"CPU {c.Cpu}", Txt.GcDirAvoidedTile, c.Reason ?? "", 0, "Avoided"),
+        "Game" => new($"CPU {c.Cpu}", Txt.GcGame, "", 0, "Game"),
+        _ => new($"CPU {c.Cpu}", Txt.GcDirOtherTile, "", 0, "Other"),
     };
 
     static string Pretty(string exe) => exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe[..^4] : exe;

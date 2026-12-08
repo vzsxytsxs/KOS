@@ -1,6 +1,6 @@
 <Window x:Class="KosGovernor.Views.GameProfileDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
         Style="{StaticResource DialogWindow}" WindowStartupLocation="CenterOwner">
     <Window.Resources>
         <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
@@ -44,8 +44,8 @@
             </StackPanel>
             <Border Style="{StaticResource DialogFooter}">
                 <UniformGrid Rows="1">
-                    <Button x:Name="Ok" Style="{StaticResource PrimaryButton}" Content="Save" Margin="0,0,6,0" IsDefault="True" Click="OnOk" />
-                    <Button Content="Cancel" Margin="6,0,0,0" IsCancel="True" />
+                    <Button x:Name="Ok" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GvSave}" Margin="0,0,6,0" IsDefault="True" Click="OnOk" />
+                    <Button Content="{x:Static t:Txt.Cancel}" Margin="6,0,0,0" IsCancel="True" />
                 </UniformGrid>
             </Border>
         </StackPanel>

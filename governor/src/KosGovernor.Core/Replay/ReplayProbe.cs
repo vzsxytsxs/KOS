@@ -5,7 +5,7 @@ public sealed record ReplayProbe(IReadOnlyList<(string Codec, string Name)> Enco
 {
     /// <summary>Why the replay can't run here, or null: no hardware encoder means no replay (never a CPU encoder).</summary>
     public string? Unavailable => Encoders.Count > 0 ? null
-        : Error ?? "This PC's GPU has no hardware video encoder that KOS can use, and the instant replay never encodes on the CPU.";
+        : Error ?? KosToolbox.Core.Text.Txt.EngRsNoEncoder;
 
     /// <summary>The probe's lines (pure: the tests give their own). Unknown lines and bad values are skipped.</summary>
     public static ReplayProbe Parse(IEnumerable<string> lines)
@@ -20,7 +20,7 @@ public sealed record ReplayProbe(IReadOnlyList<(string Codec, string Name)> Enco
             switch (kind)
             {
                 case "encoder" when Array.IndexOf(ReplaySettings.Codecs, code) >= 0 && encoders.All(e => e.Item1 != code): encoders.Add((code, text)); break;
-                case "mic" when ReplaySettings.MicProblem(code) is null && code != "default": mics.Add((code, text.Length > 0 ? text : "Microphone")); break;
+                case "mic" when ReplaySettings.MicProblem(code) is null && code != "default": mics.Add((code, text.Length > 0 ? text : KosToolbox.Core.Text.Txt.EngRsMicrophone)); break;
                 case "app" when ReplaySettings.AppProblem(code) is null && !apps.Contains(code, StringComparer.OrdinalIgnoreCase): apps.Add(code); break;
                 case "error" or "unavailable": error ??= text.Length > 0 ? text : code; break;
             }
@@ -38,7 +38,7 @@ public sealed record ReplayProbe(IReadOnlyList<(string Codec, string Name)> Enco
     /// </summary>
     public static ReplayProbe Run(string? exe)
     {
-        if (exe is null || !File.Exists(exe)) return new([], [], [], "KosReplay.exe isn't installed with KOS Engine.");
+        if (exe is null || !File.Exists(exe)) return new([], [], [], KosToolbox.Core.Text.Txt.EngRsNotInstalled);
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return new([], [], [], owner);
         return Run(exe, pipe => $"\"{exe}\" --probe --pipe-out {pipe}", TimeSpan.FromSeconds(15));
     }
@@ -56,17 +56,17 @@ public sealed record ReplayProbe(IReadOnlyList<(string Codec, string Name)> Enco
                 PhoneTerminalProcess.Accept(output, pid);
                 var lines = new List<string>();
                 var read = ReplayHost.OwnThread(() => ReplayHost.ReadLines(output, l => { lock (lines) if (lines.Count < MaxLines) lines.Add(l); }));
-                if (!read.Wait(wait)) return new([], [], [], "KosReplay.exe didn't answer.");
+                if (!read.Wait(wait)) return new([], [], [], KosToolbox.Core.Text.Txt.EngRsNoAnswer);
                 lock (lines) return Parse(lines);
             }
         }
         catch (AggregateException ex) when (ex.InnerException is { } inner)
         {
-            return new([], [], [], $"KosReplay.exe couldn't run: {inner.Message}");
+            return new([], [], [], KosToolbox.Core.Text.Txt.EngRsCouldntRun(inner.Message));
         }
         catch (Exception ex) // whatever it was, the page says the probe failed (KOS Governor runs it off its UI thread, never to crash)
         {
-            return new([], [], [], $"KosReplay.exe couldn't run: {ex.Message}");
+            return new([], [], [], KosToolbox.Core.Text.Txt.EngRsCouldntRun(ex.Message));
         }
     }
 }

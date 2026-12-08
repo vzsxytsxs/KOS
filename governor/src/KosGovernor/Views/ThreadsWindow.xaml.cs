@@ -14,15 +14,15 @@ public partial class ThreadsWindow : Window
     static readonly ColumnDef[] Defs =
     {
         new("TID", "TID", 64, "Tid"),
-        new("Description", "Description", 260, "Description", Center: false, Fill: true),
-        new("Priority", "Priority", 100, "PriorityText"),
+        new("Description", Txt.GcDescription, 260, "Description", Center: false, Fill: true),
+        new("Priority", Txt.ColPriority, 100, "PriorityText"),
         new("Base", "Base", 50, "BaseText"),
         new("I/O", "I/O", 70, "IoText"),
         new("Memory", "Mem", 70, "MemText"),
-        new("Ideal CPU", "Ideal CPU", 76, "IdealText"),
-        new("Status", "Status", 80, "StatusText"),
+        new("Ideal CPU", Txt.GcIdealCpu, 76, "IdealText"),
+        new("Status", Txt.ColStatus, 80, "StatusText"),
         new("Boost", "Boost", 54, "BoostText"),
-        new("Module", "Module", 170, "Module", Center: false),
+        new("Module", Txt.GcModule, 170, "Module", Center: false),
     };
 
     readonly MainViewModel _main;
@@ -120,7 +120,7 @@ public partial class ThreadsWindow : Window
             {
                 _ended = true;
                 _timer.Stop();
-                Status.Text = "The process has ended.";
+                Status.Text = Txt.GcProcessEnded;
                 return;
             }
             var alive = new HashSet<int>();
@@ -151,13 +151,12 @@ public partial class ThreadsWindow : Window
     {
         var rule = new ThreadRule();
         set(rule);
-        if (rule.Action == RuleAction.Terminate && !Dialog.Confirm("Terminate thread",
-                $"End {rows.Count} thread(s) of {_exe}? The program will probably crash or misbehave.", "Terminate")) return;
+        if (rule.Action == RuleAction.Terminate && !Dialog.Confirm(Txt.GcTerminateThread, Txt.GcEndThreadsAsk(rows.Count, _exe), Txt.GcTerminate)) return;
         var affinity = ProcessControl.Read(_pid, false, _topo).Affinity ?? 0;
         var errors = new List<string>();
         foreach (var r in rows)
             errors.AddRange(ThreadControl.Apply(r.Tid, r.CreateTime, rule, affinity, Config.Masks, _topo).Select(e => $"{r.Tid}: {e}"));
-        Report(errors.Count == 0 ? $"Applied to {rows.Count} thread(s)." : string.Join("; ", errors.Distinct()), errors.Count > 0);
+        Report(errors.Count == 0 ? Txt.GcAppliedToThreads(rows.Count) : string.Join("; ", errors.Distinct()), errors.Count > 0);
         _ = RefreshAsync();
     }
 
@@ -169,7 +168,7 @@ public partial class ThreadsWindow : Window
             try { ThreadControl.Resume(r.Tid); }
             catch (Exception ex) { errors.Add($"{r.Tid}: {ex.Message}"); }
         }
-        Report(errors.Count == 0 ? "Resumed." : string.Join("; ", errors), errors.Count > 0);
+        Report(errors.Count == 0 ? Txt.GcResumedDone : string.Join("; ", errors), errors.Count > 0);
         _ = RefreshAsync();
     }
 
@@ -187,7 +186,7 @@ public partial class ThreadsWindow : Window
     public void Always(IList<ThreadRow> rows, Action<ThreadRule> set)
     {
         var keys = rows.Select(Key).Distinct().ToList();
-        if (keys.Any(k => k.Description is null && k.Module is null)) { Report("A thread without a description or start module can't get a rule.", true); return; }
+        if (keys.Any(k => k.Description is null && k.Module is null)) { Report(Txt.GcThreadNoKey, true); return; }
         _main.Config.Mutate(c =>
         {
             var rule = c.Active.Rules.FirstOrDefault(r => r.Exe.Equals(_exe, StringComparison.OrdinalIgnoreCase));
@@ -198,8 +197,8 @@ public partial class ThreadsWindow : Window
                 if (t is null) rule.Threads.Add(t = new ThreadRule { Description = k.Description, Module = k.Module });
                 set(t);
             }
-        }, $"Thread rule saved for {_exe}.");
-        Report($"Thread rule saved: {string.Join(", ", keys.Select(k => k.Description ?? k.Module))}.");
+        }, Txt.GcThreadRuleSavedFor(_exe));
+        Report(Txt.GcThreadRuleSavedList(string.Join(", ", keys.Select(k => k.Description ?? k.Module))));
     }
 
     /// <summary>Descriptions and modules of the threads of open processes with that name (suggestions for the +T editor).</summary>

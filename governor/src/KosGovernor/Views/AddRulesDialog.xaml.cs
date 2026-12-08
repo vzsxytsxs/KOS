@@ -24,8 +24,8 @@ public partial class AddRulesDialog : Window
     {
         var d = new AddRulesDialog();
         var topo = CpuTopology.Current;
-        var cores = CpuSpec.Presets(topo).Select(p => new Opt(p.Label, p.Spec)).Append(new Opt("All", CpuSpec.All))
-            .Concat(config.Masks.Select(m => new Opt($"Mask: {m.Name}", CpuSpec.MaskPrefix + m.Name))).ToList();
+        var cores = CpuSpec.Presets(topo).Select(p => new Opt(p.Label, p.Spec)).Append(new Opt(Txt.GcAllCpus, CpuSpec.All))
+            .Concat(config.Masks.Select(m => new Opt(Txt.GcMaskOption(m.Name), CpuSpec.MaskPrefix + m.Name))).ToList();
         d.Programs.ItemsSource = programs;
         d.CoresBox.ItemsSource = cores;
         // The V-Cache CCD or the P-cores, when the CPU has them: what a game usually wants.
@@ -39,7 +39,7 @@ public partial class AddRulesDialog : Window
     bool Validate()
     {
         var none = ((IEnumerable<OpenProgram>)Programs.ItemsSource).All(p => !p.IsSelected);
-        Error.Text = none ? "Tick at least one program." : "";
+        Error.Text = none ? Txt.GcTickProgram : "";
         Error.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
         Ok.IsEnabled = !none;
         return !none;

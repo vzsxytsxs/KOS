@@ -81,13 +81,13 @@ internal sealed class StartHost
             {
                 _gaveUp = true;
                 Log.Warn($"KOS Start ended {MaxStarts} times within {StartWindow.TotalMinutes:0} minutes: not started again until KOS Start is chosen again in the toolbox. Windows' Start menu opens meanwhile.");
-                _warn("KOS Start kept closing, so Windows' Start menu is back. Choose KOS Start again in the toolbox (Windows › Visuals) to retry.");
+                _warn(KosToolbox.Core.Text.Txt.EngStartGaveUp);
             }
             else if (!_waitWarned)
             {
                 _waitWarned = true;
                 Log.Warn($"KOS Start ended {MaxStarts} times within {StartWindow.TotalMinutes:0} minutes: started again once the {StartWindow.TotalMinutes:0} minutes allow. Meanwhile: {Fallback(false)}.");
-                _warn("KOS Start kept closing; it is tried again in a few minutes. Windows' own Start menu is off: Win+R, KosToolbox, then Windows › Visuals › Start menu › Windows brings it back.");
+                _warn(KosToolbox.Core.Text.Txt.EngStartRetries);
             }
             State = "KOS Start stopped (ended too often): " + Fallback(windows);
             return true;

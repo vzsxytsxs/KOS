@@ -126,8 +126,7 @@ public sealed class Engine
     public event Action<string>? GamemodeStarted;
 
     /// <summary>The tray notice when gamemode turns on: the active profile, and the game that turned it on (automatic gamemode).</summary>
-    internal static string GamemodeOnText(string profile, string? automatic) =>
-        $"Profile: {profile}." + (automatic is null ? "" : $" Turned on automatically: {automatic}.");
+    internal static string GamemodeOnText(string profile, string? automatic) => KosToolbox.Core.Text.Txt.EngGamemodeOnText(profile, automatic);
     /// <summary>A gamemode session's report was saved (gamemode off or engine exiting). Called on the loop thread.</summary>
     public event Action<GamemodeSession>? SessionEnded;
     /// <summary>The last session of a listed game (its name and summary), set before <see cref="SessionEnded"/>: the phone's session summary.</summary>
@@ -305,7 +304,7 @@ public sealed class Engine
         foreach (var pid in _gameCores.Keys.Where(k => !alive.ContainsKey(k)).ToList()) _gameCores.Remove(pid);
         foreach (var pid in _modules.Keys.Where(k => !alive.ContainsKey(k)).ToList()) _modules.Remove(pid);
 
-        var mode = !Gamemode ? "off" : _auto.TurnedOnByAuto && _autoGame is not null ? $"on ({_autoGame})" : "on";
+        var mode = KosToolbox.Core.Text.Txt.EngTooltipMode(Gamemode, _auto.TurnedOnByAuto ? _autoGame : null);
         var tip = $"KOS Engine\n{Current.Name} · Gamemode {mode}\nCPU {_load.CpuPercent():0}%";
         Tooltip = tip.Length > 127 ? tip[..127] : tip;
     }
@@ -479,7 +478,7 @@ public sealed class Engine
                 _autoGame = GameLabel(_game!);
                 _gameSettings = settings.SettingsFor(_game!);
                 ResolveSession();
-                SetGamemode(true, $"{_autoGame} ({_game}) started" + (_gameSettings is null ? "" : $", with its own settings (profile \"{Current.Name}\")"));
+                SetGamemode(true, KosToolbox.Core.Text.Txt.EngAutoStarted(_autoGame, _game!, _gameSettings is null ? null : Current.Name));
                 break;
             case AutoGamemode.Step.TurnOff:
                 SetGamemode(false, $"no game open for {settings.OffDelaySeconds} s");

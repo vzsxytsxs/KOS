@@ -44,7 +44,7 @@ public static partial class Txt
         var name = game.Length == 0 ? L("The game in front", "O jogo em primeiro plano") : game;
         return fullscreenOptimizationsOff
             ? L($"{name} runs in exclusive full screen because fullscreen optimizations are off for it (KOS's per-game setting), so the panel can't open over it without taking it out of full screen. To use the panel, untick \"Fullscreen opt. off\" for it in KOS Governor › Gamemode › Windows settings and restart the game, or play it borderless.",
-                $"{name} roda em tela cheia exclusiva porque as otimizações de tela cheia estão desligadas para ele (ajuste por jogo do KOS), então o painel não pode abrir sobre ele sem tirá-lo da tela cheia. Para usar o painel, desmarque \"Fullscreen opt. off\" para ele em KOS Governor › Gamemode › Windows settings e reinicie o jogo, ou jogue sem bordas.")
+                $"{name} roda em tela cheia exclusiva porque as otimizações de tela cheia estão desligadas para ele (ajuste por jogo do KOS), então o painel não pode abrir sobre ele sem tirá-lo da tela cheia. Para usar o painel, desmarque \"Sem otim. tela cheia\" para ele em KOS Governor › Gamemode › Configurações do Windows e reinicie o jogo, ou jogue sem bordas.")
             : L($"{name} runs in exclusive full screen, so the panel can't open over it without taking it out of full screen. Play it borderless or windowed (its own video settings) to use the panel.",
                 $"{name} roda em tela cheia exclusiva, então o painel não pode abrir sobre ele sem tirá-lo da tela cheia. Jogue sem bordas ou em janela (nas configurações de vídeo do próprio jogo) para usar o painel.");
     }

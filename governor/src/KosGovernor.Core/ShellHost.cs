@@ -58,9 +58,9 @@ internal sealed class ShellHost
     {
         if (style is not int s || s is < 1 or > 3) return null;
         var tint = color is "accent" ? 0x80000000 | (accent & 0xFFFFFF) : color is string c ? Argb(c) is { } argb ? Abgr(argb) : 0 : 0;
-        if (s == 1) return new(2, 2, tint, "Transparent");
-        if (!transparency) return new(2, 2, tint, (s == 2 ? "Blur" : "Acrylic") + " needs Transparency effects (Windows › Visuals): transparent meanwhile");
-        return s == 2 ? new(4, 1, tint, "Blur") : new(4, 2, tint == 0 ? 0xFF202020 : tint, "Acrylic");
+        if (s == 1) return new(2, 2, tint, KosToolbox.Core.Text.Txt.EngLookTransparent);
+        if (!transparency) return new(2, 2, tint, KosToolbox.Core.Text.Txt.EngLookNeedsTransparency(s == 2 ? KosToolbox.Core.Text.Txt.EngLookBlur : KosToolbox.Core.Text.Txt.EngLookAcrylic));
+        return s == 2 ? new(4, 1, tint, KosToolbox.Core.Text.Txt.EngLookBlur) : new(4, 2, tint == 0 ? 0xFF202020 : tint, KosToolbox.Core.Text.Txt.EngLookAcrylic);
     }
 
     /// <summary>"#AARRGGBB", or null.</summary>
@@ -132,10 +132,10 @@ internal sealed class ShellHost
         if (_transparency is { } was && was != transparency) Announce();
         _transparency = transparency;
         var tray = FindWindow("Shell_TrayWnd", null);
-        if (tray == IntPtr.Zero) { State = $"{look.Name} · no taskbar yet"; return; }
+        if (tray == IntPtr.Zero) { State = KosToolbox.Core.Text.Txt.EngShellNoTaskbar(look.Name); return; }
         Reapply(force: true);
         var (pid, xaml) = LoadFor(tray, styleWanted: true, startMenu);
-        State = !xaml ? $"{look.Name} · Windows 10 taskbar" : _dllOn && _loadedInto == pid ? $"{look.Name} · Windows 11 taskbar (KOS Shell in Explorer)" : $"{look.Name} · Windows 11 taskbar: KOS Shell not loaded (see the log)";
+        State = !xaml ? KosToolbox.Core.Text.Txt.EngShellWin10(look.Name) : _dllOn && _loadedInto == pid ? KosToolbox.Core.Text.Txt.EngShellWin11Loaded(look.Name) : KosToolbox.Core.Text.Txt.EngShellWin11NotLoaded(look.Name);
     }
 
     static int _announcing;
@@ -327,7 +327,7 @@ internal sealed class ShellHost
         "if KOS Start is the Start menu, the Start menu to Windows, then set them back.";
 
     /// <summary>The balloon a tripped guard shows (KOS Start alone loads the DLL too, so it doesn't blame the taskbar style).</summary>
-    internal const string GuardBalloon = "Explorer closed right after KOS Shell loaded, so " + GuardTripped + " Both are in Windows › Visuals.";
+    internal static string GuardBalloon => KosToolbox.Core.Text.Txt.EngShellGuardBalloon; // in English: "Explorer closed right after KOS Shell loaded, so " + GuardTripped + " Both are in Windows › Visuals."
 
     internal sealed record GuardState(int Pid, DateTime Loaded, bool Crashed);
     internal enum GuardVerdict { Wait, Clear, Trip, Tripped }

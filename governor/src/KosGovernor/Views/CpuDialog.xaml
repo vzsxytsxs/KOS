@@ -1,6 +1,6 @@
 <Window x:Class="KosGovernor.Views.CpuDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
         Style="{StaticResource DialogWindow}" WindowStartupLocation="CenterOwner">
     <Border x:Name="Root" Style="{StaticResource DialogFrame}" MinWidth="460">
         <StackPanel>
@@ -11,15 +11,15 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource FieldLabel}" Text="Name:" />
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvNameColon}" />
                     <TextBox x:Name="NameBox" Grid.Column="1" TextChanged="OnChanged" />
                 </Grid>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,10">
-                    <Button Style="{StaticResource Small}" Content="None" Click="OnNone" />
-                    <Button Style="{StaticResource Small}" Content="All" Margin="6,0,0,0" Click="OnAll" />
+                    <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.EngCpuNone}" Click="OnNone" />
+                    <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvAll}" Margin="6,0,0,0" Click="OnAll" />
                     <Button x:Name="PresetButton" Style="{StaticResource Small}" Margin="6,0,0,0" Click="OnPreset">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Preset" />
+                            <TextBlock Text="{x:Static t:Txt.GvPreset}" />
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="9" Margin="8,1,0,0" />
                         </StackPanel>
                     </Button>
@@ -30,8 +30,8 @@
             </StackPanel>
             <Border Style="{StaticResource DialogFooter}">
                 <UniformGrid Rows="1">
-                    <Button x:Name="Ok" Style="{StaticResource PrimaryButton}" Content="Save" Margin="0,0,6,0" IsDefault="True" Click="OnOk" />
-                    <Button Content="Cancel" Margin="6,0,0,0" IsCancel="True" />
+                    <Button x:Name="Ok" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GvSave}" Margin="0,0,6,0" IsDefault="True" Click="OnOk" />
+                    <Button Content="{x:Static t:Txt.Cancel}" Margin="6,0,0,0" IsCancel="True" />
                 </UniformGrid>
             </Border>
         </StackPanel>

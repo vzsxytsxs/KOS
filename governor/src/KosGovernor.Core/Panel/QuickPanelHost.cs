@@ -36,8 +36,10 @@ internal sealed class QuickPanelHost : IDisposable
     public bool IsOpen => _window?.IsOpen == true;
     public double LastOpenMs => _window?.LastOpenMs ?? 0;
     /// <summary>The status window's line.</summary>
-    public string State => _engine.Config.Panel is not { Enabled: true } ? "Off" : _window is null ? "Unavailable (its window couldn't be made)"
-        : _thread.IsRegistered(HotkeyPanel) ? "On" : "On, but another program has its key";
+    public string State => _engine.Config.Panel is not { Enabled: true } ? KosToolbox.Core.Text.Txt.Off : _window is null ? KosToolbox.Core.Text.Txt.EngPanelNoWindow
+        : _thread.IsRegistered(HotkeyPanel) ? KosToolbox.Core.Text.Txt.On : KosToolbox.Core.Text.Txt.EngPanelKeyTaken;
+    /// <summary>On, with its window and its key.</summary>
+    public bool On => _engine.Config.Panel is { Enabled: true } && _window is not null && _thread.IsRegistered(HotkeyPanel);
 
     /// <summary>The settings may have changed: the key registered, changed or released (any thread).</summary>
     public void Sync()
@@ -52,6 +54,7 @@ internal sealed class QuickPanelHost : IDisposable
     {
         var since = Stopwatch.StartNew();
         if (_window is null) return;
+        KosToolbox.Core.Text.UiLanguage.Reload(); // the panel's texts follow a language chosen while the engine runs
         if (_window.IsOpen) { _window.Close(); return; }
         var game = GetForegroundWindow();
         var path = GetWindowThreadProcessId(game, out var pid) != 0 && pid != 0 ? ProcessControl.ImagePath(pid) : null;
@@ -99,7 +102,7 @@ internal sealed class QuickPanelHost : IDisposable
             Gamemode = _engine.Gamemode, Profiles = config.Profiles.Select(p => p.Name).ToArray(), Profile = config.ActiveProfile,
             FpsLimit = _engine.Current.System.RtssFrameLimit,
             FpsHeld = _engine.AntiCheatOn ? KosToolbox.Core.Text.Txt.PanelFpsHeld : game?.FpsLimit is { } own ? KosToolbox.Core.Text.Txt.PanelGameFps(own) : null,
-            Recording = ReplayHost.Current?.Recording == true, ReplayState = ReplayHost.Current?.State ?? "Off",
+            Recording = ReplayHost.Current?.Recording == true, ReplayState = ReplayHost.Current?.State ?? KosToolbox.Core.Text.Txt.Off,
         };
     }
 

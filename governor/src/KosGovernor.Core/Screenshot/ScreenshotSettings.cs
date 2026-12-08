@@ -44,17 +44,17 @@ public sealed class ScreenshotSettings
     public static IEnumerable<string> Problems(GovernorConfig c)
     {
         var s = c.Screenshots;
-        if (s is null) { yield return "The screenshot settings are missing."; yield break; }
-        if (HotkeyProblem(s.RegionHotkey) is { } r) yield return $"The region screenshot hotkey {r}";
-        if (HotkeyProblem(s.FullHotkey) is { } f) yield return $"The full-screen screenshot hotkey {f}";
+        if (s is null) { yield return KosToolbox.Core.Text.Txt.EngShotSettingsMissing; yield break; }
+        if (HotkeyProblem(s.RegionHotkey) is { } r) yield return KosToolbox.Core.Text.Txt.EngHotkeyProblem(KosToolbox.Core.Text.Txt.EngKeyShotRegion, r);
+        if (HotkeyProblem(s.FullHotkey) is { } f) yield return KosToolbox.Core.Text.Txt.EngHotkeyProblem(KosToolbox.Core.Text.Txt.EngKeyShotFull, f);
         if (s.RegionHotkey is { } a && s.FullHotkey is { } b)
         {
-            if (Same(a, b)) yield return "The two screenshot hotkeys are the same.";
-            foreach (var (other, name) in new[] { (c.Hotkey, "gamemode"), (c.KillswitchHotkey, "killswitch") })
-                if (other is not null && (Same(a, other) || Same(b, other))) yield return $"A screenshot hotkey is the same as the {name} hotkey.";
+            if (Same(a, b)) yield return KosToolbox.Core.Text.Txt.EngShotKeysSame;
+            foreach (var (other, name) in new[] { (c.Hotkey, KosToolbox.Core.Text.Txt.EngKeyGamemode), (c.KillswitchHotkey, KosToolbox.Core.Text.Txt.EngKeyKillswitch) })
+                if (other is not null && (Same(a, other) || Same(b, other))) yield return KosToolbox.Core.Text.Txt.EngShotKeySameAs(name);
         }
         if (FolderProblem(s.Folder) is { } folder) yield return folder;
-        if (s.Format is null || Array.IndexOf(Formats, s.Format) < 0) yield return "The screenshot format must be png or bmp.";
+        if (s.Format is null || Array.IndexOf(Formats, s.Format) < 0) yield return KosToolbox.Core.Text.Txt.EngShotFormat;
     }
 
     internal static bool Same(Hotkey a, Hotkey b) => a.Modifiers == b.Modifiers && a.Key == b.Key;
@@ -64,9 +64,9 @@ public sealed class ScreenshotSettings
     /// <summary>What is wrong with a screenshot key, if anything: a known modifier set and a key; no modifier only for Print Screen,
     /// so a plain letter is never taken from every program.</summary>
     public static string? HotkeyProblem(Hotkey? h) =>
-        h is null ? "is missing."
-        : (h.Modifiers & ~0xFu) != 0 || h.Key is < 0x08 or > 0xFE ? "isn't valid."
-        : h.Modifiers == 0 && h.Key != PrintScreen ? "needs Ctrl, Alt, Shift or Win (only Print Screen works alone)." : null;
+        h is null ? KosToolbox.Core.Text.Txt.EngHkMissing
+        : (h.Modifiers & ~0xFu) != 0 || h.Key is < 0x08 or > 0xFE ? KosToolbox.Core.Text.Txt.EngHkInvalid
+        : h.Modifiers == 0 && h.Key != PrintScreen ? KosToolbox.Core.Text.Txt.EngHkNeedsModifier : null;
 
     /// <summary>
     /// A configuration from before the screenshots, or one edited by hand: missing parts get the defaults, and a screenshot key that is
@@ -96,7 +96,7 @@ public sealed class ScreenshotSettings
     public static string? FolderProblem(string? folder)
     {
         if (folder is null) return null;
-        const string bad = "The screenshot folder must be a full local path, like D:\\Screenshots.";
+        var bad = KosToolbox.Core.Text.Txt.EngShotFolder;
         if (folder.Length is 0 or > MaxFolderLength) return bad;
         if (folder.Length < 3 || !char.IsAsciiLetter(folder[0]) || folder[1] != ':' || folder[2] != '\\') return bad; // no \\server, \\?\, \\.\ or relative path
         if (folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || folder.IndexOf(':', 2) >= 0 || folder.IndexOfAny(['*', '?', '"', '<', '>', '|']) >= 0) return bad;

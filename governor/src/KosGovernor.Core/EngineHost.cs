@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using KosToolbox.Core.Gpu;
+using KosToolbox.Core.Text;
 
 namespace KosGovernor.Core;
 
@@ -12,8 +13,6 @@ namespace KosGovernor.Core;
 /// </summary>
 public static class EngineHost
 {
-    const string GamemodeOnTitle = "Gamemode on";
-
     public static int Run()
     {
         using var mutex = new Mutex(true, Names.EngineMutex, out var created);
@@ -73,11 +72,12 @@ public static class EngineHost
         using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), (title, text, warning) => tray.Balloon(title, text, warning));
         engine.ConfigChanged += screenshots.Refresh;
         // The engine's own notice, not a balloon: Windows' notifications are off on a KOS install. Closed when gamemode turns off.
-        engine.GamemodeStarted += text => tray.Notice(GamemodeOnTitle, text, warning: false);
-        engine.GamemodeSwitched += on => { if (!on) tray.EndNotice(GamemodeOnTitle); };
-        engine.SessionEnded += report => tray.Balloon("Gamemode session", $"{report.Summary}. Report on the toolbox's Stability page.",
+        string? gamemodeTitle = null; // the title it was shown with: the language may change before gamemode ends
+        engine.GamemodeStarted += text => tray.Notice(gamemodeTitle = Txt.PanelGamemodeOnTitle, text, warning: false);
+        engine.GamemodeSwitched += on => { if (!on && gamemodeTitle is { } title) tray.EndNotice(title); };
+        engine.SessionEnded += report => tray.Balloon(Txt.EngSessionTitle, Txt.EngSessionText(report.Summary),
             report.Sections.Any(s => s.Lines.Any(l => l.Warning)));
-        var shell = new ShellHost(text => tray.Balloon("Taskbar style", text, warning: true));
+        var shell = new ShellHost(text => tray.Balloon(Txt.EngTaskbarStyle, text, warning: true));
         var start = new StartHost(text => tray.Notice("KOS Start", text, warning: true)); // its own notice: the way back when no Start menu opens
         // The instant replay: KosReplay.exe runs only while it is wanted (on, and gamemode on unless it records always).
         using var replay = new ReplayHost(() => engine.Config, () => engine.Gamemode, () => engine.GameSettings, () => GameWindow(engine), tray.Notice);
@@ -110,6 +110,7 @@ public static class EngineHost
             var guardOpen = true; // boot safety net: confirms a good boot once the engine has run long enough (up to an hour after start)
             while (true)
             {
+                UiLanguage.Reload(); // a language chosen while the engine runs: its tooltip, notices and texts for the Governor follow from this tick
                 if (guardOpen && started.Elapsed >= TimeSpan.FromSeconds(KosToolbox.Core.Safety.GuardState.MinConfirm))
                 {
                     try { guardOpen = started.Elapsed < TimeSpan.FromHours(1) && File.Exists(KosToolbox.Core.Safety.GuardFiles.Pending) && !KosToolbox.Core.Safety.GuardFiles.Confirm(started.Elapsed); }
@@ -212,13 +213,13 @@ public static class EngineHost
             var removed = KosToolbox.Core.Firewall.KosFirewall.TurnOff(restoreWindows: true);
             Log.Info($"KOS Firewall turned off from the command line: {removed} filter(s) removed.");
             var (windows, allOn) = WindowsFirewallNow();
-            NativeUi.MessageBox(IntPtr.Zero, $"KOS Firewall is off: {removed} filter{(removed == 1 ? "" : "s")} removed. {windows}", Caption, allOn ? 0x40u : 0x30u); // MB_ICONINFORMATION / MB_ICONWARNING
+            NativeUi.MessageBox(IntPtr.Zero, Txt.EngFirewallOffDone(removed, windows), Caption, allOn ? 0x40u : 0x30u); // MB_ICONINFORMATION / MB_ICONWARNING
             return 0;
         }
         catch (Exception ex)
         {
             Log.Error("Turning KOS Firewall off from the command line failed", ex);
-            NativeUi.MessageBox(IntPtr.Zero, $"KOS Firewall couldn't be turned off: {ex.Message}", Caption, 0x10); // MB_ICONERROR
+            NativeUi.MessageBox(IntPtr.Zero, Txt.EngFirewallOffFailed(ex.Message), Caption, 0x10); // MB_ICONERROR
             return 1;
         }
     }
@@ -228,14 +229,14 @@ public static class EngineHost
     {
         try
         {
-            if (!KosToolbox.Core.Firewall.WindowsFirewall.ServiceRunning) return ("The Windows Firewall service isn't running: this PC has no firewall now.", false);
+            if (!KosToolbox.Core.Firewall.WindowsFirewall.ServiceRunning) return (Txt.EngWinFirewallServiceOff, false);
             var state = KosToolbox.Core.Firewall.WindowsFirewall.State();
             var off = KosToolbox.Core.Firewall.WindowsFirewall.Profiles.Where((_, i) => !state[i]).ToList();
             return off.Count == 0
-                ? ("Windows Firewall is on.", true)
-                : ($"Windows Firewall is off for {string.Join(", ", off)} networks: there is no firewall on them. Turn it on in Windows Security or on the toolbox's Firewall page.", false);
+                ? (Txt.EngWinFirewallOn, true)
+                : (Txt.EngWinFirewallOffFor(string.Join(", ", off)), false);
         }
-        catch (Exception ex) { return ($"Windows Firewall's state couldn't be read: {ex.Message}", false); }
+        catch (Exception ex) { return (Txt.EngWinFirewallUnreadable(ex.Message), false); }
     }
 
     /// <summary>What the status window's lines are built from; the files are read only while it is open.</summary>
@@ -263,7 +264,8 @@ public static class EngineHost
             EqualizerBypassed = KosToolbox.Core.Audio.EqConfig.Bypassed,
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
-            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? "Off", Panel = panel?.State ?? "Off",
+            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? Txt.Off, Panel = panel?.State ?? Txt.Off,
+            ReplayRecording = replay?.Recording == true, PanelOn = panel?.On == true,
         };
     }
 
@@ -423,7 +425,7 @@ internal sealed class Tray : IDisposable
             if (icon == IntPtr.Zero) continue;
             var id = known ? had.Id : d.Id;
             while (!known && _devices.Values.Any(v => v.Id == id)) id++; // two of the same model
-            DeviceIcon(known ? NimModify : NimAdd, id, icon, $"{d.Name} · {d.Percent} %{(d.Charging ? ", charging" : "")}");
+            DeviceIcon(known ? NimModify : NimAdd, id, icon, Txt.EngBatteryTip(d.Name, d.Percent, d.Charging));
             if (known) DestroyIcon(had.Icon);
             _devices[d.Key] = (id, icon, d);
         }
@@ -533,7 +535,8 @@ internal sealed class Tray : IDisposable
         if (!registered && changed)
         {
             Log.Warn($"The {what} hotkey couldn't be registered (another program may use it): {Native.Win32Message(Marshal.GetLastWin32Error())}");
-            Balloon($"{HotkeyText(hk)} doesn't work", $"Another program uses it, so the {what} hotkey does nothing. Choose another in KOS Governor.", warning: true);
+            UiLanguage.Reload();
+            Balloon(Txt.EngHotkeyBusyTitle(HotkeyText(hk)), id == HotkeyKillswitch ? Txt.EngKillswitchHotkeyBusy : Txt.EngGamemodeHotkeyBusy, warning: true);
         }
     }
 
@@ -549,6 +552,7 @@ internal sealed class Tray : IDisposable
 
     void ToggleKillswitch()
     {
+        UiLanguage.Reload();
         var hotkey = HotkeyText(_engine.Config.KillswitchHotkey);
         if (_killswitch is { } held)
         {
@@ -556,7 +560,7 @@ internal sealed class Tray : IDisposable
             (_killswitch, _killswitchOn) = (null, false);
             KillswitchIcon(false);
             Log.Info("Killswitch off: the network is back.");
-            Balloon("Killswitch off", "The network is back.", warning: false);
+            Balloon(Txt.EngKillswitchOffTitle, Txt.EngNetworkBack, warning: false);
             Notify(NimModify);
             return;
         }
@@ -571,14 +575,13 @@ internal sealed class Tray : IDisposable
         catch (Exception ex)
         {
             Log.Error("Turning the killswitch on failed", ex);
-            Balloon("Killswitch", $"The network couldn't be cut: {ex.Message}", warning: true);
+            Balloon(Txt.EngKillswitch, Txt.EngKillswitchFailed(ex.Message), warning: true);
             return;
         }
         (_killswitchOn, _killswitchLan) = (true, lan);
         KillswitchIcon(true);
         Log.Info($"Killswitch on: {(lan ? "every connection, the local network too," : "the internet")} cut.");
-        Balloon("Killswitch on", lan ? $"Every connection is cut, the local network too. {hotkey} brings it back."
-            : $"The internet is cut; the local network still works. {hotkey} brings it back.", warning: true);
+        Balloon(Txt.EngKillswitchOnTitle, Txt.EngKillswitchOn(lan, hotkey), warning: true);
         Notify(NimModify);
     }
 
@@ -596,7 +599,7 @@ internal sealed class Tray : IDisposable
         _killswitchIcon = TrayBatteryIcon.ToIcon(TrayBatteryIcon.RenderKillswitch(size), size);
         if (_killswitchIcon != IntPtr.Zero)
             DeviceIcon(NimAdd, KillswitchIconId, _killswitchIcon,
-                $"Killswitch on: {(_killswitchLan ? "every connection" : "the internet")} is cut · {HotkeyText(_engine.Config.KillswitchHotkey)}");
+                Txt.EngKillswitchIconTip(_killswitchLan, HotkeyText(_engine.Config.KillswitchHotkey)));
     }
 
     /// <summary>A Windows notification from the tray icon (any thread).</summary>
@@ -626,29 +629,30 @@ internal sealed class Tray : IDisposable
     }
 
     /// <summary>The engine's tooltip, then the device batteries when there are any (a tooltip holds 127 characters).</summary>
-    string Tip() => ((_killswitchOn ? "Killswitch on: the network is cut\n" : "")
+    string Tip() => ((_killswitchOn ? Txt.EngKillswitchTipLine : "")
         + (PeripheralBatteryMonitor.Line is { Length: > 0 } line ? _engine.Tooltip + "\n" + line : _engine.Tooltip)) is var t && t.Length > 127 ? t[..127] : t;
 
     void ShowMenu()
     {
+        UiLanguage.Reload();
         var menu = CreatePopupMenu();
         var profiles = CreatePopupMenu();
         var config = _engine.Config;
-        AppendMenu(menu, MfString, CmdStatus, "Status");
+        AppendMenu(menu, MfString, CmdStatus, Txt.EngMenuStatus);
         AppendMenu(menu, MfSeparator, 0, null);
-        if (EngineHost.ToolboxPath is not null) AppendMenu(menu, MfString, CmdToolbox, "Open KOS Toolbox");
-        if (EngineHost.UiPath is not null) AppendMenu(menu, MfString, CmdOpen, "Open KOS Governor");
-        if (EngineHost.FirewallPath is not null) AppendMenu(menu, MfString, CmdFirewall, "Open KOS Firewall");
-        if (EngineHost.EqualizerPath is not null) AppendMenu(menu, MfString, CmdEqualizer, "Open KOS Equalizer");
+        if (EngineHost.ToolboxPath is not null) AppendMenu(menu, MfString, CmdToolbox, Txt.EngMenuOpen("KOS Toolbox"));
+        if (EngineHost.UiPath is not null) AppendMenu(menu, MfString, CmdOpen, Txt.EngMenuOpen("KOS Governor"));
+        if (EngineHost.FirewallPath is not null) AppendMenu(menu, MfString, CmdFirewall, Txt.EngMenuOpen("KOS Firewall"));
+        if (EngineHost.EqualizerPath is not null) AppendMenu(menu, MfString, CmdEqualizer, Txt.EngMenuOpen("KOS Equalizer"));
         AppendMenu(menu, MfSeparator, 0, null);
         // The text after the \t is shown right-aligned (the hotkey).
         AppendMenu(menu, MfString | (_engine.Gamemode ? MfChecked : 0), CmdGamemode, $"Gamemode\t{HotkeyText(config.Hotkey)}");
-        AppendMenu(menu, MfString | (_killswitchOn ? MfChecked : 0), CmdKillswitch, $"Killswitch (cut the internet)\t{HotkeyText(config.KillswitchHotkey)}");
+        AppendMenu(menu, MfString | (_killswitchOn ? MfChecked : 0), CmdKillswitch, Txt.EngMenuKillswitch(HotkeyText(config.KillswitchHotkey)));
         for (var i = 0; i < config.Profiles.Count; i++)
             AppendMenu(profiles, MfString | (i == config.ActiveProfile ? MfChecked : 0), CmdProfile + i, config.Profiles[i].Name);
-        AppendMenu(menu, MfPopup, profiles, "Profile");
+        AppendMenu(menu, MfPopup, profiles, Txt.PanelProfile);
         AppendMenu(menu, MfSeparator, 0, null);
-        AppendMenu(menu, MfString, CmdExit, "Exit");
+        AppendMenu(menu, MfString, CmdExit, Txt.EngMenuExit);
         GetCursorPos(out var pt);
         SetForegroundWindow(_hwnd);
         var cmd = TrackPopupMenuEx(menu, 0x0100 | 0x0002, pt.X, pt.Y, _hwnd, IntPtr.Zero); // TPM_RETURNCMD | TPM_RIGHTBUTTON

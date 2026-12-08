@@ -89,7 +89,15 @@ internal sealed class HotkeyThread : IDisposable
         if (!on && !same)
         {
             Log.Warn($"The {what} hotkey couldn't be registered (another program may use it): {Native.Win32Message(Marshal.GetLastWin32Error())}");
-            _warn("Hotkey doesn't work", $"Another program uses it, so the {what} key does nothing. Choose another in KOS Governor.");
+            KosToolbox.Core.Text.UiLanguage.Reload();
+            var shown = what switch // "what" stays English for the log
+            {
+                "quick panel" => KosToolbox.Core.Text.Txt.EngKeyQuickPanel,
+                "save clip" => KosToolbox.Core.Text.Txt.EngKeySaveClip,
+                "replay on/off" => KosToolbox.Core.Text.Txt.EngKeyReplayToggle,
+                _ => what,
+            };
+            _warn(KosToolbox.Core.Text.Txt.EngKeyBusyTitle, KosToolbox.Core.Text.Txt.EngKeyBusy(shown));
         }
     }
 

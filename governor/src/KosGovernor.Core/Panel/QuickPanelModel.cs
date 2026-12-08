@@ -24,7 +24,7 @@ public sealed record PanelData
     public int GpuTemp { get; init; } = -1;
     /// <summary>The instant replay records now; otherwise <see cref="ReplayState"/> says why not.</summary>
     public bool Recording { get; init; }
-    public string ReplayState { get; init; } = "Off";
+    public string ReplayState { get; init; } = Txt.Off;
     public PanelButton[] Deck { get; init; } = [];
     /// <summary>The toolbox's gamemode GPU profile ("on"), null when none is chosen; <see cref="GpuOff"/> the "off" one (null: what the card had).</summary>
     public string? GpuOn { get; init; }

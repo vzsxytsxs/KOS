@@ -19,11 +19,11 @@ public partial class GameListWindow : Window
 {
     static readonly ColumnDef[] Defs =
     {
-        new("Program", "Program", 300, "Program", Center: false),
-        new("Game", "Game", 280, "Game", Center: false, Fill: true),
+        new("Program", Txt.FwColProgram, 300, "Program", Center: false),
+        new("Game", Txt.GcGame, 280, "Game", Center: false, Fill: true),
         new("Profile", Txt.GameColumnProfile, 140, "Profile", Center: false),
-        new("Status", "Status", 110, "Status"),
-        new("Source", "Source", 120, "Source"),
+        new("Status", Txt.ColStatus, 110, "Status"),
+        new("Source", Txt.ColSource, 120, "Source"),
     };
 
     readonly MainViewModel _main;
@@ -62,10 +62,10 @@ public partial class GameListWindow : Window
         _rows = list.Entries.Select(e =>
         {
             var mine = list.IsUserEntry(e.Name);
-            var source = !mine ? "Built-in" : builtIn.ContainsKey(GameList.Key(e.Name)) ? "Changed by you" : "Added by you";
+            var source = !mine ? Txt.GcSourceBuiltIn : builtIn.ContainsKey(GameList.Key(e.Name)) ? Txt.GcSourceChanged : Txt.GcSourceAdded;
             var own = auto.SettingsFor(e.Name);
             var profile = own is null ? "" : Txt.GameProfileCell(own.Profile, own.HasExtras);
-            return new GameListRow(GameList.Key(e.Name) + ".exe", e.DisplayName ?? "", e.IsBlacklisted ? "Never a game" : "Game", source, !e.IsBlacklisted, mine, profile,
+            return new GameListRow(GameList.Key(e.Name) + ".exe", e.DisplayName ?? "", e.IsBlacklisted ? Txt.GcNeverAGame : Txt.GcGame, source, !e.IsBlacklisted, mine, profile,
                 steam?.Contains(GameList.Key(e.Name)) == true);
         }).ToList();
         // Steam games the list doesn't know by name: shown so they can be added with their program name
@@ -116,7 +116,7 @@ public partial class GameListWindow : Window
     void UpdateStatus()
     {
         var shown = _view?.Cast<object>().Count() ?? 0;
-        Status.Text = $"Showing {shown} of {_rows.Count} · {_rows.Count(r => r.IsGame)} games, {_rows.Count(r => !r.IsGame)} never a game, {_rows.Count(r => r.IsMine)} changed by you · right-click a row to change it";
+        Status.Text = Txt.GcGameListStatus(shown, _rows.Count, _rows.Count(r => r.IsGame), _rows.Count(r => !r.IsGame), _rows.Count(r => r.IsMine));
     }
 
     void OnMenu(object sender, ContextMenuEventArgs e)

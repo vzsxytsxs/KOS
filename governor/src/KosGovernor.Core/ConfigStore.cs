@@ -112,13 +112,13 @@ public static class ConfigStore
     /// <summary>Reads an exported profile and merges it into the configuration (name made unique; missing masks are created). Validates before touching anything.</summary>
     public static Profile Import(GovernorConfig config, string json)
     {
-        var file = JsonSerializer.Deserialize(json, GovernorJson.Default.ProfileFile) ?? throw new InvalidOperationException("The file is empty.");
+        var file = JsonSerializer.Deserialize(json, GovernorJson.Default.ProfileFile) ?? throw new InvalidOperationException(KosToolbox.Core.Text.Txt.EngFileEmpty);
         var copy = JsonSerializer.Deserialize(JsonSerializer.Serialize(config, GovernorJson.Default.GovernorConfig), GovernorJson.Default.GovernorConfig)!;
         foreach (var m in file.Masks)
         {
             var existing = copy.Masks.FirstOrDefault(x => x.Name.Equals(m.Name, StringComparison.OrdinalIgnoreCase));
             if (existing is null) copy.Masks.Add(m);
-            else if (existing.Cpus != m.Cpus) throw new InvalidOperationException($"The file has a mask \"{m.Name}\" with other processors ({m.Cpus}) than yours ({existing.Cpus}). Rename one first.");
+            else if (existing.Cpus != m.Cpus) throw new InvalidOperationException(KosToolbox.Core.Text.Txt.EngFileMaskDiffers(m.Name, m.Cpus, existing.Cpus));
         }
         var profile = file.Profile;
         var baseName = string.IsNullOrWhiteSpace(profile.Name) ? "Imported" : profile.Name.Trim();
