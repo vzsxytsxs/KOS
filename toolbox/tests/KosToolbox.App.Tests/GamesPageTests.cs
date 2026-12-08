@@ -280,4 +280,32 @@ public sealed class GamesPageTests : IDisposable
         page.Selected = page.Tiles.Single(t => t.Name == "Alan Wake 2");
         Assert.False(page.Panel!.HasHistory);
     }
+
+    [Fact]
+    public void A_cover_is_read_only_as_a_jpeg_or_png_and_drawn_at_most_240_wide()
+    {
+        var dir = Directory.CreateTempSubdirectory("kos-covers-").FullName;
+        try
+        {
+            string Save(string name, System.Windows.Media.Imaging.BitmapEncoder encoder, int w, int h)
+            {
+                var pixels = new byte[w * h * 4];
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                    System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, w * 4)));
+                var path = Path.Combine(dir, name);
+                using (var f = File.Create(path)) encoder.Save(f);
+                return path;
+            }
+            var png = GamesHost.Cover(Save("a.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), 800, 400)) as System.Windows.Media.Imaging.BitmapSource;
+            Assert.Equal((240, 120), (png!.PixelWidth, png.PixelHeight));                  // scaled down, keeping its shape
+            var jpg = GamesHost.Cover(Save("b.jpg", new System.Windows.Media.Imaging.JpegBitmapEncoder(), 100, 150)) as System.Windows.Media.Imaging.BitmapSource;
+            Assert.Equal((100, 150), (jpg!.PixelWidth, jpg.PixelHeight));                  // never enlarged
+            Assert.Null(GamesHost.Cover(Save("c.jpg", new System.Windows.Media.Imaging.BmpBitmapEncoder(), 50, 50)));   // a BMP named .jpg
+            Assert.Null(GamesHost.Cover(Save("d.png", new System.Windows.Media.Imaging.GifBitmapEncoder(), 50, 50)));   // a GIF named .png
+            var garbage = Path.Combine(dir, "e.jpg");
+            File.WriteAllBytes(garbage, [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8]);                            // starts like a JPEG, isn't one
+            Assert.Null(GamesHost.Cover(garbage));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

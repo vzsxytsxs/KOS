@@ -562,18 +562,7 @@ internal sealed class GamesHost : IGamesHost
     /// <summary>The launcher's cached cover (decoded small, off the UI thread), else the program's icon, else the launcher's .ico.</summary>
     public async Task<ImageSource?> Image(LibraryGame game)
     {
-        if (game.Cover is { } cover && File.Exists(cover))
-            return await Task.Run(() =>
-            {
-                var b = new BitmapImage();
-                b.BeginInit();
-                b.CacheOption = BitmapCacheOption.OnLoad;
-                b.DecodePixelWidth = 240;
-                b.UriSource = new Uri(cover);
-                b.EndInit();
-                b.Freeze();
-                return (ImageSource)b;
-            });
+        if (game.Cover is { } cover && File.Exists(cover) && await Task.Run(() => Cover(cover)) is { } image) return image;
         if (game.Exe is null && game.Icon is { } ico && ico.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) && File.Exists(ico))
             return await Task.Run(() =>
             {
@@ -584,6 +573,39 @@ internal sealed class GamesHost : IGamesHost
                 return (ImageSource)frame;
             });
         return await IconCache.GetAsync(game.Exe ?? game.Icon, large: true);
+    }
+
+    /// <summary>
+    /// A launcher's cached cover, 240 px wide at most. The file can be any account's and the toolbox runs as administrator: only a JPEG or a
+    /// PNG by its first bytes, at most 4 MB and 40 megapixels, decoded by Windows' own JPEG/PNG decoder (no other format, no added codec).
+    /// Null when it isn't one.
+    /// </summary>
+    internal static ImageSource? Cover(string path)
+    {
+        const int maxBytes = 4 * 1024 * 1024, width = 240;
+        byte[] bytes;
+        using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (f.Length is <= 8 or > maxBytes) return null;
+            bytes = new byte[f.Length];
+            f.ReadExactly(bytes);
+        }
+        var jpeg = bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+        var png = bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+        if (!jpeg && !png) return null;
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            BitmapDecoder decoder = jpeg ? new JpegBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.None)
+                                         : new PngBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.None);
+            var frame = decoder.Frames[0]; // its size is read from the header; the pixels are decoded below, once it's checked
+            if (frame.PixelWidth <= 0 || (long)frame.PixelWidth * frame.PixelHeight > 40_000_000) return null;
+            BitmapSource source = frame.PixelWidth > width ? new TransformedBitmap(frame, new ScaleTransform((double)width / frame.PixelWidth, (double)width / frame.PixelWidth)) : frame;
+            var done = new CachedBitmap(source, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            done.Freeze();
+            return done;
+        }
+        catch (Exception ex) when (ex is FileFormatException or NotSupportedException or ArgumentException or InvalidOperationException or OverflowException) { return null; } // a broken cover: the icon is shown instead
     }
 
     public string? PickProgram(string? folder)
