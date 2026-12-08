@@ -46,6 +46,8 @@ data class PcState(
     val frameTimeUs: Int = -1, val vramUsedMb: Int = -1, val vramTotalMb: Int = -1, val gpuClockMhz: Int = -1,
     val gamemode: Boolean = false, val profile: Int = -1, val profiles: List<String> = emptyList(),
     val game: String = "", val hung: Boolean = false,
+    /** The profile of the game that turned gamemode on with settings of its own ("" = the active profile). */
+    val gameProfile: String = "",
     /** The ids of the Stream Deck buttons whose program runs on the PC. */
     val running: List<String> = emptyList(),
     val director: Director = Director(),
@@ -63,6 +65,7 @@ data class PcState(
         vramTotalMb = m.optInt("vramTotalMb", vramTotalMb), gpuClockMhz = m.optInt("gpuClockMhz", gpuClockMhz), gamemode = m.optBoolean("gamemode", gamemode), profile = m.optInt("profile", profile),
         profiles = m.optJSONArray("profiles")?.let { a -> (0 until minOf(a.length(), 32)).map { a.optString(it).take(64) } } ?: profiles,
         game = if (m.has("game")) m.optString("game").take(80) else game,
+        gameProfile = if (m.has("gameProfile")) m.optString("gameProfile").take(64) else gameProfile,
         hung = m.optBoolean("hung", hung),
         running = m.optJSONArray("running")?.let { a -> (0 until minOf(a.length(), Deck.MAX)).map { a.optString(it) }.filter { Deck.isId(it) } } ?: running,
         director = m.optJSONObject("director")?.let { Director.parse(it) } ?: director,

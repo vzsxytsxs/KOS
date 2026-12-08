@@ -242,7 +242,7 @@ public sealed class EqualizerPageViewModel : PageViewModel
                 var entry = copy.Devices.FirstOrDefault(x => string.Equals(x.EndpointId, id, StringComparison.OrdinalIgnoreCase));
                 if (entry is null) return null;
                 EqConfig.Play(entry);
-                return EqConfig.Bypassed ? null : entry.Playing(EqConfig.GamemodeOn)?.Name; // flat while the master switch is off
+                return EqConfig.Bypassed ? null : entry.Playing(EqConfig.GamemodeOn, EqConfig.GamemodeGame)?.Name; // flat while the master switch is off
             });
             if (done is not null) Toasts.Show($"{done} {Txt.EqPlays(d.Name, on, playing)}");
         }

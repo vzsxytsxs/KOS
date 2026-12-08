@@ -60,9 +60,46 @@ public sealed class Engine
     /// applied: this is what every gamemode feature below reads, so what the switch skips is decided in one place.
     /// </summary>
     readonly AntiCheatState _anti = new();
-    GamemodeSystemSettings Sys => _anti.Effective(Config.Active.System);
+    GamemodeSystemSettings Sys => _anti.Effective(_sessionSystem ?? Config.Active.System);
+
+    // The game that turned gamemode on with settings of its own (automatic gamemode only), the profile they name and its gamemode
+    // settings with the game's frame limit on top; all null otherwise, so without per-game settings nothing here costs anything.
+    PerGameSettings? _gameSettings;
+    Profile? _sessionProfile;
+    GamemodeSystemSettings? _sessionSystem;
+    /// <summary>The game's screen mode, as a rule the rules' screen mode code applies and journals (rule-state.json).</summary>
+    ProcessRule? _gameDisplay;
+
+    /// <summary>The profile gamemode uses now: the game's own while it turned gamemode on, else the active one.</summary>
+    public Profile Current => _sessionProfile ?? Config.Active;
+    /// <summary>The settings of the game that turned gamemode on (null when none, or gamemode is off).</summary>
+    public PerGameSettings? GameSettings => Gamemode ? _gameSettings : null;
+    /// <summary>The profile name in effect for the game that turned gamemode on with settings of its own; null otherwise.</summary>
+    public string? GameProfile => Gamemode && _gameSettings is not null ? Current.Name : null;
+
+    /// <summary>The per-game profile and settings from <see cref="_gameSettings"/> and the configuration as it is now (a name not found: the active one).</summary>
+    void ResolveSession()
+    {
+        if (_gameSettings is not { } g) { (_sessionProfile, _sessionSystem) = (null, null); return; }
+        var profile = g.Profile is null ? null : Config.Profiles.Find(p => p.Name.Equals(g.Profile, StringComparison.OrdinalIgnoreCase));
+        if (g.Profile is not null && profile is null) Log.Warn($"Gamemode: the profile \"{g.Profile}\" of {g.Name} doesn't exist; the active one is used.");
+        _sessionProfile = profile;
+        _sessionSystem = WithGame((profile ?? Config.Active).System, g);
+    }
+
+    /// <summary>The profile's gamemode settings with the game's frame limit as its RTSS game limit (a copy: the profile isn't changed).
+    /// Before the anti-cheat policy, so the switch still holds it off.</summary>
+    internal static GamemodeSystemSettings WithGame(GamemodeSystemSettings s, PerGameSettings g)
+    {
+        if (g.FpsLimit is not { } fps) return s;
+        var exe = GameList.Key(g.Name) + ".exe";
+        var copy = s.Copy();
+        copy.RtssGameLimits = s.RtssGameLimits.Where(l => !l.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)).Append(new RtssGameLimit { Exe = exe, Fps = fps }).ToList();
+        return copy;
+    }
     /// <summary>The gamemode settings the engine acts on (the profile's, less what anti-cheat compatibility holds off): the phone shows which.</summary>
-    internal GamemodeSystemSettings EffectiveSystem => Sys;
+    /// The phone's options are the active profile's, so during a game's own profile it compares with the active one under the same switch.
+    internal GamemodeSystemSettings EffectiveSystem => _sessionSystem is null ? Sys : AntiCheatPolicy.Effective(Config.Active.System, _anti.On);
     /// <summary>The thread director's last snapshot (the phone's live view); null before the first.</summary>
     internal DirectorSnapshot? LastDirector { get; private set; }
     public bool Gamemode { get; private set; }
@@ -172,7 +209,7 @@ public sealed class Engine
         PublishDirector(nowMs);
         SampleInterrupts(nowMs);
         _limiter.Tick(snapshot, p => _active.GetValueOrDefault(p.Name), _usage, nowMs);
-        _extras.Tick(snapshot, p => p.SessionId == _session ? _active.GetValueOrDefault(p.Name) : null, Gamemode && Sys.PowerPlan);
+        _extras.Tick(snapshot, p => p.SessionId == _session ? ExtrasRule(p) : null, Gamemode && Sys.PowerPlan);
         GameTimers(snapshot);
         if (Gamemode) Memory(snapshot, nowMs);
         if (_recorder is not null && !Config.General.SessionReport)
@@ -194,7 +231,7 @@ public sealed class Engine
         foreach (var pid in _modules.Keys.Where(k => !alive.ContainsKey(k)).ToList()) _modules.Remove(pid);
 
         var mode = !Gamemode ? "off" : _auto.TurnedOnByAuto && _autoGame is not null ? $"on ({_autoGame})" : "on";
-        var tip = $"KOS Engine\n{Config.Active.Name} · Gamemode {mode}\nCPU {_load.CpuPercent():0}%";
+        var tip = $"KOS Engine\n{Current.Name} · Gamemode {mode}\nCPU {_load.CpuPercent():0}%";
         Tooltip = tip.Length > 127 ? tip[..127] : tip;
     }
 
@@ -331,10 +368,11 @@ public sealed class Engine
         try { _games = new GameList(Config.AutoGamemode.Games); }
         catch (Exception ex) { Log.Error("The game list can't be read; automatic gamemode is off", ex); _games = new(Array.Empty<GameEntry>(), Array.Empty<GameEntry>()); }
         if (!Config.AutoGamemode.Enabled) _auto.Reset();
+        if (_gameSettings is not null) ResolveSession(); // the game's profile by name in the configuration as it is now
         RefreshCompat();
         Rebuild();
         KeepRtss();
-        Log.Info($"Configuration loaded: profile \"{Config.Active.Name}\", {_active.Count} rule(s){(Gamemode ? " with gamemode" : "")}, automatic gamemode {(Config.AutoGamemode.Enabled ? "on" : "off")}.");
+        Log.Info($"Configuration loaded: profile \"{Current.Name}\", {_active.Count} rule(s){(Gamemode ? " with gamemode" : "")}, automatic gamemode {(Config.AutoGamemode.Enabled ? "on" : "off")}.");
         ConfigChanged?.Invoke();
     }
 
@@ -345,19 +383,39 @@ public sealed class Engine
     void Automatic(List<ProcessEntry> snapshot)
     {
         var settings = Config.AutoGamemode;
-        _game = settings.Enabled ? snapshot.FirstOrDefault(p => p.SessionId == _session && _games.IsGame(p.Name))?.Name : null;
+        // With per-game settings the game that opened first decides; without, any listed game will do (the first found, as before).
+        _game = !settings.Enabled ? null : settings.PerGame is { Count: > 0 } ? FirstOpened(snapshot, _session, _games.IsGame)
+            : snapshot.FirstOrDefault(p => p.SessionId == _session && _games.IsGame(p.Name))?.Name;
         if (!settings.Enabled) return;
         switch (_auto.Next(_game is not null, Gamemode, DateTime.UtcNow, TimeSpan.FromSeconds(settings.OffDelaySeconds)))
         {
             case AutoGamemode.Step.TurnOn:
                 _autoGame = _games.Label(_game!);
-                SetGamemode(true, $"{_autoGame} ({_game}) started");
+                _gameSettings = settings.SettingsFor(_game!);
+                ResolveSession();
+                SetGamemode(true, $"{_autoGame} ({_game}) started" + (_gameSettings is null ? "" : $", with its own settings (profile \"{Current.Name}\")"));
                 break;
             case AutoGamemode.Step.TurnOff:
                 SetGamemode(false, $"no game open for {settings.OffDelaySeconds} s");
                 _autoGame = null;
                 break;
         }
+    }
+
+    /// <summary>The listed game of this session that started first (several open: that one's settings apply); null = none.</summary>
+    internal static string? FirstOpened(IReadOnlyList<ProcessEntry> snapshot, int session, Func<string, bool> isGame)
+    {
+        ProcessEntry? first = null;
+        foreach (var p in snapshot)
+            if (p.SessionId == session && isGame(p.Name) && (first is null || p.CreateTime < first.CreateTime)) first = p;
+        return first?.Name;
+    }
+
+    /// <summary>The rule whose power plan and screen mode apply while the program runs: its own, or the gamemode game's screen mode.</summary>
+    ProcessRule? ExtrasRule(ProcessEntry p)
+    {
+        var rule = _active.GetValueOrDefault(p.Name);
+        return _gameDisplay is { } game && rule?.DisplayMode is null && GameList.Key(p.Name).Equals(GameList.Key(game.Exe), StringComparison.OrdinalIgnoreCase) ? game : rule;
     }
 
     /// <summary>Profile rules; with gamemode, the "On Enable" ones on top (same program: the gamemode one wins).</summary>
@@ -371,11 +429,12 @@ public sealed class Engine
 
     void Rebuild()
     {
-        var all = ActiveRules(Config.Active, Gamemode);
+        var profile = Current;
+        var all = ActiveRules(profile, Gamemode);
         _active = new(StringComparer.OrdinalIgnoreCase);
         foreach (var (exe, r) in all)
         {
-            var list = Gamemode && Config.Active.OnEnable.Rules.Contains(r) ? Config.Active.OnEnable.Rules : Config.Active.Rules;
+            var list = Gamemode && profile.OnEnable.Rules.Contains(r) ? profile.OnEnable.Rules : profile.Rules;
             if (Validation.RuleProblem(r, list, Config.Masks, _topo) is { } problem) Log.Warn($"Rule {exe} ignored: {problem}");
             else _active[exe] = r;
         }
@@ -385,6 +444,13 @@ public sealed class Engine
         {
             if (Validation.GameCoresProblem(system.GameCoresSpec, Config.Masks, _topo) is { } problem) Log.Warn($"Gamemode: {problem}");
             else _gameRule = new ProcessRule { Exe = "games", CpuSets = system.GameCoresSpec };
+        }
+        _gameDisplay = null;
+        if (Gamemode && _gameSettings is { DisplayMode: { } mode } g)
+        {
+            var exe = GameList.Key(g.Name) + ".exe";
+            if (_active.GetValueOrDefault(exe) is { DisplayMode: not null }) Log.Info($"Gamemode: {exe} has a rule with its own screen mode; that one is used.");
+            else _gameDisplay = new ProcessRule { Exe = exe, DisplayMode = mode, PowerPlan = _active.GetValueOrDefault(exe)?.PowerPlan };
         }
         _seen.Clear();
         _seenThreads.Clear();
@@ -458,7 +524,7 @@ public sealed class Engine
     void SetGamemode(bool on, string? automatic)
     {
         Gamemode = on;
-        var profile = Config.Active;
+        var profile = Current;
         Log.Info($"Gamemode {(Gamemode ? "on" : "off")} (profile \"{profile.Name}\"{(automatic is null ? "" : $", automatic: {automatic}")}).");
         // The notice first: the changes below take a moment (about 2 s in a VM), and the press should answer at once.
         if (Gamemode) GamemodeStarted?.Invoke(GamemodeOnText(profile.Name, automatic));
@@ -514,6 +580,13 @@ public sealed class Engine
             try { UserLaunch.Start(s); }
             catch (Exception ex) { Log.Warn($"Gamemode: {s.Path} wasn't started: {ex.Message}"); }
         }
+        if (!Gamemode && _gameSettings is not null)
+        {
+            // The game's profile ends with gamemode: back to the active one before the rules are rebuilt (and the anti-cheat view with it)
+            _gameSettings = null;
+            ResolveSession();
+            RefreshCompat();
+        }
         Rebuild();
     }
 
@@ -539,7 +612,7 @@ public sealed class Engine
     }
 
     /// <summary>Reads the switch and rebuilds <see cref="Sys"/>; logs what it skips once per change (the rules for a program's own priority and CPU sets stay).</summary>
-    void RefreshCompat() => _anti.Refresh(AntiCheatCompat.IsOn, Config.Active.System, m => Log.Info(m), m => Log.Warn(m)); // never throws: a failed read counts as on
+    void RefreshCompat() => _anti.Refresh(AntiCheatCompat.IsOn, _sessionSystem ?? Config.Active.System, m => Log.Info(m), m => Log.Warn(m)); // never throws: a failed read counts as on
 
     /// <summary>"Keep RTSS running": starts it when it isn't (once per trigger: closing it by hand isn't fought every second).</summary>
     void KeepRtss()

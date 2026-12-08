@@ -143,7 +143,11 @@ public sealed partial class ConfigViewModel
     {
         var current = ProfileName;
         var (ok, name) = Dialog.Prompt("Rename profile", "New name of the profile.", current, n => NameProblem(n, current));
-        if (ok && name != current) Mutate(c => c.Active.Name = name, "Profile renamed.");
+        if (ok && name != current) Mutate(c =>
+        {
+            foreach (var g in c.AutoGamemode.PerGame ?? []) if (string.Equals(g.Profile, current, StringComparison.OrdinalIgnoreCase)) g.Profile = name; // games that use it follow
+            c.Active.Name = name;
+        }, "Profile renamed.");
     }
 
     public void DeleteProfile()
@@ -152,6 +156,10 @@ public sealed partial class ConfigViewModel
         if (!Dialog.Confirm("Delete profile", $"Delete the profile \"{ProfileName}\" and its rules?", "Delete")) return;
         Mutate(c =>
         {
+            var name = c.Active.Name;
+            foreach (var g in c.AutoGamemode.PerGame ?? []) if (string.Equals(g.Profile, name, StringComparison.OrdinalIgnoreCase)) g.Profile = null; // those games use the active one
+            c.AutoGamemode.PerGame?.RemoveAll(g => g.IsEmpty);
+            if (c.AutoGamemode.PerGame is { Count: 0 }) c.AutoGamemode.PerGame = null;
             c.Profiles.RemoveAt(c.ActiveProfile);
             c.ActiveProfile = 0;
         }, "Profile deleted.");
@@ -238,6 +246,19 @@ public sealed partial class ConfigViewModel
 
     public IReadOnlyList<GameRow> GameRows => _config.AutoGamemode.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
         .Select(g => new GameRow(g.Name + ".exe", g.IsBlacklisted ? "never a game" : "game", new RelayCommand(() => SetGame(g.Name, null)))).ToList();
+
+    /// <summary>Saves a game's own settings (replacing what it had); empty settings remove them. The list stays absent while no game has any.</summary>
+    public bool SetGameSettings(PerGameSettings settings)
+    {
+        var key = GameList.Key(settings.Name);
+        settings.Name = key;
+        return Mutate(c =>
+        {
+            c.AutoGamemode.PerGame?.RemoveAll(g => GameList.Key(g.Name).Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (!settings.IsEmpty) (c.AutoGamemode.PerGame ??= new()).Add(settings);
+            if (c.AutoGamemode.PerGame is { Count: 0 }) c.AutoGamemode.PerGame = null;
+        }, settings.IsEmpty ? KosToolbox.Core.Text.Txt.GameSettingsRemoved(key + ".exe") : KosToolbox.Core.Text.Txt.GameSettingsSaved(key + ".exe"));
+    }
 
     /// <summary>
     /// Changes the program in the list: true = is a game, false = never a game, null = back to what the built-in list says. Only stores

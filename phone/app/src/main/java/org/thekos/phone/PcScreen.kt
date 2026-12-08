@@ -52,7 +52,8 @@ fun PcScreen(s: PcState, online: Boolean, pending: Boolean?, onGamemode: (Boolea
         ) {
             Column(Modifier.weight(1f)) {
                 T(label, bold = true, color = if (on) Kos.OnGo else Kos.Text)
-                s.profiles.getOrNull(s.profile)?.let { T(it, color = if (on) Kos.OnGo else Kos.Muted, maxLines = 1) }
+                (if (on && s.gameProfile.isNotEmpty()) "${s.gameProfile} · this game's profile" else s.profiles.getOrNull(s.profile))
+                    ?.let { T(it, color = if (on) Kos.OnGo else Kos.Muted, maxLines = 1) }
             }
             KSwitch(on, enabled = online && pending == null, onDark = on) { onGamemode(it) }
         }

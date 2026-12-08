@@ -16,6 +16,8 @@ public sealed record EngineFacts
     public bool Gamemode { get; init; }
     /// <summary>The game that turned gamemode on; null = by hand.</summary>
     public string? GamemodeGame { get; init; }
+    /// <summary>The profile of the game that turned gamemode on with settings of its own; null = the active profile.</summary>
+    public string? GameProfile { get; init; }
     public bool AutoGamemode { get; init; }
     public bool FanCurveRunning { get; init; }
     /// <summary>A gamemode GPU profile is chosen / is applied now.</summary>
@@ -61,7 +63,7 @@ public static class EngineStatus
         {
             Line("Process rules", $"{f.Rules} rule{(f.Rules == 1 ? "" : "s")} · {f.Profile}", true, EngineTask.Rules),
             new("Gamemode", !f.Gamemode ? f.AutoGamemode ? "Off · turns on when a game starts" : "Off"
-                : f.GamemodeGame is { } game ? $"On · {game}" : "On · turned on by hand", f.Gamemode),
+                : f.GamemodeGame is { } game ? $"On · {game}" + (f.GameProfile is { } gp ? $" · its profile {gp}" : "") : "On · turned on by hand", f.Gamemode),
             Line("GPU fan curve", f.FanCurveRunning ? "Running" : "Off", f.FanCurveRunning, EngineTask.FanCurve),
             Line("GPU gamemode profile", f.GpuProfileApplied ? "Applied" : f.GpuProfileChosen ? "Waiting for gamemode" : "None chosen",
                 f.GpuProfileApplied, EngineTask.GpuProfile),

@@ -128,14 +128,18 @@ public class AntiCheatPolicyTests
     public void TheEngineReadsGamemodeSettingsOnlyThroughTheSwitch()
     {
         var source = EngineSource();
-        // Two reads of the profile's own settings: the definition of Sys, and the log line of what the switch skips. Everything else reads Sys,
-        // so a gate can't be bypassed by a stray read of the raw settings.
-        Assert.Equal(2, Regex.Matches(source, @"\.System\b(?!\w)").Count);
-        Assert.Contains("_anti.Effective(Config.Active.System)", source);
-        Assert.Contains("_anti.Refresh(AntiCheatCompat.IsOn, Config.Active.System,", source);
+        // Four reads of the profile's own settings: the definition of Sys, the log line of what the switch skips, a game's own profile (held in
+        // _sessionSystem, which only those two and EffectiveSystem's null check read) and the phone's view of the active profile through the
+        // same policy. Everything else reads Sys, so a gate can't be bypassed by a stray read of the raw settings.
+        Assert.Equal(4, Regex.Matches(source, @"\.System\b(?!\w)").Count);
+        Assert.Contains("_anti.Effective(_sessionSystem ?? Config.Active.System)", source);
+        Assert.Contains("_anti.Refresh(AntiCheatCompat.IsOn, _sessionSystem ?? Config.Active.System,", source);
+        Assert.Contains("_sessionSystem = WithGame((profile ?? Config.Active).System, g);", source);
+        Assert.Contains("_sessionSystem is null ? Sys : AntiCheatPolicy.Effective(Config.Active.System, _anti.On)", source);
+        Assert.Equal(6, Regex.Matches(source, @"\b_sessionSystem\b").Count); // declared, set twice, read in the three places above
         Assert.DoesNotContain("profile.System", source);
-        // The switch is read when the configuration loads and when gamemode turns on, before the settings are used.
-        Assert.Equal(2, Regex.Matches(source, @"\bRefreshCompat\(\);").Count);
+        // The switch is read when the configuration loads, when gamemode turns on and when a game's own profile ends, before the settings are used.
+        Assert.Equal(3, Regex.Matches(source, @"\bRefreshCompat\(\);").Count);
         // Every gated feature reads Sys.
         foreach (var gated in new[] { "!Sys.RtssKeepRunning", "Gamemode && Sys.RtssOsd", "if (Sys.ThreadDirector) Direct(", "GamemodeSystem.Apply(Sys)", "_director.Tick(state, Sys,", "var s = Sys;" })
             Assert.Contains(gated, source);

@@ -56,6 +56,13 @@ class ProtocolTest {
         assertEquals(-1, t.fps)
     }
 
+    @Test fun the_games_own_profile_comes_and_goes() {
+        val s = PcState().apply(JSONObject("""{"gamemode":true,"game":"Counter-Strike 2","gameProfile":"Competitive"}"""))
+        assertEquals("Competitive", s.gameProfile)
+        assertEquals("Competitive", s.apply(JSONObject("""{"cpu":3}""")).gameProfile) // a line without it keeps it
+        assertEquals("", s.apply(JSONObject("""{"gamemode":false,"gameProfile":""}""")).gameProfile)
+    }
+
     @Test fun warnings_for_heat_and_a_hung_game() {
         assertEquals(emptyList<Alert>(), Alerts.of(PcState(gpuTemp = 84, cpuTemp = 89)))
         assertEquals(listOf(Alert.GpuHot, Alert.CpuHot, Alert.GameHung), Alerts.of(PcState(gpuTemp = 85, cpuTemp = 90, hung = true)))

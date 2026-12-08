@@ -57,13 +57,15 @@ internal sealed class GamemodePeripheralHost(
         warn($"Gamemode: {device}", text);
     }
 
-    public void Switch(bool on)
+    /// <param name="game">The settings of the game that turned gamemode on: its DPI and polling rate replace the profile's on every listed
+    /// device (only on, and only in what is written: the journal and the put-back stay the same; the file is never changed).</param>
+    public void Switch(bool on, PerGameSettings? game = null)
     {
-        try { if (on) TurnOn(); else TurnOff(); }
+        try { if (on) TurnOn(game); else TurnOff(); }
         catch (Exception ex) { Log.Error($"Gamemode mouse settings ({(on ? "on" : "off")}) failed", ex); }
     }
 
-    void TurnOn()
+    void TurnOn(PerGameSettings? game)
     {
         if (_load() is not { Devices.Count: > 0 } config) return;
         if (config.Suspended)
@@ -88,7 +90,7 @@ internal sealed class GamemodePeripheralHost(
                 var applied = new GamemodePeripheralEntry
                 {
                     VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
-                    Dpi = b.Dpi is null && b.MouseDpiReport is null ? null : e.Dpi, PollingHz = b.PollingHz is null ? null : e.PollingHz,
+                    Dpi = b.Dpi is null && b.MouseDpiReport is null ? null : game?.Dpi ?? e.Dpi, PollingHz = b.PollingHz is null ? null : game?.PollingHz ?? e.PollingHz,
                     Brightness = b.Brightness is null && b.KeyboardLight is null && b.MouseLightReport is null ? null : e.Brightness,
                     Effect = b.Effect is null && b.KeyboardLight is null && b.MouseLightReport is null ? null : e.Effect, Color = e.Color,
                     AngleSnap = b.MouseDpiReport is null ? null : e.AngleSnap, Ripple = b.MouseDpiReport is null ? null : e.Ripple,

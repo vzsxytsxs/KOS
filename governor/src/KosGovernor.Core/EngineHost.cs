@@ -51,9 +51,9 @@ public static class EngineHost
         Tray? shown = null;
         var mice = new GamemodePeripheralHost(); // peripherals: gamemode mouse settings
         mice.RecoverAtStart();
-        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Peripherals)) mice.Switch(on); };
+        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Peripherals)) mice.Switch(on, engine.GameSettings); }; // a game's own DPI and polling rate on top
         SwitchEqualizer(false); // a gamemode the engine didn't end left the gamemode profiles playing
-        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Equalizer)) SwitchEqualizer(on); };
+        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Equalizer)) SwitchEqualizer(on, engine.GameSettings?.Equalizer); };
         var recovery = new GpuRecovery();
         PhoneApiRunner? phoneApi = null; // made below; the status window reads it
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Balloon(title, text, warning: true));
@@ -136,11 +136,11 @@ public static class EngineHost
     [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr process); // -1 = the process itself
 
     /// <summary>KOS Equalizer: each device it's on for plays its gamemode profile (on) or its usual one (off).</summary>
-    static void SwitchEqualizer(bool gamemode)
+    static void SwitchEqualizer(bool gamemode, string? game = null)
     {
         try
         {
-            var written = KosToolbox.Core.Audio.EqConfig.Apply(gamemode);
+            var written = KosToolbox.Core.Audio.EqConfig.Apply(gamemode, game);
             if (written > 0) Log.Info($"Equalizer: {written} device{(written == 1 ? "" : "s")} switched to the {(gamemode ? "gamemode" : "usual")} profile.");
         }
         catch (Exception ex) { Log.Error($"Switching the equalizer profiles ({(gamemode ? "gamemode" : "usual")}) failed", ex); }
@@ -196,7 +196,7 @@ public static class EngineHost
         var eq = Try(KosToolbox.Core.Audio.EqConfig.Load)?.Devices.Where(d => File.Exists(KosToolbox.Core.Audio.EqSettingsFile.PathFor(d.EndpointId))).ToList();
         return new EngineFacts
         {
-            Profile = engine.Config.Active.Name, Rules = engine.RuleCount, Gamemode = engine.Gamemode, GamemodeGame = engine.GamemodeGame,
+            Profile = engine.Current.Name, GameProfile = engine.GameProfile, Rules = engine.RuleCount, Gamemode = engine.Gamemode, GamemodeGame = engine.GamemodeGame,
             AutoGamemode = engine.Config.AutoGamemode.Enabled, FanCurveRunning = fans.Running,
             GpuProfileChosen = Try(KosToolbox.Core.Gpu.GamemodeGpu.Load)?.On is not null,
             GpuProfileApplied = Try(KosToolbox.Core.Gpu.GamemodeGpu.LoadState) is not null,
