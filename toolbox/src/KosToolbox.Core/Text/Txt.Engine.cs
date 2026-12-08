@@ -12,7 +12,7 @@ public static partial class Txt
     public static string EngTooltipMode(bool on, string? game) => !on ? L("off", "desligado") : game is null ? L("on", "ligado") : L($"on ({game})", $"ligado ({game})");
     public static string EngSessionTitle => L("Gamemode session", "Sessão do Gamemode");
     public static string EngSessionText(string summary) => L($"{summary}. Report on the toolbox's Stability page.", $"{summary}. Relatório na página Estabilidade do Toolbox.");
-    public static string EngTaskbarStyle => L("Taskbar style", "Estilo da barra de tarefas");
+    public static string EngTaskbarStyle => L("Taskbar style", "Barra de tarefas"); // fits the status window's task column
     public static string EngBatteryTip(string name, int percent, bool charging) => charging ? L($"{name} · {percent} %, charging", $"{name} · {percent} %, carregando") : $"{name} · {percent} %";
     public static string EngHotkeyBusyTitle(string hotkey) => L($"{hotkey} doesn't work", $"{hotkey} não funciona");
     public static string EngGamemodeHotkeyBusy => L("Another program uses it, so the gamemode hotkey does nothing. Choose another in KOS Governor.",
@@ -58,8 +58,8 @@ public static partial class Txt
     public static string EngStGamemodeGame(string game, string? profile) => profile is null
         ? L($"On · {game}", $"Ligado · {game}") : L($"On · {game} · its profile {profile}", $"Ligado · {game} · perfil próprio {profile}");
     public static string EngStGamemodeByHand => L("On · turned on by hand", "Ligado · ligado manualmente");
-    public static string EngStFanCurve => L("GPU fan curve", "Curva da ventoinha da GPU");
-    public static string EngStGpuProfile => L("GPU gamemode profile", "Perfil de GPU do Gamemode");
+    public static string EngStFanCurve => L("GPU fan curve", "Ventoinha da GPU"); // the status window's task column: as long as the English
+    public static string EngStGpuProfile => L("GPU gamemode profile", "GPU no Gamemode");
     public static string EngStApplied => L("Applied", "Aplicado");
     public static string EngStWaitingGamemode => L("Waiting for gamemode", "Esperando o Gamemode");
     public static string EngStNoneChosen => L("None chosen", "Nenhum escolhido");
@@ -74,8 +74,8 @@ public static partial class Txt
     public static string EngStLibrary => L("Game library", "Biblioteca de jogos");
     public static string EngStNoGames => L("No games found", "Nenhum jogo encontrado");
     public static string EngStGames(int games) => games == 1
-        ? L($"{games} game · read again when a launcher's files change", $"{games} jogo · lida de novo quando os arquivos de um launcher mudam")
-        : L($"{games} games · read again when a launcher's files change", $"{games} jogos · lida de novo quando os arquivos de um launcher mudam");
+        ? L($"{games} game · read again when a launcher's files change", $"{games} jogo · relida quando um launcher muda") // the status window's column
+        : L($"{games} games · read again when a launcher's files change", $"{games} jogos · relida quando um launcher muda");
     public static string EngStReplayOwnProcess => L(" · its own process, KosReplay.exe", " · processo próprio, KosReplay.exe");
     public static string EngStPanelOn => L("On · its window waits hidden until its key", "Ligado · a janela espera oculta até o atalho");
     public static string EngStTray => L("Tray and this window", "Bandeja e esta janela");
@@ -84,8 +84,9 @@ public static partial class Txt
     public static string EngStRuntime => L("Runtime and idle threads", "Runtime e threads ociosas");
     public static string EngStFirewallNoFilters => L("On, but no filters in place: open KOS Firewall", "Ligado, mas sem filtros: abra o KOS Firewall");
     public static string EngStFirewall(int filters, int blocked, bool popups) => popups
-        ? L($"{filters} filters · {blocked} blocked", $"{filters} filtros · {blocked} bloqueadas")
-        : L($"{filters} filters · {blocked} blocked · no popups", $"{filters} filtros · {blocked} bloqueadas · sem pop-ups");
+        ? L($"{filters} filters · {blocked} blocked", $"{filters} filtros · {blocked} {Blocked(blocked)}")
+        : L($"{filters} filters · {blocked} blocked · no popups", $"{filters} filtros · {blocked} {Blocked(blocked)} · sem pop-ups");
+    static string Blocked(int connections) => connections == 1 ? "bloqueada" : "bloqueadas"; // connections (feminine), one or several
     public static string EngStDevices(int devices) => devices == 1 ? L($"{devices} device", $"{devices} dispositivo") : L($"{devices} devices", $"{devices} dispositivos");
     public static string EngStEqBypassed => L(" · switched off: flat", " · desligado: plano");
     public static string EngStEqNoProfile => L(" · no gamemode profile", " · sem perfil do Gamemode");
