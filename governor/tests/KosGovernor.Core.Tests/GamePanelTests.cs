@@ -48,13 +48,13 @@ public sealed class GamePanelTests : IDisposable
         var profile = new GamemodePeripheralEntry { VendorId = 1, ProductId = 2, Name = "Mouse", Effect = LightingEffect.Static, Color = 0x0000FF, Dpi = 1600 };
         var lit = new GamemodePeripheralEntry { Effect = LightingEffect.Spectrum, Color = null, Dpi = 800 };       // lighting read before
         var game = new PerGameSettings { Name = "cs2", Lighting = LightingEffect.Breathing, Color = 0xFF0000 };
-        var a = GamemodePeripheralHost.Applied(profile, lit, game);
+        var a = GamemodePeripheralHost.Applied(profile, lit, game.DeviceFor(1, 2));
         Assert.Equal((LightingEffect.Breathing, 0xFF0000, 1600), (a.Effect, a.Color, a.Dpi));
-        a = GamemodePeripheralHost.Applied(profile, lit, new PerGameSettings { Name = "cs2", Lighting = LightingEffect.Static });
+        a = GamemodePeripheralHost.Applied(profile, lit, new PerGameSettings { Name = "cs2", Lighting = LightingEffect.Static }.DeviceFor(1, 2));
         Assert.Equal((LightingEffect.Static, 0x0000FF), (a.Effect, a.Color));                                      // no color of its own: the profile's
-        a = GamemodePeripheralHost.Applied(profile, lit, new PerGameSettings { Name = "cs2", Color = 0xFF0000 });
+        a = GamemodePeripheralHost.Applied(profile, lit, new PerGameSettings { Name = "cs2", Color = 0xFF0000 }.DeviceFor(1, 2));
         Assert.Equal((LightingEffect.Static, 0x0000FF), (a.Effect, a.Color));                                      // a color without an effect: the profile's light
-        a = GamemodePeripheralHost.Applied(profile, new GamemodePeripheralEntry { Dpi = 800 }, game);
+        a = GamemodePeripheralHost.Applied(profile, new GamemodePeripheralEntry { Dpi = 800 }, game.DeviceFor(1, 2));
         Assert.Null(a.Effect);                                                                                       // lighting not read before: never written
         a = GamemodePeripheralHost.Applied(profile, lit, null);
         Assert.Equal((LightingEffect.Static, 0x0000FF), (a.Effect, a.Color));

@@ -160,7 +160,10 @@ public sealed class PerGameSettings
     public string Name { get; set; } = "";
     /// <summary>The Governor profile while this game has gamemode on; null = the active one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Profile { get; set; }
-    /// <summary>DPI and polling rate for every device with a gamemode profile on the toolbox's Peripherals page (instead of the profile's).</summary>
+    /// <summary>The game's own DPI, polling rate and lighting, per device (instead of what Every game sets for it).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PerGameDevice>? Devices { get; set; }
+    /// <summary>Before Phase 17: one DPI, polling rate and lighting (<see cref="Lighting"/>, <see cref="Color"/>) for every device whose
+    /// gamemode entry sets that value. Still read that way until <see cref="Migrate"/> turns them into <see cref="Devices"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Dpi { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PollingHz { get; set; }
     /// <summary>KOS Equalizer profile (a device's own by that name, else a built-in preset) for every device it's on for.</summary>
@@ -176,21 +179,56 @@ public sealed class PerGameSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Vibrance { get; set; }
     /// <summary>HDR on or off on the main screen (Windows' advanced color), where the screen supports it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Hdr { get; set; }
-    /// <summary>Lighting of every device with a gamemode profile on the Peripherals page (instead of the profile's), with <see cref="Color"/> for static and breathing.</summary>
+    /// <summary>Before Phase 17 (see <see cref="Dpi"/>): the lighting of every device whose gamemode entry sets its light, with <see cref="Color"/> for static and breathing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public KosToolbox.Core.Peripherals.LightingEffect? Lighting { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Color { get; set; }
     /// <summary>Instant replay while this game has gamemode on: true = always for this game (also with the replay off), false = never; null = as the replay settings say.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Replay { get; set; }
 
     /// <summary>Anything on top of the profile.</summary>
-    [JsonIgnore] public bool HasExtras => Dpi is not null || PollingHz is not null || Equalizer is not null || FpsLimit is not null || DisplayMode is not null
-        || GpuProfile is not null || Vibrance is not null || Hdr is not null || Lighting is not null || Replay is not null;
+    [JsonIgnore] public bool HasExtras => HasOldDeviceValues || Devices is { Count: > 0 } || Equalizer is not null || FpsLimit is not null || DisplayMode is not null
+        || GpuProfile is not null || Vibrance is not null || Hdr is not null || Replay is not null;
+
+    /// <summary>Values in the format from before Phase 17 (one for every device).</summary>
+    [JsonIgnore] public bool HasOldDeviceValues => Dpi is not null || PollingHz is not null || Lighting is not null;
+
+    /// <summary>The game's own entry for this device (new format only); null = none.</summary>
+    public PerGameDevice? OwnDevice(ushort vendorId, ushort productId) => Devices?.Find(d => d.VendorId == vendorId && d.ProductId == productId);
+
+    /// <summary>What the game sets on this device: its own entry, else the old one-for-every-device values; null = nothing.</summary>
+    public PerGameDevice? DeviceFor(ushort vendorId, ushort productId) => OwnDevice(vendorId, productId)
+        ?? (HasOldDeviceValues ? new PerGameDevice { VendorId = vendorId, ProductId = productId, Dpi = Dpi, PollingHz = PollingHz, Lighting = Lighting, Color = Lighting is null ? null : Color } : null);
+
+    /// <summary>
+    /// Turns the old one-for-every-device values into per-device ones: each value goes to every device it reached, a device whose gamemode
+    /// entry (<paramref name="gamemode"/>, gamemode-peripheral.json) sets that value, as the engine read it. A device that already has its own
+    /// entry keeps it. With no device to give them to (the file couldn't be read, or lists none), nothing changes, so nothing is lost.
+    /// True when it changed something.
+    /// </summary>
+    public bool Migrate(IReadOnlyCollection<KosToolbox.Core.Peripherals.GamemodePeripheralEntry>? gamemode)
+    {
+        if (!HasOldDeviceValues || gamemode is not { Count: > 0 }) return false;
+        foreach (var e in gamemode)
+        {
+            if (OwnDevice(e.VendorId, e.ProductId) is not null) continue;
+            var d = new PerGameDevice
+            {
+                VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
+                Dpi = e.Dpi is null ? null : Dpi, PollingHz = e.PollingHz is null ? null : PollingHz,
+                Lighting = e.Effect is null && e.Brightness is null ? null : Lighting,
+            };
+            d.Color = d.Lighting is null ? null : Color;
+            if (!d.IsEmpty) (Devices ??= new()).Add(d);
+        }
+        (Dpi, PollingHz, Lighting, Color) = (null, null, null, null);
+        return true;
+    }
 
     /// <summary>The settings only the toolbox's Games panel sets, carried over from <paramref name="from"/> (KOS Governor's dialog doesn't show them).</summary>
     public void KeepPanelSettings(PerGameSettings? from)
     {
         if (from is null) return;
-        (GpuProfile, Vibrance, Hdr, Lighting, Color, Replay) = (from.GpuProfile, from.Vibrance, from.Hdr, from.Lighting, from.Color, from.Replay);
+        (GpuProfile, Vibrance, Hdr, Lighting, Color, Replay, Devices) = (from.GpuProfile, from.Vibrance, from.Hdr, from.Lighting, from.Color, from.Replay, from.Devices);
     }
     [JsonIgnore] public bool IsEmpty => Profile is null && !HasExtras;
 
@@ -218,6 +256,21 @@ public sealed class PerGameSettings
         problem = bad;
         return null;
     }
+}
+
+/// <summary>A game's own DPI, polling rate and lighting for one device (by VID and PID); null = what Every game sets.</summary>
+public sealed class PerGameDevice
+{
+    public ushort VendorId { get; set; }
+    public ushort ProductId { get; set; }
+    /// <summary>The device's name when it was chosen, for a device that isn't connected now.</summary>
+    public string Name { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Dpi { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PollingHz { get; set; }
+    /// <summary>The light (<see cref="Color"/> for static and breathing); Off turns it off.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public KosToolbox.Core.Peripherals.LightingEffect? Lighting { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Color { get; set; }
+    [JsonIgnore] public bool IsEmpty => Dpi is null && PollingHz is null && Lighting is null;
 }
 
 public enum TimerMode { Off, Gamemode, Always }

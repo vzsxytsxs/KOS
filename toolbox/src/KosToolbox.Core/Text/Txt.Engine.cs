@@ -240,6 +240,9 @@ public static partial class Txt
     public static string EngVLighting(string who) => L($"{who}: unknown lighting effect.", $"{who}: efeito de iluminação desconhecido.");
     public static string EngVColor(string who) => L($"{who}: the color must be 000000–FFFFFF.", $"{who}: a cor precisa ser 000000–FFFFFF.");
     public static string EngVScreenModeRange(string who) => L($"{who}: the screen mode must be at least 320×200 and at most 16384×16384, at 24–1000 Hz.", $"{who}: o modo de tela precisa ser de no mínimo 320×200 e no máximo 16384×16384, a 24–1000 Hz.");
+    public static string EngVGameDevicesMax(string who, int max) => L($"{who}: at most {max} devices.", $"{who}: no máximo {max} dispositivos.");
+    public static string EngVGameDeviceBad(string who) => L($"{who}: a device without its USB IDs or with a name over 120 characters.", $"{who}: um dispositivo sem os IDs USB ou com nome de mais de 120 caracteres.");
+    public static string EngVGameDeviceTwice(string who, string device) => L($"{who}: {device} appears twice.", $"{who}: {device} aparece duas vezes.");
     public static string EngVPerGameTwice(string game) => L($"Game settings: {game} appears twice.", $"Configurações por jogo: {game} aparece duas vezes.");
     public static string EngVMaskName => L("Mask names must have 1 to 40 characters.", "Os nomes de máscara precisam ter de 1 a 40 caracteres.");
     public static string EngVTwoMasks(string name) => L($"There are two masks named \"{name}\".", $"Há duas máscaras chamadas \"{name}\".");

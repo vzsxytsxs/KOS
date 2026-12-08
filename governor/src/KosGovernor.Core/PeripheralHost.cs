@@ -57,8 +57,9 @@ internal sealed class GamemodePeripheralHost(
         warn($"Gamemode: {device}", text);
     }
 
-    /// <param name="game">The settings of the game that turned gamemode on: its DPI, polling rate and lighting replace the profile's on every listed
-    /// device (only on, and only in what is written: the journal and the put-back stay the same; the file is never changed).</param>
+    /// <param name="game">The settings of the game that turned gamemode on: its DPI, polling rate and lighting for each device replace what
+    /// Every game sets (only on, and only in what is written: the journal and the put-back stay the same; the file is never changed). A device
+    /// the game names with no Every-game entry is written too.</param>
     public void Switch(bool on, PerGameSettings? game = null)
     {
         try { if (on) TurnOn(game); else TurnOff(); }
@@ -67,27 +68,33 @@ internal sealed class GamemodePeripheralHost(
 
     void TurnOn(PerGameSettings? game)
     {
-        if (_load() is not { Devices.Count: > 0 } config) return;
-        if (config.Suspended)
+        var config = _load();
+        if (config is { Suspended: true })
         {
             Log.Warn("Gamemode mouse settings skipped: writing them didn't finish last time (the PC may have crashed). Choose them again on the toolbox's Peripherals page.");
             return;
         }
+        // Every game's devices, then the ones only this game names (an entry with nothing of its own)
+        var devices = config?.Devices.ToList() ?? new();
+        foreach (var g in game?.Devices ?? [])
+            if (!g.IsEmpty && !devices.Any(e => e.VendorId == g.VendorId && e.ProductId == g.ProductId)) devices.Add(new() { VendorId = g.VendorId, ProductId = g.ProductId, Name = g.Name });
+        if (devices.Count == 0) return;
         var drivers = _drivers();
         // A state left by a gamemode that didn't end still holds what the devices had before that one.
         // A device not in it (restored while another wasn't there, or new) is read now.
         var state = _loadState() ?? new GamemodePeripheralState();
         // Left mid-write by an engine stop: what an earlier gamemode left can't be trusted any more (gamemode's own writes would pass as the user's)
         if (state.Applying) { state.Applied.Clear(); state.After.Clear(); }
-        foreach (var e in config.Devices)
-            if (Match(state.Before, e) is null && Find(drivers, e) is { } d && Read(d) is { } s) state.Before.Add(Before(d, s, e));
+        // what is read before covers the game's own values too, so they go back like the rest
+        foreach (var e in devices)
+            if (Match(state.Before, e) is null && Find(drivers, e) is { } d && Read(d) is { } s) state.Before.Add(Before(d, s, Named(e, game?.OwnDevice(e.VendorId, e.ProductId))));
         state.Applying = true;
         _saveState(state); // a crash while writing leaves Applying behind: suspended at the next start
         // Only what was read before is written: a value that couldn't be read couldn't be put back
-        foreach (var e in config.Devices)
+        foreach (var e in devices)
             if (state.Before.FirstOrDefault(b => b.VendorId == e.VendorId && b.ProductId == e.ProductId) is { } b)
             {
-                var applied = Applied(e, b, game);
+                var applied = Applied(e, b, game?.DeviceFor(e.VendorId, e.ProductId));
                 Write(drivers, applied, $"gamemode values for {e.Name}", out var reached);
                 // A device the write didn't reach (asleep, unplugged) keeps what an earlier gamemode left it with: gamemode off still compares with that
                 if (!reached) continue;
@@ -144,8 +151,20 @@ internal sealed class GamemodePeripheralHost(
         }
     }
 
+    /// <summary>The entry with the values the game's own entry for the device sets named too: what has to be read before gamemode.
+    /// The old one-for-every-device values aren't: they reach only what the entry itself sets, as they always did.</summary>
+    internal static GamemodePeripheralEntry Named(GamemodePeripheralEntry e, PerGameDevice? own)
+    {
+        if (own is null) return e;
+        var n = e.Copy();
+        n.Dpi ??= own.Dpi;
+        n.PollingHz ??= own.PollingHz;
+        n.Effect ??= own.Lighting;
+        return n;
+    }
+
     /// <summary>What gamemode writes on a device: its profile, with the game's own DPI, polling rate and lighting on top; only what was read before (<paramref name="b"/>).</summary>
-    internal static GamemodePeripheralEntry Applied(GamemodePeripheralEntry e, GamemodePeripheralEntry b, PerGameSettings? game) => new()
+    internal static GamemodePeripheralEntry Applied(GamemodePeripheralEntry e, GamemodePeripheralEntry b, PerGameDevice? game) => new()
     {
             VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
             Dpi = b.Dpi is null && b.MouseDpiReport is null ? null : game?.Dpi ?? e.Dpi, PollingHz = b.PollingHz is null ? null : game?.PollingHz ?? e.PollingHz,
