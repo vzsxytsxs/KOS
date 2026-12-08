@@ -92,6 +92,35 @@ A command prompt on the phone. **Off by default**, with its own switch in KOS To
 - **History**: every opening, wrong or locked-out PIN, line and close is written to `%ProgramData%\TheKOS\Phone\terminal-history.log` (time, phone, what; SYSTEM and Administrators only) **before** it runs. If it can't be written, nothing runs (`term-history`). Past 1 MB a file moves to `.1`, `.1` to `.2`, up to ten files (10 MB); only beyond that is the oldest dropped, and the engine logs it. Refusals that aren't PIN attempts (off, not allowed) aren't written, so they can't push older lines out. The toolbox shows the last 200 lines.
 - Output is UTF-8 (`chcp 65001`). A program waiting for a key or showing a full-screen view (`more`, `edit`) waits until the terminal is closed: it is a line-by-line prompt, not a console.
 
+## Games, power, sound, session summary, screenshot (protocol version 2)
+
+`hello` carries `v: 2` and, new: `mac` (the MAC address, `AA:BB:CC:DD:EE:FF`, of the PC's network adapter the phone connected through; "" when unknown) and `power` (whether the toolbox's *Power from the phone* switch is on). `state` adds `gameId` (the library id of the game that turned gamemode on, "" none). A phone app that knows only version 1 ignores the new fields.
+
+| From the phone | Meaning |
+|---|---|
+| `{"t":"games","n":1}` | The game library (answered `games`: `games` = `id`, `name`, `launcher`, `lastPlayed` (Unix seconds, 0 = unknown), `profile` (the game's own Governor profile, "" = the active one); newest played first, at most 300) |
+| `{"t":"cover","n":2,"id":"steam:730"}` | One game's cover (answered `cover`: `id`, `image` = JPEG, base64, at most 240×360 px and 48 KB), made on the PC from the launcher's cached cover or the program's icon; `cover-none` when there is neither |
+| `{"t":"play","n":3,"id":"steam:730"}` | Start a library game through its launcher, as the toolbox's Play does (`game-unknown`, `game-failed`) |
+| `{"t":"power","n":4,"action":"lock"}` | `shutdown`, `restart`, `sleep` or `lock`. Refused with `power-off` unless *Power from the phone* is on in the toolbox (off by default); the app asks the user to hold the button first |
+| `{"t":"audio","n":5}` | The sound now (answered `audio`: `volume` 0–100, `muted`, `outputs` = `id`, `name`, `default`; `apps` = `id`, `name`, `volume`, `muted`, programs playing sound now, at most 24) |
+| `{"t":"volume","n":6,"value":40}` / `{"t":"volume","n":6,"app":"…","value":40}` | The default output's volume, or one program's (0–100); answered `ok` then `audio` |
+| `{"t":"mute","n":7,"value":1}` / with `"app"` | Mute (1) or unmute (0) the default output or one program |
+| `{"t":"output","n":8,"id":"…"}` | Make that output the default (for every role, as Windows' sound settings do); answered `ok` then `audio` |
+| `{"t":"media","n":9,"key":"playpause"}` | `playpause`, `next` or `previous`: the media key, as the keyboard sends it |
+| `{"t":"shot","n":10}` | Take a screenshot now (answered `shot`: `image` = JPEG, base64, at most 1600 px wide and 700 KB, `w`, `h`, `file` = the saved file's name) |
+
+| From the PC | Meaning |
+|---|---|
+| `session` (`game`, `minutes`, `fps`, `low1`, `cpuTemp`, `gpuTemp`, `summary`) | Gamemode turned off: the session's summary, sent once to the phones connected then (no push; a phone that isn't connected doesn't get it). `fps`/`low1` average and 1 % low from RTSS when it measured the game, else -1; `cpuTemp`/`gpuTemp` the peaks (°C, -1 unknown); `summary` the session report's one line |
+
+Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-failed`, `audio-unknown`, `audio-failed`, `shot-failed`, `shot-busy`.
+
+- **Games**: the phone sends only the library id; the PC looks it up in its own library (games.json) and starts the command the toolbox's Play starts, built from that id and checked again, as the signed-in user without administrator rights. Covers are made on request, one at a time per connection.
+- **Power**: shutdown and restart go through Windows' own `InitiateShutdown` with a 0 s timeout and the reason "planned, other"; sleep through `SetSuspendState`; lock through `LockWorkStation` (the engine runs on the user's desktop). Every power action is written to the engine's log with the phone's name.
+- **Wake-on-LAN**: the app keeps the `mac` of `hello` with the pairing and, when the PC doesn't answer, can send the magic packet (6 × `FF` then the MAC 16 times) as UDP to port 9 of the local network's broadcast address (and of 255.255.255.255). It works only when the network adapter and the firmware allow waking (the toolbox's Phone page says whether the adapter's *Wake on Magic Packet* is on).
+- **Sound**: Windows' own audio endpoints and sessions (`IMMDeviceEnumerator`, `IAudioEndpointVolume`, `IAudioSessionManager2`, `ISimpleAudioVolume`; the default output through the same interface Windows' sound settings use). An `id` is the first 12 hex digits of the SHA-256 of the endpoint id or of the program's path; nothing else about the PC leaves it.
+- **Screenshot**: taken by the screenshot tool KOS Engine already has (the monitor the game in front is on, else the main one), saved where screenshots are saved, and sent only to the phone that asked, at most one every 3 s per phone.
+
 ## Limits
 
 - Only this PC (loopback) and addresses inside one of its local networks may connect; others are closed before TLS (checked by the engine whatever the firewall says). The firewall rules narrow that to the address ranges of the Private or Domain networks of the moment the API was turned on (or the last new QR code). **Limit:** the network's category is read only then. A Public network joined later that uses the same address range (many routers use `192.168.1.0/24`) is let in by the KOS Firewall rule and the engine; with KOS Firewall on, Windows Firewall's profiles are off, so its `profile=private,domain` doesn't help either. The pairing code, the tokens and the attempt limits still apply; turn the API off before joining a network you don't trust.
