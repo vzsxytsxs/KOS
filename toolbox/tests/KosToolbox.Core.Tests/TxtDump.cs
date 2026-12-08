@@ -76,7 +76,7 @@ internal static class TxtDump
         if (u == typeof(char)) return 'X';
         if (u.IsEnum) return Enum.GetValues(u).GetValue(0);
         if (IsNumber(u)) return Convert.ChangeType(u == typeof(byte) || u == typeof(sbyte) ? 71 + i : 7001 + i, u, CultureInfo.InvariantCulture);
-        if (u == typeof(DateTime)) return new DateTime(2026, 1, 2, 3, 4, 5);
+        if (u == typeof(DateTime)) return new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Local); // Local: a text that calls ToLocalTime reads the same in every time zone (CI runs in UTC)
         if (u == typeof(TimeSpan)) return TimeSpan.FromSeconds(7001 + i);
         if (u.IsAssignableFrom(typeof(string[]))) return new[] { $"[p{i}a]", $"[p{i}b]" };
         // a record or class of the app: its widest public constructor, each argument a sentinel numbered from 10*(i+1)

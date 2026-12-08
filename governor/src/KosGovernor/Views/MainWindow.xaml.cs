@@ -20,7 +20,7 @@ public partial class MainWindow : Window
         new("I/O Priority", "I/O", 70, "IoText"),
         new("Memory Priority", Txt.GcMemPriShort, 76, "MemText"),
         new("Threads", "Thrd", 52, "ThreadsText"),
-        new("Status", Txt.ColStatus, 80, "StatusText"),
+        new("Status", Txt.ColStatus, 95, "StatusText"), // fits "Em execução" too
         new("Boost", "Boost", 54, "BoostText"),
         new("Eco", "Eco", 48, "EcoText"),
         new("Affinity", Txt.GcAffinity, 84, "AffinityText"),

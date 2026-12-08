@@ -20,7 +20,7 @@ public partial class ThreadsWindow : Window
         new("I/O", "I/O", 70, "IoText"),
         new("Memory", "Mem", 70, "MemText"),
         new("Ideal CPU", Txt.GcIdealCpu, 76, "IdealText"),
-        new("Status", Txt.ColStatus, 80, "StatusText"),
+        new("Status", Txt.ColStatus, 95, "StatusText"), // fits "Em execução" too
         new("Boost", "Boost", 54, "BoostText"),
         new("Module", Txt.GcModule, 170, "Module", Center: false),
     };
