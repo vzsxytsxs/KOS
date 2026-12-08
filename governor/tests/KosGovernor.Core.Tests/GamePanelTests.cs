@@ -62,9 +62,24 @@ public sealed class GamePanelTests : IDisposable
         public DisplayModeSetting Saved = new() { Width = 2560, Height = 1440, RefreshHz = 165 };
         public DisplayModeSetting? Now;
         public bool RefuseMode;
+        /// <summary>The rate the driver really sets when asked for another (60 → 59, a 59.94 Hz mode).</summary>
+        public Func<int?, int?> Lands = hz => hz;
         public DisplayModeSetting? Mode(string gdi) => Now ?? Saved;
-        public void SetMode(string gdi, DisplayModeSetting mode) { if (RefuseMode) throw new InvalidOperationException("refused"); Writes.Add($"mode {mode}"); Now = mode; }
+        public void SetMode(string gdi, DisplayModeSetting mode) { if (RefuseMode) throw new InvalidOperationException("refused"); Writes.Add($"mode {mode}"); Now = new() { Width = mode.Width, Height = mode.Height, RefreshHz = Lands(mode.RefreshHz) }; }
         public void ResetMode(string gdi) { Writes.Add("mode reset"); Now = null; }
+    }
+
+    [Fact]
+    public void AModeTheDriverSetsAtASlightlyDifferentRateStillGoesBack()
+    {
+        // Asked for 60 Hz, the driver reports 59 (a 59.94 Hz mode): gamemode set it, so gamemode off still puts the screen back
+        var screen = new Screen { Lands = hz => hz == 60 ? 59 : hz };
+        var host = new GamemodeDisplayHost(screen, StatePath);
+        host.Switch(true, null, new EveryGameSettings { DisplayMode = new() { Width = 1920, Height = 1080, RefreshHz = 60 } });
+        Assert.Equal(59, screen.Now?.RefreshHz);
+        host.Switch(false, null);
+        Assert.Equal(["mode 1920×1080 @ 60 Hz", "mode reset"], screen.Writes);
+        Assert.Null(screen.Now);
     }
 
     [Fact]

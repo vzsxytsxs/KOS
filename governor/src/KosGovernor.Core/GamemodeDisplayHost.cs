@@ -87,7 +87,12 @@ public sealed class GamemodeDisplayHost(IDisplayControl? control = null, string?
         if (state.VibranceAfter is { } level && level != state.VibranceBefore) _display.SetVibrance(gdi, level);
         if (state.HdrAfter is { } on && on != state.HdrBefore) _display.SetHdr(gdi, on);
         if (state.ModeAfter is { } m)
-            try { _display.SetMode(gdi, m); }
+            try
+            {
+                _display.SetMode(gdi, m);
+                // what the screen has now, not what was asked: a driver sets 60 Hz as 59 (59.94), and gamemode off compares with this
+                if (_display.Mode(gdi) is { } set) { state.ModeAfter = set; Save(state); }
+            }
             catch (InvalidOperationException ex) { Log.Warn($"Gamemode: {who}'s screen mode {m} wasn't applied: {ex.Message}"); state.ModeAfter = null; Save(state); }
         Log.Info($"Gamemode: {who} on {gdi}: vibrance {state.VibranceBefore}→{state.VibranceAfter?.ToString() ?? "unchanged"}, HDR {state.HdrBefore}→{state.HdrAfter?.ToString() ?? "unchanged"}, mode {modeNow}→{state.ModeAfter?.ToString() ?? "unchanged"}.");
     }
