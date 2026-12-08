@@ -1,0 +1,19 @@
+# Txt.App.cs: the same in English and Portuguese on purpose
+LanguageEnglish        # each language in its own name
+LanguagePortuguese
+WindowTitle            # product name
+AppGovernorLink
+AppFirewall
+AppFirewallLink
+AppEqualizer
+AppBuilderLink
+HomeHardwareHeader     # "HARDWARE" is the Portuguese word too
+StatusRebar            # feature name
+CpuFreqCppc
+CpuFreqPStates
+StatusBypassIo
+PageWindows
+TabServiceSnapshots    # glossary: snapshot
+StartManual            # Windows' own word in Portuguese
+LogsTitle
+NavSoftware

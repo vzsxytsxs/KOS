@@ -10,14 +10,14 @@ namespace KosToolbox.Core.Tests;
 /// </summary>
 public class TxtLanguageTests
 {
-    /// <summary>Texts that are the same in both languages on purpose (names, symbols, numbers only). Member as TxtDump names it, without a [variant].</summary>
-    internal static readonly HashSet<string> SameInBoth = new(StringComparer.Ordinal)
-    {
-        "LanguageEnglish", "LanguagePortuguese",
-        // Txt.App.cs
-        "WindowTitle", "AppGovernorLink", "AppFirewall", "AppFirewallLink", "AppEqualizer", "AppBuilderLink", "HomeHardwareHeader", "StatusRebar", "CpuFreqCppc", "CpuFreqPStates",
-        "StatusBypassIo", "PageWindows", "TabServiceSnapshots", "StartManual", "LogsTitle", "NavSoftware",
-    };
+    /// <summary>
+    /// Texts that are the same in both languages on purpose (names, symbols, numbers only): TxtSameInBoth/&lt;Txt file&gt;.txt, one member name per line (as TxtDump names it,
+    /// without arguments), "#" starts a comment. A Txt file is translated when its list exists (even empty).
+    /// </summary>
+    internal static readonly HashSet<string> SameInBoth = Directory.GetFiles(SameFolder(), "*.txt")
+        .SelectMany(File.ReadAllLines).Select(l => l.Split('#')[0].Trim()).Where(l => l.Length > 0).ToHashSet(StringComparer.Ordinal);
+
+    static string SameFolder() => Path.Combine(Path.GetDirectoryName(CatalogGoldenTests.GoldenPath())!, "..", "TxtSameInBoth");
 
     /// <summary>Phase 16 transition: members whose text comes only from members of files not translated yet.</summary>
     static readonly HashSet<string> TransitionOnly = new(StringComparer.Ordinal) { "GroupName", "PlanActive" };
@@ -39,7 +39,8 @@ public class TxtLanguageTests
     static HashSet<string> Constants() => typeof(Txt).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Where(f => f.FieldType == typeof(string)).Select(f => f.Name).ToHashSet();
 
     /// <summary>Phase 16 transition: the Txt files not translated yet (their members are skipped). Emptied file by file.</summary>
-    static readonly string[] Pending = Directory.GetFiles(TextFolder(), "Txt*.cs").Select(Path.GetFileName).Where(f => f != "Txt.App.cs").ToArray()!;
+    static readonly string[] Pending = Directory.GetFiles(TextFolder(), "Txt*.cs").Select(Path.GetFileName)
+        .Where(f => !File.Exists(Path.Combine(SameFolder(), Path.ChangeExtension(f!, ".txt")))).ToArray()!;
 
     internal static string TextFolder() => Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "toolbox", "src", "KosToolbox.Core", "Text");
 

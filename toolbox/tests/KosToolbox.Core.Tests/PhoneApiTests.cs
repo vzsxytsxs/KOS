@@ -192,12 +192,12 @@ public sealed class PhoneApiTests
     }
 
     [Theory]
-    [InlineData(null, 2, 2, Text.Txt.PhoneNoEngine)] // never a rule for any program
-    [InlineData(@"C:\Program Files\KOS\engine\KosEngine.exe", 0, 0, Text.Txt.PhoneNoNetwork)]
-    [InlineData(@"C:\Program Files\KOS\engine\KosEngine.exe", 2, 0, Text.Txt.PhonePublicNetwork)] // only Public networks
+    [InlineData(null, 2, 2, nameof(Text.Txt.PhoneNoEngine))] // never a rule for any program
+    [InlineData(@"C:\Program Files\KOS\engine\KosEngine.exe", 0, 0, nameof(Text.Txt.PhoneNoNetwork))]
+    [InlineData(@"C:\Program Files\KOS\engine\KosEngine.exe", 2, 0, nameof(Text.Txt.PhonePublicNetwork))] // only Public networks
     [InlineData(@"C:\Program Files\KOS\engine\KosEngine.exe", 2, 1, null)]
     public void The_API_turns_on_only_with_KOS_Engine_installed_and_a_network_that_isnt_Public(string? engine, int local, int notPublic, string? problem) =>
-        Assert.Equal(problem, PhoneControl.Problem(engine, local, notPublic));
+        Assert.Equal(TxtByName.Get(problem), PhoneControl.Problem(engine, local, notPublic));
 
     [Fact]
     public void The_network_categories_are_read_as_interface_indexes()

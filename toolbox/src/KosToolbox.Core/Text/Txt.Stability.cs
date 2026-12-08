@@ -5,25 +5,34 @@ namespace KosToolbox.Core.Text;
 /// <summary>Texts for Hardware › Stability.</summary>
 public static partial class Txt
 {
-    public const string PageStability = "Stability",
-        PageStabilitySubtitle = "Blue screens, unexpected restarts, display driver resets and hardware errors, from the System log.";
-    public const string StabilityNote = "Check here after changing an overclock, an undervolt or memory timings. The KOS cleanup's \"Clear event logs\" erases this history, and its crash dump cleanup deletes the dumps.",
-        StabilityEvents = "History", StabilityNone = "Nothing in the System log: no crashes, driver resets or hardware errors recorded.",
-        StabilityDumps = "Crash dumps", StabilityOpenDumps = "Open folder",
-        StabilityNoDumps = "No crash dumps.",
-        StabilityDumpsOff = "No crash dumps: Windows can't write one while the page file is off or too small (\"No crash dump written\" above).",
-        StabilityDumpsNeedAdmin = "Listing the crash dumps needs the toolbox running as administrator.",
-        ColTime = "Time", ColEvent = "Event", ColDetails = "Details",
-        StabilitySessions = "Gamemode sessions",
-        StabilitySessionsNote = "KOS Engine records each gamemode session: CPU, memory and GPU load, clocks and limits, and what interfered (busy programs, the game losing focus, devices and network links dropping, driver resets).",
-        StabilityNoSessions = "No sessions yet: turn gamemode on in KOS Governor, play, and turn it off.";
+    public static string PageStability => L("Stability", "Stability");
+    public static string PageStabilitySubtitle => L("Blue screens, unexpected restarts, display driver resets and hardware errors, from the System log.", "Blue screens, unexpected restarts, display driver resets and hardware errors, from the System log.");
+    public static string StabilityNote => L("Check here after changing an overclock, an undervolt or memory timings. The KOS cleanup's \"Clear event logs\" erases this history, and its crash dump cleanup deletes the dumps.", "Check here after changing an overclock, an undervolt or memory timings. The KOS cleanup's \"Clear event logs\" erases this history, and its crash dump cleanup deletes the dumps.");
+    public static string StabilityEvents => L("History", "History");
+    public static string StabilityNone => L("Nothing in the System log: no crashes, driver resets or hardware errors recorded.", "Nothing in the System log: no crashes, driver resets or hardware errors recorded.");
+    public static string StabilityDumps => L("Crash dumps", "Crash dumps");
+    public static string StabilityOpenDumps => L("Open folder", "Open folder");
+    public static string StabilityNoDumps => L("No crash dumps.", "No crash dumps.");
+    public static string StabilityDumpsOff => L("No crash dumps: Windows can't write one while the page file is off or too small (\"No crash dump written\" above).", "No crash dumps: Windows can't write one while the page file is off or too small (\"No crash dump written\" above).");
+    public static string StabilityDumpsNeedAdmin => L("Listing the crash dumps needs the toolbox running as administrator.", "Listing the crash dumps needs the toolbox running as administrator.");
+    public static string ColTime => L("Time", "Time");
+    public static string ColEvent => L("Event", "Event");
+    public static string ColDetails => L("Details", "Details");
+    public static string StabilitySessions => L("Gamemode sessions", "Gamemode sessions");
+    public static string StabilitySessionsNote => L("KOS Engine records each gamemode session: CPU, memory and GPU load, clocks and limits, and what interfered (busy programs, the game losing focus, devices and network links dropping, driver resets).", "KOS Engine records each gamemode session: CPU, memory and GPU load, clocks and limits, and what interfered (busy programs, the game losing focus, devices and network links dropping, driver resets).");
+    public static string StabilityNoSessions => L("No sessions yet: turn gamemode on in KOS Governor, play, and turn it off.", "No sessions yet: turn gamemode on in KOS Governor, play, and turn it off.");
 
     // layout system: tiles and grouped history
-    public const string StabilityTileRestarts = "Unexpected restarts · 30 days", StabilityTileBlueScreens = "Blue screens",
-        StabilityTileDriverResets = "Display driver resets", StabilityTileHardware = "Hardware errors (WHEA)", StabilityTileDumps = "Crash dumps",
-        StabilityDumpsOffShort = "Page file off: a crash leaves no dump", StabilityAfterOverclock = "Check here after an overclock or undervolt",
-        StabilityOff = "Off", StabilityLast30 = "last 30 days";
-    public static string StabilityTimes(int n) => $"{n}×";
+    public static string StabilityTileRestarts => L("Unexpected restarts · 30 days", "Unexpected restarts · 30 days");
+    public static string StabilityTileBlueScreens => L("Blue screens", "Blue screens");
+    public static string StabilityTileDriverResets => L("Display driver resets", "Display driver resets");
+    public static string StabilityTileHardware => L("Hardware errors (WHEA)", "Hardware errors (WHEA)");
+    public static string StabilityTileDumps => L("Crash dumps", "Crash dumps");
+    public static string StabilityDumpsOffShort => L("Page file off: a crash leaves no dump", "Page file off: a crash leaves no dump");
+    public static string StabilityAfterOverclock => L("Check here after an overclock or undervolt", "Check here after an overclock or undervolt");
+    public static string StabilityOff => L("Off", "Off");
+    public static string StabilityLast30 => L("last 30 days", "last 30 days");
+    public static string StabilityTimes(int n) => L($"{n}×", $"{n}×");
     public static string StabilityRange(DateTime first, DateTime last) =>
         first.Date == last.Date ? $"{last:MMM d}, {last.ToShortTimeString()}" : $"{first:MMM d} → {last:MMM d}";
     public static string StabilityDumpsCount(int n) => n == 0 ? "None" : n.ToString();
