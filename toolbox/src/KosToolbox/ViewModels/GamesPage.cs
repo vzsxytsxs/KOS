@@ -138,7 +138,7 @@ public sealed class GamesPageViewModel : PageViewModel
     async Task LoadImage(GameTile t)
     {
         try { t.Image = await _host.Image(t.Game); }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { } // a cover that can't be read: the tile shows the name instead
     }
 
     /// <summary>The grid as searched and sorted.</summary>
