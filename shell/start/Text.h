@@ -19,7 +19,7 @@ namespace KosStart::Text
     inline const wchar_t* Pin = L"Pin to Start", * Unpin = L"Unpin from Start";
     inline const wchar_t* AddFolder = L"Add a folder", * RemoveFolder = L"Remove from Start", * PickFolder = L"Add a folder to KOS Start";
     inline const wchar_t* Commands = L"Command", * RunAdmin = L"Run as administrator";
-    inline const wchar_t* Games = L"Games", * GameDetail = L"Game · "; // the detail is followed by the launcher's name
+    inline const wchar_t* Games = L"Games", * GameDetail = L"Game \u00B7 "; // the detail is followed by the launcher's name
 
     inline const wchar_t* Wifi = L"Wi-Fi", * Bluetooth = L"Bluetooth", * Volume = L"Volume", * KosState = L"KOS state", * Gamemode = L"Gamemode";
     inline const wchar_t* On = L"On", * Off = L"Off", * Muted = L"Muted", * NotAvailable = L"Not available";
