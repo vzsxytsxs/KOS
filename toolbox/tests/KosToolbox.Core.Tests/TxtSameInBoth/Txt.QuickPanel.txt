@@ -1,0 +1,8 @@
+# Txt.QuickPanel.cs: the same in English and Portuguese on purpose
+PanelHeader            # "KOS"
+PanelEscHint           # a key name
+PanelGamemode          # glossary: Gamemode
+PanelVolume            # "Volume" is the Portuguese word too
+PanelNone              # a dash
+PanelFps               # a number and its unit
+PanelPercent

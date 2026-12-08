@@ -1,0 +1,6 @@
+# Txt.Debloat.cs: the same in English and Portuguese on purpose
+DebloatHeader          # app name and version
+ObsFps                 # unit
+ObsEncoderNvenc        # encoder names
+ObsEncoderAmf
+ObsEncoderQsv

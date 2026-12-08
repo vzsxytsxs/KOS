@@ -1,0 +1,4 @@
+# Txt.Ab.cs: the same in English and Portuguese on purpose
+AbLabelTimer           # a call and a number
+AbSecondsChoice        # a number and its unit
+AbRestored             # only the parameters

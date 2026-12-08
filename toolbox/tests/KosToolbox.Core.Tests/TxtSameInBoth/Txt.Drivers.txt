@@ -1,0 +1,6 @@
+# Txt.Drivers.cs: the same in English and Portuguese on purpose
+PageDrivers            # "Drivers" is the Portuguese word too
+GpuTabDriver
+GameReady              # NVIDIA driver branch names
+Studio
+NvidiaReleaseLabel     # version, date and size only

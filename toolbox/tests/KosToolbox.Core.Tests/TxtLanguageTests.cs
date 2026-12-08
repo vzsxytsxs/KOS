@@ -19,9 +19,6 @@ public class TxtLanguageTests
 
     static string SameFolder() => Path.Combine(Path.GetDirectoryName(CatalogGoldenTests.GoldenPath())!, "..", "TxtSameInBoth");
 
-    /// <summary>Phase 16 transition: members whose text comes only from members of files not translated yet.</summary>
-    static readonly HashSet<string> TransitionOnly = new(StringComparer.Ordinal) { "GroupName", "PlanActive" };
-
     static Dictionary<string, string> Dump(bool portuguese)
     {
         using var _ = UiLanguage.Use(portuguese);
@@ -35,30 +32,35 @@ public class TxtLanguageTests
     /// <summary>The sentinels a text shows, and its string.Format holes ({0}): the parameters it uses.</summary>
     internal static SortedSet<string> Parameters(string text) => new(Sentinel.Matches(text).Select(m => m.Value), StringComparer.Ordinal);
 
-    /// <summary>Members still constants (English only): none once every file is converted.</summary>
-    static HashSet<string> Constants() => typeof(Txt).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Where(f => f.FieldType == typeof(string)).Select(f => f.Name).ToHashSet();
-
-    /// <summary>Phase 16 transition: the Txt files not translated yet (their members are skipped). Emptied file by file.</summary>
-    static readonly string[] Pending = Directory.GetFiles(TextFolder(), "Txt*.cs").Select(Path.GetFileName)
-        .Where(f => !File.Exists(Path.Combine(SameFolder(), Path.ChangeExtension(f!, ".txt")))).ToArray()!;
-
     internal static string TextFolder() => Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "toolbox", "src", "KosToolbox.Core", "Text");
 
-    /// <summary>The Txt file that declares a member (by its source: "string Name =", ", Name =" or "Name(").</summary>
-    static string? FileOf(string name)
+    [Fact]
+    public void NoTextIsAConstantOrAFieldFixedAtStart()
     {
-        var declared = new Regex($@"(?:string|,)\s+{name}\s*(?:=>|=|\()");
-        return Directory.GetFiles(TextFolder(), "Txt*.cs").FirstOrDefault(f => declared.IsMatch(File.ReadAllText(f))) is { } f ? Path.GetFileName(f) : null;
+        // a constant is English only, and a static readonly field keeps the language of the moment the class loaded (a private constant is a name used inside texts)
+        var fields = typeof(Txt).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .Where(f => !f.Name.Contains('<') && (f.IsPublic || !f.IsLiteral) && (f.FieldType == typeof(string) || typeof(System.Collections.IEnumerable).IsAssignableFrom(f.FieldType))).Select(f => f.Name).ToList();
+        Assert.True(fields.Count == 0, "Txt texts that don't follow the language (make them properties): " + string.Join(", ", fields));
+    }
+
+    [Fact]
+    public void EveryTxtFileHasItsSameInBothListAndEveryListedNameExists()
+    {
+        var lists = Directory.GetFiles(SameFolder(), "*.txt").Select(Path.GetFileNameWithoutExtension).ToHashSet();
+        var files = Directory.GetFiles(TextFolder(), "Txt*.cs").Select(Path.GetFileNameWithoutExtension).ToHashSet();
+        Assert.Empty(files.Except(lists)); // a new Txt file: translate it and add TxtSameInBoth/<name>.txt (even empty)
+        Assert.Empty(lists.Except(files));
+        var members = TxtDump.Lines().Select(l => Base(l.Member)).ToHashSet();
+        Assert.Empty(SameInBoth.Except(members));
     }
 
     [Fact]
     public void EveryTextHasItsPortuguese()
     {
-        var (en, pt, constants) = (Dump(false), Dump(true), Constants());
-        var pending = en.Keys.Select(Base).Distinct().Where(n => Pending.Contains(FileOf(n))).ToHashSet();
+        var (en, pt) = (Dump(false), Dump(true));
         // a member is missing when none of its calls reads differently in Portuguese (one call may be only numbers, as "7001–7002")
         var missing = en.GroupBy(e => Base(e.Key))
-            .Where(g => !pending.Contains(g.Key) && !constants.Contains(g.Key) && !SameInBoth.Contains(g.Key) && !TransitionOnly.Contains(g.Key)
+            .Where(g => !SameInBoth.Contains(g.Key)
                 && g.All(e => pt[e.Key] == e.Value) && g.Any(e => !e.Value.StartsWith('!') && e.Value != "null" && e.Value != "\"\""))
             .Select(g => $"{g.First().Key} = {g.First().Value}").ToList();
         Assert.True(missing.Count == 0, $"{missing.Count} texts are the same in Portuguese as in English (translate them, or list a name on purpose in SameInBoth):\n  " + string.Join("\n  ", missing.Take(60)));

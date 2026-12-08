@@ -8,160 +8,160 @@ public static partial class Txt
 {
     const string OtherEq = EqRegistration.OtherEqualizerName;
 
-    public static string PageEqualizer => L("Equalizer", "Equalizer");
-    public static string PageEqualizerSubtitle => L("A parametric or graphic equalizer for each playback device and microphone, with a profile for gamemode.", "A parametric or graphic equalizer for each playback device and microphone, with a profile for gamemode.");
-    public static string EqNone => L("No audio device found.", "No audio device found.");
-    public static string EqNotConnected => L("Not connected", "Not connected");
+    public static string PageEqualizer => L("Equalizer", "Equalizador");
+    public static string PageEqualizerSubtitle => L("A parametric or graphic equalizer for each playback device and microphone, with a profile for gamemode.", "Um equalizador paramétrico ou gráfico para cada dispositivo de reprodução e microfone, com um perfil para o Gamemode.");
+    public static string EqNone => L("No audio device found.", "Nenhum dispositivo de áudio encontrado.");
+    public static string EqNotConnected => L("Not connected", "Desconectado");
     // Hearing the microphone through the equalizer.
-    public static string EqMonitorTitle => L("Hear this microphone", "Hear this microphone");
-    public static string EqListen => L("Listen to myself", "Listen to myself");
-    public static string EqListenStop => L("Stop listening", "Stop listening");
-    public static string EqRecord => L("Record 5 s and play back", "Record 5 s and play back");
-    public static string EqRecordStop => L("Stop", "Stop");
-    public static string EqMonitoringLive => L("Listening: what the microphone hears plays on the default playback device. Change the equalizer and the sound changes with it.", "Listening: what the microphone hears plays on the default playback device. Change the equalizer and the sound changes with it.");
-    public static string EqMonitorNote => L("Use headphones: through speakers the microphone picks the sound up again and it howls. Plays on the default playback device; nothing is saved.", "Use headphones: through speakers the microphone picks the sound up again and it howls. Plays on the default playback device; nothing is saved.");
-    public static string EqRecordingNow => L("Recording... speak now", "Recording... speak now");
-    public static string EqPlayingBack => L("Playing your recording", "Playing your recording");
-    public static string EqMonitorFailed(string why) => L($"Couldn't open the microphone: {why}", $"Couldn't open the microphone: {why}");
+    public static string EqMonitorTitle => L("Hear this microphone", "Ouvir este microfone");
+    public static string EqListen => L("Listen to myself", "Ouvir minha voz");
+    public static string EqListenStop => L("Stop listening", "Parar de ouvir");
+    public static string EqRecord => L("Record 5 s and play back", "Gravar 5 s e reproduzir");
+    public static string EqRecordStop => L("Stop", "Parar");
+    public static string EqMonitoringLive => L("Listening: what the microphone hears plays on the default playback device. Change the equalizer and the sound changes with it.", "Ouvindo: o que o microfone capta toca no dispositivo de reprodução padrão. Mude o equalizador e o som muda junto.");
+    public static string EqMonitorNote => L("Use headphones: through speakers the microphone picks the sound up again and it howls. Plays on the default playback device; nothing is saved.", "Use fones de ouvido: pelos alto-falantes o microfone capta o som de novo e dá microfonia. Toca no dispositivo de reprodução padrão; nada é salvo.");
+    public static string EqRecordingNow => L("Recording... speak now", "Gravando... fale agora");
+    public static string EqPlayingBack => L("Playing your recording", "Tocando a sua gravação");
+    public static string EqMonitorFailed(string why) => L($"Couldn't open the microphone: {why}", $"Não foi possível abrir o microfone: {why}");
 
     // ---------- KOS Equalizer on this device ----------
-    public static string EqCardTitle => L("KOS Equalizer on this device", "KOS Equalizer on this device");
-    public static string EqStateOn => L("On", "On");
-    public static string EqStateOff => L("Off", "Off");
-    public static string EqStateOther => L("Off · " + OtherEq + " is on this device", "Off · " + OtherEq + " is on this device");
-    public static string EqStateChanged => L("Changed since it was turned on", "Changed since it was turned on");
-    public static string EqStateUnsupported => L("Not available on this device", "Not available on this device");
-    public static string EqTurnOn => L("Turn on", "Turn on");
-    public static string EqTurnOff => L("Turn off", "Turn off");
-    public static string EqBusy => L("Working… Windows Audio restarts, so sound stops for a moment.", "Working… Windows Audio restarts, so sound stops for a moment.");
-    public static string EqRestartNote => L("Turning it on or off restarts Windows Audio: sound stops for a moment.", "Turning it on or off restarts Windows Audio: sound stops for a moment.");
-    public static string EqOtherNote => L(OtherEq + " is on this device. Turning KOS Equalizer on replaces it; turning KOS Equalizer off puts it back.", OtherEq + " is on this device. Turning KOS Equalizer on replaces it; turning KOS Equalizer off puts it back.");
-    public static string EqReplacedNote => L("Replaced " + OtherEq + " on this device; turning KOS Equalizer off puts it back.", "Replaced " + OtherEq + " on this device; turning KOS Equalizer off puts it back.");
-    public static string EqEffectNone => L("The effect hasn't reported yet: it starts with the next sound on this device.", "The effect hasn't reported yet: it starts with the next sound on this device.");
-    public static string EqNotConnectedNote => L("This device isn't connected, but KOS Equalizer is still on for it: turn it off here, so its registration goes away.", "This device isn't connected, but KOS Equalizer is still on for it: turn it off here, so its registration goes away.");
-    public static string EqOffHint => L("KOS Equalizer is off for this device: its profiles are saved and play once it's on.", "KOS Equalizer is off for this device: its profiles are saved and play once it's on.");
-    public static string EqClosingAfterChange => L("KOS Equalizer closes once the change in progress finishes.", "KOS Equalizer closes once the change in progress finishes.");
-    public static string EqEffect(string line, DateTime? time) => time is { } t ? $"Effect: {line} ({t:g})" : $"Effect: {line}";
-    public static string EqStatusFailed(string error) => L($"The state couldn't be read: {error}", $"The state couldn't be read: {error}");
-    public static string EqJournalFailed(string error) => L($"KOS Equalizer's registration record couldn't be read: {error}", $"KOS Equalizer's registration record couldn't be read: {error}");
+    public static string EqCardTitle => L("KOS Equalizer on this device", "KOS Equalizer neste dispositivo");
+    public static string EqStateOn => L("On", "Ligado");
+    public static string EqStateOff => L("Off", "Desligado");
+    public static string EqStateOther => L("Off · " + OtherEq + " is on this device", "Desligado · " + OtherEq + " está neste dispositivo");
+    public static string EqStateChanged => L("Changed since it was turned on", "Mudou desde que foi ligado");
+    public static string EqStateUnsupported => L("Not available on this device", "Indisponível neste dispositivo");
+    public static string EqTurnOn => L("Turn on", "Ligar");
+    public static string EqTurnOff => L("Turn off", "Desligar");
+    public static string EqBusy => L("Working… Windows Audio restarts, so sound stops for a moment.", "Trabalhando… o Áudio do Windows reinicia, então o som para por um instante.");
+    public static string EqRestartNote => L("Turning it on or off restarts Windows Audio: sound stops for a moment.", "Ligar ou desligar reinicia o Áudio do Windows: o som para por um instante.");
+    public static string EqOtherNote => L(OtherEq + " is on this device. Turning KOS Equalizer on replaces it; turning KOS Equalizer off puts it back.", "O " + OtherEq + " está neste dispositivo. Ligar o KOS Equalizer o substitui; desligar o KOS Equalizer o traz de volta.");
+    public static string EqReplacedNote => L("Replaced " + OtherEq + " on this device; turning KOS Equalizer off puts it back.", "Substituiu o " + OtherEq + " neste dispositivo; desligar o KOS Equalizer o traz de volta.");
+    public static string EqEffectNone => L("The effect hasn't reported yet: it starts with the next sound on this device.", "O efeito ainda não deu sinal: ele começa com o próximo som neste dispositivo.");
+    public static string EqNotConnectedNote => L("This device isn't connected, but KOS Equalizer is still on for it: turn it off here, so its registration goes away.", "Este dispositivo não está conectado, mas o KOS Equalizer continua ligado nele: desligue aqui, para o registro dele sumir.");
+    public static string EqOffHint => L("KOS Equalizer is off for this device: its profiles are saved and play once it's on.", "O KOS Equalizer está desligado neste dispositivo: os perfis dele estão salvos e tocam quando ele for ligado.");
+    public static string EqClosingAfterChange => L("KOS Equalizer closes once the change in progress finishes.", "O KOS Equalizer fecha quando a mudança em andamento terminar.");
+    public static string EqEffect(string line, DateTime? time) => time is { } t ? L($"Effect: {line} ({t:g})", $"Efeito: {line} ({t:g})") : L($"Effect: {line}", $"Efeito: {line}");
+    public static string EqStatusFailed(string error) => L($"The state couldn't be read: {error}", $"Não foi possível ler o estado: {error}");
+    public static string EqJournalFailed(string error) => L($"KOS Equalizer's registration record couldn't be read: {error}", $"Não foi possível ler o histórico de registro do KOS Equalizer: {error}");
 
-    public static string EqTurnedOn(string device) => L($"KOS Equalizer is on for {device}.", $"KOS Equalizer is on for {device}.");
-    public static string EqReplacedToast(string device) => L($"{device}: KOS Equalizer replaced {OtherEq}; turning KOS Equalizer off puts it back.", $"{device}: KOS Equalizer replaced {OtherEq}; turning KOS Equalizer off puts it back.");
-    public static string EqOnWithError(string device, string error) => L($"KOS Equalizer is on for {device}, but: {error}", $"KOS Equalizer is on for {device}, but: {error}");
-    public static string EqTurnOnFailed(string device, string error) => L($"Turning KOS Equalizer on for {device} failed: {error}", $"Turning KOS Equalizer on for {device} failed: {error}");
+    public static string EqTurnedOn(string device) => L($"KOS Equalizer is on for {device}.", $"KOS Equalizer ligado em {device}.");
+    public static string EqReplacedToast(string device) => L($"{device}: KOS Equalizer replaced {OtherEq}; turning KOS Equalizer off puts it back.", $"{device}: o KOS Equalizer substituiu o {OtherEq}; desligar o KOS Equalizer o traz de volta.");
+    public static string EqOnWithError(string device, string error) => L($"KOS Equalizer is on for {device}, but: {error}", $"KOS Equalizer ligado em {device}, mas: {error}");
+    public static string EqTurnOnFailed(string device, string error) => L($"Turning KOS Equalizer on for {device} failed: {error}", $"Falha ao ligar o KOS Equalizer em {device}: {error}");
     public static string EqTurnedOff(string device, bool otherBack) =>
-        $"KOS Equalizer is off for {device}." + (otherBack ? $" {OtherEq} is on it again." : "");
-    public static string EqTurnedOffLeft(string device, IEnumerable<string> left) => L($"KOS Equalizer is off for {device}. Changed since it was turned on, so left as found: {string.Join(", ", left)}.", $"KOS Equalizer is off for {device}. Changed since it was turned on, so left as found: {string.Join(", ", left)}.");
-    public static string EqOffWithError(string device, string error) => L($"KOS Equalizer is off for {device}, but: {error}", $"KOS Equalizer is off for {device}, but: {error}");
-    public static string EqTurnOffFailed(string device, string error) => L($"Turning KOS Equalizer off for {device} failed: {error}", $"Turning KOS Equalizer off for {device} failed: {error}");
-    public static string EqNotConfirmed(string device, string state) => L($"{device}: the change didn't take; it reads back {state}.", $"{device}: the change didn't take; it reads back {state}.");
+        L($"KOS Equalizer is off for {device}.", $"KOS Equalizer desligado em {device}.") + (otherBack ? L($" {OtherEq} is on it again.", $" O {OtherEq} está ligado nele de novo.") : "");
+    public static string EqTurnedOffLeft(string device, IEnumerable<string> left) => L($"KOS Equalizer is off for {device}. Changed since it was turned on, so left as found: {string.Join(", ", left)}.", $"KOS Equalizer desligado em {device}. Mudou desde que foi ligado, então ficou como estava: {string.Join(", ", left)}.");
+    public static string EqOffWithError(string device, string error) => L($"KOS Equalizer is off for {device}, but: {error}", $"KOS Equalizer desligado em {device}, mas: {error}");
+    public static string EqTurnOffFailed(string device, string error) => L($"Turning KOS Equalizer off for {device} failed: {error}", $"Falha ao desligar o KOS Equalizer em {device}: {error}");
+    public static string EqNotConfirmed(string device, string state) => L($"{device}: the change didn't take; it reads back {state}.", $"{device}: a mudança não pegou; a releitura mostra {state}.");
 
     // ---------- profiles ----------
-    public static string EqProfilesTitle => L("Profiles", "Profiles");
-    public static string EqActiveLabel => L("Active profile", "Active profile");
-    public static string EqFlat => L("Flat (no profile)", "Flat (no profile)");
-    public static string EqNew => L("New", "New");
-    public static string EqDuplicate => L("Duplicate", "Duplicate");
-    public static string EqDelete => L("Delete", "Delete");
-    public static string EqRename => L("Rename", "Rename");
-    public static string EqNameLabel => L("Name", "Name");
-    public static string EqGamemodeLabel => L("Gamemode profile", "Gamemode profile");
-    public static string EqGamemodeNone => L("None (the active profile stays)", "None (the active profile stays)");
-    public static string EqGamemodeHint => L("KOS Engine switches this device to the gamemode profile while gamemode is on, and back afterwards.", "KOS Engine switches this device to the gamemode profile while gamemode is on, and back afterwards.");
-    public static string EqGamemodeNowOn => L("Gamemode is on now: the device plays its gamemode profile.", "Gamemode is on now: the device plays its gamemode profile.");
-    public static string EqMasterOn => L("KOS Equalizer on", "KOS Equalizer on");
-    public static string EqMasterOff => L("KOS Equalizer off", "KOS Equalizer off");
-    public static string EqMasterTip => L("Off: every device plays flat at once (no audio restart); the profiles stay. On: each plays its profile again.", "Off: every device plays flat at once (no audio restart); the profiles stay. On: each plays its profile again.");
-    public static string EqBypassedNote => L("KOS Equalizer is off (the switch at the top): every device plays flat; the profiles stay as they are.", "KOS Equalizer is off (the switch at the top): every device plays flat; the profiles stay as they are.");
-    public static string EqMasterTurnedOff => L("KOS Equalizer is off: every device plays flat.", "KOS Equalizer is off: every device plays flat.");
-    public static string EqMasterTurnedOn => L("KOS Equalizer is on: each device plays its profile again.", "KOS Equalizer is on: each device plays its profile again.");
-    public static string EqNewName => L("Profile", "Profile");
-    public static string EqImportedName => L("Imported", "Imported");
-    public static string EqPresetFootsteps => L("Footsteps (FPS)", "Footsteps (FPS)");
-    public static string EqNameLength => L("A name has 1 to 64 characters.", "A name has 1 to 64 characters.");
-    public static string EqNameTaken => L("Another profile has this name.", "Another profile has this name.");
+    public static string EqProfilesTitle => L("Profiles", "Perfis");
+    public static string EqActiveLabel => L("Active profile", "Perfil ativo");
+    public static string EqFlat => L("Flat (no profile)", "Plano (sem perfil)");
+    public static string EqNew => L("New", "Novo");
+    public static string EqDuplicate => L("Duplicate", "Duplicar");
+    public static string EqDelete => L("Delete", "Excluir");
+    public static string EqRename => L("Rename", "Renomear");
+    public static string EqNameLabel => L("Name", "Nome");
+    public static string EqGamemodeLabel => L("Gamemode profile", "Perfil do Gamemode");
+    public static string EqGamemodeNone => L("None (the active profile stays)", "Nenhum (o perfil ativo continua)");
+    public static string EqGamemodeHint => L("KOS Engine switches this device to the gamemode profile while gamemode is on, and back afterwards.", "O KOS Engine troca este dispositivo para o perfil do Gamemode enquanto o Gamemode está ligado, e volta depois.");
+    public static string EqGamemodeNowOn => L("Gamemode is on now: the device plays its gamemode profile.", "O Gamemode está ligado agora: o dispositivo toca o perfil do Gamemode dele.");
+    public static string EqMasterOn => L("KOS Equalizer on", "KOS Equalizer ligado");
+    public static string EqMasterOff => L("KOS Equalizer off", "KOS Equalizer desligado");
+    public static string EqMasterTip => L("Off: every device plays flat at once (no audio restart); the profiles stay. On: each plays its profile again.", "Desligado: todos os dispositivos tocam plano na hora (sem reiniciar o áudio); os perfis ficam. Ligado: cada um volta a tocar o seu perfil.");
+    public static string EqBypassedNote => L("KOS Equalizer is off (the switch at the top): every device plays flat; the profiles stay as they are.", "O KOS Equalizer está desligado (a chave no topo): todos os dispositivos tocam plano; os perfis ficam como estão.");
+    public static string EqMasterTurnedOff => L("KOS Equalizer is off: every device plays flat.", "KOS Equalizer desligado: todos os dispositivos tocam plano.");
+    public static string EqMasterTurnedOn => L("KOS Equalizer is on: each device plays its profile again.", "KOS Equalizer ligado: cada dispositivo volta a tocar o seu perfil.");
+    public static string EqNewName => L("Profile", "Perfil");
+    public static string EqImportedName => L("Imported", "Importado");
+    public static string EqPresetFootsteps => L("Footsteps (FPS)", "Passos (FPS)");
+    public static string EqNameLength => L("A name has 1 to 64 characters.", "Um nome tem de 1 a 64 caracteres.");
+    public static string EqNameTaken => L("Another profile has this name.", "Outro perfil já tem este nome.");
     // ---------- volume leveler ----------
-    public static string EqLevelerTitle => L("Volume leveler", "Volume leveler");
-    public static string EqLevelerToggle => L("Level the volume", "Level the volume");
-    public static string EqLevelerTargetLabel => L("Target level", "Target level");
-    public static string EqLevelerQuiet => L("Quieter (-24 dB)", "Quieter (-24 dB)");
-    public static string EqLevelerNormal => L("Normal (-20 dB)", "Normal (-20 dB)");
-    public static string EqLevelerLoud => L("Louder (-16 dB)", "Louder (-16 dB)");
-    public static string EqLevelerHint => L("Evens out quiet and loud sound after the equalizer: raises quiet parts by up to 12 dB, lowers loud ones, and never lets a peak past -1 dB. Silence and background hiss aren't raised. Applies whatever profile plays; off when KOS Equalizer is switched off.", "Evens out quiet and loud sound after the equalizer: raises quiet parts by up to 12 dB, lowers loud ones, and never lets a peak past -1 dB. Silence and background hiss aren't raised. Applies whatever profile plays; off when KOS Equalizer is switched off.");
-    public static string EqLevelerSet(bool on, string target) => on ? $"Volume leveler on: {target}." : "Volume leveler off.";
-    public static string EqCopyName(string name) => L($"{name} copy", $"{name} copy");
-    public static string EqConfigFailed(string error) => L($"The profiles couldn't be read, so nothing is saved over them: {error}", $"The profiles couldn't be read, so nothing is saved over them: {error}");
-    public static string EqActiveSet(string? profile) => L($"Active profile: {profile ?? "flat"}.", $"Active profile: {profile ?? "flat"}.");
-    public static string EqGamemodeSet(string? profile) => L($"Gamemode profile: {profile ?? "none"}.", $"Gamemode profile: {profile ?? "none"}.");
-    public static string EqCreated(string profile) => L($"Created {profile}.", $"Created {profile}.");
-    public static string EqDeleted(string profile) => L($"Deleted {profile}.", $"Deleted {profile}.");
-    public static string EqRenamed(string from, string to) => L($"Renamed {from} to {to}.", $"Renamed {from} to {to}.");
+    public static string EqLevelerTitle => L("Volume leveler", "Nivelador de volume");
+    public static string EqLevelerToggle => L("Level the volume", "Nivelar o volume");
+    public static string EqLevelerTargetLabel => L("Target level", "Nível alvo");
+    public static string EqLevelerQuiet => L("Quieter (-24 dB)", "Mais baixo (-24 dB)");
+    public static string EqLevelerNormal => "Normal (-20 dB)";
+    public static string EqLevelerLoud => L("Louder (-16 dB)", "Mais alto (-16 dB)");
+    public static string EqLevelerHint => L("Evens out quiet and loud sound after the equalizer: raises quiet parts by up to 12 dB, lowers loud ones, and never lets a peak past -1 dB. Silence and background hiss aren't raised. Applies whatever profile plays; off when KOS Equalizer is switched off.", "Iguala sons baixos e altos depois do equalizador: aumenta as partes baixas em até 12 dB, abaixa as altas e nunca deixa um pico passar de -1 dB. Silêncio e chiado de fundo não são aumentados. Vale para qualquer perfil que esteja tocando; desliga quando o KOS Equalizer é desligado.");
+    public static string EqLevelerSet(bool on, string target) => on ? L($"Volume leveler on: {target}.", $"Nivelador de volume ligado: {target}.") : L("Volume leveler off.", "Nivelador de volume desligado.");
+    public static string EqCopyName(string name) => L($"{name} copy", $"Cópia de {name}");
+    public static string EqConfigFailed(string error) => L($"The profiles couldn't be read, so nothing is saved over them: {error}", $"Não foi possível ler os perfis, então nada é salvo por cima deles: {error}");
+    public static string EqActiveSet(string? profile) => L($"Active profile: {profile ?? "flat"}.", $"Perfil ativo: {profile ?? "plano"}.");
+    public static string EqGamemodeSet(string? profile) => L($"Gamemode profile: {profile ?? "none"}.", $"Perfil do Gamemode: {profile ?? "nenhum"}.");
+    public static string EqCreated(string profile) => L($"Created {profile}.", $"{profile} criado.");
+    public static string EqDeleted(string profile) => L($"Deleted {profile}.", $"{profile} excluído.");
+    public static string EqRenamed(string from, string to) => L($"Renamed {from} to {to}.", $"{from} renomeado para {to}.");
     /// <summary>After a save: what the device plays now (the settings file was written and read back), or that it plays once on.</summary>
     public static string EqPlays(string device, bool on, string? profile) =>
-        on ? $"{device} plays {profile ?? "flat"}." : $"Saved; it plays once KOS Equalizer is on for {device}.";
-    public static string EqApplyFailed(string device, string error) => L($"{device}: saving or playing the profile failed: {error}", $"{device}: saving or playing the profile failed: {error}");
-    public static string EqMasterFailed(string error) => L($"The switch didn't take: {error}", $"The switch didn't take: {error}");
-    public static string EqMasterNotAll(bool off, IEnumerable<string> devices) => L($"KOS Equalizer is {(off ? "off" : "on")}, but these devices don't play {(off ? "flat" : "their profile")} (details in the log): {string.Join(", ", devices)}", $"KOS Equalizer is {(off ? "off" : "on")}, but these devices don't play {(off ? "flat" : "their profile")} (details in the log): {string.Join(", ", devices)}");
+        on ? L($"{device} plays {profile ?? "flat"}.", $"{device} toca {profile ?? "plano"}.") : L($"Saved; it plays once KOS Equalizer is on for {device}.", $"Salvo; toca quando o KOS Equalizer for ligado em {device}.");
+    public static string EqApplyFailed(string device, string error) => L($"{device}: saving or playing the profile failed: {error}", $"{device}: falha ao salvar ou tocar o perfil: {error}");
+    public static string EqMasterFailed(string error) => L($"The switch didn't take: {error}", $"A chave não pegou: {error}");
+    public static string EqMasterNotAll(bool off, IEnumerable<string> devices) => L($"KOS Equalizer is {(off ? "off" : "on")}, but these devices don't play {(off ? "flat" : "their profile")} (details in the log): {string.Join(", ", devices)}", $"KOS Equalizer {(off ? "desligado" : "ligado")}, mas estes dispositivos não tocam {(off ? "plano" : "o seu perfil")} (detalhes no log): {string.Join(", ", devices)}");
 
     // ---------- editor ----------
-    public static string EqEditorTitle => L("Editor", "Editor");
-    public static string EqParametric => L("Parametric", "Parametric");
-    public static string EqPreamp => L("Preamp", "Preamp");
-    public static string EqSuggestedTip => L("A preamp that keeps the curve at or below 0 dB, so loud passages don't clip.", "A preamp that keeps the curve at or below 0 dB, so loud passages don't clip.");
-    public static string EqFlatEditor => L("Flat: the device plays unchanged. Choose a profile above or create one.", "Flat: the device plays unchanged. Choose a profile above or create one.");
-    public static string EqAddBand => L("Add band", "Add band");
-    public static string EqRemoveBand => L("Remove band", "Remove band");
-    public static string EqBandOn => L("On", "On");
-    public static string EqType => L("Type", "Type");
-    public static string EqFrequencyHeader => L("Frequency (Hz)", "Frequency (Hz)");
-    public static string EqGainHeader => L("Gain (dB)", "Gain (dB)");
-    public static string EqFrequency => L("frequency", "frequency");
-    public static string EqGain => L("gain", "gain");
-    public static string EqQ => L("Q", "Q");
-    public static string EqNoBands => L("No bands yet: Add band puts a peak filter at 1 kHz.", "No bands yet: Add band puts a peak filter at 1 kHz.");
-    public static string EqResponse => L("Frequency response", "Frequency response");
-    public static string EqGraphicBands(int bands) => L($"{bands} bands", $"{bands} bands");
-    public static string EqSuggested(double preamp) => L($"Suggested ({EqDb(preamp)})", $"Suggested ({EqDb(preamp)})");
-    public static string EqNotANumber(int band, string field) => L($"Band {band}: the {field} isn't a number.", $"Band {band}: the {field} isn't a number.");
+    public static string EqEditorTitle => "Editor";
+    public static string EqParametric => L("Parametric", "Paramétrico");
+    public static string EqPreamp => L("Preamp", "Pré-amp");
+    public static string EqSuggestedTip => L("A preamp that keeps the curve at or below 0 dB, so loud passages don't clip.", "Um pré-amp que mantém a curva em 0 dB ou abaixo, para trechos altos não distorcerem.");
+    public static string EqFlatEditor => L("Flat: the device plays unchanged. Choose a profile above or create one.", "Plano: o dispositivo toca sem alteração. Escolha um perfil acima ou crie um.");
+    public static string EqAddBand => L("Add band", "Adicionar banda");
+    public static string EqRemoveBand => L("Remove band", "Remover banda");
+    public static string EqBandOn => L("On", "Ligada");
+    public static string EqType => L("Type", "Tipo");
+    public static string EqFrequencyHeader => L("Frequency (Hz)", "Frequência (Hz)");
+    public static string EqGainHeader => L("Gain (dB)", "Ganho (dB)");
+    public static string EqFrequency => L("frequency", "frequência");
+    public static string EqGain => L("gain", "ganho");
+    public static string EqQ => "Q";
+    public static string EqNoBands => L("No bands yet: Add band puts a peak filter at 1 kHz.", "Nenhuma banda ainda: Adicionar banda põe um filtro de pico em 1 kHz.");
+    public static string EqResponse => L("Frequency response", "Resposta de frequência");
+    public static string EqGraphicBands(int bands) => L($"{bands} bands", $"{bands} bandas");
+    public static string EqSuggested(double preamp) => L($"Suggested ({EqDb(preamp)})", $"Sugerido ({EqDb(preamp)})");
+    public static string EqNotANumber(int band, string field) => L($"Band {band}: the {field} isn't a number.", $"Banda {band}: o valor de {field} não é um número.");
     public static string EqFilterName(EqFilterType type) => type switch
     {
-        EqFilterType.LowShelf => "Low shelf", EqFilterType.HighShelf => "High shelf", EqFilterType.LowPass => "Low pass",
-        EqFilterType.HighPass => "High pass", EqFilterType.Notch => "Notch", EqFilterType.BandPass => "Band pass", _ => "Peak",
+        EqFilterType.LowShelf => L("Low shelf", "Shelf de graves"), EqFilterType.HighShelf => L("High shelf", "Shelf de agudos"), EqFilterType.LowPass => L("Low pass", "Passa-baixa"),
+        EqFilterType.HighPass => L("High pass", "Passa-alta"), EqFilterType.Notch => "Notch", EqFilterType.BandPass => L("Band pass", "Passa-banda"), _ => L("Peak", "Pico"),
     };
-    public static string EqDb(double db) => L($"{EqDbShort(db)} dB", $"{EqDbShort(db)} dB");
+    public static string EqDb(double db) => $"{EqDbShort(db)} dB";
     public static string EqDbShort(double db) => db.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture);
     /// <summary>"31.5", "1k", "1.25k", "12.5k".</summary>
     public static string EqHz(double hz) => hz >= 1000 ? (hz / 1000).ToString("0.##", CultureInfo.InvariantCulture) + "k" : hz.ToString("0.#", CultureInfo.InvariantCulture);
     /// <summary>A band's number as the editor shows it (a dot for decimals, like the import format).</summary>
     public static string EqNumber(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
-    public static string EqGraphicTip(double hz, double db) => L($"{EqHz(hz)} Hz: {EqDb(db)}", $"{EqHz(hz)} Hz: {EqDb(db)}");
+    public static string EqGraphicTip(double hz, double db) => $"{EqHz(hz)} Hz: {EqDb(db)}";
 
     // ---------- import and export ----------
-    public static string EqImportTitle => L("Import and export", "Import and export");
-    public static string EqImportFile => L("Import a file…", "Import a file…");
-    public static string EqExport => L("Export…", "Export…");
-    public static string EqPasteLabel => L("Or paste Equalizer APO or AutoEQ text (Preamp, Filter and GraphicEQ lines):", "Or paste Equalizer APO or AutoEQ text (Preamp, Filter and GraphicEQ lines):");
-    public static string EqImportPaste => L("Import text", "Import text");
-    public static string EqExportHint => L("Export writes the active profile as Equalizer APO text.", "Export writes the active profile as Equalizer APO text.");
-    public static string EqFileFilter => L("Equalizer text (*.txt)|*.txt|All files (*.*)|*.*", "Equalizer text (*.txt)|*.txt|All files (*.*)|*.*");
-    public static string EqImportDialogTitle => L("Import an equalizer profile", "Import an equalizer profile");
-    public static string EqExportDialogTitle => L("Export the profile", "Export the profile");
-    public static string EqImportTooBig => L("The file is larger than 1 MB: not an equalizer profile.", "The file is larger than 1 MB: not an equalizer profile.");
-    public static string EqImportNothing => L("Nothing to import: no Preamp, Filter or GraphicEQ line was understood.", "Nothing to import: no Preamp, Filter or GraphicEQ line was understood.");
-    public static string EqImported(string profile) => L($"Imported {profile}.", $"Imported {profile}.");
-    public static string EqImportFailed(string error) => L($"Importing failed: {error}", $"Importing failed: {error}");
+    public static string EqImportTitle => L("Import and export", "Importar e exportar");
+    public static string EqImportFile => L("Import a file…", "Importar um arquivo…");
+    public static string EqExport => L("Export…", "Exportar…");
+    public static string EqPasteLabel => L("Or paste Equalizer APO or AutoEQ text (Preamp, Filter and GraphicEQ lines):", "Ou cole texto do Equalizer APO ou do AutoEQ (linhas Preamp, Filter e GraphicEQ):");
+    public static string EqImportPaste => L("Import text", "Importar texto");
+    public static string EqExportHint => L("Export writes the active profile as Equalizer APO text.", "Exportar grava o perfil ativo como texto do Equalizer APO.");
+    public static string EqFileFilter => L("Equalizer text (*.txt)|*.txt|All files (*.*)|*.*", "Texto de equalizador (*.txt)|*.txt|Todos os arquivos (*.*)|*.*");
+    public static string EqImportDialogTitle => L("Import an equalizer profile", "Importar um perfil de equalizador");
+    public static string EqExportDialogTitle => L("Export the profile", "Exportar o perfil");
+    public static string EqImportTooBig => L("The file is larger than 1 MB: not an equalizer profile.", "O arquivo tem mais de 1 MB: não é um perfil de equalizador.");
+    public static string EqImportNothing => L("Nothing to import: no Preamp, Filter or GraphicEQ line was understood.", "Nada para importar: nenhuma linha Preamp, Filter ou GraphicEQ foi entendida.");
+    public static string EqImported(string profile) => L($"Imported {profile}.", $"{profile} importado.");
+    public static string EqImportFailed(string error) => L($"Importing failed: {error}", $"Falha ao importar: {error}");
     public static string EqImportIgnored(IReadOnlyList<string> lines) =>
-        "Left out of the import: " + string.Join("; ", lines.Take(5)) + (lines.Count > 5 ? $"; and {lines.Count - 5} more." : ".");
-    public static string EqExported(string profile, string path) => L($"Exported {profile} to {path}.", $"Exported {profile} to {path}.");
-    public static string EqExportFailed(string error) => L($"Exporting failed: {error}", $"Exporting failed: {error}");
+        L("Left out of the import: ", "Ficou fora da importação: ") + string.Join("; ", lines.Take(5)) + (lines.Count > 5 ? L($"; and {lines.Count - 5} more.", $"; e mais {lines.Count - 5}.") : ".");
+    public static string EqExported(string profile, string path) => L($"Exported {profile} to {path}.", $"{profile} exportado para {path}.");
+    public static string EqExportFailed(string error) => L($"Exporting failed: {error}", $"Falha ao exportar: {error}");
 
     // ---------- device settings and the list ----------
-    public static string EqDeviceSettings => L("Windows audio settings", "Windows audio settings");
-    public static string EqRowOn => L("KOS Equalizer on", "KOS Equalizer on");
-    public static string EqRowOff => L("Off", "Off");
-    public static string EqRowOther => L(OtherEq, OtherEq);
-    public static string EqRowChanged => L("Changed since", "Changed since");
-    public static string EqRowUnsupported => L("Not available", "Not available");
+    public static string EqDeviceSettings => L("Windows audio settings", "Configurações de áudio do Windows");
+    public static string EqRowOn => L("KOS Equalizer on", "KOS Equalizer ligado");
+    public static string EqRowOff => L("Off", "Desligado");
+    public static string EqRowOther => OtherEq;
+    public static string EqRowChanged => L("Changed since", "Mudou desde então");
+    public static string EqRowUnsupported => L("Not available", "Indisponível");
     /// <summary>The list's second line: default, not connected, KOS Equalizer's state and the active profile.</summary>
     public static string EqRowText(bool isDefault, bool connected, string? state, string? profile) => string.Join(" · ", new[]
     {

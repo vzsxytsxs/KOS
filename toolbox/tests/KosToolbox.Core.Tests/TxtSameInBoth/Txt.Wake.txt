@@ -1,0 +1,3 @@
+# Txt.Wake.cs: the same in English and Portuguese on purpose
+WakeCount              # a number only
+WakeCpu                # "CPU" and a number

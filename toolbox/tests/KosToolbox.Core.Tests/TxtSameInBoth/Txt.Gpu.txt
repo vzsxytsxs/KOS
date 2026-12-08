@@ -1,0 +1,8 @@
+# Txt.Gpu.cs: the same in English and Portuguese on purpose
+PageGpu                # "GPU" is the Portuguese word too
+GpuVram                # unit name
+GpuGamemodeTitle       # glossary: Gamemode
+GpuDriver              # "Driver" is the Portuguese word too, then a version
+GpuVramUsage           # numbers and units only
+GpuPowerDrawText
+W

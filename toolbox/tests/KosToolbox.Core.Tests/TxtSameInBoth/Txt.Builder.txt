@@ -1,0 +1,8 @@
+# Txt.Builder.cs: the same in English and Portuguese on purpose
+AppBuilder             # product name
+PageBuilder
+BuilderCheckDism       # tool names
+BuilderCheckOscdimg
+BuilderExtras          # "Extras" is the Portuguese word too
+BuilderEditionPro      # product name
+BuilderMediaFound      # a file name, "build" (the Portuguese word too) and a size

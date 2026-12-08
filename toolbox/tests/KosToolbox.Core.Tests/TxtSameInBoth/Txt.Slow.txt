@@ -1,0 +1,4 @@
+# Txt.Slow.cs: the same in English and Portuguese on purpose
+SlowTileMemoryValue    # number and unit only
+SlowAfterBoot
+SlowTileDiskValue      # number and unit (the idle word is SlowIdle)
