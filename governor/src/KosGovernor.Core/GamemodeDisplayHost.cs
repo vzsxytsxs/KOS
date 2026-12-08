@@ -11,6 +11,8 @@ public sealed class GamemodeDisplayState
     public int? VibranceAfter { get; set; }
     public bool? HdrBefore { get; set; }
     public bool? HdrAfter { get; set; }
+    /// <summary>Every game's resolution and refresh rate, set as a temporary mode (Windows' saved mode is what comes back).</summary>
+    public DisplayModeSetting? ModeAfter { get; set; }
 }
 
 /// <summary>The screen's side of what a game turns on (its digital vibrance and HDR), through the reads and writes the toolbox's Display page uses.</summary>
@@ -24,53 +26,75 @@ public interface IDisplayControl
     /// <summary>HDR now; null when the screen can't do it.</summary>
     bool? Hdr(string gdi);
     void SetHdr(string gdi, bool on);
+    /// <summary>The screen's mode now; null when it can't be read.</summary>
+    DisplayModeSetting? Mode(string gdi);
+    /// <summary>A temporary mode (not saved); <see cref="ResetMode"/> goes back to Windows' saved one.</summary>
+    void SetMode(string gdi, DisplayModeSetting mode);
+    void ResetMode(string gdi);
 }
 
 /// <summary>
-/// A game's vibrance and HDR (per-game settings, toolbox Games page): written when that game turns gamemode on, after the value from
-/// before is saved in gamemode-display.json; gamemode off puts each back only where the screen still has what gamemode wrote (a change
-/// made meanwhile stays). A state left by an engine that didn't end gamemode is put back at the next start. Runs on the engine thread.
+/// The screen in gamemode: Every game's vibrance, HDR and resolution (config.json EveryGame), with the game's own vibrance and HDR on top when
+/// a game turned gamemode on (its own resolution is a rule of the game's program, so Every game's is left out then). Written when gamemode
+/// turns on, after the value from before is saved in gamemode-display.json; gamemode off puts each back only where the screen still has what
+/// gamemode wrote (a change made meanwhile stays). A state left by an engine that didn't end gamemode is put back at the next start. Runs on
+/// the engine thread.
 /// </summary>
 public sealed class GamemodeDisplayHost(IDisplayControl? control = null, string? statePath = null)
 {
     readonly IDisplayControl _display = control ?? new WindowsDisplay();
     string StatePath => statePath ?? Path.Combine(ConfigStore.Directory, "gamemode-display.json");
 
-    public void Switch(bool on, PerGameSettings? game)
+    public void Switch(bool on, PerGameSettings? game, EveryGameSettings? every = null)
     {
         try
         {
             if (!on) TurnOff();
-            else if (game is { Vibrance: not null } or { Hdr: not null }) TurnOn(game);
+            else
+            {
+                // the game's own wins; its own resolution is its program's rule, so Every game's isn't set under it
+                var (vibrance, hdr) = (game?.Vibrance ?? every?.Vibrance, game?.Hdr ?? every?.Hdr);
+                var mode = game?.DisplayMode is null ? every?.DisplayMode : null;
+                if (vibrance is not null || hdr is not null || mode is not null) TurnOn(game?.Name ?? "Every game", vibrance, hdr, mode);
+            }
         }
-        catch (Exception ex) { Log.Error($"Gamemode: the game's vibrance/HDR ({(on ? "on" : "off")}) failed", ex); }
+        catch (Exception ex) { Log.Error($"Gamemode: the screen's vibrance/HDR/resolution ({(on ? "on" : "off")}) failed", ex); }
     }
 
-    void TurnOn(PerGameSettings game)
+    void TurnOn(string who, int? vibrance, bool? hdr, DisplayModeSetting? mode)
     {
         if (Load() is not null) TurnOff(); // a state not put back yet: back first, so "before" is never gamemode's own value
         if (_display.Primary() is not { } gdi) return;
         var state = new GamemodeDisplayState { GdiName = gdi };
-        if (game.Vibrance is { } pct)
+        if (vibrance is { } pct)
         {
             if (_display.Vibrance(gdi) is { } v)
             {
                 state.VibranceBefore = v.Current;
                 state.VibranceAfter = Level(pct, v.Min, v.Max);
             }
-            else Log.Warn($"Gamemode: {game.Name}'s vibrance skipped: the driver of {gdi} has no digital vibrance (NVIDIA only).");
+            else Log.Warn($"Gamemode: {who}'s vibrance skipped: the driver of {gdi} has no digital vibrance (NVIDIA only).");
         }
-        if (game.Hdr is { } hdr)
+        if (hdr is { } wantHdr)
         {
-            if (_display.Hdr(gdi) is { } now) { state.HdrBefore = now; state.HdrAfter = hdr; }
-            else Log.Warn($"Gamemode: {game.Name}'s HDR skipped: {gdi} can't do HDR.");
+            if (_display.Hdr(gdi) is { } now) { state.HdrBefore = now; state.HdrAfter = wantHdr; }
+            else Log.Warn($"Gamemode: {who}'s HDR skipped: {gdi} can't do HDR.");
         }
-        if (state.VibranceAfter is null && state.HdrAfter is null) return;
+        var modeNow = mode is null ? null : _display.Mode(gdi);
+        if (mode is not null && modeNow is not null && !Same(modeNow, mode)) state.ModeAfter = mode;
+        if (state.VibranceAfter is null && state.HdrAfter is null && state.ModeAfter is null) return;
         Save(state); // saved first: a crash while writing still puts back
         if (state.VibranceAfter is { } level && level != state.VibranceBefore) _display.SetVibrance(gdi, level);
         if (state.HdrAfter is { } on && on != state.HdrBefore) _display.SetHdr(gdi, on);
-        Log.Info($"Gamemode: {game.Name} on {gdi}: vibrance {state.VibranceBefore}→{state.VibranceAfter?.ToString() ?? "unchanged"}, HDR {state.HdrBefore}→{state.HdrAfter?.ToString() ?? "unchanged"}.");
+        if (state.ModeAfter is { } m)
+            try { _display.SetMode(gdi, m); }
+            catch (InvalidOperationException ex) { Log.Warn($"Gamemode: {who}'s screen mode {m} wasn't applied: {ex.Message}"); state.ModeAfter = null; Save(state); }
+        Log.Info($"Gamemode: {who} on {gdi}: vibrance {state.VibranceBefore}→{state.VibranceAfter?.ToString() ?? "unchanged"}, HDR {state.HdrBefore}→{state.HdrAfter?.ToString() ?? "unchanged"}, mode {modeNow}→{state.ModeAfter?.ToString() ?? "unchanged"}.");
     }
+
+    /// <summary>The screen has the mode (a mode without a rate matches any rate).</summary>
+    static bool Same(DisplayModeSetting now, DisplayModeSetting want) =>
+        now.Width == want.Width && now.Height == want.Height && (want.RefreshHz is null || now.RefreshHz == want.RefreshHz);
 
     /// <summary>The driver's level for <paramref name="percent"/> of its range.</summary>
     internal static int Level(int percent, int min, int max) => min + (int)Math.Round((max - min) * Math.Clamp(percent, 0, 100) / 100.0);
@@ -87,6 +111,11 @@ public sealed class GamemodeDisplayHost(IDisplayControl? control = null, string?
         {
             if (_display.Hdr(s.GdiName) is var now && now == hdrAfter) { if (hdrBefore != hdrAfter) _display.SetHdr(s.GdiName, hdrBefore); }
             else Log.Info($"Gamemode: HDR of {s.GdiName} left as it is: it was changed during gamemode.");
+        }
+        if (s.ModeAfter is { } modeAfter)
+        {
+            if (_display.Mode(s.GdiName) is { } now && Same(now, modeAfter)) _display.ResetMode(s.GdiName);
+            else Log.Info($"Gamemode: the screen mode of {s.GdiName} left as it is: it was changed during gamemode.");
         }
         Delete();
     }
@@ -143,5 +172,12 @@ public sealed class GamemodeDisplayHost(IDisplayControl? control = null, string?
         {
             if (Target(gdi) is { } t) DisplaySettings.SetHdr(t, on);
         }
+
+        public DisplayModeSetting? Mode(string gdi) =>
+            WindowsDisplays.List().FirstOrDefault(d => d.GdiName.Equals(gdi, StringComparison.OrdinalIgnoreCase)) is { } d ? new() { Width = d.Width, Height = d.Height, RefreshHz = d.Hz } : null;
+
+        public void SetMode(string gdi, DisplayModeSetting mode) => WindowsDisplays.SetTemporaryMode(gdi, mode.Width, mode.Height, mode.RefreshHz);
+
+        public void ResetMode(string gdi) => WindowsDisplays.ResetTemporaryMode(gdi);
     }
 }

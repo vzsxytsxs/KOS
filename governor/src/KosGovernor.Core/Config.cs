@@ -258,6 +258,18 @@ public sealed class PerGameSettings
     }
 }
 
+/// <summary>What gamemode does to the main screen for any game (null = don't change): written when gamemode turns on, by hand too, and put
+/// back when it turns off where the screen still has it (KOS Engine's display journal). The game that turned gamemode on wins with its own.</summary>
+public sealed class EveryGameSettings
+{
+    /// <summary>Digital vibrance, 0–100 % of the driver's range (NVIDIA only).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Vibrance { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Hdr { get; set; }
+    /// <summary>The main screen's resolution and refresh rate while gamemode is on (a temporary mode: Windows' saved one stays).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DisplayModeSetting? DisplayMode { get; set; }
+    [JsonIgnore] public bool IsEmpty => Vibrance is null && Hdr is null && DisplayMode is null;
+}
+
 /// <summary>A game's own DPI, polling rate and lighting for one device (by VID and PID); null = what Every game sets.</summary>
 public sealed class PerGameDevice
 {
@@ -311,6 +323,8 @@ public sealed class GovernorConfig
     public ReplaySettings Replay { get; set; } = new();
     /// <summary>KOS Engine's quick panel over the game; on by default (Ctrl+Shift+F12).</summary>
     public QuickPanelSettings Panel { get; set; } = new();
+    /// <summary>The screen while gamemode is on, for any game (the toolbox's Games › Every game › Display); a game's own value wins. Null = none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public EveryGameSettings? EveryGame { get; set; }
 
     [JsonIgnore] public Profile Active => Profiles[Math.Clamp(ActiveProfile, 0, Profiles.Count - 1)];
 }

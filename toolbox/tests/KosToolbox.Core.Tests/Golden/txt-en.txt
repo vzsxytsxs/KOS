@@ -2787,6 +2787,7 @@ EventLogsPartial(Int32,Int32,IEnumerable<String>)[ok=0] = "0 of 7002 event logs 
 EventLogsPartial(Int32,Int32,IEnumerable<String>)[ok=1] = "1 of 7002 event logs cleared. Not cleared: [p2a]; [p2b]"
 EventLogsPartial(Int32,Int32,IEnumerable<String>)[total=0] = "7001 of 0 event logs cleared. Not cleared: [p2a]; [p2b]"
 EventLogsPartial(Int32,Int32,IEnumerable<String>)[total=1] = "7001 of 1 event logs cleared. Not cleared: [p2a]; [p2b]"
+EveryGame = "Every game"
 ExplorerNotBack = "Explorer didn't come back on its own. Start it from Task Manager (the elevated toolbox shouldn't start it)."
 ExplorerRestarted = "Explorer restarted."
 ExportCsv = "Export CSV"
