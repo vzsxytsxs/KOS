@@ -70,7 +70,7 @@ public static class DebloatCatalog
         SpotifyDebloat.App(SpotifyDebloat.Default),
         BrowserDebloat.Chrome(), BrowserDebloat.Brave(), BrowserDebloat.Firefox(), BrowserDebloat.LibreWolf(), BrowserDebloat.Thorium(),
         ObsDebloat.App(ObsDebloat.Default),
-    }).ToList());
+    }).Concat(LauncherDebloat.All.Select(LauncherDebloat.App)).ToList());
 
     public static IReadOnlyList<DebloatApp> Apps => All.Value;
 
