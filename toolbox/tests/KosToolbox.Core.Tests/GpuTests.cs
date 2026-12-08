@@ -274,4 +274,38 @@ public class GpuTests
         }
         catch (NotSupportedException) { } // no NVIDIA driver here
     }
+
+    /// <summary>
+    /// The effective clock costs a driver call and shares the card's sample buffer: only the GPU page asks for it. ReadSensors leaves it off by
+    /// default, and no other reader in the toolbox, its Core or the governor (KOS Engine) turns it on.
+    /// </summary>
+    [Fact]
+    public void Only_the_GPU_page_reads_the_effective_clock()
+    {
+        var m = typeof(GpuTuner).GetMethod(nameof(GpuTuner.ReadSensors))!;
+        Assert.Equal(false, m.GetParameters().Single(p => p.Name == "effective").DefaultValue);
+        var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+        var callers = new[] { "toolbox", "governor" }.SelectMany(d => Directory.EnumerateFiles(Path.Combine(repo, d), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}"))
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"ReadSensors\([^;]*(effective:\s*true|,\s*\w+\s*,\s*true\s*\))"))
+            .Select(Path.GetFileName).ToList();
+        Assert.Equal(["GpuPage.cs"], callers);
+    }
+
+    /// <summary>
+    /// The effective clock: the mean of the driver's clock samples newer than the last reading, 0 MHz (clock gated) included; nothing new
+    /// gives null (the page then shows only the instant clock), and a value no clock can be is left out.
+    /// </summary>
+    [Fact]
+    public void The_effective_clock_averages_only_the_new_samples()
+    {
+        var samples = new List<(ulong, uint)> { (100, 1900), (200, 1900), (300, 0), (400, 1800), (500, 1700), (600, uint.MaxValue) };
+        Assert.Equal(1460u, GpuTuner.AverageMhz(samples, 0));      // (1900 + 1900 + 0 + 1800 + 1700) / 5, the impossible one left out
+        Assert.Equal(1750u, GpuTuner.AverageMhz(samples, 300));    // only what came after the last reading
+        Assert.Null(GpuTuner.AverageMhz(samples, 600));
+        Assert.Null(GpuTuner.AverageMhz([], 0));
+        // Back after minutes away: only the second before the newest sample, not everything since the last reading.
+        var later = new List<(ulong, uint)> { (1_000_000, 300), (60_000_000, 300), (61_500_000, 1900), (62_000_000, 1700) };
+        Assert.Equal(1800u, GpuTuner.AverageMhz(later, 500));
+    }
 }

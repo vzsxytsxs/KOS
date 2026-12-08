@@ -577,8 +577,14 @@ public class CatalogTests
         finally { AmdGpus.ClassKeys = saved; }
     }
 
+    static readonly string[] Retired =
+    [
+        "DisableLTR", "DisableLTREnforcement", "DisableLTRNoSnoopRequirement", "DisableLTRSnoopRequirement", "DisableLTRStrap", "PP_EnableDynamicLTRSupport",
+        "PP_SclkDpmDisabled", "PP_MclkDpmDisabled", "PP_SocclkDpmDisabled", "PP_PcieDpmDisabled", "DisableAllClockGating", "DisableSysClockGating", "DisableSAMUPowerGating",
+    ];
+
     [Fact]
-    public void AmdNeverWritesTheLtrOverrides()
+    public void AmdNeverWritesTheRetiredOverrides()
     {
         _ = KosCatalog.Tweaks.Count;
         var saved = AmdGpus.ClassKeys;
@@ -586,7 +592,8 @@ public class CatalogTests
         {
             AmdGpus.ClassKeys = () => new() { @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0001" };
             var driver = KosCatalog.AmdTweaks().Single(t => t.Id == "amd-radeon-tweaks");
-            foreach (var name in new[] { "DisableLTR", "DisableLTREnforcement", "DisableLTRNoSnoopRequirement", "DisableLTRSnoopRequirement", "DisableLTRStrap", "PP_EnableDynamicLTRSupport" })
+            // Retired is fixed in this test, not read from the catalog: a name moved back to the lists the catalog writes fails below.
+            foreach (var name in Retired)
             {
                 var spec = Assert.Single(driver.Specs, s => s.Setting.Key.EndsWith(@"\" + name));
                 // every mode deletes it (an older KOS wrote it in Full), none writes it
@@ -599,7 +606,7 @@ public class CatalogTests
         foreach (var file in new[] { "AMD Regs.bat", "AMD Dwords (imribiy).bat" })
             foreach (var line in File.ReadAllLines(Path.Combine(amd, file)))
                 Assert.False(line.TrimStart().StartsWith("reg", StringComparison.OrdinalIgnoreCase) && line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
-                    && line.Contains("LTR", StringComparison.Ordinal), $"{file}: {line}");
+                    && (line.Contains("LTR", StringComparison.Ordinal) || Retired.Any(n => line.Contains($"/v \"{n}\"", StringComparison.Ordinal))), $"{file}: {line}");
     }
 
     [Fact]

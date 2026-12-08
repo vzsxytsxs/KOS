@@ -116,17 +116,21 @@ public sealed partial class GpuPageViewModel : IChartRange
     // ---------- where the card is now ----------
     int? _liveUv;
     long? _liveKhz;
+    uint? _liveEffectiveMhz;
 
     /// <summary>Voltage and clock read every second (like the temperature line on the fan curve).</summary>
     public bool VfLiveVisible => _liveUv is > 0 && _liveKhz is > 0 && _state?.Curve?.Points is { Count: > 1 };
     public double VfLiveX => VfLiveVisible && _state?.Curve?.Points is { } p
         ? Math.Clamp(VfX(_liveUv!.Value, p[0].VoltageUv, p[^1].VoltageUv), 0, _vfPlot.Width) : -10;
     public double VfLiveY => VfLiveVisible ? Math.Clamp(VfY(_liveKhz!.Value), 0, _vfPlot.Height) : -10;
-    public string VfLiveText => VfLiveVisible ? $"Red: the card now, {_liveKhz!.Value / 1000} MHz at {_liveUv!.Value / 1000.0:0.#} mV." : "";
+    public string VfLiveText => VfLiveVisible
+        ? Txt.GpuVfLive(_liveKhz!.Value / 1000, _liveUv!.Value / 1000.0, _liveEffectiveMhz)
+        : "";
 
     void UpdateVfLive(GpuSensors r)
     {
         _liveUv = r.VoltageUv;
+        _liveEffectiveMhz = r.EffectiveMhz;
         _liveKhz = r.GraphicsMhz is { } mhz ? mhz * 1000L : null;
         RaiseVfLive();
     }

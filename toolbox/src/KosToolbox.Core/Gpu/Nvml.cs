@@ -28,6 +28,10 @@ internal static class Nvml
     }
 
     [StructLayout(LayoutKind.Sequential)] public struct Utilization { public uint Gpu, Memory; }
+    /// <summary>nvmlSample_t: a timestamp (µs) and an 8-byte value (nvmlValue_t; the clock samples are unsigned ints in its low half).</summary>
+    [StructLayout(LayoutKind.Sequential)] public struct Sample { public ulong TimeStamp; public ulong Value; }
+    /// <summary>nvmlSamplingType_t: the graphics clock as the driver sampled it.</summary>
+    public const int ProcessorClockSamples = 5;
     [StructLayout(LayoutKind.Sequential)] public struct Memory { public ulong Total, Free, Used; }
 
     /// <summary>nvmlClockOffset_v1_t.</summary>
@@ -56,6 +60,7 @@ internal static class Nvml
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int DevSetTwoUInt(IntPtr device, uint a, uint b);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int DevSetInt(IntPtr device, int value);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int DevOffset(IntPtr device, ref ClockOffset info);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int DevSamples(IntPtr device, int type, ulong lastSeen, out int valueType, ref uint count, [Out] Sample[]? samples);
 
     static readonly object Gate = new();
     static IntPtr _lib;

@@ -52,6 +52,9 @@ for %%a in (
 if exist "%windir%\co.pow" (
     powercfg /list | findstr /i "b0a71852-3be4-43b1-9aff-70d3c8430794" >nul
     if errorlevel 1 powercfg /import "%windir%\co.pow" b0a71852-3be4-43b1-9aff-70d3c8430794 || set "failed=1"
+    rem A fixed GUID: run again (or on a PC that already has the plan) it activates the same plan instead of adding a copy. Named KOS here,
+    rem since the exported file carries the name it was made under.
+    powercfg /changename b0a71852-3be4-43b1-9aff-70d3c8430794 "KOS" "The KOS desktop power plan." || set "failed=1"
     powercfg /setactive b0a71852-3be4-43b1-9aff-70d3c8430794 || set "failed=1"
 ) else (
     echo [ERROR] Missing %windir%\co.pow

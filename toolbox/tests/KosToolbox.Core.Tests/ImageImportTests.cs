@@ -25,6 +25,28 @@ public class ImageImportTests
 
     static string TheKos() => Path.Combine(ImageRoot(), "src", "ProgramData", "TheKOS");
 
+    /// <summary>
+    /// The KOS power plan has a fixed GUID: imported with it only when that plan isn't there (a second run, or a PC that has it, adds no
+    /// copy), named KOS after the import (the exported file carries another name), then activated.
+    /// </summary>
+    [Fact]
+    public void The_KOS_power_plan_is_imported_once_under_its_fixed_GUID_and_named_KOS()
+    {
+        const string Guid = "b0a71852-3be4-43b1-9aff-70d3c8430794";
+        var lines = File.ReadAllLines(Path.Combine(TheKos(), "Setup", "4-Tweaking", "Bats", "Configure Powersavings.bat")).Select(l => l.Trim()).ToList();
+        var imports = lines.Where(l => l.Contains("powercfg /import", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.Single(imports);
+        Assert.StartsWith("if errorlevel 1 powercfg /import", imports[0]); // only when /list didn't find the GUID
+        Assert.EndsWith(Guid + " || set \"failed=1\"", imports[0]);
+        var at = lines.IndexOf(imports[0]);
+        Assert.Contains(Guid, lines[at - 1]);
+        Assert.StartsWith("powercfg /list", lines[at - 1]);
+        var name = lines.FindIndex(l => l.StartsWith($"powercfg /changename {Guid} \"KOS\""));
+        var active = lines.FindIndex(l => l.StartsWith($"powercfg /setactive {Guid}"));
+        Assert.True(at < name && name < active, "import, then the name, then activate");
+        Assert.DoesNotContain(lines, l => l.StartsWith("::") && lines.IndexOf(l) > at - 2 && lines.IndexOf(l) < active); // :: inside a ( ) block can break cmd
+    }
+
     static IEnumerable<string> ImageFiles(params string[] extensions) =>
         Directory.EnumerateFiles(ImageRoot(), "*", SearchOption.AllDirectories)
             .Where(f => extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));

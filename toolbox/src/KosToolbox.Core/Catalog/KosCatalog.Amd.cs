@@ -50,12 +50,10 @@ public static partial class KosCatalog
     // Full (on top of Experimental): every other power, clock, thermal and debug override. A name already in the lists above takes this value in Full.
     static readonly string[] AmdFullOne =
     {
-        "DisableSAMUPowerGating", "DisableAllClockGating", "DisableSysClockGating", "DALDisableAzClockGating", "DalDisableFBCCompClkGate", "DalDisable48MhzPwrDwn",
+        "DALDisableAzClockGating", "DalDisableFBCCompClkGate", "DalDisable48MhzPwrDwn",
         "PP_SkipQueryATPXPowerDown", "PP_SkipClockSlowDown", "PP_DisableClockStretcher", "PP_DisableDBRamping", "PP_DisableDIDT", "PP_DisableDPM",
         "PP_DisableEDCLeakageController", "PP_DisableEngineTransition", "PP_DisableFFC", "PP_DisableLightSleep", "PP_DisablePowerOptimization",
-        "PP_DisablePCIePerformanceRequest", "PP_DisableULV", "PP_DisableMemoryTransition", "PP_DisableVoltageTransition", "PP_SclkDpmDisabled", "PP_PcieDpmDisabled",
-        "PP_MclkDpmDisabled", "PP_DisablePowerContainment", "PP_DisablePowerControl", "PP_DisablePPM", "PP_DisableThermalManagement", "PP_SocclkDpmDisabled",
-        "DisableAspmSWL1", "DisableClkReqSupport", "PP_ThermalOutGpioDisabled", "PP_VRHotGpioDisabled", "DisablePllOffInL1", "DalDisableIdlePowerOptimizations",
+        "PP_DisablePCIePerformanceRequest", "PP_DisableULV", "PP_DisableMemoryTransition", "PP_DisableVoltageTransition", "PP_DisablePowerContainment", "PP_DisablePowerControl", "PP_DisablePPM", "PP_DisableThermalManagement", "DisableAspmSWL1", "DisableClkReqSupport", "PP_ThermalOutGpioDisabled", "PP_VRHotGpioDisabled", "DisablePllOffInL1", "DalDisableIdlePowerOptimizations",
         "DalRegKey_DisableMemLowPower", "DalIgnoreDPRefClkSS", "DisableDrmdmaMGCG", "DisableDrmLightSleep", "DisableDrmMGCG", "DisableGfx3DCGCG", "DisableGfx3DCGLS",
         "DisableGfxCGTS", "DisableGfxCGTS_LS", "DisableGfxCoarseGrainLightSleep", "DisableGfxCpLightSleep", "DisableGfxMediumGrainLightSleep", "DisableGfxMGCGPerfMon",
         "DisableGfxPGCondClearStateWA", "DisableGfxRlcLightSleep", "DisableHdpLightSleep", "DisableMcLightSleep", "DisableMcMGCG", "DisableSamuLightSleep",
@@ -94,10 +92,13 @@ public static partial class KosCatalog
         "KMD_LogLevel_FM_Monitor", "KMD_LogLevel_PIP", "KMD_LogLevel_SDI", "KMD_LogLevel_Stereo", "KMD_GameManagerSupport", "KMD_ActiveLogGroup", "KMD_FramePacingMode",
         "KMD_ActiveCrashRecoverySupport", "KMD_EnableGfxMidCmdPreemption", "KMD_EnableCPFrameSTBLog", "KMD_EnableVirtualGpuRender", "DalForceDSC", "StutterMode",
     };
-    // Never written (the AMD dwords author took the LTR overrides out on 2025-12-26, after a report of problems): every mode deletes what an older KOS wrote.
+    // Never written: every mode deletes what an older KOS wrote. The AMD dwords author took the LTR overrides out on 2025-12-26 (c2f95d5, after
+    // a report of problems) and commented out the DPM and clock and power gating values below as "problematic dwords" on 2026-01-05 (489d33b);
+    // upstream unchanged since 6f95c9d (2026-03-08), checked 2026-12-07.
     internal static readonly string[] AmdRetired =
     {
         "DisableLTR", "DisableLTREnforcement", "DisableLTRNoSnoopRequirement", "DisableLTRSnoopRequirement", "DisableLTRStrap", "PP_EnableDynamicLTRSupport",
+        "PP_SclkDpmDisabled", "PP_MclkDpmDisabled", "PP_SocclkDpmDisabled", "PP_PcieDpmDisabled", "DisableAllClockGating", "DisableSysClockGating", "DisableSAMUPowerGating",
     };
     static readonly string[] AmdServices ={ "AMD Crash Defender Service", "amdfendr", "amdfendrmgr", "amdlog" };
 

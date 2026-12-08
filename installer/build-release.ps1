@@ -12,8 +12,10 @@
 # manifest. The .NET Desktop Runtime the installer may download: -RuntimeUrl (a versioned https link, not aka.ms), -RuntimeSha256 and -RuntimeSigner (the exact
 # signer's certificate name, its SimpleName: ".NET" for the 8.0.x runtimes, the dotnet-8 entry of manifests\downloads.json) are written to the signed manifest; verify them against Microsoft's page yourself: nothing here guesses them. Without them the
 # release lists no runtime and the installer refuses to download one (it tells the user to install it).
+# -ValidDays (1-730, default 365): the signed manifest carries expires=<today + ValidDays>; after that day the Toolbox and KOS Setup refuse it, so an
+# old manifest replayed by a mirror or a network can't hide newer releases forever. Publish a release (or re-sign the manifest) before it runs out.
 param([string]$Version = (Get-Date -Format 'yyyy.M.d'),
-    [string]$SigningKey, [switch]$TestBuild,
+    [string]$SigningKey, [switch]$TestBuild, [int]$ValidDays = 365,
     [string]$NotesFile, [string]$RuntimeUrl, [string]$RuntimeSha256, [string]$RuntimeSigner = '.NET')
 # First, before anything is read, built or written: the key is always named (the release key only for a real release).
 if (-not $SigningKey) { throw '-SigningKey is required: the key file that signs kos-release.ini (the KOS release key only for a real release, a throwaway test key otherwise). Nothing was built.' }
@@ -21,6 +23,7 @@ if (-not (Test-Path -LiteralPath $SigningKey -PathType Leaf)) { throw "-SigningK
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 # \z, not $: $ also matches before a final newline.
+if ($ValidDays -lt 1 -or $ValidDays -gt 730) { throw "-ValidDays must be 1 to 730: $ValidDays" }
 if ($Version -notmatch '^[0-9]{1,4}(\.[0-9]{1,4}){1,3}\z') { throw "-Version must be two to four numbers separated by dots (the Toolbox and KOS Setup refuse anything else): $Version" }
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'release'
@@ -100,7 +103,7 @@ function Get-ContentId([string]$dir) {
 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory $out | Out-Null
-$ini = @('[release]', "version=$Version", '')
+$ini = @('[release]', "version=$Version", "expires=$((Get-Date).AddDays($ValidDays).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture))", '')
 foreach ($p in $parts) {
     if (-not (Test-Path $p.Src)) { throw "$($p.Name): $($p.Src) is missing (publish first)." }
     # Debug symbols of the referenced Core projects come along with the publish: not shipped.

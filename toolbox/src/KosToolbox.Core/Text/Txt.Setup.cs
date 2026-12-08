@@ -56,6 +56,7 @@ public static partial class Txt
     public const string UpdateNotInstalledBySetup = "This KOS wasn't installed by KOS Setup, so there is no release to compare with.";
     public const string UpdateSourceNotHttps = "The update source isn't https.";
     public static string UpdateCouldNotRead(string why) => $"The KOS release couldn't be read: {why}";
+    public static string UpdateExpired(string date) => $"its signed manifest expired on {date}: a newer one should be published, or this PC's date is wrong";
     public static string UpdateRejected(string why) => $"The KOS release was refused ({why}). Nothing was used from it.";
     public static string UpdateAvailable(string version, string installed) => $"KOS {version} is available (installed: {installed}).";
     public static string UpdateUpToDate(string installed) => $"KOS is up to date ({installed}).";

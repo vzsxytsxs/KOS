@@ -226,7 +226,7 @@ public sealed class LiveMonitor : IDisposable
         {
             _gpu ??= GpuTuner.List().FirstOrDefault() is { } d ? (d, true) : (new GpuDevice("", ""), false);
             if (!_gpu.Value.Found) return null;
-            sensors = GpuTuner.ReadSensors(_gpu.Value.Device.BusId);
+            sensors = GpuTuner.ReadSensors(_gpu.Value.Device.BusId, effective: false); // the effective clock is the GPU page's: two readers would split its samples
             return _gpu.Value.Device;
         }
         catch (Exception) { return _gpu is { Found: true } g ? g.Device : null; } // without NVML/NVIDIA: Home shows only the name, if any

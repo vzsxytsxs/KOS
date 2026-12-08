@@ -26,6 +26,8 @@ public static class UpdateChecker
     const int MaxSignatureBytes = 4096;
     /// <summary>How long the two small downloads may take together.</summary>
     internal static TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(60);
+    /// <summary>Today, for the manifest's expiry (KOS Setup compares the same local date); a seam for tests.</summary>
+    internal static Func<DateOnly> Today { get; set; } = () => DateOnly.FromDateTime(DateTime.Now);
 
     /// <summary>The place the release is read from: the project's latest GitHub release. Only a test build (<c>KOS_TESTUPDATE</c>) reads another, from the KOS_UPDATE_SOURCE variable.</summary>
     public static string Source
@@ -91,7 +93,7 @@ public static class UpdateChecker
 
     /// <summary>
     /// Reads, verifies and parses the signed manifest at <paramref name="source"/>, then compares it with <paramref name="installed"/>.
-    /// A manifest with a bad signature, from another key, for another file, or that does not parse is <see cref="UpdateStatus.Rejected"/> and no
+    /// A manifest with a bad signature, from another key, for another file, past its expiry date, or that does not parse is <see cref="UpdateStatus.Rejected"/> and no
     /// part of it is used. An older or equal release is up to date (a replayed old manifest never offers a downgrade).
     /// </summary>
     public static async Task<UpdateResult> CheckAsync(HttpClient http, string source, IReadOnlyList<IssigPublicKey> keys, string? installed, CancellationToken ct)
@@ -119,6 +121,7 @@ public static class UpdateChecker
         ReleaseManifest release;
         try { release = ReleaseManifest.Parse(ini); }
         catch (FormatException ex) { return new(UpdateStatus.Rejected, null, Txt.UpdateRejected(ex.Message)); }
+        if (release.Expires < Today()) return new(UpdateStatus.Rejected, null, Txt.UpdateRejected(Txt.UpdateExpired(release.Expires.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))));
         return ReleaseManifest.IsNewer(release.Version, installed)
             ? new(UpdateStatus.Available, release, Txt.UpdateAvailable(release.Version, installed))
             : new(UpdateStatus.UpToDate, release, Txt.UpdateUpToDate(installed));
