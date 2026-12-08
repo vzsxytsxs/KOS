@@ -1,0 +1,237 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using KosToolbox.Core.Gpu;
+using KosToolbox.Core.Phone;
+
+namespace KosGovernor.Core;
+
+/// <summary>
+/// The engine side of the quick panel: its hotkey and window on a thread of their own (made hidden at start: a key shows it at once),
+/// the data read off that thread (the phone API's readers: sound, readings, the Stream Deck, screenshots), and what its rows do. Closed,
+/// it holds no sensor, timer or read: the thread waits in GetMessage. Over a game in exclusive full screen it doesn't open and says why.
+/// </summary>
+internal sealed class QuickPanelHost : IDisposable
+{
+    const int HotkeyPanel = 1;
+    readonly Engine _engine;
+    readonly EnginePhoneHost _phone;
+    readonly Action<string, string, bool> _notice;
+    readonly Action<bool> _gpu;
+    readonly HotkeyThread _thread;
+    QuickPanelWindow? _window;
+    PanelData _last = new();
+    IntPtr _game;
+    int _reading;
+    bool _sampling; // under lock (_phone)
+
+    /// <param name="gpu">Writes the toolbox's gamemode GPU profile (true) or puts back the "off" one (false), as gamemode does.</param>
+    public QuickPanelHost(Engine engine, Action<string, string, bool> notice, Action<bool> gpu)
+    {
+        (_engine, _notice, _gpu) = (engine, notice, gpu);
+        _phone = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
+        _thread = new HotkeyThread("Quick panel", (title, text) => notice(title, text, true), () => _window = new QuickPanelWindow(Run, Refresh, Closed));
+    }
+
+    public bool IsOpen => _window?.IsOpen == true;
+    public double LastOpenMs => _window?.LastOpenMs ?? 0;
+    /// <summary>The status window's line.</summary>
+    public string State => _engine.Config.Panel is not { Enabled: true } ? "Off" : _window is null ? "Unavailable (its window couldn't be made)"
+        : _thread.IsRegistered(HotkeyPanel) ? "On" : "On, but another program has its key";
+
+    /// <summary>The settings may have changed: the key registered, changed or released (any thread).</summary>
+    public void Sync()
+    {
+        var p = _engine.Config.Panel;
+        _thread.Set(HotkeyPanel, p is { Enabled: true } ? p.Hotkey : null, "quick panel", Pressed);
+        if (p is not { Enabled: true }) _thread.Post(() => _window?.Close());
+    }
+
+    /// <summary>The key (panel thread): opens it over the window in front, or closes it.</summary>
+    void Pressed()
+    {
+        var since = Stopwatch.StartNew();
+        if (_window is null) return;
+        if (_window.IsOpen) { _window.Close(); return; }
+        var game = GetForegroundWindow();
+        var path = GetWindowThreadProcessId(game, out var pid) != 0 && pid != 0 ? ProcessControl.ImagePath(pid) : null;
+        var name = path is null ? "" : Path.GetFileName(path);
+        var label = name.Length > 0 && _engine.IsGame(name) ? _engine.GameLabel(name) : "";
+        if (QuickPanelModel.Blocked(NotificationState(), label.Length > 0 ? label : name, path is not null && FullscreenOptimizationsOff(path)) is { } why)
+        {
+            Log.Info($"Quick panel: not opened over {name} (exclusive full screen).");
+            _notice("Quick panel", why, true);
+            return;
+        }
+        _game = game;
+        var p = _engine.Config.Panel;
+        _last = Quick(_last);
+        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? "Gamemode on" : "", _last, p.Items, Animations(), p.ShowInCaptures, since);
+        Log.Info($"Quick panel: open in {_window.LastOpenMs:0.0} ms from the key{(label.Length > 0 ? $", over {label}" : "")}.");
+        Refresh();
+    }
+
+    void Closed() => ThreadPool.QueueUserWorkItem(_ => { lock (_phone) { _phone.Sampling(false); _sampling = false; } }); // sensors close with the panel
+
+    /// <summary>Reads everything off the panel's thread (sound and sensors can take a moment) and hands it to the window.</summary>
+    void Refresh()
+    {
+        if (Interlocked.Exchange(ref _reading, 1) == 1) return;
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                var data = Read();
+                _thread.Post(() => { _last = data; _window?.Update(data); });
+            }
+            catch (Exception ex) { Log.Warn($"Quick panel: reading failed ({ex.Message})."); }
+            finally { Volatile.Write(ref _reading, 0); }
+        });
+    }
+
+    /// <summary>The engine's own parts, read at once (no device or file): what the panel shows before the rest comes in.</summary>
+    PanelData Quick(PanelData last)
+    {
+        var config = _engine.Config;
+        var game = _engine.GameSettings;
+        return last with
+        {
+            Gamemode = _engine.Gamemode, Profiles = config.Profiles.Select(p => p.Name).ToArray(), Profile = config.ActiveProfile,
+            FpsLimit = _engine.Current.System.RtssFrameLimit,
+            FpsHeld = _engine.AntiCheatOn ? "Held off (anti-cheat mode)" : game?.FpsLimit is { } own ? $"{own} FPS (this game's own)" : null,
+            Recording = ReplayHost.Current?.Recording == true, ReplayState = ReplayHost.Current?.State ?? "Off",
+        };
+    }
+
+    PanelData Read()
+    {
+        PhoneSnapshot snap;
+        PhoneMessage? audio;
+        lock (_phone)
+        {
+            if (!IsOpen) return Quick(_last); // closed meanwhile: no sensor is opened again
+            if (!_sampling) { _phone.Sampling(true); _sampling = true; } // opened here, off the panel's thread: a sensor can take a moment
+            snap = _phone.Read(_game);
+            audio = _phone.Audio();
+        }
+        PanelButton[] deck = [];
+        try
+        {
+            if (File.Exists(PhoneApi.StatePath))
+                deck = PhoneApi.Load().Deck.Where(b => !b.Unconfirmed).Select(b => new PanelButton(b.Id, b.Name)).ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
+        GamemodeGpu? gpu = null;
+        var applied = false;
+        try { gpu = GamemodeGpu.Load(); applied = GamemodeGpu.LoadState() is not null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
+        return Quick(new PanelData
+        {
+            Rtss = Rtss.State().Installed,
+            Volume = audio?.Volume ?? -1, Muted = audio?.Muted == true,
+            Apps = audio?.Apps?.Select(a => new PanelApp(a.Id, a.Name, a.Volume, a.Muted)).ToArray() ?? [],
+            Outputs = audio?.Outputs?.Select(o => new PanelOutput(o.Id, o.Name, o.Default)).ToArray() ?? [],
+            Fps = snap.Fps, Cpu = snap.Cpu, CpuTemp = snap.CpuTemp, Gpu = snap.Gpu, GpuTemp = snap.GpuTemp,
+            Deck = deck, GpuOn = gpu?.On?.Name, GpuOff = gpu?.Off?.Name, GpuApplied = applied && gpu?.On is not null,
+        });
+    }
+
+    /// <summary>A row's command (panel thread): run off it, then the panel reads again; a refusal becomes a notice.</summary>
+    void Run(PanelCommand c)
+    {
+        if (c.Action == PanelAction.Screenshot)
+        {
+            // Closed first, so the game is in front again and the panel isn't in the picture (even when it may be captured).
+            _window?.Close();
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Thread.Sleep(150);
+                var path = _phone.Screenshot();
+                _notice(path is null ? "Screenshot failed" : "Screenshot saved", path is null ? "See the engine's log." : Path.GetFileName(path), path is null);
+            });
+            return;
+        }
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                if (Execute(c) is { } problem) _notice("Quick panel", problem, true);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error($"Quick panel: {c.Action} failed", ex); _notice("Quick panel", $"That didn't work: {ex.Message}", true); }
+            Refresh();
+        });
+    }
+
+    /// <summary>Does one command; null when done, else what to tell the user.</summary>
+    string? Execute(PanelCommand c)
+    {
+        Log.Info($"Quick panel: {c.Action}{(c.Id is null ? "" : $" ({c.Id})")} {c.Value}.");
+        switch (c.Action)
+        {
+            case PanelAction.Gamemode: _phone.SetGamemode(c.Value == 1); return null;
+            case PanelAction.Profile: return _phone.SetProfile(c.Value);
+            case PanelAction.FpsLimit: return SetFpsLimit(c.Value);
+            case PanelAction.Volume: return Sound(_phone.SetVolume(null, c.Value));
+            case PanelAction.Mute: return Sound(_phone.SetMute(null, c.Value == 1));
+            case PanelAction.AppVolume: return Sound(_phone.SetVolume(c.Id, c.Value));
+            case PanelAction.AppMute: return Sound(_phone.SetMute(c.Id, c.Value == 1));
+            case PanelAction.Output when c.Id is not null: return Sound(_phone.SetOutput(c.Id));
+            case PanelAction.Clip: ReplayHost.Current?.Save(fromKey: true); return ReplayHost.Current is null ? "Instant replay isn't running in this engine." : null; // its own notices
+            case PanelAction.Deck:
+                var button = File.Exists(PhoneApi.StatePath) ? PhoneApi.Load().Deck.FirstOrDefault(b => b.Id == c.Id && !b.Unconfirmed) : null;
+                if (button is null) return "That Stream Deck button is gone (KOS Toolbox › Phone).";
+                return _phone.Press(button, hold: false) is { } deck ? $"The button \"{button.Name}\" didn't work ({deck})." : null;
+            case PanelAction.Gpu: _gpu(c.Value == 1); return null;
+        }
+        return null;
+    }
+
+    static string? Sound(string? error) => error is null ? null : error == "audio-unknown" ? "That program or output isn't playing any more." : "Windows refused the sound change (see the engine's log).";
+
+    /// <summary>The gamemode frame limit of the profile gamemode uses now, saved like a change in KOS Governor (the engine applies it).</summary>
+    string? SetFpsLimit(int fps)
+    {
+        var name = _engine.Current.Name;
+        var config = ConfigStore.Load();
+        var profile = config.Profiles.Find(p => p.Name == name) ?? config.Active;
+        profile.System.RtssFrameLimit = fps;
+        ConfigStore.Save(config);
+        return null;
+    }
+
+    /// <summary>KOS's animations switch (the toolbox's settings), as KOS Start follows it; on when it can't be read.</summary>
+    static bool Animations()
+    {
+        try
+        {
+            var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KOS", "Toolbox", "settings.json");
+            if (!File.Exists(file)) return true;
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            return !(doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("EnableAnimations", out var a) && a.ValueKind == JsonValueKind.False);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return true; }
+    }
+
+    static int NotificationState()
+    {
+        try { return SHQueryUserNotificationState(out var state) == 0 ? state : 0; }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { return 0; }
+    }
+
+    static bool FullscreenOptimizationsOff(string path)
+    {
+        try { return KosToolbox.Core.Settings.GameSettings.Read(path).FullscreenOptimizationsOff; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
+
+    public void Dispose()
+    {
+        _thread.Post(() => { _window?.Close(); _window?.Dispose(); _window = null; });
+        _thread.Dispose();
+        lock (_phone) { _phone.Sampling(false); _sampling = false; }
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+}

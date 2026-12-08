@@ -30,6 +30,7 @@ public static class Validation
             yield return "The killswitch and gamemode hotkeys are the same.";
         foreach (var e in ScreenshotSettings.Problems(c)) yield return e;
         foreach (var e in ReplaySettings.Problems(c)) yield return e;
+        foreach (var e in QuickPanelSettings.Problems(c)) yield return e;
         foreach (var e in Hotkeys.Problems(c)) yield return e;
         if (c.General.GuiIntervalMs is < MinGuiMs or > MaxGuiMs) yield return $"The GUI refresh must be {MinGuiMs}–{MaxGuiMs} ms.";
         if (c.General.EngineIntervalMs is < MinEngineMs or > MaxEngineMs) yield return $"The tray refresh must be {MinEngineMs}–{MaxEngineMs} ms.";

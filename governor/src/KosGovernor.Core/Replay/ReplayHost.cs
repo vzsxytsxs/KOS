@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// The engine side of the instant replay (docs/replay.md). While the replay is wanted (on, and gamemode on unless it records always, and
+/// The engine side of the instant replay (governor/README.md, Instant replay). While the replay is wanted (on, and gamemode on unless it records always, and
 /// not turned off for the game in front), KosReplay.exe (beside the engine) runs as the logged-in user without administrator rights
 /// (<see cref="PhoneTerminalProcess.StartInJob"/>: in a job that ends it with the engine), talking through two named pipes only that user
 /// may open, checked to be that process (<see cref="PhoneTerminalProcess.Accept"/>). Otherwise it doesn't run at all. Its two hotkeys

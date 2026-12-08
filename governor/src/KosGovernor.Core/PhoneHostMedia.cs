@@ -47,20 +47,34 @@ internal sealed partial class EnginePhoneHost
         error = "shot-failed";
         try
         {
-            var (w, h, px) = PhoneScreenshot.Capture(hwnd => ProcessControl.ImagePath(PhoneScreenshot.WindowPid(hwnd)) is { } path && engine.IsGame(Path.GetFileName(path)));
-            var s = screenshots();
-            var format = Array.IndexOf(ScreenshotSettings.Formats, s.Format) >= 0 ? s.Format : "png";
-            var bytes = ImageFiles.Encode(format, w, h, px);
-            var path = UserLaunch.AsShellUser(() => ScreenshotOverlay.Write(s.Folder, format, bytes, DateTime.Now));
+            var (path, w, h, px) = SaveShot();
             if (JpegImages.FromPixels(px, w, h) is not { } jpeg) { Log.Warn("Phone API: the screenshot couldn't be made a JPEG."); return null; }
             Log.Info($"Phone API: screenshot saved to {path}.");
             return new PhoneShot(jpeg.Jpeg, jpeg.Width, jpeg.Height, Path.GetFileName(path));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or ArgumentException)
+        catch (Exception ex) when (ShotFailure(ex))
         {
             Log.Warn($"Phone API: screenshot failed ({ex.Message}).");
             return null;
         }
+    }
+
+    /// <summary>The quick panel's screenshot: saved as the phone's is; the file's path, or null when it failed (logged).</summary>
+    internal string? Screenshot()
+    {
+        try { return SaveShot().Path; }
+        catch (Exception ex) when (ShotFailure(ex)) { Log.Warn($"Quick panel: screenshot failed ({ex.Message})."); return null; }
+    }
+
+    static bool ShotFailure(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or ArgumentException;
+
+    (string Path, int Width, int Height, int[] Pixels) SaveShot()
+    {
+        var (w, h, px) = PhoneScreenshot.Capture(hwnd => ProcessControl.ImagePath(PhoneScreenshot.WindowPid(hwnd)) is { } path && engine.IsGame(Path.GetFileName(path)));
+        var s = screenshots();
+        var format = Array.IndexOf(ScreenshotSettings.Formats, s.Format) >= 0 ? s.Format : "png";
+        var bytes = ImageFiles.Encode(format, w, h, px);
+        return (UserLaunch.AsShellUser(() => ScreenshotOverlay.Write(s.Folder, format, bytes, DateTime.Now)), w, h, px);
     }
 }
 

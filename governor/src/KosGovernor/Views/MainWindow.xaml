@@ -1219,6 +1219,36 @@
                                     </Grid>
                                 </ScrollViewer>
 
+                                <!-- Quick panel -->
+                                <ScrollViewer Visibility="{Binding IsPanel, Converter={StaticResource BoolToVis}}" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="14,12" MaxWidth="560" HorizontalAlignment="Left">
+                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PanelOn}" Content="Quick panel" AutomationProperties.Name="Quick panel" />
+                                        <TextBlock Style="{StaticResource Secondary}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                   Text="A window of KOS Engine over the game, opened by its key: nothing is put into the game. It never takes the focus from the game, so a full-screen game stays in full screen. While it is open, arrows, Enter, Tab and Esc are its own (the game doesn't get them) and the mouse works on it; Esc or the key again closes it. Over a game in exclusive full screen it doesn't open and says why." />
+                                        <DockPanel Margin="0,14,0,0">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Change" Command="{Binding ChangePanelHotkeyCommand}" />
+                                            <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <Run Text="Open or close" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                <Run Text="{Binding PanelHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                            </TextBlock>
+                                        </DockPanel>
+                                        <CheckBox IsChecked="{Binding PanelInCaptures}" Content="Screenshots and clips can show the panel" Margin="0,12,0,0" />
+                                        <TextBlock Style="{StaticResource SectionLabel}" Text="What it shows" Margin="0,18,0,6" />
+                                        <ItemsControl ItemsSource="{Binding PanelParts}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox IsChecked="{Binding IsShown}" Margin="0,0,0,8" AutomationProperties.Name="{Binding Name}">
+                                                        <TextBlock>
+                                                            <Run Text="{Binding Name, Mode=OneWay}" />
+                                                            <Run Text="{Binding Help, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
+                                                        </TextBlock>
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+
                                 <!-- General -->
                                 <ScrollViewer Visibility="{Binding IsGeneral, Converter={StaticResource BoolToVis}}" VerticalScrollBarVisibility="Auto">
                                     <Grid Margin="14,12">

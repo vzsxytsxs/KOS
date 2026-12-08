@@ -453,6 +453,30 @@ public static class GamemodeSystem
         catch (Exception ex) { Log.Error("Restoring the last gamemode's system changes failed", ex); }
     }
 
+    /// <summary>
+    /// Gamemode is on and its frame limit changed (the quick panel, KOS Governor): RTSS gets the new one now, and the journal keeps what
+    /// RTSS had before gamemode, so turning gamemode off still puts that back. A limit someone changed in RTSS meanwhile is left alone.
+    /// </summary>
+    internal static void ChangeFrameLimit(GamemodeSystemState state, int fps, Func<Rtss.FrameLimit> read, Action<Rtss.FrameLimit> write, Action<GamemodeSystemState> save)
+    {
+        var now = read();
+        if (state.RtssLimitSet is { } set)
+        {
+            if (now != new Rtss.FrameLimit(set, 1)) { Log.Warn($"Gamemode: RTSS frame limit left at {now} (changed outside KOS since gamemode set {set} FPS)."); return; }
+            if (fps == set) return;
+        }
+        else
+        {
+            if (fps <= 0) return;
+            (state.RtssLimitBefore, state.RtssDenominatorBefore) = (now.Limit, now.Denominator);
+        }
+        var want = fps > 0 ? new Rtss.FrameLimit((uint)fps, 1) : new Rtss.FrameLimit(state.RtssLimitBefore ?? 0, state.RtssDenominatorBefore ?? 1);
+        state.RtssLimitSet = fps > 0 ? (uint)fps : null;
+        save(state); // journaled before RTSS changes, as at gamemode on
+        write(want);
+        Log.Info($"Gamemode: RTSS frame limit {want} (changed while gamemode is on).");
+    }
+
     internal static void Save(GamemodeSystemState state)
     {
         ConfigStore.PrepareDirectory();

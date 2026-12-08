@@ -49,7 +49,9 @@ public static class EngineHost
         var gpu = new GamemodeGpuHost(fans);
         // NVML opened for the GPU profile is closed in the same task scope, so the status window doesn't book its ~20 MB to another task.
         using (GpuTuner.UseNvml()) gpu.RecoverAtStart();
-        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on, engine.GameSettings?.GpuProfile is null ? null : engine.GameSettings.Name); };
+        var gpuSwitching = new object(); // gamemode and the quick panel write the GPU profile one at a time
+        void SwitchGpu(bool on) { lock (gpuSwitching) using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on, engine.GameSettings?.GpuProfile is null ? null : engine.GameSettings.Name); }
+        engine.GamemodeSwitched += SwitchGpu;
         Tray? shown = null;
         var display = new GamemodeDisplayHost(); // a game's vibrance and HDR
         display.RecoverAtStart();
@@ -62,8 +64,9 @@ public static class EngineHost
         var recovery = new GpuRecovery();
         PhoneApiRunner? phoneApi = null; // made below; the status window reads it
         ReplayHost? replayState = null; // likewise
+        QuickPanelHost? panelState = null;
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Balloon(title, text, warning: true));
-        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState), sample), firewall.Answer);
+        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState), sample), firewall.Answer);
         shown = tray;
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Balloon(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
@@ -81,6 +84,11 @@ public static class EngineHost
         replayState = ReplayHost.Current = replay;
         engine.ConfigChanged += () => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay));
         engine.GamemodeSwitched += _ => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay));
+        // The quick panel: its window is made hidden now on its own thread, so its key shows it at once.
+        using var panel = new QuickPanelHost(engine, tray.Notice, SwitchGpu);
+        panelState = panel;
+        panel.Sync();
+        engine.ConfigChanged += panel.Sync;
         var batteries = new PeripheralBatteryMonitor((title, text) => tray.Balloon(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
         batteries.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
@@ -231,7 +239,7 @@ public static class EngineHost
     }
 
     /// <summary>What the status window's lines are built from; the files are read only while it is open.</summary>
-    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay)
+    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay, QuickPanelHost? panel)
     {
         static T? Try<T>(Func<T?> read) where T : class
         {
@@ -255,7 +263,7 @@ public static class EngineHost
             EqualizerBypassed = KosToolbox.Core.Audio.EqConfig.Bypassed,
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
-            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? "Off",
+            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? "Off", Panel = panel?.State ?? "Off",
         };
     }
 

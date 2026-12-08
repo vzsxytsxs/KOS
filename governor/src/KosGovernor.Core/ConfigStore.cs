@@ -49,6 +49,7 @@ public static class ConfigStore
             config.KillswitchHotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Key = 0x4B };
         ScreenshotSettings.Migrate(config); // the screenshots came later still: their keys move aside, never the user's
         ReplaySettings.Migrate(config); // and the instant replay after them
+        QuickPanelSettings.Migrate(config); // then the quick panel
         return config;
     }
 

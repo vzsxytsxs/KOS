@@ -256,6 +256,8 @@ public sealed class GovernorConfig
     public ScreenshotSettings Screenshots { get; set; } = new();
     /// <summary>KOS Engine's instant replay (KosReplay.exe); off by default.</summary>
     public ReplaySettings Replay { get; set; } = new();
+    /// <summary>KOS Engine's quick panel over the game; on by default (Ctrl+Alt+P).</summary>
+    public QuickPanelSettings Panel { get; set; } = new();
 
     [JsonIgnore] public Profile Active => Profiles[Math.Clamp(ActiveProfile, 0, Profiles.Count - 1)];
 }

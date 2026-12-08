@@ -2,7 +2,7 @@ using Xunit;
 
 namespace KosGovernor.Core.Tests;
 
-/// <summary>The instant replay's settings, when KosReplay.exe runs, its lines and the probe (docs/replay.md).</summary>
+/// <summary>The instant replay's settings, when KosReplay.exe runs, its lines and the probe (governor/README.md, Instant replay).</summary>
 public sealed class ReplaySettingsTests
 {
     static GovernorConfig With(Action<ReplaySettings> change)
@@ -24,6 +24,15 @@ public sealed class ReplaySettingsTests
         Assert.Empty(ReplaySettings.Problems(new GovernorConfig()));
         Assert.Empty(Hotkeys.Problems(new GovernorConfig()));
         Assert.Empty(Validation.Problems(new GovernorConfig(), CpuTopology.Current));
+    }
+
+    [Fact]
+    public void TheResolvedFolderIsNotSavedInTheConfiguration()
+    {
+        // FolderPath is the folder in use (Videos\KOS Replays when none is chosen); only the user's own choice, Folder, is saved.
+        var json = System.Text.Json.JsonSerializer.Serialize(With(r => r.Folder = @"D:\Clips"), GovernorJson.Default.GovernorConfig);
+        Assert.Contains("\"Folder\"", json);
+        Assert.DoesNotContain("FolderPath", json);
     }
 
     [Theory]

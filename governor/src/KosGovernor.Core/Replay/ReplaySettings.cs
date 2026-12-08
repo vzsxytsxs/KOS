@@ -5,7 +5,7 @@ public enum ReplayQuality { Low, Medium, High, Custom }
 public enum ReplayAudio { None, System, Apps }
 
 /// <summary>
-/// KOS Engine's instant replay (docs/replay.md): KosReplay.exe keeps the last seconds in memory while it runs, and a hotkey saves them
+/// KOS Engine's instant replay (governor/README.md, Instant replay): KosReplay.exe keeps the last seconds in memory while it runs, and a hotkey saves them
 /// as an MP4. Off by default. Only the GPU's hardware encoder; nothing leaves the PC. The microphone is off until a device is chosen.
 /// </summary>
 public sealed class ReplaySettings
@@ -46,7 +46,7 @@ public sealed class ReplaySettings
     public Hotkey ToggleHotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Key = 0x52 }; // Ctrl+Alt+Shift+R
 
     /// <summary>The folder clips go to.</summary>
-    public string FolderPath => Folder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "KOS Replays");
+    [System.Text.Json.Serialization.JsonIgnore] public string FolderPath => Folder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "KOS Replays");
 
     /// <summary>The highest bitrate whose video still fits <see cref="MaxVideoBytes"/> for that length.</summary>
     public static int BudgetKbps(int seconds) => (int)Math.Min(MaxKbps, MaxVideoBytes * 8 / 1000 / Math.Max(seconds, 1));
@@ -128,6 +128,7 @@ public static class Hotkeys
         yield return ("shot-full", "full-screen screenshot", c.Screenshots?.FullHotkey);
         yield return ("replay-save", "save clip", c.Replay?.SaveHotkey);
         yield return ("replay-toggle", "replay on/off", c.Replay?.ToggleHotkey);
+        yield return ("panel", "quick panel", c.Panel?.Hotkey);
     }
 
     /// <summary>Whether another feature than <paramref name="id"/> has that key.</summary>
@@ -143,7 +144,7 @@ public static class Hotkeys
         var all = All(c).ToList();
         for (var i = 0; i < all.Count; i++)
             for (var j = 0; j < i; j++)
-                if (all[i].Id.StartsWith("replay", StringComparison.Ordinal) && all[i].Key is { } a && all[j].Key is { } b && a.Modifiers == b.Modifiers && a.Key == b.Key)
+                if ((all[i].Id.StartsWith("replay", StringComparison.Ordinal) || all[i].Id == "panel") && all[i].Key is { } a && all[j].Key is { } b && a.Modifiers == b.Modifiers && a.Key == b.Key)
                     yield return $"The {all[i].Name} hotkey is the same as the {all[j].Name} hotkey.";
     }
 }
