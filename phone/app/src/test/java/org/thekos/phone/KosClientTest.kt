@@ -293,7 +293,7 @@ class KosClientTest {
         fun next(): String = events.poll(10, TimeUnit.SECONDS) ?: "none"
     }
 
-    private fun hello2(n: Int, power: Boolean) = """{"t":"hello","n":$n,"v":2,"pc":"PC","mac":"0a:1b:2c:3d:4e:5f","power":$power}"""
+    private fun hello2(n: Int, power: Boolean, shot: Boolean = false) = """{"t":"hello","n":$n,"v":2,"pc":"PC","mac":"0a:1b:2c:3d:4e:5f","power":$power,"shot":$shot}"""
 
     @Test fun plays_a_library_game_by_its_id_and_sees_it_open() {
         FakePc { m ->
@@ -433,7 +433,7 @@ class KosClientTest {
     @Test fun a_session_summary_arrives_unprompted() {
         FakePc { m ->
             when (m.getString("t")) {
-                "auth" -> listOf(hello2(m.getInt("n"), true), """{"t":"state","gamemode":false,"gameId":""}""",
+                "auth" -> listOf(hello2(m.getInt("n"), true, shot = true), """{"t":"state","gamemode":false,"gameId":""}""",
                     """{"t":"session","game":"Portal 2","minutes":42,"fps":143,"low1":98,"cpuTemp":78,"gpuTemp":-1,"summary":"42 min of Portal 2."}""")
                 else -> null
             }
@@ -444,6 +444,7 @@ class KosClientTest {
             client.auth("dev1", "tok1")
             assertEquals("info", r.next())
             assertTrue(r.info!!.power)
+            assertTrue(r.info!!.shot) // the screenshot switch travels from hello to the listener
             assertEquals("hello", r.next())
             assertEquals("state ", r.next())
             assertEquals("session", r.next())
