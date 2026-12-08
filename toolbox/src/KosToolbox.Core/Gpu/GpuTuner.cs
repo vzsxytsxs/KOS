@@ -313,6 +313,8 @@ public static class GpuTuner
         if (f(d, Nvml.ProcessorClockSamples, since, out var type, ref count, samples) != Nvml.Success || type != 1 /* NVML_VALUE_TYPE_UNSIGNED_INT */) return null;
         var got = samples.AsSpan(0, (int)Math.Min(count, (uint)samples.Length)).ToArray();
         if (got.Length > 0) LastClockSample[busId] = got.Max(s => s.TimeStamp);
+        // The first reading has no "last" one: the driver's whole buffer could span many seconds, so it only sets the starting point.
+        if (since == 0) return null;
         return AverageMhz(got.Select(s => (s.TimeStamp, (uint)s.Value)).ToList(), since);
     }
 
@@ -327,8 +329,8 @@ public static class GpuTuner
     }
 
     /// <param name="throughput">Also the PCIe throughput, which NVML measures over 20 ms per direction (blocks meanwhile).</param>
-    /// <param name="effective">Also the effective clock (the driver's clock samples); off for KOS Engine, which never shows it.</param>
-    public static GpuSensors ReadSensors(string busId, bool throughput = true, bool effective = true)
+    /// <param name="effective">Also the effective clock (the driver's clock samples): only the GPU page asks for it (KOS Engine never shows it, and two readers would split its samples).</param>
+    public static GpuSensors ReadSensors(string busId, bool throughput = true, bool effective = false)
     {
         lock (Gate)
         {

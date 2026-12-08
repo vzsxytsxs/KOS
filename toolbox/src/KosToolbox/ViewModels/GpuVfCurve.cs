@@ -124,7 +124,7 @@ public sealed partial class GpuPageViewModel : IChartRange
         ? Math.Clamp(VfX(_liveUv!.Value, p[0].VoltageUv, p[^1].VoltageUv), 0, _vfPlot.Width) : -10;
     public double VfLiveY => VfLiveVisible ? Math.Clamp(VfY(_liveKhz!.Value), 0, _vfPlot.Height) : -10;
     public string VfLiveText => VfLiveVisible
-        ? $"Red: the card now, {_liveKhz!.Value / 1000} MHz at {_liveUv!.Value / 1000.0:0.#} mV" + (_liveEffectiveMhz is { } eff ? $"; effective {eff} MHz over the last second." : ".")
+        ? Txt.GpuVfLive(_liveKhz!.Value / 1000, _liveUv!.Value / 1000.0, _liveEffectiveMhz)
         : "";
 
     void UpdateVfLive(GpuSensors r)

@@ -52,10 +52,10 @@ begin
   end;
 end;
 
-{ yyyy-mm-dd with a month 01-12 and a day 01-31 (compared as text, which orders such dates). }
+{ yyyy-mm-dd of a real day (2027-02-29 isn't one), as the Toolbox's ReleaseManifest accepts; compared as text, which orders such dates. }
 function IsManifestDate(D: String): Boolean;
 var
-  I: Integer;
+  I, Year, Month, Days: Integer;
 begin
   Result := Length(D) = 10;
   if Result then
@@ -64,8 +64,17 @@ begin
         Result := Result and (D[I] = '-')
       else
         Result := Result and (D[I] >= '0') and (D[I] <= '9');
-  if Result then
-    Result := (Copy(D, 6, 2) >= '01') and (Copy(D, 6, 2) <= '12') and (Copy(D, 9, 2) >= '01') and (Copy(D, 9, 2) <= '31');
+  if not Result then Exit;
+  Year := StrToInt(Copy(D, 1, 4));
+  Month := StrToInt(Copy(D, 6, 2));
+  case Month of
+    1, 3, 5, 7, 8, 10, 12: Days := 31;
+    4, 6, 9, 11: Days := 30;
+    2: if ((Year mod 4 = 0) and (Year mod 100 <> 0)) or (Year mod 400 = 0) then Days := 29 else Days := 28;
+  else
+    Days := 0;
+  end;
+  Result := (Year >= 1) and (StrToInt(Copy(D, 9, 2)) >= 1) and (StrToInt(Copy(D, 9, 2)) <= Days);
 end;
 
 { Today's local date as yyyy-mm-dd, what ReleaseProblem compares the expiry with ('/' is the date separator Inno replaces). }

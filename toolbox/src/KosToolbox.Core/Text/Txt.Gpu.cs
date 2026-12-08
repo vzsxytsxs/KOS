@@ -52,6 +52,9 @@ public static partial class Txt
     public const string GpuPowerLimit = "Power limit (W)", GpuCoreOffset = "Core clock offset (MHz)", GpuMemOffset = "Memory clock offset (MHz)", GpuFan = "Fan speed (%)";
     public const string GpuThermalLimit = "Temperature target (°C)", GpuVfCurve = "V/F curve", GpuVfLock = "V/F point lock";
     public const string GpuClockLock = "Clock lock";
+    /// <summary>The line under the V/F editor: the red dot (the clock and voltage now) and, where the driver keeps clock samples, their mean since the last reading (a second ago).</summary>
+    public static string GpuVfLive(long mhz, double mv, uint? effectiveMhz) =>
+        $"Red: the card now, {mhz} MHz at {mv:0.#} mV" + (effectiveMhz is { } eff ? $"; effective {eff} MHz over the last second." : ".");
     public const string GpuMinClock = "Minimum clock (MHz)", GpuMinClockUnavailable = "The card's highest graphics clock couldn't be read.",
         GpuMinClockConflict = "The minimum clock and the clock lock can't both be on: the driver has one lock. Turn the clock lock off (V/F curve) first.";
     public static string GpuMinClockHint(int max) => $"0 = off, or 100 to {max}. The card's clock never goes below it (it doesn't idle at low clocks, which can stop long DPC times on the display driver); the highest clock stays free. Costs idle power and heat. A restart releases it; \"Apply at sign-in\" sets it again.";

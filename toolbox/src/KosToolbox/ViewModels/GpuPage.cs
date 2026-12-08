@@ -290,7 +290,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         _reading = true;
         try
         {
-            var (r, reset) = await Task.Run(() => (GpuTuner.ReadSensors(device.BusId), _resetWatch.Poll()));
+            var (r, reset) = await Task.Run(() => (GpuTuner.ReadSensors(device.BusId, effective: true), _resetWatch.Poll()));
             if (_device == device) { Readings = Format(r); RefreshCurveState(r); UpdateVfLive(r); }
             if (reset && _device == device) await AfterDriverResetAsync(device);
             ReadError = null;

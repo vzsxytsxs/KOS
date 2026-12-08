@@ -276,6 +276,23 @@ public class GpuTests
     }
 
     /// <summary>
+    /// The effective clock costs a driver call and shares the card's sample buffer: only the GPU page asks for it. ReadSensors leaves it off by
+    /// default, and no other reader in the toolbox, its Core or the governor (KOS Engine) turns it on.
+    /// </summary>
+    [Fact]
+    public void Only_the_GPU_page_reads_the_effective_clock()
+    {
+        var m = typeof(GpuTuner).GetMethod(nameof(GpuTuner.ReadSensors))!;
+        Assert.Equal(false, m.GetParameters().Single(p => p.Name == "effective").DefaultValue);
+        var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+        var callers = new[] { "toolbox", "governor" }.SelectMany(d => Directory.EnumerateFiles(Path.Combine(repo, d), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}"))
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"ReadSensors\([^;]*effective:\s*true"))
+            .Select(Path.GetFileName).ToList();
+        Assert.Equal(["GpuPage.cs"], callers);
+    }
+
+    /// <summary>
     /// The effective clock: the mean of the driver's clock samples newer than the last reading, 0 MHz (clock gated) included; nothing new
     /// gives null (the page then shows only the instant clock), and a value no clock can be is left out.
     /// </summary>
