@@ -126,7 +126,7 @@ public static class BootGuard
             if (doc.RootElement.TryGetProperty("BootGuardConfirmSeconds", out var v) && v.TryGetInt32(out var n))
                 return Math.Clamp(n, GuardState.MinConfirm, GuardState.MaxConfirm);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { /* no or bad settings file: the default time */ }
         return GuardState.DefaultConfirm;
     }
 
@@ -236,7 +236,7 @@ public static class BootGuard
         }
         // kos-undo.cmd run from a recovery prompt clears the pending state but can't delete itself while it runs: gone at the next start
         if (!File.Exists(GuardFiles.Pending) && File.Exists(GuardFiles.UndoScript) && LastUndone() is { Reason: "recovery" })
-            try { File.Delete(GuardFiles.UndoScript); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { File.Delete(GuardFiles.UndoScript); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* tried again at the next start */ }
         return RunAtBoot(GuardFiles.Load, GuardFiles.Save, UndoOne, LowersSecurity, Restart);
     }
 
@@ -268,7 +268,7 @@ public static class BootGuard
             return 1;
         }
         if (held.Count == 0)
-            try { File.Delete(GuardFiles.UndoScript); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { File.Delete(GuardFiles.UndoScript); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* only a stale script: nothing is pending */ }
         if (auto.Count > 0) restart();
         return 0;
     }

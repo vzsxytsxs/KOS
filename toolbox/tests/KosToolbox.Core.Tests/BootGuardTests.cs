@@ -30,7 +30,7 @@ public sealed class BootGuardTests : IDisposable
     {
         AppPaths.DataRoot = _oldData;
         AppPaths.TheKosRoot = _oldRoot;
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        try { Directory.Delete(_dir, true); } catch (IOException) { /* temp cleanup: left to the OS */ }
     }
 
     static GuardState State(int boots, params GuardChange[] changes) => new(boots, 120, Entry, changes);

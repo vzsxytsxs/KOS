@@ -18,7 +18,7 @@ public sealed class BootGuardViewModelTests : IDisposable
     public void Dispose()
     {
         AppPaths.DataRoot = _oldData;
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        try { Directory.Delete(_dir, true); } catch (IOException) { /* temp cleanup: left to the OS */ }
     }
 
     [Fact]
