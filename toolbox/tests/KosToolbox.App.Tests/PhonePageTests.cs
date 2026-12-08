@@ -303,4 +303,16 @@ public sealed class PhonePageTests : IDisposable
         Assert.Contains((Txt.PhoneWakeTurnedOn("Ethernet"), ToastKind.Success), Toasted());
         Assert.False(page.Wake[0].CanTurnOn);
     }
+
+    [Fact]
+    public async Task An_adapter_that_needs_a_restart_for_wake_on_lan_says_so()
+    {
+        var svc = new FakeService { WakeReboot = true };
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        page.Wake[0].TurnOnCommand.Execute(null);
+        await WaitUntil(() => page.Wake[0].Line == Txt.PhoneWakeLine(true, false));
+        Assert.Contains((Txt.PhoneWakeTurnedOnReboot("Ethernet"), ToastKind.Warning), Toasted());
+        Assert.DoesNotContain((Txt.PhoneWakeTurnedOn("Ethernet"), ToastKind.Success), Toasted());
+    }
 }

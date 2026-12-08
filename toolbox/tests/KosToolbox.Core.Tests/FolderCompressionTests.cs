@@ -14,6 +14,18 @@ public class FolderCompressionTests
         Assert.Null(FolderCompression.Problem(Path.GetTempPath()));
     }
 
+    [Fact]
+    public void RefusesTheSharedTopFoldersButNotAGameInsideThem()
+    {
+        Assert.NotNull(FolderCompression.Problem(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
+        Assert.NotNull(FolderCompression.Problem(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)));
+        Assert.NotNull(FolderCompression.Problem(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)));
+        Assert.NotNull(FolderCompression.Problem(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        Assert.NotNull(FolderCompression.Problem(Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))!)); // C:\Users
+        Assert.Null(FolderCompression.Problem(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Common Files")));
+        Assert.Null(FolderCompression.Problem(Environment.GetFolderPath(Environment.SpecialFolder.Desktop)));
+    }
+
     /// <summary>Compresses and uncompresses a folder of its own in %TEMP%, and refuses one with a junction inside.</summary>
     [Fact]
     public async Task CompressesAndUncompressesATempFolder()

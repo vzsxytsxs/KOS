@@ -502,7 +502,7 @@ internal sealed class GamesHost : IGamesHost
         }
         else
         {
-            if (GpuProfileStore.Load().Profiles.FirstOrDefault(p => p.Name == profile) is not { } p) throw new InvalidOperationException($"There is no GPU profile \"{profile}\".");
+            if (GpuProfileStore.Load().Profiles.FirstOrDefault(p => p.Name == profile) is not { } p) throw new InvalidOperationException(string.Format(Txt.GameGpuNoProfile, profile));
             if (GpuTuner.List().FirstOrDefault() is not { } card) throw new InvalidOperationException(Txt.GameGpuNoCard);
             using (GpuTuner.UseNvml())
                 (config.Games ??= new())[key] = GpuPageViewModel.Build(p, GpuTuner.ReadState(card.BusId));

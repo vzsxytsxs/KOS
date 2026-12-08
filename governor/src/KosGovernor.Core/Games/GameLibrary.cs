@@ -247,9 +247,14 @@ public static class GameLibrary
     {
         try
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length > max) return null;
-            return File.ReadAllText(path);
+            if (!File.Exists(path)) return null;
+            // one handle: the length checked is the length read (a file swapped between a check and a second open can't be huge)
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (f.Length > max) return null;
+            using var reader = new StreamReader(f);
+            var buffer = new char[max + 1];
+            var n = reader.ReadBlock(buffer, 0, buffer.Length);
+            return n > max ? null : new string(buffer, 0, n);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
     }

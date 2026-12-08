@@ -43,6 +43,7 @@ public static partial class Txt
     public const string GameVibranceNone = "Unavailable: NVIDIA's driver doesn't report digital vibrance for the main screen (KOS sets it only through NVIDIA's driver).",
         GameHdrNone = "Unavailable: the main screen can't do HDR (or Windows doesn't report it).",
         GameGpuNoCard = "Unavailable: GPU profiles are for NVIDIA cards, and none was found.",
+        GameGpuNoProfile = "There is no GPU profile \"{0}\".",
         GameGpuNoProfiles = "No GPU profile saved yet: make one on GPU › Overclock.",
         GameLightingHelp = "On each device whose gamemode profile on the Peripherals page sets lighting.",
         GamePanelDpiHelp = "On each device whose gamemode profile on the Peripherals page sets DPI or polling rate.";

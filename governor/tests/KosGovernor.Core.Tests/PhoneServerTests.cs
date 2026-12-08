@@ -82,7 +82,8 @@ public sealed class PhoneServerTests : IDisposable
             return id == "steam:730" ? [0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9] : null;
         }
         public string? Play(string id) { Ask("play " + id); return id == "steam:730" ? null : id == "riot:valorant.live" ? "game-failed" : "game-unknown"; }
-        public string? Power(string action, string deviceName) { Ask($"power {action} {deviceName}"); return null; }
+        public string? PowerError;
+        public string? Power(string action, string deviceName) { Ask($"power {action} {deviceName}"); return PowerError; }
         public volatile bool AudioFails;
         public PhoneMessage? Audio()
         {
@@ -990,6 +991,21 @@ public sealed class PhoneServerTests : IDisposable
         c.Send("""{"t":"ping","n":3}""");
         c.Expect("pong");
         lock (_host.Asked) Assert.Equal(["power lock Pixel 8"], _host.Asked);
+    }
+
+    [Fact]
+    public void A_power_action_windows_refuses_is_answered_ok_then_power_failed_with_the_same_number()
+    {
+        _host.PowerError = "power-failed";
+        _store.State.PowerEnabled = true;
+        _server.Update(_store.State);
+        using var c = SignedIn();
+        c.Send("""{"t":"power","n":7,"action":"restart"}""");
+        Assert.Equal(7, c.Expect("ok").GetProperty("n").GetInt32());     // sent before acting: after a shutdown there is no one to answer
+        var failed = c.Expect("error");
+        Assert.Equal(("power-failed", 7), (failed.GetProperty("error").GetString(), failed.GetProperty("n").GetInt32()));
+        c.Send("""{"t":"ping","n":8}""");
+        c.Expect("pong");                                                  // still connected
     }
 
     [Fact]

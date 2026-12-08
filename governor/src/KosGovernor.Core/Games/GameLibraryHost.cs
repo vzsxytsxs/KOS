@@ -86,7 +86,8 @@ public sealed class GameLibraryHost : IDisposable
     void Write(GameLibraryFile file)
     {
         try { _save(file); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Game library: games.json not written ({ex.Message})."); }
+        // InvalidOperationException: the folder isn't KOS's own (a link, another owner); thrown on a pool thread it would end the engine
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Log.Warn($"Game library: games.json not written ({ex.Message})."); }
     }
 
     /// <summary>The folders whose files name the games: each launcher's that exists now (a launcher installed later is read at the next start or Refresh).</summary>

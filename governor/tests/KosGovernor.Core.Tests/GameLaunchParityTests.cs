@@ -14,11 +14,13 @@ public sealed class GameLaunchParityTests : IDisposable
     static readonly string Dll = FindDll();
     readonly string _dir = Directory.CreateTempSubdirectory("kos-parity-").FullName;
 
-    static string FindDll()
+    static string FindDll([System.Runtime.CompilerServices.CallerFilePath] string self = "")
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "shell", "start", "StartCore.cpp"))) return Path.Combine(dir.FullName, "shell", "bin", "KosStartCore.dll");
-        throw new Xunit.Sdk.XunitException("shell\\ was not found above " + AppContext.BaseDirectory);
+        // above the output folder, else above this source file (a build with --artifacts-path outputs outside the repository)
+        foreach (var start in new[] { AppContext.BaseDirectory, Path.GetDirectoryName(self) ?? "" })
+            for (var dir = start.Length == 0 ? null : new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+                if (File.Exists(Path.Combine(dir.FullName, "shell", "start", "StartCore.cpp"))) return Path.Combine(dir.FullName, "shell", "bin", "KosStartCore.dll");
+        throw new Xunit.Sdk.XunitException("shell\\ was not found above " + AppContext.BaseDirectory + " or " + self);
     }
 
     static GameLaunchParityTests()
