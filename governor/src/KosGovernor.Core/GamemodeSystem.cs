@@ -298,8 +298,10 @@ public static class GamemodeSystem
     /// <summary>Programs already looked at in this gamemode (pid, start): each is decided once.</summary>
     static readonly HashSet<(int Pid, long Create)> Decided = new();
 
+    // The peripheral makers' apps (Synapse, G HUB, iCUE, AttackShark.exe) stay out too: they talk to the mouse's receiver, and a slow
+    // answer there is felt in the game, while they cost almost nothing left alone.
     internal static bool NeverThrottled(string name) => NeverThrottle.Any(n => n.EndsWith(".exe") ? name.Equals(n, StringComparison.OrdinalIgnoreCase)
-        : name.StartsWith(n, StringComparison.OrdinalIgnoreCase));
+        : name.StartsWith(n, StringComparison.OrdinalIgnoreCase)) || KosToolbox.Core.Peripherals.PeripheralRegistry.IsVendorApp(name);
 
     /// <summary>
     /// Every interval while gamemode is on: puts programs in the background into efficiency mode (EcoQoS: lower clocks, efficient cores) once
