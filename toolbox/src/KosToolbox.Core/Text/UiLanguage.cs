@@ -59,7 +59,10 @@ public static class UiLanguage
     /// <summary>Sets this process's language without saving it (tests keep English whatever this PC chose).</summary>
     public static void SetForProcess(bool portuguese) => _portuguese = portuguese;
 
-    /// <summary>For the current flow only (a test), until disposed: other threads keep the process's language.</summary>
+    /// <summary>
+    /// For the current flow only, until disposed: other threads keep the process's language. Tests use it, and so does code that needs
+    /// a text in a given language (FirewallRules reads a preset's name in both); dispose it in the same synchronous block.
+    /// </summary>
     public static IDisposable Use(bool portuguese)
     {
         var before = Scoped.Value;
