@@ -443,6 +443,20 @@ public class FirewallRulesTests
         Assert.All(config.Rules, r => Assert.False(r.Enabled));
         // A custom rule of the user's own keeps its name as the only one.
         Assert.Equal(1, FirewallRules.AddMissing(config, [new FirewallRule { Kind = FirewallRuleKind.Custom, Name = "Mine", Protocol = Wfp.ProtocolUdp, RemotePorts = "9" }]));
+        Assert.Equal(0, FirewallRules.AddMissing(config, [new FirewallRule { Kind = FirewallRuleKind.Custom, Name = "mine", Protocol = Wfp.ProtocolUdp, RemotePorts = "9" }]));
+    }
+
+    [Fact]
+    public void EveryPresetIsInTheLanguageDedup()
+    {
+        // Every public method of FirewallRules that builds rules is a preset the Firewall page offers: each must be in AllPresets, or
+        // its rules would be added again after a language switch.
+        var presets = typeof(FirewallRules).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(m => m.ReturnType == typeof(FirewallRule[]) && m.GetParameters().Length == 0).ToList();
+        Assert.Equal(new[] { "NetworkDiscovery", "Ntp" }, presets.Select(m => m.Name).Order());
+        var all = FirewallRules.AllPresets().Select(r => r.Name).ToList();
+        foreach (var m in presets)
+            Assert.All((FirewallRule[])m.Invoke(null, null)!, r => Assert.Contains(r.Name, all));
     }
 
     [Fact]

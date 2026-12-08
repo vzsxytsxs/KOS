@@ -60,18 +60,20 @@ public static class FirewallRules
         return added;
     }
 
-    static readonly Func<string>[] PresetRuleNames = [() => Txt.FwPresetNtpRule, () => Txt.FwPresetDiscoveryUdp, () => Txt.FwPresetDiscoveryTcp];
+    /// <summary>Every custom rule a preset adds (FirewallRulesTests checks that no preset method is left out of this).</summary>
+    internal static FirewallRule[] AllPresets() => [.. Ntp(), .. NetworkDiscovery()];
 
-    /// <summary>A preset rule's name in both languages; any other name as it is.</summary>
+    /// <summary>
+    /// A preset rule's name in both languages; any other name as it is.
+    /// shortcut: a user's own custom rule named exactly like a preset counts as that preset; a stable preset id would tell them apart.
+    /// </summary>
     static string[] Names(string name)
     {
-        foreach (var text in PresetRuleNames)
-        {
-            string en, pt;
-            using (UiLanguage.Use(false)) en = text();
-            using (UiLanguage.Use(true)) pt = text();
-            if (string.Equals(name, en, StringComparison.OrdinalIgnoreCase) || string.Equals(name, pt, StringComparison.OrdinalIgnoreCase)) return [en, pt];
-        }
+        string[] en, pt;
+        using (UiLanguage.Use(false)) en = AllPresets().Select(r => r.Name).ToArray();
+        using (UiLanguage.Use(true)) pt = AllPresets().Select(r => r.Name).ToArray();
+        for (var i = 0; i < en.Length; i++)
+            if (string.Equals(name, en[i], StringComparison.OrdinalIgnoreCase) || string.Equals(name, pt[i], StringComparison.OrdinalIgnoreCase)) return [en[i], pt[i]];
         return [name];
     }
 
