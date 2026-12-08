@@ -179,16 +179,18 @@ public sealed class PerGameSettings
     /// <summary>Lighting of every device with a gamemode profile on the Peripherals page (instead of the profile's), with <see cref="Color"/> for static and breathing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public KosToolbox.Core.Peripherals.LightingEffect? Lighting { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Color { get; set; }
+    /// <summary>Instant replay while this game has gamemode on: true = always for this game (also with the replay off), false = never; null = as the replay settings say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Replay { get; set; }
 
     /// <summary>Anything on top of the profile.</summary>
     [JsonIgnore] public bool HasExtras => Dpi is not null || PollingHz is not null || Equalizer is not null || FpsLimit is not null || DisplayMode is not null
-        || GpuProfile is not null || Vibrance is not null || Hdr is not null || Lighting is not null;
+        || GpuProfile is not null || Vibrance is not null || Hdr is not null || Lighting is not null || Replay is not null;
 
     /// <summary>The settings only the toolbox's Games panel sets, carried over from <paramref name="from"/> (KOS Governor's dialog doesn't show them).</summary>
     public void KeepPanelSettings(PerGameSettings? from)
     {
         if (from is null) return;
-        (GpuProfile, Vibrance, Hdr, Lighting, Color) = (from.GpuProfile, from.Vibrance, from.Hdr, from.Lighting, from.Color);
+        (GpuProfile, Vibrance, Hdr, Lighting, Color, Replay) = (from.GpuProfile, from.Vibrance, from.Hdr, from.Lighting, from.Color, from.Replay);
     }
     [JsonIgnore] public bool IsEmpty => Profile is null && !HasExtras;
 
@@ -252,6 +254,8 @@ public sealed class GovernorConfig
     public TimerSettings Timer { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
     public ScreenshotSettings Screenshots { get; set; } = new();
+    /// <summary>KOS Engine's instant replay (KosReplay.exe); off by default.</summary>
+    public ReplaySettings Replay { get; set; } = new();
 
     [JsonIgnore] public Profile Active => Profiles[Math.Clamp(ActiveProfile, 0, Profiles.Count - 1)];
 }

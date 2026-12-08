@@ -59,7 +59,7 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
             Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung, Running: [],
             Director: PhoneDirector.From(engine.Gamemode ? engine.LastDirector : null), Options: PhoneOptions.Read(config), Held: PhoneOptions.Held(config, engine.EffectiveSystem),
             FrameTimeUs: frameTimeUs, VramUsedMb: Mb(gpu?.VramUsed), VramTotalMb: Mb(gpu?.VramTotal), GpuClockMhz: gpu?.GraphicsMhz is { } mhz ? (int)mhz : -1, GameProfile: engine.GameProfile ?? "",
-            GameId: engine.GamemodeLibraryId is { } libraryId ? PhoneId(libraryId) : "");
+            GameId: engine.GamemodeLibraryId is { } libraryId ? PhoneId(libraryId) : "", Replay: ReplayHost.Current?.Recording == true);
     }
 
     int? ReadGpuCounter()
@@ -96,6 +96,8 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
         if (name is null || !engine.IsGame(name)) return ("", (-1, -1), false);
         return (engine.GameLabel(name), Rtss.Frames(pid), IsHungAppWindow(window));
     }
+
+    public string? SaveClip() => ReplayHost.Current is { } replay ? replay.Save() : "replay-off"; // Save's null means saved: "?." with "??" would turn it into replay-off
 
     public void SetGamemode(bool on)
     {

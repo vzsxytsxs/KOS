@@ -67,6 +67,7 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 | `director`, `clean-memory` | the Governor's active profile has the thread director / the memory clean on | the same | the director's isolation: *project text* (known limits, `ThreadDirector.cs`); the rest and the memory clean: **GENERIC** |
 | `kos-firewall` | KOS Firewall is on | any anti-cheat installed | **GENERIC** for anti-cheats; *project text*: KOS Firewall "blocks everything its own rules do not allow: programs and services can lose network access until you allow them" |
 | `kos-shell` | any KOS Shell switch (HKCU `Software\TheKOS\Shell`) | never (Info) | *project text*: `DarkApps.cs` ("No other process gets the DLL, games included") |
+| `kos-replay` | the Governor's instant replay is on (`Replay.Enabled` in its config), or on for a game (`AutoGamemode.PerGame[].Replay`) | never (Info) | *project text*: `KosReplay.exe` captures through Windows.Graphics.Capture and the GPU's encoder; nothing is put into a game |
 | `secure-boot-off` | `UEFISecureBootEnabled` is not 1 | never (Info; who requires it is in the checklists) | Windows registry |
 | `requires-riot-vanguard` / `requires-faceit` | the checklist below | **Blocks**, when that anti-cheat is installed and fails a line its official pages mark as required for everyone | the official pages below |
 | `installed` / `none-installed` | the services above | never (Info) | `AntiCheats.Known` |

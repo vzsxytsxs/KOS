@@ -136,6 +136,7 @@ class KosClient(
     fun output(id: String): Int = v2 { Requests.output(it, id) }
     fun media(key: String): Int = v2 { Requests.media(it, key) }
     fun shot(): Int = v2 { Requests.shot(it) }
+    fun clip(): Int = v2 { Requests.clip(it) }
 
     private fun v2(line: (Int) -> JSONObject?): Int {
         if (version < 2) return -1

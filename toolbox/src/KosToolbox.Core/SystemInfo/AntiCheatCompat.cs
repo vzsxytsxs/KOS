@@ -19,7 +19,7 @@ public sealed record AntiCheatFix(string Text, string? TweakId = null, string? O
 public sealed record AntiCheatFinding(string Id, AntiCheatSeverity Severity, string Text, IReadOnlyList<string> AppliesTo, AntiCheatFix? Fix, string Source, bool Generic);
 
 /// <summary>What the active profile of KOS Governor is set to use: RTSS (start, on-screen display or limits), the thread director, gamemode's memory clean.</summary>
-public sealed record GovernorUse(bool Rtss, bool Director, bool CleanMemory);
+public sealed record GovernorUse(bool Rtss, bool Director, bool CleanMemory, bool Replay = false);
 
 /// <summary>What the check reads from the system. Every method may throw; the check turns that into an "unknown" finding.</summary>
 public interface ISystemReader
@@ -108,6 +108,7 @@ public static class AntiCheatCompat
         SrcDirector = "GENERIC for the director as a whole; governor/README.md known limits (\"A game whose anti-cheat refuses thread access gets no isolated threads\") and ThreadDirector.cs (\"an anti-cheat may protect them\")",
         SrcMemory = "GENERIC: trimming other programs' memory around a kernel anti-cheat; GamemodeSystem.IsAntiCheat says emptying an anti-cheat's own memory while the game loads can make it end the game (those processes are always skipped)",
         SrcShell = "governor DarkApps.cs (\"No other process gets the DLL, games included\"); a state report only, nothing in the project's text says an anti-cheat objects",
+        SrcReplay = "governor Replay/ReplayHost.cs and shell/replay/KosReplay.cpp (Windows.Graphics.Capture and the GPU's hardware encoder through Media Foundation, in KosReplay.exe; nothing is injected); the phase 14 brief: the anticheat check lists the replay as information",
         SrcKosStart = "governor StartHost.cs and shell/KosStartHook.cpp (KosShell.dll in Explorer, KosStart.exe's keyboard hook); the user's decision (Phase 10): KOS Start stays on in anticheat mode and is listed as information only",
         SrcFirewall = "GENERIC for anti-cheats; KosCatalog entry firewall (KOS Firewall \"blocks everything its own rules do not allow: programs and services can lose network access until you allow them\")",
         SrcSecureBoot = "Windows registry (SecureBoot\\State); which anti-cheats require it: the checklists (AntiCheatRequirements, official support pages)",
@@ -188,6 +189,8 @@ public static class AntiCheatCompat
             var level = on ? AntiCheatSeverity.Info : AntiCheatSeverity.MayBlock;
             if (g.Rtss) Add("rtss-governor", level, on ? Txt.AntiCheatRtssGovernorSkipped : Txt.AntiCheatRtssGovernor, null, on ? null : new(Txt.AntiCheatRtssFix, TweakId, Tweaks.Tweak.On), SrcRtss);
             if (g.Director) Add("director", level, on ? Txt.AntiCheatDirectorSkipped : Txt.AntiCheatDirector, null, on ? null : new(Txt.AntiCheatDirectorFix, TweakId, Tweaks.Tweak.On), SrcDirector, generic: true);
+            // Information only: KosReplay.exe reads the screen through Windows' capture API and the GPU's encoder, never inside a game.
+            if (g.Replay) Add("kos-replay", AntiCheatSeverity.Info, Txt.AntiCheatReplay, NoOne, null, SrcReplay);
             if (g.CleanMemory) Add("clean-memory", level, on ? Txt.AntiCheatMemorySkipped : Txt.AntiCheatMemory, null, on ? null : new(Txt.AntiCheatMemoryFix, TweakId, Tweaks.Tweak.On), SrcMemory, generic: true);
         });
 

@@ -133,16 +133,21 @@ public sealed class SystemReader : ISystemReader
     public static GovernorUse ParseGovernor(string json)
     {
         using var doc = JsonDocument.Parse(json);
+        // KOS Engine's instant replay (Replay.Enabled at the top level, not per profile), or a game's own "on" (AutoGamemode.PerGame[].Replay).
+        var replay = doc.RootElement.ValueKind == JsonValueKind.Object && (doc.RootElement.TryGetProperty("Replay", out var r) && r.ValueKind == JsonValueKind.Object
+            && r.TryGetProperty("Enabled", out var re) && re.ValueKind == JsonValueKind.True
+            || doc.RootElement.TryGetProperty("AutoGamemode", out var auto) && auto.ValueKind == JsonValueKind.Object && auto.TryGetProperty("PerGame", out var perGame)
+               && perGame.ValueKind == JsonValueKind.Array && perGame.EnumerateArray().Any(p => p.ValueKind == JsonValueKind.Object && p.TryGetProperty("Replay", out var own) && own.ValueKind == JsonValueKind.True));
         if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("Profiles", out var profiles) || profiles.ValueKind != JsonValueKind.Array || profiles.GetArrayLength() == 0)
-            return new GovernorUse(false, false, false);
+            return new GovernorUse(false, false, false, replay);
         var index = doc.RootElement.TryGetProperty("ActiveProfile", out var active) && active.TryGetInt32(out var i) ? Math.Clamp(i, 0, profiles.GetArrayLength() - 1) : 0;
-        if (!profiles[index].TryGetProperty("System", out var s) || s.ValueKind != JsonValueKind.Object) return new GovernorUse(false, false, false);
+        if (!profiles[index].TryGetProperty("System", out var s) || s.ValueKind != JsonValueKind.Object) return new GovernorUse(false, false, false, replay);
         bool Flag(string name) => s.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
         var limit = s.TryGetProperty("RtssFrameLimit", out var l) && l.TryGetInt32(out var fps) && fps > 0;
         var games = s.TryGetProperty("RtssGameLimits", out var g) && g.ValueKind == JsonValueKind.Array && g.GetArrayLength() > 0;
         // RtssLimiterMode is written as its name ("Own" = RTSS's own setting); a number is read too.
         var mode = s.TryGetProperty("RtssLimiterMode", out var m)
             && (m.ValueKind == JsonValueKind.String ? !string.Equals(m.GetString(), "Own", StringComparison.OrdinalIgnoreCase) : m.TryGetInt32(out var n) && n != 0);
-        return new GovernorUse(Flag("RtssKeepRunning") || Flag("RtssOsd") || limit || games || mode, Flag("ThreadDirector"), Flag("CleanMemory"));
+        return new GovernorUse(Flag("RtssKeepRunning") || Flag("RtssOsd") || limit || games || mode, Flag("ThreadDirector"), Flag("CleanMemory"), replay);
     }
 }

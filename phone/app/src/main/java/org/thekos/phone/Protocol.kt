@@ -57,6 +57,8 @@ data class PcState(
     val held: List<String> = emptyList(),
     /** The library id of the game that turned gamemode on ("" none; protocol version 2). */
     val gameId: String = "",
+    /** KOS Engine's instant replay is recording: "Save clip" keeps its last seconds. */
+    val replay: Boolean = false,
 ) {
     /** This state with the values of a "state" line applied (fields it doesn't hold stay). */
     fun apply(m: JSONObject): PcState = copy(
@@ -75,6 +77,7 @@ data class PcState(
         held = m.optJSONArray("held")?.let { a -> (0 until minOf(a.length(), 32)).map { a.optString(it) } } ?: held,
         // never cut: it is compared with the library's ids as they are
         gameId = if (m.has("gameId")) m.optString("gameId").takeIf { Games.isId(it) } ?: "" else gameId,
+        replay = flag(m, "replay", replay),
     )
 }
 
@@ -390,6 +393,10 @@ object Replies {
         "shot-off" -> "Turn on Screenshots in KOS Toolbox (System › Phone)."
         "shot-busy" -> "One screenshot every 3 seconds: try again in a moment."
         "shot-failed" -> "The PC couldn't take the screenshot."
+        "clip-busy" -> "One clip every 3 seconds: try again in a moment."
+        "replay-off" -> "Instant replay is off on the PC (KOS Governor › Instant replay)."
+        "replay-not-recording" -> "Instant replay isn't recording right now (it records while gamemode is on)."
+        "replay-unavailable" -> "Instant replay can't record on this PC (see KOS Governor › Instant replay)."
         else -> "The PC refused: $error"
     }
 }
@@ -427,6 +434,7 @@ object Requests {
     val MEDIA = listOf("previous", "playpause", "next")
     fun media(n: Int, key: String) = JSONObject().put("t", "media").put("n", n).put("key", key.also { require(it in MEDIA) })
     fun shot(n: Int) = JSONObject().put("t", "shot").put("n", n)
+    fun clip(n: Int) = JSONObject().put("t", "clip").put("n", n)
 
     private fun fits(m: JSONObject) = m.toString().toByteArray(Charsets.UTF_8).size < 1024
 }

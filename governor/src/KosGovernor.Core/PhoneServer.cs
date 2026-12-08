@@ -54,6 +54,8 @@ public interface IPhoneHost
     string? Media(string key);
     /// <summary>A screenshot (the game's monitor, else the main one), saved as usual; null with "shot-failed".</summary>
     PhoneShot? Shot(out string error);
+    /// <summary>Saves the instant replay's last seconds: null when asked, else "replay-off", "replay-not-recording" or "replay-unavailable".</summary>
+    string? SaveClip();
     /// <summary>The MAC address (AA:BB:CC:DD:EE:FF) of the adapter that has <paramref name="local"/>; "" unknown.</summary>
     string Mac(IPAddress local);
 }
@@ -81,6 +83,8 @@ public sealed class PhoneServer : IDisposable
     public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 2, MaxGames = 300;
     /// <summary>A phone may ask for a screenshot at most this often.</summary>
     internal static TimeSpan ShotInterval = TimeSpan.FromSeconds(3);
+    /// <summary>A phone may save a clip at most this often.</summary>
+    internal static TimeSpan ClipInterval = TimeSpan.FromSeconds(3);
     internal static readonly string[] PowerActions = ["shutdown", "restart", "sleep", "lock"], MediaKeys = ["playpause", "next", "previous"];
     public static readonly TimeSpan BlockTime = TimeSpan.FromMinutes(5), FailureWindow = TimeSpan.FromMinutes(5);
     /// <summary>Per read; <see cref="SignInTimeout"/> bounds the whole way from the connection to signed in (a byte every few seconds can't hold a slot).</summary>
@@ -102,7 +106,7 @@ public sealed class PhoneServer : IDisposable
     readonly List<Connection> _connections = new();
     readonly Dictionary<IPAddress, (int Count, DateTime First, DateTime Until)> _failures = new();
     /// <summary>Each phone's last screenshot (by device id, under _lock): the interval holds across its connections.</summary>
-    readonly Dictionary<string, DateTime> _lastShot = new();
+    readonly Dictionary<string, DateTime> _lastShot = new(), _lastClip = new();
     readonly AutoResetEvent _poke = new(false);
     Thread? _sampler;
     volatile IReadOnlyList<DeckButton> _deck = [];
@@ -413,6 +417,12 @@ public sealed class PhoneServer : IDisposable
                     return true;
                 case "shot":
                     return TakeShot(r);
+                case "clip":
+                    // At most one every ClipInterval per phone, like a screenshot: each clip is up to ~1.5 GB on disk and can prune older ones.
+                    if (TooSoon(server._lastClip, ClipInterval)) { Send(new PhoneMessage { T = "error", N = r.N, Error = "clip-busy" }); return true; }
+                    using (TaskMeter.Measure(EngineTask.Phone))
+                        Send(server._host.SaveClip() is { } noClip ? new PhoneMessage { T = "error", N = r.N, Error = noClip } : new PhoneMessage { T = "ok", N = r.N });
+                    return true;
                 case "deck" when r.Id is { } id:
                     // only an id: what runs is the button the toolbox saved, never a path or argument from the phone
                     if (PhoneDeck.Find(server._deck, id) is not { } button) { Send(new PhoneMessage { T = "error", N = r.N, Error = "deck-unknown" }); return true; }
@@ -450,17 +460,22 @@ public sealed class PhoneServer : IDisposable
         /// Only while the toolbox's screenshot switch is on (off by default: a phone could read whatever is on screen); at most one every
         /// <see cref="ShotInterval"/> per phone, across its connections; sent only to the phone that asked.
         /// </summary>
+        /// <summary>Whether this phone asked within <paramref name="interval"/> (across its connections); otherwise marks now.</summary>
+        bool TooSoon(Dictionary<string, DateTime> last, TimeSpan interval)
+        {
+            var now = server._now();
+            lock (server._lock)
+            {
+                if (last.TryGetValue(_device!, out var at) && now - at < interval) return true;
+                last[_device!] = now;
+                return false;
+            }
+        }
+
         bool TakeShot(PhoneRequest r)
         {
             if (!server._state.ShotEnabled) { Send(new PhoneMessage { T = "error", N = r.N, Error = "shot-off" }); return true; }
-            var now = server._now();
-            bool busy;
-            lock (server._lock)
-            {
-                busy = server._lastShot.TryGetValue(_device!, out var last) && now - last < ShotInterval;
-                if (!busy) server._lastShot[_device!] = now;
-            }
-            if (busy) { Send(new PhoneMessage { T = "error", N = r.N, Error = "shot-busy" }); return true; }
+            if (TooSoon(server._lastShot, ShotInterval)) { Send(new PhoneMessage { T = "error", N = r.N, Error = "shot-busy" }); return true; }
             PhoneShot? shot;
             string error;
             using (TaskMeter.Measure(EngineTask.Phone)) shot = server._host.Shot(out error);

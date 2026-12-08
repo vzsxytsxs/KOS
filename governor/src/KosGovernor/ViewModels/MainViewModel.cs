@@ -43,7 +43,7 @@ public sealed class MainViewModel : ObservableObject
         Sections = new[]
         {
             new SectionItem("Processes", "Processes", "\uE8FD"), new SectionItem("Rules", "Rules", "\uE9D5"), new SectionItem("Gamemode", "Gamemode", "\uE7FC"),
-            new SectionItem("Director", "Director", "\uE9D9"), new SectionItem("Masks", "CPU masks", "\uE950"), new SectionItem("Rtss", "RTSS", "\uE7F4"), new SectionItem("Settings", "Settings", "\uE713"),
+            new SectionItem("Director", "Director", "\uE9D9"), new SectionItem("Masks", "CPU masks", "\uE950"), new SectionItem("Rtss", "RTSS", "\uE7F4"), new SectionItem("Replay", "Instant replay", "\uE714"), new SectionItem("Settings", "Settings", "\uE713"),
         };
         _section = Sections[0];
         Panel = new ProcessPanelViewModel(this);

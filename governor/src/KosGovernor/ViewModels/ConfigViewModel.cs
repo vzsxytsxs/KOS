@@ -74,6 +74,7 @@ public sealed partial class ConfigViewModel : ObservableObject
         ResetScreenshotHotkeysCommand = new RelayCommand(ResetScreenshotHotkeys);
         ChooseScreenshotFolderCommand = new RelayCommand(ChooseScreenshotFolder);
         DefaultScreenshotFolderCommand = new RelayCommand(() => Mutate(c => c.Screenshots.Folder = null, "Screenshots go to Pictures\\Screenshots."));
+        InitReplay();
         Load(firstRun: true);
     }
 
@@ -104,7 +105,7 @@ public sealed partial class ConfigViewModel : ObservableObject
     public string Tab
     {
         get => _tab;
-        set { if (Set(ref _tab, value)) foreach (var n in new[] { nameof(IsRules), nameof(IsMasks), nameof(IsGamemode), nameof(IsRtss), nameof(IsGeneral), nameof(IsDirector) }) Raise(n); }
+        set { if (Set(ref _tab, value)) foreach (var n in new[] { nameof(IsRules), nameof(IsMasks), nameof(IsGamemode), nameof(IsRtss), nameof(IsGeneral), nameof(IsDirector), nameof(IsReplay) }) Raise(n); if (value == "Replay") ProbeReplay(); }
     }
     public bool IsRules { get => _tab == "Rules"; set { if (value) Tab = "Rules"; } }
     public bool IsMasks { get => _tab == "Masks"; set { if (value) Tab = "Masks"; } }
@@ -112,6 +113,7 @@ public sealed partial class ConfigViewModel : ObservableObject
     public bool IsRtss { get => _tab == "Rtss"; set { if (value) Tab = "Rtss"; } }
     public bool IsDirector { get => _tab == "Director"; set { if (value) Tab = "Director"; } }
     public bool IsGeneral { get => _tab == "General"; set { if (value) Tab = "General"; } }
+    public bool IsReplay { get => _tab == "Replay"; set { if (value) Tab = "Replay"; } }
 
     public string RuleSearch { get => _search; set { if (Set(ref _search, value ?? "")) Raise(nameof(RuleRows)); } }
 
@@ -193,6 +195,7 @@ public sealed partial class ConfigViewModel : ObservableObject
                      nameof(ScreenshotsOn), nameof(RegionHotkeyText), nameof(FullHotkeyText), nameof(ScreenshotFolderText), nameof(ScreenshotFormat) })
             Raise(n);
         foreach (var n in SystemNames) Raise(n);
+        RaiseReplay();
         ColumnsChanged?.Invoke();
         _main.ApplyInterval(_config.General.GuiIntervalMs);
     }

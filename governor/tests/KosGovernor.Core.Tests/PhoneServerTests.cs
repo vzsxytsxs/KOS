@@ -94,6 +94,8 @@ public sealed class PhoneServerTests : IDisposable
         public string? SetMute(string? app, bool muted) { Ask($"mute {app ?? "-"} {muted}"); return null; }
         public string? SetOutput(string id) { Ask("output " + id); return id == "0a1b2c3d4e5f" ? null : "audio-unknown"; }
         public string? Media(string key) { Ask("media " + key); return null; }
+        public volatile string? ClipError;
+        public string? SaveClip() { Ask("clip"); return ClipError; }
         public volatile byte[]? ShotBytes = new byte[800_000];
         public PhoneShot? Shot(out string error) { Ask("shot"); error = "shot-failed"; return ShotBytes is { } b ? new PhoneShot(b, 1600, 900, "Screenshot 2026-12-08 120000.png") : null; }
         public string Mac(IPAddress local) => IPAddress.IsLoopback(local) ? "AA:BB:CC:DD:EE:FF" : "";
@@ -1083,6 +1085,39 @@ public sealed class PhoneServerTests : IDisposable
         Assert.Equal("unknown-action", Error(c));
         Assert.True(c.Closed());
         lock (_host.Asked) Assert.Empty(_host.Asked);
+    }
+
+    [Fact]
+    public void Save_clip_asks_the_replay_and_says_why_not()
+    {
+        using var c = SignedIn();
+        c.Send("""{"t":"clip","n":2}""");
+        Assert.Equal(2, c.Expect("ok").GetProperty("n").GetInt32());
+        c.Send("""{"t":"clip","n":3}"""); // again within the interval: refused without asking the replay
+        Assert.Equal("clip-busy", Error(c));
+        using (var other = SignedIn()) // another phone has its own interval
+        {
+            other.Send("""{"t":"clip","n":1}""");
+            other.Expect("ok");
+        }
+        _now += PhoneServer.ClipInterval;
+        _host.ClipError = "replay-not-recording";
+        c.Send("""{"t":"clip","n":4}""");
+        Assert.Equal("replay-not-recording", Error(c));
+        c.Send("""{"t":"ping","n":5}"""); // a refusal, not a bad request: the connection stays
+        c.Expect("pong");
+        lock (_host.Asked) Assert.Equal(["clip", "clip", "clip"], _host.Asked);
+    }
+
+    [Fact]
+    public void The_state_says_when_the_replay_records()
+    {
+        var off = PhoneSnapshot.Empty;
+        var on = off with { Replay = true };
+        Assert.True(on.Delta(off)!.Replay);
+        Assert.Null(on.Delta(on)); // unchanged: nothing sent
+        Assert.False(off.Delta(on)!.Replay);
+        Assert.Contains("\"replay\":true", PhoneJson.Write(on.Delta(null)!));
     }
 
     [Fact]

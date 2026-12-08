@@ -132,6 +132,7 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
                 if (pc != null && pc.mac.isNotEmpty() && (session.link == Link.Off || session.link == Link.Retrying)) WakeCard(session.woke, session::wake)
                 PcScreen(s, online, session.pendingGamemode, session::gamemode, session::profile)
                 if (online && session.power) PowerCard(online, session::powerAction)
+                if (v2 && s.replay) ClipCard(online, session::saveClip)
                 if (v2 && session.shotAllowed) ShotCard(session.shot?.second, session.shotPending, online, Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q, session::takeShot, session::saveShot)
             }
             1 -> GamemodeScreen(s, session.optionTexts, online, gamemodeTab, { gamemodeTab = it }, session::option)

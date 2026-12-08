@@ -224,6 +224,12 @@ class PcSession(private val context: Context) {
         io { if (c.shot() < 0) main.post { shotPending = false } }
     }
 
+    /** Asks the PC to save the instant replay's last seconds (the PC shows its own notice when the clip is written). */
+    fun saveClip() {
+        val c = client ?: return
+        io { if (c.clip() >= 0) main.post { message = "Saving a clip on the PC." } }
+    }
+
     fun dismissSummary() { summary = null }
 
     /** Saves the screenshot to Pictures/KOS (MediaStore: no storage permission; Android 10 and newer only, the button shows only there). */

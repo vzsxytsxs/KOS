@@ -27,5 +27,8 @@
     <!-- KOS Start (shell/start, built by the same build.cmd): the engine starts it from there; KosShell.dll trusts only the one beside it. -->
     <None Include="..\..\..\shell\bin\KosStart.exe" Condition="Exists('..\..\..\shell\bin\KosStart.exe')" Link="KosStart.exe"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- KOS Replay (shell/replay, same build.cmd): the instant replay's own process; the engine starts it from there only while the replay is on. -->
+    <None Include="..\..\..\shell\bin\KosReplay.exe" Condition="Exists('..\..\..\shell\bin\KosReplay.exe')" Link="KosReplay.exe"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

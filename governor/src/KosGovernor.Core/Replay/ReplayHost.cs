@@ -1,0 +1,310 @@
+using System.Globalization;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace KosGovernor.Core;
+
+/// <summary>
+/// The engine side of the instant replay (docs/replay.md). While the replay is wanted (on, and gamemode on unless it records always, and
+/// not turned off for the game in front), KosReplay.exe (beside the engine) runs as the logged-in user without administrator rights
+/// (<see cref="PhoneTerminalProcess.StartInJob"/>: in a job that ends it with the engine), talking through two named pipes only that user
+/// may open, checked to be that process (<see cref="PhoneTerminalProcess.Accept"/>). Otherwise it doesn't run at all. Its two hotkeys
+/// (save a clip, replay on or off) are registered while the replay is on. A saved clip is told by the engine's notice.
+/// </summary>
+internal sealed class ReplayHost : IDisposable
+{
+    const int HotkeySave = 1, HotkeyToggle = 2;
+    internal static string ExePath => Path.Combine(AppContext.BaseDirectory, "KosReplay.exe");
+
+    readonly Func<GovernorConfig> _config;
+    readonly Func<bool> _gamemode;
+    readonly Func<PerGameSettings?> _game;
+    readonly Func<IntPtr> _gameWindow;
+    readonly Action<string, string, bool> _notice;
+    readonly HotkeyThread _keys;
+    readonly object _lock = new();
+    readonly List<DateTime> _starts = new();
+    Running? _running;
+    string? _unavailable, _unavailableFor;
+    DateTime? _waitingForWindow;
+    volatile string _state = "Off";
+
+    /// <summary>The engine's one (the phone API and the quick panel reach it here); null outside the engine.</summary>
+    public static ReplayHost? Current { get; internal set; }
+
+    public ReplayHost(Func<GovernorConfig> config, Func<bool> gamemode, Func<PerGameSettings?> game, Func<IntPtr> gameWindow, Action<string, string, bool> notice)
+    {
+        (_config, _gamemode, _game, _gameWindow, _notice) = (config, gamemode, game, gameWindow, notice);
+        _keys = new HotkeyThread("Replay keys", (title, text) => notice(title, text, true));
+    }
+
+    /// <summary>The status window's and the panel's line.</summary>
+    public string State => _state;
+    public bool Recording => _running is { Ready: true };
+
+    /// <summary>Whether KosReplay.exe should run now (pure: the tests drive it). A game's own choice counts only while it holds gamemode.</summary>
+    internal static bool Wanted(ReplaySettings s, bool gamemode, PerGameSettings? game) =>
+        gamemode && game?.Replay is { } own ? own : s.Enabled && (s.When == ReplayWhen.Always || gamemode);
+
+    /// <summary>
+    /// KosReplay.exe's command line from validated settings (pure). <paramref name="screenHeight"/> sets a preset's bitrate for "native";
+    /// <paramref name="window"/> is the game's window when only the game is recorded (zero: the monitor).
+    /// </summary>
+    internal static string Arguments(ReplaySettings s, int screenHeight, IntPtr window, string pipeIn, string pipeOut)
+    {
+        var height = s.Height == 0 ? screenHeight : Math.Min(s.Height, screenHeight > 0 ? screenHeight : s.Height);
+        var kbps = ReplaySettings.EffectiveKbps(s.Quality, s.Kbps, height, s.Fps, s.Codec, s.Seconds);
+        var b = new StringBuilder();
+        b.Append(s.OnlyGame && window != IntPtr.Zero ? $"--window {(ulong)window.ToInt64()}" : "--monitor");
+        b.Append(CultureInfo.InvariantCulture, $" --fps {s.Fps} --height {s.Height} --codec {s.Codec} --kbps {kbps} --seconds {s.Seconds}");
+        b.Append(" --audio ").Append(s.Audio switch { ReplayAudio.None => "none", ReplayAudio.Apps => "apps", _ => "system" });
+        if (s.Audio == ReplayAudio.Apps) b.Append(" --apps \"").Append(string.Join('|', s.Apps)).Append('"');
+        if (s.Mic is { } mic) b.Append(" --mic \"").Append(mic).Append('"');
+        b.Append(CultureInfo.InvariantCulture, $" --out-volume {s.OutVolume} --mic-volume {s.MicVolume}");
+        if (s.SeparateTracks) b.Append(" --split");
+        // A trailing backslash (D:\) is doubled: before a closing quote it would escape it.
+        b.Append(" --folder \"").Append(s.FolderPath.EndsWith('\\') ? s.FolderPath + "\\" : s.FolderPath).Append('"');
+        b.Append(CultureInfo.InvariantCulture, $" --max-mb {(long)s.FolderLimitGb * 1024} --pipe-in {pipeIn} --pipe-out {pipeOut}");
+        return b.ToString();
+    }
+
+    /// <summary>One line from KosReplay.exe: its kind (ready, saved, error, unavailable, ended, stats), its code and its text.</summary>
+    internal static (string Kind, string Code, string Text) ParseLine(string line)
+    {
+        var space = line.IndexOf(' ');
+        if (space < 0) return (line, "", "");
+        var kind = line[..space];
+        var rest = line[(space + 1)..];
+        var tab = rest.IndexOf('\t');
+        return tab < 0 ? (kind, rest, "") : (kind, rest[..tab], rest[(tab + 1)..]);
+    }
+
+    /// <summary>Starts, restarts or stops KosReplay.exe as the settings and gamemode say; the hotkeys follow (engine thread, every tick).</summary>
+    public void Sync()
+    {
+        var config = _config();
+        var s = config.Replay;
+        var wanted = Wanted(s, _gamemode(), _game());
+        _keys.Set(HotkeySave, s.Enabled || wanted ? s.SaveHotkey : null, "save clip", () => Save(fromKey: true));
+        _keys.Set(HotkeyToggle, s.ToggleHotkey, "replay on/off", Toggle);
+        lock (_lock)
+        {
+            var signature = Arguments(s, 0, IntPtr.Zero, "", "");
+            if (_unavailable is not null && _unavailableFor != signature) _unavailable = null; // the settings changed: tried again
+            if (_running is { } r && (!wanted || r.Signature != signature || r.Ended))
+            {
+                Stop(r);
+                _running = null;
+            }
+            if (!wanted) { _state = s.Enabled ? "On: waits for gamemode" : "Off"; _waitingForWindow = null; return; }
+            if (_running is not null) return;
+            if (_unavailable is not null) { _state = $"Unavailable: {_unavailable}"; return; }
+            var window = s.OnlyGame ? _gameWindow() : IntPtr.Zero;
+            if (s.OnlyGame && window == IntPtr.Zero && _gamemode())
+            {
+                // Gamemode turned on as the game opened: its window may come a moment later.
+                _waitingForWindow ??= DateTime.UtcNow;
+                if (DateTime.UtcNow - _waitingForWindow < TimeSpan.FromSeconds(10)) return;
+            }
+            _waitingForWindow = null;
+            if (!StartHost.MayStart(_starts, DateTime.UtcNow)) { _state = "Stopped: it ended too often (tried again later)"; return; }
+            _starts.Add(DateTime.UtcNow);
+            try { _running = Start(s, signature, window); _state = "Starting"; }
+            catch (Exception ex)
+            {
+                Log.Error("Instant replay: KosReplay.exe couldn't start", ex);
+                _state = $"Couldn't start: {ex.Message}";
+            }
+        }
+    }
+
+    sealed class Running
+    {
+        public required SafeFileHandle Job;
+        public required NamedPipeServerStream Input, Output;
+        public required string Signature;
+        public required int Pid;
+        public volatile bool Ready, Ended, Stopping;
+        public readonly ManualResetEventSlim Gone = new();
+    }
+
+    Running Start(ReplaySettings s, string signature, IntPtr window)
+    {
+        var exe = ExePath;
+        if (!File.Exists(exe)) throw new InvalidOperationException("KosReplay.exe isn't beside the engine.");
+        // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files).
+        if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) throw new InvalidOperationException(owner);
+        var name = "KOS-replay-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var input = PhoneTerminalProcess.Pipe(name + "-in", PipeDirection.Out, user);
+        var output = PhoneTerminalProcess.Pipe(name + "-out", PipeDirection.In, user);
+        try
+        {
+            var line = $"\"{exe}\" {Arguments(s, ScreenHeight(), window, name + "-in", name + "-out")}";
+            var (job, pid) = PhoneTerminalProcess.StartInJob(exe, line, Path.GetDirectoryName(exe)!, "KOS Replay");
+            try
+            {
+                PhoneTerminalProcess.Accept(input, pid);
+                PhoneTerminalProcess.Accept(output, pid);
+            }
+            catch { job.Dispose(); throw; }
+            var r = new Running { Job = job, Input = input, Output = output, Signature = signature, Pid = pid };
+            new Thread(() => Read(r)) { IsBackground = true, Name = "KOS Replay" }.Start();
+            Log.Info($"Instant replay: KosReplay.exe started (pid {pid}).");
+            return r;
+        }
+        catch
+        {
+            input.Dispose();
+            output.Dispose();
+            throw;
+        }
+    }
+
+    void Stop(Running r)
+    {
+        r.Stopping = true;
+        Send(r, "quit");
+        if (!r.Gone.Wait(TimeSpan.FromSeconds(10))) Log.Warn("Instant replay: KosReplay.exe didn't end by itself; ended."); // a clip being written gets its time
+        r.Job.Dispose(); // KILL_ON_JOB_CLOSE
+        try { r.Input.Dispose(); } catch (IOException) { } // the pipe broke already
+        r.Output.Dispose();
+        _state = "Off";
+    }
+
+    static bool Send(Running r, string command)
+    {
+        try
+        {
+            var bytes = Encoding.UTF8.GetBytes(command + "\n");
+            r.Input.Write(bytes);
+            r.Input.Flush();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { return false; }
+    }
+
+    void Read(Running r)
+    {
+        try
+        {
+            using var reader = new StreamReader(r.Output, new UTF8Encoding(false), false, 1024, leaveOpen: true);
+            while (reader.ReadLine() is { } line)
+                try { Handle(r, line.Length > 2048 ? line[..2048] : line); }
+                catch (Exception ex) { Log.Error("Instant replay: a line from KosReplay.exe failed", ex); }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { } // the pipe closed
+        r.Ended = true;
+        r.Ready = false;
+        r.Gone.Set();
+        if (!r.Stopping) { Log.Warn("Instant replay: KosReplay.exe ended."); _state = "Ended (started again shortly)"; }
+    }
+
+    void Handle(Running r, string line)
+    {
+        var (kind, code, text) = ParseLine(line);
+        switch (kind)
+        {
+            case "ready":
+                r.Ready = true;
+                _state = $"Recording ({code}{(text.Length > 0 ? ", " + text : "")})";
+                Log.Info($"Instant replay: recording ({code}; {text}).");
+                break;
+            case "saved":
+                Log.Info($"Instant replay: clip saved ({code} s): {text}");
+                var seconds = double.TryParse(code, NumberStyles.Float, CultureInfo.InvariantCulture, out var sec) ? $" ({Math.Round(sec)} s)" : "";
+                _notice("Clip saved", $"{Path.GetFileName(text)}{seconds} in {Path.GetDirectoryName(text)}", false);
+                break;
+            case "error":
+                Log.Warn($"Instant replay: {code}: {text}");
+                _notice(code is "mic" or "audio" ? "Instant replay" : "Clip not saved", text, true);
+                break;
+            case "unavailable":
+                Log.Warn($"Instant replay unavailable: {code}: {text}");
+                lock (_lock) { _unavailable = text; _unavailableFor = r.Signature; }
+                _state = $"Unavailable: {text}";
+                _notice("Instant replay unavailable", text, true);
+                break;
+            case "ended":
+                Log.Warn($"Instant replay ended: {code}: {text}");
+                break;
+            default:
+                Log.Info($"Instant replay: {line}");
+                break;
+        }
+    }
+
+    /// <summary>Saves the last seconds (any thread); null when asked, otherwise why not (said by a notice too when it came from the hotkey).</summary>
+    public string? Save(bool fromKey = false)
+    {
+        var s = _config().Replay;
+        string? why;
+        lock (_lock)
+        {
+            why = !s.Enabled && _running is null ? "replay-off" // a game's own "on" records with the replay off
+                : _unavailable is not null ? "replay-unavailable"
+                : _running is not { Ready: true } r ? "replay-not-recording"
+                : Send(r, "save") ? null : "replay-not-recording";
+        }
+        if (why is not null && fromKey)
+            _notice("Clip not saved", why switch
+            {
+                "replay-off" => "Instant replay is off. Turn it on in KOS Governor or with its hotkey.",
+                "replay-unavailable" => $"Instant replay is unavailable: {_unavailable}",
+                _ => s.When == ReplayWhen.Gamemode ? "Instant replay records only while gamemode is on." : "Instant replay isn't recording yet.",
+            }, true);
+        return why;
+    }
+
+    /// <summary>Replay on or off from its hotkey: saved in the config like a change in KOS Governor.</summary>
+    void Toggle()
+    {
+        try
+        {
+            var config = ConfigStore.Load();
+            config.Replay.Enabled = !config.Replay.Enabled;
+            ConfigStore.Save(config);
+            _notice("Instant replay", config.Replay.Enabled
+                ? config.Replay.When == ReplayWhen.Gamemode ? "On: it records while gamemode is on." : "On: it records now."
+                : "Off: nothing is recorded.", false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Instant replay: switching it failed", ex);
+            _notice("Instant replay", $"It couldn't be switched: {ex.Message}", true);
+        }
+    }
+
+    /// <summary>The main screen's height in pixels (a preset's bitrate for "native").</summary>
+    static int ScreenHeight()
+    {
+        var mode = new DevMode { dmSize = (short)Marshal.SizeOf<DevMode>() };
+        return EnumDisplaySettings(null, -1, ref mode) && mode.dmPelsHeight > 0 ? mode.dmPelsHeight : 1080; // ENUM_CURRENT_SETTINGS
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_running is { } r) Stop(r);
+            _running = null;
+        }
+        _keys.Dispose();
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DevMode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency, dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string? device, int mode, ref DevMode devMode);
+}

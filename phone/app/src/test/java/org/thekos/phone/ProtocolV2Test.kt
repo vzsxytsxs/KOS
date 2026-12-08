@@ -122,6 +122,17 @@ class ProtocolV2Test {
         try { Requests.media(13, "stop"); throw AssertionError("sent media stop") } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun save_clip_shows_only_while_the_replay_records_and_its_refusals_say_why() {
+        assertTrue(JSONObject("""{"t":"clip","n":14}""").similar(Requests.clip(14)))
+        assertFalse(PcState().replay) // a PC that never says: no button
+        val on = PcState().apply(JSONObject("""{"replay":true}"""))
+        assertTrue(on.replay)
+        assertTrue(on.apply(JSONObject("""{"cpu":3}""")).replay) // a line without it keeps it
+        assertFalse(on.apply(JSONObject("""{"replay":false}""")).replay)
+        for (code in listOf("replay-off", "replay-not-recording", "replay-unavailable", "clip-busy"))
+            assertFalse(code, Replies.text(code).startsWith("The PC refused:"))
+    }
+
     @Test fun covers_are_asked_one_at_a_time_and_each_once() {
         val q = CoverQueue()
         assertEquals("a", q.want("a"))
