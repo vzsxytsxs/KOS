@@ -9,6 +9,9 @@ namespace KosToolbox.Core.Text;
 /// </summary>
 public static partial class Txt
 {
+    /// <summary>A text in English and in Portuguese (Brazil), the one of <see cref="UiLanguage"/>. Both always written, with the same parameters (TxtLanguageTests).</summary>
+    static string L(string en, string pt) => UiLanguage.Pick(en, pt);
+
     // ---------- standard terms ----------
     public const string Enabled = "Enabled", Disabled = "Disabled", Partial = "Partial", NotConfigured = "Not configured",
         NotConfiguredOption = "Not configured", Unknown = "Unknown", Unavailable = "Unavailable", ReadError = "Read error",

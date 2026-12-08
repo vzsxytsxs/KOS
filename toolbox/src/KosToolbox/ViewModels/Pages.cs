@@ -333,11 +333,11 @@ public sealed class LogStatusViewModel : ObservableObject
 /// <summary>Binary preference of the toolbox itself, shown with the same segmented control as the tweaks.</summary>
 public sealed class PreferenceViewModel
 {
-    public PreferenceViewModel(string name, string description, Func<bool> get, Action<bool> set)
+    public PreferenceViewModel(string name, string description, Func<bool> get, Action<bool> set, string? offLabel = null, string? onLabel = null)
     {
         Name = name;
         Description = description;
-        Options = new[] { new OptionItem(Tweak.Off, Txt.Disabled), new OptionItem(Tweak.On, Txt.Enabled) };
+        Options = new[] { new OptionItem(Tweak.Off, offLabel ?? Txt.Disabled), new OptionItem(Tweak.On, onLabel ?? Txt.Enabled) };
         SelectCommand = new RelayCommand(p =>
         {
             set((string)p! == Tweak.On);
@@ -397,6 +397,7 @@ public sealed class SettingsViewModel : PageViewModel
             new PreferenceViewModel(Txt.PrefAnimations, Txt.PrefAnimationsDetail, () => s.EnableAnimations, v => s.EnableAnimations = v),
             new PreferenceViewModel(Txt.PrefMemoryRead, Txt.PrefMemoryReadDetail, () => s.ReadMemoryOnStart, v => s.ReadMemoryOnStart = v),
             new PreferenceViewModel(Txt.PrefUpdates, Txt.PrefUpdatesDetail, () => UpdateViewModel.Shared.Enabled, v => UpdateViewModel.Shared.Enabled = v),
+            new PreferenceViewModel(Txt.PrefLanguage, Txt.PrefLanguageDetail, UiLanguage.ReadSaved, SaveLanguage, Txt.LanguageEnglish, Txt.LanguagePortuguese),
         };
         Logs = new LogStatusViewModel();
         OpenDataCommand = new RelayCommand(() =>
@@ -408,6 +409,13 @@ public sealed class SettingsViewModel : PageViewModel
         OpenGitHubCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo(GitHubUrl) { UseShellExecute = true })?.Dispose());
         OpenFirstBootCommand = new AsyncCommand(async () =>
             new Views.FirstBootWindow { DataContext = await FirstBootViewModel.CreateAsync(new FirstBootServices()), Owner = System.Windows.Application.Current.MainWindow }.ShowDialog()); // modal: one at a time
+    }
+
+    /// <summary>Saves the language for every KOS app of this user; this window keeps its language until it is reopened.</summary>
+    internal static void SaveLanguage(bool portuguese)
+    {
+        try { UiLanguage.Save(portuguese); Toasts.Show(Txt.LanguageSaved, ToastKind.Success); }
+        catch (Exception ex) { Log.Warn($"Language not saved: {ex.Message}"); Toasts.Show(Txt.LanguageNotSaved(ex.Message), ToastKind.Error); }
     }
 
     /// <summary>Opens the first-boot assistant again (it opens by itself only once).</summary>
