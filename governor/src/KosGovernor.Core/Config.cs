@@ -134,6 +134,10 @@ public sealed class AutoGamemodeSettings
     public List<GameEntry> Games { get; set; } = new();
     /// <summary>Per-game settings for when that game turns gamemode on; null (not written) when there are none, so a list without them costs nothing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PerGameSettings>? PerGame { get; set; }
+    /// <summary>Programs the user added to the game library (the toolbox's Games page); null (not written) when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<AddedGame>? AddedGames { get; set; }
+    /// <summary>Library games (by id) that never turn gamemode on by themselves; null (not written) when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? LibraryOff { get; set; }
 
     /// <summary>The game's own settings (by program name, with or without ".exe"); null = none.</summary>
     public PerGameSettings? SettingsFor(string processName)

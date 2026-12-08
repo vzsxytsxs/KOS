@@ -43,6 +43,8 @@ public static class EngineHost
         stop.Reset();
         toggle.Reset();
         var engine = new Engine();
+        using var library = new GameLibraryHost(() => engine.Config);
+        engine.Library = library;
         var fans = new FanCurveHost();
         var gpu = new GamemodeGpuHost(fans);
         // NVML opened for the GPU profile is closed in the same task scope, so the status window doesn't book its ~20 MB to another task.
@@ -80,6 +82,8 @@ public static class EngineHost
         engine.GamemodeSwitched += _ => phone.Poke();
         engine.ConfigChanged += phone.Poke;
 
+        using (TaskMeter.Measure(EngineTask.Library)) library.Start(); // reads the launchers on a pool thread
+
         var worker = new Thread(() =>
         {
             var handles = new WaitHandle[] { stop, reload, toggle, engine.Wake, showStatus, firewall.Wake };
@@ -88,6 +92,8 @@ public static class EngineHost
             {
                 try { using (TaskMeter.Measure(EngineTask.Rules)) engine.Tick(); }
                 catch (Exception ex) { Log.Error("Engine tick failed", ex); }
+                try { using (TaskMeter.Measure(EngineTask.Library)) library.Sync(Environment.TickCount64); }
+                catch (Exception ex) { Log.Error("Game library check failed", ex); }
                 try { using (TaskMeter.Measure(EngineTask.FanCurve)) fans.Sync(); }
                 catch (Exception ex) { Log.Error("Fan curve check failed", ex); }
                 try { using (TaskMeter.Measure(EngineTask.GpuProfile)) recovery.Tick(fans); }
@@ -105,7 +111,7 @@ public static class EngineHost
                 int i;
                 while ((i = WaitHandle.WaitAny(handles, (int)Math.Max(0, due - Environment.TickCount64))) == 5) SyncFirewall();
                 if (i == 0) break;
-                if (i == 1) { batteries.Poke(); phone.Sync(); } // the toolbox saved: the dock battery option or the phone API may have changed
+                if (i == 1) { batteries.Poke(); phone.Sync(); library.Refresh(); } // the toolbox saved: the dock battery option or the phone API may have changed
                 if (i == 2) engine.RequestToggle();
                 if (i == 4) tray.ShowStatus();
             }
@@ -209,7 +215,7 @@ public static class EngineHost
             EqualizerBypassed = KosToolbox.Core.Audio.EqConfig.Bypassed,
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
-            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0,
+            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0,
         };
     }
 
