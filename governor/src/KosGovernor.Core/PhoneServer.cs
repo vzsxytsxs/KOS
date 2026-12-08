@@ -481,7 +481,7 @@ public sealed class PhoneServer : IDisposable
             }
             Log.Info($"Phone API: \"{device!.Name}\" paired from {remote}.");
             Send(new PhoneMessage { T = "paired", N = r.N, Id = device.Id, Token = token });
-            return Welcome(device.Id, r);
+            return Welcome(device, r);
         }
 
         bool Auth(PhoneRequest r)
@@ -493,12 +493,12 @@ public sealed class PhoneServer : IDisposable
                 Log.Warn($"Phone API: sign-in from {remote} refused ({result}).");
                 return Refuse(r, result == AuthResult.Expired ? "expired" : "auth");
             }
-            return Welcome(device!.Id, r);
+            return Welcome(device!, r);
         }
 
-        bool Welcome(string id, PhoneRequest r)
+        bool Welcome(PhoneDevice device, PhoneRequest r)
         {
-            _device = id;
+            (_device, _deviceName) = (device.Id, device.Name);
             string mac;
             try { mac = client.Client.LocalEndPoint is IPEndPoint local ? server._host.Mac(local.Address) : ""; }
             catch (Exception ex) when (ex is ObjectDisposedException or SocketException or System.Net.NetworkInformation.NetworkInformationException) { mac = ""; }
@@ -519,7 +519,9 @@ public sealed class PhoneServer : IDisposable
         string? _pinAtOpen;
         bool _opening, _closeWhileOpening;
 
-        string DeviceName => server._state.Devices.FirstOrDefault(d => d.Id == _device)?.Name ?? "Phone";
+        // its own, not the server's copy of the state: a phone that just paired isn't in that copy until the engine reads phone.json again
+        string _deviceName = "Phone";
+        string DeviceName => _deviceName;
 
         /// <summary>
         /// The PIN checks (on, this phone allowed, a PIN set, not locked, right) go through the saved state: wrong PINs are counted there.

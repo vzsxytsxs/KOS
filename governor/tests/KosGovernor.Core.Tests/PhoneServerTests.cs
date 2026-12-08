@@ -981,6 +981,18 @@ public sealed class PhoneServerTests : IDisposable
     }
 
     [Fact]
+    public void A_phone_that_just_paired_is_named_before_the_engine_reads_the_state_again()
+    {
+        _server.Update(new PhoneApiState { Enabled = true, PowerEnabled = true }); // the engine's copy, read before the pairing: the new phone isn't in it
+        using var c = SignedIn();
+        c.Send("""{"t":"power","n":2,"action":"lock"}""");
+        c.Expect("ok");
+        c.Send("""{"t":"ping","n":3}""");
+        c.Expect("pong");
+        lock (_host.Asked) Assert.Equal(["power lock Pixel 8"], _host.Asked);
+    }
+
+    [Fact]
     public void Power_needs_the_toolboxs_switch_and_only_the_four_actions()
     {
         using (var c = SignedIn())
