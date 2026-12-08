@@ -9,6 +9,7 @@ namespace KosGovernor.Core.Tests;
 /// had is journaled before the first write and put back when gamemode ends (also after a crash), only where the device still has what
 /// gamemode left; only what was read is written; a device that isn't there, or a write that fails, keeps its entry for the next try.
 /// </summary>
+[Collection("PeripheralDriver statics")] // the warnings are static, as are the X11 tests' driver hooks
 public sealed class GamemodePeripheralHostTests
 {
     /// <summary>A device; <paramref name="tag"/> prefixes its log lines when a test has two (the second has PID 0x5679).</summary>
@@ -117,6 +118,38 @@ public sealed class GamemodePeripheralHostTests
         host.Switch(false);
         Assert.Equal((800, 800), (a.Dpi, b.Dpi));
         Assert.Null(_state);
+    }
+
+    /// <summary>
+    /// A device whose put-back throws something unexpected never stops the others from going back (the whole gamemode off used to stop at
+    /// the first one), keeps its entry for the next try, and the user is told once, in the tray.
+    /// </summary>
+    [Fact]
+    public void OneDeviceFailingToGoBackNeverStopsTheOthers_AndTheUserIsTold()
+    {
+        var a = new FakeDriver(_log);
+        var b = new FakeDriver(_log, "B ", 0x5679);
+        _config.Devices.Add(new() { VendorId = 0x1234, ProductId = 0x5679, Name = "Fake B", Dpi = 1600 });
+        var host = Host(a, b);
+        GamemodePeripheralHost.ResetWarnings();
+        var warnings = new List<string>();
+        GamemodePeripheralHost.ShowWarnings((title, text) => warnings.Add(title + ": " + text));
+        try
+        {
+            host.Switch(true);
+            a.WriteError = new InvalidOperationException("a driver bug"); // not one of the device errors Write expects
+            host.Switch(false);
+            Assert.Equal(800, b.Dpi);                                     // B back even though A threw first
+            Assert.Equal(new ushort[] { 0x5678 }, _state!.Before.Select(e => e.ProductId)); // A kept for the next try
+            Assert.Contains(warnings, w => w.StartsWith("Gamemode: Fake:") && w.Contains("couldn't be written back"));
+            host.Switch(false);                                           // fails again: logged, not a second balloon
+            Assert.Single(warnings);
+            a.WriteError = null;
+            host.Switch(false);
+            Assert.Equal(800, a.Dpi);
+            Assert.Null(_state);
+        }
+        finally { GamemodePeripheralHost.ResetWarnings(); }
     }
 
     [Fact]

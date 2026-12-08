@@ -33,7 +33,7 @@ public sealed class UserLaunchTests
         }
         finally
         {
-            try { Process.GetProcessById(pid).Kill(); } catch (ArgumentException) { } // already ended
+            try { Process.GetProcessById(pid).Kill(entireProcessTree: true); } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or AggregateException) { } // already ended; the tree too, or its ping is left without a parent
             CloseHandle(process);
             CloseHandle(thread);
         }
@@ -102,12 +102,38 @@ public sealed class UserLaunchTests
     [InlineData("S-1-5-11", false)]
     public void Administrator_groups_are_made_deny_only(string sid, bool admin) => Assert.Equal(admin, UserLaunch.IsAdminGroup(sid));
 
+    [Fact]
+    public void Looking_for_the_terminal_s_ping_skips_a_ping_whose_parent_has_ended()
+    {
+        // CI run 47914618639: a ping whose parent had exited was on the machine, so walking every PING threw instead of skipping it.
+        var before = Process.GetProcessesByName("PING").Select(p => p.Id).ToHashSet();
+        Process.Start(new ProcessStartInfo("cmd.exe", "/d /c start \"\" /b ping -n 30 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!.WaitForExit();
+        var mine = Process.GetProcessesByName("PING").Where(p => !before.Contains(p.Id)).ToList();
+        try
+        {
+            Assert.NotEmpty(mine);
+            Assert.All(mine, p => { Assert.NotEqual(0, ParentOf(p.Id)); Assert.Equal(0, ParentOf(ParentOf(p.Id))); }); // its parent is gone, and that is not an error (assumes its pid was not reused in this second)
+            Assert.Equal(0, Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == Environment.ProcessId)); // the terminal test's walk, over all of them
+        }
+        finally
+        {
+            foreach (var p in mine) { try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already ended */ } }
+        }
+    }
+
     static int ParentOf(int pid)
     {
         var info = new long[6];
         if (pid == 0) return 0;
-        using var p = Process.GetProcessById(pid);
-        return NtQueryInformationProcess(p.Handle, 0, info, info.Length * 8, out _) == 0 ? (int)info[5] : 0; // PROCESS_BASIC_INFORMATION.InheritedFromUniqueProcessId
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return NtQueryInformationProcess(p.Handle, 0, info, info.Length * 8, out _) == 0 ? (int)info[5] : 0; // PROCESS_BASIC_INFORMATION.InheritedFromUniqueProcessId
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return 0; // another program's ping (or its parent) ended or can't be opened: it isn't under the terminal, whose chain is still running
+        }
     }
 
     [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int cls, long[] info, int length, out int returned);
