@@ -28,7 +28,7 @@ namespace KosStart::Text
     inline const Pair RecentOff{ L"Recent files are off in Windows", L"Arquivos recentes est\u00E3o desligados no Windows" };
     inline const Pair RecentTurnOn{ L"Turn on", L"Ligar" };
     inline const Pair NoResults{ L"No results", L"Nenhum resultado" };
-    inline const Pair FilesOff{ L"File search needs Windows Search indexing, which is off", L"A pesquisa de arquivos precisa da indexa\u00E7\u00E3o do Windows Search, que est\u00E1 desligada" };
+    inline const Pair FilesOff{ L"File search needs Windows Search indexing, which is off", L"Pesquisa de arquivos: a indexa\u00E7\u00E3o do Windows Search est\u00E1 desligada" }; // one line in the menu's width
     inline const Pair FilesTurnOn{ L"Turn on in KOS Toolbox", L"Ligar no KOS Toolbox" };
     inline const Pair Apps{ L"Apps", L"Aplicativos" };
     inline const Pair Settings{ L"Settings", L"Configura\u00E7\u00F5es" };

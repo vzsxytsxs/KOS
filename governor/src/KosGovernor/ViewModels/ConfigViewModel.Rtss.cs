@@ -234,6 +234,18 @@ public sealed partial class ConfigViewModel
         set { if (value != _config.General.SessionReport) Mutate(c => c.General.SessionReport = value); }
     }
 
+    /// <summary>0 English, 1 Portuguese (Brazil): KOS's one language choice (UiLanguage, shared with KOS Toolbox). This window keeps the language it opened with.</summary>
+    public int LanguageIndex
+    {
+        get => KosToolbox.Core.Text.UiLanguage.ReadSaved() ? 1 : 0;
+        set
+        {
+            try { KosToolbox.Core.Text.UiLanguage.Save(value == 1); _main.Report(Txt.LanguageSaved); }
+            catch (Exception ex) { _main.Report(Txt.LanguageNotSaved(ex.Message), true); }
+            Raise();
+        }
+    }
+
     public string? SignInProblem => SignIn.FolderProblem(Environment.ProcessPath ?? "");
     public bool CanStartWithWindows => SignInProblem is null || StartWithWindows;
 

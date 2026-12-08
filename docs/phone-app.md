@@ -17,6 +17,7 @@
 - **Storage.** The PC's addresses and MAC address, the pinned fingerprint and the phone's token stay in the app's private storage; backups and device transfers are off for it. Covers and screenshots are kept only in memory, except a screenshot you save.
 - **Permissions.** Network (the PC) and camera (the QR code, asked when you tap *Scan*). The link can also be pasted instead.
 - **One connection.** Once signed in, the app sends a ping every 15 s, so the PC doesn't close a quiet connection (45 s limit); a dropped one is retried after 1, 2, 4, up to 10 s.
+- **Language.** English, or Brazilian Portuguese chosen in the app's settings menu (*Language*), whatever the phone's language: kept in the app's own preferences (forgetting the PC keeps it) and applied at once, no reinstall. Texts are string resources (`values/strings.xml`, `values-pt-rBR/strings.xml`); `StringsXmlTest` fails on a text missing from either file or with different placeholders. Texts the PC sends (game names, notices) come in the PC's language.
 - **Libraries.** Jetpack Compose (Material 3), CameraX and ZXing core (reading the QR code), all Apache-2.0. None of them talks to the network. *Licences* in the settings menu (the dots on the PC tab) shows them with the license text ([THIRD-PARTY.md](../THIRD-PARTY.md)).
 
 ## Use

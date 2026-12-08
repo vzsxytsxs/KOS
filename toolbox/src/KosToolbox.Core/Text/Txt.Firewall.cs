@@ -41,7 +41,9 @@ public static partial class Txt
     public static string FwStatusOffLeftover(int filters) => L($"Off, but the filter engine still holds {filters} KOS filters: turn it on and off again.", $"Desligado, mas o mecanismo de filtragem ainda tem {filters} filtros do KOS: ligue e desligue de novo.");
     public static string FwStatusUnread(string message) => L($"The filters couldn't be read: {message}", $"Não foi possível ler os filtros: {message}");
     public static string FwWindows(string state) => L($"Windows Firewall: {state}", $"Firewall do Windows: {state}");
-    public static string FwProfile(string profile, bool on, bool policy) => L($"{profile} {(on ? "on" : "off")}{(policy ? " (group policy)" : "")}", $"{profile} {(on ? "ligado" : "desligado")}{(policy ? " (política de grupo)" : "")}");
+    public static string FwProfile(string profile, bool on, bool policy) => L($"{profile} {(on ? "on" : "off")}{(policy ? " (group policy)" : "")}", $"{FwProfileName(profile)} {(on ? "ligado" : "desligado")}{(policy ? " (política de grupo)" : "")}");
+    /// <summary>A Windows Firewall profile (WindowsFirewall.Profiles' English key) as Windows names it in this language.</summary>
+    public static string FwProfileName(string profile) => !UiLanguage.IsPortuguese ? profile : profile switch { "Domain" => "Domínio", "Private" => "Privado", "Public" => "Público", _ => profile };
 
     // Results
     public static string FwTurnedOn(string status) => $"KOS Firewall: {status}.";

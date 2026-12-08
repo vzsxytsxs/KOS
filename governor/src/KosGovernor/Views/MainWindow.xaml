@@ -74,7 +74,7 @@
                                 <Setter TargetName="Track" Property="BorderBrush" Value="#1E9BE0" />
                                 <Setter TargetName="Knob" Property="Fill" Value="#FFFFFF" />
                                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
-                                <Setter TargetName="Label" Property="Text" Value="Gamemode on" />
+                                <Setter TargetName="Label" Property="Text" Value="{x:Static t:Txt.GvGamemodeOn}" />
                                 <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextBrush}" />
                                 <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
                             </DataTrigger>
@@ -110,7 +110,7 @@
                                 <Setter TargetName="Track" Property="BorderBrush" Value="#1E9BE0" />
                                 <Setter TargetName="Knob" Property="Fill" Value="#FFFFFF" />
                                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
-                                <Setter TargetName="Label" Property="Text" Value="Gamemode on" />
+                                <Setter TargetName="Label" Property="Text" Value="{x:Static t:Txt.GvGamemodeOn}" />
                                 <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextBrush}" />
                             </DataTrigger>
                         </ControlTemplate.Triggers>
@@ -193,10 +193,10 @@
                             <TextBlock FontWeight="SemiBold" Margin="8,0,0,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="Engine running" />
+                                        <Setter Property="Text" Value="{x:Static t:Txt.GvEngineRunning}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding EngineRunning}" Value="False">
-                                                <Setter Property="Text" Value="Engine stopped" />
+                                                <Setter Property="Text" Value="{x:Static t:Txt.GvEngineStopped}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -462,20 +462,20 @@
                                                 <TextBlock Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
-                                                            <Setter Property="Text" Value="Off · turn it on here or with the hotkey." />
+                                                            <Setter Property="Text" Value="{x:Static t:Txt.GvGmOffManual}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding AutoGamemode}" Value="True">
-                                                                    <Setter Property="Text" Value="Off · turns on by itself when a game starts." />
+                                                                    <Setter Property="Text" Value="{x:Static t:Txt.GvGmOffAuto}" />
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding DataContext.GamemodeOn, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                                    <Setter Property="Text" Value="On · stays on until you turn it off." />
+                                                                    <Setter Property="Text" Value="{x:Static t:Txt.GvGmOnManual}" />
                                                                 </DataTrigger>
                                                                 <MultiDataTrigger>
                                                                     <MultiDataTrigger.Conditions>
                                                                         <Condition Binding="{Binding DataContext.GamemodeOn, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
                                                                         <Condition Binding="{Binding AutoGamemode}" Value="True" />
                                                                     </MultiDataTrigger.Conditions>
-                                                                    <Setter Property="Text" Value="On · turns off by itself after the last game closes, unless it was turned on by hand." />
+                                                                    <Setter Property="Text" Value="{x:Static t:Txt.GvGmOnAuto}" />
                                                                 </MultiDataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
@@ -1288,11 +1288,11 @@
                                                 <TextBlock VerticalAlignment="Center" Margin="0,0,12,0">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
-                                                            <Setter Property="Text" Value="Stopped: rules aren't applied." />
+                                                            <Setter Property="Text" Value="{x:Static t:Txt.GvEngineStoppedSettings}" />
                                                             <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding DataContext.EngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                                    <Setter Property="Text" Value="Running in the tray." />
+                                                                    <Setter Property="Text" Value="{x:Static t:Txt.GvEngineInTray}" />
                                                                     <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
@@ -1312,6 +1312,14 @@
                                             </CheckBox>
                                             <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,14,0,0"
                                                        Text="{x:Static t:Txt.GvCloseHint}" />
+
+                                            <!-- The UI language, the same value as KOS Toolbox's Settings › Language. -->
+                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.PrefLanguage}" Margin="0,22,0,10" />
+                                            <ComboBox Width="220" HorizontalAlignment="Left" SelectedIndex="{Binding LanguageIndex}" AutomationProperties.Name="{x:Static t:Txt.PrefLanguage}">
+                                                <ComboBoxItem Content="{x:Static t:Txt.LanguageEnglish}" />
+                                                <ComboBoxItem Content="{x:Static t:Txt.LanguagePortuguese}" />
+                                            </ComboBox>
+                                            <TextBlock Text="{x:Static t:Txt.PrefLanguageDetail}" Style="{StaticResource Secondary}" FontSize="11.5" TextWrapping="Wrap" MaxWidth="390" Margin="0,6,0,0" />
 
                                             <!-- KOS Engine's screenshots: freeze, select, draw, copy or save. -->
                                             <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.PhoneShotTitle}" Margin="0,22,0,10" />

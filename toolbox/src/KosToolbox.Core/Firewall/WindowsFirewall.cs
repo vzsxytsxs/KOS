@@ -56,7 +56,7 @@ public static class WindowsFirewall
         var after = State();
         var wrong = wanted.Where(i => after[i] != on).Select(i => Profiles[i]).ToList();
         if (wrong.Count > 0)
-            throw new InvalidOperationException(Txt.WinFwStill(string.Join(", ", wrong), on,
+            throw new InvalidOperationException(Txt.WinFwStill(string.Join(", ", wrong.Select(Txt.FwProfileName)), on,
                 wrong.Any(p => ForcedByPolicy(Array.IndexOf(Profiles, p))) ? Txt.WinFwByPolicy : on && !ServiceRunning ? Txt.WinFwServiceOff : "."));
     }
 }

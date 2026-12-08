@@ -29,6 +29,16 @@ public static partial class Txt
     public static string GvAddProgramEllipsis => L("+ Add program…", "+ Adicionar programa…");
     public static string GvShowServicesTip => L("Show the services in this process", "Mostrar os serviços deste processo");
     public static string GvGamemodeOff => L("Gamemode off", "Gamemode desligado");
+    public static string GvGamemodeOn => L("Gamemode on", "Gamemode ligado");
+    public static string GvEngineRunning => L("Engine running", "Engine em execução");
+    public static string GvEngineStopped => L("Engine stopped", "Engine parado");
+    public static string GvEngineStoppedSettings => L("Stopped: rules aren't applied.", "Parado: as regras não são aplicadas.");
+    public static string GvEngineInTray => L("Running in the tray.", "Em execução na bandeja.");
+    public static string GvGmOffManual => L("Off · turn it on here or with the hotkey.", "Desligado · ligue aqui ou com o atalho.");
+    public static string GvGmOffAuto => L("Off · turns on by itself when a game starts.", "Desligado · liga sozinho quando um jogo abre.");
+    public static string GvGmOnManual => L("On · stays on until you turn it off.", "Ligado · fica ligado até você desligar.");
+    public static string GvGmOnAuto => L("On · turns off by itself after the last game closes, unless it was turned on by hand.",
+        "Ligado · desliga sozinho depois que o último jogo fecha, a não ser que tenha sido ligado à mão.");
     public static string GvEngineStoppedBanner => L("Engine stopped: rules aren't applied", "Engine parado: as regras não são aplicadas");
     public static string GvProfilesTip => L("Switch, add, rename or delete profiles", "Trocar, adicionar, renomear ou excluir perfis");
     public static string GvViews => L("Views", "Visualizações");

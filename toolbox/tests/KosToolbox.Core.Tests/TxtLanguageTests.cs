@@ -102,6 +102,18 @@ public class TxtLanguageTests
     }
 
     [Fact]
+    public void FirewallProfiles()
+    {
+        // FwProfileName is a table (listed in TxtSameInBoth): each of Windows Firewall's three profiles has its Portuguese name
+        foreach (var p in KosToolbox.Core.Firewall.WindowsFirewall.Profiles)
+        {
+            using (UiLanguage.Use(false)) Assert.Equal(p, Txt.FwProfileName(p));
+            using (UiLanguage.Use(true)) Assert.NotEqual(p, Txt.FwProfileName(p));
+        }
+        using (UiLanguage.Use(true)) Assert.Equal("Público desligado", Txt.FwProfile("Public", false, false));
+    }
+
+    [Fact]
     public void TheChecksSeeAMissingPortugueseAndAChangedParameter()
     {
         Assert.Equal(new[] { "7001", "[p0]" }, Parameters("Read 7001 of [p0]"));
