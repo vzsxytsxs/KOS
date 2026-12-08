@@ -104,7 +104,7 @@ fun ShotCard(shot: ImageBitmap?, pending: Boolean, online: Boolean, canSave: Boo
     }
 }
 
-/** The summary the PC sends when gamemode turns off: the game, the time, FPS and 1 % low, the peak temperatures (unknown ones left out). */
+/** The summary the PC sends when gamemode turns off: the game, the time, FPS and 1 % low, the average temperatures (unknown ones left out). */
 @Composable
 fun SessionContent(s: SessionSummary) =
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {

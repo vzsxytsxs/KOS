@@ -155,8 +155,8 @@ data class SessionSummary(val game: String, val minutes: Int, val fps: Int, val 
         add("Played" to "$minutes min")
         if (fps >= 0) add("Average FPS" to fps.toString())
         if (low1 >= 0) add("1 % low" to low1.toString())
-        if (cpuTemp >= 0) add("CPU peak" to "$cpuTemp °C")
-        if (gpuTemp >= 0) add("GPU peak" to "$gpuTemp °C")
+        if (cpuTemp >= 0) add("CPU average" to "$cpuTemp °C")
+        if (gpuTemp >= 0) add("GPU average" to "$gpuTemp °C")
     }
 
     companion object {

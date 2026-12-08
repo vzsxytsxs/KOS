@@ -78,9 +78,9 @@ class ProtocolV2Test {
     @Test fun the_session_summary_hides_what_wasn_t_measured() {
         val s = SessionSummary.parse(JSONObject("""{"t":"session","game":"Portal 2","minutes":42,"fps":143,"low1":-1,"cpuTemp":78,"gpuTemp":-7,"summary":"42 min of Portal 2."}"""))
         assertEquals(SessionSummary("Portal 2", 42, 143, -1, 78, -1, "42 min of Portal 2."), s)
-        assertEquals(listOf("Played" to "42 min", "Average FPS" to "143", "CPU peak" to "78 °C"), s.lines())
+        assertEquals(listOf("Played" to "42 min", "Average FPS" to "143", "CPU average" to "78 °C"), s.lines())
         val all = s.copy(low1 = 98, gpuTemp = 71).lines().map { it.first }
-        assertEquals(listOf("Played", "Average FPS", "1 % low", "CPU peak", "GPU peak"), all)
+        assertEquals(listOf("Played", "Average FPS", "1 % low", "CPU average", "GPU average"), all)
         val bare = SessionSummary.parse(JSONObject("""{"t":"session"}"""))
         assertEquals(listOf("Played" to "0 min"), bare.lines()) // nothing measured: only the time
     }
