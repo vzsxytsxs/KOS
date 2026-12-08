@@ -1123,6 +1123,8 @@ public static partial class Txt
     public static string FwProblemLocalPorts => L("the local ports aren't valid (e.g. 80, 443, 27000-27050).", "as portas locais não são válidas (ex.: 80, 443, 27000-27050).");
     public static string FwProblemPortsNeedTcpUdp => L("ports need TCP or UDP.", "portas exigem TCP ou UDP.");
     public static string FwProblemRemoteAddresses => L("the remote addresses aren't valid (e.g. 1.1.1.1, 10.0.0.0/8, fe80::/10).", "os endereços remotos não são válidos (ex.: 1.1.1.1, 10.0.0.0/8, fe80::/10).");
+    public static string FwBfeDisabled => L("The Base Filtering Engine service is disabled (Windows › Security › Firewall set to Disabled). Set it to Enabled and restart first.",
+        "O serviço Mecanismo de Filtragem Base está desativado (Windows › Segurança › Firewall em Desativado). Mude para Ativado e reinicie antes.");
     public static string FwBfeNotRunning => L("The Base Filtering Engine service isn't running.", "O serviço Mecanismo de Filtragem Básica não está em execução.");
     public static string HostsNoHostName => L("No host name after the address.", "Nenhum nome de host depois do endereço.");
     public static string HostsNulChar => L("The line contains a NUL character.", "A linha contém um caractere NUL.");

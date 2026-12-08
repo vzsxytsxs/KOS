@@ -70,7 +70,7 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     public string Page => Tweak.Page;
     public string? Tab => Tweak.Tab;
     public string? Group => Tweak.Group;
-    public string SearchText => Tweak.SearchText;
+    public string SearchText => $"{Tweak.SearchText} {Txt.CatalogHeading(Tab ?? "")} {Txt.CatalogHeading(Group ?? "")}"; // the shown headings too (Portuguese)
     public bool IsChoice => Tweak.Kind == TweakKind.Choice;
     public IReadOnlyList<OptionItem> Options { get; }
     public bool RequiresReboot => Tweak.RequiresReboot;
@@ -285,7 +285,7 @@ public sealed class ActionViewModel : OperationViewModel, ICatalogItem
     public string Page => _action.Page;
     public string? Tab => _action.Tab;
     public string? Group => _action.Group;
-    public string SearchText => _action.SearchText;
+    public string SearchText => $"{_action.SearchText} {Txt.CatalogHeading(Tab ?? "")} {Txt.CatalogHeading(Group ?? "")}";
     public bool RequiresReboot => _action.RequiresReboot;
     public bool ShowAdminBadge => _action.NeedsAdmin && !Elevation.IsAdmin;
     public string? Problem => _problem;

@@ -9,6 +9,10 @@
     "kind": "toggle",
     "name": "USB interrupt moderation off (XHCI IMOD)",
     "description": "Off by default. Turned on, it installs RW-Everything (not part of KOS: the toolbox puts the pinned Rw.exe in place first) and a sign-in task that sets the interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input reaches Windows without being batched. RW's driver is on Microsoft's vulnerable driver blocklist: Windows refuses it, and so does this, while the blocklist, Smart App Control, VBS or memory integrity is on.",
+    "pt": {
+      "name": "Moderação de interrupções USB desligada (XHCI IMOD)",
+      "description": "Desligado por padrão. Ligado, instala o RW-Everything (não faz parte do KOS: o Toolbox põe antes o Rw.exe com hash fixado no lugar) e uma tarefa de login que, pelo RW, zera o intervalo de moderação de interrupções de cada controlador USB (XHCI), para que a entrada chegue ao Windows sem ser agrupada. O driver do RW está na lista de bloqueio de drivers vulneráveis da Microsoft: o Windows o recusa, e este ajuste também, enquanto a lista de bloqueio, o Controle Inteligente de Aplicativos, a VBS ou a integridade da memória estiver ligado."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "Interrupts and DPC",
@@ -40,6 +44,12 @@
     "kind": "toggle",
     "name": "Data Execution Prevention (DEP)",
     "description": "Stops code from running in data memory regions (bcdedit nx).",
+    "pt": {
+      "name": "Prevenção de Execução de Dados (DEP)",
+      "description": "Impede que código rode em regiões de memória de dados (bcdedit nx).",
+      "securityNote": "Sem a DEP, exploits de memória que o Windows bloquearia podem executar código.",
+      "risk": "A Prevenção de Execução de Dados impede que código rode na memória de dados. Desligá-la facilita exploits de corrupção de memória e quebra as proteções que dependem dela. Uma reinicialização aplica."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",
@@ -60,6 +70,12 @@
     "kind": "toggle",
     "name": "Control Flow Guard (CFG)",
     "description": "System-wide control-flow protection. The Basic profile uses the Windows default; Advanced disables it.",
+    "pt": {
+      "name": "Proteção de fluxo de controle (CFG)",
+      "description": "Proteção do fluxo de controle em todo o sistema. O perfil Básico usa o padrão do Windows; o Avançado a desativa.",
+      "securityNote": "Sem a CFG, ataques de corrupção de memória podem desviar a execução dos programas. Alguns jogos e anticheats também podem parar de funcionar.",
+      "risk": "A Proteção de fluxo de controle impede uma classe de exploits de corrupção de memória. Desligá-la no sistema todo remove essa proteção, e alguns anticheats se recusam a rodar sem ela. Uma reinicialização aplica."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",
@@ -84,6 +100,12 @@
     "kind": "toggle",
     "name": "Process mitigations",
     "description": "Mitigation masks for dwm.exe, lsass.exe, csrss.exe and seven other Windows processes. The Basic profile removes KOS overrides; Advanced disables them.",
+    "pt": {
+      "name": "Mitigações de processos",
+      "description": "Máscaras de mitigação de dwm.exe, lsass.exe, csrss.exe e outros sete processos do Windows. O perfil Básico remove as substituições do KOS; o Avançado desativa as mitigações.",
+      "securityNote": "Sem essas mitigações, ataques de corrupção de memória contra processos do Windows ficam mais fáceis.",
+      "risk": "Essas mitigações de exploits estão ligadas nos processos do sistema (dwm, lsass, csrss, svchost e outros). Desligá-las deixa esses processos mais fáceis de atacar. Uma reinicialização aplica."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",
@@ -108,6 +130,12 @@
     "kind": "toggle",
     "name": "Spectre/Meltdown mitigations",
     "description": "CPU mitigations controlled by FeatureSettingsOverride. Enabling writes the documented values that turn them on (override 0, mask 3). The KOS Advanced profile disables them only on Intel processors.",
+    "pt": {
+      "name": "Mitigações de Spectre/Meltdown",
+      "description": "Mitigações de CPU controladas por FeatureSettingsOverride. Ativar grava os valores documentados que as ligam (override 0, mask 3). O perfil Avançado do KOS as desativa só em processadores Intel.",
+      "securityNote": "Sem essas mitigações, programas maliciosos podem ler a memória de outros processos por ataques de canal lateral.",
+      "risk": "Desligar as mitigações de Spectre e Meltdown permite que outro código rodando neste PC leia memória que não deveria ver, em troca de um pouco de velocidade. Uma reinicialização aplica."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",
@@ -133,6 +161,12 @@
     "kind": "toggle",
     "name": "Vulnerable driver blocklist",
     "description": "On by default, as in Windows. Blocks drivers Microsoft lists as vulnerable or malicious. Some old hardware and overclocking tools use drivers on the list, and so does RW, which the opt-in option USB interrupt moderation off (XHCI IMOD) installs: that option can only be turned on while this is off, VBS and memory integrity are off, and Smart App Control is off.",
+    "pt": {
+      "name": "Lista de bloqueio de drivers vulneráveis",
+      "description": "Ligada por padrão, como no Windows. Bloqueia drivers que a Microsoft lista como vulneráveis ou maliciosos. Alguns hardwares antigos e ferramentas de overclock usam drivers da lista, assim como o RW, que o ajuste opcional Moderação de interrupções USB desligada (XHCI IMOD) instala: esse ajuste só pode ser ligado com esta lista desligada, a VBS e a integridade da memória desligadas e o Controle Inteligente de Aplicativos desligado.",
+      "securityNote": "Sem a lista de bloqueio, um malware rodando como administrador pode carregar um driver vulnerável conhecido para tomar o kernel.",
+      "risk": "Desligar a lista de bloqueio de drivers vulneráveis permite que o Windows carregue drivers que a Microsoft lista como vulneráveis ou maliciosos. Um malware que roda como administrador pode usar um deles para tomar o kernel. Uma reinicialização aplica."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Windows protections",
@@ -154,6 +188,12 @@
     "kind": "toggle",
     "name": "Virtualization-based security (VBS)",
     "description": "Runs parts of Windows in a hypervisor-protected area. Memory integrity and Credential Guard need it, and so do some anti-cheats (for example Vanguard, FACEIT). Enabling also turns on the hypervisor, System Guard and Credential Guard (without the UEFI lock, so it can be turned off again from here). The state shown is the configured one; it takes effect after a restart.",
+    "pt": {
+      "name": "Segurança baseada em virtualização (VBS)",
+      "description": "Roda partes do Windows numa área protegida pelo hipervisor. A integridade da memória e o Credential Guard precisam dela, assim como alguns anticheats (por exemplo Vanguard, FACEIT). Ativar também liga o hipervisor, o System Guard e o Credential Guard (sem o bloqueio UEFI, para que ela possa ser desligada daqui de novo). O estado mostrado é o configurado; vale depois de reiniciar.",
+      "securityNote": "Sem a VBS, a integridade da memória e o Credential Guard também param, e alguns anticheats se recusam a rodar.",
+      "risk": "Desligar a segurança baseada em virtualização remove a camada isolada por hardware da qual dependem a integridade da memória, o Credential Guard e outras proteções. Elas param de funcionar até que ela seja religada e o PC reinicie."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Virtualization",
@@ -189,6 +229,12 @@
     "kind": "toggle",
     "name": "Memory integrity (HVCI)",
     "description": "Core isolation › Memory integrity: VBS checks every kernel driver before it runs, which blocks vulnerable and unsigned drivers. Works only with VBS on. While it runs, Windows blocks the RW driver, so the KOS USB interrupt moderation tweak at sign-in is skipped.",
+    "pt": {
+      "name": "Integridade da memória (HVCI)",
+      "description": "Isolamento de núcleo › Integridade da memória: a VBS verifica cada driver de kernel antes de ele rodar, o que bloqueia drivers vulneráveis e não assinados. Só funciona com a VBS ligada. Enquanto ela roda, o Windows bloqueia o driver RW, então o ajuste de moderação de interrupções USB do KOS no login é pulado.",
+      "securityNote": "Sem a integridade da memória, drivers maliciosos ou vulneráveis podem modificar o kernel.",
+      "risk": "Desligar a integridade da memória permite que drivers não assinados ou vulneráveis carreguem no kernel, e um malware que chegue lá pode tomar o sistema. Uma reinicialização aplica."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Virtualization",
@@ -211,6 +257,12 @@
     "kind": "toggle",
     "name": "Command prompt on sign-in screen (Utilman)",
     "description": "Replaces the accessibility app on the sign-in screen with cmd.exe. Anyone at the computer can open a SYSTEM command prompt before signing in.",
+    "pt": {
+      "name": "Prompt de comando na tela de login (Utilman)",
+      "description": "Substitui o app de acessibilidade da tela de login pelo cmd.exe. Qualquer pessoa no computador pode abrir um prompt de comando SYSTEM antes de entrar.",
+      "securityNote": "Isso permite que qualquer pessoa com acesso físico abra um prompt de comando SYSTEM na tela de login, sem saber a senha.",
+      "risk": "Qualquer pessoa com acesso físico a este PC pode abrir um prompt de comando com direitos de SYSTEM na tela de login, sem saber a senha."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Windows protections",

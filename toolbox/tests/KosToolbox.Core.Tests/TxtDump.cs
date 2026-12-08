@@ -82,7 +82,7 @@ internal static class TxtDump
         // a record or class of the app: its widest public constructor, each argument a sentinel numbered from 10*(i+1)
         if (depth < 2 && u.Assembly == typeof(Txt).Assembly && u.GetConstructors().OrderByDescending(c => c.GetParameters().Length).FirstOrDefault() is { } ctor)
             try { return ctor.Invoke(ctor.GetParameters().Select((p, j) => Sentinel(p.ParameterType, 10 * (i + 1) + j, depth + 1)).ToArray()); }
-            catch (TargetInvocationException) { }
+            catch (TargetInvocationException) { } // a constructor that refuses sentinels: the parameter gets null below
         return u.IsValueType ? Activator.CreateInstance(u) : null;
     }
 

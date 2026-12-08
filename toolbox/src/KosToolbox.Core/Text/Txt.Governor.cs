@@ -78,7 +78,7 @@ public static partial class Txt
     public static string GvWhenOff => L("When it turns off", "Quando desliga");
     public static string GvUndoneHint => L("Undone when it turns off, or at the next start after a crash.", "Desfeito quando desliga, ou na próxima inicialização depois de uma falha.");
     public static string GvSystemHelp => L("Applied when gamemode turns on, by hand or automatically, and undone when it turns off, when the engine exits, or the next time it starts after a crash. Only what is still as gamemode left it is undone. Changes here count from the next time gamemode turns on.", "Aplicado quando o Gamemode liga, manualmente ou automaticamente, e desfeito quando ele desliga, quando o engine fecha ou na próxima vez que ele abre depois de uma falha. Só o que ainda está como o Gamemode deixou é desfeito. Mudanças aqui valem a partir da próxima vez que o Gamemode ligar.");
-    public static string GvBusiestThreads => L("{0} busiest thread(s)", "{0} thread(s) mais ocupada(s)");
+    public static string GvBusiestThreads => L("{0} busiest thread(s)", "{0} mais ocupada(s)"); // the Portuguese fits the 150 px list: the row says threads
     public static string GvGameCoresHelp => L("Listed games without a rule of their own get these cores as CPU sets; back to all cores when gamemode turns off.", "Jogos da lista sem regra própria recebem estes núcleos como CPU sets; voltam a todos os núcleos quando o Gamemode desliga.");
     public static string GvGameCores => L("Cores for games", "Núcleos para jogos");
     public static string GvChooseCores => L("Choose cores", "Escolher núcleos");
@@ -113,7 +113,7 @@ public static partial class Txt
     public static string GvOsdLabelColorName => L("RTSS overlay label color", "Cor dos rótulos do overlay do RTSS");
     public static string GvFrameLimit => L("Frame limit", "Limite de quadros");
     public static string GvFrameLimitHelp => L("10 to 1000 FPS, saved on Enter or when you leave the box; empty keeps RTSS's own limit. Async keeps the strictest limit and the lowest latency; front edge sync gives the evenest frame presentation (flat frame times) at some latency; back edge sync evens out frame starts and behaves close to async; NVIDIA Reflex uses the driver's limiter (NVIDIA, Direct3D 11/12; works with DLSS frame generation; RTSS falls back to async elsewhere).", "10 a 1000 FPS, salvo com Enter ou ao sair da caixa; vazio mantém o limite do próprio RTSS. Async mantém o limite mais rígido e a menor latência; front edge sync dá a apresentação de quadros mais uniforme (tempos de quadro planos) com alguma latência; back edge sync uniformiza o início dos quadros e se comporta quase como async; NVIDIA Reflex usa o limitador do driver (NVIDIA, Direct3D 11/12; funciona com a geração de quadros do DLSS; nos outros casos o RTSS volta para async).");
-    public static string GvRtssOwn => L("RTSS's own", "Do próprio RTSS");
+    public static string GvRtssOwn => L("RTSS's own", "Do RTSS"); // a 90 px box
     public static string GvRtssFrameLimit => L("RTSS frame limit", "Limite de quadros do RTSS");
     public static string GvRtssLimiterMode => L("RTSS limiter mode", "Modo do limitador do RTSS");
     public static string GvPerGame => L("Per game", "Por jogo");
@@ -606,7 +606,7 @@ public static partial class Txt
     public static string GcTimerGamemode => L("The engine raises the timer resolution while gamemode is on.", "O engine aumenta a resolução do timer enquanto o Gamemode está ligado.");
     public static string GcTimerAlways => L("The engine keeps the timer resolution raised.", "O engine mantém a resolução do timer aumentada.");
     public static string GcTimerNote => L("\"Global timer resolution requests\" is off (KOS Toolbox › Windows › Performance): Windows only applies the engine's request to the engine itself. Turn it on there and restart for the timer to apply to games.",
-        "\"Global timer resolution requests\" está desligado (KOS Toolbox › Windows › Desempenho): o Windows só aplica o pedido do engine ao próprio engine. Ligue-o lá e reinicie para o timer valer nos jogos.");
+        "\"Pedidos globais de resolução do timer\" está desligado (KOS Toolbox › Windows › Desempenho): o Windows só aplica o pedido do engine ao próprio engine. Ligue-o lá e reinicie para o timer valer nos jogos.");
     public static string GcNoCoreGroups => L("This processor has no core groups to pick; make a mask first.", "Este processador não tem grupos de núcleos para escolher; crie uma máscara primeiro.");
     public static string GcGameCores(bool on) => on ? L("Games get these cores in gamemode.", "Os jogos recebem estes núcleos no Gamemode.") : L("Games keep all cores in gamemode.", "Os jogos mantêm todos os núcleos no Gamemode.");
     public static string GcStartsWithWindows(bool on) => on ? L("KOS Governor starts with Windows (rules apply after sign-in).", "O KOS Governor inicia com o Windows (as regras valem depois do login).") : L("KOS Governor no longer starts with Windows.", "O KOS Governor não inicia mais com o Windows.");

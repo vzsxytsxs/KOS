@@ -14,14 +14,14 @@ public static partial class KosCatalog
 {
     internal static IEnumerable<Tweak> WithDelegatesTweaks() => new[]
     {
-        Toggle("start-menu-search", "Start menu search", "Windows Search in the Windows Start menu: the search box and type-to-search, the taskbar Search button and search shortcuts such as Win+S (DisableSearch policy, Windows 11 22H2 or later). Open-Shell has its own search, so this is unavailable while it's the Start menu.", "windows", "Visuals", "Start menu")
+        Toggle("start-menu-search", UiLanguage.Pick("Start menu search", "Pesquisa no menu Iniciar"), UiLanguage.Pick("Windows Search in the Windows Start menu: the search box and type-to-search, the taskbar Search button and search shortcuts such as Win+S (DisableSearch policy, Windows 11 22H2 or later). Open-Shell has its own search, so this is unavailable while it's the Start menu.", "Windows Search no menu Iniciar do Windows: a caixa de pesquisa e a pesquisa ao digitar, o bot\u00e3o Pesquisar da barra de tarefas e atalhos de pesquisa como Win+S (pol\u00edtica DisableSearch, Windows 11 22H2 ou mais novo). O Open-Shell tem a pr\u00f3pria pesquisa, ent\u00e3o isto fica indispon\u00edvel enquanto ele \u00e9 o menu Iniciar."), "windows", "Visuals", "Start menu")
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "DisableSearch", RegistryValueKind.DWord), ("on", Target.SetOrAbsent("0")), ("off", S("1")))
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Microsoft\\PolicyManager\\default\\Search\\DisableSearch", "value", RegistryValueKind.DWord), ("on", Target.SetOrAbsent("0")), ("off", S("1")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Policy CSP Search/DisableSearch"; t.Compatibility = StartMenus.SearchUnavailable; }),
-        Toggle("intel-ppm", "IntelPPM driver", "Intel processor power management driver. Disabling it is experimental and can cause stutters.", "windows", "Performance", "CPU and scheduling")
+        Toggle("intel-ppm", UiLanguage.Pick("IntelPPM driver", "Driver IntelPPM"), UiLanguage.Pick("Intel processor power management driver. Disabling it is experimental and can cause stutters.", "Driver de gerenciamento de energia dos processadores Intel. Desativ\u00e1-lo \u00e9 experimental e pode causar engasgos."), "windows", "Performance", "CPU and scheduling")
             .Add(RegistrySetting.ServiceStart("intelppm"), ("on", S("3")), ("off", S("4")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\DriverPPM.bat"; t.Measurable = true; t.Compatibility = IntelOnly; }),
-        Toggle("amd-ppm", "AmdPPM driver", "AMD processor power management driver. Disabling it is experimental and can cause stutters.", "windows", "Performance", "CPU and scheduling")
+        Toggle("amd-ppm", UiLanguage.Pick("AmdPPM driver", "Driver AmdPPM"), UiLanguage.Pick("AMD processor power management driver. Disabling it is experimental and can cause stutters.", "Driver de gerenciamento de energia dos processadores AMD. Desativ\u00e1-lo \u00e9 experimental e pode causar engasgos."), "windows", "Performance", "CPU and scheduling")
             .Add(RegistrySetting.ServiceStart("amdppm"), ("on", S("3")), ("off", S("4")))
             .With(t => { t.RequiresReboot = true; t.WindowsDefault = "on"; t.Source = "Setup\\4-Tweaking\\Bats\\DriverPPM.bat"; t.Measurable = true; t.Compatibility = AmdOnly; }),
     };

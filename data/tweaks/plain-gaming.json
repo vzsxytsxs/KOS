@@ -9,6 +9,10 @@
     "kind": "toggle",
     "name": "Game Bar and game recording",
     "description": "Xbox Game Bar (Win+G), background recording and automatic Game Mode. Disabling also stops the Game Bar processes from starting (Image File Execution Options redirect to systray.exe); enabling removes the redirect.",
+    "pt": {
+      "name": "Xbox Game Bar e gravação de jogos",
+      "description": "Xbox Game Bar (Win+G), gravação em segundo plano e Modo de Jogo automático. Desativar também impede que os processos da Xbox Game Bar iniciem (Image File Execution Options redireciona para systray.exe); ativar remove o redirecionamento."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Game Bar and Xbox",
@@ -40,6 +44,11 @@
     "kind": "choice",
     "name": "Fullscreen mode",
     "description": "How fullscreen DirectX games are shown: with fullscreen optimizations (FSO) Windows runs them as borderless flip windows, so Alt+Tab and overlays are quick; exclusive fullscreen (FSE) gives the game the whole display.",
+    "pt": {
+      "name": "Modo de tela cheia",
+      "description": "Como os jogos DirectX em tela cheia são mostrados: com as otimizações de tela cheia (FSO), o Windows os roda como janelas flip sem borda, então o Alt+Tab e as sobreposições são rápidos; a tela cheia exclusiva (FSE) dá a tela inteira ao jogo.",
+      "options": {"fso": "Otimizações de tela cheia (FSO)", "fse": "Tela cheia exclusiva (FSE)"}
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Game Bar and Xbox",
@@ -66,6 +75,10 @@
     "kind": "toggle",
     "name": "Optimizations for windowed games",
     "description": "Moves DirectX 10 and 11 games that run windowed or borderless to the flip presentation model: lower latency, and Auto HDR and variable refresh rate work there (Settings › Display › Graphics).",
+    "pt": {
+      "name": "Otimizações para jogos em janela",
+      "description": "Passa jogos DirectX 10 e 11 que rodam em janela ou sem borda para o modelo de apresentação flip: menos latência, e o HDR automático e a taxa de atualização variável funcionam neles (Configurações › Tela › Gráficos)."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Graphics",
@@ -82,6 +95,10 @@
     "kind": "toggle",
     "name": "Variable refresh rate (windowed games)",
     "description": "Lets G-SYNC or FreeSync drive windowed DirectX 11 and 12 games that don't support it themselves (Settings › Display › Graphics). Needs a variable refresh rate display.",
+    "pt": {
+      "name": "Taxa de atualização variável (jogos em janela)",
+      "description": "Permite que o G-SYNC ou o FreeSync controle jogos DirectX 11 e 12 em janela que não têm suporte próprio (Configurações › Tela › Gráficos). Precisa de uma tela com taxa de atualização variável."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Graphics",
@@ -97,6 +114,10 @@
     "kind": "toggle",
     "name": "Auto HDR",
     "description": "Turns SDR DirectX 11 and 12 games into HDR. Works only on an HDR display with HDR on.",
+    "pt": {
+      "name": "HDR automático",
+      "description": "Transforma jogos DirectX 11 e 12 em SDR em HDR. Só funciona numa tela HDR com o HDR ligado."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Graphics",
@@ -111,6 +132,10 @@
     "kind": "toggle",
     "name": "Services for FiveM and Minecraft servers",
     "description": "Some FiveM and Minecraft servers check that these Windows services run before letting you in: Program Compatibility Assistant, Diagnostic Policy, Connected User Experiences (DiagTrack), SysMain with prefetch, Data Usage and the Background Activity Moderator. Event Log, DNS Client and Application Information are only turned on, never off.",
+    "pt": {
+      "name": "Serviços para servidores de FiveM e Minecraft",
+      "description": "Alguns servidores de FiveM e Minecraft verificam se estes serviços do Windows estão rodando antes de deixar entrar: Assistente de Compatibilidade de Programas, Política de Diagnóstico, Experiências do Usuário Conectado (DiagTrack), SysMain com prefetch, Uso de Dados e o Moderador de Atividade em Segundo Plano. Log de Eventos, Cliente DNS e Informações de Aplicativo só são ligados, nunca desligados."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Game servers",
@@ -136,6 +161,10 @@
     "kind": "toggle",
     "name": "Xbox services",
     "description": "Xbox networking, cloud saves, sign-in and controller services.",
+    "pt": {
+      "name": "Serviços do Xbox",
+      "description": "Serviços de rede, salvamento na nuvem, login e controles do Xbox."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Game Bar and Xbox",
@@ -155,6 +184,10 @@
     "kind": "toggle",
     "name": "GPU hang recovery (TDR)",
     "description": "When the GPU stops responding, Windows restarts its driver (the screen flickers, the game may close) instead of the whole PC freezing. KOS keeps it on and waits 8 s instead of 2 before a busy GPU counts as hung (TdrDelay). Off (TdrLevel 0) turns recovery off: a driver hang then freezes the PC.",
+    "pt": {
+      "name": "Recuperação de travamento da GPU (TDR)",
+      "description": "Quando a GPU para de responder, o Windows reinicia o driver dela (a tela pisca, o jogo pode fechar) em vez de o PC inteiro travar. O KOS a mantém ligada e espera 8 s em vez de 2 antes de uma GPU ocupada contar como travada (TdrDelay). Desligado (TdrLevel 0) desliga a recuperação: um travamento do driver então congela o PC."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Graphics",
@@ -174,6 +207,10 @@
     "kind": "toggle",
     "name": "Hardware-accelerated GPU scheduling",
     "description": "The GPU schedules its own work instead of Windows (Settings › Display › Graphics). Needs a supported GPU and driver; NVIDIA DLSS Frame Generation requires it.",
+    "pt": {
+      "name": "Agendamento de GPU acelerado por hardware",
+      "description": "A GPU agenda o próprio trabalho em vez do Windows (Configurações › Tela › Gráficos). Precisa de GPU e driver compatíveis; o NVIDIA DLSS Frame Generation exige isso."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Graphics",
@@ -190,6 +227,10 @@
     "kind": "toggle",
     "name": "HAGS experimental features",
     "description": "Treats the GPU scheduler's experimental features as stable. Needs hardware-accelerated GPU scheduling on. On = enabled (1); off = the Windows default (absent).",
+    "pt": {
+      "name": "Recursos experimentais do HAGS",
+      "description": "Trata os recursos experimentais do agendador da GPU como estáveis. Precisa do agendamento de GPU acelerado por hardware ligado. Ligado = ativado (1); desligado = o padrão do Windows (ausente)."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Graphics",
@@ -207,6 +248,10 @@
     "kind": "toggle",
     "name": "Multi-Plane Overlay (MPO)",
     "description": "Hardware plane composition. Disabling it can fix flickering with some drivers, but can affect fullscreen optimizations.",
+    "pt": {
+      "name": "Multi-Plane Overlay (MPO)",
+      "description": "Composição de planos por hardware. Desativá-la pode corrigir cintilação com alguns drivers, mas pode afetar as otimizações de tela cheia."
+    },
     "page": "windows",
     "tab": "Gaming",
     "group": "Graphics",

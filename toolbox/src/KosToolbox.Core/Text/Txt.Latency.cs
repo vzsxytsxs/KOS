@@ -120,7 +120,7 @@ public static partial class Txt
 
     // ---------- Timer tab (Sleep(1) precision) ----------
     public static string TimerNote => L("Times many Sleep(1) calls, the wait games use between frames and inputs. With the resolution left as is, it shows what a program that asks for nothing gets now; KOS Governor's timer resolution only reaches every program with \"Global timer resolution requests\" on. Choosing a resolution asks for it during the run only, to compare values: the best one gives an average closest to 1 ms with the smallest spread.",
-        "Cronometra muitas chamadas Sleep(1), a espera que os jogos usam entre quadros e entradas. Com a resolução deixada como está, mostra o que um programa que não pede nada recebe agora; a resolução do timer do KOS Governor só chega a todos os programas com \"Global timer resolution requests\" ligado. Escolher uma resolução a pede só durante a execução, para comparar valores: a melhor dá a média mais perto de 1 ms com a menor dispersão.");
+        "Cronometra muitas chamadas Sleep(1), a espera que os jogos usam entre quadros e entradas. Com a resolução deixada como está, mostra o que um programa que não pede nada recebe agora; a resolução do timer do KOS Governor só chega a todos os programas com \"Pedidos globais de resolução do timer\" ligado. Escolher uma resolução a pede só durante a execução, para comparar valores: a melhor dá a média mais perto de 1 ms com a menor dispersão.");
     public static string TimerAsIs => L("As it is now (no request)", "Como está agora (sem pedido)");
     public static string TimerRun => L("Run", "Executar");
     public static string TimerRequestLabel => L("Resolution", "Resolução");

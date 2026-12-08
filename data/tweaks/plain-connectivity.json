@@ -8,6 +8,10 @@
     "kind": "toggle",
     "name": "IPv6",
     "description": "IPv6 on every network interface. Off is the supported way (DisabledComponents 0xFF): the loopback ::1 keeps working and the Tcpip6 driver stays loaded. A few games, Xbox party chat and some VPNs prefer IPv6; most connections use IPv4. On also turns the Tcpip6 driver back on where an older KOS had disabled it.",
+    "pt": {
+      "name": "IPv6",
+      "description": "IPv6 em todas as interfaces de rede. Desligado é o jeito suportado (DisabledComponents 0xFF): o loopback ::1 continua funcionando e o driver Tcpip6 continua carregado. Alguns jogos, o chat em grupo do Xbox e algumas VPNs preferem IPv6; a maioria das conexões usa IPv4. Ligado também religa o driver Tcpip6 onde um KOS mais antigo o tinha desativado."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network services",
@@ -26,6 +30,10 @@
     "kind": "toggle",
     "name": "Teredo and IP Helper",
     "description": "The IP Helper service (iphlpsvc) and Teredo, which tunnels IPv6 over IPv4. Xbox party chat, its network check and some peer-to-peer games use Teredo: with it off they may report a strict NAT. KOS turns both off.",
+    "pt": {
+      "name": "Teredo e Auxiliar IP",
+      "description": "O serviço Auxiliar IP (iphlpsvc) e o Teredo, que encapsula IPv6 sobre IPv4. O chat em grupo do Xbox, a verificação de rede dele e alguns jogos ponto a ponto usam o Teredo: com ele desligado, podem informar NAT estrito. O KOS desliga os dois."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network services",
@@ -44,6 +52,11 @@
     "kind": "toggle",
     "name": "Remote Desktop",
     "description": "Lets other computers connect to this one with Remote Desktop (Pro editions and higher). Also sets the Remote Desktop services to manual (on) or disabled (off) and turns the Remote Desktop firewall rules on or off.",
+    "pt": {
+      "name": "Área de Trabalho Remota",
+      "description": "Permite que outros computadores se conectem a este pela Área de Trabalho Remota (edições Pro e superiores). Também deixa os serviços da Área de Trabalho Remota em manual (ligado) ou desativado (desligado) e liga ou desliga as regras de firewall da Área de Trabalho Remota.",
+      "securityNote": "A Área de Trabalho Remota aceita logins pela rede. Use uma senha forte e deixe-a desligada em redes não confiáveis."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Remote access",
@@ -68,6 +81,10 @@
     "kind": "toggle",
     "name": "Network throttling (MMCSS)",
     "description": "Limits how many network packets per millisecond other traffic gets while multimedia plays (NetworkThrottlingIndex 10). Off removes the limit; on some network drivers that raises DPC latency, so test it.",
+    "pt": {
+      "name": "Limitação de rede (MMCSS)",
+      "description": "Limita quantos pacotes de rede por milissegundo o resto do tráfego recebe enquanto há multimídia tocando (NetworkThrottlingIndex 10). Desligado remove o limite; com alguns drivers de rede isso aumenta a latência de DPC, então teste."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network tuning",
@@ -84,6 +101,10 @@
     "kind": "toggle",
     "name": "Nagle's algorithm",
     "description": "Groups small TCP packets before sending them. Off sets TcpAckFrequency to 1 on every network interface (each TCP packet is acknowledged at once instead of the ACK being delayed), which can lower latency in some games at the cost of a little bandwidth; test it.",
+    "pt": {
+      "name": "Algoritmo de Nagle",
+      "description": "Agrupa pacotes TCP pequenos antes de enviá-los. Desligado define TcpAckFrequency como 1 em todas as interfaces de rede (cada pacote TCP é confirmado na hora em vez de o ACK ser atrasado), o que pode baixar a latência em alguns jogos ao custo de um pouco de banda; teste."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network tuning",
@@ -101,6 +122,10 @@
     "kind": "toggle",
     "name": "Network power management",
     "description": "Power management of the Windows connection manager (fDisablePowerManagement policy) and the DNS client's DisableCoalescing value. Off keeps Windows from saving power on network connections. Each adapter's own power options are on the Network page.",
+    "pt": {
+      "name": "Gerenciamento de energia da rede",
+      "description": "Gerenciamento de energia do gerenciador de conexões do Windows (política fDisablePowerManagement) e o valor DisableCoalescing do cliente DNS. Desligado impede o Windows de economizar energia nas conexões de rede. As opções de energia de cada adaptador ficam na página Rede."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network tuning",
@@ -119,6 +144,10 @@
     "kind": "toggle",
     "name": "Proxy auto-discovery (WPAD)",
     "description": "Windows looks for a proxy configuration on the local network (WinHTTP auto-proxy). Off stops those lookups and closes the known spoofed-proxy attack; only company networks that hand out their proxy this way need it.",
+    "pt": {
+      "name": "Descoberta automática de proxy (WPAD)",
+      "description": "O Windows procura uma configuração de proxy na rede local (proxy automático do WinHTTP). Desligado interrompe essas buscas e fecha o conhecido ataque de proxy falsificado; só redes de empresa que distribuem o proxy assim precisam disso."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network services",
@@ -136,6 +165,10 @@
     "kind": "toggle",
     "name": "Short cache for failed DNS lookups",
     "description": "A name that failed to resolve is remembered for 5 s instead of minutes (MaxNegativeCacheTtl), so a site or game server that was briefly unreachable works again right away. Off = the Windows default.",
+    "pt": {
+      "name": "Cache curto para buscas DNS que falharam",
+      "description": "Um nome que não foi resolvido fica lembrado por 5 s em vez de minutos (MaxNegativeCacheTtl), então um site ou servidor de jogo que ficou fora do ar por pouco tempo volta a funcionar na hora. Desligado = o padrão do Windows."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network services",
@@ -152,6 +185,10 @@
     "kind": "toggle",
     "name": "VPN services",
     "description": "The Windows VPN stack (Remote Access, IKE and AuthIP, IPsec Policy Agent, SSTP) that the built-in VPN client and some VPN apps need. Enabling also turns on the firewall, DHCP, DNS and network awareness services they depend on; disabling leaves those alone.",
+    "pt": {
+      "name": "Serviços de VPN",
+      "description": "A pilha de VPN do Windows (Acesso Remoto, IKE e AuthIP, Agente de Política IPsec, SSTP) de que o cliente VPN embutido e alguns apps de VPN precisam. Ativar também liga os serviços de firewall, DHCP, DNS e reconhecimento de rede dos quais eles dependem; desativar não mexe neles."
+    },
     "page": "windows",
     "tab": "Connectivity",
     "group": "Network services",

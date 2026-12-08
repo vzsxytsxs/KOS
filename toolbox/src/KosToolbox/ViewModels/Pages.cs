@@ -39,7 +39,8 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
 public sealed class GroupViewModel(string title, IReadOnlyList<ICatalogItem> items) : ObservableObject
 {
     bool _isExpanded = true;
-    public string Title { get; } = title;
+    /// <summary>The catalog group's English key, shown in the language (Txt.CatalogHeading); pages group and order by the key.</summary>
+    public string Title { get; } = Txt.CatalogHeading(title);
     public IReadOnlyList<ICatalogItem> Items { get; } = items;
     /// <summary>"6 settings": shown on the right of the group's card header.</summary>
     public string CountText => Core.Text.Txt.SettingsCount(Items.Count);
@@ -62,7 +63,7 @@ public sealed class CatalogPageViewModel : PageViewModel
         Items = items.ToList();
         Tabs = Items.GroupBy(i => singleTab ? "" : i.Tab ?? "")
             .OrderBy(t => Array.IndexOf(Core.Catalog.Pages.WindowsTabs, t.Key))
-            .Select(t => new TabViewModel(t.Key, t.GroupBy(groupOf).OrderBy(g => GroupRank(g.Key))
+            .Select(t => new TabViewModel(Txt.CatalogHeading(t.Key), t.GroupBy(groupOf).OrderBy(g => GroupRank(g.Key))
                 .Select(g => new GroupViewModel(g.Key, g.ToList())).ToList()))
             .ToList();
         _selectedTab = Tabs.FirstOrDefault();

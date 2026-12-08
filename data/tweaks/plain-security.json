@@ -8,6 +8,11 @@
     "kind": "toggle",
     "name": "User Account Control (UAC)",
     "description": "Confirmation prompts before administrative changes, and file virtualization (luafv).",
+    "pt": {
+      "name": "Controle de Conta de Usuário (UAC)",
+      "description": "Avisos de confirmação antes de mudanças administrativas, e virtualização de arquivos (luafv).",
+      "securityNote": "Sem o UAC, todo programa que um administrador inicia roda com privilégios totais e sem aviso. O malware também."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Windows protections",
@@ -30,6 +35,11 @@
     "kind": "toggle",
     "name": "LSA protection",
     "description": "Runs the Local Security Authority (lsass.exe) as a protected process, which blocks credential-dumping tools. Plug-ins that aren't signed for it (some smart card or VPN software) stop loading. A value of 1 (enabled with the UEFI lock) shows as Unknown.",
+    "pt": {
+      "name": "Proteção da LSA",
+      "description": "Roda a Autoridade de Segurança Local (lsass.exe) como processo protegido, o que bloqueia ferramentas que extraem credenciais. Plug-ins que não são assinados para isso (alguns softwares de smart card ou VPN) deixam de carregar. O valor 1 (ativado com o bloqueio UEFI) aparece como Desconhecido.",
+      "securityNote": "Sem a proteção da LSA, qualquer programa rodando como administrador pode ler credenciais de login da memória do lsass.exe."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Windows protections",
@@ -47,6 +57,11 @@
     "kind": "toggle",
     "name": "Exception chain validation (SEHOP)",
     "description": "Structured Exception Handler Overwrite Protection: blocks exploits that overwrite exception handlers.",
+    "pt": {
+      "name": "Validação de cadeias de exceção (SEHOP)",
+      "description": "Proteção contra substituição do manipulador de exceções estruturadas: bloqueia exploits que sobrescrevem manipuladores de exceção.",
+      "securityNote": "Sem o SEHOP, uma classe de exploits de memória que o Windows bloquearia pode tomar um programa."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",
@@ -64,6 +79,11 @@
     "kind": "toggle",
     "name": "eXtended Flow Guard (XFG)",
     "description": "XFG, the stricter version of Control Flow Guard that also checks the function's type at each indirect call. Off disables it.",
+    "pt": {
+      "name": "eXtended Flow Guard (XFG)",
+      "description": "XFG, a versão mais rígida da Proteção de fluxo de controle que também verifica o tipo da função em cada chamada indireta. Desligado o desativa.",
+      "securityNote": "Sem o XFG, um atacante que corrompe a memória tem mais lugares para onde desviar uma chamada indireta."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",
@@ -81,6 +101,11 @@
     "kind": "toggle",
     "name": "CFG export suppression",
     "description": "Control Flow Guard's export suppression: exported functions aren't valid call targets until a program resolves them. Off disables it.",
+    "pt": {
+      "name": "Supressão de exportações da CFG",
+      "description": "A supressão de exportações da Proteção de fluxo de controle: funções exportadas não são alvos de chamada válidos até um programa resolvê-las. Desligado a desativa.",
+      "securityNote": "Sem a supressão de exportações, toda função exportada é um alvo válido para uma chamada desviada."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",
@@ -98,6 +123,11 @@
     "kind": "toggle",
     "name": "Drive remapping mitigation",
     "description": "Stops a program from remapping drive letters to redirect what an elevated process opens. On = the Windows default (absent); off = 0.",
+    "pt": {
+      "name": "Mitigação de remapeamento de unidades",
+      "description": "Impede que um programa remapeie letras de unidade para desviar o que um processo elevado abre. Ligado = o padrão do Windows (ausente); desligado = 0.",
+      "securityNote": "Sem essa mitigação, um programa pode remapear uma letra de unidade para que um processo elevado carregue os arquivos dele em vez dos verdadeiros."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",
@@ -135,6 +165,12 @@
     "kind": "choice",
     "name": "PowerShell script execution policy",
     "description": "Which PowerShell scripts can run: Restricted runs none, RemoteSigned needs a signature on scripts downloaded from the internet, Unrestricted runs all of them (asking before downloaded ones). Set for the machine and for this user, whose setting wins.",
+    "pt": {
+      "name": "Política de execução de scripts do PowerShell",
+      "description": "Quais scripts do PowerShell podem rodar: Restricted não roda nenhum, RemoteSigned exige assinatura nos scripts baixados da internet, Unrestricted roda todos (perguntando antes nos baixados). Definida para a máquina e para este usuário, cuja configuração prevalece.",
+      "securityNote": "Com Unrestricted, qualquer script do PowerShell pode rodar, inclusive um deixado por um download malicioso.",
+      "options": {"Restricted": "Restricted (Windows)", "RemoteSigned": "RemoteSigned", "Unrestricted": "Unrestricted (KOS)"}
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Windows protections",
@@ -160,6 +196,10 @@
     "kind": "toggle",
     "name": "Hypervisor (hypervisorlaunchtype)",
     "description": "Loading of the hypervisor at boot (bcdedit). VBS and Hyper-V need it; turning Hyper-V on sets it too.",
+    "pt": {
+      "name": "Hipervisor (hypervisorlaunchtype)",
+      "description": "Carregamento do hipervisor na inicialização (bcdedit). A VBS e o Hyper-V precisam dele; ligar o Hyper-V também o define."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Virtualization",
@@ -177,6 +217,11 @@
     "kind": "toggle",
     "name": "Kernel-mode hardware-enforced stack protection",
     "description": "Uses CPU shadow stacks to protect kernel return addresses. Works only with memory integrity (Core isolation) on and an Intel 11th gen / AMD Zen 3 or newer CPU. Some anti-cheats and older drivers are incompatible.",
+    "pt": {
+      "name": "Proteção de pilha imposta por hardware no modo kernel",
+      "description": "Usa as shadow stacks da CPU para proteger os endereços de retorno do kernel. Só funciona com a integridade da memória (Isolamento de núcleo) ligada e uma CPU Intel de 11ª geração / AMD Zen 3 ou mais nova. Alguns anticheats e drivers antigos são incompatíveis.",
+      "securityNote": "Sem a proteção de pilha, exploits de kernel que sobrescrevem endereços de retorno não são barrados pela CPU."
+    },
     "page": "windows",
     "tab": "Security",
     "group": "Exploit mitigations",

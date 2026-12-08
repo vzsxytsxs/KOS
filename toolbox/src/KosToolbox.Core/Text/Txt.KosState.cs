@@ -242,6 +242,6 @@ public static partial class Txt
     public static string HealthPackage(bool? registered) => registered switch { true => L("Registered", "Registrado"), false => L("Not registered", "Não registrado"), _ => L("Unknown", "Desconhecido") };
     public static string HealthWingetNow(bool? appInstaller, bool alias) => L($"{HealthPackage(appInstaller)}, winget.exe {(alias ? "found" : "not found")}", $"{HealthPackage(appInstaller)}, winget.exe {(alias ? "encontrado" : "não encontrado")}");
     public static string HealthOffByWindowsUpdate(string option) => L($"Disabled by Windows › System › Windows Update ({(option == "store" ? "Microsoft Store only" : "Off")}), as the KOS sets it.",
-        $"Desativado por Windows › Sistema › Windows Update ({(option == "store" ? "só Microsoft Store" : "Desligado")}), como o KOS define.");
+        $"Desativado por Windows › Sistema › Windows Update ({(option == "store" ? "só Microsoft Store" : "Desativado")}), como o KOS define.");
     public static string HealthStatus(bool ok, string reason) => ok ? HealthOk : $"{HealthProblem}: {reason}";
 }

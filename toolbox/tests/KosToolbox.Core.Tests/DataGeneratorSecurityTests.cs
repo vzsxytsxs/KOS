@@ -28,9 +28,12 @@ public class DataGeneratorSecurityTests
         return (dir, data, Path.Combine(dir, "out"));
     }
 
-    static string WithExtra(string extra, string? replaceSettings = null)
+    /// <summary>The sample's Portuguese (Phase 16: the generator refuses an entry without it).</summary>
+    const string SamplePt = "{\"name\": \"Amostra\", \"description\": \"Uma entrada de exemplo.\"}";
+
+    static string WithExtra(string extra, string? replaceSettings = null, string pt = SamplePt)
     {
-        var e = Entry.Replace("@@EXTRA@@", extra);
+        var e = Entry.Replace("@@EXTRA@@", extra + ", \"pt\": " + pt);
         return replaceSettings is null ? e : e.Replace("""[ {"type": "registry", "hive": "CurrentUser", "path": "Software\\Sample", "name": "Value", "kind": "DWord", "targets": {"on": "1", "off": null}} ]""", replaceSettings);
     }
 
@@ -51,13 +54,14 @@ public class DataGeneratorSecurityTests
     [Fact]
     public void EvidenceBecomesTheTweaksEvidenceAndAWrongLevelIsRefused()
     {
-        var (dir, data, outDir) = Folder(WithExtra(", \"evidence\": { \"level\": \"marginal\", \"note\": \"A/B 2026-12-04: \\\"x\\\" +3 %\" }"));
+        var (dir, data, outDir) = Folder(WithExtra(", \"evidence\": { \"level\": \"marginal\", \"note\": \"A/B 2026-12-04: \\\"x\\\" +3 %\" }",
+            pt: "{\"name\": \"Amostra\", \"description\": \"Uma entrada de exemplo.\", \"evidence\": \"A/B 2026-12-04: \\\"x\\\" +3 % (pt)\"}"));
         try
         {
             var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
             Assert.True(code == 0, output);
             var text = File.ReadAllText(Path.Combine(outDir, "KosCatalog.Sample.g.cs"));
-            Assert.Contains("t.Evidence = Evidence.Marginal; t.EvidenceNote = \"A/B 2026-12-04: \\\"x\\\" +3 %\";", text);
+            Assert.Contains("t.Evidence = Evidence.Marginal; t.EvidenceNote = UiLanguage.Pick(\"A/B 2026-12-04: \\\"x\\\" +3 %\", \"A/B 2026-12-04: \\\"x\\\" +3 % (pt)\");", text);
         }
         finally { Directory.Delete(dir, true); }
         foreach (var bad in new[] { "{ \"level\": \"Proven; System.Diagnostics.Process.Start(\\\"x\\\")\", \"note\": \"n\" }", "{ \"level\": \"proven\" }", "{ \"level\": 1, \"note\": \"n\" }" })
@@ -144,12 +148,65 @@ public class DataGeneratorSecurityTests
     {
         // the other side of the rules above: a complete High entry (a note and the risky option) must generate, or the rule would block the entries it is for
         var (dir, data, outDir) = Folder(WithExtra(", \"lessSecureOption\": \"off\", \"risk\": {\"note\": \"Turning it off weakens the system.\"}",
-            "[ {\"type\": \"custom\", \"class\": \"UtilmanSetting\", \"args\": [], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]"));
+            "[ {\"type\": \"custom\", \"class\": \"UtilmanSetting\", \"args\": [], \"targets\": {\"on\": \"on\", \"off\": \"off\"}} ]",
+            "{\"name\": \"Amostra\", \"description\": \"Uma entrada de exemplo.\", \"risk\": \"Desligar enfraquece o sistema.\"}"));
         try
         {
             var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
             Assert.True(code == 0, output);
             Assert.Contains(".HighRisk(", File.ReadAllText(Path.Combine(outDir, "KosCatalog.Sample.g.cs")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    [InlineData("{\"name\": \"Amostra\"}", "missing for description")]                                                     // a text without its Portuguese
+    [InlineData("{\"name\": \"Amostra\", \"description\": \"\"}", "missing for description")]                               // an empty one
+    [InlineData("{\"name\": \"Amostra\", \"description\": \"Uma.\", \"nmae\": \"x\"}", "pt.nmae is not a text")]                  // a misspelt key would be lost silently
+    [InlineData("{\"name\": \"Amostra\", \"description\": \"Uma.\", \"options\": {\"maybe\": \"x\"}}", "pt.options.maybe is not a text")] // a label for no option
+    [InlineData("{\"name\": \"Amostra\", \"description\": 5}", "missing for description")]                              // not a string
+    [InlineData("\"Amostra\"", "pt is an object")]
+    public void AnEntryWithoutItsPortugueseOrWithAStrayOneIsRefused(string pt, string expect)
+    {
+        var (dir, data, outDir) = Folder(WithExtra("", pt: pt));
+        try
+        {
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.NotEqual(0, code);
+            Assert.Contains(expect, output);
+            Assert.False(Directory.Exists(outDir) && Directory.GetFiles(outDir).Length > 0, "nothing may be written for refused data");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void APortugueseForATxtTextIsRefused()
+    {
+        // "@Txt.Name" has its Portuguese in Txt: a second one in the data would be two places for one text
+        var (dir, data, outDir) = Folder(WithExtra(", \"securityNote\": \"@Txt.Enabled\"", pt: "{\"name\": \"Amostra\", \"description\": \"Uma.\", \"securityNote\": \"Ativado\"}"));
+        try
+        {
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.NotEqual(0, code);
+            Assert.Contains("pt.securityNote is not needed", output);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void AHostilePortugueseTextStaysInsideItsLiteral()
+    {
+        // the Portuguese becomes C# too: a quote, a backslash or a line terminator must not end the literal
+        var pt = "{\"name\": \"a\\\"); System.Diagnostics.Process.Start(\\\"calc\\\"); //\", \"description\": \"b\\\\\\u2028c\\nd\\u202e\"}";
+        var (dir, data, outDir) = Folder(WithExtra("", pt: pt));
+        try
+        {
+            var (code, output) = DataCatalogTests.RunGenerator("-DataDir", DataCatalogTests.Q(data), "-OutDir", DataCatalogTests.Q(outDir));
+            Assert.True(code == 0, output);
+            var text = File.ReadAllText(Path.Combine(outDir, "KosCatalog.Sample.g.cs"));
+            Assert.All(text, c => Assert.True(c is '\n' or (>= ' ' and <= '~'), $"U+{(int)c:X4} reached the generated file raw"));
+            Assert.Contains("UiLanguage.Pick(\"Sample\", \"a\\\"); System.Diagnostics.Process.Start(\\\"calc\\\"); //\")", text);
+            Assert.Contains("UiLanguage.Pick(\"A sample entry.\", \"b\\\\\\u2028c\\u000ad\\u202e\")", text);
         }
         finally { Directory.Delete(dir, true); }
     }

@@ -8,6 +8,10 @@
     "kind": "toggle",
     "name": "Start menu search",
     "description": "Windows Search in the Windows Start menu: the search box and type-to-search, the taskbar Search button and search shortcuts such as Win+S (DisableSearch policy, Windows 11 22H2 or later). Open-Shell has its own search, so this is unavailable while it's the Start menu.",
+    "pt": {
+      "name": "Pesquisa no menu Iniciar",
+      "description": "Windows Search no menu Iniciar do Windows: a caixa de pesquisa e a pesquisa ao digitar, o botão Pesquisar da barra de tarefas e atalhos de pesquisa como Win+S (política DisableSearch, Windows 11 22H2 ou mais novo). O Open-Shell tem a própria pesquisa, então isto fica indisponível enquanto ele é o menu Iniciar."
+    },
     "page": "windows",
     "tab": "Visuals",
     "group": "Start menu",
@@ -27,6 +31,10 @@
     "kind": "toggle",
     "name": "IntelPPM driver",
     "description": "Intel processor power management driver. Disabling it is experimental and can cause stutters.",
+    "pt": {
+      "name": "Driver IntelPPM",
+      "description": "Driver de gerenciamento de energia dos processadores Intel. Desativá-lo é experimental e pode causar engasgos."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "CPU and scheduling",
@@ -45,6 +53,10 @@
     "kind": "toggle",
     "name": "AmdPPM driver",
     "description": "AMD processor power management driver. Disabling it is experimental and can cause stutters.",
+    "pt": {
+      "name": "Driver AmdPPM",
+      "description": "Driver de gerenciamento de energia dos processadores AMD. Desativá-lo é experimental e pode causar engasgos."
+    },
     "page": "windows",
     "tab": "Performance",
     "group": "CPU and scheduling",

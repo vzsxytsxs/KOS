@@ -4,7 +4,11 @@ Generated\KosCatalog.Generated.g.cs (the list of generated categories and the di
 The JSON is the only place the entries are written; the generated files are committed (the build and CI check that they are up to date, they never write them).
 
 Entry types: "service-choice" (a service's start type as a choice, Services page) and "tweak" (a toggle or a choice with registry, service, BCD... settings, scripts, flags and risk).
-Texts: a string "@Txt.Name" is the Txt constant of that name (a text that already lives in Text\Txt*.cs is not copied here).
+Texts: a string "@Txt.Name" is the Txt text of that name (a text that already lives in Text\Txt*.cs is not copied here).
+Portuguese (Phase 16): every other text an entry shows has its Portuguese (Brazil) in the entry's "pt" object, under the same key ("name", "description", "friendly",
+"securityNote", "confirmationNote", "risk" for risk.note, "evidence" for evidence.note, "options" { option key: label }); the generator refuses an entry with one missing,
+one given for a "@Txt." text, or a key it doesn't know, and writes the pair as UiLanguage.Pick(English, Portuguese). Tabs, groups, sources and notes have no "pt"
+(tabs and groups are keys: Txt.CatalogHeading shows them).
 
 Usage: powershell -NoProfile -File data\Generate-Catalog.ps1            writes the generated files
        powershell -NoProfile -File data\Generate-Catalog.ps1 -Check     exit 1 when a generated file is out of date, missing or has no JSON
@@ -54,6 +58,42 @@ function Get-Text($v, [string]$where) {
     if ($v -cmatch '^@Txt\.([A-Za-z][A-Za-z0-9]*)\z') { return 'Txt.' + $Matches[1] }
     Get-Literal $v
 }
+# A shown text with its Portuguese: "@Txt.Name" is the Txt text (which has its own), anything else UiLanguage.Pick(English, pt.<key>).
+# A missing pt is recorded and reported at the end of the entry (Assert-PtComplete), so the entry's other checks keep their own messages.
+function Get-Pair($v, $e, [string]$key, [string]$where) {
+    if ($v -isnot [string]) { throw "$where : a text must be a string." }
+    if ($v -cmatch '^@Txt\.([A-Za-z][A-Za-z0-9]*)\z') { $script:PtTxt += $key; return 'Txt.' + $Matches[1] }
+    $script:PtUsed += $key
+    $pt = Get-PtValue $e $key
+    if ($pt -isnot [string] -or $pt.Length -eq 0) { $script:PtMissing += $key; return 'null' }
+    'UiLanguage.Pick(' + (Get-Literal $v) + ', ' + (Get-Literal $pt) + ')'
+}
+# pt.<key>, or pt.options.<option> for "options.<option>"; $null when absent.
+function Get-PtValue($e, [string]$key) {
+    if (-not (Has $e 'pt') -or $null -eq $e.pt) { return $null }
+    $o = $e.pt
+    foreach ($part in $key.Split([char[]]@('.'), 2)) { if ($null -eq $o -or $o -isnot [pscustomobject] -or -not (Has $o $part)) { return $null }; $o = $o.$part }
+    $o
+}
+function Reset-Pt { $script:PtUsed = @(); $script:PtMissing = @(); $script:PtTxt = @() }
+# After an entry: every text has its Portuguese, and "pt" holds nothing else (a misspelt key, or the pt of a "@Txt." text).
+function Assert-PtComplete($e, [string]$where) {
+    if ((Has $e 'pt') -and $e.pt -isnot [pscustomobject]) { throw "$where : pt is an object of texts." }
+    if ($script:PtMissing.Count -gt 0) { throw "$where : the Portuguese is missing for $($script:PtMissing -join ', ') (pt.<key>: every text the entry shows has its Portuguese)." }
+    if (-not (Has $e 'pt')) { return }
+    foreach ($p in $e.pt.PSObject.Properties) {
+        if ($p.Name -ceq 'options') {
+            if ($p.Value -isnot [pscustomobject]) { throw "$where : pt.options is an object { option key: label }." }
+            $keys = @($p.Value.PSObject.Properties | ForEach-Object { "options.$($_.Name)" })
+        }
+        else { $keys = @($p.Name) }
+        foreach ($k in $keys) {
+            if ($script:PtTxt -ccontains $k) { throw "$where : pt.$k is not needed: that text is a Txt text, which has its own Portuguese." }
+            if ($script:PtUsed -cnotcontains $k) { throw "$where : pt.$k is not a text of this entry." }
+        }
+    }
+}
+
 # The literal of an option key or a value (null is null).
 function Get-Opt-Literal($v) { if ($null -eq $v) { 'null' } else { Get-Literal $v } }
 
@@ -76,8 +116,10 @@ function Get-ServiceChoiceLine($e, $groups, $file) {
     if ($starts -notcontains $e.kosDefault) { throw "$where : kosDefault '$($e.kosDefault)' is not one of the options." }
     if ($starts -notcontains $e.windowsDefault) { throw "$where : windowsDefault '$($e.windowsDefault)' is not one of the options." }
     if ($groups.PSObject.Properties.Name -notcontains $e.group) { throw "$where : group '$($e.group)' is not in the file's groups." }
-    $callArgs = @((Get-Literal $e.service), (Get-Literal $e.friendly), (Get-Literal $e.description), (Get-Text $groups.($e.group) $where),
+    Reset-Pt
+    $callArgs = @((Get-Literal $e.service), (Get-Pair $e.friendly $e 'friendly' $where), (Get-Pair $e.description $e 'description' $where), (Get-Text $groups.($e.group) $where),
                   $StartConstant[$e.kosDefault], $StartConstant[$e.windowsDefault]) + @($starts | ForEach-Object { $StartConstant[$_] })
+    Assert-PtComplete $e $where
     "        ServiceChoice($($callArgs -join ', ')),"
 }
 
@@ -166,6 +208,7 @@ function Get-TweakText($e, [string]$file) {
     if ($e.id -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { throw "$where : bad id." }
     foreach ($k in 'name', 'description', 'page') { Need-String $e $k $where }
     if ($e.kind -cne 'toggle' -and $e.kind -cne 'choice') { throw "$where : kind is toggle or choice." }
+    Reset-Pt
     $tab = 'null'; if (Has $e 'tab') { $tab = Get-Text $e.tab $where }
     $group = 'null'; if (Has $e 'group') { $group = Get-Text $e.group $where }
 
@@ -174,14 +217,14 @@ function Get-TweakText($e, [string]$file) {
     $head = $null
     if ($e.kind -ceq 'toggle') {
         if (Has $e 'options') { throw "$where : a toggle has the two standard options; options are for a choice." }
-        $head = "Toggle($(Get-Literal $e.id), $(Get-Text $e.name $where), $(Get-Text $e.description $where), $(Get-Literal $e.page), $tab, $group)"
+        $head = "Toggle($(Get-Literal $e.id), $(Get-Pair $e.name $e 'name' $where), $(Get-Pair $e.description $e 'description' $where), $(Get-Literal $e.page), $tab, $group)"
     }
     else {
         if (-not (Has $e 'options') -or @($e.options).Count -lt 2) { throw "$where : a choice needs at least two options." }
         $optionKeys = @($e.options | ForEach-Object { $_.key })
         if (@($optionKeys | Select-Object -Unique).Count -ne $optionKeys.Count) { throw "$where : option keys must be different." }
-        $labels = @($e.options | ForEach-Object { '(' + (Get-Literal $_.key) + ', ' + (Get-Text $_.label $where) + ')' })
-        $head = "Choice($(Get-Literal $e.id), $(Get-Text $e.name $where), $(Get-Text $e.description $where), $(Get-Literal $e.page), $tab, $group, $($labels -join ', '))"
+        $labels = @($e.options | ForEach-Object { '(' + (Get-Literal $_.key) + ', ' + (Get-Pair $_.label $e "options.$($_.key)" $where) + ')' })
+        $head = "Choice($(Get-Literal $e.id), $(Get-Pair $e.name $e 'name' $where), $(Get-Pair $e.description $e 'description' $where), $(Get-Literal $e.page), $tab, $group, $($labels -join ', '))"
     }
     function Check-Option($o, $what) { if ($null -ne $o -and $optionKeys -cnotcontains $o) { throw "$where : $what '$o' is not one of the options ($($optionKeys -join ', '))." } }
 
@@ -227,11 +270,11 @@ function Get-TweakText($e, [string]$file) {
     if ((Has $e 'requiresReboot') -and $e.requiresReboot -eq $true) { $with += 't.RequiresReboot = true;' }
     if ((Has $e 'restartExplorer') -and $e.restartExplorer -eq $true) { $with += 't.RestartExplorer = true;' }
     if ((Has $e 'restorable') -and $e.restorable -eq $false) { $with += 't.Restorable = false;' }
-    if (Has $e 'securityNote') { $with += 't.SecurityNote = ' + (Get-Text $e.securityNote $where) + ';' }
+    if (Has $e 'securityNote') { $with += 't.SecurityNote = ' + (Get-Pair $e.securityNote $e 'securityNote' $where) + ';' }
     if ((Has $e 'lessSecureOption') -and ($e.lessSecureOption -isnot [string] -or $e.lessSecureOption.Length -eq 0)) { throw "$where : lessSecureOption names an option." }
     if (Has $e 'lessSecureOption') { Check-Option $e.lessSecureOption 'lessSecureOption'; $with += 't.LessSecureOption = ' + (Get-Literal $e.lessSecureOption) + ';' }
     if (Has $e 'confirmationOption') { Check-Option $e.confirmationOption 'confirmationOption'; $with += 't.ConfirmationOption = ' + (Get-Literal $e.confirmationOption) + ';' }
-    if (Has $e 'confirmationNote') { $with += 't.ConfirmationNote = ' + (Get-Text $e.confirmationNote $where) + ';' }
+    if (Has $e 'confirmationNote') { $with += 't.ConfirmationNote = ' + (Get-Pair $e.confirmationNote $e 'confirmationNote' $where) + ';' }
     if (Has $e 'kosDefault') { Check-Option $e.kosDefault 'kosDefault'; $with += 't.KosDefault = ' + (Get-Literal $e.kosDefault) + ';' }
     if (Has $e 'profileDefaults') {
         $pd = $e.profileDefaults
@@ -244,7 +287,7 @@ function Get-TweakText($e, [string]$file) {
         $levels = @{ placebo = 'Placebo'; marginal = 'Marginal'; proven = 'Proven' }
         if (-not (Has $e.evidence 'level') -or $e.evidence.level -isnot [string] -or -not $levels.ContainsKey($e.evidence.level)) { throw "$where : evidence.level is placebo, marginal or proven." }
         if (-not (Has $e.evidence 'note')) { throw "$where : evidence needs a note (what was measured, on what)." }
-        $with += "t.Evidence = Evidence.$($levels[$e.evidence.level]); t.EvidenceNote = " + (Get-Text $e.evidence.note $where) + ';'
+        $with += "t.Evidence = Evidence.$($levels[$e.evidence.level]); t.EvidenceNote = " + (Get-Pair $e.evidence.note $e 'evidence' $where) + ';'
     }
     if (Has $e 'measurable') {
         if ($e.measurable -isnot [bool]) { throw "$where : measurable is true or false." }
@@ -257,9 +300,10 @@ function Get-TweakText($e, [string]$file) {
     if (Has $e 'risk') {
         if (-not (Has $e.risk 'note')) { throw "$where : risk needs a note." }
         $also = @(); if (Has $e.risk 'alsoOptions') { foreach ($o in @($e.risk.alsoOptions)) { if ($o -isnot [string] -or $o.Length -eq 0) { throw "$where : risk.alsoOptions names options." }; Check-Option $o 'a risk option'; $also += ', ' + (Get-Literal $o) } }
-        $lines.Add("            .HighRisk($(Get-Text $e.risk.note $where)$($also -join '')),")
+        $lines.Add("            .HighRisk($(Get-Pair $e.risk.note $e 'risk' $where)$($also -join '')),")
     }
     else { $lines[$lines.Count - 1] += ',' }
+    Assert-PtComplete $e $where
     ($lines -join "`n")
 }
 

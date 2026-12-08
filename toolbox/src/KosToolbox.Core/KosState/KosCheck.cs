@@ -207,7 +207,7 @@ public static class KosCheck
             if (mine is null && state.Status == TweakStatus.Matched && state.Option == want) continue;
             var byToolbox = change is not null && TweakEngine.StillAsLeft(t, change, state);
             items.Add(new KosItem($"tweak:{t.Id}", byToolbox ? KosSection.Toolbox : KosSection.Outside,
-                AreaOf($"{t.Id} {t.Name}") ?? KosArea.Settings, t.Name, t.Group ?? t.Tab ?? t.Page,
+                AreaOf($"{t.Id} {t.Name}") ?? KosArea.Settings, t.Name, Txt.CatalogHeading(t.Group ?? t.Tab ?? t.Page),
                 label(mine ?? want) ?? mine ?? want, Txt.StatusName(state.Status, label(state.Option)), Txt.KosSourceDetail(t.Source))
             { Machine = t.NeedsAdmin, Option = mine });
         }
@@ -224,7 +224,7 @@ public static class KosCheck
             if (state.Status == TweakStatus.ReadError) { unreadable++; continue; }
             if (TweakEngine.StillAsLeft(t, change, state)) continue;
             var label = (string? o) => t.Options.FirstOrDefault(x => x.Key == o)?.Label;
-            items.Add(new KosItem($"tweak:{t.Id}", KosSection.Outside, AreaOf($"{t.Id} {t.Name}") ?? KosArea.Settings, t.Name, t.Group ?? t.Tab ?? t.Page,
+            items.Add(new KosItem($"tweak:{t.Id}", KosSection.Outside, AreaOf($"{t.Id} {t.Name}") ?? KosArea.Settings, t.Name, Txt.CatalogHeading(t.Group ?? t.Tab ?? t.Page),
                 label(option) ?? option, Txt.StatusName(state.Status, label(state.Option)), Txt.KosYourChoiceDetail(change.At))
             { Machine = t.NeedsAdmin, Option = option });
         }
