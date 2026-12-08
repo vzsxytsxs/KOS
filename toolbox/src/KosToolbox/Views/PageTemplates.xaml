@@ -1369,6 +1369,41 @@
             <!-- ===== Frames (PresentMon capture, saved captures, comparison): FramesTemplates.xaml ===== -->
             <ContentControl Content="{Binding Frames}" Focusable="False" Visibility="{Binding IsFramesTab, Converter={StaticResource BoolToVis}}" />
 
+            <!-- ===== Bufferbloat (ping idle and under the user's own download/upload) ===== -->
+            <StackPanel Visibility="{Binding IsBloatTab, Converter={StaticResource BoolToVis}}">
+                <StackPanel DataContext="{Binding Bloat}">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.BloatNote}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.BloatHostLabel}" VerticalAlignment="Center" Margin="0,0,6,6" />
+                                <TextBox Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" Margin="0,0,16,6" VerticalAlignment="Center"
+                                         AutomationProperties.Name="{x:Static t:Txt.BloatHostLabel}" IsEnabled="{Binding IsIdle}" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.BloatIdle}" Command="{Binding IdleCommand}" MinWidth="90" Margin="0,0,8,6" />
+                                <Button Content="{x:Static t:Txt.BloatDownload}" Command="{Binding DownloadCommand}" MinWidth="90" Margin="0,0,8,6" />
+                                <Button Content="{x:Static t:Txt.BloatUpload}" Command="{Binding UploadCommand}" MinWidth="90" Margin="0,0,8,6" />
+                                <Button Content="{x:Static t:Txt.BloatStop}" Command="{Binding StopCommand}" Margin="0,0,8,6" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding HostError}" Foreground="{StaticResource ErrorBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding HostError, Converter={StaticResource NotEmptyToVis}}" />
+                            <TextBlock Text="{Binding Status}" FontWeight="SemiBold" Margin="0,6,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding HasRows, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BloatResults}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding Rows}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding Advice, Converter={StaticResource NotEmptyToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BloatAdvice}" Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding Advice}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
             <!-- ===== Ping (round trip, jitter and loss) ===== -->
             <StackPanel Visibility="{Binding IsPingTab, Converter={StaticResource BoolToVis}}">
                 <StackPanel DataContext="{Binding Ping}">

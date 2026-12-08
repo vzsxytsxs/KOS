@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net;
 using KosToolbox.Core.Latency;
@@ -79,6 +79,7 @@ public sealed class LatencyPageTests : IDisposable
             int n;
             lock (owner.Probed) { owner.Probed.Add(address); n = owner.Probed.Count; }
             if (owner.HoldFrom is { } from && n >= from && owner.Hold is { } hold) await hold.Task; // a reply that is slow to come
+            if (owner.ReplyFor is { } reply) return reply(address);
             return owner.Replies.Count > 0 ? owner.Replies.Dequeue() : 5.0;
         }
         public void Dispose() => owner.ProbesDisposed++;
@@ -112,6 +113,12 @@ public sealed class LatencyPageTests : IDisposable
         public int? HoldFrom { get; set; }
         public TaskCompletionSource? Hold { get; set; }
         public int ProbesDisposed;
+        /// <summary>The reply per address (the bufferbloat tab pings two at once); null: the shared Replies queue.</summary>
+        public Func<IPAddress, double?>? ReplyFor { get; set; }
+        /// <summary>The byte counters each read returns (received, sent), in order; the last one repeats.</summary>
+        public Queue<(long, long)> Bytes { get; } = new();
+        (long, long) _lastBytes;
+        public (long Received, long Sent) Traffic() => _lastBytes = Bytes.Count > 0 ? Bytes.Dequeue() : _lastBytes;
 
         public bool TraceRunning { get; set; }
         public ILatencyTrace StartTrace()
@@ -604,6 +611,116 @@ public sealed class LatencyPageTests : IDisposable
         svc.Timer = null;
         bench.Refresh();
         Assert.Equal("", bench.Resolution);
+    }
+
+    // ---------- Bufferbloat ----------
+
+    static BufferbloatViewModel NewBloat(FakeLatency svc) => new(svc) { Pings = 20, Interval = TimeSpan.FromMilliseconds(1) };
+
+    static async Task Step(BufferbloatViewModel bloat, System.Windows.Input.ICommand command)
+    {
+        Assert.True(command.CanExecute(null));
+        command.Execute(null);
+        await WaitUntil(() => bloat.IsIdle);
+    }
+
+    [Fact]
+    public async Task BufferbloatGradesEachLoadedStepAgainstIdleAndSaysWhatToDo()
+    {
+        var svc = new FakeLatency();
+        var router = svc.Gates[0];
+        var load = 0.0;  // ms the load adds on the internet path
+        svc.ReplyFor = a => a.Equals(router) ? 1.0 : 15.0 + load;
+        var bloat = NewBloat(svc);
+        Assert.False(bloat.HasRows);
+
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((1_000, 1_000)); // idle: nothing moves
+        await Step(bloat, bloat.IdleCommand);
+        Assert.Equal(Txt.BloatPhaseDone(BloatPhase.Idle), bloat.Status);
+        Assert.Equal("1.1.1.1", Assert.Single(svc.Resolved));
+        Assert.Contains(svc.Probed, p => p.Equals(router));   // both hosts pinged
+        Assert.Contains(svc.Probed, p => p.Equals(IPAddress.Parse("1.1.1.1")));
+        Assert.StartsWith("Internet 15.0 ms", bloat.Rows.Single().Value);
+
+        load = 45;
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((1_000_000_000, 0)); // a big download during the step
+        await Step(bloat, bloat.DownloadCommand);
+        var grade = bloat.Rows.Single(r => r.Label == Txt.BloatGradeLabel(BloatPhase.Download));
+        Assert.Equal(Txt.BloatGradeValue(BloatGrade.B, 45), grade.Value);
+        Assert.Contains(Txt.BloatFix, bloat.Advice);
+        Assert.DoesNotContain(Txt.BloatLocal, bloat.Advice); // the router stayed at 1 ms
+
+        // an upload that never loaded the link says so instead of grading
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((0, 0));
+        await Step(bloat, bloat.UploadCommand);
+        Assert.Equal("–", bloat.Rows.Single(r => r.Label == Txt.BloatGradeLabel(BloatPhase.Upload)).Value);
+        Assert.Contains("wasn't loaded", bloat.Advice);
+        Assert.Equal(6, svc.ProbesDisposed); // two probes per step, every one disposed
+    }
+
+    [Fact]
+    public async Task BufferbloatSeesALocalQueueAndAGoodLinkAndANewIdleClearsOldSteps()
+    {
+        var svc = new FakeLatency();
+        var router = svc.Gates[0];
+        var load = 0.0;
+        svc.ReplyFor = a => (a.Equals(router) ? 1.0 : 15.0) + load;
+        var bloat = NewBloat(svc);
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((0, 0));
+        await Step(bloat, bloat.IdleCommand);
+        load = 3;  // A+: a good link
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((500_000_000, 0));
+        await Step(bloat, bloat.DownloadCommand);
+        Assert.Equal(Txt.BloatGood, bloat.Advice);
+        load = 80; // the router rises as much: the queue is on the local link
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((500_000_000, 0));
+        await Step(bloat, bloat.DownloadCommand);
+        Assert.Contains(Txt.BloatLocal, bloat.Advice);
+        Assert.Contains(Txt.BloatFix, bloat.Advice);
+
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((0, 0));
+        await Step(bloat, bloat.IdleCommand);
+        Assert.Single(bloat.Rows);    // the loaded step belonged to the old baseline
+        Assert.Equal("", bloat.Advice);
+    }
+
+    [Fact]
+    public async Task BufferbloatNeedsIdleFirstRefusesABadHostAndStopsOnLeavingTheTab()
+    {
+        var svc = new FakeLatency();
+        var bloat = NewBloat(svc);
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((900_000_000, 0));
+        await Step(bloat, bloat.DownloadCommand);
+        Assert.Equal(Txt.BloatNeedIdle, bloat.Status);
+        Assert.DoesNotContain(bloat.Rows, r => r.Label.StartsWith("Grade", StringComparison.Ordinal));
+
+        svc.ReplyFor = _ => null; // a firewall eats every echo
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((0, 0));
+        await Step(bloat, bloat.IdleCommand);
+        Assert.True(bloat.IsError);
+        Assert.Equal(Txt.BloatNoReply("1.1.1.1"), bloat.Status);
+        svc.ReplyFor = null;
+
+        bloat.Host = "not a host!";
+        Assert.Equal(Txt.PingInvalidHost, bloat.HostError);
+        Assert.False(bloat.IdleCommand.CanExecute(null));
+        bloat.Host = "example.org";
+        svc.ResolveError = new System.Net.Sockets.SocketException(11001);
+        await Step(bloat, bloat.IdleCommand);
+        Assert.True(bloat.IsError);
+        svc.ResolveError = null;
+
+        var page = NewPage(svc);
+        page.SelectTabCommand.Execute("bufferbloat");
+        Assert.True(page.IsBloatTab);
+        page.Bloat.Interval = TimeSpan.FromMilliseconds(200);
+        page.Bloat.IdleCommand.Execute(null);
+        await WaitUntil(() => page.Bloat.IsRunning && svc.Probed.Count > 4);
+        page.SelectTabCommand.Execute("ping");
+        await WaitUntil(() => page.Bloat.IsIdle);
+        Assert.False(page.Bloat.IsRunning);
+        Assert.Equal(Txt.BloatStopped, page.Bloat.Status);
+        Assert.False(page.Bloat.HasRows); // a stopped step isn't kept
     }
 
     // ---------- Controller ----------

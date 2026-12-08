@@ -62,8 +62,9 @@ public sealed class LatencyPageViewModel : PageViewModel
         Controller = new ControllerTestViewModel(service);
         Timer = new TimerBenchViewModel(service);
         Ping = new PingTestViewModel(service);
+        Bloat = new BufferbloatViewModel(service);
         Ab = ab ?? new AbViewModel(service, isAdmin, new RealAbTweaks(), KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t), new RealAbPendingStore(), AbViewModel.RestartWindows);
-        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("controller", "Controller", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", ""), new GpuTab("ab", "A/B", "") };
+        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("controller", "Controller", ""), new GpuTab("timer", "Timer", ""), new GpuTab("frames", "Frames", ""), new GpuTab("ping", "Ping", ""), new GpuTab("bufferbloat", "Bufferbloat", ""), new GpuTab("ab", "A/B", "") };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
         ToggleCommand = new AsyncCommand(ToggleAsync, () => _isAdmin());
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
@@ -84,12 +85,14 @@ public sealed class LatencyPageViewModel : PageViewModel
     public bool IsTimerTab => Shown("timer");
     public bool IsFramesTab => Shown("frames");
     public bool IsPingTab => Shown("ping");
+    public bool IsBloatTab => Shown("bufferbloat");
     public bool IsAbTab => Shown("ab");
     public FramesViewModel Frames { get; }
     public MouseTestViewModel Mouse { get; }
     public ControllerTestViewModel Controller { get; }
     public TimerBenchViewModel Timer { get; }
     public PingTestViewModel Ping { get; }
+    public BufferbloatViewModel Bloat { get; }
     public AbViewModel Ab { get; }
     /// <summary>The once-a-second refresh is running (tests read it: the timer is never pumped).</summary>
     internal bool IsRefreshing => _timer.IsEnabled;
@@ -103,12 +106,14 @@ public sealed class LatencyPageViewModel : PageViewModel
         if (!IsMouseTab) Mouse.Stop();
         if (!IsControllerTab) Controller.Stop();
         if (!IsPingTab) Ping.Stop();
+        if (!IsBloatTab) Bloat.Stop();
         Raise(nameof(IsDpcTab));
         Raise(nameof(IsMouseTab));
         Raise(nameof(IsControllerTab));
         Raise(nameof(IsTimerTab));
         Raise(nameof(IsFramesTab));
         Raise(nameof(IsPingTab));
+        Raise(nameof(IsBloatTab));
         Raise(nameof(IsAbTab));
         if (IsControllerTab) Controller.Refresh();
         if (IsTimerTab) Timer.Refresh();
@@ -155,7 +160,7 @@ public sealed class LatencyPageViewModel : PageViewModel
         _shown = shown;
         if (shown && _trace is not null) { _timer.Start(); Update(); }
         else _timer.Stop();
-        if (!shown) { Mouse.Stop(); Controller.Stop(); Ping.Stop(); } // raw input, controllers and pings only while the page is open
+        if (!shown) { Mouse.Stop(); Controller.Stop(); Ping.Stop(); Bloat.Stop(); } // raw input, controllers and pings only while the page is open
     }
 
     async Task ToggleAsync()

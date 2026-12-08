@@ -57,6 +57,8 @@ internal interface ILatencyService
     IReadOnlyList<IPAddress> Gateways();
     Task<IPAddress> ResolveAsync(string host, CancellationToken ct);
     IPingProbe CreateProbe();
+    /// <summary>Bytes received and sent so far by the network adapters (the bufferbloat test checks the link was loaded).</summary>
+    (long Received, long Sent) Traffic();
 }
 
 /// <summary>The real system: <see cref="LatencyTrace"/>, <see cref="RawMouse"/>, <see cref="TimerBench"/>, <see cref="FrameCapture"/>, processes and <see cref="PingTest"/>.</summary>
@@ -122,4 +124,5 @@ internal sealed class RealLatencyService : ILatencyService
     public IReadOnlyList<IPAddress> Gateways() => PingTest.Gateways();
     public Task<IPAddress> ResolveAsync(string host, CancellationToken ct) => PingTest.ResolveAsync(host, ct);
     public IPingProbe CreateProbe() => new Probe();
+    public (long Received, long Sent) Traffic() => Bufferbloat.Traffic();
 }
