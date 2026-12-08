@@ -105,7 +105,7 @@ public static class Validation
                 if (devices.Count > MaxGameDevices) yield return Txt.EngVGameDevicesMax(who, MaxGameDevices);
                 foreach (var dev in devices)
                 {
-                    if (dev is null || dev.VendorId == 0 && dev.ProductId == 0 || dev.Name is not { Length: <= 120 }) { yield return Txt.EngVGameDeviceBad(who); continue; }
+                    if (dev is null || dev.VendorId == 0 && dev.ProductId == 0 || dev.Name is not { Length: <= 120 } || dev.Name.Any(char.IsControl)) { yield return Txt.EngVGameDeviceBad(who); continue; }
                     var on = $"{who} ({dev.Name})";
                     if (dev.Dpi is < MinDpi or > MaxDpi) yield return Txt.EngVDpi(on, MinDpi, MaxDpi);
                     if (dev.PollingHz is { } dhz && !PollingRates.Contains(dhz)) yield return Txt.EngVPolling(on, string.Join(", ", PollingRates));

@@ -310,6 +310,7 @@ public sealed class PerGameDeviceFormatTests
         Assert.Single(Problems(new PerGameDevice { VendorId = 0x1532, ProductId = 1, Name = "Viper", Color = -1 }));
         Assert.Single(Problems(new PerGameDevice { Name = "no ids", Dpi = 800 }));
         Assert.Single(Problems(new PerGameDevice { VendorId = 1, ProductId = 1, Name = new string('x', 121) }));
+        Assert.Single(Problems(new PerGameDevice { VendorId = 1, ProductId = 1, Name = "Viper\nGamemode on (fake log line)" })); // a name shown in the import preview and the log: one line
         Assert.Single(Problems(D(), D()));                                            // the same device twice
         Assert.Single(Problems([.. Enumerable.Range(1, Validation.MaxGameDevices + 1).Select(i => D((ushort)i))]));
     }
