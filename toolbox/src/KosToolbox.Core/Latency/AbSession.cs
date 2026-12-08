@@ -76,6 +76,13 @@ public static class AbSession
     /// <summary>Sleep(1) precision as a program that asks for no timer resolution gets it (1000 calls a run).</summary>
     public static AbMeasure Timer(Func<CancellationToken, SleepRun> run) => ct => Task.Run<IReadOnlyList<(AbMetric, double)>>(() => new[] { (AbTest.Sleep1, run(ct).MeanMs) }, ct);
 
+    /// <summary>Thread wake latency on every processor (<see cref="WakeLatency"/>): the 99th percentile and the mean of how late the wakes ran.</summary>
+    public static AbMeasure Wake(Func<CancellationToken, WakeRun> run) => ct => Task.Run<IReadOnlyList<(AbMetric, double)>>(() =>
+    {
+        var all = run(ct).All;
+        return new[] { (AbTest.WakeP99, all?.P99Us ?? double.NaN), (AbTest.WakeMean, all?.MeanUs ?? double.NaN) };
+    }, ct);
+
     /// <summary>A frame capture of the program for the given seconds (PresentMon): average, 1 % and 0.1 % low FPS, median frame time.</summary>
     public static AbMeasure Frames(Func<CancellationToken, Task<FrameReport>> capture) => async ct =>
     {

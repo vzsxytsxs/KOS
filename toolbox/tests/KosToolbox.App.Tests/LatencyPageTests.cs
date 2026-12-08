@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net;
 using KosToolbox.Core.Latency;
@@ -62,6 +62,16 @@ public sealed class LatencyPageTests : IDisposable
         public void Dispose() => Disposed = true;
     }
 
+    sealed class FakePad : IPadSource
+    {
+        public event Action<PadSample>? Sample;
+        public event Action<string>? Failed;
+        public bool Disposed;
+        public void Send(PadSample s) => Sample?.Invoke(s);
+        public void Fail(string error) => Failed?.Invoke(error);
+        public void Dispose() => Disposed = true;
+    }
+
     sealed class FakeProbe(FakeLatency owner) : IPingProbe
     {
         public async Task<double?> ProbeAsync(IPAddress address)
@@ -69,6 +79,7 @@ public sealed class LatencyPageTests : IDisposable
             int n;
             lock (owner.Probed) { owner.Probed.Add(address); n = owner.Probed.Count; }
             if (owner.HoldFrom is { } from && n >= from && owner.Hold is { } hold) await hold.Task; // a reply that is slow to come
+            if (owner.ReplyFor is { } reply) return reply(address);
             return owner.Replies.Count > 0 ? owner.Replies.Dequeue() : 5.0;
         }
         public void Dispose() => owner.ProbesDisposed++;
@@ -81,11 +92,18 @@ public sealed class LatencyPageTests : IDisposable
         public int TraceStarts;
         public List<FakeMouse> Mice { get; } = new();
         public Exception? RawError { get; set; }
+        public List<PadDevice> Pads { get; } = new() { new PadDevice("DualShock 4", PadKind.DualShock4, Path: "hid-path") };
+        public List<FakePad> PadSources { get; } = new();
+        public Exception? PadError { get; set; }
         public (double, double, double)? Timer { get; set; } = (15.6, 0.5, 15.6);
         public List<(uint Requested, int Count)> TimerRuns { get; } = new();
         public Exception? TimerError { get; set; }
         /// <summary>The n-th run's Sleep(1) mean (from 1), for the A/B tab; null: always 1.98 ms.</summary>
         public Func<int, double>? TimerMean { get; set; }
+        /// <summary>The n-th thread wake run (from 1); null: two processors at ~20 µs with one 400 µs wake on CPU 1.</summary>
+        public Func<int, WakeRun>? Wake { get; set; }
+        public List<int> WakeRuns { get; } = new();
+        public Exception? WakeError { get; set; }
         public string? Exe { get; set; } = @"C:\KOS\PresentMon.exe";
         public List<(string Program, int Seconds)> Captures { get; } = new();
         public Func<string, FrameReport> Report { get; set; } = p => Frames(p);
@@ -99,6 +117,12 @@ public sealed class LatencyPageTests : IDisposable
         public int? HoldFrom { get; set; }
         public TaskCompletionSource? Hold { get; set; }
         public int ProbesDisposed;
+        /// <summary>The reply per address (the bufferbloat tab pings two at once); null: the shared Replies queue.</summary>
+        public Func<IPAddress, double?>? ReplyFor { get; set; }
+        /// <summary>The byte counters each read returns (received, sent), in order; the last one repeats.</summary>
+        public Queue<(long, long)> Bytes { get; } = new();
+        (long, long) _lastBytes;
+        public (long Received, long Sent) Traffic() => _lastBytes = Bytes.Count > 0 ? Bytes.Dequeue() : _lastBytes;
 
         public bool TraceRunning { get; set; }
         public ILatencyTrace StartTrace()
@@ -116,6 +140,16 @@ public sealed class LatencyPageTests : IDisposable
             return m;
         }
 
+        public IReadOnlyList<PadDevice> Gamepads() => Pads.ToList();
+
+        public IPadSource StartPad(PadDevice device)
+        {
+            if (PadError is not null) throw PadError;
+            var p = new FakePad();
+            PadSources.Add(p);
+            return p;
+        }
+
         public (double CoarsestMs, double FinestMs, double CurrentMs)? QueryTimer() => Timer;
 
         public SleepRun RunTimer(uint requested, int count, CancellationToken ct)
@@ -124,6 +158,14 @@ public sealed class LatencyPageTests : IDisposable
             lock (TimerRuns) { TimerRuns.Add((requested, count)); n = TimerRuns.Count; }
             if (TimerError is not null) throw TimerError;
             return new SleepRun(requested, requested == 0 ? 15.6 : requested / 10000.0, TimerMean?.Invoke(n) ?? 1.98, 1.5, 2.6, 0.2, new[] { 1.9, 2.0, 2.1 });
+        }
+
+        public WakeRun RunWake(int wakesPerCpu, CancellationToken ct)
+        {
+            int n;
+            lock (WakeRuns) { WakeRuns.Add(wakesPerCpu); n = WakeRuns.Count; }
+            if (WakeError is not null) throw WakeError;
+            return Wake?.Invoke(n) ?? new WakeRun(new[] { (0, new[] { 20.0, 21, 19, 22 }), (1, new[] { 18.0, 400, 20, 19 }) });
         }
 
         public string? FrameCaptureExe() => Exe;
@@ -581,6 +623,226 @@ public sealed class LatencyPageTests : IDisposable
         svc.Timer = null;
         bench.Refresh();
         Assert.Equal("", bench.Resolution);
+    }
+
+    // ---------- Bufferbloat ----------
+
+    static BufferbloatViewModel NewBloat(FakeLatency svc) => new(svc) { Pings = 20, Interval = TimeSpan.FromMilliseconds(1) };
+
+    static async Task Step(BufferbloatViewModel bloat, System.Windows.Input.ICommand command)
+    {
+        Assert.True(command.CanExecute(null));
+        command.Execute(null);
+        await WaitUntil(() => bloat.IsIdle);
+    }
+
+    [Fact]
+    public async Task BufferbloatGradesEachLoadedStepAgainstIdleAndSaysWhatToDo()
+    {
+        var svc = new FakeLatency();
+        var router = svc.Gates[0];
+        var load = 0.0;  // ms the load adds on the internet path
+        svc.ReplyFor = a => a.Equals(router) ? 1.0 : 15.0 + load;
+        var bloat = NewBloat(svc);
+        Assert.False(bloat.HasRows);
+
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((1_000, 1_000)); // idle: nothing moves
+        await Step(bloat, bloat.IdleCommand);
+        Assert.Equal(Txt.BloatPhaseDone(BloatPhase.Idle), bloat.Status);
+        Assert.Equal("1.1.1.1", Assert.Single(svc.Resolved));
+        Assert.Contains(svc.Probed, p => p.Equals(router));   // both hosts pinged
+        Assert.Contains(svc.Probed, p => p.Equals(IPAddress.Parse("1.1.1.1")));
+        Assert.StartsWith("Internet 15.0 ms", bloat.Rows.Single().Value);
+
+        load = 45;
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((1_000_000_000, 0)); // a big download during the step
+        await Step(bloat, bloat.DownloadCommand);
+        var grade = bloat.Rows.Single(r => r.Label == Txt.BloatGradeLabel(BloatPhase.Download));
+        Assert.Equal(Txt.BloatGradeValue(BloatGrade.B, 45), grade.Value);
+        Assert.Contains(Txt.BloatFix, bloat.Advice);
+        Assert.DoesNotContain(Txt.BloatLocal, bloat.Advice); // the router stayed at 1 ms
+
+        // an upload that never loaded the link says so instead of grading
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((0, 0));
+        await Step(bloat, bloat.UploadCommand);
+        Assert.Equal("–", bloat.Rows.Single(r => r.Label == Txt.BloatGradeLabel(BloatPhase.Upload)).Value);
+        Assert.Contains("wasn't loaded", bloat.Advice);
+        Assert.Equal(6, svc.ProbesDisposed); // two probes per step, every one disposed
+    }
+
+    [Fact]
+    public async Task BufferbloatSeesALocalQueueAndAGoodLinkAndANewIdleClearsOldSteps()
+    {
+        var svc = new FakeLatency();
+        var router = svc.Gates[0];
+        var load = 0.0;
+        svc.ReplyFor = a => (a.Equals(router) ? 1.0 : 15.0) + load;
+        var bloat = NewBloat(svc);
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((0, 0));
+        await Step(bloat, bloat.IdleCommand);
+        load = 3;  // A+: a good link
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((500_000_000, 0));
+        await Step(bloat, bloat.DownloadCommand);
+        Assert.Equal(Txt.BloatGood, bloat.Advice);
+        load = 80; // the router rises as much: the queue is on the local link
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((500_000_000, 0));
+        await Step(bloat, bloat.DownloadCommand);
+        Assert.Contains(Txt.BloatLocal, bloat.Advice);
+        Assert.Contains(Txt.BloatFix, bloat.Advice);
+
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((0, 0));
+        await Step(bloat, bloat.IdleCommand);
+        Assert.Single(bloat.Rows);    // the loaded step belonged to the old baseline
+        Assert.Equal("", bloat.Advice);
+    }
+
+    [Fact]
+    public async Task BufferbloatNeedsIdleFirstRefusesABadHostAndStopsOnLeavingTheTab()
+    {
+        var svc = new FakeLatency();
+        var bloat = NewBloat(svc);
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((900_000_000, 0));
+        await Step(bloat, bloat.DownloadCommand);
+        Assert.Equal(Txt.BloatNeedIdle, bloat.Status);
+        Assert.DoesNotContain(bloat.Rows, r => r.Label.StartsWith("Grade", StringComparison.Ordinal));
+
+        svc.ReplyFor = _ => null; // a firewall eats every echo
+        svc.Bytes.Enqueue((0, 0)); svc.Bytes.Enqueue((0, 0));
+        await Step(bloat, bloat.IdleCommand);
+        Assert.True(bloat.IsError);
+        Assert.Equal(Txt.BloatNoReply("1.1.1.1"), bloat.Status);
+        svc.ReplyFor = null;
+
+        bloat.Host = "not a host!";
+        Assert.Equal(Txt.PingInvalidHost, bloat.HostError);
+        Assert.False(bloat.IdleCommand.CanExecute(null));
+        bloat.Host = "example.org";
+        svc.ResolveError = new System.Net.Sockets.SocketException(11001);
+        await Step(bloat, bloat.IdleCommand);
+        Assert.True(bloat.IsError);
+        svc.ResolveError = null;
+
+        var page = NewPage(svc);
+        page.SelectTabCommand.Execute("bufferbloat");
+        Assert.True(page.IsBloatTab);
+        page.Bloat.Interval = TimeSpan.FromMilliseconds(200);
+        page.Bloat.IdleCommand.Execute(null);
+        await WaitUntil(() => page.Bloat.IsRunning && svc.Probed.Count > 4);
+        page.SelectTabCommand.Execute("ping");
+        await WaitUntil(() => page.Bloat.IsIdle);
+        Assert.False(page.Bloat.IsRunning);
+        Assert.Equal(Txt.BloatStopped, page.Bloat.Status);
+        Assert.False(page.Bloat.HasRows); // a stopped step isn't kept
+    }
+
+    // ---------- Controller ----------
+
+    static PadSample Pad(double ms, double lx = 0, double ly = 0, double rx = 0, double ry = 0, double l2 = 0, double r2 = 0, PadButtons b = PadButtons.None) =>
+        new(ms, lx, ly, rx, ry, l2, r2, b);
+
+    [Fact]
+    public void TheControllerTabListsPadsAndLeavingItStopsReading()
+    {
+        var svc = new FakeLatency();
+        var page = NewPage(svc);
+        page.SelectTabCommand.Execute("controller");
+        Assert.True(page.IsControllerTab);
+        Assert.False(page.IsMouseTab);
+        var pad = page.Controller;
+        Assert.Equal("DualShock 4", pad.Device!.Label);
+        Assert.Equal(Txt.PadIdle, pad.Status);
+        pad.TestCommand.Execute(null);
+        Assert.False(svc.PadSources[0].Disposed);
+        page.SelectTabCommand.Execute("timer");
+        Assert.True(svc.PadSources[0].Disposed);
+        Assert.True(pad.IsIdle);
+
+        svc.Pads.Clear();
+        page.SelectTabCommand.Execute("controller");
+        Assert.Null(pad.Device);
+        Assert.Equal(Txt.PadNone, pad.Status);
+        Assert.False(pad.TestCommand.CanExecute(null));
+        Assert.False(pad.RestCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void RestStopsByItselfAfterThreeSecondsAndShowsTheDrift()
+    {
+        var svc = new FakeLatency();
+        var pad = new ControllerTestViewModel(svc);
+        pad.Refresh();
+        pad.RestCommand.Execute(null);
+        Assert.Equal(Txt.PadResting, pad.Status);
+        Assert.False(pad.TestCommand.CanExecute(null)); // busy resting
+        var source = Assert.Single(svc.PadSources);
+        for (var ms = 0; ms < 2000; ms += 4) source.Send(Pad(ms, lx: 0.08, ly: 0.06, rx: 0.01));
+        pad.Tick();
+        Assert.False(source.Disposed); // 2 s: not done yet
+        Assert.StartsWith("Left", pad.Live);
+        for (var ms = 2000; ms <= 3000; ms += 4) source.Send(Pad(ms, lx: 0.08, ly: 0.06, rx: 0.01));
+        pad.Tick();
+        Assert.True(source.Disposed);
+        Assert.Equal(Txt.PadDone(751), pad.Status);
+        Assert.Equal(Txt.PadRestValue(ControllerTest.Rest(new[] { (0.08, 0.06) })), pad.RestRows[0].Value);
+        Assert.StartsWith("Drifts", pad.RestRows[0].Value);
+        Assert.StartsWith("Steady", pad.RestRows[1].Value);
+    }
+
+    [Fact]
+    public void TestRecordsUntilStopThenShowsCirclesTriggersButtonsAndRate()
+    {
+        var svc = new FakeLatency();
+        var pad = new ControllerTestViewModel(svc);
+        pad.Refresh();
+        pad.TestCommand.Execute(null);
+        Assert.Equal(Txt.PadStop, pad.TestText);
+        var source = Assert.Single(svc.PadSources);
+        for (var i = 0; i < 720; i++)
+        {
+            var a = i * Math.PI / 180;
+            var b = i is > 100 and < 110 ? PadButtons.A : i is > 200 and < 210 ? PadButtons.Home : PadButtons.None;
+            source.Send(Pad(i * 4, Math.Cos(a), Math.Sin(a), 0.9 * Math.Cos(a), 0.9 * Math.Sin(a), l2: i < 360 ? i / 359.0 : 0, r2: Math.Min(i / 720.0, 0.5), b: b));
+        }
+        pad.TestCommand.Execute(null);
+        Assert.True(source.Disposed);
+        Assert.Equal(Txt.PadTest, pad.TestText);
+        var rows = pad.Results.ToDictionary(r => r.Label, r => r.Value);
+        Assert.StartsWith("0.0 % off a circle", rows[Txt.PadLeftStick]);
+        Assert.StartsWith("10.0 % off a circle", rows[Txt.PadRightStick]);
+        Assert.StartsWith("Full travel", rows[Txt.PadLeftTrigger]);
+        Assert.Contains("never reached the end", rows[Txt.PadRightTrigger]);
+        Assert.Equal("Cross ×1, PS ×1", rows[Txt.PadButtonsLabel]); // PlayStation names on a DualShock 4
+        Assert.Equal(Txt.PadRateValue(250, 4), rows[Txt.PadRate]);
+        Assert.Equal(2, pad.Paths!.Count);
+        Assert.Equal(720, pad.Paths[0].Count);
+    }
+
+    [Fact]
+    public void ATestWithTooFewReportsHasNoRateAndAFailureStopsReading()
+    {
+        var svc = new FakeLatency();
+        var pad = new ControllerTestViewModel(svc);
+        pad.Refresh();
+        pad.TestCommand.Execute(null);
+        for (var i = 0; i < 5; i++) svc.PadSources[0].Send(Pad(i * 8));
+        pad.TestCommand.Execute(null);
+        Assert.Equal(Txt.PadNoRate, pad.Results.Single(r => r.Label == Txt.PadRate).Value);
+
+        pad.TestCommand.Execute(null);
+        svc.PadSources[1].Fail("gone");
+        pad.Tick();
+        Assert.True(svc.PadSources[1].Disposed);
+        Assert.Equal(Txt.PadFailed("gone"), pad.Status);
+        Assert.True(pad.IsIdle);
+
+        pad.TestCommand.Execute(null);
+        pad.TestCommand.Execute(null); // nothing arrived
+        Assert.Equal(Txt.PadNothing, pad.Status);
+
+        svc.PadError = new System.ComponentModel.Win32Exception(5);
+        pad.RestCommand.Execute(null);
+        Assert.StartsWith(Txt.PadFailed("")[..10], pad.Status);
+        Assert.True(pad.IsIdle);
     }
 
     // ---------- Mouse ----------
@@ -1222,6 +1484,48 @@ public sealed class LatencyPageTests : IDisposable
         await WaitUntil(() => tweaks.Calls.Count == 3);
         Assert.Equal($"restore {ab.Tweak.Value.Id}", tweaks.Calls[2]);
         await WaitUntil(() => !ab.RestoreCommand.CanExecute(null));   // restored once: nothing left to restore
+    }
+
+    [Fact]
+    public async Task AbMeasuresThreadWakeLatencyAsTwoMetrics()
+    {
+        // wakes 1-8 before at ~30 µs (p99), 9-16 after at ~12 µs: lower is better
+        static double[] At(double us, int n) => Enumerable.Range(0, 100).Select(i => us + (i % 7) + (n % 3)).ToArray();
+        var svc = new FakeLatency { Wake = n => new WakeRun(new[] { (0, At(n <= 8 ? 30 : 12, n)), (1, At(n <= 8 ? 31 : 13, n)) }) };
+        var (ab, _, _) = NewAb(svc);
+        ab.Source = ab.Sources.First(s => s.Value == "wake");
+        Assert.False(ab.UsesSeconds);
+        Assert.False(ab.UsesProgram);
+        ab.StartCommand.Execute(null);
+        await WaitUntil(() => ab.IsIdle && ab.HasResult);
+        Assert.Equal(16, svc.WakeRuns.Count);
+        Assert.All(svc.WakeRuns, w => Assert.Equal(AbViewModel.AbWakes, w));
+        Assert.Empty(svc.TimerRuns);
+        Assert.Equal(2, ab.Rows.Count);
+        Assert.All(ab.Rows, r => Assert.True(r.IsBetter));
+        Assert.StartsWith(Txt.AbMetricWakeP99, ab.Rows[0].Metric);
+    }
+
+    [Fact]
+    public async Task WakeTabShowsAllProcessorsTheWorstOneAndEachProcessor()
+    {
+        var svc = new FakeLatency();
+        var page = NewPage(svc);
+        var wake = page.Wake;
+        wake.Count = wake.Counts.First(c => c.Value == 2000);
+        wake.RunCommand.Execute(null);
+        await WaitUntil(() => wake.Cpus.Count == 2 && wake.RunCommand.CanExecute(null));
+        Assert.Equal(2000, Assert.Single(svc.WakeRuns));
+        Assert.Equal(Txt.WakeDone(8, 2), wake.Status);
+        Assert.Equal(Txt.WakeAll, wake.Summary[0].Label);
+        Assert.Contains("worst 400.0 µs", wake.Summary[0].Value);
+        Assert.Equal(Txt.WakeWorstValue(1, WakeLatency.Stats(new[] { 18.0, 400, 20, 19 })!), wake.Summary[1].Value);
+        Assert.Equal(new[] { Txt.WakeCpu(0), Txt.WakeCpu(1) }, wake.Cpus.Select(c => c.Label));
+
+        svc.WakeError = new InvalidOperationException("Windows refused a high-resolution timer.");
+        wake.RunCommand.Execute(null);
+        await WaitUntil(() => wake.Status.StartsWith("The measurement stopped", StringComparison.Ordinal) && wake.RunCommand.CanExecute(null));
+        Assert.Equal(Txt.WakeFailed("Windows refused a high-resolution timer."), wake.Status);
     }
 
     [Fact]

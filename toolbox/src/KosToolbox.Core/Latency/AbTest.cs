@@ -31,10 +31,12 @@ public static class AbTest
     public static readonly AbMetric FrameTime = new("frametime", Txt.AbMetricFrameTime, "ms", false);
     public static readonly AbMetric DpcMax = new("dpc-max", Txt.AbMetricDpc, "µs", false);
     public static readonly AbMetric Sleep1 = new("sleep1", Txt.AbMetricSleep1, "ms", false);
+    public static readonly AbMetric WakeP99 = new("wake-p99", Txt.AbMetricWakeP99, "µs", false);
+    public static readonly AbMetric WakeMean = new("wake-mean", Txt.AbMetricWakeMean, "µs", false);
 
     /// <summary>Every metric, by its key (a saved session names them by key).</summary>
     public static readonly IReadOnlyDictionary<string, AbMetric> MetricsByKey =
-        new[] { AverageFps, Low1Fps, Low01Fps, FrameTime, DpcMax, Sleep1 }.ToDictionary(m => m.Key, StringComparer.Ordinal);
+        new[] { AverageFps, Low1Fps, Low01Fps, FrameTime, DpcMax, Sleep1, WakeP99, WakeMean }.ToDictionary(m => m.Key, StringComparer.Ordinal);
 
     /// <summary>The frame metrics of one capture.</summary>
     public static IEnumerable<(AbMetric Metric, double Value)> FromFrames(FrameStats s) =>

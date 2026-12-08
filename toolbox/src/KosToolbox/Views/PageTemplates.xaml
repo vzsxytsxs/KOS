@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
@@ -1325,8 +1325,84 @@
                 </StackPanel>
             </StackPanel>
 
+            <!-- ===== Controller (sticks, triggers, buttons, report rate) ===== -->
+            <StackPanel Visibility="{Binding IsControllerTab, Converter={StaticResource BoolToVis}}">
+                <StackPanel DataContext="{Binding Controller}">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PadNote}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PadDeviceLabel}" VerticalAlignment="Center" Margin="0,0,6,6" />
+                                <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" DisplayMemberPath="Label" MinWidth="240" Margin="0,0,8,6"
+                                          IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{x:Static t:Txt.PadDeviceLabel}" />
+                                <Button Content="{x:Static t:Txt.PadRefresh}" Command="{Binding RefreshCommand}" Margin="0,0,12,6" />
+                                <Border Width="1" Height="22" Background="{StaticResource BorderBrush}" Margin="4,0,12,6" />
+                                <Button Content="{x:Static t:Txt.PadRest}" Command="{Binding RestCommand}" MinWidth="90" Margin="0,0,8,6" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="{Binding TestText}" Command="{Binding TestCommand}" MinWidth="90" Margin="0,0,8,6" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding Status}" FontWeight="SemiBold" Margin="0,6,0,0" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Live}" FontFamily="Consolas" Margin="0,4,0,0"
+                                       Visibility="{Binding Live, Converter={StaticResource NotEmptyToVis}}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PadRestTitle}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding RestRows}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PadTestTitle}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding Results}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PadPathTitle}" Margin="0,0,0,8" />
+                            <v:DataPlot Series="{Binding Paths}" Legend="{Binding PathNames}" StyleKind="Lines" XTitle="X" YTitle="Y" YMin="-1.1" YMax="1.1" Width="460" Height="440" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
             <!-- ===== Frames (PresentMon capture, saved captures, comparison): FramesTemplates.xaml ===== -->
             <ContentControl Content="{Binding Frames}" Focusable="False" Visibility="{Binding IsFramesTab, Converter={StaticResource BoolToVis}}" />
+
+            <!-- ===== Bufferbloat (ping idle and under the user's own download/upload) ===== -->
+            <StackPanel Visibility="{Binding IsBloatTab, Converter={StaticResource BoolToVis}}">
+                <StackPanel DataContext="{Binding Bloat}">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.BloatNote}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.BloatHostLabel}" VerticalAlignment="Center" Margin="0,0,6,6" />
+                                <TextBox Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" Margin="0,0,16,6" VerticalAlignment="Center"
+                                         AutomationProperties.Name="{x:Static t:Txt.BloatHostLabel}" IsEnabled="{Binding IsIdle}" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.BloatIdle}" Command="{Binding IdleCommand}" MinWidth="90" Margin="0,0,8,6" />
+                                <Button Content="{x:Static t:Txt.BloatDownload}" Command="{Binding DownloadCommand}" MinWidth="90" Margin="0,0,8,6" />
+                                <Button Content="{x:Static t:Txt.BloatUpload}" Command="{Binding UploadCommand}" MinWidth="90" Margin="0,0,8,6" />
+                                <Button Content="{x:Static t:Txt.BloatStop}" Command="{Binding StopCommand}" Margin="0,0,8,6" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding HostError}" Foreground="{StaticResource ErrorBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding HostError, Converter={StaticResource NotEmptyToVis}}" />
+                            <TextBlock Text="{Binding Status}" FontWeight="SemiBold" Margin="0,6,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding HasRows, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BloatResults}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding Rows}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding Advice, Converter={StaticResource NotEmptyToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.BloatAdvice}" Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding Advice}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
 
             <!-- ===== Ping (round trip, jitter and loss) ===== -->
             <StackPanel Visibility="{Binding IsPingTab, Converter={StaticResource BoolToVis}}">
@@ -1504,6 +1580,22 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+                <!-- Thread wake latency: timed wakes on every processor -->
+                <Border Style="{StaticResource Card}" Margin="0,10,0,0" DataContext="{Binding Wake}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.WakeTitle}" Margin="0,0,0,8" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.WakeNote}" TextWrapping="Wrap" />
+                        <WrapPanel Margin="0,12,0,0">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.WakeCountLabel}" VerticalAlignment="Center" Margin="0,0,6,6" />
+                            <ComboBox ItemsSource="{Binding Counts}" SelectedItem="{Binding Count}" DisplayMemberPath="Label" MinWidth="90" Margin="0,0,12,6"
+                                      AutomationProperties.Name="{x:Static t:Txt.WakeCountLabel}" />
+                            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.WakeRunButton}" Command="{Binding RunCommand}" MinWidth="90" Margin="0,0,8,6" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Status}" FontWeight="SemiBold" Margin="0,6,0,8" TextWrapping="Wrap" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Summary}" Grid.IsSharedSizeScope="True" Focusable="False" Margin="0,0,0,8" />
+                        <ItemsControl ItemsSource="{Binding Cpus}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- ===== DPC / ISR (like LatencyMon) ===== -->
