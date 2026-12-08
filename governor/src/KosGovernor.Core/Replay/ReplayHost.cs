@@ -331,11 +331,13 @@ internal sealed class ReplayHost : IDisposable
 
     public void Dispose()
     {
+        Running? r;
         lock (_lock)
         {
-            if (_running is { } r) Stop(r);
+            r = _running;
             _running = null;
         }
+        if (r is not null) Stop(r); // at the engine's exit, synchronously (a clip being written finishes), but never inside the lock
         _keys.Dispose();
     }
 
