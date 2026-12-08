@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -136,7 +137,21 @@ internal sealed class PhoneTerminalProcess : IPhoneTerminal
     /// <summary>Waits for the terminal to open the pipe and checks it is that process; anything else ends the session.</summary>
     internal static void Accept(NamedPipeServerStream pipe, int pid)
     {
-        if (!pipe.WaitForConnectionAsync().Wait(ConnectTimeout)) throw new InvalidOperationException("the terminal didn't open its pipes");
+        // Waits for the connection or the process's end, whichever comes first: a child that exits without opening its pipes (bad
+        // arguments, a missing DLL) never holds the caller for the whole timeout.
+        using var stop = new CancellationTokenSource();
+        var connect = pipe.WaitForConnectionAsync(stop.Token);
+        Process? child = null;
+        try { child = Process.GetProcessById(pid); }
+        catch (ArgumentException) { } // ended already: only a connection made before counts
+        using (child)
+        {
+            Task.WaitAny([connect, child?.WaitForExitAsync(stop.Token) ?? Task.CompletedTask], ConnectTimeout);
+            if (!connect.IsCompleted) ((IAsyncResult)connect).AsyncWaitHandle.WaitOne(250); // it may have connected just before it ended
+            stop.Cancel();
+            if (!connect.IsCompletedSuccessfully)
+                throw new InvalidOperationException(child is null || child.HasExited ? "the program ended before opening its pipes" : "the terminal didn't open its pipes");
+        }
         if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var client) || client != pid)
             throw new InvalidOperationException($"another process (pid {client}) opened the terminal's pipe");
     }

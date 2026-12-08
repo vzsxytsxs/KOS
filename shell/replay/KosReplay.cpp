@@ -1025,9 +1025,7 @@ namespace
 
     void Run()
     {
-        g_in = OpenPipe(g_options.PipeIn, GENERIC_READ);
-        g_out = OpenPipe(g_options.PipeOut, GENERIC_WRITE);
-        std::thread(Commands).detach();
+        std::thread(Commands).detach(); // the pipes are open already (wWinMain)
         LARGE_INTEGER c, f;
         QueryPerformanceFrequency(&f);
         QueryPerformanceCounter(&c);
@@ -1099,11 +1097,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
     if (!args.empty()) args.erase(args.begin());
     const auto problem = Parse(args, g_options);
     g_probe = g_options.Probe;
-    if (g_probe && !g_options.PipeOut.empty()) // KOS Governor's probe reads it there
-        try { g_out = OpenPipe(g_options.PipeOut, GENERIC_WRITE); }
-        catch (const Failure&) { return 5; } // nobody to tell
-    if (!problem.empty()) { Send("error arguments\t" + Utf8(problem)); return 2; }
-    if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) { Send("unavailable media\tWindows' Media Foundation isn't there."); return 3; }
+    // The pipes open first, so whatever follows (bad arguments, no Media Foundation) reaches the engine as a line instead of an exit it
+    // would wait on. The probe answers on its one pipe (KOS Governor reads it there).
+    try
+    {
+        if (!g_probe) g_in = OpenPipe(g_options.PipeIn, GENERIC_READ);
+        if (!g_probe || !g_options.PipeOut.empty()) g_out = OpenPipe(g_options.PipeOut, GENERIC_WRITE);
+    }
+    catch (const Failure&) { return 5; } // nobody to tell
+    if (!problem.empty()) { Send("unavailable arguments\t" + Utf8(problem)); Sleep(200); return 2; }
+    if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE)))
+    {
+        Send("unavailable media\tWindows' Media Foundation isn't there (an N edition of Windows needs the Media Feature Pack).");
+        Sleep(200); // the engine reads the line before the pipe closes
+        return 3;
+    }
     if (g_probe) { Probe(); return 0; }
     try { Run(); }
     catch (const Failure& f)

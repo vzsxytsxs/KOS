@@ -27,6 +27,7 @@ internal sealed class ReplayHost : IDisposable
     readonly object _lock = new();
     readonly List<DateTime> _starts = new();
     Running? _running;
+    bool _starting, _disposed;
     string? _unavailable, _unavailableFor;
     DateTime? _waitingForWindow;
     volatile string _state = "Off";
@@ -99,10 +100,10 @@ internal sealed class ReplayHost : IDisposable
             if (_running is { } r && (!wanted || r.Signature != signature || r.Ended))
             {
                 _running = null;
-                ThreadPool.QueueUserWorkItem(_ => Stop(r)); // its quit and wait (a clip being written) never hold the engine's loop
+                ThreadPool.QueueUserWorkItem(_ => StopLogged(r)); // its quit and wait (a clip being written) never hold the engine's loop
             }
             if (!wanted) { _state = s.Enabled ? "On: waits for gamemode" : "Off"; _waitingForWindow = null; return; }
-            if (_running is not null) return;
+            if (_running is not null || _starting) return;
             if (_unavailable is not null) { _state = $"Unavailable: {_unavailable}"; return; }
             var window = s.OnlyGame ? _gameWindow() : IntPtr.Zero;
             if (s.OnlyGame && window == IntPtr.Zero && _gamemode())
@@ -114,16 +115,40 @@ internal sealed class ReplayHost : IDisposable
             _waitingForWindow = null;
             if (!StartHost.MayStart(_starts, DateTime.UtcNow)) { _state = "Stopped: it ended too often (tried again later)"; return; }
             _starts.Add(DateTime.UtcNow);
-            try { _running = Start(s, signature, window); _state = "Starting"; }
-            catch (Exception ex)
-            {
-                Log.Error("Instant replay: KosReplay.exe couldn't start", ex);
-                _state = $"Couldn't start: {ex.Message}";
-            }
+            _starting = true;
+            _state = "Starting";
+            // Off the loop and the lock, like Stop: waiting for its pipes takes up to 10 s.
+            new Thread(() => Starting(s, signature, window)) { IsBackground = true, Name = "KOS Replay start" }.Start();
         }
     }
 
-    sealed class Running
+    /// <summary>Tests hold the start here to see that the engine's loop doesn't wait on it.</summary>
+    internal static Action? StartGate;
+
+    void Starting(ReplaySettings s, string signature, IntPtr window)
+    {
+        Running? r = null;
+        try
+        {
+            StartGate?.Invoke();
+            r = Start(s, signature, window);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Instant replay: KosReplay.exe couldn't start", ex);
+            _state = $"Couldn't start: {ex.Message}";
+        }
+        bool late;
+        lock (_lock)
+        {
+            _starting = false;
+            late = _disposed;
+            if (r is not null && !late) _running = r;
+        }
+        if (r is not null && late) StopLogged(r); // the engine stopped meanwhile
+    }
+
+    internal sealed class Running
     {
         public required SafeFileHandle Job;
         public required NamedPipeServerStream Input, Output;
@@ -166,6 +191,13 @@ internal sealed class ReplayHost : IDisposable
         }
     }
 
+    /// <summary>Stop on a thread of its own: anything thrown there is logged, never the end of the elevated engine (and its kill switch).</summary>
+    internal static void StopLogged(Running r)
+    {
+        try { Stop(r); }
+        catch (Exception ex) { Log.Error("Instant replay: stopping KosReplay.exe failed", ex); }
+    }
+
     static void Stop(Running r)
     {
         r.Stopping = true;
@@ -179,11 +211,24 @@ internal sealed class ReplayHost : IDisposable
     static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>A command to KosReplay.exe; one that stops reading its pipe is ended (its job closed) rather than waited on.</summary>
-    static bool Send(Running r, string command) => Send(r.Input, command, SendTimeout, () =>
+    internal static bool Send(Running r, string command) => Send(r.Input, command, SendTimeout, () =>
     {
         Log.Warn($"Instant replay: KosReplay.exe didn't take \"{command}\" within {SendTimeout.TotalSeconds:0} s; ended.");
-        r.Job.Dispose();
+        Abandon(r);
     });
+
+    /// <summary>
+    /// Ends a KosReplay.exe that stopped reading: its job closed, and the engine's pipe ends closed too (overlapped: closing cancels their
+    /// I/O), so a process of the user's that duplicated those handles keeps nothing the engine still trusts. Never "recording" again.
+    /// </summary>
+    internal static void Abandon(Running r)
+    {
+        r.Ready = false;
+        r.Ended = true;
+        r.Job.Dispose();
+        try { r.Input.Dispose(); } catch (IOException) { } // the pipe broke already
+        try { r.Output.Dispose(); } catch (IOException) { } // the pipe broke already
+    }
 
     /// <summary>Writes one line, waiting at most <paramref name="timeout"/>; past it <paramref name="stuck"/> runs (it should break the pipe).</summary>
     internal static bool Send(Stream input, string command, TimeSpan timeout, Action stuck)
@@ -240,9 +285,9 @@ internal sealed class ReplayHost : IDisposable
                 try { Handle(r, line); }
                 catch (Exception ex) { Log.Error("Instant replay: a line from KosReplay.exe failed", ex); }
             });
-            if (!fits) { Log.Warn($"Instant replay: a line from KosReplay.exe ran past {MaxLine} bytes; ended."); r.Job.Dispose(); }
+            if (!fits) { Log.Warn($"Instant replay: a line from KosReplay.exe ran past {MaxLine} bytes; ended."); Abandon(r); }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { } // the pipe closed
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException) { } // the pipe closed
         r.Ended = true;
         r.Ready = false;
         r.Gone.Set();
@@ -341,8 +386,9 @@ internal sealed class ReplayHost : IDisposable
         {
             r = _running;
             _running = null;
+            _disposed = true; // a start still under way stops what it started
         }
-        if (r is not null) Stop(r); // at the engine's exit, synchronously (a clip being written finishes), but never inside the lock
+        if (r is not null) StopLogged(r); // at the engine's exit, synchronously (a clip being written finishes), but never inside the lock
         _keys.Dispose();
     }
 

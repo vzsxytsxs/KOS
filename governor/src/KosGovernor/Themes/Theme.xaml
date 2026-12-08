@@ -761,6 +761,35 @@
         </Setter>
     </Style>
 
+    <!-- ===== Radio button (the check box's look, round; tabs have their own styles) ===== -->
+    <Style TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <DockPanel Background="Transparent">
+                        <Grid DockPanel.Dock="Left" Width="18" Height="18" VerticalAlignment="Center">
+                            <Ellipse x:Name="ring" StrokeThickness="1" Stroke="{StaticResource BorderStrongBrush}" Fill="{StaticResource ControlBrush}" />
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource TextBrush}" Opacity="0"
+                                     v:Motion.ShowWhen="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Grid>
+                        <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ring" Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ===== Progress (determinate only: shows real progress only) ===== -->
     <Style TargetType="ProgressBar">
         <Setter Property="Height" Value="3" />

@@ -232,4 +232,101 @@ public sealed class ReplaySettingsTests
         Assert.Equal("the GPU failed", ReplayProbe.Parse(["error gpu\tthe GPU failed", "end"]).Unavailable);
         Assert.Contains("isn't installed", ReplayProbe.Run(null).Unavailable);
     }
+
+    static string Cmd => Path.Combine(Environment.SystemDirectory, "cmd.exe");
+
+    [Fact]
+    public void AChildThatEndsWithoutOpeningItsPipesNeverHoldsTheCallerForTheWholeTimeout()
+    {
+        using var pipe = PhoneTerminalProcess.Pipe("KOS-test-" + Guid.NewGuid().ToString("N"), System.IO.Pipes.PipeDirection.In,
+            System.Security.Principal.WindowsIdentity.GetCurrent().User!);
+        using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Cmd, "/d /c exit 3") { CreateNoWindow = true })!;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var e = Assert.Throws<InvalidOperationException>(() => PhoneTerminalProcess.Accept(pipe, child.Id));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"waited {clock.Elapsed}"); // the timeout is 10 s
+        Assert.Contains("ended before opening its pipes", e.Message);
+    }
+
+    [Fact]
+    public void KosReplaysStartNeverHoldsTheEnginesLoopAndStartsOnceAtATime()
+    {
+        var config = With(r => { r.Enabled = true; r.When = ReplayWhen.Always; r.SaveHotkey = null!; r.ToggleHotkey = null!; }); // no hotkeys taken in a test
+        using var gate = new ManualResetEventSlim();
+        var starts = 0;
+        ReplayHost.StartGate = () => { Interlocked.Increment(ref starts); gate.Wait(TimeSpan.FromSeconds(10)); };
+        try
+        {
+            using var host = new ReplayHost(() => config, () => false, () => null, () => IntPtr.Zero, (_, _, _) => { });
+            var tick = new Thread(host.Sync) { IsBackground = true };
+            tick.Start();
+            Assert.True(tick.Join(TimeSpan.FromSeconds(2)), "the engine's loop waited on KosReplay's start");
+            Assert.Equal("Starting", host.State);
+            host.Sync(); // the next tick while it starts: no second KosReplay
+            gate.Set();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!host.State.StartsWith("Couldn't start") && clock.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(20);
+            Assert.StartsWith("Couldn't start", host.State); // no KosReplay.exe beside the tests
+            Assert.Equal(1, starts);
+        }
+        finally { ReplayHost.StartGate = null; }
+    }
+
+    [Fact]
+    public void AKosReplayThatStopsReadingIsAbandonedWithTheEnginesPipeEnds()
+    {
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var name = "KOS-test-" + Guid.NewGuid().ToString("N");
+        var input = PhoneTerminalProcess.Pipe(name + "-in", System.IO.Pipes.PipeDirection.Out, user);
+        var output = PhoneTerminalProcess.Pipe(name + "-out", System.IO.Pipes.PipeDirection.In, user);
+        using var reader = new System.IO.Pipes.NamedPipeClientStream(".", name + "-in", System.IO.Pipes.PipeDirection.In); // connected, never reads
+        using var writer = new System.IO.Pipes.NamedPipeClientStream(".", name + "-out", System.IO.Pipes.PipeDirection.Out);
+        reader.Connect(2000);
+        writer.Connect(2000);
+        input.WaitForConnection();
+        output.WaitForConnection();
+        var r = new ReplayHost.Running { Job = new Microsoft.Win32.SafeHandles.SafeFileHandle(IntPtr.Zero, true), Input = input, Output = output, Signature = "", Pid = 0, Ready = true };
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(ReplayHost.Send(r, "save" + new string(' ', 1 << 20))); // more than the pipe holds: the write waits on a reader that never reads
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"waited {clock.Elapsed}");
+        Assert.False(r.Ready); // never "recording" again
+        Assert.True(r.Ended);
+        Assert.Throws<ObjectDisposedException>(() => input.SafePipeHandle); // the engine's ends are closed, whoever holds a copy of the other
+        Assert.Throws<ObjectDisposedException>(() => output.SafePipeHandle);
+    }
+
+    [Fact]
+    public void AFailingStopIsLoggedNeverThrownOnItsThread()
+    {
+        var name = "KOS-test-" + Guid.NewGuid().ToString("N");
+        var input = PhoneTerminalProcess.Pipe(name, System.IO.Pipes.PipeDirection.Out, System.Security.Principal.WindowsIdentity.GetCurrent().User!);
+        input.Dispose(); // "quit" can't be written: said, not thrown
+        var r = new ReplayHost.Running { Job = new Microsoft.Win32.SafeHandles.SafeFileHandle(IntPtr.Zero, true), Input = input, Output = null!, Signature = "", Pid = 0 };
+        r.Gone.Set();
+        ReplayHost.StopLogged(r); // Stop throws (no output pipe): on a pool thread that would end the elevated engine
+    }
+
+    [Fact]
+    public void TheProbeRunsAsTheEngineRunsKosReplayAndNeverWaitsPastItsLimit()
+    {
+        static string To(string pipe) => $@"\\.\pipe\{pipe}";
+        Assert.Equal("KosReplay.exe couldn't run: odd", ReplayProbe.Run(Cmd, _ => throw new FormatException("odd"), TimeSpan.FromSeconds(1)).Error); // any failure
+        var answered = ReplayProbe.Run(Cmd, pipe => $"cmd.exe /d /c (echo encoder h264	NVIDIA H.264&echo end) > {To(pipe)}", TimeSpan.FromSeconds(10));
+        if (UserLaunch.ShellSession() is null)
+        {
+            Assert.StartsWith("KosReplay.exe couldn't run", answered.Error); // a CI runner: no user to run it as, said and not thrown
+            return;
+        }
+        Assert.Null(answered.Error);
+        Assert.Equal([("h264", "NVIDIA H.264")], answered.Encoders);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var mute = ReplayProbe.Run(Cmd, pipe => $"cmd.exe /d /c (ping -n 30 127.0.0.1 >nul) > {To(pipe)}", TimeSpan.FromSeconds(1));
+        Assert.Equal("KosReplay.exe didn't answer.", mute.Error);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"waited {clock.Elapsed}");
+
+        clock.Restart();
+        var gone = ReplayProbe.Run(Cmd, _ => "cmd.exe /d /c exit 3", TimeSpan.FromSeconds(10));
+        Assert.Contains("ended before opening its pipes", gone.Error);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"waited {clock.Elapsed}"); // not the 10 s connection timeout
+    }
 }

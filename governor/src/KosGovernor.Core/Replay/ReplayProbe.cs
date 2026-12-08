@@ -40,27 +40,33 @@ public sealed record ReplayProbe(IReadOnlyList<(string Codec, string Name)> Enco
     {
         if (exe is null || !File.Exists(exe)) return new([], [], [], "KosReplay.exe isn't installed with KOS Engine.");
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return new([], [], [], owner);
+        return Run(exe, pipe => $"\"{exe}\" --probe --pipe-out {pipe}", TimeSpan.FromSeconds(15));
+    }
+
+    /// <summary>The probe's run itself (the tests give their own program): <paramref name="commandLine"/> gets the pipe's name.</summary>
+    internal static ReplayProbe Run(string exe, Func<string, string> commandLine, TimeSpan wait)
+    {
         try
         {
             var name = "KOS-replay-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
             using var output = PhoneTerminalProcess.Pipe(name, System.IO.Pipes.PipeDirection.In, System.Security.Principal.WindowsIdentity.GetCurrent().User!);
-            var (job, pid) = PhoneTerminalProcess.StartInJob(exe, $"\"{exe}\" --probe --pipe-out {name}", Path.GetDirectoryName(exe)!, "KOS Replay's probe");
+            var (job, pid) = PhoneTerminalProcess.StartInJob(exe, commandLine(name), Path.GetDirectoryName(exe)!, "KOS Replay's probe");
             using (job) // closed: the probe ends with it, answered or not
             {
                 PhoneTerminalProcess.Accept(output, pid);
                 var lines = new List<string>();
-                var read = ReplayHost.OwnThread(() => ReplayHost.ReadLines(output, l => { if (lines.Count < MaxLines) lines.Add(l); }));
-                if (!read.Wait(15_000)) return new([], [], [], "KosReplay.exe didn't answer.");
-                return Parse(lines);
+                var read = ReplayHost.OwnThread(() => ReplayHost.ReadLines(output, l => { lock (lines) if (lines.Count < MaxLines) lines.Add(l); }));
+                if (!read.Wait(wait)) return new([], [], [], "KosReplay.exe didn't answer.");
+                lock (lines) return Parse(lines);
             }
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (AggregateException ex) when (ex.InnerException is { } inner)
+        {
+            return new([], [], [], $"KosReplay.exe couldn't run: {inner.Message}");
+        }
+        catch (Exception ex) // whatever it was, the page says the probe failed (KOS Governor runs it off its UI thread, never to crash)
         {
             return new([], [], [], $"KosReplay.exe couldn't run: {ex.Message}");
-        }
-        catch (AggregateException ex) when (ex.InnerException is IOException or ObjectDisposedException)
-        {
-            return new([], [], [], $"KosReplay.exe couldn't run: {ex.InnerException.Message}");
         }
     }
 }
