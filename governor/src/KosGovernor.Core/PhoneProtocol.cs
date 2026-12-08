@@ -91,8 +91,12 @@ public sealed class PhoneMessage
     public string? Mac { get; set; }
     public bool? Power { get; set; }
     public bool? Shot { get; set; }
+    /// <summary>"hello": whether saving a clip from the phone is on.</summary>
+    public bool? Clip { get; set; }
     /// <summary>"state": the library id of the game that turned gamemode on ("" none).</summary>
     public string? GameId { get; set; }
+    /// <summary>"state": whether KOS Engine's instant replay is recording now (the phone's "Save clip" button).</summary>
+    public bool? Replay { get; set; }
     /// <summary>"games": the library.</summary>
     public PhoneGame[]? Games { get; set; }
     /// <summary>"cover"/"shot": a JPEG, base64; "shot": its size and the saved file's name.</summary>
@@ -223,7 +227,7 @@ public sealed class PhoneDeckItem
 /// <summary>What the engine reads for the phone once a second while a phone is connected.</summary>
 public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, int RamUsedMb, int RamTotalMb, int Fps, bool Gamemode,
     int Profile, string[] Profiles, string Game, bool Hung, string[] Running, PhoneDirector Director, Dictionary<string, int> Options, string[] Held,
-    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1, string GameProfile = "", string GameId = "")
+    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1, string GameProfile = "", string GameId = "", bool Replay = false)
 {
     public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false, [], new PhoneDirector(), new(), []);
 
@@ -247,6 +251,7 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
         m.Gamemode = D(Gamemode, last?.Gamemode);
         m.Profile = D(Profile, last?.Profile);
         m.Hung = D(Hung, last?.Hung);
+        m.Replay = D(Replay, last?.Replay);
         if (last is null || !Profiles.SequenceEqual(last.Profiles)) { m.Profiles = Profiles; changed = true; }
         if (last is null || Game != last.Game) { m.Game = Game; changed = true; }
         if (last is null || GameProfile != last.GameProfile) { m.GameProfile = GameProfile; changed = true; }

@@ -296,6 +296,8 @@ public sealed class GamePanel : ObservableObject
     public string Fps { get; set; } = "";
     public IReadOnlyList<GameChoice> Modes { get; private set; } = [];
     public GameChoice? Mode { get; set; }
+    public IReadOnlyList<GameChoice> ReplayChoices { get; } = [new(Txt.GameReplayAsSet, null), new(Txt.GameReplayOn, true), new(Txt.GameReplayOff, false)];
+    public GameChoice? Replay { get; set; }
     public string LightingHelp => Txt.GameLightingHelp;
     public string DpiHelp => Txt.GamePanelDpiHelp;
 
@@ -348,7 +350,8 @@ public sealed class GamePanel : ObservableObject
         Equalizer = Pick(EqChoices, own?.Equalizer);
         Fps = own?.FpsLimit?.ToString() ?? "";
         Modes = [new(Txt.GameUnchanged, null), .. _host.DisplayModes().Select(m => new GameChoice(m.ToString(), m))];
-        Mode = own?.DisplayMode is { } mode ? Modes.FirstOrDefault(m => m.Value is DisplayModeSetting d && d.ToString() == mode.ToString()) ?? Modes[0] : Modes[0];
+        Replay = Pick(ReplayChoices, own?.Replay);
+        Mode = own?.DisplayMode is { } mode ?Modes.FirstOrDefault(m => m.Value is DisplayModeSetting d && d.ToString() == mode.ToString()) ?? Modes[0] : Modes[0];
         LoadHistory();
         Raise(string.Empty);
     }
@@ -374,6 +377,7 @@ public sealed class GamePanel : ObservableObject
             Dpi = Number(Dpi, Txt.GameDpiLabel, ref bad), PollingHz = Polling?.Value as int?,
             Lighting = Lighting?.Value as LightingEffect?, Color = Number(Color.TrimStart('#'), Txt.GameColorLabel, ref bad, System.Globalization.NumberStyles.AllowHexSpecifier),
             Equalizer = Equalizer?.Value as string, FpsLimit = Number(Fps, Txt.GameFpsLabel, ref bad), DisplayMode = Mode?.Value as DisplayModeSetting,
+            Replay = Replay?.Value as bool?,
         };
         if (s.Lighting is null) s.Color = null;
         problem = bad;

@@ -50,6 +50,10 @@ public sealed record EngineFacts
     public int PhoneClients { get; init; }
     /// <summary>Games in the library cache (games.json).</summary>
     public int LibraryGames { get; init; }
+    /// <summary>The instant replay's state ("Off", "Recording (...)", "Unavailable: ..."); its process is KosReplay.exe, not this one.</summary>
+    public string Replay { get; init; } = "Off";
+    /// <summary>The quick panel's state ("Off", "On", "On, but another program has its key").</summary>
+    public string Panel { get; init; } = "Off";
 }
 
 public static class EngineStatus
@@ -80,6 +84,9 @@ public static class EngineStatus
                 f.PhoneApi, EngineTask.Phone),
             Line("Game library", f.LibraryGames == 0 ? "No games found" : $"{f.LibraryGames} game{(f.LibraryGames == 1 ? "" : "s")} · read again when a launcher's files change",
                 f.LibraryGames > 0, EngineTask.Library),
+            new("Instant replay", f.Replay.StartsWith("Recording", StringComparison.Ordinal) ? f.Replay + " · its own process, KosReplay.exe" : f.Replay,
+                f.Replay.StartsWith("Recording", StringComparison.Ordinal)),
+            new("Quick panel", f.Panel == "On" ? "On · its window waits hidden until its key" : f.Panel, f.Panel == "On"),
             Line("Tray and this window", "Open", true, EngineTask.Tray),
         };
         // What no task accounts for: the runtime, the configuration in memory, threads waiting.

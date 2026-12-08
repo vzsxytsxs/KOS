@@ -25,3 +25,9 @@ if not exist "%OUT%\start" mkdir "%OUT%\start"
 if not exist "%OUT%\core" mkdir "%OUT%\core"
 cl /nologo %DEFS% /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib || exit /b 1
 cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStartCore.dll" /Fo"%OUT%\core\\" /guard:cf /link /guard:cf windowsapp.lib user32.lib advapi32.lib || exit /b 1
+rem KOS Replay (replay\): the engine's instant replay process (Windows' capture, the GPU's hardware encoder through Media Foundation), and
+rem KosReplayCore.dll, its ring buffers, timeline and command line for the xUnit tests. No network library is linked.
+if not exist "%OUT%\replay" mkdir "%OUT%\replay"
+if not exist "%OUT%\replaycore" mkdir "%OUT%\replaycore"
+cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0replay\KosReplay.cpp" "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplay.exe" /Fo"%OUT%\replay\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /DELAYLOAD:d3d11.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:mmdevapi.dll windowsapp.lib d3d11.lib dxgi.lib mfplat.lib mfuuid.lib mfreadwrite.lib mmdevapi.lib ole32.lib user32.lib shell32.lib propsys.lib delayimp.lib || exit /b 1
+cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplayCore.dll" /Fo"%OUT%\replaycore\\" /guard:cf /link /guard:cf || exit /b 1

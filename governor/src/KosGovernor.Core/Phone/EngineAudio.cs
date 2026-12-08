@@ -84,6 +84,9 @@ public sealed unsafe class EngineAudio : IEngineAudio
     internal static int Percent(float scalar) => (int)Math.Round(Math.Clamp(scalar, 0f, 1f) * 100, MidpointRounding.AwayFromZero);
 
     /// <summary>One entry per program (its first session), at most <see cref="MaxApps"/>.</summary>
+    /// <summary>The instant replay's own process: its capture of the sound is a session too, but it plays nothing.</summary>
+    internal static bool IsOwnCapture(string imagePath) => Path.GetFileName(imagePath).Equals("KosReplay.exe", StringComparison.OrdinalIgnoreCase);
+
     internal static AudioApp[] Distinct(IEnumerable<AudioApp> apps) => apps.DistinctBy(a => a.Id).Take(MaxApps).ToArray();
 
     // ---------- reading ----------
@@ -195,7 +198,7 @@ public sealed unsafe class EngineAudio : IEngineAudio
                     {
                         uint pid;
                         if (((delegate* unmanaged<nint, uint*, int>)Slot(control2, 14))(control2, &pid) < 0) continue; // GetProcessId
-                        if (ProcessControl.ImagePath((int)pid) is not { } path) continue;
+                        if (ProcessControl.ImagePath((int)pid) is not { } path || IsOwnCapture(path)) continue;
                         char* display = null;
                         string? shown = null;
                         if (((delegate* unmanaged<nint, char**, int>)Slot(control, 4))(control, &display) >= 0 && display != null) // GetDisplayName

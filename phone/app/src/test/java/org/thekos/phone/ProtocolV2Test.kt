@@ -20,6 +20,13 @@ class ProtocolV2Test {
         assertEquals("Turn on Screenshots in KOS Toolbox (System › Phone).", Replies.text("shot-off"))
     }
 
+    @Test fun hello_carries_the_clip_switch_off_unless_said() {
+        assertEquals(true, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"clip":true}""")).clip)
+        assertEquals(false, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"shot":true}""")).clip) // an older PC: hidden
+        assertEquals("Turn on Save clip in KOS Toolbox (System › Phone).", Replies.text("clip-off"))
+        assertEquals("12 clips an hour from phones: try again later.", Replies.text("clip-limit"))
+    }
+
     @Test fun hello_carries_the_version_the_mac_and_the_power_switch() {
         assertEquals(PcInfo(2, "AA:BB:CC:0D:0E:0F", true), PcInfo.parse(JSONObject("""{"t":"hello","v":2,"pc":"PC","mac":"aa:bb:cc:0d:0e:0f","power":true}""")))
         assertEquals(PcInfo(2, "", true), PcInfo.parse(JSONObject("""{"t":"hello","v":2,"mac":"aa-bb-cc-0d-0e-0f","power":1}"""))) // a bad MAC is dropped; 1 = on
@@ -120,6 +127,17 @@ class ProtocolV2Test {
         assertNull(Requests.play(11, "added:" + "\\".repeat(500))) // each backslash doubles in JSON: over the PC's 1024 bytes
         for (bad in listOf("hibernate", "logoff", "")) try { Requests.power(12, bad); throw AssertionError("sent power $bad") } catch (_: IllegalArgumentException) { }
         try { Requests.media(13, "stop"); throw AssertionError("sent media stop") } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun save_clip_shows_only_while_the_replay_records_and_its_refusals_say_why() {
+        assertTrue(JSONObject("""{"t":"clip","n":14}""").similar(Requests.clip(14)))
+        assertFalse(PcState().replay) // a PC that never says: no button
+        val on = PcState().apply(JSONObject("""{"replay":true}"""))
+        assertTrue(on.replay)
+        assertTrue(on.apply(JSONObject("""{"cpu":3}""")).replay) // a line without it keeps it
+        assertFalse(on.apply(JSONObject("""{"replay":false}""")).replay)
+        for (code in listOf("replay-off", "replay-not-recording", "replay-unavailable", "clip-busy", "clip-off", "clip-limit"))
+            assertFalse(code, Replies.text(code).startsWith("The PC refused:"))
     }
 
     @Test fun covers_are_asked_one_at_a_time_and_each_once() {

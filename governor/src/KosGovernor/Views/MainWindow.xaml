@@ -1116,6 +1116,139 @@
                                     </StackPanel>
                                 </ScrollViewer>
 
+                                <!-- Instant replay: KosReplay.exe keeps the last seconds in memory; a hotkey saves them as an MP4. -->
+                                <ScrollViewer Visibility="{Binding IsReplay, Converter={StaticResource BoolToVis}}" VerticalScrollBarVisibility="Auto">
+                                    <Grid Margin="14,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MaxWidth="460" />
+                                            <ColumnDefinition Width="28" />
+                                            <ColumnDefinition Width="*" MaxWidth="460" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                        <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,14">
+                                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ReplayOn}" Content="Instant replay" AutomationProperties.Name="Instant replay" />
+                                            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                       Text="KOS Engine keeps the last seconds in memory and saves them as an MP4 when you press the key. Only the GPU's own video encoder records; off, its process doesn't run. Nothing leaves this PC." />
+                                            <TextBlock Text="{Binding ReplayEncoderText}" Style="{StaticResource Secondary}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="1" IsEnabled="{Binding ReplayAvailable}">
+                                            <TextBlock Style="{StaticResource SectionLabel}" Text="When it records" />
+                                            <RadioButton Content="While gamemode is on" IsChecked="{Binding ReplayWhenGamemode}" GroupName="ReplayWhen" Margin="0,0,0,6" />
+                                            <RadioButton Content="All the time" IsChecked="{Binding ReplayWhenAlways}" GroupName="ReplayWhen" />
+                                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                       Text="A game can be left out in the toolbox's Games page, in its panel." />
+
+                                            <TextBlock Style="{StaticResource SectionLabel}" Text="Picture" Margin="0,22,0,10" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                                <TextBlock Text="Resolution" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding ReplayResolutions}" SelectedItem="{Binding ReplayResolution}" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="Replay resolution" />
+                                                <TextBlock Grid.Row="1" Text="Frame rate" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
+                                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ReplayFrameRates}" SelectedItem="{Binding ReplayFps}" ItemStringFormat="{}{0} FPS" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="Replay frame rate" />
+                                                <TextBlock Grid.Row="2" Text="Codec" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
+                                                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ReplayCodecs}" SelectedItem="{Binding ReplayCodec}" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="Replay codec" />
+                                                <TextBlock Grid.Row="3" Text="Quality" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+                                                    <ComboBox ItemsSource="{Binding ReplayQualities}" SelectedItem="{Binding ReplayQuality}" Width="140" AutomationProperties.Name="Replay quality" />
+                                                    <TextBox Text="{Binding ReplayKbps, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="26" Margin="8,0,4,0" IsEnabled="{Binding ReplayCustomBitrate}"
+                                                             Visibility="{Binding ReplayCustomBitrate, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Replay bitrate in Mbit/s" />
+                                                    <TextBlock Text="Mbit/s" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Visibility="{Binding ReplayCustomBitrate, Converter={StaticResource BoolToVis}}" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <TextBlock Text="{Binding ReplayBitrateText}" Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,6,0,0" />
+                                            <TextBlock Text="{Binding ReplaySecondsText}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,14,0,0" />
+                                            <Slider Minimum="15" Maximum="300" TickFrequency="15" IsSnapToTickEnabled="True" SmallChange="15" LargeChange="60" Width="300" HorizontalAlignment="Left"
+                                                    Value="{Binding ReplaySeconds, Delay=400}" Margin="0,2,0,0" AutomationProperties.Name="Clip length" />
+                                            <CheckBox Margin="0,12,0,0" IsChecked="{Binding ReplayOnlyGame}">
+                                                <TextBlock TextWrapping="Wrap" MaxWidth="400" Text="Only the game's window (the whole monitor when no game is in front)" />
+                                            </CheckBox>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="1" Grid.Column="2" IsEnabled="{Binding ReplayAvailable}">
+                                            <TextBlock Style="{StaticResource SectionLabel}" Text="Sound" />
+                                            <RadioButton Content="The PC's whole sound" IsChecked="{Binding ReplayAudioSystem}" GroupName="ReplayAudio" Margin="0,0,0,6" />
+                                            <RadioButton Content="Only these programs" IsChecked="{Binding ReplayAudioApps}" GroupName="ReplayAudio" Margin="0,0,0,6" />
+                                            <RadioButton Content="No program sound" IsChecked="{Binding ReplayAudioNone}" GroupName="ReplayAudio" />
+                                            <TextBlock Text="{Binding ReplayAppsText}" Margin="26,8,0,4" TextWrapping="Wrap" />
+                                            <DockPanel Margin="26,0,0,0">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Clear" Margin="6,0,0,0" Command="{Binding ClearReplayAppsCommand}" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Add" Margin="6,0,0,0" Command="{Binding AddReplayAppCommand}" />
+                                                <ComboBox Style="{StaticResource EditableCombo}" IsEditable="True" ItemsSource="{Binding ReplaySoundApps}" Text="{Binding ReplayNewApp, UpdateSourceTrigger=PropertyChanged}"
+                                                          Tag="game.exe" AutomationProperties.Name="Program whose sound is recorded" />
+                                            </DockPanel>
+                                            <TextBlock Text="Microphone" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,16,0,4" />
+                                            <ComboBox ItemsSource="{Binding ReplayMics}" SelectedItem="{Binding ReplayMic}" DisplayMemberPath="Name" Width="300" HorizontalAlignment="Left" AutomationProperties.Name="Replay microphone" />
+                                            <TextBlock Text="{Binding ReplayOutVolume, StringFormat=Program sound volume: {0} %}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,14,0,0" />
+                                            <Slider Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Width="300" HorizontalAlignment="Left" Value="{Binding ReplayOutVolume, Delay=400}" AutomationProperties.Name="Program sound volume" />
+                                            <TextBlock Text="{Binding ReplayMicVolume, StringFormat=Microphone volume: {0} %}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" />
+                                            <Slider Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Width="300" HorizontalAlignment="Left" Value="{Binding ReplayMicVolume, Delay=400}"
+                                                    IsEnabled="{Binding ReplayMicOn}" AutomationProperties.Name="Microphone volume" />
+                                            <CheckBox Margin="0,10,0,0" IsChecked="{Binding ReplaySeparateTracks}" Content="Separate sound tracks too (programs, microphone)" />
+
+                                            <TextBlock Style="{StaticResource SectionLabel}" Text="Clips" Margin="0,22,0,10" />
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Default" Margin="6,0,0,0" Command="{Binding DefaultReplayFolderCommand}" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Choose" Command="{Binding ChooseReplayFolderCommand}" />
+                                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding ReplayFolderText}">
+                                                    <Run Text="Saved to" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    <Run Text="{Binding ReplayFolderText, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </DockPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                <TextBlock Text="Keep at most" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBox Text="{Binding ReplayLimitGb, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="26" AutomationProperties.Name="Clip folder limit in GB" />
+                                                <TextBlock Text="GB of clips (the oldest go; 0 = no limit)" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                            </StackPanel>
+                                            <DockPanel Margin="0,14,0,0">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Change" Command="{Binding ChangeReplaySaveHotkeyCommand}" />
+                                                <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <Run Text="Save clip" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    <Run Text="{Binding ReplaySaveHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                </TextBlock>
+                                            </DockPanel>
+                                            <DockPanel Margin="0,6,0,0">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Change" Command="{Binding ChangeReplayToggleHotkeyCommand}" />
+                                                <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <Run Text="Replay on or off" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    <Run Text="{Binding ReplayToggleHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                </TextBlock>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </ScrollViewer>
+
+                                <!-- Quick panel -->
+                                <ScrollViewer Visibility="{Binding IsPanel, Converter={StaticResource BoolToVis}}" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="14,12" MaxWidth="560" HorizontalAlignment="Left">
+                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PanelOn}" Content="Quick panel" AutomationProperties.Name="Quick panel" />
+                                        <TextBlock Style="{StaticResource Secondary}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                   Text="A window of KOS Engine over the game, opened by its key: nothing is put into the game. It never takes the focus from the game, so a full-screen game stays in full screen. While it is open, arrows, Enter, Tab and Esc are its own (the game doesn't get them) and the mouse works on it; Esc or the key again closes it. Over a game in exclusive full screen it doesn't open and says why." />
+                                        <DockPanel Margin="0,14,0,0">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="Change" Command="{Binding ChangePanelHotkeyCommand}" />
+                                            <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <Run Text="Open or close" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                <Run Text="{Binding PanelHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                            </TextBlock>
+                                        </DockPanel>
+                                        <CheckBox IsChecked="{Binding PanelInCaptures}" Content="Screenshots and clips can show the panel" Margin="0,12,0,0" />
+                                        <TextBlock Style="{StaticResource SectionLabel}" Text="What it shows" Margin="0,18,0,6" />
+                                        <ItemsControl ItemsSource="{Binding PanelParts}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox IsChecked="{Binding IsShown}" Margin="0,0,0,8" AutomationProperties.Name="{Binding Name}">
+                                                        <TextBlock>
+                                                            <Run Text="{Binding Name, Mode=OneWay}" />
+                                                            <Run Text="{Binding Help, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
+                                                        </TextBlock>
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+
                                 <!-- General -->
                                 <ScrollViewer Visibility="{Binding IsGeneral, Converter={StaticResource BoolToVis}}" VerticalScrollBarVisibility="Auto">
                                     <Grid Margin="14,12">

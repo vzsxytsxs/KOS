@@ -40,7 +40,10 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
     /// <summary>The GPU's load: Windows' GPU engine counter (any vendor, Task Manager's number), else NVAPI's on an NVIDIA card; -1 unknown.</summary>
     internal static int GpuPercent(int? counter, uint? nvidia) => counter ?? (nvidia is { } n ? (int)Math.Min(n, 100) : -1);
 
-    public PhoneSnapshot Read()
+    public PhoneSnapshot Read() => Read(GetForegroundWindow());
+
+    /// <summary>The readings with <paramref name="window"/> as the window in front (the quick panel reads the game it opened over).</summary>
+    internal PhoneSnapshot Read(IntPtr window)
     {
         var m = new Native.MemoryStatus { Length = (uint)Marshal.SizeOf<Native.MemoryStatus>() };
         var memory = Native.GlobalMemoryStatusEx(ref m);
@@ -48,7 +51,7 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
         int cpuTemp = -1;
         try { if (_cpu?.Read().TemperatureC is { } t) cpuTemp = (int)Math.Round(t); }
         catch (Exception ex) { Log.Warn($"Phone API: reading the CPU temperature failed ({ex.Message})."); _cpu?.Dispose(); _cpu = null; }
-        var (game, (fps, frameTimeUs), hung) = Foreground();
+        var (game, (fps, frameTimeUs), hung) = Foreground(window);
         var config = engine.Config;
         static int Mb(ulong? bytes) => bytes is { } b ? (int)Math.Min(b >> 20, int.MaxValue) : -1;
         return new PhoneSnapshot(
@@ -59,7 +62,7 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
             Profiles: config.Profiles.Select(p => p.Name).ToArray(), Game: engine.GamemodeGame ?? game, Hung: hung, Running: [],
             Director: PhoneDirector.From(engine.Gamemode ? engine.LastDirector : null), Options: PhoneOptions.Read(config), Held: PhoneOptions.Held(config, engine.EffectiveSystem),
             FrameTimeUs: frameTimeUs, VramUsedMb: Mb(gpu?.VramUsed), VramTotalMb: Mb(gpu?.VramTotal), GpuClockMhz: gpu?.GraphicsMhz is { } mhz ? (int)mhz : -1, GameProfile: engine.GameProfile ?? "",
-            GameId: engine.GamemodeLibraryId is { } libraryId ? PhoneId(libraryId) : "");
+            GameId: engine.GamemodeLibraryId is { } libraryId ? PhoneId(libraryId) : "", Replay: ReplayHost.Current?.Recording == true);
     }
 
     int? ReadGpuCounter()
@@ -88,14 +91,15 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
 
     /// <summary>The game in front (a listed game), its frame rate and last frame time from RTSS (-1 unknown), and whether Windows says its
     /// window stopped responding.</summary>
-    (string Game, (int Fps, int FrameTimeUs) Frames, bool Hung) Foreground()
+    (string Game, (int Fps, int FrameTimeUs) Frames, bool Hung) Foreground(IntPtr window)
     {
-        var window = GetForegroundWindow();
         if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out var pid) == 0 || pid == 0) return ("", (-1, -1), false);
         var name = ProcessControl.ImagePath(pid) is { } path ? Path.GetFileName(path) : null;
         if (name is null || !engine.IsGame(name)) return ("", (-1, -1), false);
         return (engine.GameLabel(name), Rtss.Frames(pid), IsHungAppWindow(window));
     }
+
+    public string? SaveClip() => ReplayHost.Current is { } replay ? replay.Save() : "replay-off"; // Save's null means saved: "?." with "??" would turn it into replay-off
 
     public void SetGamemode(bool on)
     {

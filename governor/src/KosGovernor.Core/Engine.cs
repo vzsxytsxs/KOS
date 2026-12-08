@@ -103,6 +103,8 @@ public sealed class Engine
     /// <summary>The gamemode settings the engine acts on (the profile's, less what anti-cheat compatibility holds off): the phone shows which.</summary>
     /// The phone's options are the active profile's, so during a game's own profile it compares with the active one under the same switch.
     internal GamemodeSystemSettings EffectiveSystem => _sessionSystem is null ? Sys : AntiCheatPolicy.Effective(Config.Active.System, _anti.On);
+    /// <summary>Anti-cheat compatibility holds RTSS and the rest off now (the quick panel says why its frame limit can't change).</summary>
+    internal bool AntiCheatOn => _anti.On;
     /// <summary>The thread director's last snapshot (the phone's live view); null before the first.</summary>
     internal DirectorSnapshot? LastDirector { get; private set; }
     public bool Gamemode { get; private set; }
@@ -453,6 +455,9 @@ public sealed class Engine
         RefreshCompat();
         Rebuild();
         if (SystemEffects) KeepRtss();
+        // The frame limit changed while gamemode is on (the quick panel): RTSS follows now, journaled like the rest.
+        if (SystemEffects && Gamemode && _system is { } system && Sys.RtssFrameLimit != (int)(system.RtssLimitSet ?? 0))
+            GamemodeSystem.Step("RTSS frame limit", () => GamemodeSystem.ChangeFrameLimit(system, Sys.RtssFrameLimit, () => Rtss.ReadLimit(), l => Rtss.WriteLimit(l), GamemodeSystem.Save));
         Log.Info($"Configuration loaded: profile \"{Current.Name}\", {_active.Count} rule(s){(Gamemode ? " with gamemode" : "")}, automatic gamemode {(Config.AutoGamemode.Enabled ? "on" : "off")}.");
         ConfigChanged?.Invoke();
     }

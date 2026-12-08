@@ -31,6 +31,7 @@ public interface IPhoneService
     /// <summary>Power from the phone: its own switch.</summary>
     void SetPower(bool on);
     void SetShot(bool on);
+    void SetClip(bool on);
     /// <summary>Each connected physical adapter's Wake on Magic Packet.</summary>
     IReadOnlyList<WakeStatus> Wake();
     /// <summary>Turns it on for that adapter (restarting it); true when Windows asks for a restart.</summary>
@@ -55,6 +56,7 @@ sealed class RealPhoneService : IPhoneService
     public string? TerminalAccountProblem() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
     public void SetPower(bool on) => PhoneControl.SetPower(on);
     public void SetShot(bool on) => PhoneControl.SetShot(on);
+    public void SetClip(bool on) => PhoneControl.SetClip(on);
     public IReadOnlyList<WakeStatus> Wake() => PhoneWake.Read(KosGovernor.Core.ScreenshotSettings.KosImage);
     public Task<bool> TurnWakeOnAsync(string instanceId) => PhoneWake.TurnOnAsync(instanceId);
 }

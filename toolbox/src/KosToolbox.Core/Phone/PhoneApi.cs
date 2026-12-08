@@ -49,6 +49,8 @@ public sealed class PhoneApiState
     public bool PowerEnabled { get; set; }
     /// <summary>Screenshots from the phone (the PC's screen sent to it): their own switch, off by default (protocol version 2).</summary>
     public bool ShotEnabled { get; set; }
+    /// <summary>Save clip from the phone (the instant replay's last seconds written to the PC; older clips may go over the folder's limit): its own switch, off by default.</summary>
+    public bool ClipEnabled { get; set; }
 }
 
 public enum PairResult { Paired, NoCode, Expired, Wrong, Full }

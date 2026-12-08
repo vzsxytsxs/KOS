@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -44,31 +45,22 @@ internal sealed class PhoneTerminalProcess : IPhoneTerminal
         var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!; // the engine runs as the logged-in user (its task's interactive token)
         _input = Pipe(name + "-in", PipeDirection.Out, user);
         _output = Pipe(name + "-out", PipeDirection.In, user);
-        _job = CreateJobObject(IntPtr.Zero, null);
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        // The outer cmd (as the user) opens the pipes and gives them to the inner one as its input and output. /d: no AutoRun commands
+        // from the registry; UTF-8 output.
+        var line = $"cmd.exe /d /q /c \"\"{cmd}\" /d /q /k chcp 65001>nul <\\\\.\\pipe\\{name}-in >\\\\.\\pipe\\{name}-out 2>&1\"";
         try
         {
-            if (_job.IsInvalid) throw Error("creating the job");
-            var limits = new ExtendedLimits { BasicLimitFlags = 0x2000 }; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            if (!SetInformationJobObject(_job, 9, ref limits, Marshal.SizeOf<ExtendedLimits>())) throw Error("limiting the job");
-            var si = new UserLaunch.StartupInfoEx { Flags = 0x1, ShowWindow = 0 }; // STARTF_USESHOWWINDOW, SW_HIDE
-            var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
-            // The outer cmd (as the user) opens the pipes and gives them to the inner one as its input and output. /d: no AutoRun commands
-            // from the registry; UTF-8 output. CREATE_SUSPENDED | CREATE_NO_WINDOW: in the job before it runs anything.
-            var line = $"cmd.exe /d /q /c \"\"{cmd}\" /d /q /k chcp 65001>nul <\\\\.\\pipe\\{name}-in >\\\\.\\pipe\\{name}-out 2>&1\"";
-            var (process, thread, pid) = UserLaunch.CreateUnelevated(cmd, line, 0x4 | 0x08000000, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ref si);
-            _pid = pid;
+            (_job, _pid) = StartInJob(cmd, line, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "the terminal");
             try
             {
-                if (!AssignProcessToJobObject(_job, process)) { TerminateProcess(process, 1); throw Error("putting the terminal in its job"); }
-                UserLaunch.ResumeThread(thread);
+                Accept(_input, _pid);
+                Accept(_output, _pid);
             }
-            finally { CloseHandle(thread); CloseHandle(process); }
-            Accept(_input, pid);
-            Accept(_output, pid);
+            catch { _job.Dispose(); throw; } // ends whatever started
         }
         catch
         {
-            _job.Dispose(); // ends whatever started
             _input.Dispose();
             _output.Dispose();
             throw;
@@ -76,10 +68,40 @@ internal sealed class PhoneTerminalProcess : IPhoneTerminal
         new Thread(Read) { IsBackground = true, Name = "KOS phone terminal" }.Start();
     }
 
+    /// <summary>
+    /// Starts <paramref name="exe"/> as the logged-in user without administrator rights (<see cref="UserLaunch.CreateUnelevated"/>), with no
+    /// window, inside a job that ends it and all it started when the job's handle closes (disposed, or the engine stops). CREATE_SUSPENDED: in
+    /// the job before it runs anything. Also KOS Replay's process (<see cref="ReplayHost"/>).
+    /// </summary>
+    internal static (SafeFileHandle Job, int Pid) StartInJob(string exe, string commandLine, string directory, string what)
+    {
+        var job = CreateJobObject(IntPtr.Zero, null);
+        try
+        {
+            if (job.IsInvalid) throw Error("creating the job");
+            var limits = new ExtendedLimits { BasicLimitFlags = 0x2000 }; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf<ExtendedLimits>())) throw Error("limiting the job");
+            var si = new UserLaunch.StartupInfoEx { Flags = 0x1, ShowWindow = 0 }; // STARTF_USESHOWWINDOW, SW_HIDE
+            var (process, thread, pid) = UserLaunch.CreateUnelevated(exe, commandLine, 0x4 | 0x08000000, directory, ref si); // CREATE_SUSPENDED | CREATE_NO_WINDOW
+            try
+            {
+                if (!AssignProcessToJobObject(job, process)) { TerminateProcess(process, 1); throw Error($"putting {what} in its job"); }
+                UserLaunch.ResumeThread(thread);
+            }
+            finally { CloseHandle(thread); CloseHandle(process); }
+            return (job, pid);
+        }
+        catch
+        {
+            job.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>The terminal's process (tests check its token).</summary>
     public int Pid => _pid;
 
-    static NamedPipeServerStream Pipe(string name, PipeDirection direction, System.Security.Principal.SecurityIdentifier user)
+    internal static NamedPipeServerStream Pipe(string name, PipeDirection direction, System.Security.Principal.SecurityIdentifier user)
     {
         // Only the user (read and write), SYSTEM and Administrators
         var security = new PipeSecurity();
@@ -113,9 +135,23 @@ internal sealed class PhoneTerminalProcess : IPhoneTerminal
     [DllImport("advapi32.dll")] static extern uint SetSecurityInfo(SafePipeHandle handle, int type, uint info, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
     /// <summary>Waits for the terminal to open the pipe and checks it is that process; anything else ends the session.</summary>
-    static void Accept(NamedPipeServerStream pipe, int pid)
+    internal static void Accept(NamedPipeServerStream pipe, int pid)
     {
-        if (!pipe.WaitForConnectionAsync().Wait(ConnectTimeout)) throw new InvalidOperationException("the terminal didn't open its pipes");
+        // Waits for the connection or the process's end, whichever comes first: a child that exits without opening its pipes (bad
+        // arguments, a missing DLL) never holds the caller for the whole timeout.
+        using var stop = new CancellationTokenSource();
+        var connect = pipe.WaitForConnectionAsync(stop.Token);
+        Process? child = null;
+        try { child = Process.GetProcessById(pid); }
+        catch (ArgumentException) { } // ended already: only a connection made before counts
+        using (child)
+        {
+            Task.WaitAny([connect, child?.WaitForExitAsync(stop.Token) ?? Task.CompletedTask], ConnectTimeout);
+            if (!connect.IsCompleted) ((IAsyncResult)connect).AsyncWaitHandle.WaitOne(250); // it may have connected just before it ended
+            stop.Cancel();
+            if (!connect.IsCompletedSuccessfully)
+                throw new InvalidOperationException(child is null || child.HasExited ? "the program ended before opening its pipes" : "the terminal didn't open its pipes");
+        }
         if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var client) || client != pid)
             throw new InvalidOperationException($"another process (pid {client}) opened the terminal's pipe");
     }

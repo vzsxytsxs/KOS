@@ -94,6 +94,13 @@ fun WakeCard(woke: String?, onWake: () -> Unit) = KCard(gap = 10.dp) {
     woke?.let { T(it, color = Kos.Muted) }
 }
 
+/** Saves the last seconds the PC's instant replay holds (shown only while it records). */
+@Composable
+fun ClipCard(online: Boolean, onClip: () -> Unit) = KCard(gap = 10.dp) {
+    KButton("Save clip", primary = true, enabled = online, onClick = onClip)
+    T("The PC keeps the last seconds of the game: this saves them as a video on the PC.", color = Kos.Muted)
+}
+
 /** A screenshot of the PC's screen, shown full width, with Save (Android 10 and newer: MediaStore, no permission). */
 @Composable
 fun ShotCard(shot: ImageBitmap?, pending: Boolean, online: Boolean, canSave: Boolean, onShot: () -> Unit, onSave: () -> Unit) = KCard(gap = 10.dp) {

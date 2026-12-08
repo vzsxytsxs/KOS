@@ -61,7 +61,7 @@ public sealed partial class ConfigViewModel
         set
         {
             if (Set(ref _capturing, value))
-                foreach (var n in new[] { nameof(HotkeyText), nameof(KillswitchHotkeyText), nameof(RegionHotkeyText), nameof(FullHotkeyText) }) Raise(n);
+                foreach (var n in new[] { nameof(HotkeyText), nameof(KillswitchHotkeyText), nameof(RegionHotkeyText), nameof(FullHotkeyText), nameof(ReplaySaveHotkeyText), nameof(ReplayToggleHotkeyText), nameof(PanelHotkeyText) }) Raise(n);
         }
     }
 
@@ -84,6 +84,9 @@ public sealed partial class ConfigViewModel
             case "killswitch": Mutate(c => c.KillswitchHotkey = hk, "Killswitch hotkey saved."); break;
             case "region": Mutate(c => c.Screenshots.RegionHotkey = hk, "Screenshot key saved."); break;
             case "full": Mutate(c => c.Screenshots.FullHotkey = hk, "Screenshot key saved."); break;
+            case "replay-save": Mutate(c => c.Replay.SaveHotkey = hk, "Save clip key saved."); break;
+            case "replay-toggle": Mutate(c => c.Replay.ToggleHotkey = hk, "Replay on/off key saved."); break;
+            case "panel": Mutate(c => c.Panel.Hotkey = hk, "Quick panel key saved."); break;
             default: Mutate(c => c.Hotkey = hk, "Hotkey saved."); break;
         }
     }

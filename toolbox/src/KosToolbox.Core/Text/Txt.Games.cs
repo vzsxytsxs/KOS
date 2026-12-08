@@ -22,6 +22,9 @@ public static partial class Txt
         GameDpiLabel = "Mouse DPI", GamePollingLabel = "Polling rate", GameLightingLabel = "Lighting", GameColorLabel = "Color (hex)",
         GameEqLabel = "Equalizer", GameFpsLabel = "FPS limit", GameModeLabel = "Resolution and refresh rate",
         GameUnchanged = "Unchanged", GamePanelActiveProfile = "The active profile", GameHdrOn = "On", GameHdrOff = "Off",
+        GameReplayLabel = "Instant replay", GameReplayAsSet = "As KOS Governor's replay settings say", GameReplayOff = "Off for this game",
+        GameReplayOn = "On for this game (also with the replay off)",
+        GameReplayHelp = "Whether KOS Engine's instant replay records while this game has gamemode on (KOS Governor › Instant replay has the rest of its settings).",
         GameHistoryTitle = "History", GameHistoryNone = "No session recorded yet: the history starts the next time this game turns gamemode on.";
 
     public static string GameProgramUnknown(string launcher) =>

@@ -49,7 +49,9 @@ public static class EngineHost
         var gpu = new GamemodeGpuHost(fans);
         // NVML opened for the GPU profile is closed in the same task scope, so the status window doesn't book its ~20 MB to another task.
         using (GpuTuner.UseNvml()) gpu.RecoverAtStart();
-        engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on, engine.GameSettings?.GpuProfile is null ? null : engine.GameSettings.Name); };
+        var gpuSwitching = new object(); // gamemode and the quick panel write the GPU profile one at a time
+        void SwitchGpu(bool on) { lock (gpuSwitching) using (TaskMeter.Measure(EngineTask.GpuProfile)) using (GpuTuner.UseNvml()) gpu.Switch(on, engine.GameSettings?.GpuProfile is null ? null : engine.GameSettings.Name); }
+        engine.GamemodeSwitched += SwitchGpu;
         Tray? shown = null;
         var display = new GamemodeDisplayHost(); // a game's vibrance and HDR
         display.RecoverAtStart();
@@ -61,8 +63,10 @@ public static class EngineHost
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Equalizer)) SwitchEqualizer(on, engine.GameSettings?.Equalizer); };
         var recovery = new GpuRecovery();
         PhoneApiRunner? phoneApi = null; // made below; the status window reads it
+        ReplayHost? replayState = null; // likewise
+        QuickPanelHost? panelState = null;
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Balloon(title, text, warning: true));
-        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi), sample), firewall.Answer);
+        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState), sample), firewall.Answer);
         shown = tray;
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Balloon(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
@@ -75,6 +79,16 @@ public static class EngineHost
             report.Sections.Any(s => s.Lines.Any(l => l.Warning)));
         var shell = new ShellHost(text => tray.Balloon("Taskbar style", text, warning: true));
         var start = new StartHost(text => tray.Notice("KOS Start", text, warning: true)); // its own notice: the way back when no Start menu opens
+        // The instant replay: KosReplay.exe runs only while it is wanted (on, and gamemode on unless it records always).
+        using var replay = new ReplayHost(() => engine.Config, () => engine.Gamemode, () => engine.GameSettings, () => GameWindow(engine), tray.Notice);
+        replayState = ReplayHost.Current = replay;
+        engine.ConfigChanged += () => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay));
+        engine.GamemodeSwitched += _ => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay));
+        // The quick panel: its window is made hidden now on its own thread, so its key shows it at once.
+        using var panel = new QuickPanelHost(engine, tray.Notice, SwitchGpu);
+        panelState = panel;
+        panel.Sync();
+        engine.ConfigChanged += panel.Sync;
         var batteries = new PeripheralBatteryMonitor((title, text) => tray.Balloon(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
         batteries.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
@@ -110,6 +124,7 @@ public static class EngineHost
                 try { using (TaskMeter.Measure(EngineTask.GpuProfile)) recovery.Tick(fans); }
                 catch (Exception ex) { Log.Error("Checking for a display driver reset failed", ex); }
                 SyncFirewall();
+                SyncReplay(replay);
                 try { using (TaskMeter.Measure(EngineTask.Shell)) { tray.SetDarkApps(DarkApps.Wanted(), DarkApps.Wanted(DarkApps.FolderApps), DarkApps.Wanted(DarkApps.MenuApps)); shell.Sync(start.Sync()); } } // the switches first: neither throws
                 catch (Exception ex) { Log.Error("KOS Shell check failed", ex); }
                 tray.Refresh();
@@ -152,6 +167,27 @@ public static class EngineHost
     }
 
     [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr process); // -1 = the process itself
+
+    static readonly object ReplaySync = new();
+
+    /// <summary>The replay follows the settings and gamemode (worker tick, or right after a change); one at a time.</summary>
+    static void SyncReplay(ReplayHost replay)
+    {
+        lock (ReplaySync)
+            try { replay.Sync(); }
+            catch (Exception ex) { Log.Error("Instant replay check failed", ex); }
+    }
+
+    /// <summary>The window in front when it is a game's (the replay records only it when asked); zero otherwise.</summary>
+    static IntPtr GameWindow(Engine engine)
+    {
+        var window = GetForegroundWindow();
+        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out var pid) == 0 || pid == 0) return IntPtr.Zero;
+        return ProcessControl.ImagePath(pid) is { } path && engine.IsGame(Path.GetFileName(path)) ? window : IntPtr.Zero;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
 
     /// <summary>KOS Equalizer: each device it's on for plays its gamemode profile (on) or its usual one (off).</summary>
     static void SwitchEqualizer(bool gamemode, string? game = null)
@@ -203,7 +239,7 @@ public static class EngineHost
     }
 
     /// <summary>What the status window's lines are built from; the files are read only while it is open.</summary>
-    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone)
+    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay, QuickPanelHost? panel)
     {
         static T? Try<T>(Func<T?> read) where T : class
         {
@@ -227,7 +263,7 @@ public static class EngineHost
             EqualizerBypassed = KosToolbox.Core.Audio.EqConfig.Bypassed,
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
-            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0,
+            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? "Off", Panel = panel?.State ?? "Off",
         };
     }
 
@@ -248,6 +284,8 @@ public static class EngineHost
     public static string? ToolboxPath => Find("toolbox", "KosToolbox.exe");
     public static string? FirewallPath => Find("firewall", "KosFirewall.exe");
     public static string? EqualizerPath => Find("equalizer", "KosEqualizer.exe");
+    /// <summary>The instant replay's process, installed beside the engine.</summary>
+    public static string? ReplayPath => Find("engine", "KosReplay.exe");
 
     /// <summary>
     /// Starts the engine (already elevated) if it isn't running. Without the engine executable next to it (the interface run

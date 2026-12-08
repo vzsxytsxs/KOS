@@ -102,7 +102,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid.Resources>
                     <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"><Setter Property="Margin" Value="0,4" /></Style>
@@ -165,7 +165,11 @@
                 <TextBlock Grid.Row="9" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameModeLabel}" />
                 <ComboBox Grid.Row="9" Grid.Column="1" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" AutomationProperties.Name="{x:Static t:Txt.GameModeLabel}" />
 
-                <StackPanel Grid.Row="10" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,12,0,0">
+                <TextBlock Grid.Row="10" Style="{StaticResource GameLabel}" Text="{x:Static t:Txt.GameReplayLabel}" ToolTip="{x:Static t:Txt.GameReplayHelp}" />
+                <ComboBox Grid.Row="10" Grid.Column="1" ItemsSource="{Binding ReplayChoices}" SelectedItem="{Binding Replay}" ToolTip="{x:Static t:Txt.GameReplayHelp}"
+                          AutomationProperties.Name="{x:Static t:Txt.GameReplayLabel}" />
+
+                <StackPanel Grid.Row="11" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,12,0,0">
                     <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GameSave}" Command="{Binding SaveCommand}" Margin="0,0,8,0" MinWidth="80" />
                     <Button Content="{x:Static t:Txt.GameReset}" Command="{Binding ResetCommand}" />
                 </StackPanel>

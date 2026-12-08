@@ -328,6 +328,29 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
     }
 
     [Fact]
+    public void TheInstantReplayIsListedAsInformationOnly()
+    {
+        var f = Clean("vgc"); // an anti-cheat installed: a MayBlock finding would stay MayBlock, Info stays Info
+        f.Use = new GovernorUse(false, false, false, Replay: true);
+        var replay = Assert.Single(AntiCheatCompat.Check(f).Findings, x => x.Id == "kos-replay");
+        Assert.Equal(AntiCheatSeverity.Info, replay.Severity);
+        Assert.Empty(replay.AppliesTo); // no anti-cheat is documented against it: not a caution for "any kernel anti-cheat" either
+        Assert.Null(replay.Fix);
+        Assert.Contains("Information only", replay.Text);
+        f.Use = new GovernorUse(false, false, false);
+        Assert.DoesNotContain(AntiCheatCompat.Check(f).Findings, x => x.Id == "kos-replay");
+        // Read from the Governor's config: Replay.Enabled at the top level, with or without profiles.
+        Assert.True(SystemReader.ParseGovernor("""{ "Replay": { "Enabled": true }, "Profiles": [] }""").Replay);
+        Assert.True(SystemReader.ParseGovernor("""{ "Replay": { "Enabled": true }, "Profiles": [ { "System": { "ThreadDirector": true } } ] }""").Replay);
+        // ... or a game's own "on" with the replay off; a game's "off" alone is not a use.
+        Assert.True(SystemReader.ParseGovernor("""{ "Replay": { "Enabled": false }, "AutoGamemode": { "PerGame": [ { "Name": "a", "Replay": false }, { "Name": "cs2", "Replay": true } ] } }""").Replay);
+        Assert.False(SystemReader.ParseGovernor("""{ "Replay": { "Enabled": false }, "AutoGamemode": { "PerGame": [ { "Name": "cs2", "Replay": false } ] } }""").Replay);
+        Assert.False(SystemReader.ParseGovernor("""{ "Replay": { "Enabled": false }, "Profiles": [] }""").Replay);
+        Assert.False(SystemReader.ParseGovernor("""{ "Replay": { "Enabled": 1 }, "Profiles": [] }""").Replay);
+        Assert.False(SystemReader.ParseGovernor("""{ "Profiles": [] }""").Replay);
+    }
+
+    [Fact]
     public void NothingSetInGovernorOrNoConfigIsNoFinding()
     {
         var f = Clean("vgc");

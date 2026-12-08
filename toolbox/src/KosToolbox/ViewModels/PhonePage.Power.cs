@@ -26,12 +26,18 @@ public sealed partial class PhonePageViewModel
     public ICommand ShotToggleCommand => _shotToggle ??= new AsyncCommand(() => Change(() => _svc.SetShot(!ShotOn), () => ShotOn ? Txt.PhoneShotTurnedOn : Txt.PhoneShotTurnedOff), () => !_busy && !NeedsAdmin);
     ICommand? _shotToggle;
 
+    public bool ClipOn => _state.ClipEnabled;
+    public string ClipToggleText => ClipOn ? Txt.PhoneClipTurnOff : Txt.PhoneClipTurnOn;
+    public string ClipStatus => ClipOn ? Txt.PhoneClipOnText : Txt.PhoneClipOffText;
+    public ICommand ClipToggleCommand => _clipToggle ??= new AsyncCommand(() => Change(() => _svc.SetClip(!ClipOn), () => ClipOn ? Txt.PhoneClipTurnedOn : Txt.PhoneClipTurnedOff), () => !_busy && !NeedsAdmin);
+    ICommand? _clipToggle;
+
     public IReadOnlyList<WakeRow> Wake { get => _wake; private set { Set(ref _wake, value); Raise(nameof(NoWake)); } }
     public bool NoWake => _wake.Count == 0;
 
     void ShowPower()
     {
-        foreach (var name in new[] { nameof(PowerOn), nameof(PowerToggleText), nameof(PowerStatus), nameof(ShotOn), nameof(ShotToggleText), nameof(ShotStatus) }) Raise(name);
+        foreach (var name in new[] { nameof(PowerOn), nameof(PowerToggleText), nameof(PowerStatus), nameof(ShotOn), nameof(ShotToggleText), nameof(ShotStatus), nameof(ClipOn), nameof(ClipToggleText), nameof(ClipStatus) }) Raise(name);
     }
 
     /// <summary>Read once with the page (each adapter's properties take a moment), again after turning one on.</summary>

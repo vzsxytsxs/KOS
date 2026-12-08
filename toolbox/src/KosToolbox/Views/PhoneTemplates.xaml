@@ -182,6 +182,18 @@
                         <Button Grid.Column="1" Content="{Binding ShotToggleText}" Command="{Binding ShotToggleCommand}" VerticalAlignment="Center" />
                     </Grid>
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneShotHelp}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PhoneClipTitle}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding ClipStatus}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding ClipToggleText}" Command="{Binding ClipToggleCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneClipHelp}" TextWrapping="Wrap" Margin="0,6,0,0" />
                     <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PhoneWakeTitle}" Margin="0,14,0,0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneWakeHelp}" TextWrapping="Wrap" Margin="0,3,0,0" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PhoneWakeNone}" Margin="0,8,0,0"
