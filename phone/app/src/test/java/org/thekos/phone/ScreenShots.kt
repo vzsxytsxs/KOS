@@ -109,7 +109,61 @@ class ScreenShots(private val device: String) {
             true, {}, {}, Modifier.weight(1f))
     }
 
-    @Test fun pairing() = shot(null, "KOS", "Not connected", message = "That code was used or has expired: make a new QR code in the toolbox.") {
+    private val games = listOf(
+        Game("steam:730", "Counter-Strike 2", "Steam", 1765000000, "Competitive"), Game("steam:620", "Portal 2", "Steam", 1764000000, ""),
+        Game("riot:valorant.live", "VALORANT", "Riot", 1763000000, ""), Game("epic:fn", "Fortnite", "Epic", 0, ""),
+        Game("gog:1207658924", "The Witcher 3: Wild Hunt", "GOG", 0, ""), Game("added:c:\\games\\old.exe", "Old Game", "Added", 0, ""),
+    )
+
+    @Test fun deck_v2() = shot(2, "Deck", "Hold to force close") {
+        Seg(listOf("Deck", "Games", "Sound"), 0, perRow = 3) {}
+        DeckScreen(deck, state.running, true) { _, _ -> }
+    }
+
+    /** A plain picture standing in for a JPEG from the PC (a cover, a screenshot). */
+    private fun picture(w: Int, h: Int, color: androidx.compose.ui.graphics.Color) = androidx.compose.ui.graphics.ImageBitmap(w, h).also {
+        androidx.compose.ui.graphics.Canvas(it).drawRect(0f, 0f, w.toFloat(), h.toFloat(), androidx.compose.ui.graphics.Paint().apply { this.color = color })
+    }
+
+    @Test fun games() = shot(2, "Deck", "6 games", scroll = false) {
+        Seg(listOf("Deck", "Games", "Sound"), 1, perRow = 3) {}
+        GamesScreen(games, mapOf("steam:620" to picture(240, 360, Kos.Go), "epic:fn" to null), "steam:730", "", true, {}, {}, {}, Modifier.weight(1f))
+    }
+
+    @Test fun pc_screenshot_taken() = shot(0, "SKZ", "Connected") {
+        ShotCard(picture(1600, 900, Kos.S3), false, true, true, {}, {})
+    }
+
+    @Test fun sound() = shot(2, "Deck", "") {
+        Seg(listOf("Deck", "Games", "Sound"), 2, perRow = 3) {}
+        SoundScreen(Audio(42, false, listOf(AudioOutput("0123456789ab", "Speakers (Realtek)", true), AudioOutput("ABCDEF012345", "Headset", false)),
+            listOf(AudioApp("aaaaaaaaaaaa", "Spotify", 80, false), AudioApp("bbbbbbbbbbbb", "Discord", 65, true))), true, { _, _ -> }, { _, _ -> }, {}, {})
+    }
+
+    @Test fun pc_power_and_screenshot() = shot(0, "SKZ", "Connected") {
+        PcScreen(state, true, null, {}, {})
+        PowerCard(true) {}
+        ShotCard(null, true, true, true, {}, {})
+    }
+
+    @Test fun pc_offline_wake() = shot(0, "SKZ", "Reconnecting…") {
+        WakeCard("Wake-up packet sent. The PC wakes only if its network adapter allows it (KOS Toolbox, System › Phone).") {}
+        PcScreen(PcState(), false, null, {}, {})
+    }
+
+    @Test fun session_summary() = paparazzi.snapshot {
+        KosTheme {
+            Box(Modifier.fillMaxSize()) {
+                Frame(0, {}, "SKZ", { LinkLabel(Link.Online) }, null, {}) { PcScreen(state.copy(gamemode = false), true, null, {}, {}) }
+                Box(Modifier.fillMaxSize().background(Kos.Bg.copy(alpha = 0.6f)))
+                Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Kos.S1)) {
+                    SessionContent(SessionSummary("Portal 2", 42, 143, -1, 78, 71, "42 min of Portal 2: 143 FPS on average, CPU up to 78 °C."))
+                }
+            }
+        }
+    }
+
+    @Test fun pairing() =shot(null, "KOS", "Not connected", message = "That code was used or has expired: make a new QR code in the toolbox.") {
         PairContent(false, {}, {}, {}) {}
     }
 }

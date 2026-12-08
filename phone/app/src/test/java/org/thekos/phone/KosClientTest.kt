@@ -269,4 +269,212 @@ class KosClientTest {
             assertEquals(listOf("auth", "term-open", "term-open", "term-in", "term-close"), sent)
         }
     }
+
+    /** Version 2's answers as events. */
+    private class V2 : KosClient.Listener {
+        val events = LinkedBlockingQueue<String>()
+        @Volatile var info: PcInfo? = null
+        @Volatile var games: List<Game> = emptyList()
+        @Volatile var audio: Audio? = null
+        @Volatile var summary: SessionSummary? = null
+        @Volatile var shot: Shot? = null
+        @Volatile var cover: ByteArray? = null
+        @Volatile var ended: Pair<Ended, String?>? = null
+        override fun onPcInfo(info: PcInfo) { this.info = info; events.add("info") }
+        override fun onHello(pcName: String) { events.add("hello") }
+        override fun onState(state: PcState) { events.add("state ${state.gameId}") }
+        override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) { events.add("reply $what $ok ${error ?: ""}") }
+        override fun onGames(games: List<Game>) { this.games = games; events.add("games ${games.size}") }
+        override fun onCover(id: String, image: ByteArray?) { cover = image; events.add("cover $id ${image != null}") }
+        override fun onAudio(audio: Audio) { this.audio = audio; events.add("audio ${audio.volume}") }
+        override fun onSession(summary: SessionSummary) { this.summary = summary; events.add("session") }
+        override fun onShot(shot: Shot?) { this.shot = shot; events.add("shot ${shot != null}") }
+        override fun onEnded(how: Ended, error: String?) { ended = how to error; events.add("ended $how") }
+        fun next(): String = events.poll(10, TimeUnit.SECONDS) ?: "none"
+    }
+
+    private fun hello2(n: Int, power: Boolean) = """{"t":"hello","n":$n,"v":2,"pc":"PC","mac":"0a:1b:2c:3d:4e:5f","power":$power}"""
+
+    @Test fun plays_a_library_game_by_its_id_and_sees_it_open() {
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf(hello2(n, false))
+                "games" -> listOf("""{"t":"games","n":$n,"games":[{"id":"steam:730","name":"Counter-Strike 2","launcher":"Steam","lastPlayed":1765000000,"profile":""},{"id":"riot:valorant.live","name":"VALORANT","launcher":"Riot","lastPlayed":0,"profile":"Competitive"}]}""")
+                "cover" -> if (m.getString("id") == "steam:730") listOf("""{"t":"cover","n":$n,"id":"steam:730","image":"/9j/4AAQ"}""") else listOf("""{"t":"error","n":$n,"error":"cover-none"}""")
+                "play" -> if (m.getString("id") == "steam:730") listOf("""{"t":"ok","n":$n}""", """{"t":"state","gamemode":true,"gameId":"steam:730"}""")
+                    else listOf("""{"t":"error","n":$n,"error":"game-unknown"}""")
+                else -> null
+            }
+        }.use { pc ->
+            val r = V2()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("info", r.next())
+            assertEquals(PcInfo(2, "0A:1B:2C:3D:4E:5F", false), r.info)
+            assertEquals("hello", r.next())
+            client.games()
+            assertEquals("games 2", r.next())
+            assertEquals("Competitive", r.games[1].profile)
+            client.cover("steam:730")
+            assertEquals("cover steam:730 true", r.next())
+            client.cover("riot:valorant.live")
+            assertEquals("reply cover false cover-none", r.next())
+            client.play("gog:1")
+            assertEquals("reply play false game-unknown", r.next())
+            client.play("steam:730")
+            assertEquals("reply play true ", r.next())
+            assertEquals("state steam:730", r.next())
+            client.close()
+            val sent = generateSequence { pc.received.poll() }.toList()
+            assertEquals(listOf("auth", "games", "cover", "cover", "play", "play"), sent.map { it.getString("t") })
+            assertEquals(setOf("t", "n", "id"), sent.last().keys().asSequence().toSet()) // only the id: never a path or a command
+        }
+    }
+
+    @Test fun power_is_refused_until_the_toolbox_allows_it_then_sent() {
+        var allowed = false
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf(hello2(n, false))
+                "power" -> if (allowed) listOf("""{"t":"ok","n":$n}""") else listOf("""{"t":"error","n":$n,"error":"power-off"}""").also { allowed = true }
+                else -> null
+            }
+        }.use { pc ->
+            val r = V2()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("info", r.next())
+            assertEquals("hello", r.next())
+            client.power("lock")
+            assertEquals("reply power false power-off", r.next())
+            client.power("sleep")
+            assertEquals("reply power true ", r.next())
+            client.close()
+            pc.received.poll(5, TimeUnit.SECONDS) // auth
+            assertEquals("lock", pc.received.poll(5, TimeUnit.SECONDS)!!.getString("action"))
+            assertEquals("sleep", pc.received.poll(5, TimeUnit.SECONDS)!!.getString("action"))
+        }
+    }
+
+    @Test fun the_sound_round_trip_reads_back_after_each_change() {
+        var volume = 30
+        fun audio(n: Int) = """{"t":"audio","n":$n,"volume":$volume,"muted":false,"outputs":[{"id":"0123456789ab","name":"Speakers","default":true}],"apps":[{"id":"aaaaaaaaaaaa","name":"Spotify","volume":80,"muted":0}]}"""
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf(hello2(n, false))
+                "audio" -> listOf(audio(n))
+                "volume" -> { volume = m.getInt("value"); listOf("""{"t":"ok","n":$n}""", audio(-1)) }
+                "output" -> listOf("""{"t":"error","n":$n,"error":"audio-unknown"}""")
+                "media" -> listOf("""{"t":"ok","n":$n}""")
+                else -> null
+            }
+        }.use { pc ->
+            val r = V2()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("info", r.next())
+            assertEquals("hello", r.next())
+            client.audio()
+            assertEquals("audio 30", r.next())
+            assertEquals("Spotify", r.audio!!.apps.single().name)
+            client.volume(55)
+            assertEquals("reply volume true ", r.next())
+            assertEquals("audio 55", r.next())
+            client.output("ffffffffffff")
+            assertEquals("reply output false audio-unknown", r.next())
+            client.media("next")
+            assertEquals("reply media true ", r.next())
+            client.close()
+            val sent = generateSequence { pc.received.poll() }.toList().drop(1)
+            assertEquals(listOf("audio", "volume", "output", "media"), sent.map { it.getString("t") })
+            assertEquals(55, sent[1].getInt("value"))
+            assertFalse(sent[1].has("app"))
+        }
+    }
+
+    /** A 700 KB screenshot in base64 with "+" escaped as + (as .NET's JSON writer does by default): a line over 1 MB, under the cap. */
+    @Test fun a_screenshot_over_a_megabyte_of_line_is_read_and_a_line_over_the_cap_ends_the_connection() {
+        val image = ByteArray(Shot.MAX).also { java.util.Random(7).nextBytes(it) }
+        image[0] = 0xFF.toByte(); image[1] = 0xD8.toByte(); image[2] = 0xFF.toByte()
+        for (i in 3 until image.size - 2 step 36) { image[i] = 0xFB.toByte(); image[i + 1] = 0xEF.toByte(); image[i + 2] = 0xBE.toByte() } // base64 "++++"
+        val escaped = java.util.Base64.getEncoder().encodeToString(image).replace("+", "\\u002B")
+        val line = """{"t":"shot","n":2,"image":"$escaped","w":1600,"h":900,"file":"KOS 1.jpg"}"""
+        assertTrue("the test line must be over the old 1 MB cap: ${line.length}", line.length > 1024 * 1024)
+        assertTrue(line.length < 1536 * 1024) // the cap the app keeps (a literal: the test doesn't follow a change to the constant)
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf(hello2(n, false))
+                "shot" -> if (n == 2) listOf(line) else listOf("""{"t":"shot","n":$n,"image":"${"A".repeat(KosClient.MAX_LINE)}"}""")
+                else -> null
+            }
+        }.use { pc ->
+            val r = V2()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("info", r.next())
+            assertEquals("hello", r.next())
+            assertEquals(2, client.shot())
+            assertEquals("shot true", r.next())
+            assertTrue(r.shot!!.image.contentEquals(image))
+            assertEquals("KOS 1.jpg", r.shot!!.file)
+            client.shot()
+            assertEquals("ended Lost", r.next()) // over the cap: not the PC's protocol
+        }
+    }
+
+    @Test fun a_session_summary_arrives_unprompted() {
+        FakePc { m ->
+            when (m.getString("t")) {
+                "auth" -> listOf(hello2(m.getInt("n"), true), """{"t":"state","gamemode":false,"gameId":""}""",
+                    """{"t":"session","game":"Portal 2","minutes":42,"fps":143,"low1":98,"cpuTemp":78,"gpuTemp":-1,"summary":"42 min of Portal 2."}""")
+                else -> null
+            }
+        }.use { pc ->
+            val r = V2()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("info", r.next())
+            assertTrue(r.info!!.power)
+            assertEquals("hello", r.next())
+            assertEquals("state ", r.next())
+            assertEquals("session", r.next())
+            assertEquals(SessionSummary("Portal 2", 42, 143, 98, 78, -1, "42 min of Portal 2."), r.summary)
+            client.close()
+        }
+    }
+
+    /** A version 1 PC disconnects a phone that sends an action it doesn't know: version 2's requests are never sent to it. */
+    @Test fun a_version_1_pc_never_gets_a_version_2_request() {
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf("""{"t":"hello","n":$n,"v":1,"pc":"OLD"}""")
+                "ping" -> listOf("""{"t":"ok","n":$n}""") // answered with ok here, so the test sees it
+                else -> listOf("""{"t":"error","n":$n,"error":"unknown-action"}""", "CLOSE")
+            }
+        }.use { pc ->
+            val r = V2()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("info", r.next())
+            assertEquals(PcInfo(1, "", false), r.info)
+            assertEquals("hello", r.next())
+            for (n in listOf(client.games(), client.cover("steam:730"), client.play("steam:730"), client.power("lock"), client.audio(), client.volume(5),
+                client.mute(true), client.output("0123456789ab"), client.media("next"), client.shot())) assertEquals(-1, n)
+            client.ping()
+            assertEquals("reply ping true ", r.next())
+            client.close()
+            assertEquals(listOf("auth", "ping"), generateSequence { pc.received.poll() }.map { it.getString("t") }.toList())
+        }
+    }
 }
