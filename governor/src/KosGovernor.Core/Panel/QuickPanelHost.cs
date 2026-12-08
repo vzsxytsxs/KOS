@@ -120,11 +120,11 @@ internal sealed class QuickPanelHost : IDisposable
             if (File.Exists(PhoneApi.StatePath))
                 deck = PhoneApi.Load().Deck.Where(b => !b.Unconfirmed).Select(b => new PanelButton(b.Id, b.Name)).ToArray();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { } // no or unreadable Stream Deck file: the panel shows no buttons
         GamemodeGpu? gpu = null;
         var applied = false;
         try { gpu = GamemodeGpu.Load(); applied = GamemodeGpu.LoadState() is not null; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { } // no or unreadable GPU profile file: the GPU row says none chosen
         return Quick(new PanelData
         {
             Rtss = Rtss.State().Installed,
