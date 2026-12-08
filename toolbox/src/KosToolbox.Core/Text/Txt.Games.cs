@@ -23,33 +23,26 @@ public static partial class Txt
     public static string GameCompress => L("Compress folder", "Compactar pasta");
     public static string GameUncompress => L("Uncompress", "Descompactar");
     public static string GameSave => L("Save", "Salvar");
-    public static string GameReset => L("Remove this game's settings", "Remover as configurações deste jogo");
     public static string GameRemoveAdded => L("Remove from the library", "Remover da biblioteca");
     public static string GameAutoTitle => L("Turns gamemode on", "Liga o Gamemode");
     public static string GameAutoHelp => L("Gamemode turns on by itself while this game runs. Off: the game is left out of automatic gamemode.", "O Gamemode liga sozinho enquanto este jogo roda. Desligado: o jogo fica fora do Gamemode automático.");
     public static string GameChooseProgram => L("Choose its program…", "Escolher o programa…");
-    public static string GamePanelSettingsTitle => L("When this game turns gamemode on", "Quando este jogo liga o Gamemode");
-    public static string GamePanelSettingsHelp => L("Applied when the game opens and put back when gamemode ends, only where it is still as gamemode left it. KOS Governor's game list shows the same settings.", "Aplicadas quando o jogo abre e desfeitas quando o Gamemode termina, só onde ainda está como o Gamemode deixou. A lista de jogos do KOS Governor mostra as mesmas configurações.");
     public static string GameProfileLabel => L("Governor profile", "Perfil do Governor");
     public static string GameGpuLabel => L("GPU overclock profile", "Perfil de overclock da GPU");
     public static string GameVibranceLabel => L("Digital vibrance", "Vibração digital");
     public static string GameHdrLabel => "HDR";
-    public static string GameDpiLabel => L("Mouse DPI", "DPI do mouse");
     public static string GamePollingLabel => L("Polling rate", "Taxa de polling");
     public static string GameLightingLabel => L("Lighting", "Iluminação");
     public static string GameColorLabel => L("Color (hex)", "Cor (hex)");
     public static string GameEqLabel => L("Equalizer", "Equalizador");
     public static string GameFpsLabel => L("FPS limit", "Limite de FPS");
     public static string GameModeLabel => L("Resolution and refresh rate", "Resolução e taxa de atualização");
-    public static string GameUnchanged => L("Unchanged", "Sem mudança");
-    public static string GamePanelActiveProfile => L("The active profile", "O perfil ativo");
     public static string GameHdrOn => L("On", "Ligado");
     public static string GameHdrOff => L("Off", "Desligado");
     public static string GameReplayLabel => L("Instant replay", "Replay instantâneo");
     public static string GameReplayAsSet => L("As KOS Governor's replay settings say", "Como dizem as configurações de replay do KOS Governor");
     public static string GameReplayOff => L("Off for this game", "Desligado para este jogo");
     public static string GameReplayOn => L("On for this game (also with the replay off)", "Ligado para este jogo (mesmo com o replay desligado)");
-    public static string GameReplayHelp => L("Whether KOS Engine's instant replay records while this game has gamemode on (KOS Governor › Instant replay has the rest of its settings).", "Se o replay instantâneo do KOS Engine grava enquanto este jogo está com o Gamemode ligado (KOS Governor › Replay instantâneo tem o resto das configurações).");
     public static string GameHistoryTitle => L("History", "Histórico");
     public static string GameHistoryNone => L("No session recorded yet: the history starts the next time this game turns gamemode on.", "Nenhuma sessão registrada ainda: o histórico começa na próxima vez que este jogo ligar o Gamemode.");
 
@@ -74,8 +67,6 @@ public static partial class Txt
     public static string GameGpuNoCard => L("Unavailable: GPU profiles are for NVIDIA cards, and none was found.", "Indisponível: perfis de GPU são para placas NVIDIA, e nenhuma foi encontrada.");
     public static string GameGpuNoProfile => L("There is no GPU profile \"{0}\".", "Não existe perfil de GPU \"{0}\".");
     public static string GameGpuNoProfiles => L("No GPU profile saved yet: make one on GPU › Overclock.", "Nenhum perfil de GPU salvo ainda: crie um em GPU › Overclock.");
-    public static string GameLightingHelp => L("On each device whose gamemode profile on the Peripherals page sets lighting.", "Em cada dispositivo cujo perfil de Gamemode na página Periféricos define a iluminação.");
-    public static string GamePanelDpiHelp => L("On each device whose gamemode profile on the Peripherals page sets DPI or polling rate.", "Em cada dispositivo cujo perfil de Gamemode na página Periféricos define DPI ou taxa de polling.");
 
     // history (item 3)
     public static string GameHistoryLine(DateTime start, int minutes, double? fps, double? low, int? cpuTemp, int? gpuTemp) =>

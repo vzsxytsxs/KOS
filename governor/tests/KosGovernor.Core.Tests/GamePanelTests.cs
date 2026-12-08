@@ -31,18 +31,6 @@ public sealed class GamePanelTests : IDisposable
     }
 
     [Fact]
-    public void GovernorsDialogKeepsWhatOnlyThePanelSets()
-    {
-        var from = new PerGameSettings { Name = "cs2", GpuProfile = "Quiet", Vibrance = 70, Hdr = false, Lighting = LightingEffect.Breathing, Color = 0x00FF00, Dpi = 800 };
-        var dialog = new PerGameSettings { Name = "cs2", Dpi = 1600 };
-        dialog.KeepPanelSettings(from);
-        Assert.Equal(("Quiet", 70, false, LightingEffect.Breathing, 0x00FF00, 1600),
-            (dialog.GpuProfile, dialog.Vibrance, dialog.Hdr, dialog.Lighting, dialog.Color, dialog.Dpi)); // the dialog's own DPI stays
-        dialog.KeepPanelSettings(null);
-        Assert.Equal("Quiet", dialog.GpuProfile);
-    }
-
-    [Fact]
     public void TheGamesLightingGoesOnTopOfTheProfileOnlyWhereTheDeviceHasLighting()
     {
         var profile = new GamemodePeripheralEntry { VendorId = 1, ProductId = 2, Name = "Mouse", Effect = LightingEffect.Static, Color = 0x0000FF, Dpi = 1600 };

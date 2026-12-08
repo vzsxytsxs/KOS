@@ -126,12 +126,8 @@ public sealed class ReplaySettingsTests
     }
 
     [Fact]
-    public void ThePerGameChoiceIsKeptWhenKosGovernorsDialogSavesTheGame()
+    public void AReplayOnlyGameEntryIsKept()
     {
-        var panel = new PerGameSettings { Name = "cs2", Replay = false };
-        var dialog = new PerGameSettings { Name = "cs2", Profile = "Competitive" };
-        dialog.KeepPanelSettings(panel);
-        Assert.False(dialog.Replay);
         Assert.False(new PerGameSettings { Name = "cs2", Replay = false }.IsEmpty); // a replay-only entry is kept
     }
 

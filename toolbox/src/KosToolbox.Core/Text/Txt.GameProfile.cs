@@ -8,18 +8,13 @@ public static partial class Txt
     public static string GameProfileCell(string? profile, bool extras) => (profile ?? (extras ? GameActiveProfile : "")) + (extras ? " +" : "");
     public static string GameSettingsMenu => L("Settings for this game…", "Configurações deste jogo…");
     public static string GameSettingsClear => L("Remove this game's settings", "Remover as configurações deste jogo");
-    public static string GameSettingsTitle(string program) => L($"Settings for {program}", $"Configurações de {program}");
-    public static string GameSettingsHelp => L("When this game turns gamemode on by itself, gamemode uses this profile and these settings, and puts everything back when it turns off. Empty = the profile's own. With two games open, the one that opened first decides.", "Quando este jogo liga o Gamemode sozinho, o Gamemode usa este perfil e estas configurações, e desfaz tudo quando desliga. Vazio = o do próprio perfil. Com dois jogos abertos, decide o que abriu primeiro.");
-    public static string GameFieldProfile => L("Profile:", "Perfil:");
-    public static string GameFieldDpi => "DPI:";
-    public static string GameFieldPolling => L("Polling rate:", "Taxa de polling:");
-    public static string GameFieldEqualizer => L("Equalizer profile:", "Perfil do equalizador:");
-    public static string GameFieldFps => L("Frame limit (RTSS):", "Limite de quadros (RTSS):");
-    public static string GameFieldScreen => L("Screen mode:", "Modo de tela:");
-    public static string GameKeepProfile => L("The profile's own", "O do próprio perfil");
-    public static string GameDpiHelp => L("For every device with a gamemode profile on KOS Toolbox's Peripherals page.", "Para cada dispositivo com perfil de Gamemode na página Periféricos do KOS Toolbox.");
-    public static string GameEqualizerHelp => L("A KOS Equalizer profile by name (each device's own, else a built-in preset such as Footsteps).", "Um perfil do KOS Equalizer pelo nome (o de cada dispositivo, senão um predefinido como Footsteps).");
-    public static string GameNotANumber => L("Enter a whole number, or leave it empty.", "Digite um número inteiro, ou deixe vazio.");
+    public static string GameOpenInGames => L("Settings in Games", "Configurações em Jogos");
+    public static string GameOpenInGamesTip => L("This game's page in KOS Toolbox › Games: its peripherals, screen, equalizer, GPU and FPS limit", "A página deste jogo no KOS Toolbox › Jogos: periféricos, tela, equalizador, GPU e limite de FPS");
+    public static string GameProfileSet(string program, string profile) => L($"{program}: profile {profile}.", $"{program}: perfil {profile}.");
+    public static string GvGamesComfortTitle => L("Peripherals, lighting, equalizer, screen and each game's settings", "Periféricos, iluminação, equalizador, tela e as configurações de cada jogo");
+    public static string GvGamesComfortText => L("What gamemode changes for any game and for each one is in KOS Toolbox › Games. Here: what runs and how fast.", "O que o Gamemode muda em qualquer jogo e em cada um fica no KOS Toolbox › Jogos. Aqui: o que roda e com que desempenho.");
+    public static string GvOpenGames => L("Open Games", "Abrir Jogos");
+    public static string GvOpenGamesTip => L("Opens KOS Toolbox on its Games page", "Abre o KOS Toolbox na página Jogos");
     public static string GameSettingsSaved(string program) => L($"{program}: settings saved.", $"{program}: configurações salvas.");
     public static string GameSettingsRemoved(string program) => L($"{program}: settings removed.", $"{program}: configurações removidas.");
 

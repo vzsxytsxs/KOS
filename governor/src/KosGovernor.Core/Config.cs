@@ -147,6 +147,17 @@ public sealed class AutoGamemodeSettings
         foreach (var g in list) if (GameList.Key(g.Name).Equals(key, StringComparison.OrdinalIgnoreCase)) return g;
         return null;
     }
+
+    /// <summary>The Governor profile the game uses (null = the active one); its other settings stay. An entry left empty is removed.</summary>
+    public void SetProfile(string processName, string? profile)
+    {
+        var own = SettingsFor(processName);
+        if (own is null && profile is null) return;
+        if (own is null) (PerGame ??= new()).Add(own = new PerGameSettings { Name = GameList.Key(processName) });
+        own.Profile = profile;
+        if (own.IsEmpty) PerGame!.Remove(own);
+        if (PerGame is { Count: 0 }) PerGame = null;
+    }
 }
 
 /// <summary>
@@ -224,38 +235,7 @@ public sealed class PerGameSettings
         return true;
     }
 
-    /// <summary>The settings only the toolbox's Games panel sets, carried over from <paramref name="from"/> (KOS Governor's dialog doesn't show them).</summary>
-    public void KeepPanelSettings(PerGameSettings? from)
-    {
-        if (from is null) return;
-        (GpuProfile, Vibrance, Hdr, Lighting, Color, Replay, Devices) = (from.GpuProfile, from.Vibrance, from.Hdr, from.Lighting, from.Color, from.Replay, from.Devices);
-    }
     [JsonIgnore] public bool IsEmpty => Profile is null && !HasExtras;
-
-    /// <summary>The settings dialog's fields (empty text = not set); null with the field's problem when a number isn't one. Ranges are
-    /// checked by <see cref="Validation.GameSettingsProblems"/> when saved.</summary>
-    public static PerGameSettings? FromFields(string name, string? profile, string dpi, int? pollingHz, string equalizer, string fps, DisplayModeSetting? mode, out string? problem)
-    {
-        problem = null;
-        int? Number(string text, string field, ref string? why)
-        {
-            if (text.Trim().Length == 0) return null;
-            if (int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)) return n;
-            why ??= field;
-            return null;
-        }
-        string? bad = null;
-        var settings = new PerGameSettings
-        {
-            Name = GameList.Key(name), Profile = string.IsNullOrWhiteSpace(profile) ? null : profile.Trim(),
-            Dpi = Number(dpi, "DPI", ref bad), PollingHz = pollingHz,
-            Equalizer = equalizer.Trim().Length == 0 ? null : equalizer.Trim(),
-            FpsLimit = Number(fps, "FPS", ref bad), DisplayMode = mode,
-        };
-        if (bad is null) return settings;
-        problem = bad;
-        return null;
-    }
 }
 
 /// <summary>What gamemode does to the main screen for any game (null = don't change): written when gamemode turns on, by hand too, and put

@@ -1,5 +1,4 @@
 # Txt.GameProfile.cs: the same in English and Portuguese on purpose
-GameFieldDpi           # "DPI:"
 ProfileStartHeader     # product name (KOS Start)
 ProfileGameRow         # only the parameters
 ProfileStartLayoutName # "layout" is used in Portuguese too

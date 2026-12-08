@@ -77,17 +77,23 @@ public sealed class PerGameTests(ITestOutputHelper output)
         Assert.Contains(Validation.Problems(c, CpuTopology.Current), p => p.StartsWith("Game settings")); // reached by the config's own check
     }
 
+
     [Fact]
-    public void TheDialogsFieldsAreRead()
+    public void TheGovernorsListSetsAGamesProfileAndKeepsItsOtherSettings()
     {
-        var s = PerGameSettings.FromFields("cs2.exe", "Competitive", " 1600 ", 1000, " Footsteps ", "", null, out var problem)!;
-        Assert.Null(problem);
-        Assert.Equal(("cs2", "Competitive", 1600, 1000, "Footsteps", (int?)null), (s.Name, s.Profile, s.Dpi, s.PollingHz, s.Equalizer, s.FpsLimit));
-        Assert.True(PerGameSettings.FromFields("cs2", null, "", null, "", "", null, out _)!.IsEmpty);
-        Assert.Null(PerGameSettings.FromFields("cs2", null, "16oo", null, "", "", null, out problem));
-        Assert.Equal("DPI", problem);
-        Assert.Null(PerGameSettings.FromFields("cs2", null, "", null, "", "-5", null, out problem));
-        Assert.Equal("FPS", problem);
+        var auto = new AutoGamemodeSettings();
+        auto.SetProfile("cs2.exe", null);                                  // nothing to keep: no entry made
+        Assert.Null(auto.PerGame);
+        auto.SetProfile("cs2.exe", "Competitive");
+        Assert.Equal(("cs2", "Competitive"), (auto.PerGame!.Single().Name, auto.PerGame!.Single().Profile));
+        auto.PerGame![0].FpsLimit = 144;                                   // set in KOS Toolbox › Games
+        auto.SetProfile("CS2", "Quiet");
+        Assert.Equal(("Quiet", (int?)144), (auto.SettingsFor("cs2")!.Profile, auto.SettingsFor("cs2")!.FpsLimit));
+        auto.SetProfile("cs2", null);                                      // back to the active profile: the FPS limit stays
+        Assert.Equal(((string?)null, (int?)144), (auto.SettingsFor("cs2")!.Profile, auto.SettingsFor("cs2")!.FpsLimit));
+        auto.PerGame![0].FpsLimit = null;
+        auto.SetProfile("cs2", null);                                      // nothing left: removed
+        Assert.Null(auto.PerGame);
     }
 
     [Fact]
