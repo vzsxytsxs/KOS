@@ -64,6 +64,7 @@ Buttons set up only in KOS Toolbox (System › Phone › Stream Deck): a name, a
 
 - **Tap**: when the program doesn't run, KOS Engine opens it as the logged-in user and **never with administrator rights**: a copy of Explorer's token with the administrator groups made deny-only, the privileges cut to a standard user's and the integrity level set to medium. With UAC off (KOS's Advanced profile), Explorer's own token is a full administrator's, so it is always restricted; the program still runs as the same account, which with UAC off is an administrator's (unlike the terminal, a button only runs the program and arguments saved in the toolbox, so the phone can't choose what it does). A program that requires administrator is refused by Windows (`deck-needs-admin`) or, with UAC off, runs without administrator rights; never elevated. When it runs, its visible top-level windows get `WM_CLOSE`, as clicking X does (it may ask to save).
 - **Hold**: ends the program's processes (`TerminateProcess`).
+- A button imported from a `.kosprofile` (`Unconfirmed`) is neither sent to the phone nor run (`deck-unknown`) until the user saves it on the Phone page.
 - Only processes whose image is exactly that path, in the logged-in user's session, count as the program (opened, closed or ended); the phone shows a button lit while one runs.
 - Each button is checked again before it runs (full local `.exe` path, no quotes or control characters, the file exists).
 

@@ -17,7 +17,58 @@ public static class ProfileTransfer
     {
         /// <summary>What the profile changes in Windows while gamemode is on (only when it is the active profile).</summary>
         public IReadOnlyList<string> SystemChanges { get; init; } = [];
+        /// <summary>The name the profile has in the file (per-game settings name it so).</summary>
+        public string FromFile { get; init; } = Name;
     }
+
+    /// <summary>One game's settings from the file: the program, what they set (or why they can't come in), and whether they replace this PC's.</summary>
+    public sealed record GameItem(string Program, string What, bool Replaces, string? Problem);
+
+    /// <summary>The per-game settings section: each game's settings as the Governor stores them.</summary>
+    public static List<string> ExportGames(GovernorConfig config) =>
+        (config.AutoGamemode.PerGame ?? []).Select(g => JsonSerializer.Serialize(g, GovernorJson.Default.PerGameSettings)).ToList();
+
+    /// <summary>
+    /// The configuration with the file's per-game settings added (a copy) after <see cref="Plan"/> added its profiles: a profile the file
+    /// names takes the name it got here (<paramref name="profiles"/>), else one of this PC's by that name, else the game is left out. Each
+    /// game is checked by <see cref="Validation.GameSettingsProblems"/> on the result, the same check a save makes; one of this PC's games is replaced.
+    /// </summary>
+    public static (GovernorConfig Result, List<GameItem> Items) PlanGames(GovernorConfig current, IEnumerable<string> games, IReadOnlyList<Item> profiles)
+    {
+        var result = Clone(current);
+        var items = new List<GameItem>();
+        var renamed = profiles.Where(i => i.Problem is null).GroupBy(i => i.FromFile, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var json in games)
+        {
+            PerGameSettings? g;
+            try { g = JsonSerializer.Deserialize(json, GovernorJson.Default.PerGameSettings); }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException) { items.Add(new("?", "", false, ex.Message)); continue; }
+            if (g?.Name is not { Length: > 0 } name) { items.Add(new("?", "", false, Txt.ProfileItemBad("games"))); continue; }
+            var program = GameList.Key(name) + ".exe";
+            if (g.Profile is { } p)
+            {
+                if (renamed.TryGetValue(p.Trim(), out var got)) g.Profile = got;
+                else if (result.Profiles.Find(x => x.Name.Equals(p.Trim(), StringComparison.OrdinalIgnoreCase)) is { } here) g.Profile = here.Name;
+                else { items.Add(new(program, "", false, Txt.ProfileGameNoProfile(p))); continue; }
+            }
+            g.Name = GameList.Key(name);
+            var trial = Clone(result);
+            var replaces = trial.AutoGamemode.PerGame?.RemoveAll(x => GameList.Key(x.Name).Equals(g.Name, StringComparison.OrdinalIgnoreCase)) > 0;
+            (trial.AutoGamemode.PerGame ??= new()).Add(g);
+            if (g.IsEmpty) { items.Add(new(program, "", false, Txt.ProfileItemBad("games"))); continue; }
+            if (Validation.GameSettingsProblems(trial).FirstOrDefault() is { } problem) { items.Add(new(program, "", false, problem)); continue; }
+            result = trial;
+            items.Add(new(program, Describe(g), replaces, null));
+        }
+        return (result, items);
+    }
+
+    /// <summary>A game's settings in a line, for the preview.</summary>
+    internal static string Describe(PerGameSettings g) => string.Join(", ", new[]
+    {
+        g.Profile is { } p ? $"profile {p}" : null, g.Dpi is { } d ? $"{d} DPI" : null, g.PollingHz is { } hz ? $"{hz} Hz polling" : null,
+        g.Equalizer is { } e ? $"equalizer {e}" : null, g.FpsLimit is { } f ? $"{f} FPS limit" : null, g.DisplayMode is { } m ? $"screen {m}" : null,
+    }.OfType<string>());
 
     public static List<string> ExportAll(GovernorConfig config) => config.Profiles.Select(p => ConfigStore.Export(config, p)).ToList();
 
@@ -48,7 +99,7 @@ public static class ProfileTransfer
                 var trial = Clone(result);
                 var added = ConfigStore.Import(trial, JsonSerializer.Serialize(file, GovernorJson.Default.ProfileFile));
                 result = trial;
-                items.Add(new(added.Name, p.Rules.Count + p.OnEnable.Rules.Count + p.OnDisable.Rules.Count, file.Masks.Count, ends, dropped, null) { SystemChanges = SystemChanges(p) });
+                items.Add(new(added.Name, p.Rules.Count + p.OnEnable.Rules.Count + p.OnDisable.Rules.Count, file.Masks.Count, ends, dropped, null) { SystemChanges = SystemChanges(p), FromFile = name });
             }
             catch (Exception ex) when (ex is InvalidOperationException or JsonException or ArgumentException) { items.Add(new(name, 0, 0, ends, dropped, ex.Message)); }
         }

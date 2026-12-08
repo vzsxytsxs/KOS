@@ -55,6 +55,14 @@ public static class PhoneControl
         return problem;
     }
 
+    /// <summary>Adds buttons (a .kosprofile's), each checked again by <see cref="PhoneDeck.Save"/>, and wakes the engine; the first problem, or null.</summary>
+    public static string? AddDeck(IReadOnlyList<DeckButton> buttons)
+    {
+        var problem = PhoneApi.Change(s => buttons.Select(b => PhoneDeck.Save(s, b)).ToList().OfType<string>().FirstOrDefault());
+        GovernorFanCurve.WakeEngine();
+        return problem;
+    }
+
     public static void RemoveDeck(string id)
     {
         if (PhoneApi.Change(s => PhoneDeck.Remove(s, id))) GovernorFanCurve.WakeEngine();

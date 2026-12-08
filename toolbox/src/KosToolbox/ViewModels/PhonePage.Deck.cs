@@ -10,7 +10,7 @@ public sealed class DeckRow(DeckButton button, ImageSource? icon, ICommand edit,
 {
     public string Id { get; } = button.Id;
     public string Name { get; } = button.Name;
-    public string Line { get; } = string.IsNullOrWhiteSpace(button.Arguments) ? button.Path : $"{button.Path} {button.Arguments}";
+    public string Line { get; } = (button.Unconfirmed ? Txt.DeckUnconfirmed + " " : "") + (string.IsNullOrWhiteSpace(button.Arguments) ? button.Path : $"{button.Path} {button.Arguments}");
     public ImageSource? Icon { get; } = icon;
     public ICommand EditCommand { get; } = edit;
     public ICommand RemoveCommand { get; } = remove;

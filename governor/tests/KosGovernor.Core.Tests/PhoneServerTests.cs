@@ -410,6 +410,27 @@ public sealed class PhoneServerTests : IDisposable
     }
 
     [Fact]
+    public void An_imported_button_not_confirmed_yet_is_neither_sent_nor_run()
+    {
+        _store.Change(s =>
+        {
+            s.Deck.Add(new DeckButton { Id = "imported", Name = "From a file", Path = @"C:\x\tool.exe", Unconfirmed = true });
+            s.Deck.Add(new DeckButton { Id = "notepad1", Name = "Notes", Path = @"C:\Windows\notepad.exe" });
+            return 0;
+        });
+        _server.Update(_store.State);
+        using var c = new Client(_server.Port);
+        c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"P"}""");
+        c.Expect("paired");
+        JsonElement deck;
+        while ((deck = c.Next()!.Value).GetProperty("t").GetString() != "deck") { }
+        Assert.Equal(["notepad1"], deck.GetProperty("deck").EnumerateArray().Select(b => b.GetProperty("id").GetString()));
+        c.Send("""{"t":"deck","n":9,"id":"imported"}""");
+        Assert.Equal("deck-unknown", c.Expect("error").GetProperty("error").GetString());
+        lock (_host.Pressed) Assert.Empty(_host.Pressed);
+    }
+
+    [Fact]
     public void The_running_buttons_are_in_the_state_and_a_changed_deck_is_sent_again()
     {
         SaveDeck();
