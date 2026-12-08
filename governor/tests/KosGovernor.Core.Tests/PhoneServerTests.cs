@@ -1086,8 +1086,54 @@ public sealed class PhoneServerTests : IDisposable
     }
 
     [Fact]
+    public void A_screenshot_needs_the_toolboxs_switch_and_hello_says_whether_it_is_on()
+    {
+        using (var c = new Client(_server.Port))
+        {
+            c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
+            c.Expect("paired");
+            Assert.False(c.Expect("hello").GetProperty("shot").GetBoolean()); // off by default: the phone hides its Screenshot button
+            c.Send("""{"t":"shot","n":2}""");
+            Assert.Equal("shot-off", Error(c));
+            c.Send("""{"t":"ping","n":3}""");
+            c.Expect("pong");                                                 // refused, still connected
+            lock (_host.Asked) Assert.Empty(_host.Asked);                    // the screen was never read
+        }
+        _store.State.ShotEnabled = true;
+        _server.Update(_store.State);
+        using var on = new Client(_server.Port);
+        on.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
+        on.Expect("paired");
+        var hello = on.Expect("hello");
+        Assert.True(hello.GetProperty("shot").GetBoolean());
+        Assert.False(hello.GetProperty("power").GetBoolean());               // a switch of its own: power stays off
+    }
+
+    [Fact]
+    public void The_3_second_limit_is_per_phone_across_its_connections()
+    {
+        _store.State.ShotEnabled = true;
+        _server.Update(_store.State);
+        using var c = new Client(_server.Port);
+        var (id, token) = Pair(c, OpenPairing());
+        using var second = new Client(_server.Port);                     // the same phone signed in again
+        second.Send($$"""{"t":"auth","n":1,"id":"{{id}}","token":"{{token}}"}""");
+        second.Expect("hello");
+        using var other = SignedIn();                                     // another phone
+        c.Send("""{"t":"shot","n":2}""");
+        c.Expect("shot");
+        second.Send("""{"t":"shot","n":3}""");
+        Assert.Equal("shot-busy", Error(second));
+        other.Send("""{"t":"shot","n":4}""");
+        other.Expect("shot");
+        lock (_host.Asked) Assert.Equal(["shot", "shot"], _host.Asked);
+    }
+
+    [Fact]
     public void A_screenshot_goes_only_to_the_phone_that_asked_at_most_every_3_seconds()
     {
+        _store.State.ShotEnabled = true;
+        _server.Update(_store.State);
         using var c = SignedIn();
         using var other = SignedIn();
         c.Send("""{"t":"shot","n":2}""");

@@ -14,6 +14,12 @@ class ProtocolV2Test {
     private fun b64(bytes: ByteArray) = Base64.getEncoder().encodeToString(bytes)
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3)
 
+    @Test fun hello_carries_the_screenshot_switch_off_unless_said() {
+        assertEquals(PcInfo(2, "", false, true), PcInfo.parse(JSONObject("""{"t":"hello","v":2,"power":false,"shot":true}""")))
+        assertEquals(false, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"power":true}""")).shot) // a PC that doesn't send it: hidden
+        assertEquals("Turn on Screenshots in KOS Toolbox (System › Phone).", Replies.text("shot-off"))
+    }
+
     @Test fun hello_carries_the_version_the_mac_and_the_power_switch() {
         assertEquals(PcInfo(2, "AA:BB:CC:0D:0E:0F", true), PcInfo.parse(JSONObject("""{"t":"hello","v":2,"pc":"PC","mac":"aa:bb:cc:0d:0e:0f","power":true}""")))
         assertEquals(PcInfo(2, "", true), PcInfo.parse(JSONObject("""{"t":"hello","v":2,"mac":"aa-bb-cc-0d-0e-0f","power":1}"""))) // a bad MAC is dropped; 1 = on

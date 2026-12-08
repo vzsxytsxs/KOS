@@ -78,9 +78,10 @@ class PcSession(private val context: Context) {
     var pendingGamemode by mutableStateOf<Boolean?>(null); private set
     private var pressedAt = 0L
 
-    /** From "hello": the protocol version (2 shows games, sound and the screenshot) and whether power actions are on. */
+    /** From "hello": the protocol version (2 shows games and sound) and whether power actions and screenshots are on. */
     var pcVersion by mutableStateOf(1); private set
     var power by mutableStateOf(false); private set
+    var shotAllowed by mutableStateOf(false); private set
     /** The library (null: not asked yet) and the covers answered so far (null: none), decoded once, kept for this run of the app. */
     var games by mutableStateOf<List<Game>?>(null); private set
     val covers = mutableStateMapOf<String, ImageBitmap?>()
@@ -332,6 +333,7 @@ class PcSession(private val context: Context) {
         override fun onPcInfo(info: PcInfo) = main.post {
             pcVersion = info.version
             power = info.power
+            shotAllowed = info.shot
             woke = null
             // kept with the pairing, for waking the PC when it doesn't answer; a PC that doesn't know it leaves the last one
             saved?.let { if (info.mac.isNotEmpty() && it.mac != info.mac) { val withMac = it.copy(mac = info.mac); Saved.save(context, withMac); saved = withMac } }

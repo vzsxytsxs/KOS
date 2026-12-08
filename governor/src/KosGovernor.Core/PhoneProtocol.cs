@@ -86,9 +86,11 @@ public sealed class PhoneMessage
     public string? Text { get; set; }
 
     // ---------- version 2 ----------
-    /// <summary>"hello": the MAC address of the adapter the phone connected through (Wake-on-LAN), "" unknown; whether power from the phone is on.</summary>
+    /// <summary>"hello": the MAC address of the adapter the phone connected through (Wake-on-LAN), "" unknown; whether power from the
+    /// phone is on; whether screenshots from the phone are on.</summary>
     public string? Mac { get; set; }
     public bool? Power { get; set; }
+    public bool? Shot { get; set; }
     /// <summary>"state": the library id of the game that turned gamemode on ("" none).</summary>
     public string? GameId { get; set; }
     /// <summary>"games": the library.</summary>

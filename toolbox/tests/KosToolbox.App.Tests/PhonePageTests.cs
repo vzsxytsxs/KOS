@@ -47,6 +47,7 @@ public sealed class PhonePageTests : IDisposable
         public string? Account;
         public string? TerminalAccountProblem() => Account;
         public void SetPower(bool on) { Calls.Add("power " + on); State.PowerEnabled = on; }
+        public void SetShot(bool on) { Calls.Add("shot " + on); State.ShotEnabled = on; }
         public List<WakeStatus> Adapters = [new("nic-1", "Ethernet", false, true), new("nic-2", "Wi-Fi", null, false)];
         public bool WakeReboot;
         public IReadOnlyList<WakeStatus> Wake() => Adapters;
@@ -285,6 +286,25 @@ public sealed class PhonePageTests : IDisposable
         page.PowerToggleCommand.Execute(null);
         await WaitUntil(() => !page.PowerOn);
         Assert.Equal(["power True", "power False"], svc.Calls);
+    }
+
+    [Fact]
+    public async Task Screenshots_from_the_phone_are_off_by_default_and_turned_on_and_off_with_a_toast()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.False(page.ShotOn);
+        Assert.Equal(Txt.PhoneShotOffText, page.ShotStatus);
+        Assert.Equal(Txt.PhoneShotTurnOn, page.ShotToggleText);
+        page.ShotToggleCommand.Execute(null);
+        await WaitUntil(() => page.ShotOn);
+        Assert.Equal(Txt.PhoneShotOnText, page.ShotStatus);
+        Assert.Contains((Txt.PhoneShotTurnedOn, ToastKind.Success), Toasted());
+        page.ShotToggleCommand.Execute(null);
+        await WaitUntil(() => !page.ShotOn);
+        Assert.Equal(["shot True", "shot False"], svc.Calls);
+        Assert.False(page.PowerOn);
     }
 
     [Fact]

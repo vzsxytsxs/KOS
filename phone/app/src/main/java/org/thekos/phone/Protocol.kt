@@ -85,11 +85,12 @@ internal fun flag(m: JSONObject, name: String, default: Boolean = false): Boolea
     else -> default
 }
 
-/** What "hello" says besides the PC's name: the protocol version, the MAC for Wake-on-LAN ("" unknown) and whether power actions are on. */
-data class PcInfo(val version: Int = 1, val mac: String = "", val power: Boolean = false) {
+/** What "hello" says besides the PC's name: the protocol version, the MAC for Wake-on-LAN ("" unknown) and whether power actions and screenshots are on. */
+data class PcInfo(val version: Int = 1, val mac: String = "", val power: Boolean = false, val shot: Boolean = false) {
     companion object {
         fun parse(m: JSONObject) = PcInfo(
             version = m.optInt("v", 1), mac = m.optString("mac").takeIf { WakeOnLan.parseMac(it) != null }?.uppercase() ?: "", power = flag(m, "power"),
+            shot = flag(m, "shot"),
         )
     }
 }
@@ -386,6 +387,7 @@ object Replies {
         "power-failed" -> "Windows didn't do it (see KOS Engine's log)."
         "audio-unknown" -> "That sound device or program is gone."
         "audio-failed" -> "The PC couldn't change the sound."
+        "shot-off" -> "Turn on Screenshots in KOS Toolbox (System › Phone)."
         "shot-busy" -> "One screenshot every 3 seconds: try again in a moment."
         "shot-failed" -> "The PC couldn't take the screenshot."
         else -> "The PC refused: $error"

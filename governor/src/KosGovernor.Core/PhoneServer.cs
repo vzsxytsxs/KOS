@@ -101,6 +101,8 @@ public sealed class PhoneServer : IDisposable
     readonly object _lock = new();
     readonly List<Connection> _connections = new();
     readonly Dictionary<IPAddress, (int Count, DateTime First, DateTime Until)> _failures = new();
+    /// <summary>Each phone's last screenshot (by device id, under _lock): the interval holds across its connections.</summary>
+    readonly Dictionary<string, DateTime> _lastShot = new();
     readonly AutoResetEvent _poke = new(false);
     Thread? _sampler;
     volatile IReadOnlyList<DeckButton> _deck = [];
@@ -443,14 +445,21 @@ public sealed class PhoneServer : IDisposable
             Send(audio);
         }
 
-        DateTime _lastShot = DateTime.MinValue;
-
-        /// <summary>At most one every <see cref="ShotInterval"/> per phone; sent only to the phone that asked.</summary>
+        /// <summary>
+        /// Only while the toolbox's screenshot switch is on (off by default: a phone could read whatever is on screen); at most one every
+        /// <see cref="ShotInterval"/> per phone, across its connections; sent only to the phone that asked.
+        /// </summary>
         bool TakeShot(PhoneRequest r)
         {
+            if (!server._state.ShotEnabled) { Send(new PhoneMessage { T = "error", N = r.N, Error = "shot-off" }); return true; }
             var now = server._now();
-            if (now - _lastShot < ShotInterval) { Send(new PhoneMessage { T = "error", N = r.N, Error = "shot-busy" }); return true; }
-            _lastShot = now;
+            bool busy;
+            lock (server._lock)
+            {
+                busy = server._lastShot.TryGetValue(_device!, out var last) && now - last < ShotInterval;
+                if (!busy) server._lastShot[_device!] = now;
+            }
+            if (busy) { Send(new PhoneMessage { T = "error", N = r.N, Error = "shot-busy" }); return true; }
             PhoneShot? shot;
             string error;
             using (TaskMeter.Measure(EngineTask.Phone)) shot = server._host.Shot(out error);
@@ -502,7 +511,7 @@ public sealed class PhoneServer : IDisposable
             string mac;
             try { mac = client.Client.LocalEndPoint is IPEndPoint local ? server._host.Mac(local.Address) : ""; }
             catch (Exception ex) when (ex is ObjectDisposedException or SocketException or System.Net.NetworkInformation.NetworkInformationException) { mac = ""; }
-            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts, Mac = mac, Power = server._state.PowerEnabled });
+            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts, Mac = mac, Power = server._state.PowerEnabled, Shot = server._state.ShotEnabled });
             SendDeck();
             server.SignedIn();
             return true;

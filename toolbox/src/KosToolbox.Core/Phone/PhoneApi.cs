@@ -47,6 +47,8 @@ public sealed class PhoneApiState
     public string? TerminalPin { get; set; }
     /// <summary>Power from the phone (shut down, restart, sleep, lock): its own switch, off by default (protocol version 2).</summary>
     public bool PowerEnabled { get; set; }
+    /// <summary>Screenshots from the phone (the PC's screen sent to it): their own switch, off by default (protocol version 2).</summary>
+    public bool ShotEnabled { get; set; }
 }
 
 public enum PairResult { Paired, NoCode, Expired, Wrong, Full }
