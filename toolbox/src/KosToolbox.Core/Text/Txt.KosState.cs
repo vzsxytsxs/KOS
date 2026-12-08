@@ -21,7 +21,7 @@ public static partial class Txt
     public static string KosApplyNoteShort => L("Checked items go back to the KOS value. Some need a restart.", "Os itens marcados voltam ao valor do KOS. Alguns precisam reiniciar.");
     public static string KosTileUnreadable => L("Couldn't be read", "Não puderam ser lidos");
     public static string KosTileChecked => L("Checked", "Verificados");
-    public static string KosUnreadableWhich => L("Point here to see which", "Passe o mouse aqui para ver quais");
+    public static string KosUnreadableWhich => L("Point here to see which", "Passe o mouse para ver"); // fits the summary card at 1280
     public static string KosExpandAll => L("Expand all", "Expandir tudo");
     public static string KosCollapseAll => L("Collapse all", "Recolher tudo");
     public static string KosSectionShort(KosSection s) => s switch
@@ -40,7 +40,7 @@ public static partial class Txt
     public static string KosSectionTitle(KosSection s) => s switch
     {
         KosSection.Outside => L("Changed outside the toolbox", "Mudado fora do Toolbox"),
-        KosSection.Other => L("Other changes in the KOS keys", "Outras mudanças nas chaves do KOS"),
+        KosSection.Other => L("Other changes in the KOS keys", "Outras mudanças do KOS"), // a summary card's title: one line at 1280
         _ => L("Changed in the toolbox", "Mudado no Toolbox"),
     };
 
