@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using System.Text;
 
@@ -23,7 +24,7 @@ public static class EqImport
             if (line.Length == 0 || line[0] == '#') continue;
             var n = i + 1;
             var colon = line.IndexOf(':');
-            if (colon < 0) { ignored.Add($"Line {n}: not understood: {line}"); continue; }
+            if (colon < 0) { ignored.Add(Txt.EqImportNotUnderstood(n, line)); continue; }
             var key = line[..colon].Trim().ToLowerInvariant();
             var rest = line[(colon + 1)..].Trim();
 
@@ -32,33 +33,33 @@ public static class EqImport
                 var t = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                 var k = 0;
                 if (t.Length > 0 && ReadNum(t, ref k, "dB", out var v) && k == t.Length) profile.Preamp = v;
-                else ignored.Add($"Line {n}: not understood: {line}");
+                else ignored.Add(Txt.EqImportNotUnderstood(n, line));
             }
             else if (key == "filter" || (key.StartsWith("filter ") && IsDigits(key[7..].Trim())))
             {
                 var band = ParseFilter(rest);
-                if (band is null) ignored.Add($"Line {n}: not understood: {line}");
-                else if (profile.Bands.Count >= 64) ignored.Add($"Line {n}: more than 64 bands: {line}");
+                if (band is null) ignored.Add(Txt.EqImportNotUnderstood(n, line));
+                else if (profile.Bands.Count >= 64) ignored.Add(Txt.EqImportTooManyBands(n, line));
                 else profile.Bands.Add(band);
             }
             else if (key == "graphiceq")
             {
                 var pts = ParseGraphic(rest);
-                if (pts is null) ignored.Add($"Line {n}: not understood: {line}");
+                if (pts is null) ignored.Add(Txt.EqImportNotUnderstood(n, line));
                 else graphic = pts;
             }
-            else if (Array.IndexOf(Unsupported, key) >= 0) ignored.Add($"Line {n}: not supported: {line}");
-            else ignored.Add($"Line {n}: not understood: {line}");
+            else if (Array.IndexOf(Unsupported, key) >= 0) ignored.Add(Txt.EqImportNotSupported(n, line));
+            else ignored.Add(Txt.EqImportNotUnderstood(n, line));
         }
 
         if (graphic is not null)
         {
-            if (profile.Bands.Count > 0) ignored.Add("The filters were dropped because a GraphicEQ line replaces them.");
+            if (profile.Bands.Count > 0) ignored.Add(Txt.EqImportFiltersDropped);
             var gains = new double[31];
             for (var i = 0; i < 31; i++) gains[i] = Interpolate(graphic, Equalizer.Graphic31[i]);
             profile.Bands = Equalizer.Graphic(31, gains).Bands;
             profile.GraphicBands = 31;
-            ignored.Add("The GraphicEQ curve was resampled to 31 bands.");
+            ignored.Add(Txt.EqImportResampled);
         }
         return new EqImportResult(profile, ignored);
     }

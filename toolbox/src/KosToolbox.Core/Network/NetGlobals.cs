@@ -146,16 +146,16 @@ public static class NetGlobals
     /// <summary>Null if the value is accepted for the parameter; otherwise the reason.</summary>
     public static string? Problem(string key, string value)
     {
-        if (Known.FirstOrDefault(k => k.Key == key) is not { Key: not null } k) return $"Unknown parameter: {key}";
-        if (k.Options.Length > 0) return k.Options.Contains(value) ? null : "Not one of the options.";
-        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= k.Min && n <= k.Max ? null : $"Enter a number from {k.Min} to {k.Max}.";
+        if (Known.FirstOrDefault(k => k.Key == key) is not { Key: not null } k) return Txt.NetGlobalUnknown(key);
+        if (k.Options.Length > 0) return k.Options.Contains(value) ? null : Txt.NetGlobalNotOption;
+        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= k.Min && n <= k.Max ? null : Txt.NetGlobalRange(k.Min, k.Max);
     }
 
     /// <summary>netsh int tcp|udp set global key=value (only parameters and values from the list).</summary>
     public static void Set(string key, string value)
     {
         if (Problem(key, value) is { } problem) throw new ArgumentException(problem);
-        if (!Elevation.IsAdmin) throw new InvalidOperationException("Changing TCP/UDP settings needs the toolbox running as administrator.");
+        if (!Elevation.IsAdmin) throw new InvalidOperationException(Txt.NetGlobalNeedsAdmin);
         var k = Known.First(x => x.Key == key);
         if (k.Protocol == "offload")
         {
@@ -206,7 +206,7 @@ public static class NetGlobals
     public static List<string> SetBindings(string instanceId, IReadOnlyList<(string ComponentId, bool Enabled)> changes)
     {
         if (changes.Count == 0) return new();
-        if (!Elevation.IsAdmin) throw new InvalidOperationException("Changing adapter bindings needs the toolbox running as administrator.");
+        if (!Elevation.IsAdmin) throw new InvalidOperationException(Txt.NetBindingsNeedAdmin);
         foreach (var (id, _) in changes)
             if (id.Length == 0 || id.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))) throw new ArgumentException($"Invalid component: {id}");
         var steps = string.Join("; ", changes.Select(c =>

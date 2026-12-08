@@ -43,28 +43,28 @@ public static class Ddu
     /// <summary>"-CreateRestorePoint" isn't a DDU switch: without it, the arguments get -NoRestorePoint.</summary>
     public const string RestorePoint = "-CreateRestorePoint";
 
-    public static readonly IReadOnlyList<DduOption> Options = new DduOption[]
+    public static IReadOnlyList<DduOption> Options => new DduOption[]
     {
         new("-RemovePhysx", "NVIDIA", "PhysX", null, true),
         new("-RemoveGFE", "NVIDIA", "GeForce Experience / NVIDIA app", null, true),
-        new("-RemoveNvidiaCache", "NVIDIA", "NVIDIA shader cache", "Leave it if you use the NVIDIA app's automatic shader compilation.", true),
-        new("-RemoveNvidiaDirs", "NVIDIA", @"C:\NVIDIA driver folders", "Where the NVIDIA installer extracts itself.", true),
+        new("-RemoveNvidiaCache", "NVIDIA", Txt.DduNvidiaCache, Txt.DduNvidiaCacheNote, true),
+        new("-RemoveNvidiaDirs", "NVIDIA", Txt.DduNvidiaDirs, Txt.DduNvidiaDirsNote, true),
         new("-Remove3DTVPlay", "NVIDIA", "3DTV Play", null, true),
         new("-RemoveNVBROADCAST", "NVIDIA", "NVIDIA Broadcast", null, false),
-        new("-RemoveNVCP", "NVIDIA", "NVIDIA Control Panel (Microsoft Store)", "The DCH control panel app. The KOS setup installs it separately (NVCP.exe); after removing it, install it again.", false),
-        new("-RemoveAMDCP", "AMD", "AMD control panel (Microsoft Store)", null, true),
-        new("-RemoveAMDDirs", "AMD", @"C:\AMD driver folders", null, true),
-        new("-RemoveCrimsonCache", "AMD", "AMD shader cache", "Recommended for graphical glitches from a damaged cache, or when switching to another brand.", true),
+        new("-RemoveNVCP", "NVIDIA", Txt.DduNvcp, Txt.DduNvcpNote, false),
+        new("-RemoveAMDCP", "AMD", Txt.DduAmdCp, null, true),
+        new("-RemoveAMDDirs", "AMD", Txt.DduAmdDirs, null, true),
+        new("-RemoveCrimsonCache", "AMD", Txt.DduAmdCache, Txt.DduAmdCacheNote, true),
         new("-RemoveAudioBus", "AMD", "AMD Audio Bus", null, false),
-        new("-RemoveAMDKMPFD", "AMD", "AMDKMPFD filter driver", "Part of the AMD chipset driver: reinstall the chipset driver after removing it.", false),
-        new("-RemoveINTELCP", "INTEL", "Intel control panel (Microsoft Store)", null, true),
+        new("-RemoveAMDKMPFD", "AMD", Txt.DduAmdKmpfd, Txt.DduAmdKmpfdNote, false),
+        new("-RemoveINTELCP", "INTEL", Txt.DduIntelCp, null, true),
         new("-RemoveINTELIGS", "INTEL", "Intel Arc Control / Intel Graphics Software", null, true),
         new("-RemoveOneAPI", "INTEL", "Intel oneAPI Level Zero", null, false),
         new("-RemoveEnduranceGaming", "INTEL", "Intel Endurance Gaming", null, false),
         new("-RemoveIntelNpu", "INTEL", "Intel NPU", null, false),
-        new("-RemoveVulkan", null, "Vulkan runtime", "Shared by every GPU and game that uses Vulkan: leave it with two GPUs.", false),
-        new("-removemonitors", null, "Monitors (present and not present)", "Windows detects them again at the next start; EDID overrides saved in GPU › Display are lost.", false),
-        new(RestorePoint, null, "Create a restore point first", "Only in normal mode, when System Restore is on.", false),
+        new("-RemoveVulkan", null, Txt.DduVulkan, Txt.DduVulkanNote, false),
+        new("-removemonitors", null, Txt.DduMonitors, Txt.DduMonitorsNote, false),
+        new(RestorePoint, null, Txt.DduRestorePoint, Txt.DduRestorePointNote, false),
     };
 
     /// <summary>DDU's command line for the job (validated).</summary>

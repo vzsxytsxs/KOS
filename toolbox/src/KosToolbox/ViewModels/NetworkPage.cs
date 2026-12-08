@@ -24,7 +24,7 @@ public sealed class NetPropertyViewModel : ObservableObject
         Recommended = recommended;
         _changed = changed;
         var options = property.Options.Select(o => new OptionItem(o.Key, o.Value)).ToList();
-        if (property.Unlisted && property.IsEnum) options.Insert(0, new OptionItem(NotAdded, "Not added"));
+        if (property.Unlisted && property.IsEnum) options.Insert(0, new OptionItem(NotAdded, Txt.NetNotAdded));
         Options = options;
         _option = CurrentOption();
         _text = property.Effective;
@@ -44,7 +44,7 @@ public sealed class NetPropertyViewModel : ObservableObject
     public bool IsDefault => Property.Current is null;
     /// <summary>The driver does not list this keyword: the value goes straight to the registry and may be ignored.</summary>
     public bool IsUnlisted => Property.Unlisted;
-    public string UnlistedTip => $"{Keyword} isn't listed by this driver. The value is written to the registry; the driver only uses it if it supports it.";
+    public string UnlistedTip => Txt.NetUnlistedTip(Keyword);
     public IReadOnlyList<OptionItem> Options { get; }
     public string? Hint => Property.IsEnum ? null : Property.Min is not null || Property.Max is not null ? Txt.NicRange(Property.Min, Property.Max, Property.Step) : null;
     public string? Error { get => _error; private set { Set(ref _error, value); Raise(nameof(HasError)); } }
@@ -223,7 +223,7 @@ public sealed class NetBindingViewModel(NetBinding binding, bool? recommended, A
     public string ComponentId => Binding.ComponentId;
     public bool? Recommended { get; } = recommended;
     public bool HasRecommended => Recommended is not null;
-    public string RecommendedLabel => Recommended is null ? "" : Recommended.Value ? "★ On" : "★ Off";
+    public string RecommendedLabel => Recommended is null ? "" : Recommended.Value ? Txt.NetRecommendedOn : Txt.NetRecommendedOff;
     public bool IsModified => _pending is not null;
     public bool? PendingValue => _pending;
     public bool IsEnabled
@@ -293,9 +293,9 @@ public sealed class NetworkPageViewModel : PageViewModel
     public bool HasDns => _dns is not null;
     public bool DnsEncrypted => _dns is { } d && (d.V4Encrypted || d.V6Encrypted);
     public string DnsStatus => _dns is not { } d ? "" :
-        (NetDns.Match(d) is null ? $"Other servers set on the adapter: {string.Join(", ", d.V4.Concat(d.V6))}. " : "")
-        + (d.InUse.Count > 0 ? $"In use: {string.Join(", ", d.InUse)}" : "No DNS server in use")
-        + (d.V4Encrypted || d.V6Encrypted ? $" · encrypted (DNS over HTTPS{(d.V6.Count > 0 && !d.V6Encrypted ? ", IPv4 only" : "")})" : "");
+        (NetDns.Match(d) is null ? Txt.NetDnsOtherServers(string.Join(", ", d.V4.Concat(d.V6))) : "")
+        + (d.InUse.Count > 0 ? Txt.NetDnsInUse(string.Join(", ", d.InUse)) : Txt.NetDnsNoneInUse)
+        + (d.V4Encrypted || d.V6Encrypted ? Txt.NetDnsEncryptedSuffix(d.V6.Count > 0 && !d.V6Encrypted) : "");
 
     async Task LoadDnsAsync(NetAdapter a)
     {
@@ -322,9 +322,9 @@ public sealed class NetworkPageViewModel : PageViewModel
         {
             await NetDns.ApplyAsync(a, provider, encrypted);
             var p = NetDns.Find(provider);
-            Message = $"{a.Name}: DNS set to {p.Name}{(encrypted && p.Key != NetDns.Automatic ? ", encrypted with DNS over HTTPS" : "")}.";
+            Message = Txt.NetDnsSet(a.Name, p.Name, encrypted && p.Key != NetDns.Automatic);
             if (encrypted && p.Key != NetDns.Automatic)
-                Toasts.Show("Encrypted DNS has no fallback: if the provider can't be reached over HTTPS, names don't resolve until encryption is turned off.", ToastKind.Warning);
+                Toasts.Show(Txt.NetDohNoFallback, ToastKind.Warning);
         }
         catch (ElevationCancelledException ex) { Message = ex.Message; }
         catch (Exception ex)
@@ -364,7 +364,7 @@ public sealed class NetworkPageViewModel : PageViewModel
     public string AdapterStatus => _adapter?.Status ?? "";
     // The chip vendor (from the PCI VEN); the driver provider (e.g. Microsoft, for the Windows driver) goes in the tooltip.
     public string Manufacturer => VendorLabel is "Generic" or "" ? _info?.Manufacturer ?? "" : VendorLabel;
-    public string DriverProvider => _info is null ? "" : $"Driver provider: {_info.Manufacturer}";
+    public string DriverProvider => _info is null ? "" : Txt.NetDriverProvider(_info.Manufacturer);
     public string HardwareId => _info?.HardwareId ?? "";
     public string DriverVersion => _info?.DriverVersion ?? "";
     public string DriverFile => _info?.DriverFile ?? "";
@@ -397,9 +397,9 @@ public sealed class NetworkPageViewModel : PageViewModel
     /// <summary>How many known keywords this driver does not list (all appear, with ⚠).</summary>
     public string UnlistedNote =>
         !_showUnlisted && _all.Count(IsMissing) is var hidden and > 0
-            ? $"{hidden} known setting(s) this driver doesn't list are hidden. Turn on \"{Txt.ShowUnlistedSettings}\" (⚠ button) to see them; Recommended then adds them too."
+            ? Txt.NetUnlistedHidden(hidden, Txt.ShowUnlistedSettings)
         : _all.Count(p => p.IsUnlisted) is var n and > 0
-            ? $"⚠ = not listed by this driver by default ({n}). The value goes straight to the registry; the driver only uses it if it supports it."
+            ? Txt.NetUnlistedLegend(n)
         : "";
 
     // Order: the driver's, then those that exist only in the registry, then those that exist nowhere; each group by name.
@@ -529,7 +529,7 @@ public sealed class NetworkPageViewModel : PageViewModel
         }
         foreach (var g in _globals.Where(g => g.HasRecommended && !g.IsRecommended)) { g.SetValue(g.Recommended!); count++; }
         foreach (var b in _bindings.Where(b => b.Recommended is { } r && b.IsEnabled != r)) { b.SetValue(b.Recommended!.Value); count++; }
-        Report(count == 0 ? "Everything is already at the recommended values." : $"{count} recommended value(s) marked. Review them and press Apply.", false);
+        Report(count == 0 ? Txt.NetAllRecommended : Txt.NetRecommendedMarked(count), false);
     }
 
     // ---------- writing ----------
@@ -547,17 +547,17 @@ public sealed class NetworkPageViewModel : PageViewModel
             if (props.Count > 0)
                 try { reboot = await NetAdapters.ApplyAsync(a, props.Select(r => r.Write).ToList(), restart: true); }
                 catch (ElevationCancelledException) { throw; }
-                catch (Exception ex) { errors.Add($"Adapter properties: {ex.Message}"); }
+                catch (Exception ex) { errors.Add(Txt.NetAdapterPropertiesError(ex.Message)); }
             await Task.Run(() =>
             {
                 foreach (var g in globals)
                     try { NetGlobals.Set(g.Key, g.PendingValue!); } catch (Exception ex) { errors.Add(ex.Message); }
-                try { errors.AddRange(NetGlobals.SetBindings(a.InstanceId, bindings.Select(b => (b.ComponentId, b.PendingValue!.Value)).ToList()).Select(e => $"Binding {e}")); }
-                catch (Exception ex) { errors.Add($"Bindings: {ex.Message}"); }
+                try { errors.AddRange(NetGlobals.SetBindings(a.InstanceId, bindings.Select(b => (b.ComponentId, b.PendingValue!.Value)).ToList()).Select(Txt.NetBindingError)); }
+                catch (Exception ex) { errors.Add(Txt.NetBindingsError(ex.Message)); }
             });
             var total = props.Count + globals.Count + bindings.Count;
             if (errors.Count > 0)
-                throw new InvalidOperationException($"The rest was applied, but not: {string.Join(" · ", errors)}");
+                throw new InvalidOperationException(Txt.NetRestApplied(string.Join(" · ", errors)));
             return Txt.NicApplied(total, props.Count > 0, reboot);
         });
     }
@@ -575,7 +575,7 @@ public sealed class NetworkPageViewModel : PageViewModel
     async Task RestartAsync()
     {
         if (_adapter is not { } a) return;
-        await RunAsync(async () => await NetAdapters.RestartAsync(a) ? "Adapter restarted. Windows asks for a restart to finish." : "Adapter restarted.");
+        await RunAsync(async () => await NetAdapters.RestartAsync(a) ? Txt.NetAdapterRestartedReboot : Txt.NetAdapterRestarted);
     }
 
     async Task RunAsync(Func<Task<string>> op)

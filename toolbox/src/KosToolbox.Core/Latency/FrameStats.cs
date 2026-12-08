@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 namespace KosToolbox.Core.Latency;
 
 /// <summary>
@@ -123,22 +124,22 @@ public static class FrameCompare
     /// <summary>Beyond this, a difference is worse, not noise between two runs.</summary>
     public const double WorseThreshold = 5;
 
-    static readonly (string Label, string Unit, bool HigherIsBetter, Func<FrameStats, double> Value)[] Rows =
-    {
-        ("Average", "FPS", true, s => s.AverageFps),
-        ("1 % low (99th percentile)", "FPS", true, s => s.P1LowFps),
-        ("0.1 % low (99.9th percentile)", "FPS", true, s => s.P01LowFps),
-        ("Worst 1 % average", "FPS", true, s => s.Worst1Fps),
-        ("Worst 0.1 % average", "FPS", true, s => s.Worst01Fps),
-        ("Median frame time", "ms", false, s => s.MedianMs),
-        ("99th percentile frame time", "ms", false, s => s.P99Ms),
-        ("99.9th percentile frame time", "ms", false, s => s.P999Ms),
-        ("Longest frame", "ms", false, s => s.MaxMs),
-        ("Frame time deviation", "ms", false, s => s.StdDevMs),
-        ("Stutters (over 2× median)", "", false, s => s.Stutters),
-        ("Frames over 16.7 ms", "%", false, s => 100 * s.Over16Share),
-        ("Frames over 8.3 ms", "%", false, s => 100 * s.Over8Share),
-    };
+    static (string Label, string Unit, bool HigherIsBetter, Func<FrameStats, double> Value)[] Rows =>
+    [
+        (Txt.FcAverage, "FPS", true, s => s.AverageFps),
+        (Txt.FcLow1, "FPS", true, s => s.P1LowFps),
+        (Txt.FcLow01, "FPS", true, s => s.P01LowFps),
+        (Txt.FcWorst1, "FPS", true, s => s.Worst1Fps),
+        (Txt.FcWorst01, "FPS", true, s => s.Worst01Fps),
+        (Txt.FcMedian, "ms", false, s => s.MedianMs),
+        (Txt.FcP99, "ms", false, s => s.P99Ms),
+        (Txt.FcP999, "ms", false, s => s.P999Ms),
+        (Txt.FcLongest, "ms", false, s => s.MaxMs),
+        (Txt.FcDeviation, "ms", false, s => s.StdDevMs),
+        (Txt.FcStutters, "", false, s => s.Stutters),
+        (Txt.FcOver16, "%", false, s => 100 * s.Over16Share),
+        (Txt.FcOver8, "%", false, s => 100 * s.Over8Share),
+    ];
 
     /// <summary>The comparison of <paramref name="stats"/>, the first being the reference.</summary>
     public static List<FrameCompareRow> Table(IReadOnlyList<FrameStats> stats) => Rows.Select(r =>

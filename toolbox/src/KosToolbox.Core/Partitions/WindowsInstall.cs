@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Gpu;
@@ -65,22 +66,22 @@ public static class WindowsInstall
     {
         if (job.Mode == InstallJob.ToUsb)
         {
-            if (!disk.IsUsb) return "Only a USB disk can be made into a USB stick.";
-            if (disk.IsWindowsDisk(systemDrive)) return "Windows runs from this disk.";
-            if (disk.Size < 8L << 30) return "The USB stick needs at least 8 GB.";
+            if (!disk.IsUsb) return Txt.InstUsbOnly;
+            if (disk.IsWindowsDisk(systemDrive)) return Txt.InstWindowsDisk;
+            if (disk.Size < 8L << 30) return Txt.InstUsb8Gb;
             return PartitionOps.DiskRefusal(disk, false, systemDrive);
         }
         var probe = PartitionOps.Refusal(disk, new PartitionOp { Kind = PartitionOpKind.Format, Disk = disk.Number, Partition = job.Partition, FileSystem = "NTFS" }, job.Advanced, systemDrive);
         if (probe is not null) return probe;
         var target = disk.Partitions.First(p => p.PartitionNumber == job.Partition);
         var boot = disk.Partitions.FirstOrDefault(p => p.PartitionNumber == job.BootPartition);
-        if (target.FileSystem != "NTFS" || target.DriveLetter is null) return "Windows goes to an NTFS partition with a letter: format it NTFS first.";
-        if (target.Size < 20L << 30) return "Windows needs a partition of at least 20 GB.";
-        if (boot is null) return $"Disk {disk.Number} has no partition {job.BootPartition}.";
-        if (boot.PartitionNumber == target.PartitionNumber) return "The boot partition must be another partition.";
+        if (target.FileSystem != "NTFS" || target.DriveLetter is null) return Txt.InstNeedsNtfs;
+        if (target.Size < 20L << 30) return Txt.InstNeeds20Gb;
+        if (boot is null) return Txt.InstNoBootPartition(disk.Number, $"{job.BootPartition}");
+        if (boot.PartitionNumber == target.PartitionNumber) return Txt.InstBootSame;
         if (disk.PartitionStyle == "GPT" ? !boot.IsEsp || boot.FileSystem != "FAT32" : !boot.IsActive)
-            return disk.PartitionStyle == "GPT" ? "On a GPT disk the boot files go to its EFI system partition (FAT32)." : "On an MBR disk the boot files go to its active partition.";
-        if (boot.IsSystem && !job.Advanced) return "That is the running Windows' boot partition: turn on advanced mode to add a Windows to it.";
+            return disk.PartitionStyle == "GPT" ? Txt.InstBootGpt : Txt.InstBootMbr;
+        if (boot.IsSystem && !job.Advanced) return Txt.InstBootRunning;
         return null;
     }
 
@@ -92,20 +93,20 @@ public static class WindowsInstall
             var size = Math.Min(disk.Size - (1L << 20), UsbPartitionMax);
             var lines = new List<string>
             {
-                $"Clear USB disk {disk.Number} ({disk.FriendlyName}, {DiskInfo.SizeText(disk.Size)}): everything on it is lost.",
-                $"Create one active MBR partition of {DiskInfo.SizeText(size)}, formatted FAT32 (label KOS): UEFI and BIOS PCs start from it.",
+                Txt.InstPlanClearUsb(disk.Number, $"{disk.FriendlyName}, {DiskInfo.SizeText(disk.Size)}"),
+                Txt.InstPlanUsbPartition(DiskInfo.SizeText(size)),
             };
-            lines.Add(job.ImageFile is null ? "Leave it empty (copy the files yourself)." : $"Copy the files of {Path.GetFileName(job.ImageFile)} onto it; an install.wim over 4 GB is split into install.swm parts.");
+            lines.Add(job.ImageFile is null ? Txt.InstPlanUsbEmpty : Txt.InstPlanUsbCopy(Path.GetFileName(job.ImageFile)));
             return lines;
         }
         var target = disk.Partitions.FirstOrDefault(p => p.PartitionNumber == job.Partition);
         var bootPart = disk.Partitions.FirstOrDefault(p => p.PartitionNumber == job.BootPartition);
         return new List<string>
         {
-            $"Apply edition {job.Index} of {Path.GetFileName(job.ImageFile)} to {target?.DriveLetter}: (disk {disk.Number}, partition {job.Partition}). Files already on it stay, but Windows folders are overwritten: format it first.",
+            Txt.InstPlanApply(job.Index, Path.GetFileName(job.ImageFile) ?? "", $"{target?.DriveLetter}", disk.Number, $"{job.Partition}"),
             // L3: on a disk of its own no firmware entry appeared (bcdboot /addlast); it started by choosing the disk in the firmware's boot menu
-            $"Write the boot files to partition {job.BootPartition} ({(disk.PartitionStyle == "GPT" ? "UEFI" : "BIOS")}){(bootPart?.IsSystem == true ? ", the running Windows' boot partition" : "")}; what starts by default doesn't change.",
-            "Restart when it is done. On a disk of its own, start it by choosing that disk in the firmware's boot menu; whether a named entry also appears depends on the firmware.",
+            Txt.InstPlanBoot($"{job.BootPartition}", disk.PartitionStyle == "GPT" ? "UEFI" : "BIOS", bootPart?.IsSystem == true),
+            Txt.InstPlanRestart,
         };
     }
 
@@ -196,7 +197,7 @@ public static class WindowsInstall
             var r = await DiskLayout.RunScriptAsync(Script(job, disk!), TimeSpan.FromHours(2), environment: env).ConfigureAwait(false);
             result.Output = r.Output.Trim();
             result.Ok = !r.TimedOut && r.ExitCode == 0;
-            if (!result.Ok) result.Error = r.TimedOut ? "It took longer than 2 hours and was stopped." : PartitionOps.ErrorText(r.Output);
+            if (!result.Ok) result.Error = r.TimedOut ? Txt.InstTimedOut : PartitionOps.ErrorText(r.Output);
             Log.Info($"[elevated] install: exit {r.ExitCode}");
         }
         catch (Exception ex)

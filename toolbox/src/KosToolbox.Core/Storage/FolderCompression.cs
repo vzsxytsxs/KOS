@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
@@ -20,18 +21,18 @@ public static class FolderCompression
     public static string? Problem(string folder)
     {
         var full = Path.GetFullPath(folder).TrimEnd('\\');
-        if (!Directory.Exists(full)) return "The folder doesn't exist.";
-        if (Path.GetPathRoot(full)?.TrimEnd('\\').Equals(full, StringComparison.OrdinalIgnoreCase) == true) return "A whole drive isn't compressed here; choose a folder.";
+        if (!Directory.Exists(full)) return Txt.CompactNoFolder;
+        if (Path.GetPathRoot(full)?.TrimEnd('\\').Equals(full, StringComparison.OrdinalIgnoreCase) == true) return Txt.CompactWholeDrive;
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\');
         if (full.Equals(windows, StringComparison.OrdinalIgnoreCase) || full.StartsWith(windows + "\\", StringComparison.OrdinalIgnoreCase))
-            return "Windows' own files aren't compressed here (Windows decides that itself with CompactOS).";
+            return Txt.CompactWindows;
         // a launcher's files can name any folder as a game's: the shared top folders themselves (not a game inside them) are refused
         var users = Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\'));
         var top = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData }
             .Select(f => Environment.GetFolderPath(f).TrimEnd('\\')).Append(users ?? "").Where(p => p.Length > 0);
         if (top.Any(p => full.Equals(p, StringComparison.OrdinalIgnoreCase)) || users is not null && string.Equals(Path.GetDirectoryName(full), users, StringComparison.OrdinalIgnoreCase))
-            return "A whole Program Files, ProgramData, Users or user folder isn't compressed here; choose the game's own folder.";
-        if (LinkInPath(full) is { } link) return $"{link} is a link to another place; choose the real folder.";
+            return Txt.CompactTopFolder;
+        if (LinkInPath(full) is { } link) return Txt.CompactLink(link);
         return null;
     }
 

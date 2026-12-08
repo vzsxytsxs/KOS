@@ -4,3 +4,4 @@ ObsFps                 # unit
 ObsEncoderNvenc        # encoder names
 ObsEncoderAmf
 ObsEncoderQsv
+PageDebloat            # "Limpeza" is Storage › Cleanup; "Debloat" is understood in Brazil

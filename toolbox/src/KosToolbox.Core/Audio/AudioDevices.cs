@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Runtime.InteropServices;
 
 namespace KosToolbox.Core.Audio;
@@ -84,8 +85,8 @@ public static class AudioDevices
         var enumerator = Enumerator();
         foreach (var flow in new[] { AudioFlow.Playback, AudioFlow.Recording })
         {
-            Check(enumerator.EnumAudioEndpoints((int)flow, 1, out var devices), "Listing audio devices"); // DEVICE_STATE_ACTIVE
-            Check(devices.GetCount(out var count), "Listing audio devices");
+            Check(enumerator.EnumAudioEndpoints((int)flow, 1, out var devices), Txt.AudListingDevices); // DEVICE_STATE_ACTIVE
+            Check(devices.GetCount(out var count), Txt.AudListingDevices);
             var main = DefaultId(enumerator, flow, RoleConsole);
             var comms = DefaultId(enumerator, flow, RoleCommunications);
             for (uint i = 0; i < count; i++)
@@ -113,8 +114,8 @@ public static class AudioDevices
 
     static AudioDevice Describe(IMMDevice d, AudioFlow flow, string? main, string? comms)
     {
-        Check(d.GetId(out var id), "Reading a device");
-        Check(d.OpenPropertyStore(0, out var store), "Reading a device"); // STGM_READ
+        Check(d.GetId(out var id), Txt.AudReadingADevice);
+        Check(d.OpenPropertyStore(0, out var store), Txt.AudReadingADevice); // STGM_READ
         try
         {
             var name = ReadString(store, FriendlyName) ?? id;
@@ -159,17 +160,17 @@ public static class AudioDevices
         var enumerator = Enumerator();
         try
         {
-            Check(enumerator.GetDevice(id, out var d), "Opening the device");
+            Check(enumerator.GetDevice(id, out var d), Txt.AudOpeningDevice);
             try
             {
-                Check(d.OpenPropertyStore(0, out var store), "Reading the device");
+                Check(d.OpenPropertyStore(0, out var store), Txt.AudReadingDevice);
                 byte[]? current;
                 try { current = ReadBlob(store, DeviceFormat); }
                 finally { Marshal.ReleaseComObject(store); }
                 if (current is null || AudioFormatBlob.Parse(current) is not { } now) return found;
                 var mask = AudioFormatBlob.ChannelMask(current);
                 var iid = typeof(IAudioClient).GUID;
-                Check(d.Activate(ref iid, 1, IntPtr.Zero, out var o), "Opening the device");
+                Check(d.Activate(ref iid, 1, IntPtr.Zero, out var o), Txt.AudOpeningDevice);
                 var client = (IAudioClient)o;
                 try
                 {
@@ -200,18 +201,18 @@ public static class AudioDevices
     {
         WithPolicy(p =>
         {
-            if (communications) Check(p.SetDefaultEndpoint(id, RoleCommunications), "Setting the default communications device");
+            if (communications) Check(p.SetDefaultEndpoint(id, RoleCommunications), Txt.AudSettingDefaultComms);
             else
             {
-                Check(p.SetDefaultEndpoint(id, RoleConsole), "Setting the default device");
-                Check(p.SetDefaultEndpoint(id, RoleMultimedia), "Setting the default device");
+                Check(p.SetDefaultEndpoint(id, RoleConsole), Txt.AudSettingDefault);
+                Check(p.SetDefaultEndpoint(id, RoleMultimedia), Txt.AudSettingDefault);
             }
         });
     }
 
-    public static void SetVolume(string id, float level) => WithVolume(id, v => { var ctx = Guid.Empty; Check(v.SetMasterVolumeLevelScalar(Math.Clamp(level, 0f, 1f), ref ctx), "Setting the volume"); });
+    public static void SetVolume(string id, float level) => WithVolume(id, v => { var ctx = Guid.Empty; Check(v.SetMasterVolumeLevelScalar(Math.Clamp(level, 0f, 1f), ref ctx), Txt.AudSettingVolume); });
 
-    public static void SetMute(string id, bool mute) => WithVolume(id, v => { var ctx = Guid.Empty; Check(v.SetMute(mute, ref ctx), "Muting"); });
+    public static void SetMute(string id, bool mute) => WithVolume(id, v => { var ctx = Guid.Empty; Check(v.SetMute(mute, ref ctx), Txt.AudMuting); });
 
     /// <summary>The format shared mode runs at (the Sound control panel's "Default Format"): the device format, the mix format in float.</summary>
     public static void SetFormat(string id, AudioFormat format)
@@ -231,7 +232,7 @@ public static class AudioDevices
         {
             Marshal.Copy(device, 0, pd, 40);
             Marshal.Copy(mix, 0, pm, 40);
-            WithPolicy(p => Check(p.SetDeviceFormat(id, pd, pm), "Setting the format"));
+            WithPolicy(p => Check(p.SetDeviceFormat(id, pd, pm), Txt.AudSettingFormat));
         }
         finally { Marshal.FreeHGlobal(pd); Marshal.FreeHGlobal(pm); }
     }
@@ -251,7 +252,7 @@ public static class AudioDevices
     static void SetUInt(IPolicyConfig p, string id, int fxStore, PropertyKey key, uint value)
     {
         var v = new PropVariant { Type = 19, P1 = (IntPtr)value }; // VT_UI4
-        Check(p.SetPropertyValue(id, fxStore, ref key, ref v), "Changing a device setting");
+        Check(p.SetPropertyValue(id, fxStore, ref key, ref v), Txt.AudChangingSetting);
     }
 
     // ---------- helpers ----------
@@ -270,7 +271,7 @@ public static class AudioDevices
         var e = Enumerator();
         try
         {
-            Check(e.GetDevice(id, out var d), "Opening the device");
+            Check(e.GetDevice(id, out var d), Txt.AudOpeningDevice);
             try { work(d); }
             finally { Marshal.ReleaseComObject(d); }
         }
@@ -279,7 +280,7 @@ public static class AudioDevices
 
     static void WithStore(string id, Action<IPropertyStore> work) => WithDevice(id, d =>
     {
-        Check(d.OpenPropertyStore(0, out var s), "Reading the device");
+        Check(d.OpenPropertyStore(0, out var s), Txt.AudReadingDevice);
         try { work(s); }
         finally { Marshal.ReleaseComObject(s); }
     });
@@ -287,7 +288,7 @@ public static class AudioDevices
     static void WithVolume(string id, Action<IAudioEndpointVolume> work) => WithDevice(id, d =>
     {
         var iid = typeof(IAudioEndpointVolume).GUID;
-        Check(d.Activate(ref iid, 1, IntPtr.Zero, out var o), "Opening the device's volume");
+        Check(d.Activate(ref iid, 1, IntPtr.Zero, out var o), Txt.AudOpeningVolume);
         var v = (IAudioEndpointVolume)o;
         try { work(v); }
         finally { Marshal.ReleaseComObject(v); }
@@ -324,7 +325,7 @@ public static class AudioDevices
 
     static void Check(int hr, string what)
     {
-        if (hr != 0) throw new InvalidOperationException($"{what} failed: 0x{hr:X8}" + (hr == unchecked((int)0x88890004) ? " (the device was removed)." : "."));
+        if (hr != 0) throw new InvalidOperationException(hr == unchecked((int)0x88890004) ? Txt.AudFailedRemovedCode(what, $"{hr:X8}") : Txt.AudFailedCode(what, $"{hr:X8}"));
     }
 
     // ---------- COM ----------

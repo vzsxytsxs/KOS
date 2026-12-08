@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using System.Text.Json;
 using KosToolbox.Core.Tweaks;
@@ -63,7 +64,7 @@ public static class AbSession
         for (var i = 1; i <= runs; i++)
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report($"{phase} {i}/{runs}");
+            progress?.Report(Txt.AbRunProgress(phase == "after", i, runs));
             foreach (var (m, v) in await measure(ct))
             {
                 if (!values.TryGetValue(m, out var list)) values[m] = list = new List<double>();

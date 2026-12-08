@@ -90,7 +90,7 @@ public sealed class TreemapView : FrameworkElement
             if (r.Width < 2 || r.Height < 2) continue;
             if (cell.Index >= kids.Count) { FilesCell(dc, dpi, node, r, rest, more); continue; }
             var child = kids[cell.Index];
-            var text = $"{child.Name}\n{Txt.Size(child.Size)} · {child.Files:N0} files · {100.0 * child.Size / Math.Max(1, node.Size):0.#} % of {node.Name}";
+            var text = Txt.TreemapFolderTip(child.Name, Txt.Size(child.Size), child.Files, 100.0 * child.Size / Math.Max(1, node.Size), node.Name);
             dc.DrawRectangle(new SolidColorBrush(Shade(cell.Index, depth)), null, r);
             _hits.Add(new Hit(r, child, text, new MapTarget(child.Path, false, child, node, child.Size)));
             var inner = r;
@@ -108,7 +108,7 @@ public sealed class TreemapView : FrameworkElement
     /// <summary>The cell for what a folder holds outside its subfolders: one square per file when they are listed and the cell is big enough, else a plain cell.</summary>
     void FilesCell(DrawingContext dc, double dpi, DirNode node, Rect r, long rest, int smallerFolders)
     {
-        var summary = $"{Txt.TreemapFiles}\n{Txt.Size(rest)}" + (smallerFolders > 0 ? $" · {smallerFolders:N0} smaller folders" : "");
+        var summary = $"{Txt.TreemapFiles}\n{Txt.Size(rest)}" + (smallerFolders > 0 ? Txt.TreemapSmallerFolders(smallerFolders) : "");
         dc.DrawRectangle(new SolidColorBrush(FilesColor), null, r);
         _hits.Add(new Hit(r, null, summary, null));
         if (r.Width < 28 || r.Height < 18) return;
@@ -139,8 +139,8 @@ public sealed class TreemapView : FrameworkElement
             else
             {
                 dc.DrawRectangle(new SolidColorBrush(RestColor), null, c);
-                _hits.Add(new Hit(c, null, $"{files.RestCount:N0} smaller files\n{Txt.Size(files.RestSize)}", null));
-                if (c.Width > 60 && c.Height > 15) Label(dc, dpi, $"{files.RestCount:N0} smaller files", c, dim: true);
+                _hits.Add(new Hit(c, null, Txt.TreemapSmallerFiles(files.RestCount) + "\n" + Txt.Size(files.RestSize), null));
+                if (c.Width > 60 && c.Height > 15) Label(dc, dpi, Txt.TreemapSmallerFiles(files.RestCount), c, dim: true);
             }
         }
     }

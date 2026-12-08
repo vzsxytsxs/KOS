@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows.Input;
 using KosToolbox.Core.Display;
 using KosToolbox.Views;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.ViewModels;
 
@@ -40,7 +41,7 @@ public sealed class StandardEditorViewModel : EdidEditorBase
     public StandardEditorViewModel(string title, StandardTiming initial) : base(title, 420)
     {
         Presets = StandardTiming.Presets.Select((p, i) => new Choice(i, new StandardTiming(p.Width, p.Height, 60).ToString().Split(" @")[0]))
-            .Append(new Choice(Other, "Other resolution")).ToList();
+            .Append(new Choice(Other, Txt.EdidOtherResolution)).ToList();
         _preset = Array.IndexOf(StandardTiming.Presets, (initial.Width, initial.Height)) is var i and >= 0 ? i : Other;
         (_width, _height, _rate) = (initial.Width.ToString(), initial.Height.ToString(), initial.Hz.ToString());
     }
@@ -61,7 +62,7 @@ public sealed class StandardEditorViewModel : EdidEditorBase
     public string HeightText { get => _height; set { _height = value ?? ""; Validate(); } }
     public string RateText { get => _rate; set { _rate = value ?? ""; Validate(); } }
 
-    public override string? Error => !Int(_width, out var w) || !Int(_height, out var h) || !Int(_rate, out var hz) ? "Enter whole numbers." : new StandardTiming(w, h, hz).Problem();
+    public override string? Error => !Int(_width, out var w) || !Int(_height, out var h) || !Int(_rate, out var hz) ? Txt.EdidEnterWholeNumbers : new StandardTiming(w, h, hz).Problem();
     public StandardTiming Build() => new(int.Parse(_width.Trim()), int.Parse(_height.Trim()), int.Parse(_rate.Trim()));
 }
 
@@ -99,7 +100,7 @@ public sealed class VideoBlockEditor : DataBlockEditor
 {
     readonly List<int> _order;
 
-    public VideoBlockEditor(CtaDataBlock? existing) : base("TV Resolutions", 520)
+    public VideoBlockEditor(CtaDataBlock? existing) : base(Txt.EdidTvResolutionsTitle, 520)
     {
         var entries = existing is null ? new List<VideoEntry>() : CtaFormats.ReadVideo(existing);
         _order = entries.Select(e => e.Code).ToList();
@@ -109,14 +110,14 @@ public sealed class VideoBlockEditor : DataBlockEditor
     }
 
     public IReadOnlyList<VicItem> Items { get; }
-    public string CountText => $"{Items.Count(i => i.IsOn)} selected (the order of the ones already there is kept)";
+    public string CountText => Txt.EdidVideoSelected(Items.Count(i => i.IsOn));
 
     /// <summary>The ones already there keep their order (it is the preference order); new ones go after them.</summary>
     public override CtaDataBlock Build()
     {
         Raise(nameof(CountText));
         var on = Items.Where(i => i.IsOn).ToList();
-        if (on.Count == 0) throw new ArgumentException("Choose at least one resolution.");
+        if (on.Count == 0) throw new ArgumentException(Txt.EdidChooseResolution);
         var ordered = on.OrderBy(i => _order.IndexOf(i.Vic.Code) is var x and >= 0 ? x : int.MaxValue).ThenBy(i => Items.ToList().IndexOf(i));
         return CtaFormats.BuildVideo(ordered.Select(i => new VideoEntry(i.Vic.Code, i.Native)));
     }
@@ -127,27 +128,27 @@ public sealed class AudioBlockEditor : DataBlockEditor
     static readonly int[] Known = { 1, 2, 7, 10, 11, 12 };
     readonly Dictionary<int, byte[]> _existing;
 
-    public AudioBlockEditor(CtaDataBlock? existing) : base("Audio Formats", 420)
+    public AudioBlockEditor(CtaDataBlock? existing) : base(Txt.EdidAudioFormatsTitle, 420)
     {
         _existing = (existing is null ? new List<byte[]>() : CtaFormats.ReadAudio(existing)).GroupBy(s => s[0] >> 3 & 0x0F).ToDictionary(g => g.Key, g => g.First());
-        Items = Known.Union(_existing.Keys).Select(c => new BitItem(c == 1 ? "LPCM (2 channels)" : CtaFormats.AudioName(c), c, Changed)).ToList();
+        Items = Known.Union(_existing.Keys).Select(c => new BitItem(c == 1 ? Txt.EdidLpcm2 : CtaFormats.AudioName(c), c, Changed)).ToList();
         foreach (var i in Items) i.Show(_existing.ContainsKey(i.Bit) || existing is null && i.Bit == 1);
     }
 
     public IReadOnlyList<BitItem> Items { get; }
-    public string Note => "Formats already in the EDID keep their channels and sample rates; added ones get the usual ones.";
+    public string Note => Txt.EdidAudioNote;
 
     public override CtaDataBlock Build()
     {
         var on = Items.Where(i => i.IsOn).ToList();
-        if (on.Count == 0) throw new ArgumentException("Choose at least one format.");
+        if (on.Count == 0) throw new ArgumentException(Txt.EdidChooseFormat);
         return CtaFormats.BuildAudio(on.Select(i => _existing.GetValueOrDefault(i.Bit) ?? CtaFormats.DefaultSad(i.Bit)!));
     }
 }
 
 public sealed class SpeakerEditor : DataBlockEditor
 {
-    public SpeakerEditor(CtaDataBlock? existing) : base("Speaker Setup", 560)
+    public SpeakerEditor(CtaDataBlock? existing) : base(Txt.EdidSpeakerSetupTitle, 560)
     {
         Items = CtaFormats.Speakers.Select((n, i) => new BitItem(n, i, Changed)).ToList();
         Load(existing is null ? CtaFormats.Stereo : CtaFormats.ReadSpeakers(existing));
@@ -167,7 +168,7 @@ public sealed class SpeakerEditor : DataBlockEditor
 
 public sealed class ColorimetryEditor : DataBlockEditor
 {
-    public ColorimetryEditor(CtaDataBlock? existing) : base("Colorimetry", 480)
+    public ColorimetryEditor(CtaDataBlock? existing) : base(Txt.EdidColorimetry, 480)
     {
         var bits = existing is null ? 0x80 | 0x40 : CtaFormats.ReadColorimetry(existing); // new: BT.2020 RGB and YCC, as CRU suggests for HDR
         Items = CtaFormats.ColorimetryBits.Where(b => b.Bit < 8 || b.Bit > 11).Select(b => new BitItem(b.Name, b.Bit, Changed)).ToList();
@@ -185,7 +186,7 @@ public sealed class HdrEditor : DataBlockEditor
     string _max, _avg, _min;
     bool _type1;
 
-    public HdrEditor(CtaDataBlock? existing) : base("HDR Static Metadata", 480)
+    public HdrEditor(CtaDataBlock? existing) : base(Txt.EdidHdrStaticTitle, 480)
     {
         var h = existing is null ? new CtaFormats.HdrStatic(0b0101, true, 0, 0, 0) : CtaFormats.ReadHdr(existing);
         Eotfs = CtaFormats.Eotfs.Select((n, i) => new BitItem(n, i, Changed)).ToList();
@@ -210,7 +211,7 @@ public sealed class HdrEditor : DataBlockEditor
     public override CtaDataBlock Build()
     {
         if (!IntOrBlank(_max, out var max) || !IntOrBlank(_avg, out var avg) || !IntOrBlank(_min, out var min) || new[] { max, avg, min }.Any(c => c is < 0 or > 255))
-            throw new ArgumentException("Luminance values are codes from 1 to 255 (blank = not given).");
+            throw new ArgumentException(Txt.EdidLuminanceCodes);
         return CtaFormats.BuildHdr(new CtaFormats.HdrStatic(Eotfs.Where(e => e.IsOn).Aggregate(0, (a, e) => a | 1 << e.Bit), _type1, max, avg, min));
     }
 }
@@ -220,14 +221,14 @@ public sealed class VideoCapabilityEditor : DataBlockEditor
     bool _qy, _qs;
     int _pt, _it, _ce;
 
-    public VideoCapabilityEditor(CtaDataBlock? existing) : base("Video Capability", 440)
+    public VideoCapabilityEditor(CtaDataBlock? existing) : base(Txt.EdidVideoCapabilityTitle, 440)
     {
         var c = existing is null ? new CtaFormats.VideoCapability(true, true, 0, 0, 0) : CtaFormats.ReadVideoCapability(existing);
         (_qy, _qs, _pt, _it, _ce) = (c.Qy, c.Qs, c.Pt, c.It, c.Ce);
     }
 
     public IReadOnlyList<Choice> ScanModes { get; } = CtaFormats.ScanModes.Select((n, i) => new Choice(i, n)).ToList();
-    public IReadOnlyList<Choice> NativeModes { get; } = CtaFormats.ScanModes.Select((n, i) => new Choice(i, i == 0 ? "Use TV/PC information" : n)).ToList();
+    public IReadOnlyList<Choice> NativeModes { get; } = CtaFormats.ScanModes.Select((n, i) => new Choice(i, i == 0 ? Txt.EdidUseTvPcInfo : n)).ToList();
     public bool Qy { get => _qy; set => Set(ref _qy, value); }
     public bool Qs { get => _qs; set => Set(ref _qs, value); }
     public int Pt { get => _pt; set => Set(ref _pt, value); }
@@ -241,7 +242,7 @@ public sealed class FreeSyncEditor : DataBlockEditor
     readonly CtaDataBlock? _existing;
     string _min, _max;
 
-    public FreeSyncEditor(CtaDataBlock? existing, int nativeHz) : base("FreeSync Range", 380)
+    public FreeSyncEditor(CtaDataBlock? existing, int nativeHz) : base(Txt.EdidFreeSyncRangeTitle, 380)
     {
         _existing = existing;
         var r = existing is null ? null : CtaFormats.ReadFreeSync(existing);
@@ -252,7 +253,7 @@ public sealed class FreeSyncEditor : DataBlockEditor
     public string MaxText { get => _max; set { _max = value ?? ""; Validate(); } }
     public override CtaDataBlock Build()
     {
-        if (!Int(_min, out var min) || !Int(_max, out var max)) throw new ArgumentException("Enter whole numbers.");
+        if (!Int(_min, out var min) || !Int(_max, out var max)) throw new ArgumentException(Txt.EdidEnterWholeNumbers);
         return CtaFormats.BuildFreeSync(_existing, min, max);
     }
 }
@@ -263,7 +264,7 @@ public sealed class HdmiEditor : DataBlockEditor
     string _address, _tmds;
     bool _ai, _dc30, _dc36, _dc48, _y444;
 
-    public HdmiEditor(CtaDataBlock? existing) : base("HDMI Support", 440)
+    public HdmiEditor(CtaDataBlock? existing) : base(Txt.EdidHdmiSupportTitle, 440)
     {
         _existing = existing;
         var h = existing is null ? new CtaFormats.HdmiSupport("1.0.0.0", false, false, false, false, false, 0) : CtaFormats.ReadHdmi(existing);
@@ -279,7 +280,7 @@ public sealed class HdmiEditor : DataBlockEditor
     public bool Y444 { get => _y444; set => Set(ref _y444, value); }
     public override CtaDataBlock Build()
     {
-        if (!IntOrBlank(_tmds, out var tmds)) throw new ArgumentException("Enter the max TMDS clock in MHz (or leave it blank).");
+        if (!IntOrBlank(_tmds, out var tmds)) throw new ArgumentException(Txt.EdidEnterTmds);
         return CtaFormats.BuildHdmi(_existing, new(_address.Trim(), _ai, _dc48, _dc36, _dc30, _y444, tmds));
     }
 }
@@ -290,7 +291,7 @@ public sealed class HdmiForumEditor : DataBlockEditor
     string _tmds, _vrrMin, _vrrMax;
     bool _scdc, _scramble, _dc30, _dc36, _dc48;
 
-    public HdmiForumEditor(CtaDataBlock? existing) : base("HDMI 2.x Support", 460)
+    public HdmiForumEditor(CtaDataBlock? existing) : base(Txt.EdidHdmi2SupportTitle, 460)
     {
         _existing = existing;
         var h = existing is null ? new CtaFormats.HdmiForum(600, true, false, false, false, false, 0, 0) : CtaFormats.ReadHdmiForum(existing);
@@ -308,7 +309,7 @@ public sealed class HdmiForumEditor : DataBlockEditor
     public bool Dc48 { get => _dc48; set => Set(ref _dc48, value); }
     public override CtaDataBlock Build()
     {
-        if (!IntOrBlank(_tmds, out var tmds) || !IntOrBlank(_vrrMin, out var min) || !IntOrBlank(_vrrMax, out var max)) throw new ArgumentException("Enter whole numbers (or leave them blank).");
+        if (!IntOrBlank(_tmds, out var tmds) || !IntOrBlank(_vrrMin, out var min) || !IntOrBlank(_vrrMax, out var max)) throw new ArgumentException(Txt.EdidEnterWholeOrBlank);
         return CtaFormats.BuildHdmiForum(_existing, new(tmds, _scdc, _scramble, _dc30, _dc36, _dc48, min, max));
     }
 }
@@ -319,23 +320,23 @@ public sealed class HexBlockEditor : DataBlockEditor
     readonly CtaDataBlock? _existing;
     string _text;
 
-    public HexBlockEditor(CtaDataBlock? existing) : base(existing?.Name ?? "Other Data Block", 520)
+    public HexBlockEditor(CtaDataBlock? existing) : base(existing?.Name ?? Txt.EdidOtherDataBlockTitle, 520)
     {
         _existing = existing;
         _text = existing is null ? "" : CtaFormats.Hex(existing.Raw.AsSpan(1));
     }
 
     public string Hint => _existing is null
-        ? "Whole block in hex, header byte first (tag in the top 3 bits, length in the low 5), e.g. E3 05 C0 00."
-        : $"Bytes after the header (tag {_existing.Tag}), in hex. The header's length follows the bytes typed.";
+        ? Txt.EdidHexWholeBlock
+        : Txt.EdidHexAfterHeader(_existing.Tag);
     public string Text { get => _text; set { _text = value ?? ""; Validate(); } }
 
     public override CtaDataBlock Build()
     {
-        var bytes = CtaFormats.ParseHex(_text) ?? throw new FormatException("Enter bytes in hex, like 0A 1B 2C.");
+        var bytes = CtaFormats.ParseHex(_text) ?? throw new FormatException(Txt.EdidEnterHex);
         if (_existing is not null) return CtaDataBlock.Create(_existing.Tag, bytes);
-        if (bytes.Length == 0 || (bytes[0] & 0x1F) != bytes.Length - 1) throw new FormatException("The header's length (low 5 bits of the first byte) must match the bytes after it.");
-        if (bytes[0] >> 5 is 0) throw new FormatException("Tag 0 is reserved.");
+        if (bytes.Length == 0 || (bytes[0] & 0x1F) != bytes.Length - 1) throw new FormatException(Txt.EdidHeaderLength);
+        if (bytes[0] >> 5 is 0) throw new FormatException(Txt.EdidTag0Reserved);
         return new CtaDataBlock(bytes);
     }
 }
@@ -356,7 +357,7 @@ public sealed class CtaEditorViewModel : EdidEditorBase
     DataBlockRow? _block;
     string? _message;
 
-    public CtaEditorViewModel(byte[] block, DetailedTiming? native) : base("Extension Block", 660)
+    public CtaEditorViewModel(byte[] block, DetailedTiming? native) : base(Txt.EdidExtensionBlockTitle, 660)
     {
         _cta = new CtaBlock(block);
         _native = native;
@@ -376,8 +377,8 @@ public sealed class CtaEditorViewModel : EdidEditorBase
     }
 
     public byte[] Result => _cta.ToBytes();
-    public string Header => $"CTA-861 (revision {_cta.Revision})";
-    public string FreeText => $"{_cta.FreeBytes} bytes left (a detailed resolution takes 18)";
+    public string Header => Txt.EdidCtaRevision(_cta.Revision);
+    public string FreeText => Txt.EdidBytesLeft(_cta.FreeBytes);
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool SupportsDataBlocks => _cta.SupportsDataBlocks;
 
@@ -427,23 +428,23 @@ public sealed class CtaEditorViewModel : EdidEditorBase
     void AddTiming()
     {
         var start = DisplayPageViewModel.NewTiming(_native);
-        if (TimingDialog.Open(new TimingEditorViewModel("Add resolution", "Add", start, TimingMode.LcdStandard, _native, false)) is { } r)
+        if (TimingDialog.Open(new TimingEditorViewModel(Txt.AddResolution, Txt.UiAdd, start, TimingMode.LcdStandard, _native, false)) is { } r)
             Do(() => _cta.AddTiming(r.Timing), timing: _cta.Timings.Count);
     }
 
     void EditTiming()
     {
         var i = _timing!.Index;
-        if (TimingDialog.Open(new TimingEditorViewModel("Edit resolution", "Save", _cta.Timings[i], TimingMode.Manual, _native, false)) is { } r)
+        if (TimingDialog.Open(new TimingEditorViewModel(Txt.EdidEditResolution, Txt.EdidSaveButton, _cta.Timings[i], TimingMode.Manual, _native, false)) is { } r)
             Do(() => _cta.ReplaceTiming(i, r.Timing), timing: i);
     }
 
-    static readonly (CtaKind Kind, string Label)[] AddTypes =
-    {
-        (CtaKind.Video, "TV resolutions"), (CtaKind.Audio, "Audio formats"), (CtaKind.Speaker, "Speaker setup"), (CtaKind.Hdmi, "HDMI support"),
-        (CtaKind.HdmiForum, "HDMI 2.x support"), (CtaKind.FreeSync, "FreeSync range"), (CtaKind.Colorimetry, "Colorimetry"),
-        (CtaKind.VideoCapability, "Video capability"), (CtaKind.HdrStatic, "HDR static metadata"), (CtaKind.Other, "Other (hex)"),
-    };
+    static (CtaKind Kind, string Label)[] AddTypes =>
+    [
+        (CtaKind.Video, Txt.EdidTvResolutions), (CtaKind.Audio, Txt.EdidAddAudioFormats), (CtaKind.Speaker, Txt.EdidAddSpeakerSetup), (CtaKind.Hdmi, Txt.EdidAddHdmiSupport),
+        (CtaKind.HdmiForum, Txt.EdidAddHdmi2Support), (CtaKind.FreeSync, Txt.EdidAddFreeSyncRange), (CtaKind.Colorimetry, Txt.EdidColorimetry),
+        (CtaKind.VideoCapability, Txt.EdidAddVideoCapability), (CtaKind.HdrStatic, Txt.EdidAddHdrStatic), (CtaKind.Other, Txt.EdidAddOtherHex),
+    ];
 
     DataBlockEditor Editor(CtaKind kind, CtaDataBlock? existing) => kind switch
     {
@@ -461,9 +462,9 @@ public sealed class CtaEditorViewModel : EdidEditorBase
 
     void AddBlock()
     {
-        var items = AddTypes.Select(t => new ChoiceItem("Type", t.Label, null, null, t.Kind)).ToList();
+        var items = AddTypes.Select(t => new ChoiceItem(Txt.ColKind, t.Label, null, null, t.Kind)).ToList();
         items[0].IsChecked = true;
-        if (!ChoiceDialog.Choose("Add Data Block", "", items, "Next", single: true)) return;
+        if (!ChoiceDialog.Choose(Txt.EdidAddDataBlockTitle, "", items, Txt.FirstBootNext, single: true)) return;
         var editor = Editor((CtaKind)items.First(i => i.IsChecked).Tag, null);
         if (EditorDialog.Open(editor)) Do(() => _cta.AddDataBlock(editor.Build()), block: _cta.DataBlocks.Count);
     }

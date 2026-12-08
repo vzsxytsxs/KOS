@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -103,10 +104,10 @@ public static class Cpuz
             if (r.Key == "Memory Frequency" && Number(r.Value) is { } f)
             {
                 mhz = f;
-                timings.Add(new InfoRow("Data rate", $"{f * 2:0} MT/s"));
+                timings.Add(new InfoRow(Txt.CpuzDataRate, $"{f * 2:0} MT/s"));
             }
             if (r.Key.StartsWith("CAS# latency") && Number(r.Value) is { } cl && mhz is > 0)
-                timings.Add(new InfoRow("CAS latency in ns", $"{cl / mhz.Value * 1000:0.00} ns"));
+                timings.Add(new InfoRow(Txt.CpuzCasNs, $"{cl / mhz.Value * 1000:0.00} ns"));
         }
 
         // Memory SPD: first a "DIMM #" properties block per module; then a "DIMM #" + "SPD registers" block per module.

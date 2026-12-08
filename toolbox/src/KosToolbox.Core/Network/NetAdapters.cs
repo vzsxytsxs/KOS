@@ -253,7 +253,7 @@ public static class NetAdapters
         var adapter = Validate(job);
         if (job.Dns is not null)
         {
-            NetDns.Execute(adapter.InterfaceId ?? throw new InvalidOperationException("The adapter has no active network interface."), NetDns.Find(job.Dns), job.DnsEncrypted);
+            NetDns.Execute(adapter.InterfaceId ?? throw new InvalidOperationException(Txt.NetNoInterface), NetDns.Find(job.Dns), job.DnsEncrypted);
             return false;
         }
         if (job.Writes.Count > 0)

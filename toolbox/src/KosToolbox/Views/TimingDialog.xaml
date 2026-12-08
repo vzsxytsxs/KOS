@@ -28,12 +28,12 @@
         <TextBlock Style="{StaticResource CardTitle}" FontSize="18" Text="{Binding Title}" Margin="0,0,0,12" />
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <TextBlock Text="Timing:" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Mode}" AutomationProperties.Name="Timing" />
+            <TextBlock Text="{x:Static t:Txt.TimingLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Mode}" AutomationProperties.Name="{x:Static t:Txt.TimingMode}" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
-                <Button Content="Copy" Command="{Binding CopyCommand}" ToolTip="Copy this timing" />
-                <Button Content="Paste" Command="{Binding PasteCommand}" Margin="6,0,0,0" ToolTip="Paste the copied timing" />
-                <Button Content="Reset" Command="{Binding ResetCommand}" Margin="6,0,0,0" ToolTip="Back to the values this window opened with" />
+                <Button Content="{x:Static t:Txt.TimingCopy}" Command="{Binding CopyCommand}" ToolTip="{x:Static t:Txt.TimingCopyTip}" />
+                <Button Content="{x:Static t:Txt.TimingPaste}" Command="{Binding PasteCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.TimingPasteTip}" />
+                <Button Content="{x:Static t:Txt.TimingReset}" Command="{Binding ResetCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.TimingResetTip}" />
             </StackPanel>
         </Grid>
 
@@ -46,49 +46,49 @@
                     <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="Parameters" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,2" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="Horizontal" HorizontalAlignment="Center" Style="{StaticResource Secondary}" />
-                <TextBlock Grid.Row="1" Grid.Column="3" Text="Vertical" HorizontalAlignment="Center" Style="{StaticResource Secondary}" />
+                <TextBlock Text="{x:Static t:Txt.TimingParameters}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,2" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Static t:Txt.TimingHorizontal}" HorizontalAlignment="Center" Style="{StaticResource Secondary}" />
+                <TextBlock Grid.Row="1" Grid.Column="3" Text="{x:Static t:Txt.TimingVertical}" HorizontalAlignment="Center" Style="{StaticResource Secondary}" />
 
-                <TextBlock Grid.Row="2" Text="Active:" VerticalAlignment="Center" />
-                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HActive, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Horizontal active" />
-                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource Unit}" Text="pixels" />
-                <TextBox Grid.Row="2" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VActive, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Vertical active" />
-                <TextBlock Grid.Row="2" Grid.Column="4" Style="{StaticResource Unit}" Text="lines" />
+                <TextBlock Grid.Row="2" Text="{x:Static t:Txt.TimingActiveLabel}" VerticalAlignment="Center" />
+                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HActive, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.TimingHActive}" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingPixels}" />
+                <TextBox Grid.Row="2" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VActive, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.TimingVActive}" />
+                <TextBlock Grid.Row="2" Grid.Column="4" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingLines}" />
 
-                <TextBlock Grid.Row="3" Text="Front porch:" VerticalAlignment="Center" />
-                <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HFront, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="Horizontal front porch" />
-                <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource Unit}" Text="pixels" />
-                <TextBox Grid.Row="3" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VFront, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="Vertical front porch" />
-                <TextBlock Grid.Row="3" Grid.Column="4" Style="{StaticResource Unit}" Text="lines" />
+                <TextBlock Grid.Row="3" Text="{x:Static t:Txt.TimingFrontPorchLabel}" VerticalAlignment="Center" />
+                <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HFront, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="{x:Static t:Txt.TimingHFrontPorch}" />
+                <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingPixels}" />
+                <TextBox Grid.Row="3" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VFront, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="{x:Static t:Txt.TimingVFrontPorch}" />
+                <TextBlock Grid.Row="3" Grid.Column="4" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingLines}" />
 
-                <TextBlock Grid.Row="4" Text="Sync width:" VerticalAlignment="Center" />
-                <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HSync, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="Horizontal sync width" />
-                <TextBlock Grid.Row="4" Grid.Column="2" Style="{StaticResource Unit}" Text="pixels" />
-                <TextBox Grid.Row="4" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VSync, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="Vertical sync width" />
-                <TextBlock Grid.Row="4" Grid.Column="4" Style="{StaticResource Unit}" Text="lines" />
+                <TextBlock Grid.Row="4" Text="{x:Static t:Txt.TimingSyncWidthLabel}" VerticalAlignment="Center" />
+                <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HSync, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="{x:Static t:Txt.TimingHSyncWidth}" />
+                <TextBlock Grid.Row="4" Grid.Column="2" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingPixels}" />
+                <TextBox Grid.Row="4" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VSync, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="{x:Static t:Txt.TimingVSyncWidth}" />
+                <TextBlock Grid.Row="4" Grid.Column="4" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingLines}" />
 
-                <RadioButton Grid.Row="5" GroupName="Anchor" Content="Back porch:" IsChecked="{Binding AnchorBack}" IsEnabled="{Binding IsManual}" />
-                <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HBack, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBack}" AutomationProperties.Name="Horizontal back porch" />
-                <TextBlock Grid.Row="5" Grid.Column="2" Style="{StaticResource Unit}" Text="pixels" />
-                <TextBox Grid.Row="5" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VBack, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBack}" AutomationProperties.Name="Vertical back porch" />
-                <TextBlock Grid.Row="5" Grid.Column="4" Style="{StaticResource Unit}" Text="lines" />
+                <RadioButton Grid.Row="5" GroupName="Anchor" Content="{x:Static t:Txt.TimingBackPorchLabel}" IsChecked="{Binding AnchorBack}" IsEnabled="{Binding IsManual}" />
+                <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HBack, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBack}" AutomationProperties.Name="{x:Static t:Txt.TimingHBackPorch}" />
+                <TextBlock Grid.Row="5" Grid.Column="2" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingPixels}" />
+                <TextBox Grid.Row="5" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VBack, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBack}" AutomationProperties.Name="{x:Static t:Txt.TimingVBackPorch}" />
+                <TextBlock Grid.Row="5" Grid.Column="4" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingLines}" />
 
-                <RadioButton Grid.Row="6" GroupName="Anchor" Content="Blanking:" IsChecked="{Binding AnchorBlank}" IsEnabled="{Binding IsManual}" />
-                <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HBlank, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBlank}" AutomationProperties.Name="Horizontal blanking" />
-                <TextBlock Grid.Row="6" Grid.Column="2" Style="{StaticResource Unit}" Text="pixels" />
-                <TextBox Grid.Row="6" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VBlank, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBlank}" AutomationProperties.Name="Vertical blanking" />
-                <TextBlock Grid.Row="6" Grid.Column="4" Style="{StaticResource Unit}" Text="lines" />
+                <RadioButton Grid.Row="6" GroupName="Anchor" Content="{x:Static t:Txt.TimingBlankingLabel}" IsChecked="{Binding AnchorBlank}" IsEnabled="{Binding IsManual}" />
+                <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HBlank, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBlank}" AutomationProperties.Name="{x:Static t:Txt.TimingHBlanking}" />
+                <TextBlock Grid.Row="6" Grid.Column="2" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingPixels}" />
+                <TextBox Grid.Row="6" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VBlank, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBlank}" AutomationProperties.Name="{x:Static t:Txt.TimingVBlanking}" />
+                <TextBlock Grid.Row="6" Grid.Column="4" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingLines}" />
 
-                <RadioButton Grid.Row="7" GroupName="Anchor" Content="Total:" IsChecked="{Binding AnchorTotal}" IsEnabled="{Binding IsManual}" />
-                <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HTotal, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanTotal}" AutomationProperties.Name="Horizontal total" />
-                <TextBlock Grid.Row="7" Grid.Column="2" Style="{StaticResource Unit}" Text="pixels" />
-                <TextBox Grid.Row="7" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VTotal, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanTotal}" AutomationProperties.Name="Vertical total" />
-                <TextBlock Grid.Row="7" Grid.Column="4" Style="{StaticResource Unit}" Text="lines" />
+                <RadioButton Grid.Row="7" GroupName="Anchor" Content="{x:Static t:Txt.TimingTotalLabel}" IsChecked="{Binding AnchorTotal}" IsEnabled="{Binding IsManual}" />
+                <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HTotal, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanTotal}" AutomationProperties.Name="{x:Static t:Txt.TimingHTotal}" />
+                <TextBlock Grid.Row="7" Grid.Column="2" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingPixels}" />
+                <TextBox Grid.Row="7" Grid.Column="3" Style="{StaticResource Field}" Text="{Binding VTotal, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanTotal}" AutomationProperties.Name="{x:Static t:Txt.TimingVTotal}" />
+                <TextBlock Grid.Row="7" Grid.Column="4" Style="{StaticResource Unit}" Text="{x:Static t:Txt.TimingLines}" />
 
-                <TextBlock Grid.Row="8" Text="Sync polarity:" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="8" Grid.Column="1" Margin="0,3" ItemsSource="{Binding Polarities}" SelectedItem="{Binding HPolarity}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="Horizontal sync polarity" />
-                <ComboBox Grid.Row="8" Grid.Column="3" Margin="0,3" ItemsSource="{Binding Polarities}" SelectedItem="{Binding VPolarity}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="Vertical sync polarity" />
+                <TextBlock Grid.Row="8" Text="{x:Static t:Txt.TimingSyncPolarityLabel}" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="8" Grid.Column="1" Margin="0,3" ItemsSource="{Binding Polarities}" SelectedItem="{Binding HPolarity}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="{x:Static t:Txt.TimingHSyncPolarity}" />
+                <ComboBox Grid.Row="8" Grid.Column="3" Margin="0,3" ItemsSource="{Binding Polarities}" SelectedItem="{Binding VPolarity}" IsEnabled="{Binding IsManual}" AutomationProperties.Name="{x:Static t:Txt.TimingVSyncPolarity}" />
             </Grid>
         </Border>
 
@@ -98,25 +98,25 @@
                     <ColumnDefinition Width="120" /><ColumnDefinition Width="*" /><ColumnDefinition Width="44" /><ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <TextBlock Text="Frequency" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,2" />
+                <TextBlock Text="{x:Static t:Txt.TimingFrequency}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,2" />
 
-                <RadioButton Grid.Row="1" GroupName="Frequency" Content="Refresh rate:" IsChecked="{Binding FreqRefresh}" IsEnabled="{Binding IsManual}" />
-                <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding RefreshText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanRefresh}" AutomationProperties.Name="Refresh rate" />
+                <RadioButton Grid.Row="1" GroupName="Frequency" Content="{x:Static t:Txt.EdidRefreshLabel}" IsChecked="{Binding FreqRefresh}" IsEnabled="{Binding IsManual}" />
+                <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding RefreshText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanRefresh}" AutomationProperties.Name="{x:Static t:Txt.DisplayRefreshRate}" />
                 <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource Unit}" Text="Hz" />
                 <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding ActualRefresh}" VerticalAlignment="Center" Margin="8,0,0,0" />
 
-                <RadioButton Grid.Row="2" GroupName="Frequency" Content="Horizontal:" IsChecked="{Binding FreqHorizontal}" IsEnabled="{Binding IsManual}" />
-                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HorizontalText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanHorizontal}" AutomationProperties.Name="Horizontal frequency" />
+                <RadioButton Grid.Row="2" GroupName="Frequency" Content="{x:Static t:Txt.TimingHorizontalLabel}" IsChecked="{Binding FreqHorizontal}" IsEnabled="{Binding IsManual}" />
+                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding HorizontalText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanHorizontal}" AutomationProperties.Name="{x:Static t:Txt.TimingHFrequency}" />
                 <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource Unit}" Text="kHz" />
                 <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding ActualHorizontal}" VerticalAlignment="Center" Margin="8,0,0,0" />
 
-                <RadioButton Grid.Row="3" GroupName="Frequency" Content="Pixel clock:" IsChecked="{Binding FreqClock}" IsEnabled="{Binding IsManual}" />
-                <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding ClockText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanClock}" AutomationProperties.Name="Pixel clock" />
+                <RadioButton Grid.Row="3" GroupName="Frequency" Content="{x:Static t:Txt.TimingPixelClockLabel}" IsChecked="{Binding FreqClock}" IsEnabled="{Binding IsManual}" />
+                <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding ClockText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanClock}" AutomationProperties.Name="{x:Static t:Txt.TimingPixelClock}" />
                 <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource Unit}" Text="MHz" />
                 <StackPanel Grid.Row="3" Grid.Column="3" Orientation="Horizontal" Margin="8,0,0,0">
-                    <CheckBox Content="Interlaced" IsChecked="{Binding Interlaced}" VerticalAlignment="Center" />
-                    <CheckBox Content="Preferred" IsChecked="{Binding Preferred}" Margin="18,0,0,0" VerticalAlignment="Center"
-                              ToolTip="Make this the display's preferred (native) resolution" />
+                    <CheckBox Content="{x:Static t:Txt.TimingInterlaced}" IsChecked="{Binding Interlaced}" VerticalAlignment="Center" />
+                    <CheckBox Content="{x:Static t:Txt.TimingPreferred}" IsChecked="{Binding Preferred}" Margin="18,0,0,0" VerticalAlignment="Center"
+                              ToolTip="{x:Static t:Txt.TimingPreferredTip}" />
                 </StackPanel>
             </Grid>
         </Border>

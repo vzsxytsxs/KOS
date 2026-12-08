@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Peripherals.Hid;
 
 namespace KosToolbox.Core.Peripherals.Razer;
@@ -146,7 +147,7 @@ public sealed class RazerDriver : PeripheralDriver
 
     PeripheralState SetDpi(int x, int y, byte storage)
     {
-        Require(x >= DpiMin && x <= _model.MaxDpi && y >= DpiMin && y <= _model.MaxDpi, $"DPI goes from {DpiMin} to {_model.MaxDpi}.");
+        Require(x >= DpiMin && x <= _model.MaxDpi && y >= DpiMin && y <= _model.MaxDpi, Txt.PeriDpiRange($"{DpiMin}", $"{_model.MaxDpi}"));
         // A generation that reads its DPI live keeps the stored and live values apart (Viper Ultimate, checked on hardware: a stored
         // write leaves the live DPI as it was), so a stored change is written live too; each storage is read back.
         var storages = storage == RazerCodec.Stored && _model.DpiStorage == RazerCodec.NoStore ? new[] { RazerCodec.Stored, RazerCodec.NoStore } : new[] { storage };
@@ -157,7 +158,7 @@ public sealed class RazerDriver : PeripheralDriver
             {
                 // A live write is read back live; a stored one the way this generation reads its stored DPI.
                 var now = RazerCodec.DecodeDpi(Get(t, RazerCodec.DpiGet, new[] { s == RazerCodec.NoStore || storages.Length > 1 ? s : _model.DpiStorage }));
-                if (now != new DpiStage(x, y)) return $"The mouse shows {now.X}×{now.Y} DPI instead of {x}×{y}.";
+                if (now != new DpiStage(x, y)) return Txt.PeriMouseShowsDpi($"{now.X}×{now.Y}", $"{x}×{y}");
             }
             return null;
         });
@@ -177,50 +178,50 @@ public sealed class RazerDriver : PeripheralDriver
         foreach (var s in storages)
         {
             var now = RazerCodec.DecodeStages(Get(t, RazerCodec.StagesGet, new[] { s })).Active;
-            if (now != stage) return $"The mouse shows stage {now} instead of {stage}.";
+            if (now != stage) return Txt.PeriMouseShowsStage($"{now}", $"{stage}");
         }
         return null;
     });
 
     public override PeripheralState SetPollingRate(int hz)
     {
-        Require(_model.Rates.Contains(hz), $"This mouse takes {string.Join(", ", _model.Rates)} Hz.");
-        if (_extendedPolling is null) throw new PeripheralException("The polling rate hasn't been read yet.");
+        Require(_model.Rates.Contains(hz), Txt.PeriMouseTakesHz(string.Join(", ", _model.Rates)));
+        if (_extendedPolling is null) throw new PeripheralException(Txt.PeriRateNotRead);
         return Write(t =>
         {
             if (_extendedPolling == true) Set(t, RazerCodec.PollingExtSet, new byte[] { 0, RazerCodec.Divisor(8000, hz) });
             else Set(t, RazerCodec.PollingSet, new[] { RazerCodec.Divisor(1000, hz) });
             if (_model.Wireless) Delay(PollingSettleMs); // the link reconfigures; the first replies can be corrupt
             var now = ReadPolling(t);
-            return now == hz ? null : $"The mouse shows {(now is null ? "no polling rate" : $"{now} Hz")} instead of {hz} Hz.";
+            return now == hz ? null : (now is null ? Txt.PeriMouseShowsNoRate($"{hz}") : Txt.PeriMouseShowsHz($"{now}", $"{hz}"));
         });
     }
 
     public override PeripheralState SetSleep(int seconds)
     {
-        Require(seconds is >= SleepMin and <= SleepMax, $"The sleep timer goes from {SleepMin / 60} to {SleepMax / 60} minutes.");
+        Require(seconds is >= SleepMin and <= SleepMax, Txt.PeriSleepRange($"{SleepMin / 60}", $"{SleepMax / 60}"));
         return Write(t =>
         {
             Set(t, RazerCodec.SleepSet, RazerCodec.EncodeSleep(seconds));
             var now = RazerCodec.DecodeSleep(Get(t, RazerCodec.SleepGet));
-            return now == seconds ? null : $"The mouse shows {now} s instead of {seconds} s.";
+            return now == seconds ? null : Txt.PeriMouseShowsSeconds($"{now}", $"{seconds}");
         });
     }
 
     public override PeripheralState SetLowBattery(int percent)
     {
-        Require(percent is >= 5 and <= 100, "The low-battery threshold goes from 5 to 100 %.");
+        Require(percent is >= 5 and <= 100, Txt.PeriLowBatteryRange);
         return Write(t =>
         {
             Set(t, RazerCodec.LowBatterySet, RazerCodec.EncodeLowBattery(percent));
             var now = RazerCodec.DecodeLowBattery(Get(t, RazerCodec.LowBatteryGet));
-            return now == percent ? null : $"The mouse shows {now} % instead of {percent} %.";
+            return now == percent ? null : Txt.PeriMouseShowsPercent($"{now}", $"{percent}");
         });
     }
 
     public override PeripheralState SetBrightness(int percent)
     {
-        Require(percent is >= 0 and <= 100, "Brightness goes from 0 to 100 %.");
+        Require(percent is >= 0 and <= 100, Txt.PeriBrightnessRange);
         var led = _model.Led ?? throw Unsupported();
         // Stored and live are separate (the Viper Ultimate had 100 % stored and 0 live, dark): both are written, both read back.
         return Write(t =>
@@ -229,7 +230,7 @@ public sealed class RazerDriver : PeripheralDriver
             foreach (var s in Both)
             {
                 var now = RazerCodec.DecodeBrightness(Get(t, RazerCodec.BrightnessGet, new[] { s, led }));
-                if (now != percent) return $"The device shows {now} % instead of {percent} %.";
+                if (now != percent) return Txt.PeriDeviceShowsPercent($"{now}", $"{percent}");
             }
             return null;
         });
@@ -247,14 +248,14 @@ public sealed class RazerDriver : PeripheralDriver
 
     public override int SetBrightnessLive(int percent)
     {
-        Require(percent is >= 0 and <= 100, "Brightness goes from 0 to 100 %.");
+        Require(percent is >= 0 and <= 100, Txt.PeriBrightnessRange);
         var led = _model.Led ?? throw Unsupported();
-        if (_transactionId is null) throw new PeripheralException("The device hasn't answered a read yet; nothing is written.");
+        if (_transactionId is null) throw new PeripheralException(Txt.PeriDeviceNotReadYet);
         return With(_control, false, t =>
         {
             Set(t, RazerCodec.BrightnessSet, new[] { RazerCodec.NoStore, led, RazerCodec.Level(percent) });
             var now = RazerCodec.DecodeBrightness(Get(t, RazerCodec.BrightnessGet, new[] { RazerCodec.NoStore, led }));
-            return now == percent ? now : throw new PeripheralException($"The device shows {now} % instead of {percent} %.");
+            return now == percent ? now : throw new PeripheralException(Txt.PeriDeviceShowsPercent($"{now}", $"{percent}"));
         });
     }
 
@@ -265,8 +266,8 @@ public sealed class RazerDriver : PeripheralDriver
 
     PeripheralState SetLighting(LightingEffect effect, int color, byte[] storages)
     {
-        Require(effect is LightingEffect.Off or LightingEffect.Static or LightingEffect.Breathing or LightingEffect.Spectrum, "Choose off, static, breathing or spectrum.");
-        Require(color is >= 0 and <= 0xFFFFFF, "The color is #RRGGBB.");
+        Require(effect is LightingEffect.Off or LightingEffect.Static or LightingEffect.Breathing or LightingEffect.Spectrum, Txt.PeriChooseEffect4);
+        Require(color is >= 0 and <= 0xFFFFFF, Txt.PeriColorFormat);
         var led = _model.Led ?? throw Unsupported();
         var want = new PeripheralLighting(effect, effect is LightingEffect.Static or LightingEffect.Breathing ? color : null);
         return Write(t =>
@@ -275,7 +276,7 @@ public sealed class RazerDriver : PeripheralDriver
             foreach (var s in storages)
             {
                 var now = RazerCodec.DecodeEffect(Get(t, RazerCodec.EffectGet, new[] { s, led }));
-                if (now != want) return $"The device shows {now.Effect}{(now.Color is { } c ? $" #{c:X6}" : "")} instead.";
+                if (now != want) return Txt.PeriDeviceShowsInstead($"{now.Effect}{(now.Color is { } c ? $" #{c:X6}" : "")}");
             }
             return null;
         });
@@ -284,7 +285,7 @@ public sealed class RazerDriver : PeripheralDriver
     /// <summary>Runs a write with its read-back (<paramref name="work"/> returns the mismatch, or null), then reads the whole state.</summary>
     PeripheralState Write(Func<IHidTransport, string?> work)
     {
-        if (_transactionId is null) throw new PeripheralException("The mouse hasn't answered a read yet; nothing is written.");
+        if (_transactionId is null) throw new PeripheralException(Txt.PeriMouseNotReadYet);
         var problem = With(_control, false, work);
         var state = Read();
         return problem is null ? state : throw new ReadBackException(problem, state);
@@ -337,15 +338,15 @@ public sealed class RazerDriver : PeripheralDriver
             {
                 if (!last) continue;
                 throw new PeripheralException(command.IsGetter
-                    ? "The mouse didn't answer this read."
-                    : "The mouse didn't confirm the change; it wasn't sent again. Read it again to see what it has.");
+                    ? Txt.PeriMouseNoAnswerRead
+                    : Txt.PeriMouseNoConfirm);
             }
             return reply.Status switch
             {
                 RazerStatus.Ok => reply.Args,
                 RazerStatus.NoAnswer => throw new PeripheralAsleepException(),
-                RazerStatus.Unsupported => throw new PeripheralException("The mouse doesn't support this command."),
-                _ => throw new PeripheralException($"The mouse refused the command (status {(byte)reply.Status:X2})."),
+                RazerStatus.Unsupported => throw new PeripheralException(Txt.PeriMouseUnsupportedCommand),
+                _ => throw new PeripheralException(Txt.PeriMouseRefusedCommand($"{(byte)reply.Status:X2}")),
             };
         }
     }

@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Xml.Linq;
@@ -108,30 +109,28 @@ public static class Stability
             case ("Microsoft-Windows-Kernel-Power", 41):
                 var code = ulong.TryParse(Named("BugcheckCode"), out var c) ? c : 0;
                 var button = Named("PowerButtonTimestamp") is { } b && b != "0";
-                return new StabilityEvent(time, StabilityKind.UnexpectedRestart, "Restarted without shutting down cleanly",
-                    code != 0 ? $"After a blue screen: {BugCheck(code)}"
-                    : button ? "The power button was held down."
-                    : "No crash code: a power cut, a reset, a hard freeze or an unstable overclock or undervolt.", true);
+                return new StabilityEvent(time, StabilityKind.UnexpectedRestart, Txt.StabRestartedUnclean,
+                    code != 0 ? Txt.StabAfterBlueScreen(BugCheck(code))
+                    : button ? Txt.StabPowerButtonHeld
+                    : Txt.StabNoCrashCode, true);
             case ("Microsoft-Windows-WER-SystemErrorReporting", 1001):
                 var text = Named("param1") ?? At(0) ?? "";
                 var hex = text.Split(' ', 2)[0];
                 var name = ulong.TryParse(hex.Replace("0x", "", StringComparison.OrdinalIgnoreCase), NumberStyles.HexNumber, null, out var bc) ? BugCheck(bc) : hex;
                 var dump = Named("param2") ?? At(1);
-                return new StabilityEvent(time, StabilityKind.BlueScreen, "Blue screen", $"{name}{(string.IsNullOrEmpty(dump) ? "" : $" · dump {dump}")}", true);
+                return new StabilityEvent(time, StabilityKind.BlueScreen, Txt.StabBlueScreen, string.IsNullOrEmpty(dump) ? name : Txt.StabBlueScreenDump(name, dump), true);
             case ("EventLog", 6008):
-                return new StabilityEvent(time, StabilityKind.UnexpectedRestart, "Unexpected shutdown", "The shutdown before this start wasn't clean.", true);
+                return new StabilityEvent(time, StabilityKind.UnexpectedRestart, Txt.StabUnexpectedShutdown, Txt.StabUnexpectedShutdownDetail, true);
             case ("volmgr", 46):
-                return new StabilityEvent(time, StabilityKind.DumpFailed, "No crash dump written",
-                    "Windows couldn't prepare the crash dump: the page file may be off or too small, so a blue screen leaves no dump.", false);
+                return new StabilityEvent(time, StabilityKind.DumpFailed, Txt.StabNoDump, Txt.StabNoDumpDetail, false);
             case ("Display", 4101):
-                return new StabilityEvent(time, StabilityKind.DriverReset, "Display driver reset (TDR)",
-                    $"{At(0) ?? "The display driver"} stopped responding and recovered: often an unstable GPU overclock, or a hung game.", false);
+                return new StabilityEvent(time, StabilityKind.DriverReset, Txt.StabTdr, Txt.StabTdrDetail(At(0)), false);
             case ("Microsoft-Windows-WHEA-Logger", var w):
                 var source = Named("ErrorSource") is { } s ? WheaSource(s) : null;
                 var device = Named("PrimaryDeviceName") ?? Named("DeviceName");
-                var title = w switch { 18 => "Fatal hardware error", 47 => "Corrected memory error", _ => "Corrected hardware error" };
+                var title = w switch { 18 => Txt.StabFatalHardware, 47 => Txt.StabCorrectedMemory, _ => Txt.StabCorrectedHardware };
                 var detail = string.Join(" · ", new[] { source, string.IsNullOrEmpty(device) ? null : device,
-                    w == 18 ? "the PC stopped: CPU, memory or bus fault (often an unstable overclock or undervolt)" : "the hardware fixed it, but repeats point to an unstable overclock, a riser or a failing part" }
+                    w == 18 ? Txt.StabFatalHardwareDetail : Txt.StabCorrectedHardwareDetail }
                     .Where(x => x is not null));
                 return new StabilityEvent(time, StabilityKind.HardwareError, title, detail, w == 18);
         }
@@ -155,9 +154,9 @@ public static class Stability
     /// <summary>WHEA_ERROR_SOURCE_TYPE as the logger writes it (a number or its name).</summary>
     static string WheaSource(string s) => s switch
     {
-        "0" or "MCE" => "Machine check (CPU)", "1" or "CMC" => "Corrected machine check (CPU)", "2" or "CPE" => "Corrected platform error",
-        "3" or "NMI" => "NMI", "4" or "PCIe" => "PCI Express", "6" or "INIT" => "INIT", "7" or "BOOT" => "Boot error", "8" or "SCIGeneric" => "Platform (SCI)",
-        "10" or "IPFMCA" or "11" or "IPFCMC" => "Processor", "13" or "Generic" => "Generic hardware", _ => $"Source {s}",
+        "0" or "MCE" => Txt.WheaMce, "1" or "CMC" => Txt.WheaCmc, "2" or "CPE" => Txt.WheaCpe,
+        "3" or "NMI" => "NMI", "4" or "PCIe" => "PCI Express", "6" or "INIT" => "INIT", "7" or "BOOT" => Txt.WheaBoot, "8" or "SCIGeneric" => Txt.WheaSci,
+        "10" or "IPFMCA" or "11" or "IPFCMC" => Txt.WheaProcessor, "13" or "Generic" => Txt.WheaGeneric, _ => Txt.WheaSource(s),
     };
 
     /// <summary>Kernel crash dumps (Minidump folder and MEMORY.DMP); reading them needs administrator.</summary>

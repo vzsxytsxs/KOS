@@ -86,7 +86,7 @@ public sealed partial class PhonePageViewModel
 
     void BrowseProgram()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = Txt.DeckProgram };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Txt.ProgramsExeFilter, Title = Txt.DeckProgram };
         if (dialog.ShowDialog() != true) return;
         EditPath = dialog.FileName;
         if (string.IsNullOrWhiteSpace(EditName)) EditName = Path.GetFileNameWithoutExtension(dialog.FileName) is { Length: > PhoneDeck.MaxName } n ? n[..PhoneDeck.MaxName] : Path.GetFileNameWithoutExtension(dialog.FileName);
@@ -94,7 +94,7 @@ public sealed partial class PhonePageViewModel
 
     void ChooseIcon()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Images or programs (*.png;*.jpg;*.jpeg;*.bmp;*.ico;*.exe)|*.png;*.jpg;*.jpeg;*.bmp;*.ico;*.exe", Title = Txt.DeckIcon };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Txt.DeckIconFilter, Title = Txt.DeckIcon };
         if (dialog.ShowDialog() != true) return;
         if (DeckIcons.FromFile(dialog.FileName) is not { } icon) { Toasts.Show(Txt.DeckNoIcon, ToastKind.Warning); return; }
         _iconChosen = true;

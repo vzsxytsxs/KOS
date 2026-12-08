@@ -2,4 +2,4 @@
 Monitor                # same word in Portuguese
 TimingMode             # "Timing" is the term Portuguese users use
 TimingText             # numbers and units ("total" is Portuguese too)
-Count                  # the dump's noun is a sentinel, which keeps the English plural; known nouns are translated
+Count                  # composes a number and a noun the caller gives in the current language (plural "s")

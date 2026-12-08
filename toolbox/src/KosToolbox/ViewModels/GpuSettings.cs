@@ -1,6 +1,7 @@
 using System.Globalization;
 using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.ViewModels;
 
@@ -78,17 +79,17 @@ public sealed class GpuSettingsViewModel : ObservableObject
     const int ScaleOnDisplay = 1, ScaleOnGpu = 2;
 
     public IReadOnlyList<Choice> Formats { get; } = new[] { new Choice(0, "RGB"), new Choice(1, "YCbCr422"), new Choice(2, "YCbCr444"), new Choice(3, "YCbCr420") };
-    public IReadOnlyList<Choice> Ranges { get; } = new[] { new Choice(0, "Full"), new Choice(1, "Limited") };
-    static readonly Choice[] BaseScaleModes =
-    {
-        new((int)DisplaySettings.ScalingAspect, "Aspect ratio"), new((int)DisplaySettings.ScalingStretched, "Full-screen"),
-        new((int)DisplaySettings.ScalingCentered, "No scaling"),
-    };
+    public IReadOnlyList<Choice> Ranges { get; } = new[] { new Choice(0, Txt.GpuRangeFull), new Choice(1, Txt.GpuRangeLimited) };
+    static Choice[] BaseScaleModes =>
+    [
+        new((int)DisplaySettings.ScalingAspect, Txt.GpuScaleAspect), new((int)DisplaySettings.ScalingStretched, Txt.GpuScaleFullScreen),
+        new((int)DisplaySettings.ScalingCentered, Txt.GpuScaleNone),
+    ];
     /// <summary>Integer scaling only through NVAPI and only when the GPU scales (as in the NVIDIA control panel).</summary>
     public IReadOnlyList<Choice> ScaleModes => _nvScaling && _scaleOn == ScaleOnGpu
-        ? BaseScaleModes.Append(new Choice((int)DisplaySettings.ScalingInteger, "Integer scaling")).ToList() : BaseScaleModes;
-    public IReadOnlyList<Choice> ScaleTargets { get; } = new[] { new Choice(ScaleOnDisplay, "Display"), new Choice(ScaleOnGpu, "GPU") };
-    public IReadOnlyList<Choice> Channels { get; } = new[] { new Choice(0, "All channels"), new Choice(1, "Red"), new Choice(2, "Green"), new Choice(3, "Blue") };
+        ? BaseScaleModes.Append(new Choice((int)DisplaySettings.ScalingInteger, Txt.GpuScaleInteger)).ToList() : BaseScaleModes;
+    public IReadOnlyList<Choice> ScaleTargets { get; } = new[] { new Choice(ScaleOnDisplay, Txt.PageDisplay), new Choice(ScaleOnGpu, "GPU") };
+    public IReadOnlyList<Choice> Channels { get; } = new[] { new Choice(0, Txt.GpuAllChannels), new Choice(1, Txt.GpuRed), new Choice(2, Txt.GpuGreen), new Choice(3, Txt.GpuBlue) };
 
     public IReadOnlyList<DisplayTarget> Targets => _targets;
     public bool HasManyTargets => _targets.Count > 1;
@@ -137,7 +138,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
             _override = value;
             var product = t.Product;
             MainViewModel.Fire(RunSlowAsync(() => Core.Display.Monitors.SetScalingOverrideAsync(product, value).GetAwaiter().GetResult(),
-                value ? "Games and programs can no longer change the scaling." : "Games and programs can change the scaling again."));
+                value ? Txt.GpuScalingLocked : Txt.GpuScalingUnlocked));
         }
     }
 
@@ -215,7 +216,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
             _profile.Reference = value;
             Save();
             var target = _target;
-            Run(() => ApplyAdjustments(target, _profile), value ? "Reference mode: no color adjustments from here." : "Color adjustments restored.", null);
+            Run(() => ApplyAdjustments(target, _profile), value ? Txt.GpuReferenceOn : Txt.GpuReferenceOff, null);
             MainViewModel.Fire(LoadTargetAsync()); // vibrance/hue changed: re-read the values shown
             RaiseAdjustable();
         }
@@ -317,13 +318,13 @@ public sealed class GpuSettingsViewModel : ObservableObject
         });
         IsBusy = false;
         await LoadTargetAsync();
-        Report(errors.Count == 0 ? $"Settings profile \"{p.Name}\" applied." : string.Join(" ", errors), errors.Count > 0);
+        Report(errors.Count == 0 ? Txt.GpuSettingsProfileApplied(p.Name) : string.Join(" ", errors), errors.Count > 0);
     }
 
     void NewProfile()
     {
-        var (ok, name, _) = Views.Dialog.Prompt("New settings profile", "Name for a profile with the current display settings:", $"Settings{ProfileNames.Count + 1}",
-            text => text.Trim().Length == 0 ? "Enter a name." : ProfileNames.Contains(text.Trim()) ? "A profile with this name already exists." : null);
+        var (ok, name, _) = Views.Dialog.Prompt(Txt.GpuNewSettingsProfile, Txt.GpuNewSettingsProfilePrompt, Txt.GpuDefaultSettingsName(ProfileNames.Count + 1),
+            text => text.Trim().Length == 0 ? Txt.GpuEnterName : ProfileNames.Contains(text.Trim()) ? Txt.GpuProfileNameTaken : null);
         if (!ok) return;
         name = name.Trim();
         _profiles.Profiles.Add(Capture(name));
@@ -331,7 +332,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
         _selectedProfile = _profiles.Selected = name;
         Raise(nameof(SelectedProfile));
         SaveProfiles();
-        Report($"Settings profile \"{name}\" created with the current settings. To update it later, press Save.", false);
+        Report(Txt.GpuSettingsProfileCreated(name), false);
     }
 
     void SaveProfile()
@@ -340,7 +341,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
         if (i < 0) { NewProfile(); return; }
         _profiles.Profiles[i] = Capture(_selectedProfile!);
         SaveProfiles();
-        Report($"Current settings saved to \"{_selectedProfile}\" (replacing what it had).", false);
+        Report(Txt.GpuProfileSaved($"{_selectedProfile}"), false);
     }
 
     void DeleteProfile()
@@ -351,7 +352,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
         _selectedProfile = _profiles.Selected = null;
         Raise(nameof(SelectedProfile));
         SaveProfiles();
-        Report($"Settings profile \"{name}\" deleted. The display keeps its current settings.", false);
+        Report(Txt.GpuSettingsProfileDeleted(name), false);
     }
 
     void SaveProfiles()
@@ -440,14 +441,14 @@ public sealed class GpuSettingsViewModel : ObservableObject
     {
         if (_target is not { } t) return;
         var wanted = new NvColor(_format, _range, _bpc, 0);
-        await RunSlowAsync(() => DisplaySettings.SetColor(t.GdiName, wanted), "Output color updated.");
+        await RunSlowAsync(() => DisplaySettings.SetColor(t.GdiName, wanted), Txt.GpuOutputColorUpdated);
     }
 
     async Task ApplyScalingAsync()
     {
         if (_target is not { } t) return;
         var (nv, on, mode) = (_nvScaling, _scaleOn, _scaleMode);
-        await RunSlowAsync(() => SetScaling(t, nv, on, mode), "Scaling updated.");
+        await RunSlowAsync(() => SetScaling(t, nv, on, mode), Txt.GpuScalingUpdated);
     }
 
     /// <summary>Through NVAPI when it drives the monitor (all the panel's modes); otherwise Windows (display = no GPU scaling).</summary>
@@ -461,7 +462,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
     {
         if (_target is not { } t) return;
         var on = _hdr;
-        await RunSlowAsync(() => DisplaySettings.SetHdr(t, on), on ? "HDR on." : "HDR off.");
+        await RunSlowAsync(() => DisplaySettings.SetHdr(t, on), on ? Txt.DisplayHdrOn : Txt.DisplayHdrOff);
     }
 
     /// <summary>Changes that switch the monitor mode (the screen flickers): run off the UI and re-read at the end.</summary>

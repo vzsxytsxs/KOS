@@ -326,7 +326,7 @@
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Left" Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.EqMonitorTitle}" VerticalAlignment="Center" Margin="0,0,16,0" />
                             <ProgressBar DockPanel.Dock="Right" Minimum="0" Maximum="1" Value="{Binding Level, Mode=OneWay}" Width="110" Height="6" VerticalAlignment="Center" Margin="12,0,0,0"
-                                         AutomationProperties.Name="Microphone level" />
+                                         AutomationProperties.Name="{x:Static t:Txt.EqMicLevel}" />
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="{Binding ListenText}" Command="{Binding ListenCommand}" MinWidth="130" Margin="0,0,8,0" AutomationProperties.Name="{Binding ListenText}" />
                                 <Button Content="{Binding RecordText}" Command="{Binding RecordCommand}" MinWidth="170" AutomationProperties.Name="{Binding RecordText}" />

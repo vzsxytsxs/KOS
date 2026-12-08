@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -141,7 +142,7 @@ public static class PnpDevices
         ForEach(null, 0, (set, data, id) =>
         {
             if (!wanted.Remove(id)) return true;
-            if (present.Contains(id)) { results.Add((id, "The device is connected now; it wasn't removed.")); return true; }
+            if (present.Contains(id)) { results.Add((id, Txt.PnpConnectedNotRemoved)); return true; }
             var d = data;
             if (DiUninstallDevice(IntPtr.Zero, set, ref d, 0, out var r))
             {
@@ -157,7 +158,7 @@ public static class PnpDevices
             }
             return true;
         });
-        results.AddRange(wanted.Select(id => (id, (string?)"The device no longer exists.")));
+        results.AddRange(wanted.Select(id => (id, (string?)Txt.PnpNoLongerExists)));
         rebootNeeded = reboot;
         return results;
     }

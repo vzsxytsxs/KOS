@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
@@ -57,18 +58,18 @@ public static class WindowsUpdates
                     if (!(bool)u.EulaAccepted) u.AcceptEula(); // the user picked it to install, as Settings does on Install
                     dynamic list = Create("Microsoft.Update.UpdateColl");
                     list.Add(u);
-                    progress.Report($"Downloading {i + 1} of {chosen.Count}: {title}");
+                    progress.Report(Txt.WuDownloadingN(i + 1, chosen.Count, title));
                     dynamic downloader = s.CreateUpdateDownloader();
                     downloader.Updates = list;
                     dynamic downloaded = downloader.Download();
                     int code = downloaded.GetUpdateResult(0).HResult;
-                    if ((int)downloaded.ResultCode is not (2 or 3)) throw new InvalidOperationException(Failure("download", code));
-                    progress.Report($"Installing {i + 1} of {chosen.Count}: {title}");
+                    if ((int)downloaded.ResultCode is not (2 or 3)) throw new InvalidOperationException(Failure(Txt.WuStepDownload, code));
+                    progress.Report(Txt.WuInstallingN(i + 1, chosen.Count, title));
                     dynamic installer = s.CreateUpdateInstaller();
                     installer.Updates = list;
                     dynamic installed = installer.Install();
                     code = installed.GetUpdateResult(0).HResult;
-                    if ((int)installed.ResultCode is not (2 or 3)) throw new InvalidOperationException(Failure("install", code));
+                    if ((int)installed.ResultCode is not (2 or 3)) throw new InvalidOperationException(Failure(Txt.WuStepInstall, code));
                     reboot |= (bool)installed.RebootRequired;
                     results.Add((title, null));
                     Log.Info($"Windows Update: installed {title}");
@@ -206,7 +207,7 @@ public static class WindowsUpdates
                 {
                     var name = Path.GetFileName(s.Path);
                     // The registry says disabled, but the SCM would still start it until Windows restarts.
-                    if (!Scm(name, 4)) problems.Add($"{name}: still on manual until Windows restarts");
+                    if (!Scm(name, 4)) problems.Add(Txt.WuStillManual(name));
                     stop.Add(name);
                 }
             }
@@ -223,7 +224,7 @@ public static class WindowsUpdates
             catch (Exception ex) { Log.Warn($"Windows Update: {name} wasn't stopped: {ex.Message}"); }
         }
         if (problems.Count == 0) { if (changed.Count > 0) Log.Info("Windows Update: services and policies back as they were."); return; }
-        var text = $"These values couldn't be put back: {string.Join("; ", problems)}. Set Windows › System › Windows Update again.";
+        var text = Txt.WuNotPutBack(string.Join("; ", problems));
         Log.Error($"Windows Update: {text}");
         if (!quiet) throw new InvalidOperationException(text);
     }
@@ -266,18 +267,18 @@ public static class WindowsUpdates
     static dynamic Create(string progId) =>
         Activator.CreateInstance(Type.GetTypeFromProgID(progId) ?? throw new InvalidOperationException($"{progId} isn't registered: the Windows Update Agent is missing."))!;
 
-    static string Failure(string step, int hresult) => $"The {step} failed: {Describe(hresult)}";
+    static string Failure(string step, int hresult) => Txt.WuFailed(step, Describe(hresult));
 
     /// <summary>The Windows Update errors a KOS PC runs into, in words; others as their code.</summary>
     internal static string Describe(int hresult) => unchecked((uint)hresult) switch
     {
-        0x8024402C or 0x80244022 or 0x8024401C or 0x80072EE7 or 0x80072EFD or 0x80072EE2 => "Windows Update's servers can't be reached (no internet, a firewall or the hosts file blocks them).",
-        0x8024002E => "A policy blocks access to Windows Update.",
-        0x80070422 => "A service Windows Update needs is disabled.",
-        0x8024001E => "The operation was cancelled.",
-        0x80240016 => "Another install is running; try again when it finishes.",
-        0x80240022 or 0x80240020 => "Windows Update refused it (it must run as administrator in the signed-in session).",
-        0x8024200B => "The update failed to install; the details are in Windows Update's own log.",
-        var code => $"Windows Update error 0x{code:X8}.",
+        0x8024402C or 0x80244022 or 0x8024401C or 0x80072EE7 or 0x80072EFD or 0x80072EE2 => Txt.WuErrNoServers,
+        0x8024002E => Txt.WuErrPolicy,
+        0x80070422 => Txt.WuErrService,
+        0x8024001E => Txt.WuErrCancelled,
+        0x80240016 => Txt.WuErrBusy,
+        0x80240022 or 0x80240020 => Txt.WuErrRefused,
+        0x8024200B => Txt.WuErrInstall,
+        var code => Txt.WuErrCode($"{code:X8}"),
     };
 }

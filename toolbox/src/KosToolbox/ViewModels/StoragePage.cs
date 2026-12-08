@@ -103,18 +103,18 @@ public sealed class StoragePageViewModel : PageViewModel
         _busy = true;
         CommandManager.InvalidateRequerySuggested();
         var name = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar));
-        Report($"{name}: {(algorithm is null ? "uncompressing" : $"compressing with {algorithm}")}… (it can take several minutes; the game must be closed)", false);
+        Report(Txt.StorageCompressing(name, algorithm), false);
         try
         {
-            var progress = new Progress<int>(n => ProgressText = $"{n:N0} files processed");
+            var progress = new Progress<int>(n => ProgressText = Txt.CompressFilesProcessed(n));
             var (before, after, code) = await FolderCompression.RunAsync(folder, algorithm, progress);
             var saved = before.OnDisk - after.OnDisk;
-            Report($"{name}: {Txt.Size(before.OnDisk)} on disk before, {Txt.Size(after.OnDisk)} now" +
-                (saved > 0 ? $" ({Txt.Size(saved)} smaller, {100.0 * saved / Math.Max(1, before.OnDisk):0} %)." : saved < 0 ? $" ({Txt.Size(-saved)} larger)." : ".") +
-                (code != 0 ? $" compact ended with code {code}: files in use or without access were left as they were." : ""), code != 0 && saved == 0);
+            Report(Txt.StorageCompressResult(name, Txt.Size(before.OnDisk), Txt.Size(after.OnDisk),
+                saved > 0 ? Txt.Size(saved) : null, 100.0 * saved / Math.Max(1, before.OnDisk), saved < 0 ? Txt.Size(-saved) : null,
+                code), code != 0 && saved == 0);
             if (algorithm is not null && await Task.Run(() => FolderCompression.UsesDirectStorage(folder)))
-                Toasts.Show($"{name} uses DirectStorage: compressed files can't use BypassIO, so loading can get slower. Uncompress it if loading suffers.", ToastKind.Warning);
-            if (algorithm is not null) Toasts.Show("A game update rewrites the files it changes uncompressed: compress the folder again after updates.", ToastKind.Info);
+                Toasts.Show(Txt.StorageDirectStorage(name), ToastKind.Warning);
+            if (algorithm is not null) Toasts.Show(Txt.StorageCompressAgainNote, ToastKind.Info);
         }
         catch (Exception ex)
         {
@@ -251,7 +251,7 @@ public sealed class StoragePageViewModel : PageViewModel
             var gone = target.IsFile ? !System.IO.File.Exists(target.Path) : !System.IO.Directory.Exists(target.Path);
             if (!gone)
             {
-                Toasts.Show(Txt.MapDeleteFailed(name, error ?? "It is still there."), ToastKind.Error);
+                Toasts.Show(Txt.MapDeleteFailed(name, error ?? Txt.MapStillThere), ToastKind.Error);
                 Log.Warn($"Disk map: {target.Path} wasn't deleted: {error}");
                 return;
             }

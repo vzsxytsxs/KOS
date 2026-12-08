@@ -139,14 +139,14 @@ public sealed partial class HomeViewModel
         Cpu.Value = Cpu.Short = $"{r.Cpu.Usage:0}%";
         Cpu.Line = $"{m.Cpu} · {Ghz(r.Cpu.Mhz)}";
         Cpu.Push(r.Cpu.Usage);
-        Cpu.Details = new InfoRow[] { new("Speed", Ghz(r.Cpu.Mhz)), new("Cores", $"{m.Cores} / {m.Logical} threads"), new("Up time", upTime) };
+        Cpu.Details = new InfoRow[] { new(Txt.HwSpeed, Ghz(r.Cpu.Mhz)), new(Txt.HwCores, Txt.HwCoresThreads(m.Cores, m.Logical)), new(Txt.HwUpTime, upTime) };
         if (_cpuLive is not null)
             _cpuLive.Rows = new InfoRow[]
             {
-                new("Usage", $"{r.Cpu.Usage:0}%"), new("Speed", Ghz(r.Cpu.Mhz)),
-                new("Parked", r.Cpu.Cores.Any(c => c.Parked is not null) ? $"{parked} of {r.Cpu.Cores.Count}" : "—"),
-                new("Processes", r.Cpu.Processes.ToString()), new("Threads", r.Cpu.Threads.ToString()), new("Handles", r.Cpu.Handles.ToString()),
-                new("Up time", upTime),
+                new(Txt.HidUsageHeader, $"{r.Cpu.Usage:0}%"), new(Txt.HwSpeed, Ghz(r.Cpu.Mhz)),
+                new(Txt.HwParked, r.Cpu.Cores.Any(c => c.Parked is not null) ? Txt.HwParkedOf(parked, r.Cpu.Cores.Count) : "—"),
+                new(Txt.HwProcesses, r.Cpu.Processes.ToString()), new(Txt.HwThreads, r.Cpu.Threads.ToString()), new(Txt.HwHandles, r.Cpu.Handles.ToString()),
+                new(Txt.HwUpTime, upTime),
             };
         while (Cores.Count < r.Cpu.Cores.Count) Cores.Add(new CoreTile(Cores.Count) { Detail = _coreNames.GetValueOrDefault(Cores.Count) });
         foreach (var c in r.Cpu.Cores)
@@ -158,20 +158,20 @@ public sealed partial class HomeViewModel
         }
 
         // Memory
-        var mem = Card("mem", "Memory", Txt.HomeGraphMemory, MemoryDetailAsync);
+        var mem = Card("mem", Txt.GmGroupMemory, Txt.HomeGraphMemory, MemoryDetailAsync);
         var used = 100.0 * r.Memory.Used / Math.Max(1, r.Memory.Total);
         mem.Subtitle = $"{Gb(r.Memory.Total)}{(m.MemoryModules > 0 ? $" · {m.MemoryModules} × {m.MemoryType ?? "RAM"}" : "")}{(m.MemorySpeedMts is { } s ? $" · {s} MT/s" : "")}";
         mem.Value = $"{Gb(r.Memory.Used)} ({used:0}%)";
         mem.Short = $"{used:0}%";
         mem.Line = $"{Gb(r.Memory.Used, false)} / {Gb(r.Memory.Total)}{(m.MemoryType is { } type ? $" · {type}" : "")}{(m.MemorySpeedMts is { } mts ? $" · {mts} MT/s" : "")}";
         mem.Push(used);
-        mem.Details = new InfoRow[] { new("In use", Gb(r.Memory.Used)), new("Available", Gb(r.Memory.Total - r.Memory.Used)), new("Cached", Gb(r.Memory.Cached)) };
+        mem.Details = new InfoRow[] { new(Txt.HwInUse, Gb(r.Memory.Used)), new(Txt.HwAvailable, Gb(r.Memory.Total - r.Memory.Used)), new(Txt.HwCached, Gb(r.Memory.Cached)) };
         if (_memLive is not null)
             _memLive.Rows = new InfoRow[]
             {
-                new("In use", $"{Gb(r.Memory.Used)} ({used:0}%)"), new("Available", Gb(r.Memory.Total - r.Memory.Used)),
-                new("Committed", $"{Gb(r.Memory.Committed, false)} / {Gb(r.Memory.CommitLimit)}"), new("Cached", Gb(r.Memory.Cached)),
-                new("Paged pool", Mb(r.Memory.PagedPool)), new("Non-paged pool", Mb(r.Memory.NonpagedPool)),
+                new(Txt.HwInUse, $"{Gb(r.Memory.Used)} ({used:0}%)"), new(Txt.HwAvailable, Gb(r.Memory.Total - r.Memory.Used)),
+                new(Txt.HwCommitted, $"{Gb(r.Memory.Committed, false)} / {Gb(r.Memory.CommitLimit)}"), new(Txt.HwCached, Gb(r.Memory.Cached)),
+                new(Txt.HwPagedPool, Mb(r.Memory.PagedPool)), new(Txt.HwNonPagedPool, Mb(r.Memory.NonpagedPool)),
             };
 
         // GPU (NVIDIA through NVML; other cards have no reading yet)
@@ -185,7 +185,7 @@ public sealed partial class HomeViewModel
             card.Push(g.GpuLoad ?? 0);
             card.Details = new InfoRow[]
             {
-                new("Temperature", g.TemperatureC is { } t ? $"{t} °C" : "—"), new("Core clock", g.GraphicsMhz is { } core ? $"{core} MHz" : "—"),
+                new(Txt.GpuTemperature, g.TemperatureC is { } t ? $"{t} °C" : "—"), new(Txt.HwCoreClock, g.GraphicsMhz is { } core ? $"{core} MHz" : "—"),
                 new("VRAM", g.VramUsed is { } vu && g.VramTotal is { } vt ? $"{vu / 1048576} / {vt / 1048576} MB" : "—"),
             };
             if (_gpuLive is not null) _gpuLive.Rows = GpuPageViewModel.Format(g);
@@ -195,34 +195,34 @@ public sealed partial class HomeViewModel
         foreach (var d in r.Disks)
         {
             var number = d.Number;
-            var card = Card($"disk{number}", $"Disk {number}", Txt.HomeGraphDisk, () => DiskDetailAsync(number), resource: true);
+            var card = Card($"disk{number}", Txt.HwDiskTitle(number), Txt.HomeGraphDisk, () => DiskDetailAsync(number), resource: true);
             card.Subtitle = $"{d.Model} · {d.Kind}";
             card.Value = card.Short = d.Active is { } a ? $"{a:0}%" : "—";
             card.Line = string.Join(" · ", new[] { d.Model, d.Kind }.Concat(d.Volumes.Select(v => v.Split(' ')[0])));
             card.Push(d.Active ?? 0);
             card.Details = new InfoRow[]
             {
-                new("Partitions", d.Volumes.Count > 0 ? string.Join(", ", d.Volumes) : "No drive letter"),
-                new("Response time", d.LatencyMs is { } l ? $"{l:0.00} ms" : "—"),
-                new("Read", Rate(d.ReadBps)), new("Write", Rate(d.WriteBps)),
+                new(Txt.PagePartitions, d.Volumes.Count > 0 ? string.Join(", ", d.Volumes) : Txt.HwNoDriveLetter),
+                new(Txt.HwResponseTime, d.LatencyMs is { } l ? $"{l:0.00} ms" : "—"),
+                new(Txt.HwReadRate, Rate(d.ReadBps)), new(Txt.HwWriteRate, Rate(d.WriteBps)),
             };
         }
 
         // Network (physical adapters)
         foreach (var n in r.Networks)
         {
-            var card = Card($"net{n.Name}", "Network", Txt.HomeGraphNetwork);
+            var card = Card($"net{n.Name}", Txt.PageNetwork, Txt.HomeGraphNetwork);
             card.Subtitle = n.Name;
-            card.Value = n.Up ? $"↑ {Bits(n.SendBps)}   ↓ {Bits(n.ReceiveBps)}" : "Disconnected";
+            card.Value = n.Up ? $"↑ {Bits(n.SendBps)}   ↓ {Bits(n.ReceiveBps)}" : Txt.HwDisconnected;
             card.Short = n.Up ? Bits(n.SendBps + n.ReceiveBps) : "—";
-            card.Line = $"{n.Name} · {(n.Up ? n.LinkBps > 0 ? Bits(n.LinkBps) : "Connected" : "Disconnected")}";
+            card.Line = $"{n.Name} · {(n.Up ? n.LinkBps > 0 ? Bits(n.LinkBps) : Txt.HwConnected : Txt.HwDisconnected)}";
             card.Push((n.SendBps + n.ReceiveBps) / 1000);
             card.Max = Math.Max(100, card.History.Max() * 1.25); // kbps, automatic scale like in Task Manager
             card.MaxText = Bits(card.Max * 1000);
             card.Details = new InfoRow[]
             {
-                new("Status", n.Up ? "Connected" : "Disconnected"), new("Link speed", n.LinkBps > 0 ? Bits(n.LinkBps) : "—"),
-                new("Send", Bits(n.SendBps)), new("Receive", Bits(n.ReceiveBps)),
+                new(Txt.ColStatus, n.Up ? Txt.HwConnected : Txt.HwDisconnected), new(Txt.HwLinkSpeed, n.LinkBps > 0 ? Bits(n.LinkBps) : "—"),
+                new(Txt.HwSend, Bits(n.SendBps)), new(Txt.HwReceive, Bits(n.ReceiveBps)),
             };
         }
     }
@@ -255,13 +255,13 @@ public sealed partial class HomeViewModel
     // ---------- settings status ----------
 
     /// <summary>Catalog tweaks shown on Home (the value is the state read now; unavailable ones do not appear).</summary>
-    static readonly (string Id, string? Name)[] StatusTweaks =
-    {
-        ("game-bar", null), ("fullscreen-mode", null), ("hags", "Hardware-accelerated GPU scheduling (HAGS)"),
-        ("nv-pstate", "NVIDIA dynamic P-states"), ("nv-msi", "NVIDIA MSI mode"), ("mpo", null), ("vbs", null), ("hvci", null), ("hypervisor", null),
+    static (string Id, string? Name)[] StatusTweaks =>
+    [
+        ("game-bar", null), ("fullscreen-mode", null), ("hags", Txt.StatusHags),
+        ("nv-pstate", Txt.StatusNvPstate), ("nv-msi", Txt.StatusNvMsi), ("mpo", null), ("vbs", null), ("hvci", null), ("hypervisor", null),
         ("power-throttling", null), ("global-timer-resolution", null), ("use-platform-tick", null), ("processor-idle", null),
         ("spectre-meltdown", null), ("windows-update", null), ("uac", null), ("firewall", null),
-    };
+    ];
 
     static List<StatusRow> ReadStatus()
     {
@@ -269,7 +269,7 @@ public sealed partial class HomeViewModel
         try
         {
             var plan = PowerPlans.List().FirstOrDefault(p => p.IsActive);
-            if (plan is not null) rows.Add(new StatusRow("Power plan", plan.Name));
+            if (plan is not null) rows.Add(new StatusRow(Txt.PowerPlan, plan.Name));
         }
         catch (Exception ex) { Log.Warn($"Home: reading the power plan failed: {ex.Message}"); }
         if (CpuPowerControl.Read() is { } cpu) rows.Add(new StatusRow(Txt.StatusCpuFrequency, cpu.Describe()));
@@ -284,10 +284,10 @@ public sealed partial class HomeViewModel
             var value = s.Status switch
             {
                 TweakStatus.Matched => t.Options.FirstOrDefault(o => o.Key == s.Option)?.Label ?? s.Option ?? "—",
-                TweakStatus.Partial => $"Partly {t.Options.FirstOrDefault(o => o.Key == s.ClosestOption)?.Label ?? "set"}",
-                TweakStatus.NotConfigured => "Windows default",
-                TweakStatus.ReadError => "Couldn't read",
-                _ => "Custom",
+                TweakStatus.Partial => Txt.StatusPartly(t.Options.FirstOrDefault(o => o.Key == s.ClosestOption)?.Label),
+                TweakStatus.NotConfigured => Txt.StatusWindowsDefault,
+                TweakStatus.ReadError => Txt.StatusCouldntRead,
+                _ => Txt.StatusCustom,
             };
             rows.Add(new StatusRow(name ?? t.Name, value));
         }
@@ -322,7 +322,7 @@ public sealed partial class HomeViewModel
         try
         {
             var counts = Txt.StabilityCounts(StabilityPageViewModel.Recent(Stability.Events(200)));
-            rows.Add(new StatusRow(Txt.StatusStability, counts.Length > 0 ? counts : "None"));
+            rows.Add(new StatusRow(Txt.StatusStability, counts.Length > 0 ? counts : Txt.StatusNoCrashes));
         }
         catch (Exception ex) { Log.Warn($"Home: reading the crash history failed: {ex.Message}"); }
         foreach (var drive in System.IO.DriveInfo.GetDrives().Where(d => d.DriveType == System.IO.DriveType.Fixed && d.IsReady))

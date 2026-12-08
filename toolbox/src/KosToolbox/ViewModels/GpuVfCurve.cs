@@ -105,9 +105,9 @@ public sealed partial class GpuPageViewModel : IChartRange
     int LockedMhz => _stagedClockLock ?? _state?.ClockLockMhz ?? 0;
     public bool VfLockEnabled => _vfActive && (CanLockVoltage || CanLockClock);
     public string? VfLockProblem => CanLockVoltage || CanLockClock ? null : _state?.LockProblem ?? _state?.ClockLockProblem;
-    public string VfLockStatus => LockedUv > 0 ? $"Voltage locked to {LockedUv / 1000.0:0.##} mV"
-        : LockedMhz > 0 ? $"Clock locked to {LockedMhz} MHz" : "Unlocked";
-    public string VfLockButtonText => LockedUv > 0 ? "Lock: voltage" : LockedMhz > 0 ? "Lock: clock" : "Lock: off";
+    public string VfLockStatus => LockedUv > 0 ? Txt.VfVoltageLocked(LockedUv / 1000.0)
+        : LockedMhz > 0 ? Txt.VfClockLocked(LockedMhz) : Txt.VfUnlocked;
+    public string VfLockButtonText => LockedUv > 0 ? Txt.VfLockVoltage : LockedMhz > 0 ? Txt.VfLockClock : Txt.VfLockOff;
     public bool VfLockVisible => LockedUv > 0;
     public double VfLockX => VfPoints.FirstOrDefault(p => p.Point.VoltageUv == LockedUv)?.PlotX ?? -10;
     public bool VfClockLockVisible => LockedMhz > 0;
@@ -142,8 +142,8 @@ public sealed partial class GpuPageViewModel : IChartRange
 
     // ---------- selection ----------
     List<VfPointItem> Selection => VfPoints.Where(p => p.IsSelected && p.Index > 0).ToList();
-    public string VfSelectionLabel => Selection is { Count: > 1 } s ? $"{s.Count} points • P{s[0].Index}–P{s[^1].Index}"
-        : SelectedVfPoint is { } p ? $"P{p.Index} • {p.Voltage}" : "Select a point";
+    public string VfSelectionLabel => Selection is { Count: > 1 } s ? Txt.VfPointsSelected(s.Count, s[0].Index, s[^1].Index)
+        : SelectedVfPoint is { } p ? $"P{p.Index} • {p.Voltage}" : Txt.VfSelectPoint;
     public string VfSelectedTip => SelectedVfPoint is { } p ? $"{p.Voltage} • {ShownText(p)} MHz" : "";
     public string VfSelectedVoltage => SelectedVfPoint is { } p ? (p.Point.VoltageUv / 1000.0).ToString("0.##", CultureInfo.InvariantCulture) : "";
     public double VfSelectedX => SelectedVfPoint?.PlotX ?? -10;

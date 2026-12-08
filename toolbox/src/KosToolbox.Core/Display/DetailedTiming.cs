@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 namespace KosToolbox.Core.Display;
 
 /// <summary>Timing modes of the editor (CRU's names).</summary>
@@ -32,10 +33,10 @@ public sealed record DetailedTiming(int PixelClockKhz, int HActive, int HBlank, 
 
     /// <summary>Null when some field does not fit the format (e.g. pixel clock above 655.35 MHz).</summary>
     public string? Problem() =>
-        PixelClockKhz <= 0 || PixelClockKhz > MaxPixelClockKhz ? "pixel clock" :
-        HActive is <= 0 or > 4095 || HBlank is <= 0 or > 4095 || VActive is <= 0 or > 4095 || VBlank is <= 0 or > 4095 ? "size" :
-        HFront is < 0 or > 1023 || HSync is <= 0 or > 1023 || VFront is < 0 or > 63 || VSync is <= 0 or > 63 || HFront + HSync > HBlank || VFront + VSync > VBlank ? "sync" :
-        WidthMm is < 0 or > 4095 || HeightMm is < 0 or > 4095 ? "image size" : null;
+        PixelClockKhz <= 0 || PixelClockKhz > MaxPixelClockKhz ? Txt.TimingFieldPixelClock :
+        HActive is <= 0 or > 4095 || HBlank is <= 0 or > 4095 || VActive is <= 0 or > 4095 || VBlank is <= 0 or > 4095 ? Txt.TimingFieldSize :
+        HFront is < 0 or > 1023 || HSync is <= 0 or > 1023 || VFront is < 0 or > 63 || VSync is <= 0 or > 63 || HFront + HSync > HBlank || VFront + VSync > VBlank ? Txt.TimingFieldSync :
+        WidthMm is < 0 or > 4095 || HeightMm is < 0 or > 4095 ? Txt.TimingFieldImageSize : null;
 
     public byte[] Encode()
     {

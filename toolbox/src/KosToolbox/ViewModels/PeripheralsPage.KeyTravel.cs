@@ -158,9 +158,9 @@ public sealed partial class PeripheralRowViewModel
         catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or System.IO.IOException or TimeoutException) { } // the battery line keeps its last value; the next refresh tries again
     }
 
-    Task Invalid(string problem = "enter a whole number.")
+    Task Invalid(string? problem = null)
     {
-        Toasts.Show(Txt.PeripheralWriteFailed(problem), ToastKind.Error);
+        Toasts.Show(Txt.PeripheralWriteFailed(problem ?? Txt.PeripheralEnterWholeNumber), ToastKind.Error);
         return Task.CompletedTask;
     }
 }

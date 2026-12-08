@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using KosToolbox.Core.Execution;
@@ -20,16 +21,16 @@ public static class StartupRemoval
     /// <summary>Null if it can be removed; otherwise the reason.</summary>
     public static string? CannotRemove(StartupEntry e)
     {
-        if (e.Group == StartupGroup.Drivers) return "Drivers can't be removed here: removing the wrong one can stop Windows from starting.";
-        if (e.Provider is not (RunKeyProvider or StartupFolderProvider or ScheduledTaskProvider or ServiceStartupProvider)) return e.ReadOnlyReason ?? "This entry can't be removed.";
-        if (e.CriticalReason is not null) return "This entry is critical for Windows to start; it can't be removed.";
-        if (e.Provider is PolicyRunProvider) return "This entry is set by a policy; remove it in the policy that created it.";
-        if (e.Id.StartsWith("run|", StringComparison.Ordinal) && e.ValueName is null) return "This entry can't be removed.";
-        if (e.Group == StartupGroup.ScheduledTasks && e.WindowsComponent) return "Windows' own scheduled tasks can't be removed here (you can disable them).";
+        if (e.Group == StartupGroup.Drivers) return Txt.StartupRmDrivers;
+        if (e.Provider is not (RunKeyProvider or StartupFolderProvider or ScheduledTaskProvider or ServiceStartupProvider)) return e.ReadOnlyReason ?? Txt.StartupRmCant;
+        if (e.CriticalReason is not null) return Txt.StartupRmCritical;
+        if (e.Provider is PolicyRunProvider) return Txt.StartupRmPolicy;
+        if (e.Id.StartsWith("run|", StringComparison.Ordinal) && e.ValueName is null) return Txt.StartupRmCant;
+        if (e.Group == StartupGroup.ScheduledTasks && e.WindowsComponent) return Txt.StartupRmWindowsTasks;
         if (e.Group == StartupGroup.Services && (e.FromMicrosoft || e.Publisher is null && e.WindowsComponent))
-            return "Windows' own services can't be removed here (you can disable them).";
+            return Txt.StartupRmWindowsServices;
         var needsAdmin = e.MachineWide || e.Group is StartupGroup.ScheduledTasks or StartupGroup.Services;
-        return needsAdmin && !Elevation.IsAdmin ? "Removing this entry needs the toolbox running as administrator." : null;
+        return needsAdmin && !Elevation.IsAdmin ? Txt.StartupRmNeedsAdmin : null;
     }
 
     public static async Task<string> RemoveAsync(StartupEntry e, CancellationToken ct = default)

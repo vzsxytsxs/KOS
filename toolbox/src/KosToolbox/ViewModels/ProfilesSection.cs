@@ -53,13 +53,13 @@ internal sealed class RealProfileHost : IProfileHost
 {
     public string? PickSave(string suggestedName)
     {
-        var d = new Microsoft.Win32.SaveFileDialog { Filter = $"KOS profile (*{ProfileFile.Extension})|*{ProfileFile.Extension}", FileName = suggestedName, Title = Txt.ProfileExport };
+        var d = new Microsoft.Win32.SaveFileDialog { Filter = Txt.ProfileFileFilter(ProfileFile.Extension), FileName = suggestedName, Title = Txt.ProfileExport };
         return d.ShowDialog() == true ? d.FileName : null;
     }
 
     public string? PickOpen()
     {
-        var d = new Microsoft.Win32.OpenFileDialog { Filter = $"KOS profile (*{ProfileFile.Extension})|*{ProfileFile.Extension}", Title = Txt.ProfileImport };
+        var d = new Microsoft.Win32.OpenFileDialog { Filter = Txt.ProfileFileFilter(ProfileFile.Extension), Title = Txt.ProfileImport };
         return d.ShowDialog() == true ? d.FileName : null;
     }
 

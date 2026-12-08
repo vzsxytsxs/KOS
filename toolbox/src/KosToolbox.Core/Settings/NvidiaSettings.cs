@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Startup;
@@ -10,7 +11,7 @@ public sealed class ScheduledTaskSetting(string path) : ISetting
     public string Key => $"task:{path}";
     public string Display => $"Scheduled task {path}";
     public bool MachineWide => true;
-    public string? Unavailable() => Read() is null ? $"The scheduled task {path} doesn't exist on this installation." : null;
+    public string? Unavailable() => Read() is null ? Txt.SetNoScheduledTask(path) : null;
 
     public string? Read()
     {
@@ -31,7 +32,7 @@ public sealed class NvidiaEccSetting(string busId) : ISetting
 
     public string? Unavailable()
     {
-        try { return GpuTuner.EccPending(busId) is null ? "The driver reports no ECC support on this GPU." : null; }
+        try { return GpuTuner.EccPending(busId) is null ? Txt.SetNoEcc : null; }
         catch (Exception ex) { return ex.Message; }
     }
 

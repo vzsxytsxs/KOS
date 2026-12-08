@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using System.Text;
 using KosToolbox.Core.Gpu;
@@ -68,7 +69,7 @@ public static class EqSettingsFile
 
     /// <summary>Null when the DLL would take the profile; otherwise why not (invalid values or a boost above <see cref="MaxBoost"/>).</summary>
     public static string? Problem(EqProfile p) =>
-        Equalizer.Problem(p) ?? (Peak(p) > MaxBoost ? $"The curve boosts more than +{MaxBoost:0} dB; lower the bands or the preamp." : null);
+        Equalizer.Problem(p) ?? (Peak(p) > MaxBoost ? Txt.EqBoostTooHigh($"{MaxBoost:0}") : null);
 
     /// <summary>
     /// The curve's highest point in dB, preamp included, as the DLL checks it: 1024 log-spaced points from 20 Hz up to where a band

@@ -58,8 +58,8 @@ public sealed class DrsRow : ObservableObject
     public string Group => Meta.Group;
     public string Description => Meta.Description.Length > 0 ? Meta.Description : $"0x{Meta.Id:X8}";
     public string Tooltip => $"{Meta.Name} (0x{Meta.Id:X8})\n{Meta.Description}"
-        + (Unsupported ? "\n\nThe installed driver doesn't have this setting (another GPU family or driver version), so it can't be written."
-            : NotOnGlobal ? "\n\nThe driver accepts this setting only in game profiles, not in the global profile." : "");
+        + (Unsupported ? "\n\n" + Txt.DrsUnsupportedNote
+            : NotOnGlobal ? "\n\n" + Txt.DrsNotOnGlobalNote : "");
     /// <summary>The installed driver rejects this setting (NVAPI_SETTING_NOT_FOUND): it cannot be edited.</summary>
     public bool Unsupported { get; }
     /// <summary>The driver rejects it in the global profile (NVAPI_NOT_SUPPORTED) but accepts it in game profiles (e.g. Ansel).</summary>
@@ -87,11 +87,11 @@ public sealed class DrsRow : ObservableObject
     {
         get
         {
-            if (BlockedHere && _own is null && _pending is null) return Unsupported ? "Not supported by this driver" : "Game profiles only";
-            if (_pending is { Restore: true }) return "Driver default";
+            if (BlockedHere && _own is null && _pending is null) return Unsupported ? Txt.DrsNotSupported : Txt.DrsGameProfilesOnly;
+            if (_pending is { Restore: true }) return Txt.DrsDriverDefault;
             if (_pending is { } p) return IsString ? p.Text ?? "" : Label(p.Dword);
             if ((_own ?? _inherited) is { } s) return s.Type == DrsType.Dword ? Label(s.Dword) : s.Text ?? "";
-            return "Driver default";
+            return Txt.DrsDriverDefault;
         }
     }
 
@@ -103,7 +103,7 @@ public sealed class DrsRow : ObservableObject
         {
             var hasValue = _pending is { Restore: false } || (_pending is null && (_own ?? _inherited) is not null);
             var current = EffectiveDword;
-            var list = new List<DrsOptionItem> { new(null, "Driver default", $"(0x{Meta.Default ?? 0:X8})", !hasValue) };
+            var list = new List<DrsOptionItem> { new(null, Txt.DrsDriverDefault, $"(0x{Meta.Default ?? 0:X8})", !hasValue) };
             list.AddRange(Meta.Options.Select(o => new DrsOptionItem(o.Value, o.Label.Length > 0 ? o.Label : $"0x{o.Value:X8}", $"(0x{o.Value:X8})", hasValue && o.Value == current)));
             return list;
         }
@@ -171,7 +171,7 @@ public sealed class DrsRow : ObservableObject
         var ok = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
             ? uint.TryParse(text[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v)
             : uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
-        if (!ok) { _owner.ReportError("Enter a number: decimal (240) or hexadecimal (0xF0)."); return; }
+        if (!ok) { _owner.ReportError(Txt.DrsEnterNumber); return; }
         Choose(v, false);
     }
 
@@ -237,7 +237,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
     async Task ProgramProfileAsync()
     {
         if (_session is not { } s) return;
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = "Driver profile for a program" };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Txt.ProgramsExeFilter, Title = Txt.DrsProfileForProgramTitle };
         if (dialog.ShowDialog() != true) return;
         if (PendingCount > 0) Toasts.Show(Txt.PendingDiscarded(PendingCount), ToastKind.Info);
         try
@@ -249,15 +249,15 @@ public sealed class DriverSettingsViewModel : ObservableObject
             finally { IsBusy = false; }
             if (created) Log.Info($"Driver settings: profile '{name}' created for {dialog.FileName}");
             await LoadAsync(force: true, select: name);
-            if (_profile?.Name != name) { Report($"The profile \"{name}\" wasn't found after reading the driver again.", true); return; }
+            if (_profile?.Name != name) { Report(Txt.DrsProfileNotFound(name), true); return; }
             var file = System.IO.Path.GetFileName(dialog.FileName);
-            Report(created ? $"New profile \"{name}\" for {file}: its settings apply only to this program (the rest come from the global profile)."
-                           : $"{file} already has a driver profile: \"{name}\". Its settings apply only to this program and the others in it.", false);
+            Report(created ? Txt.DrsProfileCreated(name, file)
+                           : Txt.DrsProfileExists(file, name), false);
         }
         catch (Exception ex)
         {
             Log.Warn($"Driver settings: profile for {dialog.FileName} failed: {ex.Message}");
-            Report(ex.Message + (Elevation.IsAdmin ? "" : " (the toolbox needs to run as administrator)"), true);
+            Report(ex.Message + (Elevation.IsAdmin ? "" : Txt.DrsNeedsAdminSuffix), true);
         }
     }
 
@@ -272,7 +272,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
             Log.Info($"Driver settings: profile '{p.Name}' deleted");
             _profile = null;
             await LoadAsync(force: true);
-            Report($"Profile \"{p.Name}\" deleted: its programs use the global profile again.", false);
+            Report(Txt.DrsProfileDeleted(p.Name), false);
         }
         catch (Exception ex)
         {
@@ -287,7 +287,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
         ProfilesOpen = true;
     });
 
-    public IReadOnlyList<Choice> Filters { get; } = new[] { new Choice(0, "All settings"), new Choice(1, "Modified"), new Choice(2, "Pending"), new Choice(3, "Hidden settings") };
+    public IReadOnlyList<Choice> Filters { get; } = new[] { new Choice(0, Txt.DrsFilterAll), new Choice(1, Txt.DrsFilterModified), new Choice(2, Txt.DrsFilterPending), new Choice(3, Txt.DrsFilterHidden) };
     public int Filter
     {
         get => _filter switch { "modified" => 1, "pending" => 2, "hidden" => 3, _ => 0 };
@@ -295,7 +295,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
     }
     public string Search { get => _search; set { if (Set(ref _search, value ?? "")) { View.Refresh(); Raise(nameof(LoadedText)); } } }
     public int PendingCount => Rows.Count(r => r.IsPending);
-    public string LoadedText => _loaded ? $"Loaded {Rows.Count(r => !r.Meta.Hidden)} settings" + (PendingCount > 0 ? $" · {PendingCount} pending" : "") : "Loading driver settings…";
+    public string LoadedText => _loaded ? Txt.DrsLoaded(Rows.Count(r => !r.Meta.Hidden), PendingCount) : Txt.DrsLoading;
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
@@ -397,7 +397,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
             Raise(nameof(FilteredProfiles));
             await LoadValuesAsync();
             _loaded = true;
-            if (force && select is null) Report("Driver settings reloaded.", false);
+            if (force && select is null) Report(Txt.DrsReloaded, false);
         }
         catch (Exception ex)
         {
@@ -425,9 +425,9 @@ public sealed class DriverSettingsViewModel : ObservableObject
         try
         {
             var list = DriverSettings.Programs(s, p);
-            return list.Count == 0 ? "No program in this profile." : "Programs: " + string.Join(", ", list.Take(12)) + (list.Count > 12 ? $" and {list.Count - 12} more" : "");
+            return list.Count == 0 ? Txt.DrsNoProgram : Txt.DrsPrograms(string.Join(", ", list.Take(12)), Math.Max(0, list.Count - 12));
         }
-        catch (Exception ex) { return $"Programs couldn't be read: {ex.Message}"; }
+        catch (Exception ex) { return Txt.DrsProgramsReadFailed(ex.Message); }
     }
 
     internal void PendingChanged()
@@ -470,7 +470,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            error = ex.Message + (Elevation.IsAdmin ? "" : " (the toolbox needs to run as administrator)");
+            error = ex.Message + (Elevation.IsAdmin ? "" : Txt.DrsNeedsAdminSuffix);
             Log.Warn($"Driver settings apply failed: {ex.Message}");
         }
         finally { IsBusy = false; }
@@ -484,11 +484,11 @@ public sealed class DriverSettingsViewModel : ObservableObject
         await LoadValuesAsync();
         var refused = string.Join(" ", new[]
         {
-            notInDriver.Count > 0 ? $"Not in the installed driver (another GPU family or driver version): {string.Join(", ", notInDriver)}." : null,
-            notHere.Count > 0 ? $"Accepted only in game profiles, not in the global profile: {string.Join(", ", notHere)}." : null,
+            notInDriver.Count > 0 ? Txt.DrsNotInDriver(string.Join(", ", notInDriver)) : null,
+            notHere.Count > 0 ? Txt.DrsOnlyGameProfiles(string.Join(", ", notHere)) : null,
         }.OfType<string>());
         var count = changes.Count - notInDriver.Count - notHere.Count;
-        Report(count == 0 ? refused : $"{count} driver setting(s) applied to {p}. {refused}".Trim(), refused.Length > 0);
+        Report(count == 0 ? refused : Txt.DrsApplied(count, $"{p}", refused).Trim(), refused.Length > 0);
     }
 
     async Task RestoreAllAsync()
@@ -500,12 +500,12 @@ public sealed class DriverSettingsViewModel : ObservableObject
         catch (Exception ex) { error = ex.Message; }
         finally { IsBusy = false; }
         await LoadAsync(force: true);
-        Report(error ?? "All driver settings restored to NVIDIA defaults.", error is not null);
+        Report(error ?? Txt.DrsAllRestored, error is not null);
     }
 
     void Import()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "NVIDIA Profile Inspector (*.nip)|*.nip", Title = "Import driver settings" };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "NVIDIA Profile Inspector (*.nip)|*.nip", Title = Txt.DrsImportTitle };
         if (dialog.ShowDialog() != true || _profile is not { } p) return;
         try
         {
@@ -513,7 +513,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
             // The profile with the same name; in a single-profile file (the common case), that one.
             var source = profiles.FirstOrDefault(x => x.Profile == p.Name);
             if (source.Settings is null && profiles.Count == 1) source = profiles[0];
-            if (source.Settings is null) { Report($"The file has no settings for {p} (profiles in it: {string.Join(", ", profiles.Select(x => x.Profile))}).", true); return; }
+            if (source.Settings is null) { Report(Txt.DrsFileNoSettings($"{p}", string.Join(", ", profiles.Select(x => x.Profile))), true); return; }
             var staged = 0;
             foreach (var setting in source.Settings)
                 if (Rows.FirstOrDefault(r => r.Meta.Id == setting.Id) is { } row && !row.IsBinary)
@@ -522,15 +522,15 @@ public sealed class DriverSettingsViewModel : ObservableObject
                     staged++;
                 }
             PendingChanged();
-            Report($"Imported {staged} setting(s) into {p} as pending changes. Press Apply to write them.", false);
+            Report(Txt.DrsImported(staged, $"{p}"), false);
         }
-        catch (Exception ex) { Report($"Couldn't import the file: {ex.Message}", true); }
+        catch (Exception ex) { Report(Txt.DrsImportFailed(ex.Message), true); }
     }
 
     void Export()
     {
         if (_profile is not { } p) return;
-        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "NVIDIA Profile Inspector (*.nip)|*.nip", FileName = $"{(p.IsGlobal ? "Base Profile" : p.Name)}.nip", Title = "Export driver settings" };
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "NVIDIA Profile Inspector (*.nip)|*.nip", FileName = $"{(p.IsGlobal ? "Base Profile" : p.Name)}.nip", Title = Txt.DrsExportTitle };
         if (dialog.ShowDialog() != true) return;
         var settings = Rows.Where(r => r.IsPending ? r.Pending is { Restore: false } : r.IsModified)
             .Select(r => r.Pending is { Restore: false } pe
@@ -539,7 +539,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
         try
         {
             DriverSettings.ExportNip(dialog.FileName, p.Name, settings, replaceExisting: true); // the dialog asked before replacing
-            Report($"Exported {settings.Count} setting(s) to {System.IO.Path.GetFileName(dialog.FileName)}.", false);
+            Report(Txt.DrsExported(settings.Count, System.IO.Path.GetFileName(dialog.FileName)), false);
         }
         catch (Exception ex) { Report(ex.Message, true); }
     }

@@ -15,7 +15,7 @@ public sealed class AppUpdateRowViewModel(AppUpdate update, SetupAppViewModel ap
     public string Name => App.Name;
     public string Icon => App.Icon;
     public string Versions => $"{Update.Installed} → {Update.Available}";
-    public string Source => Update.Source == "Chocolatey" ? "Through Chocolatey" : "New installer from the developer";
+    public string Source => Update.Source == "Chocolatey" ? Txt.SetupUpdThroughChoco : Txt.SetupUpdNewInstaller;
     public bool IsChecked { get => _checked; set { if (Set(ref _checked, value)) CommandManager.InvalidateRequerySuggested(); } }
 }
 
@@ -50,18 +50,18 @@ public sealed class SetupUpdatesViewModel : ObservableObject
     {
         _checkedOnce = true;
         IsChecking = true;
-        Status = "Checking the installed programs against their sources…";
+        Status = Txt.SetupUpdChecking;
         try
         {
             var (updates, problems) = await Task.Run(async () => await AppUpdates.CheckAsync(InstalledPrograms.List(), CancellationToken.None));
             Rows = updates.Select(u => _find(u.App) is { } app ? new AppUpdateRowViewModel(u, app) : null).OfType<AppUpdateRowViewModel>().ToList();
-            Status = (Rows.Count == 0 ? "Every program installed from Setup is up to date." : $"{Rows.Count} program(s) have a newer version.")
-                     + (problems.Count > 0 ? $" Not checked: {string.Join("; ", problems)}" : "");
+            Status = (Rows.Count == 0 ? Txt.SetupUpdNone : Txt.SetupUpdFound(Rows.Count))
+                     + (problems.Count > 0 ? Txt.SetupUpdNotChecked(string.Join("; ", problems)) : "");
         }
         catch (Exception ex)
         {
             Log.Error("Setup updates: check failed", ex);
-            Status = $"The check failed: {ex.Message}";
+            Status = Txt.SetupUpdFailed(ex.Message);
         }
         finally { IsChecking = false; }
     }
@@ -124,7 +124,7 @@ public sealed class StoreInstallViewModel : ObservableObject
         Raise(nameof(Title));
         Raise(nameof(HasProduct));
         Packages = product?.Packages.Select(p => new StorePackageRow($"{p.Name} {p.Version}",
-            $"{(p == product.Main ? "App" : "Framework, if the app needs it")} · {p.Arch} · {Txt.Size(p.Size)}")).ToList() ?? new List<StorePackageRow>();
+            $"{(p == product.Main ? Txt.StorePackageApp : Txt.StorePackageFramework)} · {p.Arch} · {Txt.Size(p.Size)}")).ToList() ?? new List<StorePackageRow>();
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -136,17 +136,17 @@ public sealed class StoreInstallViewModel : ObservableObject
         Show(null);
         if (StoreDownloader.ProductId(_link) is not { } id) { await SearchAsync(_link.Trim()); return; }
         IsBusy = true;
-        Report($"Looking up {id} in the Store…");
+        Report(Txt.StoreLookingUp(id));
         try
         {
             var product = await Task.Run(() => StoreDownloader.FindAsync(id, CancellationToken.None));
             Show(product);
-            Report(product.Packages.Count == 1 ? $"{Txt.Size(product.Main.Size)} to download." : $"{Txt.Size(product.Main.Size)} to download, and the frameworks below that the app asks for and this PC doesn't have yet.");
+            Report(Txt.StoreToDownload(Txt.Size(product.Main.Size), product.Packages.Count != 1));
         }
         catch (Exception ex)
         {
             Log.Warn($"Store: looking up {id} failed: {ex.Message}");
-            Report(ex is System.Net.Http.HttpRequestException ? $"The Store couldn't be reached: {ex.Message}" : ex.Message, error: true);
+            Report(ex is System.Net.Http.HttpRequestException ? Txt.StoreUnreachable(ex.Message) : ex.Message, error: true);
         }
         finally { IsBusy = false; }
     }
@@ -154,17 +154,17 @@ public sealed class StoreInstallViewModel : ObservableObject
     async Task SearchAsync(string query)
     {
         IsBusy = true;
-        Report($"Searching the Store for \"{query}\"…");
+        Report(Txt.StoreSearching(query));
         try
         {
             Results = await Task.Run(() => StoreDownloader.SearchAsync(query, CancellationToken.None));
-            Report(Results.Count == 0 ? $"No free app found for \"{query}\"." : "Pick the app to see its packages.", error: Results.Count == 0);
+            Report(Results.Count == 0 ? Txt.StoreNothingFound(query) : Txt.StorePickApp, error: Results.Count == 0);
         }
         catch (Exception ex)
         {
             Log.Warn($"Store: searching \"{query}\" failed: {ex.Message}");
             Results = Array.Empty<StoreSearchResult>();
-            Report(ex is System.Net.Http.HttpRequestException ? $"The Store couldn't be reached: {ex.Message}" : ex.Message, error: true);
+            Report(ex is System.Net.Http.HttpRequestException ? Txt.StoreUnreachable(ex.Message) : ex.Message, error: true);
         }
         finally { IsBusy = false; }
     }
@@ -188,10 +188,10 @@ public sealed class StoreInstallViewModel : ObservableObject
             var installed = await Task.Run(() => StoreDownloader.InstallAsync(product, step, progress, ct), ct);
             Percent = 100;
             var frameworks = installed.Count - 1;
-            Report($"{product.Title} is installed{(frameworks > 0 ? $" with {frameworks} framework(s) it needed" : "")}; it's in the Start menu.");
-            Toasts.Show($"{product.Title} installed.", ToastKind.Success);
+            Report(Txt.StoreInstalledReport(product.Title, frameworks));
+            Toasts.Show(Txt.StoreInstalledToast(product.Title), ToastKind.Success);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { Report("Cancelled."); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { Report(Txt.UiCancelled); }
         catch (Exception ex)
         {
             Log.Error($"Store: installing {product.Title} failed", ex);

@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.SystemInfo;
@@ -57,23 +58,23 @@ public static class DiskHealth
         ulong U(int at) => BinaryPrimitives.ReadUInt64LittleEndian(counters.AsSpan(at));
         var media = U(160);
         var problems = new List<string>();
-        string[] bits = { "spare below its threshold", "temperature past its limit", "reliability degraded", "read-only", "backup power failed", "persistent memory read-only" };
+        string[] bits = Txt.HealthNvmeWarnings;
         for (var i = 0; i < bits.Length; i++) if ((warning & (1 << i)) != 0) problems.Add(bits[i]);
-        if (media > 0) problems.Add($"{media:N0} media errors");
-        if (used >= 90) problems.Add($"{used} % of its rated endurance used");
+        if (media > 0) problems.Add(Txt.HealthMediaErrors($"{media:N0}"));
+        if (used >= 90) problems.Add(Txt.HealthEnduranceUsed(used));
         var rows = new List<InfoRow>
         {
-            new("Health", problems.Count == 0 ? "Good" : string.Join(", ", problems)),
-            new("Temperature", kelvin > 0 ? $"{kelvin - 273} °C" : "—"),
-            new("Wear", $"{used} % of the rated endurance used"),
-            new("Available spare", $"{spare} % (warns below {threshold} %)"),
-            new("Data written", Bytes(U(48) * 512_000)), // data units are 1000 sectors of 512 bytes
-            new("Data read", Bytes(U(32) * 512_000)),
-            new("Power-on hours", $"{U(128):N0} h"),
-            new("Power cycles", $"{U(112):N0}"),
-            new("Unsafe shutdowns", $"{U(144):N0}"),
-            new("Media errors", $"{media:N0}"),
-            new("Error log entries", $"{U(176):N0}"),
+            new(Txt.HealthRow, problems.Count == 0 ? Txt.HealthGood : string.Join(", ", problems)),
+            new(Txt.HealthTemperature, kelvin > 0 ? $"{kelvin - 273} °C" : "—"),
+            new(Txt.HealthWear, Txt.HealthWearValue(used)),
+            new(Txt.HealthSpare, Txt.HealthSpareValue(spare, threshold)),
+            new(Txt.HealthDataWritten, Bytes(U(48) * 512_000)), // data units are 1000 sectors of 512 bytes
+            new(Txt.HealthDataRead, Bytes(U(32) * 512_000)),
+            new(Txt.HealthPowerOnHours, $"{U(128):N0} h"),
+            new(Txt.HealthPowerCycles, $"{U(112):N0}"),
+            new(Txt.HealthUnsafeShutdowns, $"{U(144):N0}"),
+            new(Txt.HealthMediaErrorsRow, $"{media:N0}"),
+            new(Txt.HealthErrorLogEntries, $"{U(176):N0}"),
         };
         return new DiskHealthReport(rows[0].Value, problems.Count > 0, rows, Array.Empty<InfoRow>());
     }
@@ -90,47 +91,33 @@ public static class DiskHealth
             ulong raw = 0;
             for (var b = 0; b < 6; b++) raw |= (ulong)a[5 + b] << (8 * b);
             attributes[a[0]] = (a[3], a[4], raw);
-            list.Add(new InfoRow($"{a[0]:X2} {Names.GetValueOrDefault(a[0], "Vendor specific")}", $"{raw:N0} · value {a[3]}, worst {a[4]}"));
+            list.Add(new InfoRow($"{a[0]:X2} {Txt.SmartAttribute(a[0]) ?? Txt.SmartVendorSpecific}", Txt.SmartAttributeValue($"{raw:N0}", a[3], a[4])));
         }
         ulong? Raw(params byte[] ids) => ids.Select(id => attributes.TryGetValue(id, out var x) ? x.Raw : (ulong?)null).FirstOrDefault(r => r is not null);
         // Normalized value of the first life attribute the drive has (100 = new).
         byte? life = new byte[] { 0xE7, 0xCA, 0xB1, 0xE9, 0xA9 }.Select(id => attributes.TryGetValue(id, out var x) ? x.Value : (byte?)null).FirstOrDefault(v => v is not null);
         ulong reallocated = Raw(0x05) ?? 0, pending = Raw(0xC5) ?? 0, uncorrectable = Raw(0xC6) ?? 0;
         var problems = new List<string>();
-        if (failing) problems.Add("the drive reports it is failing");
-        if (reallocated > 0) problems.Add($"{reallocated:N0} reallocated sectors");
-        if (pending > 0) problems.Add($"{pending:N0} pending sectors");
-        if (uncorrectable > 0) problems.Add($"{uncorrectable:N0} uncorrectable sectors");
-        if (life <= 10) problems.Add($"{life} % life left");
-        var rows = new List<InfoRow> { new("Health", problems.Count == 0 ? "Good" : string.Join(", ", problems)) };
-        if (Raw(0xC2, 0xBE) is { } temp) rows.Add(new("Temperature", $"{temp & 0xFF} °C")); // the other raw bytes hold min/max on some drives
-        if (life is { } l) rows.Add(new("Life left", $"{l} % (the drive's estimate)"));
+        if (failing) problems.Add(Txt.HealthFailing);
+        if (reallocated > 0) problems.Add(Txt.HealthReallocated($"{reallocated:N0}"));
+        if (pending > 0) problems.Add(Txt.HealthPending($"{pending:N0}"));
+        if (uncorrectable > 0) problems.Add(Txt.HealthUncorrectable($"{uncorrectable:N0}"));
+        if (life <= 10) problems.Add(Txt.HealthLifeLeftProblem(life.Value));
+        var rows = new List<InfoRow> { new(Txt.HealthRow, problems.Count == 0 ? Txt.HealthGood : string.Join(", ", problems)) };
+        if (Raw(0xC2, 0xBE) is { } temp) rows.Add(new(Txt.HealthTemperature, $"{temp & 0xFF} °C")); // the other raw bytes hold min/max on some drives
+        if (life is { } l) rows.Add(new(Txt.HealthLifeLeft, Txt.HealthLifeLeftValue(l)));
         // shortcut: a few old drives count minutes or half-hours here; CrystalDiskInfo keeps a per-model table for them.
-        if (Raw(0x09) is { } hours) rows.Add(new("Power-on hours", $"{hours & 0xFFFFFFFF:N0} h"));
-        if (Raw(0x0C) is { } cycles) rows.Add(new("Power cycles", $"{cycles:N0}"));
-        if (Raw(0xC0, 0xAE) is { } unsafeOff) rows.Add(new("Unsafe shutdowns", $"{unsafeOff:N0}"));
-        rows.Add(new("Reallocated sectors", $"{reallocated:N0}"));
-        if (Raw(0xC5) is not null) rows.Add(new("Pending sectors", $"{pending:N0}"));
-        if (Raw(0xC6) is not null) rows.Add(new("Uncorrectable sectors", $"{uncorrectable:N0}"));
-        if (Raw(0xC7) is { } crc) rows.Add(new("Cable (CRC) errors", $"{crc:N0}"));
+        if (Raw(0x09) is { } hours) rows.Add(new(Txt.HealthPowerOnHours, $"{hours & 0xFFFFFFFF:N0} h"));
+        if (Raw(0x0C) is { } cycles) rows.Add(new(Txt.HealthPowerCycles, $"{cycles:N0}"));
+        if (Raw(0xC0, 0xAE) is { } unsafeOff) rows.Add(new(Txt.HealthUnsafeShutdowns, $"{unsafeOff:N0}"));
+        rows.Add(new(Txt.SmartAttribute(0x05)!, $"{reallocated:N0}"));
+        if (Raw(0xC5) is not null) rows.Add(new(Txt.SmartAttribute(0xC5)!, $"{pending:N0}"));
+        if (Raw(0xC6) is not null) rows.Add(new(Txt.SmartAttribute(0xC6)!, $"{uncorrectable:N0}"));
+        if (Raw(0xC7) is { } crc) rows.Add(new(Txt.SmartAttribute(0xC7)!, $"{crc:N0}"));
         return new DiskHealthReport(rows[0].Value, problems.Count > 0, rows, list);
     }
 
     static string Bytes(ulong b) => b >= 1_000_000_000_000 ? $"{b / 1e12:0.00} TB" : $"{b / 1e9:0.0} GB";
-
-    static readonly Dictionary<byte, string> Names = new()
-    {
-        [0x01] = "Read error rate", [0x02] = "Throughput performance", [0x03] = "Spin-up time", [0x04] = "Start/stop count",
-        [0x05] = "Reallocated sectors", [0x07] = "Seek error rate", [0x08] = "Seek time performance", [0x09] = "Power-on hours",
-        [0x0A] = "Spin retry count", [0x0C] = "Power cycles", [0xA9] = "Remaining life", [0xAB] = "Program fail count",
-        [0xAC] = "Erase fail count", [0xAD] = "Average erase count", [0xAE] = "Unexpected power loss", [0xB1] = "Wear leveling count",
-        [0xB3] = "Used reserved blocks", [0xB5] = "Program fail count", [0xB6] = "Erase fail count", [0xB7] = "SATA downshift errors",
-        [0xB8] = "End-to-end errors", [0xBB] = "Reported uncorrectable errors", [0xBC] = "Command timeouts", [0xBD] = "High fly writes",
-        [0xBE] = "Airflow temperature", [0xC0] = "Power-off retracts", [0xC1] = "Load cycles", [0xC2] = "Temperature",
-        [0xC3] = "Hardware ECC recovered", [0xC4] = "Reallocation events", [0xC5] = "Pending sectors", [0xC6] = "Uncorrectable sectors",
-        [0xC7] = "Cable (CRC) errors", [0xCA] = "Lifetime (vendor)", [0xE7] = "SSD life left", [0xE8] = "Available reserved space",
-        [0xE9] = "Media wearout", [0xF0] = "Head flying hours", [0xF1] = "Total writes", [0xF2] = "Total reads",
-    };
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);

@@ -42,7 +42,7 @@ public sealed class GroupViewModel(string title, IReadOnlyList<ICatalogItem> ite
     public string Title { get; } = title;
     public IReadOnlyList<ICatalogItem> Items { get; } = items;
     /// <summary>"6 settings": shown on the right of the group's card header.</summary>
-    public string CountText => Core.Text.Txt.Count(Items.Count, "setting");
+    public string CountText => Core.Text.Txt.SettingsCount(Items.Count);
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 

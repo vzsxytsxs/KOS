@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:KosToolbox.ViewModels"
         xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
-        Title="{x:Static t:Txt.FirstBootTitle}" Icon="/Assets/kos-toolbox.ico"
+        Title="{Binding Title}" Icon="/Assets/kos-toolbox.ico"
         Width="960" Height="660" MinWidth="760" MinHeight="520" WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource UiFont}" FontSize="13" UseLayoutRounding="True">
@@ -12,6 +12,15 @@
         <DataTemplate DataType="{x:Type vm:WelcomePage}">
             <StackPanel>
                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,18" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding LanguageLabel}" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton GroupName="Language" Content="{Binding EnglishText}" IsChecked="{Binding IsEnglish}" Margin="0,0,24,0" />
+                            <RadioButton GroupName="Language" Content="{Binding PortugueseText}" IsChecked="{Binding IsPortuguese}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="{Binding ProfileText}" TextWrapping="Wrap" Margin="0,0,0,6" />
@@ -119,18 +128,18 @@
     <DockPanel Margin="40,32,40,28">
         <Grid DockPanel.Dock="Bottom" Margin="0,20,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Button Content="{x:Static t:Txt.FirstBootSkip}" MinWidth="110" Click="OnClose"
+            <Button Content="{Binding SkipText}" MinWidth="110" Click="OnClose"
                     Visibility="{Binding ShowNavigation, Converter={StaticResource BoolToVis}}" />
-            <Button Content="{x:Static t:Txt.FirstBootCancel}" MinWidth="110" Command="{Binding CancelCommand}"
+            <Button Content="{Binding CancelText}" MinWidth="110" Command="{Binding CancelCommand}"
                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
             <StackPanel Grid.Column="2" Orientation="Horizontal">
-                <Button Content="{x:Static t:Txt.FirstBootBack}" MinWidth="96" Command="{Binding BackCommand}" Margin="0,0,8,0"
+                <Button Content="{Binding BackText}" MinWidth="96" Command="{Binding BackCommand}" Margin="0,0,8,0"
                         Visibility="{Binding ShowNavigation, Converter={StaticResource BoolToVis}}" />
                 <Button Style="{StaticResource PrimaryButton}" Content="{Binding NextText}" MinWidth="110" Command="{Binding NextCommand}" IsDefault="True"
                         Visibility="{Binding ShowNavigation, Converter={StaticResource BoolToVis}}" />
-                <Button Content="{x:Static t:Txt.FirstBootOpenToolbox}" MinWidth="110" Click="OnOpenToolbox" Margin="0,0,8,0"
+                <Button Content="{Binding OpenToolboxText}" MinWidth="110" Click="OnOpenToolbox" Margin="0,0,8,0"
                         Visibility="{Binding IsFinished, Converter={StaticResource BoolToVis}}" />
-                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.FirstBootClose}" MinWidth="110" Click="OnClose"
+                <Button Style="{StaticResource PrimaryButton}" Content="{Binding CloseText}" MinWidth="110" Click="OnClose"
                         Visibility="{Binding IsFinished, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
         </Grid>

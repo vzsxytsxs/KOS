@@ -35,18 +35,8 @@ public static partial class Txt
     public static string EdidCtaFull => L("There's no room left in this extension block. Remove a resolution or a data block first.", "Não há mais espaço neste bloco de extensão. Remova uma resolução ou um bloco de dados primeiro.");
     public static string EdidMaxBlocks(int max) => L($"An EDID override holds at most {max} extension blocks.", $"Uma substituição do EDID comporta no máximo {max} blocos de extensão.");
     /// <summary>"1 resolution", "3 resolutions".</summary>
-    public static string Count(int n, string noun) => L($"{n} {noun}{(n == 1 ? "" : "s")}", $"{n} {NounPt(noun, n == 1)}");
-
-    // The callers pass these English nouns (Edid, CtaBlock, Pages, DisplayPage); any other one keeps the English with an "s".
-    static string NounPt(string noun, bool one) => noun switch
-    {
-        "resolution" => one ? "resolução" : "resoluções",
-        "detailed resolution" => one ? "resolução detalhada" : "resoluções detalhadas",
-        "data block" => one ? "bloco de dados" : "blocos de dados",
-        "setting" => one ? "ajuste" : "ajustes",
-        "slot" => one ? "vaga" : "vagas",
-        _ => one ? noun : noun + "s",
-    };
+    // The caller passes the noun in the current language; a plural "s" fits both ("game"/"jogo"). Nouns with another plural have their own text (Txt.Ui.cs).
+    public static string Count(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
 
     // ---------- page ----------
     public static string Monitor => "Monitor";

@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
@@ -25,7 +26,7 @@ public static class NetDns
 
     public static readonly DnsProvider[] Providers =
     {
-        new(Automatic, "Automatic (DHCP)", Array.Empty<string>(), Array.Empty<string>()),
+        new(Automatic, Txt.NetDnsAutomatic, Array.Empty<string>(), Array.Empty<string>()),
         new("cloudflare", "Cloudflare", new[] { "1.1.1.1", "1.0.0.1" }, new[] { "2606:4700:4700::1111", "2606:4700:4700::1001" }),
         new("google", "Google", new[] { "8.8.8.8", "8.8.4.4" }, new[] { "2001:4860:4860::8888", "2001:4860:4860::8844" }),
         new("quad9", "Quad9", new[] { "9.9.9.9", "149.112.112.112" }, new[] { "2620:fe::fe", "2620:fe::9" }),
@@ -48,7 +49,7 @@ public static class NetDns
     /// <summary>Sets the provider (and encryption) on the adapter, elevated if needed, and confirms by reading it back.</summary>
     public static async Task ApplyAsync(NetAdapter a, string provider, bool encrypted, CancellationToken ct = default)
     {
-        if (a.InterfaceId is null) throw new InvalidOperationException("The adapter has no active network interface.");
+        if (a.InterfaceId is null) throw new InvalidOperationException(Txt.NetNoInterface);
         var p = Find(provider);
         if (Elevation.IsAdmin) await Task.Run(() => Execute(a.InterfaceId, p, encrypted), ct).ConfigureAwait(false);
         else await ElevatedRunner.RunAsync(new ElevatedJob { NetAdapter = new NetAdapterJob { InstanceId = a.InstanceId, Dns = provider, DnsEncrypted = encrypted } }, ct).ConfigureAwait(false);
@@ -157,7 +158,7 @@ public static class NetDns
             }
             else if (servers.Count > 0) s.Flags |= SettingDoh; // same servers, no properties: turns encryption off for them
             var code = SetInterfaceDnsSettings(id, ref s);
-            if (code != 0) throw new InvalidOperationException($"SetInterfaceDnsSettings failed ({code}{(code == 5 ? ": needs administrator" : "")}).");
+            if (code != 0) throw new InvalidOperationException(code == 5 ? Txt.NetDnsSetDenied(code) : $"SetInterfaceDnsSettings failed ({code}).");
         }
         finally
         {

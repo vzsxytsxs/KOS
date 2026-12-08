@@ -27,10 +27,10 @@ public sealed record ScriptRef(string RelativePath, string Sha256)
     /// <summary>Null if the script can run; otherwise, the reason.</summary>
     public string? Problem()
     {
-        if (!File.Exists(FullPath)) return $"Script not found: {FullPath}";
+        if (!File.Exists(FullPath)) return Txt.ScriptNotFound(FullPath);
         string hash;
         try { using var f = File.OpenRead(FullPath); hash = Convert.ToHexString(SHA256.HashData(f)); }
-        catch (Exception ex) { return $"Couldn't read {FullPath}: {ex.Message}"; }
+        catch (Exception ex) { return Txt.ScriptUnreadable(FullPath, ex.Message); }
         if (!string.Equals(hash, Sha256, StringComparison.OrdinalIgnoreCase))
             return Txt.ScriptChanged(RelativePath, hash[..12]);
         return RequiresAdmin ? OwnerProblem() : null;
@@ -48,9 +48,9 @@ public sealed record ScriptRef(string RelativePath, string Sha256)
             if (owner is not null && (owner.IsWellKnown(WellKnownSidType.LocalSystemSid)
                 || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)
                 || owner.Value == TrustedInstallerSid)) return null;
-            return $"The script {RelativePath} is owned by {owner?.Value ?? "an unknown account"}, not by SYSTEM or Administrators. For safety it won't run as administrator.";
+            return Txt.ScriptWrongOwner(RelativePath, owner?.Value);
         }
-        catch (Exception ex) { return $"Couldn't check the owner of {FullPath}: {ex.Message}"; }
+        catch (Exception ex) { return Txt.ScriptOwnerUnreadable(FullPath, ex.Message); }
     }
 
     const string TrustedInstallerSid = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";

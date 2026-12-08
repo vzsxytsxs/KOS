@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Security;
 using System.Text;
 using System.Text.Json;
@@ -141,19 +142,19 @@ public static class BootGuard
         try
         {
             if (before is not { Status: TweakStatus.Matched, Option: { } undo } || !tweak.Options.Any(o => o.Key == undo))
-                return NotArmed(tweak, "its state before the change matched none of its options");
+                return NotArmed(tweak, Txt.GuardNoBeforeOption);
             if (undo == option) return null;
             var exe = Environment.ProcessPath;
             var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar;
             if (exe is null || !exe.StartsWith(programFiles, StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(exe).Equals("KosToolbox.exe", StringComparison.OrdinalIgnoreCase))
-                return NotArmed(tweak, "the Toolbox isn't running from its Program Files folder");
+                return NotArmed(tweak, Txt.GuardNotInProgramFiles);
             // the SYSTEM task will run this file at every boot: only one only SYSTEM and the Administrators can change, in such a folder
             if ((AdminFolder.TrustProblem(exe) ?? AdminFolder.TrustProblem(Path.GetDirectoryName(exe)!)) is { } untrusted) return NotArmed(tweak, untrusted);
-            if (!TaskExists(EngineTaskName)) return NotArmed(tweak, "the KOS Engine doesn't start at sign-in, so nothing could confirm a good boot");
+            if (!TaskExists(EngineTaskName)) return NotArmed(tweak, Txt.GuardNoEngineTask);
             var state = GuardState.Add(GuardFiles.Load(), new GuardChange(tweak.Id, option, undo), ConfirmSeconds(), CurrentEntry());
-            if (state?.Changes.Count > GuardState.MaxChanges) return NotArmed(tweak, $"{GuardState.MaxChanges} changes are already waiting for a restart");
+            if (state?.Changes.Count > GuardState.MaxChanges) return NotArmed(tweak, Txt.GuardTooManyChanges(GuardState.MaxChanges));
             var script = state is null ? null : Script(state);
-            if (state is not null && script is null) return NotArmed(tweak, "its undo can't be written for the recovery prompt");
+            if (state is not null && script is null) return NotArmed(tweak, Txt.GuardNoUndoScript);
             Commit(state, script, () => RegisterTask(exe), s => { if (s is null) File.Delete(GuardFiles.UndoScript); else GuardFiles.Write(GuardFiles.UndoScript, s); }, GuardFiles.Save);
             Log.Info($"Boot safety net: {tweak.Id} {undo} -> {option} armed ({state?.Changes.Count ?? 0} change(s) pending).");
             return null;

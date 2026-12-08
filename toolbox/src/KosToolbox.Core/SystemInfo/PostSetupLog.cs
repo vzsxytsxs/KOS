@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -6,7 +7,7 @@ namespace KosToolbox.Core.SystemInfo;
 /// <summary>A warning or error from runonce.log, with the explanation of the KOS code.</summary>
 public sealed record PostSetupIssue(string Time, string Event, bool IsError, string Detail, int? NativeExit, int? KosCode, string Explanation)
 {
-    public string Meta => string.Join(" · ", new[] { Event, KosCode is { } c ? $"KOS code {c}" : null, Time.Length > 0 ? Time : null }.Where(s => s is not null));
+    public string Meta => string.Join(" · ", new[] { Event, KosCode is { } c ? Txt.PsKosCode(c) : null, Time.Length > 0 ? Time : null }.Where(s => s is not null));
 }
 
 /// <summary>Last run of the KOS RunOnce (status.txt and runonce.log).</summary>
@@ -16,14 +17,14 @@ public sealed record PostSetupReport(string Status, int Warnings, int Errors, Da
 
     public string StatusText => Status switch
     {
-        "COMPLETED" => "Completed",
-        "COMPLETED_WITH_WARNINGS" => "Completed with warnings",
-        "COMPLETED_WITH_ERRORS" => "Completed with errors",
-        "INCOMPLETE" => "Didn't finish (the setup stopped before the restart request)",
+        "COMPLETED" => Txt.PsCompleted,
+        "COMPLETED_WITH_WARNINGS" => Txt.PsCompletedWarnings,
+        "COMPLETED_WITH_ERRORS" => Txt.PsCompletedErrors,
+        "INCOMPLETE" => Txt.PsIncomplete,
         var s => s,
     };
 
-    public string Counts => $"{Warnings} warning(s), {Errors} error(s)" + (Started is { } t ? $" · run on {t:g}" : "");
+    public string Counts => Txt.PsCounts(Warnings, Errors) + (Started is { } t ? Txt.PsRunOn($"{t:g}") : "");
     public string Summary => $"{StatusText} · {Counts}";
 }
 
@@ -76,38 +77,38 @@ public static class PostSetupLog
     {
         var meaning = code switch
         {
-            >= 201 and <= 207 => $"The {detail} reported a failure, so the program may be missing or only partly installed. Install it again from the Setup page.",
-            211 => "Applying the laptop/desktop service and power defaults failed.",
-            212 => @"Applying the security profile (Basic or Advanced) failed in part. Run Setup\3-Support\Windows Features\Security Profile Basic-Advanced.cmd again as administrator.",
-            213 => @"The logon task that runs the startup scripts (\TheKOS\Startup) wasn't registered, so cleanup.cmd and startuptweaks.cmd won't run at logon.",
-            301 => "Saving the default services snapshot failed, so the service comparison has no starting point.",
-            302 => "Saving the services snapshot after the KOS changes failed.",
-            303 => "Comparing the service snapshots failed; the TheKOS.Services.Diff.csv report wasn't written.",
-            304 => @"Saving the KOS baseline (TheKOS\Baseline\kos-baseline.json) failed, so the KOS state check can compare only with the values every KOS install sets. Details are in kos-baseline.log in this run's log folder.",
-            401 => @"Setting Windows Photo Viewer as the default image viewer failed. Details are in %LocalAppData%\TheKOS\PhotoViewer-Defaults.log of the user who ran the setup.",
-            402 => "The script that removes the Windows Security app reported an error.",
-            403 => "The Edge/WebView script returned an error.",
-            404 => "OneDrive wasn't fully removed (exit 1) or the removal couldn't start (exit 2). Details are in onedrive.log in this run's log folder; synced files are never deleted.",
-            405 => @"Setting Windows Notepad as the default text editor failed. Details are in %LocalAppData%\TheKOS\Notepad-Defaults.log of the user who ran the setup.",
-            408 => "7-Zip isn't installed: 7z.exe wasn't found after its installer ran.",
-            501 => @"The dependency folder TheKOS\bin\1 wasn't deleted at the end of the setup.",
-            502 => @"The one-time scripts folder TheKOS\bin\2 wasn't deleted at the end of the setup.",
-            503 => "Windows rejected the restart request at the end of the setup.",
-            998 or 999 => "Simulated failure written by the logger self-test; nothing was changed.",
+            >= 201 and <= 207 => Txt.PsProgramFailed(detail),
+            211 => Txt.PsCode211,
+            212 => Txt.PsCode212,
+            213 => Txt.PsCode213,
+            301 => Txt.PsCode301,
+            302 => Txt.PsCode302,
+            303 => Txt.PsCode303,
+            304 => Txt.PsCode304,
+            401 => Txt.PsCode401,
+            402 => Txt.PsCode402,
+            403 => Txt.PsCode403,
+            404 => Txt.PsCode404,
+            405 => Txt.PsCode405,
+            408 => Txt.PsCode408,
+            501 => Txt.PsCode501,
+            502 => Txt.PsCode502,
+            503 => Txt.PsCode503,
+            998 or 999 => Txt.PsCodeSelfTest,
             _ => detail,
         };
         var exit = native switch
         {
             null or 0 => null,
-            1602 => "the installation was cancelled",
-            1603 => "fatal error during installation",
-            1618 => "another installation was already running",
-            1619 => "the installer package couldn't be opened",
-            1638 => "another version is already installed",
-            1641 => "the installer started a restart",
-            3010 => "a restart is needed to finish",
+            1602 => Txt.PsExit1602,
+            1603 => Txt.PsExit1603,
+            1618 => Txt.PsExit1618,
+            1619 => Txt.PsExit1619,
+            1638 => Txt.PsExit1638,
+            1641 => Txt.PsExit1641,
+            3010 => Txt.PsExit3010,
             _ => "",
         };
-        return exit is null ? meaning : $"{meaning} Exit code {native}{(exit.Length > 0 ? $": {exit}" : "")}.";
+        return exit is null ? meaning : Txt.PsWithExit(meaning, native!.Value, exit);
     }
 }

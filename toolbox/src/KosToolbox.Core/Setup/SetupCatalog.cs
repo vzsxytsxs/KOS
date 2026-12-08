@@ -59,8 +59,15 @@ public sealed record SetupApp(string Id, string Name, string Category, string De
 
 public static class SetupCatalog
 {
-    const string Runtimes = "Game runtimes", Browsers = "Browsers", Social = "Communication and music", Launchers = "Game launchers", Tools = "Tools", Peripherals = "Peripherals",
-        Versions = "Versions", ModClients = "Mod clients", SpotXGroup = "SpotX";
+    static string Runtimes => Txt.SetupCatRuntimes;
+    static string Browsers => Txt.SetupCatBrowsers;
+    static string Social => Txt.SetupCatSocial;
+    static string Launchers => Txt.SetupCatLaunchers;
+    static string Tools => Txt.SetupCatTools;
+    static string Peripherals => Txt.SetupCatPeripherals;
+    static string Versions => Txt.SetupCatVersions;
+    static string ModClients => Txt.SetupCatModClients;
+    const string SpotXGroup = "SpotX";
 
     /// <summary>The link is the download manifest's (pinned with its SHA-256 and publisher): an app that is not pinned throws and is shown as unavailable. Nothing is resolved from a vendor's "latest".</summary>
     static Func<HttpClient, CancellationToken, Task<string>> PinnedLink(string id) => (_, _) => Task.FromResult(DownloadManifest.Require(id).Url!);
@@ -70,7 +77,7 @@ public static class SetupCatalog
         (_, _) => Task.FromResult(DownloadManifest.Require(id).Version ?? throw new DownloadUnavailableException(Txt.DownloadNotPinned(id)));
 
     static SetupApp DiscordChannel(string channel, string label, string suffix, string? choco = null) =>
-        new($"discord-{channel}", $"Discord {label}", Versions, $"Official Discord, {label.ToLowerInvariant()} channel.")
+        new($"discord-{channel}", $"Discord {label}", Versions, Txt.SetupDescDiscordChannel(label.ToLowerInvariant()))
         {
             // The channels with a Chocolatey package install through it; the others download from Discord.
             Resolve = choco is null ? PinnedLink($"discord-{channel}") : null,
@@ -82,7 +89,7 @@ public static class SetupCatalog
     /// ad sections off the home. Counts as installed when Spotify has the backup that SpotX creates when applying.
     /// </summary>
     static SetupApp SpotX(string id, string name, string version, params string[] themeArgs) =>
-        new(id, name, SpotXGroup, "Spotify patched by SpotX.")
+        new(id, name, SpotXGroup, Txt.SetupDescSpotX)
         {
             Resolve = PinnedLink(id), FileName = "SpotX-run.ps1", Icon = "spotify", Unsigned = true,
             Arguments = themeArgs.Concat(new[] { "-podcasts_off", "-adsections_off", "-no_pause" }).ToArray(),
@@ -93,11 +100,19 @@ public static class SetupCatalog
 
     /// <summary>One of Microsoft's Visual C++ runtime installers (pinned in the download manifest under <paramref name="id"/>), run silently.</summary>
     static SetupApp VcRuntime(string id, string label, string detect, string[] silent) =>
-        new SetupApp(id, $"Visual C++ {label}", Versions, $"Microsoft Visual C++ {label} runtime.") { FileName = $"{id}.exe", Detect = new[] { detect }, Arguments = silent, Icon = "dotnet" }.Pinned();
+        new SetupApp(id, $"Visual C++ {label}", Versions, Txt.SetupDescVcRuntime(label)) { FileName = $"{id}.exe", Detect = new[] { detect }, Arguments = silent, Icon = "dotnet" }.Pinned();
 
-    public static IReadOnlyList<SetupApp> Apps { get; } = new SetupApp[]
+    // Built once per language (their names and descriptions are Txt texts), so a language chosen in the first-boot assistant reaches the Install
+    // page of the same process.
+    static readonly Lazy<SetupApp[]> AppsEnglish = new(() => BuildApps(false)), AppsPortuguese = new(() => BuildApps(true));
+    public static IReadOnlyList<SetupApp> Apps => UiLanguage.IsPortuguese ? AppsPortuguese.Value : AppsEnglish.Value;
+
+    static SetupApp[] BuildApps(bool portuguese)
     {
-        new("vcredist", "Visual C++ runtimes", Runtimes, "Microsoft's C++ runtimes, 2005 to 2015-2022, 64- and 32-bit: most games need one of them. KOS no longer ships them in the image (their license doesn't clearly allow it); each one is Microsoft's own installer, run silently.")
+        using var _ = UiLanguage.Use(portuguese);
+        return new SetupApp[]
+    {
+        new("vcredist", Txt.SetupNameVcRuntimes, Runtimes, Txt.SetupDescVcredist)
         {
             Icon = "dotnet",
             Variants = new[]
@@ -116,84 +131,85 @@ public static class SetupCatalog
                 VcRuntime("vc2005-x86", "2005 (32-bit)", @"^Microsoft Visual C\+\+ 2005 Redistributable$", new[] { "/q" }),
             },
         },
-        new SetupApp("directx-jun2010", "DirectX (June 2010 runtime)", Runtimes, "The older DirectX files (D3DX9/10/11, XInput 1.3, XAudio 2.7) that older games still load. Microsoft's own package: unpacked, then its installer runs silently.")
+        new SetupApp("directx-jun2010", Txt.SetupNameDirectX, Runtimes, Txt.SetupDescDirectxJun2010)
         {
             FileName = "directx_Jun2010_redist.exe", Icon = "dotnet", ThenRun = "DXSETUP.exe", Arguments = new[] { "/silent" },
             // The runtime has no "Programs and Features" entry: any entry matches "." and the file decides.
             DetectFile = @"%windir%\System32\d3dx9_43.dll", Detect = new[] { "." },
         }.Pinned(),
 
-        new("chrome", "Google Chrome", Browsers, "Google's browser.") { Choco = "googlechrome", Detect = new[] { "^Google Chrome$" } },
-        new SetupApp("firefox", "Mozilla Firefox", Browsers, "Mozilla's browser.") { FileName = "Firefox Setup.exe", Detect = new[] { "^Mozilla Firefox" } }.Pinned(),
-        new SetupApp("brave", "Brave", Browsers, "Chromium browser with a built-in ad blocker.") { FileName = "BraveBrowserStandaloneSilentSetup.exe", Detect = new[] { "^Brave$" } }.Pinned(),
-        new("edge", "Microsoft Edge", Browsers, "Microsoft's browser.") { Choco = "microsoft-edge", Detect = new[] { "^Microsoft Edge$" } },
-        new("thorium", "Thorium", Browsers, "Chromium fork tuned for speed. One pinned build per CPU instruction set would be needed (AVX-512, AVX2, AVX, SSE4 or SSE3); not offered until it is.") { Resolve = PinnedLink("thorium"), Latest = PinnedVersion("thorium"), FileName = "thorium_mini_installer.exe", Detect = new[] { "^Thorium$" }, Unsigned = true },
-        new SetupApp("librewolf", "LibreWolf", Browsers, "Firefox fork focused on privacy, with uBlock Origin.") { FileName = "librewolf-setup.exe", Detect = new[] { "^LibreWolf" } }.Pinned(),
-        new SetupApp("ungoogled-chromium", "Ungoogled Chromium", Browsers, "Chromium without Google services and background requests.") { FileName = "ungoogled-chromium_installer_x64.exe", Detect = new[] { "^Chromium$", "^Ungoogled" }, Unsigned = true }.Pinned(),
-        new("chromium", "Chromium", Browsers, "The open-source browser Google Chrome is built on, without Google's branding.") { Choco = "chromium", Detect = new[] { "^Chromium$" }, Icon = "ungoogled-chromium" },
+        new("chrome", "Google Chrome", Browsers, Txt.SetupDescChrome) { Choco = "googlechrome", Detect = new[] { "^Google Chrome$" } },
+        new SetupApp("firefox", "Mozilla Firefox", Browsers, Txt.SetupDescFirefox) { FileName = "Firefox Setup.exe", Detect = new[] { "^Mozilla Firefox" } }.Pinned(),
+        new SetupApp("brave", "Brave", Browsers, Txt.SetupDescBrave) { FileName = "BraveBrowserStandaloneSilentSetup.exe", Detect = new[] { "^Brave$" } }.Pinned(),
+        new("edge", "Microsoft Edge", Browsers, Txt.SetupDescEdge) { Choco = "microsoft-edge", Detect = new[] { "^Microsoft Edge$" } },
+        new("thorium", "Thorium", Browsers, Txt.SetupDescThorium) { Resolve = PinnedLink("thorium"), Latest = PinnedVersion("thorium"), FileName = "thorium_mini_installer.exe", Detect = new[] { "^Thorium$" }, Unsigned = true },
+        new SetupApp("librewolf", "LibreWolf", Browsers, Txt.SetupDescLibrewolf) { FileName = "librewolf-setup.exe", Detect = new[] { "^LibreWolf" } }.Pinned(),
+        new SetupApp("ungoogled-chromium", "Ungoogled Chromium", Browsers, Txt.SetupDescUngoogledChromium) { FileName = "ungoogled-chromium_installer_x64.exe", Detect = new[] { "^Chromium$", "^Ungoogled" }, Unsigned = true }.Pinned(),
+        new("chromium", "Chromium", Browsers, Txt.SetupDescChromium) { Choco = "chromium", Detect = new[] { "^Chromium$" }, Icon = "ungoogled-chromium" },
 
-        new("discord", "Discord", Social, "Voice and text chat. Pick the release channels and mod clients to install; they can be installed side by side.")
+        new("discord", "Discord", Social, Txt.SetupDescDiscord)
         {
             Variants = new[]
             {
                 DiscordChannel("stable", "Stable", "", "discord"), DiscordChannel("ptb", "PTB", " PTB"), DiscordChannel("canary", "Canary", " Canary", "discord-canary"), DiscordChannel("development", "Development", " Development"),
-                new SetupApp("vesktop", "Vesktop", ModClients, "Discord client with Vencord built in.") { FileName = "Vesktop-Setup.exe", Detect = new[] { "^Vesktop" }, Unsigned = true }.Pinned(),
-                new SetupApp("equibop", "Equibop", ModClients, "Discord client with Equicord built in.") { FileName = "Equibop-Setup.exe", Detect = new[] { "^Equibop" }, Unsigned = true }.Pinned(),
-                new SetupApp("legcord", "Legcord", ModClients, "Lightweight Discord client.") { FileName = "Legcord-win-x64.exe", Detect = new[] { "^Legcord" }, Unsigned = true }.Pinned(),
+                new SetupApp("vesktop", "Vesktop", ModClients, Txt.SetupDescVesktop) { FileName = "Vesktop-Setup.exe", Detect = new[] { "^Vesktop" }, Unsigned = true }.Pinned(),
+                new SetupApp("equibop", "Equibop", ModClients, Txt.SetupDescEquibop) { FileName = "Equibop-Setup.exe", Detect = new[] { "^Equibop" }, Unsigned = true }.Pinned(),
+                new SetupApp("legcord", "Legcord", ModClients, Txt.SetupDescLegcord) { FileName = "Legcord-win-x64.exe", Detect = new[] { "^Legcord" }, Unsigned = true }.Pinned(),
             },
         },
-        new("spotify", "Spotify", Social, "Music streaming. SpotX patches the Spotify client (no ads, podcasts hidden from the home page); pick one.")
+        new("spotify", "Spotify", Social, Txt.SetupDescSpotify)
         {
             SingleVariant = true,
             Variants = new[]
             {
-                new SetupApp("spotify-stable", "Spotify", Versions, "Official client.") { Resolve = PinnedLink("spotify-stable"), FileName = "SpotifySetup.exe", Detect = new[] { "^Spotify$" }, Icon = "spotify" },
-                SpotX("spotx-new", "SpotX (new UI)", @"^(?!1\.2\.13\.)", "-new_theme"),
-                SpotX("spotx-old", "SpotX (old UI)", @"^1\.2\.13\.", "-v", "1.2.13.661.ga588f749", "-confirm_spoti_recomended_over", "-block_update_on"),
+                new SetupApp("spotify-stable", "Spotify", Versions, Txt.SetupDescSpotifyStable) { Resolve = PinnedLink("spotify-stable"), FileName = "SpotifySetup.exe", Detect = new[] { "^Spotify$" }, Icon = "spotify" },
+                SpotX("spotx-new", Txt.SetupNameSpotXNew, @"^(?!1\.2\.13\.)", "-new_theme"),
+                SpotX("spotx-old", Txt.SetupNameSpotXOld, @"^1\.2\.13\.", "-v", "1.2.13.661.ga588f749", "-confirm_spoti_recomended_over", "-block_update_on"),
             },
         },
 
-        new("steam", "Steam", Launchers, "Valve's store and launcher.") { Choco = "steam", Detect = new[] { "^Steam$" } },
-        new("epic", "Epic Games Launcher", Launchers, "Epic Games Store and Unreal games.") { Choco = "epicgameslauncher", Detect = new[] { "^Epic Games Launcher$" } },
-        new("rare", "Rare", Launchers, "Open-source Epic Games Store client (uses Legendary), an alternative to the Epic launcher.") { Choco = "rare", Detect = new[] { "^Rare( |$)" }, Unsigned = true },
-        new("riot", "Riot Client", Launchers, "League of Legends, VALORANT and the other Riot games. The installer sets up the Riot Client with League of Legends; the other games install from the client.") { Resolve = PinnedLink("riot"), FileName = "Install League of Legends.exe", Detect = new[] { "^Riot Client", "^League of Legends", "^VALORANT" } },
-        new("gog", "GOG GALAXY", Launchers, "GOG's launcher.") { Choco = "goggalaxy", Detect = new[] { "^GOG GALAXY" } },
-        new("rockstar", "Rockstar Games Launcher", Launchers, "GTA V, RDR2 and other Rockstar games.") { Choco = "rockstar-launcher", Detect = new[] { "^Rockstar Games Launcher" } },
-        new("ubisoft", "Ubisoft Connect", Launchers, "Ubisoft's launcher.") { Choco = "ubisoft-connect", Detect = new[] { "^Ubisoft Connect" } },
-        new("ea", "EA app", Launchers, "Electronic Arts' launcher.") { Choco = "ea-app", Detect = new[] { "^EA app$" } },
-        new("battlenet", "Battle.net", Launchers, "Blizzard's launcher.") { Resolve = PinnedLink("battlenet"), FileName = "Battle.net-Setup.exe", Detect = new[] { "^Battle\\.net" } },
+        new("steam", "Steam", Launchers, Txt.SetupDescSteam) { Choco = "steam", Detect = new[] { "^Steam$" } },
+        new("epic", "Epic Games Launcher", Launchers, Txt.SetupDescEpic) { Choco = "epicgameslauncher", Detect = new[] { "^Epic Games Launcher$" } },
+        new("rare", "Rare", Launchers, Txt.SetupDescRare) { Choco = "rare", Detect = new[] { "^Rare( |$)" }, Unsigned = true },
+        new("riot", "Riot Client", Launchers, Txt.SetupDescRiot) { Resolve = PinnedLink("riot"), FileName = "Install League of Legends.exe", Detect = new[] { "^Riot Client", "^League of Legends", "^VALORANT" } },
+        new("gog", "GOG GALAXY", Launchers, Txt.SetupDescGog) { Choco = "goggalaxy", Detect = new[] { "^GOG GALAXY" } },
+        new("rockstar", "Rockstar Games Launcher", Launchers, Txt.SetupDescRockstar) { Choco = "rockstar-launcher", Detect = new[] { "^Rockstar Games Launcher" } },
+        new("ubisoft", "Ubisoft Connect", Launchers, Txt.SetupDescUbisoft) { Choco = "ubisoft-connect", Detect = new[] { "^Ubisoft Connect" } },
+        new("ea", "EA app", Launchers, Txt.SetupDescEa) { Choco = "ea-app", Detect = new[] { "^EA app$" } },
+        new("battlenet", "Battle.net", Launchers, Txt.SetupDescBattlenet) { Resolve = PinnedLink("battlenet"), FileName = "Battle.net-Setup.exe", Detect = new[] { "^Battle\\.net" } },
 
-        new SetupApp("afterburner", "MSI Afterburner", Tools, "GPU overclocking and the RivaTuner on-screen display.") { FileName = "MSIAfterburnerSetup.zip", ZipEntry = @"^MSIAfterburnerSetup.*\.exe$", Detect = new[] { "^MSI Afterburner" } }.Pinned(),
-        new SetupApp("capframex", "CapFrameX", Tools, "Frame-time capture and analysis with an overlay, reports and comparisons. Latency › Frames does a quick check without it.") { FileName = "CapFrameX_installer.zip", ZipEntry = @"^CapFrameXBootstrapper\.exe$", Detect = new[] { "^CapFrameX" } }.Pinned(),
-        new SetupApp("frameview", "NVIDIA FrameView", Tools, "NVIDIA's frame-time and power capture with an overlay; works with any GPU.") { FileName = "FrameViewSetup.exe", Detect = new[] { "^(NVIDIA )?FrameView" } }.Pinned(),
-        new SetupApp("specialk", "Special K", Tools, "Game modding and frame pacing toolkit.") { FileName = "SpecialK.exe", Detect = new[] { "^Special K" } }.Pinned(),
-        new("libreoffice", "LibreOffice", Tools, "Free office suite (documents, spreadsheets, presentations).") { Choco = "libreoffice-fresh", Detect = new[] { "^LibreOffice" } },
-        new("vscode", "Visual Studio Code", Tools, "Microsoft's code editor.") { Choco = "vscode", Detect = new[] { "^Microsoft Visual Studio Code" } },
-        new("github-desktop", "GitHub Desktop", Tools, "GitHub's Git client.") { Choco = "github-desktop", Detect = new[] { "^GitHub Desktop" } },
-        new("git", "Git", Tools, "Git for Windows (Git Bash included).") { Choco = "git", Detect = new[] { "^Git$", "^Git version" } },
-        new("voicemeeter-potato", "Voicemeeter Potato", Tools, "VB-Audio's virtual mixer with 8 inputs.") { Choco = "voicemeeter-potato", Detect = new[] { "^Voicemeeter" } },
-        new("ntlite", "NTLite", Tools, "Windows image customization.") { Choco = "ntlite-free", Detect = new[] { "^NTLite" } },
-        new("webview2", "Microsoft Edge WebView2 Runtime", Tools, "Shows web content inside apps; many programs, installers and launchers need it. KOS removes Edge, and this brings back only the runtime.") { Choco = "webview2-runtime", Detect = new[] { "^Microsoft Edge WebView2 Runtime$" }, Icon = "edge" },
-        new("dotnet", ".NET Desktop Runtime", Tools, "Runs .NET desktop apps (WPF and Windows Forms). Pick the versions your apps ask for; they install side by side.")
+        new SetupApp("afterburner", "MSI Afterburner", Tools, Txt.SetupDescAfterburner) { FileName = "MSIAfterburnerSetup.zip", ZipEntry = @"^MSIAfterburnerSetup.*\.exe$", Detect = new[] { "^MSI Afterburner" } }.Pinned(),
+        new SetupApp("capframex", "CapFrameX", Tools, Txt.SetupDescCapframex) { FileName = "CapFrameX_installer.zip", ZipEntry = @"^CapFrameXBootstrapper\.exe$", Detect = new[] { "^CapFrameX" } }.Pinned(),
+        new SetupApp("frameview", "NVIDIA FrameView", Tools, Txt.SetupDescFrameview) { FileName = "FrameViewSetup.exe", Detect = new[] { "^(NVIDIA )?FrameView" } }.Pinned(),
+        new SetupApp("specialk", "Special K", Tools, Txt.SetupDescSpecialk) { FileName = "SpecialK.exe", Detect = new[] { "^Special K" } }.Pinned(),
+        new("libreoffice", "LibreOffice", Tools, Txt.SetupDescLibreoffice) { Choco = "libreoffice-fresh", Detect = new[] { "^LibreOffice" } },
+        new("vscode", "Visual Studio Code", Tools, Txt.SetupDescVscode) { Choco = "vscode", Detect = new[] { "^Microsoft Visual Studio Code" } },
+        new("github-desktop", "GitHub Desktop", Tools, Txt.SetupDescGithubDesktop) { Choco = "github-desktop", Detect = new[] { "^GitHub Desktop" } },
+        new("git", "Git", Tools, Txt.SetupDescGit) { Choco = "git", Detect = new[] { "^Git$", "^Git version" } },
+        new("voicemeeter-potato", "Voicemeeter Potato", Tools, Txt.SetupDescVoicemeeterPotato) { Choco = "voicemeeter-potato", Detect = new[] { "^Voicemeeter" } },
+        new("ntlite", "NTLite", Tools, Txt.SetupDescNtlite) { Choco = "ntlite-free", Detect = new[] { "^NTLite" } },
+        new("webview2", "Microsoft Edge WebView2 Runtime", Tools, Txt.SetupDescWebview2) { Choco = "webview2-runtime", Detect = new[] { "^Microsoft Edge WebView2 Runtime$" }, Icon = "edge" },
+        new("dotnet", ".NET Desktop Runtime", Tools, Txt.SetupDescDotnet)
         {
             Icon = "dotnet",
             Variants = new[]
             {
-                new SetupApp("dotnet-8", ".NET 8 Desktop Runtime", Versions, "For apps built for .NET 8, KOS's own included.") { FileName = "windowsdesktop-runtime-8-win-x64.exe", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 8\." }, Arguments = new[] { "/install", "/quiet", "/norestart" }, Icon = "dotnet" }.Pinned(),
-                new SetupApp("dotnet-9", ".NET 9 Desktop Runtime", Versions, "For apps built for .NET 9.") { Choco = "dotnet-9.0-desktopruntime", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 9\." }, Icon = "dotnet" },
-                new SetupApp("dotnet-latest", ".NET Desktop Runtime (latest)", Versions, "The newest release, .NET 10 or later.") { Choco = "dotnet-desktopruntime", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 1\d\." }, Icon = "dotnet" },
+                new SetupApp("dotnet-8", ".NET 8 Desktop Runtime", Versions, Txt.SetupDescDotnet8) { FileName = "windowsdesktop-runtime-8-win-x64.exe", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 8\." }, Arguments = new[] { "/install", "/quiet", "/norestart" }, Icon = "dotnet" }.Pinned(),
+                new SetupApp("dotnet-9", ".NET 9 Desktop Runtime", Versions, Txt.SetupDescDotnet9) { Choco = "dotnet-9.0-desktopruntime", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 9\." }, Icon = "dotnet" },
+                new SetupApp("dotnet-latest", Txt.SetupNameDotnetLatest, Versions, Txt.SetupDescDotnetLatest) { Choco = "dotnet-desktopruntime", Detect = new[] { @"^Microsoft Windows Desktop Runtime - 1\d\." }, Icon = "dotnet" },
             },
         },
-        new("anydesk", "AnyDesk", Tools, "Remote desktop: control another PC, or let someone help on this one.") { Choco = "anydesk.install", Detect = new[] { "^AnyDesk" } },
-        new SetupApp("pawnio", "PawnIO", Tools, "Signed driver for reading hardware sensors without a vulnerable driver. With it, KOS Governor's gamemode session reports also record the CPU temperature, package power and thermal throttling.") { FileName = "PawnIO_setup.exe", Detect = new[] { "^PawnIO$" }, Publisher = "namazso.eu" }.Pinned(),
-        new("warp", "Cloudflare WARP", Tools, "Cloudflare's free VPN and 1.1.1.1 DNS client.") { Choco = "warp", Detect = new[] { "^Cloudflare WARP" } },
+        new("anydesk", "AnyDesk", Tools, Txt.SetupDescAnydesk) { Choco = "anydesk.install", Detect = new[] { "^AnyDesk" } },
+        new SetupApp("pawnio", "PawnIO", Tools, Txt.SetupDescPawnio) { FileName = "PawnIO_setup.exe", Detect = new[] { "^PawnIO$" }, Publisher = "namazso.eu" }.Pinned(),
+        new("warp", "Cloudflare WARP", Tools, Txt.SetupDescWarp) { Choco = "warp", Detect = new[] { "^Cloudflare WARP" } },
 
-        new("ghub", "Logitech G HUB", Peripherals, "Logitech G mice, keyboards and headsets.") { Choco = "lghub", Detect = new[] { "^Logitech G HUB" } },
-        new SetupApp("logitech-omm", "Logitech Onboard Memory Manager", Peripherals, "Saves settings to Logitech mice without G HUB running. Portable: the download is the program.") { FileName = "OnboardMemoryManager.exe", Portable = true, Publisher = "Logitech Inc" }.Pinned(),
-        new("synapse", "Razer Synapse", Peripherals, "Razer devices (Synapse 4).") { Resolve = PinnedLink("synapse"), FileName = "RazerSynapseInstaller.exe", Detect = new[] { "^Razer Synapse" } },
-        new("icue", "Corsair iCUE", Peripherals, "Corsair devices and RGB.") { Choco = "icue", Detect = new[] { "iCUE" } },
-        new("ngenuity", "HyperX NGENUITY", Peripherals, "HyperX devices. Only distributed through the Microsoft Store.") { StoreUrl = "https://apps.microsoft.com/detail/9P1TBXR6QDCX" },
+        new("ghub", "Logitech G HUB", Peripherals, Txt.SetupDescGhub) { Choco = "lghub", Detect = new[] { "^Logitech G HUB" } },
+        new SetupApp("logitech-omm", "Logitech Onboard Memory Manager", Peripherals, Txt.SetupDescLogitechOmm) { FileName = "OnboardMemoryManager.exe", Portable = true, Publisher = "Logitech Inc" }.Pinned(),
+        new("synapse", "Razer Synapse", Peripherals, Txt.SetupDescSynapse) { Resolve = PinnedLink("synapse"), FileName = "RazerSynapseInstaller.exe", Detect = new[] { "^Razer Synapse" } },
+        new("icue", "Corsair iCUE", Peripherals, Txt.SetupDescIcue) { Choco = "icue", Detect = new[] { "iCUE" } },
+        new("ngenuity", "HyperX NGENUITY", Peripherals, Txt.SetupDescNgenuity) { StoreUrl = "https://apps.microsoft.com/detail/9P1TBXR6QDCX" },
     };
+    }
 
     /// <summary>The programs and their versions.</summary>
     public static IEnumerable<SetupApp> All => Apps.SelectMany(a => a.Variants.Prepend(a));

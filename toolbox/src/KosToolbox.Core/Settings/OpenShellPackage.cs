@@ -23,8 +23,8 @@ public static class OpenShellPackage
 
     /// <summary>Null when <paramref name="bytes"/> are exactly the pinned setup; otherwise what is wrong.</summary>
     internal static string? Problem(byte[] bytes, string sha256 = Sha256, long size = Size) =>
-        bytes.LongLength != size ? Txt.OpenShellWrongFile($"{bytes.LongLength} bytes, expected {size}")
-        : !Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? Txt.OpenShellWrongFile("SHA-256 differs")
+        bytes.LongLength != size ? Txt.OpenShellWrongFile(Txt.FileWrongSize(bytes.LongLength, size))
+        : !Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? Txt.OpenShellWrongFile(Txt.FileShaDiffers)
         : null;
 
     /// <summary>Open-Shell is installed, or why it couldn't be. Runs where the change runs (the elevated process).</summary>

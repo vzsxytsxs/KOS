@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using KosToolbox.Core.Execution;
@@ -86,43 +87,43 @@ public static class PartitionOps
         if (DiskRefusal(disk, advanced, systemDrive) is { } why) return why;
 
         PartitionInfo? part = null;
-        if (op.Partition is { } n && (part = disk.Partitions.FirstOrDefault(p => p.PartitionNumber == n)) is null) return $"Disk {disk.Number} has no partition {n}.";
+        if (op.Partition is { } n && (part = disk.Partitions.FirstOrDefault(p => p.PartitionNumber == n)) is null) return Txt.PartsNoSuchPartition(disk.Number, n);
         var windowsParts = disk.Partitions.Where(p => p.RunsWindows(systemDrive)).ToList();
         switch (op.Kind)
         {
             case PartitionOpKind.Delete or PartitionOpKind.Format when part!.RunsWindows(systemDrive):
-                return "Windows runs from this partition: it can't be deleted or formatted.";
+                return Txt.PartsRefuseWindowsPartition;
             case PartitionOpKind.SetLetter when part!.RunsWindows(systemDrive):
-                return "Windows runs from this partition: its letter isn't changed.";
+                return Txt.PartsRefuseWindowsLetter;
             case PartitionOpKind.Initialize when disk.PartitionStyle != "RAW":
-                return "The disk is already initialized.";
+                return Txt.PartsRefuseInitialized;
             case PartitionOpKind.Create or PartitionOpKind.CreateEsp or PartitionOpKind.ConvertStyle or PartitionOpKind.Clear when disk.PartitionStyle == "RAW":
-                return "Initialize the disk first.";
+                return Txt.PartsRefuseNotInitialized;
             case PartitionOpKind.ConvertStyle when disk.Partitions.Count > 0:
-                return "Only an empty disk can be converted: delete its partitions (or clear the disk) first.";
+                return Txt.PartsRefuseConvertNotEmpty;
             case PartitionOpKind.ConvertStyle when disk.PartitionStyle == op.Style:
-                return $"The disk is already {op.Style}.";
+                return Txt.PartsRefuseAlreadyStyle(op.Style);
             case PartitionOpKind.Clear when windowsParts.Count > 0:
-                return "Windows runs from this disk: it can't be cleared.";
+                return Txt.PartsRefuseClearWindows;
             case PartitionOpKind.CreateEsp when disk.PartitionStyle != "GPT":
-                return "An EFI system partition needs a GPT disk.";
+                return Txt.PartsRefuseEspNeedsGpt;
             case PartitionOpKind.Create or PartitionOpKind.CreateEsp when (op.Kind == PartitionOpKind.CreateEsp ? EspSize : op.Size ?? 1L << 20) > disk.LargestFreeExtent:
-                return $"Not enough free space (largest free space: {DiskInfo.SizeText(disk.LargestFreeExtent)}).";
+                return Txt.PartsRefuseNoSpace(DiskInfo.SizeText(disk.LargestFreeExtent));
             case PartitionOpKind.Format when op.FileSystem == "FAT32" && part!.Size > 32L << 30:
-                return "Windows formats FAT32 only up to 32 GB: use NTFS or exFAT.";
+                return Txt.PartsRefuseFat32Format;
             case PartitionOpKind.Create when op.FileSystem == "FAT32" && (op.Size ?? disk.LargestFreeExtent) > 32L << 30:
-                return "Windows formats FAT32 only up to 32 GB: choose a smaller size, NTFS or exFAT.";
+                return Txt.PartsRefuseFat32Create;
             case PartitionOpKind.Resize when disk.NoVolumeSnapshotFilter:
                 // L3: on a KOS image the storage provider and diskpart both fail every resize, even with volsnap put back (VDS 0x8031004A)
-                return "Windows can't shrink or extend partitions on a KOS image (its volume snapshot filter, volsnap, is removed, and resizes fail there). Resize from Windows Setup or another Windows.";
+                return Txt.PartsRefuseResizeKosImage;
             case PartitionOpKind.Resize when part!.FileSystem is { } fs && !fs.Equals("NTFS", StringComparison.OrdinalIgnoreCase):
-                return $"Windows shrinks and extends only NTFS partitions (this one is {fs}): move its files, delete it and create it again.";
+                return Txt.PartsRefuseResizeNotNtfs(fs);
             case PartitionOpKind.Resize when op.Size == part!.Size:
-                return "That is already its size.";
+                return Txt.PartsRefuseSameSize;
             case PartitionOpKind.Resize when op.Size > part!.Size && disk.Partitions.Any(p => p.Offset > part.Offset && p.Offset < part.Offset + op.Size):
-                return "Another partition follows it: only the free space right after a partition can extend it.";
+                return Txt.PartsRefuseExtendBlocked;
             case PartitionOpKind.SetLabel when part!.FileSystem is null:
-                return "The partition has no file system.";
+                return Txt.PartsRefuseNoFileSystem;
         }
         return null;
     }
@@ -130,13 +131,13 @@ public static class PartitionOps
     /// <summary>Why nothing on this disk can be changed (null when it can): RAID, Storage Spaces, dynamic, BitLocker, offline, read only, or the Windows disk without advanced mode.</summary>
     public static string? DiskRefusal(DiskInfo disk, bool advanced, char? systemDrive)
     {
-        if (disk.BusType.Equals("RAID", StringComparison.OrdinalIgnoreCase)) return "RAID disks aren't supported: change them in the RAID controller's own tool.";
-        if (disk.BusType.Equals("Spaces", StringComparison.OrdinalIgnoreCase) || disk.InPool) return "Storage Spaces disks aren't supported: change them in Storage Spaces.";
-        if (disk.Partitions.Any(p => p.IsDynamic)) return "Dynamic disks aren't supported.";
-        if (disk.Partitions.Any(p => p.BitLocker == BitLockerState.Encrypted)) return "A volume of this disk uses BitLocker: decrypt it first (Manage BitLocker).";
-        if (disk.IsOffline) return "The disk is offline.";
-        if (disk.IsReadOnly) return "The disk is read only.";
-        if (disk.IsWindowsDisk(systemDrive) && !advanced) return "This is the disk Windows runs from: turn on advanced mode to change it.";
+        if (disk.BusType.Equals("RAID", StringComparison.OrdinalIgnoreCase)) return Txt.PartsRefuseRaid;
+        if (disk.BusType.Equals("Spaces", StringComparison.OrdinalIgnoreCase) || disk.InPool) return Txt.PartsRefuseSpaces;
+        if (disk.Partitions.Any(p => p.IsDynamic)) return Txt.PartsRefuseDynamic;
+        if (disk.Partitions.Any(p => p.BitLocker == BitLockerState.Encrypted)) return Txt.PartsRefuseBitLocker;
+        if (disk.IsOffline) return Txt.PartsRefuseOffline;
+        if (disk.IsReadOnly) return Txt.PartsRefuseReadOnly;
+        if (disk.IsWindowsDisk(systemDrive) && !advanced) return Txt.PartsRefuseWindowsDisk;
         return null;
     }
 
@@ -144,43 +145,43 @@ public static class PartitionOps
     public static List<string> Plan(DiskInfo disk, PartitionOp op)
     {
         var part = op.Partition is { } n ? disk.Partitions.FirstOrDefault(p => p.PartitionNumber == n) : null;
-        string P() => part is null ? $"partition {op.Partition}" : $"partition {part.PartitionNumber} ({DiskInfo.SizeText(part.Size)}{(part.DriveLetter is { } l ? $", {l}:" : "")}{(part.FileSystem is { } f ? $", {f}" : "")}{(string.IsNullOrEmpty(part.Label) ? "" : $", \"{part.Label}\"")})";
-        var d = $"disk {disk.Number} ({disk.FriendlyName}, {DiskInfo.SizeText(disk.Size)}, {disk.PartitionStyle})";
+        string P() => part is null ? Txt.PartsPlanPartition(op.Partition?.ToString() ?? "", "") : Txt.PartsPlanPartition(part.PartitionNumber.ToString(CultureInfo.InvariantCulture), $" ({DiskInfo.SizeText(part.Size)}{(part.DriveLetter is { } l ? $", {l}:" : "")}{(part.FileSystem is { } f ? $", {f}" : "")}{(string.IsNullOrEmpty(part.Label) ? "" : $", \"{part.Label}\"")})");
+        var d = Txt.PartsPlanDisk(disk.Number, $"{disk.FriendlyName}, {DiskInfo.SizeText(disk.Size)}, {disk.PartitionStyle}");
         var lines = new List<string>();
         switch (op.Kind)
         {
             case PartitionOpKind.Create:
-                lines.Add($"Create a partition of {(op.Size is { } s ? DiskInfo.SizeText(s) : $"all the free space ({DiskInfo.SizeText(disk.LargestFreeExtent)})")} on {d}.");
-                lines.Add(op.FileSystem is null ? "Leave it unformatted." : $"Format it {op.FileSystem}{(string.IsNullOrEmpty(op.Label) ? "" : $", label \"{op.Label}\"")}.");
-                lines.Add(op.Letter is { } nl ? $"Give it the letter {nl}:." : "Give it a free letter.");
+                lines.Add(op.Size is { } s ? Txt.PartsPlanCreate(DiskInfo.SizeText(s), d) : Txt.PartsPlanCreateAll(DiskInfo.SizeText(disk.LargestFreeExtent), d));
+                lines.Add(op.FileSystem is null ? Txt.PartsPlanUnformatted : Txt.PartsPlanFormatIt(op.FileSystem, string.IsNullOrEmpty(op.Label) ? null : op.Label));
+                lines.Add(op.Letter is { } nl ? Txt.PartsPlanLetter(nl.ToString()) : Txt.PartsPlanFreeLetter);
                 break;
             case PartitionOpKind.CreateEsp:
-                lines.Add($"Create an EFI system partition of {DiskInfo.SizeText(EspSize)} on {d}, formatted FAT32{(op.Letter is { } el ? $", letter {el}:" : "")}.");
+                lines.Add(Txt.PartsPlanCreateEsp(DiskInfo.SizeText(EspSize), d, op.Letter?.ToString()));
                 break;
             case PartitionOpKind.Delete:
-                lines.Add($"Delete {P()} of {d}. Everything on it is lost.");
+                lines.Add(Txt.PartsPlanDelete(P(), d));
                 break;
             case PartitionOpKind.Format:
-                lines.Add($"Format {P()} of {d} as {op.FileSystem}{(string.IsNullOrEmpty(op.Label) ? "" : $", label \"{op.Label}\"")}. Everything on it is lost.");
+                lines.Add(Txt.PartsPlanFormat(P(), d, op.FileSystem ?? "", string.IsNullOrEmpty(op.Label) ? null : op.Label));
                 break;
             case PartitionOpKind.Resize:
-                lines.Add($"{(op.Size < part?.Size ? "Shrink" : "Extend")} {P()} of {d} to {DiskInfo.SizeText(op.Size!.Value)}.");
-                lines.Add("Windows checks the smallest and largest size it allows before changing it.");
+                lines.Add(Txt.PartsPlanResize(op.Size < part?.Size, P(), d, DiskInfo.SizeText(op.Size!.Value)));
+                lines.Add(Txt.PartsPlanResizeCheck);
                 break;
             case PartitionOpKind.SetLetter:
-                lines.Add(op.Letter is { } sl ? $"Give {P()} of {d} the letter {sl}:." : $"Remove the letter of {P()} of {d}.");
+                lines.Add(op.Letter is { } sl ? Txt.PartsPlanSetLetter(P(), d, sl.ToString()) : Txt.PartsPlanRemoveLetter(P(), d));
                 break;
             case PartitionOpKind.SetLabel:
-                lines.Add($"Rename {P()} of {d} to \"{op.Label}\".");
+                lines.Add(Txt.PartsPlanRename(P(), d, op.Label ?? ""));
                 break;
             case PartitionOpKind.Initialize:
-                lines.Add($"Initialize {d} as {op.Style}.");
+                lines.Add(Txt.PartsPlanInitialize(d, op.Style ?? ""));
                 break;
             case PartitionOpKind.ConvertStyle:
-                lines.Add($"Convert the empty {d} to {op.Style}.");
+                lines.Add(Txt.PartsPlanConvert(d, op.Style ?? ""));
                 break;
             case PartitionOpKind.Clear:
-                lines.Add($"Clear {d}: every partition ({disk.Partitions.Count}) and everything on them is lost; the disk is left uninitialized.");
+                lines.Add(Txt.PartsPlanClear(d, disk.Partitions.Count));
                 break;
         }
         return lines;
@@ -233,7 +234,7 @@ public static class PartitionOps
         if (Refusal(disk, job.Op, job.Advanced, systemDrive) is { } why) throw new InvalidOperationException(why);
         if (StateUnread(disk) is { } unread) throw new InvalidOperationException(unread);
         if (!string.Equals(job.Typed.Trim(), disk.ConfirmationText, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"The typed confirmation doesn't match \"{disk.ConfirmationText}\".");
+            throw new InvalidOperationException(Txt.PartsConfirmationMismatch(disk.ConfirmationText));
     }
 
     /// <summary>
@@ -241,8 +242,8 @@ public static class PartitionOps
     /// answer) is refused, since a pooled disk or an encrypted volume can't be told from a plain one then. Unelevated the state is always Unknown and only shown.
     /// </summary>
     internal static string? StateUnread(DiskInfo disk) =>
-        disk.PoolUnread ? "Couldn't read whether this disk belongs to a Storage Spaces pool: nothing is changed."
-        : disk.Partitions.Any(p => p.BitLocker == BitLockerState.Unknown) ? "Couldn't read whether this disk's volumes use BitLocker: nothing is changed." : null;
+        disk.PoolUnread ? Txt.PartsPoolUnread
+        : disk.Partitions.Any(p => p.BitLocker == BitLockerState.Unknown) ? Txt.PartsBitLockerUnread : null;
 
     /// <summary>Elevated: reads the disks again, checks the request against them, runs the change and writes the result.</summary>
     public static async Task<PartitionResult> ExecuteAsync(PartitionJob job, Func<Task<List<DiskInfo>>>? read = null)
@@ -256,7 +257,7 @@ public static class PartitionOps
             var r = await DiskLayout.RunScriptAsync(Script(job.Op), TimeSpan.FromMinutes(30)).ConfigureAwait(false);
             result.Output = r.Output.Trim();
             result.Ok = !r.TimedOut && r.ExitCode == 0;
-            if (!result.Ok) result.Error = r.TimedOut ? "The change took longer than 30 minutes and was stopped." : ErrorText(r.Output);
+            if (!result.Ok) result.Error = r.TimedOut ? Txt.PartsTimedOut : ErrorText(r.Output);
             Log.Info($"[elevated] partitions: exit {r.ExitCode}: {result.Output}");
         }
         catch (Exception ex)

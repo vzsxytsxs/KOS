@@ -16,9 +16,9 @@
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="{Binding TerminalText}" Command="{Binding TerminalCommand}" Margin="0,0,8,0"
-                        AutomationProperties.Name="{Binding Name, StringFormat='Terminal for {0}'}" />
+                        AutomationProperties.Name="{Binding Name, StringFormat={x:Static t:Txt.PhoneTerminalForFormat}}" />
                 <Button Content="{x:Static t:Txt.PhoneRevoke}" Command="{Binding RevokeCommand}"
-                        AutomationProperties.Name="{Binding Name, StringFormat='Revoke {0}'}" />
+                        AutomationProperties.Name="{Binding Name, StringFormat={x:Static t:Txt.PhoneRevokeFormat}}" />
             </StackPanel>
         </Grid>
     </DataTemplate>
@@ -38,10 +38,10 @@
                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding Line}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding Line}" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="{x:Static t:Txt.DeckUp}" Command="{Binding UpCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat='Move {0} up'}" />
-                <Button Content="{x:Static t:Txt.DeckDown}" Command="{Binding DownCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat='Move {0} down'}" />
-                <Button Content="{x:Static t:Txt.DeckEdit}" Command="{Binding EditCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}" />
-                <Button Content="{x:Static t:Txt.DeckRemove}" Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" />
+                <Button Content="{x:Static t:Txt.DeckUp}" Command="{Binding UpCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat={x:Static t:Txt.DeckMoveUpFormat}}" />
+                <Button Content="{x:Static t:Txt.DeckDown}" Command="{Binding DownCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat={x:Static t:Txt.DeckMoveDownFormat}}" />
+                <Button Content="{x:Static t:Txt.DeckEdit}" Command="{Binding EditCommand}" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name, StringFormat={x:Static t:Txt.DeckEditFormat}}" />
+                <Button Content="{x:Static t:Txt.DeckRemove}" Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding Name, StringFormat={x:Static t:Txt.DeckRemoveFormat}}" />
             </StackPanel>
         </Grid>
     </DataTemplate>

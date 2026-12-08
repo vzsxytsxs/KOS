@@ -11,7 +11,7 @@ public sealed class WuUpdateRowViewModel(WuUpdate update) : ObservableObject
     bool _checked;
     public WuUpdate Update { get; } = update;
     public string Title => Update.Title;
-    public string Detail => string.Join(" · ", new[] { Update.Kb, Update.Category, Update.Size > 0 ? Txt.Size(Update.Size) : null, Update.Hidden ? "Hidden" : null }
+    public string Detail => string.Join(" · ", new[] { Update.Kb, Update.Category, Update.Size > 0 ? Txt.Size(Update.Size) : null, Update.Hidden ? Txt.WuHidden : null }
         .Where(s => !string.IsNullOrEmpty(s)));
     public bool IsChecked { get => _checked; set { if (Set(ref _checked, value)) CommandManager.InvalidateRequerySuggested(); } }
 }
@@ -33,7 +33,7 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
 
     /// <summary>The service and the administrator check are given so that tests drive the page without Windows Update.</summary>
     internal WindowsUpdatePageViewModel(IWindowsUpdateService updates, Func<bool> isAdmin) : base("windows-update", "Windows Update", "",
-        "Check, install and hide Windows updates one by one while Windows Update stays off.")
+        Txt.WuSubtitle)
     {
         _updates = updates;
         _isAdmin = isAdmin;
@@ -68,15 +68,15 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
     async Task SearchAsync()
     {
         IsBusy = true;
-        Report("Searching Windows Update… This can take a few minutes the first time.");
+        Report(Txt.WuSearching);
         try
         {
             var found = await _updates.SearchAsync();
             Rows = found.Select(u => new WuUpdateRowViewModel(u)).ToList();
             _searched = true;
             var hidden = found.Count(u => u.Hidden);
-            Report(found.Count == 0 ? "No updates are offered for this PC."
-                : $"{found.Count - hidden} update(s) offered{(hidden > 0 ? $", {hidden} hidden" : "")}. Check the ones to install or hide.");
+            Report(found.Count == 0 ? Txt.WuNoneOffered
+                : Txt.WuOffered(found.Count - hidden, hidden));
         }
         catch (Exception ex)
         {
@@ -96,9 +96,9 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
             var result = await _updates.InstallAsync(ids, new Progress<string>(s => Report(s)));
             var failed = result.Updates.Where(u => u.Error is not null).ToList();
             SuggestKosState |= result.Installed > 0;
-            var text = $"{result.Installed} of {result.Updates.Count} installed." +
-                       (failed.Count > 0 ? " Not installed: " + string.Join("; ", failed.Select(f => $"{f.Title}: {f.Error}")) : "") +
-                       (result.RebootRequired ? " Restart Windows to finish." : "");
+            var text = Txt.WuInstalled(result.Installed, result.Updates.Count) +
+                       (failed.Count > 0 ? Txt.WuNotInstalled(string.Join("; ", failed.Select(f => $"{f.Title}: {f.Error}"))) : "") +
+                       (result.RebootRequired ? Txt.WuRestartToFinish : "");
             Report(text, error: failed.Count > 0);
             Toasts.Show(text, failed.Count > 0 ? ToastKind.Warning : ToastKind.Success);
             done = text;
@@ -129,7 +129,7 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
         try
         {
             var changed = await _updates.SetHiddenAsync(ids, hidden);
-            done = hidden ? $"{changed} update(s) hidden: Windows Update won't offer them." : $"{changed} update(s) offered again.";
+            done = hidden ? Txt.WuHiddenDone(changed) : Txt.WuShownDone(changed);
         }
         catch (Exception ex)
         {

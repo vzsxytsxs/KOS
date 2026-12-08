@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Peripherals.Hid;
 
 namespace KosToolbox.Core.Peripherals.Logitech;
@@ -108,27 +109,27 @@ public sealed class HidppDriver : PeripheralDriver
 
     public override PeripheralState SetDpiLive(int x, int y)
     {
-        var d = _last?.Dpi ?? throw new PeripheralException("The DPI hasn't been read yet.");
-        Require(x == y && x >= d.Min && x <= d.Max && (x - d.Min) % d.Step == 0, $"DPI goes from {d.Min} to {d.Max} in steps of {d.Step}.");
+        var d = _last?.Dpi ?? throw new PeripheralException(Txt.PeriDpiNotRead);
+        Require(x == y && x >= d.Min && x <= d.Max && (x - d.Min) % d.Step == 0, Txt.PeriDpiRangeStep($"{d.Min}", $"{d.Max}", $"{d.Step}"));
         return Write(s =>
         {
             var f = s.Feature(HidppCodec.AdjustableDpi)!.Value;
             s.Call(f, 3, 0, (byte)(x >> 8), (byte)x, once: true);
             var now = s.Call(f, 2, 0) is { } r ? r[1] << 8 | r[2] : -1;
-            return now == x ? null : $"The mouse shows {now} DPI instead of {x}.";
+            return now == x ? null : Txt.PeriMouseShowsDpi($"{now}", $"{x}");
         });
     }
 
     public override PeripheralState SetPollingRate(int hz)
     {
-        var p = _last?.Polling ?? throw new PeripheralException("The report rate hasn't been read yet.");
-        Require(p.Supported.Contains(hz), $"This mouse takes {string.Join(", ", p.Supported)} Hz.");
+        var p = _last?.Polling ?? throw new PeripheralException(Txt.PeriReportRateNotRead);
+        Require(p.Supported.Contains(hz), Txt.PeriMouseTakesHz(string.Join(", ", p.Supported)));
         return Write(s =>
         {
             var f = s.Feature(HidppCodec.ReportRate)!.Value;
             s.Call(f, 2, (byte)(1000 / hz), once: true);
             var now = s.Call(f, 1) is { } r && r[0] > 0 ? 1000 / r[0] : -1;
-            return now == hz ? null : $"The mouse shows {now} Hz instead of {hz} Hz.";
+            return now == hz ? null : Txt.PeriMouseShowsHz($"{now}", $"{hz}");
         });
     }
 
@@ -137,13 +138,13 @@ public sealed class HidppDriver : PeripheralDriver
     {
         var f = s.Feature(HidppCodec.OnboardProfiles) ?? throw Unsupported();
         s.Call(f, 1, 2, once: true);
-        return s.Call(f, 2) is { } m && m[0] == 2 ? null : "The mouse stayed in onboard profile mode.";
+        return s.Call(f, 2) is { } m && m[0] == 2 ? null : Txt.PeriOnboardStayed;
     }, requireLive: false);
 
     PeripheralState Write(Func<Session, string?> work, bool requireLive = true)
     {
-        if (_index is null || _last is null) throw new PeripheralException("The mouse hasn't answered a read yet; nothing is written.");
-        if (requireLive && !LiveWrites) throw new PeripheralException("The mouse is in onboard profile mode; switch it to host mode first.");
+        if (_index is null || _last is null) throw new PeripheralException(Txt.PeriMouseNotReadYet);
+        if (requireLive && !LiveWrites) throw new PeripheralException(Txt.PeriOnboardMode);
         var problem = Run(work);
         var state = Read();
         return problem is null ? state : throw new ReadBackException(problem, state);
@@ -197,7 +198,7 @@ public sealed class HidppDriver : PeripheralDriver
         {
             var (kind, _, p) = Exchange(Index, feature, function, parameters, getter: !once);
             if (kind == HidppMatch.Reply) return p;
-            if (once && kind == HidppMatch.Other) throw new PeripheralException("The mouse didn't confirm the change; it wasn't sent again. Read it again to see what it has.");
+            if (once && kind == HidppMatch.Other) throw new PeripheralException(Txt.PeriMouseNoConfirm);
             return null;
         }
 

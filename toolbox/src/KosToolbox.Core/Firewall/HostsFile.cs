@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -49,7 +50,7 @@ public static class HostsFile
         if (tokens.Length == 0) return new(number, raw, hash < 0 ? HostsLineKind.Blank : HostsLineKind.Comment);
 
         string? problem = AddressProblem(tokens[0]);
-        if (problem == null && tokens.Length == 1) problem = "No host name after the address.";
+        if (problem == null && tokens.Length == 1) problem = Txt.HostsNoHostName;
         for (int i = 1; problem == null && i < tokens.Length; i++) problem = HostNameProblem(tokens[i]);
         return problem != null
             ? new(number, raw, HostsLineKind.Invalid, Problem: problem)
@@ -85,15 +86,15 @@ public static class HostsFile
     {
         foreach (char c in s)
         {
-            if (c == '\0') return "The line contains a NUL character.";
-            if (c > 127) return "The line contains a non-ASCII character; Windows reads the file as ANSI, write international names in punycode (xn--).";
+            if (c == '\0') return Txt.HostsNulChar;
+            if (c > 127) return Txt.HostsNonAscii;
         }
         return null;
     }
 
     static string? AddressProblem(string a)
     {
-        string bad = "Not a valid IPv4 or IPv6 address: " + a;
+        string bad = Txt.HostsBadAddress(a);
         if (!a.Contains(':'))
         {
             var parts = a.Split('.');
@@ -109,15 +110,14 @@ public static class HostsFile
 
     static string? HostNameProblem(string h)
     {
-        string bad = $"Invalid host name \"{h}\": ";
-        if (h.Length > 253) return bad + "longer than 253 characters.";
+        if (h.Length > 253) return Txt.HostsBadName(h, Txt.HostsNameTooLong);
         foreach (var c in h)
             if (!(c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_' or '.'))
-                return bad + "only letters, digits, '-', '_' and '.' are allowed.";
+                return Txt.HostsBadName(h, Txt.HostsNameChars);
         foreach (var label in h.Split('.'))
         {
-            if (label.Length is 0 or > 63) return bad + "each label must be 1 to 63 characters.";
-            if (label[0] == '-' || label[^1] == '-') return bad + "a label can't start or end with '-'.";
+            if (label.Length is 0 or > 63) return Txt.HostsBadName(h, Txt.HostsLabelLength);
+            if (label[0] == '-' || label[^1] == '-') return Txt.HostsBadName(h, Txt.HostsLabelDash);
         }
         return null;
     }

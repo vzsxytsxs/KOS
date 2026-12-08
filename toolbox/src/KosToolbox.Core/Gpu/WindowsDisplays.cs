@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Persistence;
 
@@ -91,15 +92,15 @@ public static class WindowsDisplays
     /// <summary>ChangeDisplaySettingsEx code as text (0 = ok).</summary>
     public static string Describe(int code) => code switch
     {
-        1 => "Windows needs a restart for this change.",
-        -1 => "The display driver failed to apply this mode.",
-        -2 => "This mode isn't supported by the display.",
-        -3 => "Couldn't save the display settings.",
-        -4 => "Invalid display settings flags.",
-        -5 => "Invalid display settings (code -5).",
-        -6 => "Windows refused these display settings (code -6).",
-        -8 => "Windows refused these display settings (code -8).",
-        _ => $"Display settings failed (code {code}).",
+        1 => Txt.WinDispRestart,
+        -1 => Txt.WinDispDriverFailed,
+        -2 => Txt.WinDispBadMode,
+        -3 => Txt.WinDispNotSaved,
+        -4 => Txt.WinDispBadFlags,
+        -5 => Txt.WinDispInvalid,
+        -6 => Txt.WinDispRefused(-6),
+        -8 => Txt.WinDispRefused(-8),
+        _ => Txt.WinDispFailed(code),
     };
 
     static void Check(int code)

@@ -1,3 +1,4 @@
+using KosToolbox.Core.Text;
 namespace KosToolbox.Core.Settings;
 
 /// <summary>
@@ -12,7 +13,7 @@ public sealed class HostsGdidSetting : ISetting
     public string Key => "file:hosts-gdid";
     public string Display => @"System32\drivers\etc\hosts (hosts_1 / hosts_gdid)";
     public bool MachineWide => true;
-    public string? Unavailable() => File.Exists(Path.Combine(Dir, "hosts")) ? null : "The hosts file is missing.";
+    public string? Unavailable() => File.Exists(Path.Combine(Dir, "hosts")) ? null : Txt.SetNoHostsFile;
 
     public string? Read()
     {

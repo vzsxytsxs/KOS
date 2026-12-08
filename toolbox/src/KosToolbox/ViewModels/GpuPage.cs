@@ -45,7 +45,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
     {
         Tweaks = new CatalogPageViewModel(Core.Catalog.Pages.Gpu, Txt.PageGpu, "", "", tweaks, singleTab: true);
         Driver = new GpuDriverViewModel(windowsUpdateDrivers);
-        FanModes = new[] { new OptionItem("auto", "Auto") { IsSelected = true }, new OptionItem("fixed", "Static"), new OptionItem("curve", "Curve") };
+        FanModes = new[] { new OptionItem("auto", "Auto") { IsSelected = true }, new OptionItem("fixed", Txt.GpuFanStatic), new OptionItem("curve", Txt.GpuFanCurveMode) };
         SelectFanModeCommand = new RelayCommand(p => SelectFanMode((string)p!), _ => FanEnabled);
         ApplyCommand = new AsyncCommand(ApplyAsync, () => !_busy && PendingCount > 0 && !HasErrors);
         DiscardCommand = new RelayCommand(Discard, () => !_busy && (PendingCount > 0 || HasErrors));
@@ -70,8 +70,8 @@ public sealed partial class GpuPageViewModel : PageViewModel
     string _tab = "main";
     public IReadOnlyList<GpuTab> Tabs { get; } = new[]
     {
-        new GpuTab("main", "Main", ""), new GpuTab("overclock", "Overclock", "", nvidiaOnly: true), new GpuTab("settings", "Settings", "", nvidiaOnly: true),
-        new GpuTab("display", "Display", "", nvidiaOnly: true), new GpuTab("drs", "DRS", "", nvidiaOnly: true),
+        new GpuTab("main", Txt.GpuTabMain, ""), new GpuTab("overclock", "Overclock", "", nvidiaOnly: true), new GpuTab("settings", Txt.PageSettings, "", nvidiaOnly: true),
+        new GpuTab("display", Txt.PageDisplay, "", nvidiaOnly: true), new GpuTab("drs", "DRS", "", nvidiaOnly: true),
         new GpuTab("driver", Txt.GpuTabDriver, ""),
     };
     public ICommand SelectTabCommand { get; private set; } = null!;
@@ -324,7 +324,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         Add(Txt.GpuVram, r.VramUsed is { } u ? $"{u / 1048576:N0} MB" : null);
         Add(Txt.GpuPcie, r.PcieGen is { } gen && r.PcieWidth is { } width ? $"{gen}.0 x{width}" : null);
         Add(Txt.GpuBandwidth, r.PcieTxKb is { } tx && r.PcieRxKb is { } rx ? $"↑{tx / 1024.0:0.0} ↓{rx / 1024.0:0.0} MB/s" : null);
-        Add(Txt.GpuThermalSlowdown, r.ThrottleReasons is { } reasons ? ((reasons & 0x60) != 0 ? "Active" : "Inactive") : null);
+        Add(Txt.GpuThermalSlowdown, r.ThrottleReasons is { } reasons ? ((reasons & 0x60) != 0 ? Txt.Active : Txt.GpuInactive) : null);
         Add(Txt.GpuPState, r.PState is { } ps and < 16 ? $"P{ps}" : null);
         return list;
     }

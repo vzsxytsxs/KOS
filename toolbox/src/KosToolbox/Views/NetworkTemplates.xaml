@@ -83,7 +83,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="170" /></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                 <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Pending (press Apply)"
+                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.UiPendingApply}"
                              Visibility="{Binding IsModified, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                     <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="11" Foreground="{StaticResource WarningBrush}" Margin="6,0,0,0"
@@ -92,11 +92,11 @@
                 <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding Keyword}" />
             </StackPanel>
             <Button Grid.Column="1" Style="{StaticResource NicRecommended}" Content="{Binding RecommendedLabel}" Command="{Binding UseRecommendedCommand}"
-                    ToolTip="KOS recommended value — click to use it" Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
+                    ToolTip="{x:Static t:Txt.NetRecommendedValueTip}" Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
             <Grid Grid.Column="2">
                 <ComboBox Style="{StaticResource NicEditor}" ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
                           AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
-                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="Enter value..." VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
+                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.NetEnterValue}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
                          ToolTip="{Binding Hint}" Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
                 <TextBlock Text="{Binding UnsupportedText}" ToolTip="{Binding UnsupportedTip}" Style="{StaticResource Secondary}" VerticalAlignment="Center" TextWrapping="Wrap"
                            Visibility="{Binding IsUnsupported, Converter={StaticResource BoolToVis}}" />
@@ -112,7 +112,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="170" /></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                 <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Pending (press Apply)"
+                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.UiPendingApply}"
                              Visibility="{Binding IsModified, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -121,7 +121,7 @@
                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
             <Button Grid.Column="1" Style="{StaticResource NicRecommended}" Content="{Binding RecommendedLabel}" Command="{Binding UseRecommendedCommand}"
-                    ToolTip="KOS recommended value — click to use it" Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
+                    ToolTip="{x:Static t:Txt.NetRecommendedValueTip}" Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
             <Grid Grid.Column="2">
                 <ComboBox Style="{StaticResource NicEditor}" ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
                           AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
@@ -139,7 +139,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                 <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Pending (press Apply)"
+                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.UiPendingApply}"
                              Visibility="{Binding IsModified, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -169,13 +169,13 @@
                     <CheckBox Style="{StaticResource GpuToolToggle}" Content="&#xE8F1;" IsChecked="{Binding ShowVirtual}" ToolTip="{x:Static t:Txt.ShowVirtualAdapters}"
                               AutomationProperties.Name="{x:Static t:Txt.ShowVirtualAdapters}" />
                     <CheckBox Style="{StaticResource GpuToolToggle}" Content="&#xE7BA;" IsChecked="{Binding ShowUnlisted}" Margin="6,0,0,0" AutomationProperties.Name="{x:Static t:Txt.ShowUnlistedSettings}"
-                              ToolTip="Show settings this driver doesn't list (⚠): known keywords that aren't in its list or in the registry. With this on, Recommended adds them too." />
+                              ToolTip="{x:Static t:Txt.NetShowUnlistedTip}" />
                     <Border Width="1" Height="22" Background="{StaticResource BorderBrush}" Margin="10,0" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE895;" Command="{Binding RestartCommand}" ToolTip="Restart the adapter (the connection drops for a few seconds)"
+                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE895;" Command="{Binding RestartCommand}" ToolTip="{x:Static t:Txt.NetRestartAdapterTip}"
                             AutomationProperties.Name="{x:Static t:Txt.RestartAdapter}" />
                     <Button Style="{StaticResource GpuToolButton}" Content="&#xE945;" Command="{Binding RecommendedCommand}" Margin="6,0,0,0"
-                            ToolTip="Mark every KOS recommended value (they stay pending until Apply). Keywords this driver doesn't have are added only when the ⚠ button (show settings this driver doesn't list) is on." AutomationProperties.Name="Recommended values" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE7A7;" Command="{Binding DiscardCommand}" Margin="6,0,0,0" ToolTip="Discard pending changes" AutomationProperties.Name="{x:Static t:Txt.Discard}" />
+                            ToolTip="{x:Static t:Txt.NetRecommendedTip}" AutomationProperties.Name="{x:Static t:Txt.NetRecommendedValues}" />
+                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE7A7;" Command="{Binding DiscardCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.NetDiscardPending}" AutomationProperties.Name="{x:Static t:Txt.Discard}" />
                     <Button Style="{StaticResource GpuToolButton}" Content="&#xE777;" Command="{Binding RestoreCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.RestoreOriginalTooltip}"
                             AutomationProperties.Name="{x:Static t:Txt.RestoreOriginal}" />
                     <Button Style="{StaticResource GpuToolApply}" Content="&#xE73E;" Command="{Binding ApplyCommand}" Margin="6,0,0,0" ToolTip="{Binding PendingText}" AutomationProperties.Name="{x:Static t:Txt.Apply}" />
@@ -192,33 +192,33 @@
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                             <TextBlock Style="{StaticResource CardTitle}" FontSize="16" Text="{Binding AdapterName}" VerticalAlignment="Center" />
                             <Border Background="#1E4E8C" CornerRadius="4" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="NDIS DRIVER" FontSize="10.5" FontWeight="SemiBold" Foreground="#CFE3FF" />
+                                <TextBlock Text="{x:Static t:Txt.NetNdisDriver}" FontSize="10.5" FontWeight="SemiBold" Foreground="#CFE3FF" />
                             </Border>
                         </StackPanel>
                         <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,12" />
                         <UniformGrid Columns="6">
                             <StackPanel Margin="0,0,12,0" ToolTip="{Binding DriverProvider}">
-                                <TextBlock Style="{StaticResource NicLabel}" Text="Manufacturer" />
+                                <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.NetManufacturer}" />
                                 <TextBlock Style="{StaticResource NicValue}" Text="{Binding Manufacturer}" />
                             </StackPanel>
                             <StackPanel Margin="0,0,12,0">
-                                <TextBlock Style="{StaticResource NicLabel}" Text="Status" />
+                                <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.ColStatus}" />
                                 <TextBlock Style="{StaticResource NicValue}" Text="{Binding AdapterStatus}" Foreground="#4DA3FF" />
                             </StackPanel>
                             <StackPanel Margin="0,0,12,0">
-                                <TextBlock Style="{StaticResource NicLabel}" Text="Hardware ID" />
+                                <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.NetHardwareId}" />
                                 <TextBlock Style="{StaticResource NicValue}" Text="{Binding HardwareId}" />
                             </StackPanel>
                             <StackPanel Margin="0,0,12,0">
-                                <TextBlock Style="{StaticResource NicLabel}" Text="Driver Version" />
+                                <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.NetDriverVersion}" />
                                 <TextBlock Style="{StaticResource NicValue}" Text="{Binding DriverVersion}" />
                             </StackPanel>
                             <StackPanel Margin="0,0,12,0">
-                                <TextBlock Style="{StaticResource NicLabel}" Text="Driver File" />
+                                <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.NetDriverFile}" />
                                 <TextBlock Style="{StaticResource NicValue}" Text="{Binding DriverFile}" />
                             </StackPanel>
                             <StackPanel>
-                                <TextBlock Style="{StaticResource NicLabel}" Text="Registry Key" />
+                                <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.UiRegistryKey}" />
                                 <TextBlock Style="{StaticResource NicValue}" Text="{Binding RegistryKey}" FontFamily="Consolas" />
                             </StackPanel>
                         </UniformGrid>
@@ -232,7 +232,7 @@
                             <Grid>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="Advanced Adapter Properties" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="{x:Static t:Txt.NetAdvancedProperties}" FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding AdvancedOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
@@ -256,7 +256,7 @@
                             <Grid>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE950;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="Interrupt Moderation" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="{x:Static t:Txt.NetInterruptModeration}" FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding InterruptOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
@@ -297,13 +297,13 @@
                             <Grid>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="TCP &amp; UDP Global Parameters" FontSize="15" FontWeight="SemiBold" />
-                                    <TextBlock Style="{StaticResource Secondary}" Text="system-wide (every adapter)" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{x:Static t:Txt.NetTcpUdpGlobals}" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NetSystemWide}" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding GlobalsOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
                         </Button>
-                        <TextBlock Style="{StaticResource Secondary}" Text="Loading…" Margin="18,0,18,14" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="18,0,18,14" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
                         <Grid Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding GlobalsOpen}">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="36" /><ColumnDefinition /></Grid.ColumnDefinitions>
                             <ItemsControl ItemsSource="{Binding GlobalsLeft}" Focusable="False" />
@@ -327,9 +327,9 @@
                         <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding DnsOpen}">
                             <StackPanel Orientation="Horizontal">
                                 <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding DnsChoices}" Tag="{Binding SelectDnsCommand}" VerticalAlignment="Center"
-                                              AutomationProperties.Name="DNS servers" ToolTip="DNS servers of this adapter, IPv4 and IPv6. Choosing one applies it right away." />
-                                <CheckBox Content="Encrypt (DNS over HTTPS)" IsChecked="{Binding DnsEncrypted, Mode=OneWay}" Command="{Binding ToggleDnsEncryptionCommand}" Margin="16,0,0,0" VerticalAlignment="Center"
-                                          ToolTip="Queries go to the provider over HTTPS with the address Windows already knows for it, with no fallback to plain DNS. Not available with the servers DHCP gives." ToolTipService.ShowOnDisabled="True" />
+                                              AutomationProperties.Name="{x:Static t:Txt.NetDnsServers}" ToolTip="{x:Static t:Txt.NetDnsServersTip}" />
+                                <CheckBox Content="{x:Static t:Txt.NetDohEncrypt}" IsChecked="{Binding DnsEncrypted, Mode=OneWay}" Command="{Binding ToggleDnsEncryptionCommand}" Margin="16,0,0,0" VerticalAlignment="Center"
+                                          ToolTip="{x:Static t:Txt.NetDohTip}" ToolTipService.ShowOnDisabled="True" />
                             </StackPanel>
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding DnsStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
                         </StackPanel>
@@ -343,12 +343,12 @@
                             <Grid>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="Adapter Bindings" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="{x:Static t:Txt.NetAdapterBindings}" FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding BindingsOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
                         </Button>
-                        <TextBlock Style="{StaticResource Secondary}" Text="Loading…" Margin="18,0,18,14" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="18,0,18,14" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
                         <Grid Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding BindingsOpen}">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="36" /><ColumnDefinition /></Grid.ColumnDefinitions>
                             <ItemsControl ItemsSource="{Binding BindingsLeft}" Focusable="False" />

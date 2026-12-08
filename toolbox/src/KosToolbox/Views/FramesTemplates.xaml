@@ -90,26 +90,26 @@
             <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding NeedsAdmin, Converter={StaticResource BoolToVis}}">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource Secondary}" Text="Capturing frames reads the graphics events of every program (ETW), which needs administrator." VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesNeedsAdmin}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap" />
                     <Button Grid.Column="1" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Command="{Binding RestartAsAdminCommand}" />
                 </Grid>
             </Border>
             <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"
-                               Text="Measures a running game with PresentMon: average FPS, 1 % and 0.1 % lows, frame-time spikes, and the present mode it really got, which shows whether fullscreen optimizations, windowed optimizations and MPO took effect. Start the game, then capture while playing. Saved captures can be compared below." />
+                               Text="{x:Static t:Txt.FramesIntro}" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding MissingNote}" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0"
                                Visibility="{Binding MissingNote, Converter={StaticResource NotEmptyToVis}}" />
                     <WrapPanel Margin="0,12,0,0">
-                        <TextBlock Style="{StaticResource Secondary}" Text="Program" VerticalAlignment="Center" Margin="0,0,6,6" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesProgram}" VerticalAlignment="Center" Margin="0,0,6,6" />
                         <TextBox Text="{Binding Program, UpdateSourceTrigger=PropertyChanged}" Tag="game.exe" MinWidth="180" Margin="0,0,6,6" VerticalAlignment="Center"
-                                 AutomationProperties.Name="Program" ToolTip="The game's program file name (game.exe)" />
+                                 AutomationProperties.Name="{x:Static t:Txt.FramesProgram}" ToolTip="{x:Static t:Txt.FramesProgramTip}" />
                         <ComboBox ItemsSource="{Binding Programs}" SelectedItem="{Binding PickedProgram}" MinWidth="200" Margin="0,0,6,6"
-                                  AutomationProperties.Name="Open programs" ToolTip="Programs with a window: picking one fills in the program" />
-                        <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding RefreshProgramsCommand}" Margin="0,0,16,6" ToolTip="Read the open programs again" AutomationProperties.Name="Refresh programs" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="Duration" VerticalAlignment="Center" Margin="0,0,6,6" />
-                        <ComboBox ItemsSource="{Binding Durations}" SelectedItem="{Binding Duration}" DisplayMemberPath="Label" MinWidth="90" Margin="0,0,16,6" AutomationProperties.Name="Duration" />
-                        <Button Style="{StaticResource PrimaryButton}" Content="Capture" Command="{Binding CaptureCommand}" MinWidth="90" Margin="0,0,8,6" />
+                                  AutomationProperties.Name="{x:Static t:Txt.FramesOpenPrograms}" ToolTip="{x:Static t:Txt.FramesOpenProgramsTip}" />
+                        <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding RefreshProgramsCommand}" Margin="0,0,16,6" ToolTip="{x:Static t:Txt.FramesRefreshProgramsTip}" AutomationProperties.Name="{x:Static t:Txt.FramesRefreshPrograms}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesDuration}" VerticalAlignment="Center" Margin="0,0,6,6" />
+                        <ComboBox ItemsSource="{Binding Durations}" SelectedItem="{Binding Duration}" DisplayMemberPath="Label" MinWidth="90" Margin="0,0,16,6" AutomationProperties.Name="{x:Static t:Txt.FramesDuration}" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.FramesCapture}" Command="{Binding CaptureCommand}" MinWidth="90" Margin="0,0,8,6" />
                         <Button Content="{x:Static t:Txt.FramesSave}" Command="{Binding SaveCaptureCommand}" Margin="0,0,0,6"
                                 Visibility="{Binding CanSave, Converter={StaticResource BoolToVis}}" />
                     </WrapPanel>
@@ -150,10 +150,10 @@
                             <ColumnDefinition Width="90" />
                             <ColumnDefinition Width="Auto" SharedSizeGroup="FramesActions" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="1" Style="{StaticResource FramesColumnHead}" Text="Name" />
-                        <TextBlock Grid.Column="2" Style="{StaticResource FramesColumnHead}" Text="Program" />
-                        <TextBlock Grid.Column="3" Style="{StaticResource FramesColumnHead}" Text="Date" />
-                        <TextBlock Grid.Column="4" Style="{StaticResource FramesColumnHead}" Text="Average" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource FramesColumnHead}" Text="{x:Static t:Txt.ColName}" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource FramesColumnHead}" Text="{x:Static t:Txt.FramesProgram}" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource FramesColumnHead}" Text="{x:Static t:Txt.ColDate}" />
+                        <TextBlock Grid.Column="4" Style="{StaticResource FramesColumnHead}" Text="{x:Static t:Txt.FramesAverage}" />
                         <TextBlock Grid.Column="5" Style="{StaticResource FramesColumnHead}" Text="1 % low" />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding Captures}" Focusable="False" />

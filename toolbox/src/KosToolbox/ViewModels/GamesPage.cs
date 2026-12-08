@@ -457,11 +457,11 @@ public sealed class GamePanel : ObservableObject
         CommandManager.InvalidateRequerySuggested();
         try
         {
-            var progress = new Progress<int>(n => Progress = $"{n:N0} files processed");
+            var progress = new Progress<int>(n => Progress = Txt.CompressFilesProcessed(n));
             var (before, after, code) = await FolderCompression.RunAsync(Game.Folder, algorithm, progress);
             var saved = before.OnDisk - after.OnDisk;
-            Toasts.Show($"{Name}: {Txt.Size(before.OnDisk)} on disk before, {Txt.Size(after.OnDisk)} now" + (saved > 0 ? $" ({Txt.Size(saved)} smaller)." : ".")
-                + (code != 0 ? $" compact ended with code {code}: files in use were left as they were." : ""), code != 0 && saved == 0 ? ToastKind.Warning : ToastKind.Success);
+            Toasts.Show(Txt.GameCompressResult(Name, Txt.Size(before.OnDisk), Txt.Size(after.OnDisk), saved > 0 ? Txt.Size(saved) : null, code)
+                , code != 0 && saved == 0 ? ToastKind.Warning : ToastKind.Success);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
@@ -643,7 +643,7 @@ internal sealed class GamesHost : IGamesHost
     public string? PickProgram(string? folder)
     {
         // RestoreDirectory: the dialog would leave this (elevated) process's current folder in the game's folder
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = Txt.GamesAddTitle, RestoreDirectory = true };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Txt.ProgramsExeFilter, Title = Txt.GamesAddTitle, RestoreDirectory = true };
         if (folder is not null) dialog.InitialDirectory = folder;
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
