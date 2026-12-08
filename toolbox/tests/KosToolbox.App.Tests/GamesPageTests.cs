@@ -563,7 +563,11 @@ public sealed class GamesPageTests : IDisposable
             var broken = Path.Combine(dir, "broken.jpg");
             File.WriteAllBytes(broken, [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8]);                 // starts like a JPEG, isn't one
             Assert.Equal(Txt.GameImageNotImage, GamesHost.SaveOwnImage(broken, target));
-            Assert.Equal(Txt.GameImageTooManyPixels(GamesHost.OwnImageMaxSide), GamesHost.SaveOwnImage(Save("line.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), GamesHost.OwnImageMaxSide + 1, 1), target));
+            Assert.Equal(25_000_000, GamesHost.OwnImageMaxPixels);
+            Assert.Equal(Txt.GameImageTooManyPixels(25), GamesHost.SaveOwnImage(Save("over.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), 101, 100), target, maxPixels: 10_000));
+            Assert.False(File.Exists(target));                                          // over the pixel cap: refused before decoding
+            Assert.Null(GamesHost.SaveOwnImage(Save("at.png", new System.Windows.Media.Imaging.PngBitmapEncoder(), 100, 100), target, maxPixels: 10_000));
+            File.Delete(target);
             var big = Path.Combine(dir, "big.png");
             using (var f = File.Create(big)) { f.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]); f.SetLength(GamesHost.OwnImageMaxBytes + 1L); }
             Assert.Equal(Txt.GameImageTooBig(20), GamesHost.SaveOwnImage(big, target));
@@ -577,6 +581,21 @@ public sealed class GamesPageTests : IDisposable
             Assert.Matches("^[0-9a-f]{32}\\.png$", Path.GetFileName(a));
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void AsAdministratorAGamesImageIsNeitherWrittenNorRemoved()
+    {
+        var game = new LibraryGame { Id = "kos-test:not-a-real-game-" + Guid.NewGuid(), Launcher = "Steam", Name = "Nothing" };
+        var target = GamesHost.OwnImagePath(game.Id);
+        File.WriteAllText(Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt"), "x");
+        var admin = new GamesHost { Elevated = () => true };
+        Assert.Equal(Txt.GameImageNotAsAdmin, admin.SetOwnImage(game, Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt")));
+        Assert.Equal(Txt.GameImageNotAsAdmin, admin.SetOwnImage(game, null));
+        Assert.False(File.Exists(target));
+        // not elevated, the same file reaches the decoder (and is refused as no image): the refusal above came from the administrator check
+        Assert.Equal(Txt.GameImageNotImage, new GamesHost { Elevated = () => false }.SetOwnImage(game, Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt")));
+        Assert.False(File.Exists(target));
     }
 
     [Fact]

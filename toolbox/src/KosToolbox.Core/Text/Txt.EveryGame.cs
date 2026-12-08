@@ -33,7 +33,7 @@ public static partial class Txt
     public static string GameRemoveImage => L("Remove image", "Remover imagem");
     public static string GameImageFilter => L("Images (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif", "Imagens (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif");
     public static string GameImageTooBig(int mb) => L($"the file is over {mb} MB.", $"o arquivo tem mais de {mb} MB.");
-    public static string GameImageTooManyPixels(int side) => L($"the image is over {side:N0} pixels on a side.", $"a imagem tem mais de {side:N0} pixels de lado.");
+    public static string GameImageTooManyPixels(int millions) => L($"the image has over {millions} million pixels.", $"a imagem tem mais de {millions} milhões de pixels.");
     public static string GameImageNotAsAdmin => L("KOS Toolbox runs as administrator; open it normally to change a game's image (it is kept in your own folder).", "O KOS Toolbox está rodando como administrador; abra-o normalmente para mudar a imagem de um jogo (ela fica na sua própria pasta).");
     public static string GameImageNotImage => L("it isn't a PNG, JPEG, BMP or GIF image KOS can read.", "não é uma imagem PNG, JPEG, BMP ou GIF que o KOS consiga ler.");
     public static string GameImageNotSaved(string why) => L($"Image not used: {why}", $"Imagem não usada: {why}");

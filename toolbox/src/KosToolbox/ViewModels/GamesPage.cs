@@ -577,10 +577,13 @@ internal sealed class GamesHost : IGamesHost
 
     public bool HasOwnImage(LibraryGame game) => File.Exists(OwnImagePath(game.Id));
 
+    /// <summary>Whether this Toolbox runs as administrator (a test sets it).</summary>
+    internal Func<bool> Elevated { get; init; } = () => Core.Execution.Elevation.IsAdmin;
+
     public string? SetOwnImage(LibraryGame game, string? path)
     {
         // The folder is the user's own: as administrator a link planted in it could send the write or the delete anywhere
-        if (Core.Execution.Elevation.IsAdmin) return Txt.GameImageNotAsAdmin;
+        if (Elevated()) return Txt.GameImageNotAsAdmin;
         var target = OwnImagePath(game.Id);
         try
         {
@@ -594,14 +597,14 @@ internal sealed class GamesHost : IGamesHost
     internal static string OwnImagePath(string gameId) =>
         Path.Combine(AppPaths.DataRoot, "Covers", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(gameId)))[..32].ToLowerInvariant() + ".png");
 
-    internal const int OwnImageMaxBytes = 20 * 1024 * 1024, OwnImageMaxSide = 10_000, OwnImageWidth = 600, OwnImageHeight = 900;
+    internal const int OwnImageMaxBytes = 20 * 1024 * 1024, OwnImageMaxPixels = 25_000_000, OwnImageWidth = 600, OwnImageHeight = 900;
 
     /// <summary>
     /// A file the user chose, as a game's image: only PNG, JPEG, BMP or GIF (by their first bytes, each through its own decoder: no other
-    /// installed image codec is ever loaded), at most 20 MB and 10,000 px a side, read through one handle; the first frame is reduced to fit
+    /// installed image codec is ever loaded), at most 20 MB and 25 million pixels (what decoding it takes is bounded too), read through one handle; the first frame is reduced to fit
     /// 600 × 900 and saved again as a PNG (nothing of the file but its pixels is kept). Null = saved, else why not.
     /// </summary>
-    internal static string? SaveOwnImage(string source, string target)
+    internal static string? SaveOwnImage(string source, string target, long maxPixels = OwnImageMaxPixels)
     {
         byte[] bytes;
         using (var f = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -623,7 +626,7 @@ internal sealed class GamesHost : IGamesHost
             if (decoder is null || decoder.Frames.Count == 0) return Txt.GameImageNotImage;
             var frame = decoder.Frames[0]; // its size comes from the header; the pixels are decoded only below, once it's checked
             if (frame.PixelWidth <= 0 || frame.PixelHeight <= 0) return Txt.GameImageNotImage;
-            if (frame.PixelWidth > OwnImageMaxSide || frame.PixelHeight > OwnImageMaxSide) return Txt.GameImageTooManyPixels(OwnImageMaxSide);
+            if ((long)frame.PixelWidth * frame.PixelHeight > maxPixels) return Txt.GameImageTooManyPixels(OwnImageMaxPixels / 1_000_000);
             var scale = Math.Min(1, Math.Min((double)OwnImageWidth / frame.PixelWidth, (double)OwnImageHeight / frame.PixelHeight));
             BitmapSource image = scale < 1 ? new TransformedBitmap(frame, new ScaleTransform(scale, scale)) : frame;
             var encoder = new PngBitmapEncoder();
