@@ -33,6 +33,9 @@ public static class Program
             Names.Signal(Names.ShowUi);
             return 0;
         }
+        // While this thread starts WPF, a pool thread builds the configuration's JSON metadata (the first ConfigStore.Load, ~100 ms):
+        // the interface thread still loads and checks the file itself and reports a failure, as without this.
+        Task.Run(() => { try { ConfigStore.Load(); } catch (Exception) { } });
         ProcessControl.EnablePrivileges();
         EngineHost.EnsureRunning();
         var app = new App();
