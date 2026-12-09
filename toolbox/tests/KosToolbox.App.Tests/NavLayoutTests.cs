@@ -13,10 +13,11 @@ namespace KosToolbox.App.Tests;
 /// </summary>
 public sealed class NavLayoutTests
 {
-    /// <summary>The page keys of the Toolbox before the regroup (main 75e1143), in that sidebar's order.</summary>
+    /// <summary>The page keys of the Toolbox before the regroup (main 75e1143), in that sidebar's order, and the one page added since:
+    /// Home's hardware details, a tab of their own (item 3).</summary>
     static readonly string[] Before =
     [
-        "home", "kos-state", "games", "windows", "power", "gpu", "network", "peripherals", "audio", "startup", "services", "devices",
+        "home", "home-hardware", "kos-state", "games", "windows", "power", "gpu", "network", "peripherals", "audio", "startup", "services", "devices",
         "partitions", "bios", "phone", "install", "windows-update", "debloat", "tools", "cleanup", "latency", "slow", "stability", "settings",
     ];
 
@@ -62,9 +63,10 @@ public sealed class NavLayoutTests
         Assert.Equal("settings", Entries(bar.Foot));
         Assert.Equal("", bar.Foot.Title); // no name to close it by
 
-        // nothing lost, nothing twice: the same 24 keys, an entry's tabs right after it (Home first: the page the window opens on)
+        // nothing lost, nothing twice: the same 24 keys and Home's hardware tab, an entry's tabs right after it (Home first: the page the window opens on)
+        Assert.Equal(25, Before.Length);
         Assert.Equal(Before.Order(), bar.Pages.Select(p => p.Key).Order());
-        Assert.Equal(["home", "kos-state", "games"], bar.Pages.Take(3).Select(p => p.Key));
+        Assert.Equal(["home", "home-hardware", "kos-state", "games"], bar.Pages.Take(4).Select(p => p.Key));
         Assert.Equal(["settings", "phone"], bar.Pages.TakeLast(2).Select(p => p.Key));
 
         // collapsed to icons from the start: every category shows its pages
@@ -96,10 +98,11 @@ public sealed class NavLayoutTests
     public void KosStateAndPhone_AreTabsOfHomeAndOfSettings_UnderTheirOldKeys()
     {
         var bar = new Sidebar();
-        PageViewModel home = bar["home"], state = bar["kos-state"], settings = bar["settings"], phone = bar["phone"], games = bar["games"];
+        PageViewModel home = bar["home"], hardware = bar["home-hardware"], state = bar["kos-state"], settings = bar["settings"], phone = bar["phone"], games = bar["games"];
 
         Assert.Same(home.PageTabs, state.PageTabs);
-        Assert.Equal([(Txt.NavOverview, home), (state.Title, state)], home.PageTabs!.Tabs.Select(t => (t.Title, t.Page)));
+        Assert.Equal([(Txt.NavOverview, home), (hardware.Title, hardware), (state.Title, state)], home.PageTabs!.Tabs.Select(t => (t.Title, t.Page)));
+        Assert.Same(home, hardware.NavPage);
         Assert.Equal([(Txt.TabGeneral, settings), (phone.Title, phone)], settings.PageTabs!.Tabs.Select(t => (t.Title, t.Page)));
         Assert.Same(home, state.NavPage);      // the row marked and the title in the window's header
         Assert.Same(settings, phone.NavPage);
@@ -129,8 +132,10 @@ public sealed class NavLayoutTests
         Assert.Same(home, home.PageTabs.Selected.Page); // another entry's page doesn't move the tab
 
         // a click on a tab asks the window for its page; the mark moves only when the window shows it
-        home.PageTabs.Selected = home.PageTabs.Tabs[1];
+        home.PageTabs.Selected = home.PageTabs.Tabs[2];
         Assert.Same(state, bar.Asked);
+        home.PageTabs.Selected = home.PageTabs.Tabs[1];
+        Assert.Same(hardware, bar.Asked);
         Assert.Same(home, home.PageTabs.Selected.Page);
     }
 
@@ -140,13 +145,13 @@ public sealed class NavLayoutTests
         foreach (var key in Before)
             data.Add(key, key switch
             {
-                "home" or "kos-state" or "games" => "overview/" + (key == "games" ? "games" : "home"),
+                "home" or "home-hardware" or "kos-state" or "games" => "overview/" + (key == "games" ? "games" : "home"),
                 "windows" or "power" or "network" or "services" or "startup" or "windows-update" => "windows/" + key,
                 "gpu" or "peripherals" or "audio" or "devices" or "bios" or "partitions" => "hardware/" + key,
                 "install" or "debloat" or "cleanup" or "tools" => "apps/" + key,
                 "latency" or "slow" or "stability" => "diagnose/" + key,
                 _ => "/settings", // settings and phone
-            }, key is "kos-state" or "phone" ? 1 : key is "home" or "settings" ? 0 : -1);
+            }, key is "kos-state" ? 2 : key is "home-hardware" or "phone" ? 1 : key is "home" or "settings" ? 0 : -1);
         return data;
     }
 

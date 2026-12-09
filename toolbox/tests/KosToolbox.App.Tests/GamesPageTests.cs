@@ -788,4 +788,44 @@ public sealed class GamesPageTests : IDisposable
         Assert.Equal([false, true, true], page.Detail!.Groups.Take(3).Select(g => g.IsOpen));      // and the groups stay as the user had them
         Assert.Equal(Txt.FieldsSet(1, 3), page.Detail.Groups[1].SetText);
     }
+
+    [Fact]
+    public async Task HomeGetsTheGamesPlayedLastAndTheLastGamemodeSession_WithoutFillingTheGrid()
+    {
+        var host = new FakeHost();
+        var page = new GamesPageViewModel(host);
+        var (recent, last) = await page.HomeAsync();
+        Assert.Equal(["VALORANT", "Counter-Strike 2"], recent.Select(t => t.Name));       // newest first; a game never played isn't one to keep playing
+        Assert.Null(last);                                                                // no session recorded yet
+        Assert.Empty(page.Tiles);                                                         // Home's read is not the grid's
+        Assert.DoesNotContain("save", host.Calls);
+
+        var older = new GameSessionSummary { Start = new DateTime(2026, 12, 1, 20, 0, 0), Minutes = 30, Fps = 200 };
+        var newest = new GameSessionSummary { Start = new DateTime(2026, 12, 6, 21, 0, 0), Minutes = 72, Fps = 312, Low1 = 221 };
+        host.HistoryFile.Games["alanwake2"] = [older];
+        host.HistoryFile.Games["cs2"] = [newest];
+        host.HistoryFile.Games["notinthelibrary"] = [new GameSessionSummary { Start = new DateTime(2026, 11, 1), Minutes = 10 }];
+        (recent, last) = await page.HomeAsync(1);
+        Assert.Equal("VALORANT", Assert.Single(recent).Name);
+        Assert.Equal(Txt.HomeLastSession("Counter-Strike 2", Txt.GameHistoryLine(newest.Start, 72, 312, 221, null, null)), last);   // the library's name for the program
+
+        host.HistoryFile.Games["notinthelibrary"].Insert(0, new GameSessionSummary { Start = new DateTime(2026, 12, 8), Minutes = 5 });
+        Assert.StartsWith(Txt.HomeLastSession("notinthelibrary", ""), (await page.HomeAsync()).LastSession);                        // a program the library doesn't have: its own name
+        host.File = null;                                                                 // KOS Engine hasn't written the library yet
+        Assert.Empty((await page.HomeAsync()).Recent);
+    }
+
+    [Fact]
+    public void HomesSentenceCountsTheLinesThatNeedALook()
+    {
+        HomeSystemRow Row(string key, HomeLevel level, bool visible = true) => new(key, key, null!) { Level = level, IsVisible = visible };
+        Assert.True(Row("post", HomeLevel.Warning).NeedsALook);
+        Assert.True(Row("post", HomeLevel.Error).NeedsALook);
+        Assert.False(Row("post", HomeLevel.Error, visible: false).NeedsALook);            // a hidden line has nothing to say
+        Assert.False(Row("anticheat", HomeLevel.Normal).NeedsALook);                      // all is well: shown, not counted
+        Assert.True(Row("pending", HomeLevel.Normal).NeedsALook);                         // a restart that waits
+        Assert.True(Row("update", HomeLevel.Normal).NeedsALook);                          // a KOS update
+        Assert.NotEqual(Txt.HomeLook(0), Txt.HomeLook(1));
+        Assert.Contains("2", Txt.HomeLook(2));
+    }
 }

@@ -117,6 +117,24 @@ public sealed class GamesPageViewModel : PageViewModel
     /// <summary>Opens Games › Every game on a tab (the GPU and Peripherals pages' "In gamemode" links); set by the main window.</summary>
     public static Action<string>? OpenEveryGame { get; set; }
 
+    /// <summary>Home's cards: the games played last (covers read as the grid's are) and the last gamemode session's line. Two small files
+    /// are read (the engine's library and the history): no launcher is scanned, and the grid is not filled.</summary>
+    internal async Task<(IReadOnlyList<GameTile> Recent, string? LastSession)> HomeAsync(int count = 5)
+    {
+        var (library, history) = await Task.Run(() =>
+        {
+            try { return (_host.Library(), _host.History()); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return ((GameLibraryFile?)null, new GameHistoryFile()); }
+        });
+        var games = library?.Games ?? [];
+        var recent = games.Where(g => g.LastPlayed is not null).OrderByDescending(g => g.LastPlayed).Take(count).Select(g => new GameTile(g, g.Program)).ToList();
+        foreach (var t in recent) _ = LoadImage(t);
+        var last = history.Games.SelectMany(g => g.Value.Select(s => (Program: g.Key, Session: s))).OrderByDescending(x => x.Session.Start).FirstOrDefault();
+        if (last.Session is not { } s) return (recent, null);
+        var name = games.FirstOrDefault(g => GameHistory.For(history, g.Program is { } p ? g.Programs.Append(p) : g.Programs).Contains(s))?.Name ?? last.Program;
+        return (recent, Txt.HomeLastSession(name, Txt.GameHistoryLine(s.Start, s.Minutes, s.Fps, s.Low1, s.CpuTemp, s.GpuTemp)));
+    }
+
     public GamesPageViewModel() : this(new GamesHost()) { }
 
     internal GamesPageViewModel(IGamesHost host) : base("games", Txt.PageGames, "", Txt.PageGamesSubtitle)

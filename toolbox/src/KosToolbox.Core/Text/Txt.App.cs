@@ -57,10 +57,14 @@ public static partial class Txt
     public static string PageHomeSubtitle => L("Hardware, system status and pending changes.", "Hardware, estado do sistema e mudanças pendentes.");
 
     // ---------- Home: list and inspector ----------
-    public static string HomeHardwareHeader => "HARDWARE";
-    public static string HomeSystemHeader => L("SYSTEM", "SISTEMA");
-    public static string HomeHardwareCrumb => L("Home › Hardware", "Início › Hardware");
-    public static string HomeSystemCrumb => L("Home › System", "Início › Sistema");
+    public static string HomeLook(int count) => count == 0 ? L("Nothing needs a look", "Nada precisa de atenção")
+        : count == 1 ? L("1 thing needs a look", "1 coisa precisa de atenção") : L($"{count} things need a look", $"{count} coisas precisam de atenção");
+    public static string HomeGamemode => "Gamemode";
+    public static string HomeLastSession(string game, string line) => L($"Last session: {game}, {line}", $"Última sessão: {game}, {line}");
+    public static string HomeNoSession => L("No gamemode session recorded yet.", "Nenhuma sessão do Gamemode registrada ainda.");
+    public static string HomeGamemodeLink => L("What gamemode changes", "O que o Gamemode muda");
+    public static string HomeKeepPlaying => L("Keep playing", "Continuar jogando");
+    public static string HomeAllGames => L("All games", "Ver todos");
     public static string HomeSystemStatus => L("System status", "Estado do sistema");
     public static string HomePendingTitle => L("Pending changes", "Mudanças pendentes");
     public static string HomeSixtySeconds => L(" · 60 seconds", " · 60 segundos");
@@ -209,8 +213,8 @@ public static partial class Txt
     public static string SectionData => L("Data", "Dados");
     public static string SectionAbout => L("About", "Sobre");
     public static string PrefMemoryRead => L("Read memory SPD and timings at startup", "Ler o SPD e os timings da memória ao abrir");
-    public static string PrefMemoryReadDetail => L("When the toolbox opens, runs CPU-Z from the KOS tools folder in the background (no window, about 10 seconds) so Home › Memory already shows the SPD and timings. Only as administrator.",
-        "Quando o Toolbox abre, roda o CPU-Z da pasta de ferramentas do KOS em segundo plano (sem janela, cerca de 10 segundos) para que Início › Memória já mostre o SPD e os timings. Só como administrador.");
+    public static string PrefMemoryReadDetail => L("When the toolbox opens, runs CPU-Z from the KOS tools folder in the background (no window, about 10 seconds) so Home › Hardware › Memory already shows the SPD and timings. Only as administrator.",
+        "Quando o Toolbox abre, roda o CPU-Z da pasta de ferramentas do KOS em segundo plano (sem janela, cerca de 10 segundos) para que Início › Hardware › Memória já mostre o SPD e os timings. Só como administrador.");
     public static string PrefAnimations => L("Enable animations", "Ativar animações");
     public static string PrefAnimationsDetail => L("Short transitions on pages, groups, menus and buttons, and smooth scrolling. Independent of the Windows animation setting (Accessibility › Visual effects).",
         "Transições curtas em páginas, grupos, menus e botões, e rolagem suave. Independente da configuração de animação do Windows (Acessibilidade › Efeitos visuais).");

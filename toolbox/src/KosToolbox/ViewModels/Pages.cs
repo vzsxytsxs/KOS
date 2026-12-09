@@ -135,12 +135,12 @@ public sealed class CatalogPageViewModel : PageViewModel
 
 public enum HomeLevel { Muted, Normal, Warning, Error }
 
-/// <summary>A row under System on Home; selected, its section shows in the inspector. Rows with nothing to say are hidden.</summary>
+/// <summary>A line of Home's state card: what it is about and what it says now; a click opens its section under it. Lines with nothing to say are hidden.</summary>
 public sealed class HomeSystemRow(string key, string name, HomeViewModel home) : ObservableObject
 {
     string _sub = "";
     HomeLevel _level;
-    bool _visible, _selected;
+    bool _visible, _open;
 
     public string Key => key;
     public string Name => name;
@@ -149,16 +149,20 @@ public sealed class HomeSystemRow(string key, string name, HomeViewModel home) :
     /// <summary>The colour of its dot: warning and error brushes only for warnings and errors.</summary>
     public HomeLevel Level { get => _level; set => Set(ref _level, value); }
     public bool IsVisible { get => _visible; set => Set(ref _visible, value); }
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    public bool IsOpen { get => _open; set => Set(ref _open, value); }
+    /// <summary>Counted in the card's sentence: a warning, an error, a restart that waits or a KOS update (not a line that only says all is well).</summary>
+    public bool NeedsALook => IsVisible && (Level >= HomeLevel.Warning || Key is "pending" or "update");
 }
 
-/// <summary>Home: a list of the hardware and of the system's state on the left, the selected row's details on the right (CPU when it opens).</summary>
+/// <summary>Home › Overview: what needs a look first (each line opens its section in place), the live tiles (a click opens Home › Hardware on
+/// that device), the last gamemode session and the games played last. The hardware's details are Home › Hardware, over this same object.</summary>
 public sealed partial class HomeViewModel : PageViewModel
 {
     IReadOnlyList<string> _pending = Array.Empty<string>();
     PostSetupReport? _postSetup;
-    string? _kosNotice, _kosCheckedFor;
+    string? _kosNotice, _kosCheckedFor, _lastSession;
     object? _selection, _inspector;
+    IReadOnlyList<GameTile> _recent = Array.Empty<GameTile>();
 
     public HomeViewModel() : base("home", Txt.PageHome, "", Txt.PageHomeSubtitle)
     {
@@ -170,6 +174,10 @@ public sealed partial class HomeViewModel : PageViewModel
         });
         OpenKosStateCommand = new RelayCommand(() => KosStatePageViewModel.Open?.Invoke());
         SelectCommand = new RelayCommand(p => { if (p is not null) Select(p); });
+        OpenHardwareCommand = new RelayCommand(p => { if (p is not null) Select(p); OpenHardware?.Invoke(); });
+        OpenGameCommand = new RelayCommand(p => { if (p is GameTile t) OpenGame?.Invoke(t.Game.Id); });
+        OpenGamesCommand = new RelayCommand(() => OpenGames?.Invoke());
+        OpenEveryGameCommand = new RelayCommand(() => GamesPageViewModel.OpenEveryGame?.Invoke("performance"));
         Logs = new LogStatusViewModel();
         Logs.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LogStatusViewModel.HasProblem)) UpdateSystemRows(); };
         Update.PropertyChanged += (_, _) => UpdateSystemRows();
@@ -180,8 +188,7 @@ public sealed partial class HomeViewModel : PageViewModel
             new HomeSystemRow("bootguard", Txt.BootGuardHomeTitle, this),
             new HomeSystemRow("update", Txt.UpdateHomeTitle, this), new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
             new HomeSystemRow("anticheat", Txt.AntiCheatTitle, this),
-            new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("status", Txt.HomeSystemStatus, this),
-            new HomeSystemRow("logs", Txt.LogProblemTitle, this),
+            new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("logs", Txt.LogProblemTitle, this),
         };
         InitLive();
         UpdateSystemRows();
@@ -189,18 +196,39 @@ public sealed partial class HomeViewModel : PageViewModel
     }
 
     public IReadOnlyList<HomeSystemRow> SystemRows { get; }
-    /// <summary>What the inspector shows: a <see cref="HardwareInspector"/> or a <see cref="HomeSystemRow"/>.</summary>
+    /// <summary>The state card's sentence: how many lines need a look.</summary>
+    public string StateTitle => Txt.HomeLook(LookCount);
+    public int LookCount => SystemRows.Count(r => r.NeedsALook);
+    /// <summary>Home › Hardware: the chosen device's graph, figures and details.</summary>
     public object? Inspector { get => _inspector; private set => Set(ref _inspector, value); }
     public ICommand SelectCommand { get; }
+    /// <summary>A live tile of Overview: Home › Hardware, on that device.</summary>
+    public ICommand OpenHardwareCommand { get; }
+    public ICommand OpenGameCommand { get; }
+    public ICommand OpenGamesCommand { get; }
+    public ICommand OpenEveryGameCommand { get; }
+    /// <summary>Set by the window: where the cards' clicks go (another page of the Toolbox).</summary>
+    internal Action? OpenHardware { get; set; }
+    internal Action<string>? OpenGame { get; set; }
+    internal Action? OpenGames { get; set; }
+    /// <summary>The games played last and the last gamemode session's line, from the Games page (the engine's library file and the history file: nothing is scanned).</summary>
+    internal Func<Task<(IReadOnlyList<GameTile> Recent, string? LastSession)>>? GamesSource { get; set; }
+    public IReadOnlyList<GameTile> RecentGames { get => _recent; private set { Set(ref _recent, value); Raise(nameof(HasRecentGames)); } }
+    public bool HasRecentGames => _recent.Count > 0;
+    public string LastSession { get => _lastSession ?? Txt.HomeNoSession; private set => Set(ref _lastSession, value); }
 
-    /// <summary>A hardware row or a system row; the details of a hardware row are read in the background (cached, except disks).</summary>
+    async Task LoadGamesAsync()
+    {
+        if (GamesSource is null) return;
+        (RecentGames, LastSession) = await GamesSource();
+    }
+
+    /// <summary>A device's tile; its details are read in the background (cached, except disks).</summary>
     internal void Select(object item)
     {
-        if (ReferenceEquals(item, _selection)) return;
+        if (ReferenceEquals(item, _selection) || item is not MonitorCard card) return;
         _selection = item;
         foreach (var c in Hardware.Concat(Resources)) c.IsSelected = ReferenceEquals(c, item);
-        foreach (var r in SystemRows) r.IsSelected = ReferenceEquals(r, item);
-        if (item is not MonitorCard card) { Inspector = item; return; }
         var inspector = new HardwareInspector(card);
         Inspector = inspector;
         if (card.LoadDetail is { } load) MainViewModel.Fire(LoadDetailAsync(inspector, load));
@@ -224,10 +252,10 @@ public sealed partial class HomeViewModel : PageViewModel
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
         Row("anticheat", true, AntiCheat.Sub, AntiCheat.Level);
-        Row("pending", true, Txt.HomePending(_pending.Count), HasPending ? HomeLevel.Normal : HomeLevel.Muted);
-        Row("status", true, Txt.HomeStatusCount(SystemStatus.Count), HomeLevel.Muted);
+        Row("pending", HasPending, Txt.HomePending(_pending.Count), HomeLevel.Normal);
         Row("logs", Logs.HasProblem, Logs.Problem ?? "", HomeLevel.Warning);
-        if (_selection is HomeSystemRow { IsVisible: false }) Select(Cpu);
+        Raise(nameof(LookCount));
+        Raise(nameof(StateTitle));
     }
 
     public IReadOnlyList<string> Pending { get => _pending; private set { Set(ref _pending, value); Raise(nameof(HasPending)); } }
@@ -251,6 +279,7 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override async Task RefreshAsync()
     {
+        MainViewModel.Fire(LoadGamesAsync()); // beside the rest: the cards fill in when the two files are read
         var (pending, postSetup) = await Task.Run(() =>
         {
             var names = TweakEngine.Instance.Pending.Current().Keys
@@ -266,7 +295,6 @@ public sealed partial class HomeViewModel : PageViewModel
         });
         Pending = pending;
         PostSetup = postSetup;
-        SystemStatus = await Task.Run(ReadStatus);
         KosNotice = await KosNoticeAsync();
         BootGuard.Refresh();
         UpdateSystemRows();
