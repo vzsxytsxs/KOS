@@ -336,7 +336,8 @@ public static class GpuTuner
 
     /// <param name="throughput">Also the PCIe throughput, which NVML measures over 20 ms per direction (blocks meanwhile).</param>
     /// <param name="effective">Also the effective clock (the driver's clock samples): only the GPU page asks for it (KOS Engine never shows it, and two readers would split its samples).</param>
-    public static GpuSensors ReadSensors(string busId, bool throughput = true, bool effective = false)
+    /// <param name="throttle">Also the clock throttle reasons (~12 ms of CPU on a GTX 1650 SUPER): Home skips them while the GPU detail is closed.</param>
+    public static GpuSensors ReadSensors(string busId, bool throughput = true, bool effective = false, bool throttle = true)
     {
         lock (Gate)
         {
@@ -364,7 +365,7 @@ public static class GpuTuner
                 PcieGenMax = U(d, "nvmlDeviceGetMaxPcieLinkGeneration"),
                 PcieWidthMax = U(d, "nvmlDeviceGetMaxPcieLinkWidth"),
                 PState = U(d, "nvmlDeviceGetPerformanceState"),
-                ThrottleReasons = U64(d, "nvmlDeviceGetCurrentClocksThrottleReasons"),
+                ThrottleReasons = throttle ? U64(d, "nvmlDeviceGetCurrentClocksThrottleReasons") : null,
                 VoltageUv = Nvapi.ReadVoltage(busId),
                 HotspotC = hotspot,
                 MemoryJunctionC = junction,
