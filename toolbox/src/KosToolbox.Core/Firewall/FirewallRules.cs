@@ -43,48 +43,46 @@ public static class FirewallRules
     public static bool? Current(FirewallConfig config, FirewallRule target) => config.Rules.FirstOrDefault(r => Same(r, target))?.Allow;
 
     /// <summary>
-    /// Adds the custom rules no custom rule has the name of yet, in either language for a preset's rule (the name is saved in the
-    /// language of the day it was added, so after a switch the same preset would otherwise come back as a second rule); returns how
-    /// many were added.
+    /// Adds the custom rules that aren't there yet; returns how many were added. A preset's rule is there when a rule has its
+    /// <see cref="FirewallRule.Preset"/> id, or (a rule an older KOS Firewall added, without the id) has its name in either language
+    /// (the name is saved in the language of the day it was added) and exactly its direction, protocol, ports, addresses and program.
+    /// A rule of the user's with a preset's name but anything else in it isn't the preset's. Any other custom rule: by name.
     /// </summary>
     public static int AddMissing(FirewallConfig config, IEnumerable<FirewallRule> rules)
     {
         var added = 0;
         foreach (var rule in rules)
         {
-            var names = Names(rule.Name);
-            if (config.Rules.Any(r => r.Kind == FirewallRuleKind.Custom && names.Contains(r.Name, StringComparer.OrdinalIgnoreCase))) continue;
+            if (config.Rules.Any(r => r.Kind == FirewallRuleKind.Custom && Is(r, rule))) continue;
             config.Rules.Add(rule);
             added++;
         }
         return added;
     }
 
+    static bool Is(FirewallRule have, FirewallRule rule)
+    {
+        if (rule.Preset is not { } id) return string.Equals(have.Name, rule.Name, StringComparison.OrdinalIgnoreCase);
+        if (have.Preset is not null) return have.Preset == id;
+        string en, pt;
+        using (UiLanguage.Use(false)) en = AllPresets().Single(p => p.Preset == id).Name;
+        using (UiLanguage.Use(true)) pt = AllPresets().Single(p => p.Preset == id).Name;
+        return (string.Equals(have.Name, en, StringComparison.OrdinalIgnoreCase) || string.Equals(have.Name, pt, StringComparison.OrdinalIgnoreCase))
+            && have.Direction == rule.Direction && have.Protocol == rule.Protocol && have.LocalPorts == rule.LocalPorts && have.RemotePorts == rule.RemotePorts
+            && string.IsNullOrEmpty(have.RemoteAddresses) && string.IsNullOrEmpty(have.Path);
+    }
+
     /// <summary>Every custom rule a preset adds (FirewallRulesTests checks that no preset method is left out of this).</summary>
     internal static FirewallRule[] AllPresets() => [.. Ntp(), .. NetworkDiscovery()];
 
-    /// <summary>
-    /// A preset rule's name in both languages; any other name as it is.
-    /// shortcut: a user's own custom rule named exactly like a preset counts as that preset; a stable preset id would tell them apart.
-    /// </summary>
-    static string[] Names(string name)
-    {
-        string[] en, pt;
-        using (UiLanguage.Use(false)) en = AllPresets().Select(r => r.Name).ToArray();
-        using (UiLanguage.Use(true)) pt = AllPresets().Select(r => r.Name).ToArray();
-        for (var i = 0; i < en.Length; i++)
-            if (string.Equals(name, en[i], StringComparison.OrdinalIgnoreCase) || string.Equals(name, pt[i], StringComparison.OrdinalIgnoreCase)) return [en[i], pt[i]];
-        return [name];
-    }
-
     /// <summary>Time sync: UDP out to port 123.</summary>
     public static FirewallRule[] Ntp() =>
-        [new() { Kind = FirewallRuleKind.Custom, Name = Txt.FwPresetNtpRule, Protocol = Wfp.ProtocolUdp, RemotePorts = "123" }];
+        [new() { Kind = FirewallRuleKind.Custom, Preset = "kos-preset-ntp", Name = Txt.FwPresetNtpRule, Protocol = Wfp.ProtocolUdp, RemotePorts = "123" }];
 
     /// <summary>Finding and being found on the local network (NetBIOS, SSDP/UPnP, WS-Discovery, mDNS, LLMNR, file sharing): inbound, by local port.</summary>
     public static FirewallRule[] NetworkDiscovery() =>
     [
-        new() { Kind = FirewallRuleKind.Custom, Name = Txt.FwPresetDiscoveryUdp, Direction = FirewallDirection.In, Protocol = Wfp.ProtocolUdp, LocalPorts = "137, 138, 1900, 3702, 5353, 5355" },
-        new() { Kind = FirewallRuleKind.Custom, Name = Txt.FwPresetDiscoveryTcp, Direction = FirewallDirection.In, Protocol = Wfp.ProtocolTcp, LocalPorts = "139, 445, 2869, 5357, 5358" },
+        new() { Kind = FirewallRuleKind.Custom, Preset = "kos-preset-discovery-udp", Name = Txt.FwPresetDiscoveryUdp, Direction = FirewallDirection.In, Protocol = Wfp.ProtocolUdp, LocalPorts = "137, 138, 1900, 3702, 5353, 5355" },
+        new() { Kind = FirewallRuleKind.Custom, Preset = "kos-preset-discovery-tcp", Name = Txt.FwPresetDiscoveryTcp, Direction = FirewallDirection.In, Protocol = Wfp.ProtocolTcp, LocalPorts = "139, 445, 2869, 5357, 5358" },
     ];
 }
