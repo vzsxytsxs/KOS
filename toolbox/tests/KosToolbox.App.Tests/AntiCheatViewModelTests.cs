@@ -173,7 +173,7 @@ public sealed class AntiCheatViewModelTests
         Assert.Equal(0, applied);
     }
 
-    static string Source(params string[] path)
+    internal static string Source(params string[] path)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
