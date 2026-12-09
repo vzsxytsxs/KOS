@@ -274,10 +274,12 @@ public sealed partial class HomeViewModel
     async Task<HardwareDetail?> GpuDetailAsync()
     {
         if (_gpu is not { } gpu) return null;
+        // Home's samples skip the detail-only figures while this row isn't selected: read them now, before the detail shows.
+        var s = await Task.Run(() => { try { return GpuTuner.ReadSensors(gpu.Device.BusId, effective: false); } catch { return gpu.Sensors; } });
+        if (_gpuLive is not null) _gpuLive.Rows = GpuPageViewModel.Format(s);
         if (_gpuDetail is null)
         {
             var driver = await Task.Run(() => { try { return GpuTuner.DriverVersion(); } catch { return null; } });
-            var s = gpu.Sensors;
             _gpuLive = new InfoSection(Txt.HwSensors) { Rows = GpuPageViewModel.Format(s) };
             var overview = new DetailTab(Txt.NavOverview);
             overview.Sections.Add(_gpuLive);

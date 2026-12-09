@@ -10,6 +10,8 @@
     <Title>KOS Firewall</Title>
     <Product>KOS Firewall</Product>
     <StartupObject>KosFirewallApp.Program</StartupObject>
+    <!-- No dynamic PGO: the runtime stops compiling each hot ReadyToRun method twice more in the background (Phase 17b, A2). -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\KosToolbox\KosToolbox.csproj" />

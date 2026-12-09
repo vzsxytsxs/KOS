@@ -59,4 +59,51 @@ public class FanCurveTests
         Assert.NotNull(FanCurve.Problem(Curve, 20, 40, 100));                                                   // hysteresis too large
         Assert.Null(FanCurve.Problem(new[] { new FanPoint(40, 40), new FanPoint(85, 70) }, 3, 40, 70));          // card with a 70 % maximum
     }
+
+    /// <summary>Phase 17b, A3: opening the toolbox asked for the same curve twice and each write restarted the engine's curve.</summary>
+    [Fact]
+    public void TheSameRequestIsNotWrittenAgainButEveryChangeIs()
+    {
+        if (!Execution.Elevation.IsAdmin) return; // the Governor folder is an administrators' folder (CI runs elevated)
+        var path = GovernorFanCurve.FilePath;
+        if (File.Exists(path)) File.Delete(path); // the sandbox's folder may not exist yet
+        static GovernorFanCurve Request() => new() { Enabled = true, BusId = "00000000:01:00.0", Points = Curve.ToList(), Hysteresis = 4 };
+
+        Assert.True(Request().SaveIfChanged()); // nothing saved yet
+        var stamp = File.GetLastWriteTimeUtc(path);
+        var text = File.ReadAllText(path);
+        Assert.False(Request().SaveIfChanged());
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
+
+        var changes = new Action<GovernorFanCurve>[]
+        {
+            c => c.Enabled = false,
+            c => c.BusId = "00000000:02:00.0",
+            c => c.Hysteresis = 5,
+            c => c.Points = new() { new(40, 40), new(60, 65), new(80, 100) }, // one percent
+            c => c.Points = new() { new(40, 40), new(60, 60) },               // one point fewer
+        };
+        foreach (var change in changes)
+        {
+            var c = Request();
+            change(c);
+            Assert.True(c.SaveIfChanged());
+            Assert.NotEqual(text, File.ReadAllText(path));
+            Assert.True(Request().SaveIfChanged()); // and back
+            Assert.Equal(text, File.ReadAllText(path));
+        }
+
+        File.WriteAllText(path, "{ not json"); // unreadable: written again
+        Assert.True(Request().SaveIfChanged());
+        Assert.Equal(text, File.ReadAllText(path));
+
+        File.WriteAllText(path, """{ "Enabled": true, "BusId": "00000000:01:00.0", "Hysteresis": 4, "Points": null }"""); // written again, no exception
+        Assert.True(Request().SaveIfChanged());
+        Assert.Equal(text, File.ReadAllText(path));
+
+        File.WriteAllText(path, text + "\n"); // the same request, other bytes: only "always" writes it again
+        Assert.False(Request().SaveIfChanged());
+        Assert.True(Request().SaveIfChanged(always: true)); // the user chose Curve
+        Assert.Equal(text, File.ReadAllText(path));
+    }
 }

@@ -10,6 +10,8 @@
     <ApplicationIcon>..\..\..\toolbox\src\KosToolbox\Assets\kos.ico</ApplicationIcon>
     <Title>KOS Builder</Title>
     <StartupObject>KosBuilderApp.Program</StartupObject>
+    <!-- No dynamic PGO: the runtime stops compiling each hot ReadyToRun method twice more in the background (Phase 17b, A2). -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="KosBuilder.App.Tests" />
