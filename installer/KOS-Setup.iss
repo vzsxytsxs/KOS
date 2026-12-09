@@ -830,13 +830,17 @@ begin
   if not DirExists(Old) and not IsInstalled('equalizer') then Exit;
   Toolbox := ExpandConstant('{commonpf64}\KOS\toolbox\');
   if not (FileExists(Toolbox + 'KosToolbox.exe') and FileExists(Toolbox + 'KosEqApo.dll')) then begin
-    Log('KOS Equalizer''s folder stays: KOS Toolbox with the equalizer isn''t installed.');
-    Exit;
-  end;
-  Status('Moving KOS Equalizer into KOS Toolbox...');
-  if Run(Toolbox + 'KosToolbox.exe', '--equalizer-move') <> 0 then begin
-    Log('KOS Equalizer''s folder stays: its effect couldn''t be registered from KOS Toolbox''s folder (see the Toolbox log).');
-    Exit;
+    // No KOS Toolbox to carry it: no release updates the old app any more, so it's turned off everywhere and goes too.
+    if not EqualizerOffEverywhere then begin
+      Log('KOS Equalizer''s folder stays: KOS Toolbox with the equalizer isn''t installed, and KOS Equalizer couldn''t be turned off on every device.');
+      Exit;
+    end;
+  end else begin
+    Status('Moving KOS Equalizer into KOS Toolbox...');
+    if Run(Toolbox + 'KosToolbox.exe', '--equalizer-move') <> 0 then begin
+      Log('KOS Equalizer''s folder stays: its effect couldn''t be registered from KOS Toolbox''s folder (see the Toolbox log).');
+      Exit;
+    end;
   end;
   if DirExists(Old) then begin
     ClearAppDir(Old); // a DLL still in use is renamed and removed at the next restart

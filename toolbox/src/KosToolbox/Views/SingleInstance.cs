@@ -25,23 +25,44 @@ static class SingleInstance
         if (first)
         {
             _show = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{app}.ShowUi");
-            _equalizer = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{app}.ShowEqualizer");
+            _equalizer = Own($@"Local\{app}.ShowEqualizer");
             return true;
         }
         AllowSetForegroundWindow(-1); // this start is in front (the user just started it): the first copy may take the focus
-        try
-        {
-            if (equalizer)
-            {
-                using var tab = EventWaitHandle.OpenExisting($@"Local\{app}.ShowEqualizer");
-                tab.Set();
-            }
-            using var show = EventWaitHandle.OpenExisting($@"Local\{app}.ShowUi");
-            show.Set();
-        }
+        try { Ask(app, equalizer); }
         catch (UnauthorizedAccessException) { Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath); } // its event is the administrator's: focus its window from here
         catch (WaitHandleCannotBeOpenedException) { } // it's closing
         return false;
+    }
+
+    /// <summary>
+    /// The first copy's Equalizer event, only when it made it: one that already exists was made by another process before this copy ran
+    /// (perhaps one that isn't elevated, to switch an elevated window's page whenever it likes), so it isn't listened to (the tray then only
+    /// brings the window forward). shortcut: ShowUi and the Ui mutex keep the old behaviour (an existing name is used); a DACL or a private
+    /// namespace for all three is the fuller fix.
+    /// </summary>
+    internal static EventWaitHandle? Own(string name)
+    {
+        try
+        {
+            var handle = new EventWaitHandle(false, EventResetMode.AutoReset, name, out var made);
+            if (made) return handle;
+            handle.Dispose();
+        }
+        catch (Exception e) when (e is WaitHandleCannotBeOpenedException or UnauthorizedAccessException) { } // another object by that name
+        return null;
+    }
+
+    /// <summary>
+    /// Asks the running copy to come to the front, first to open the Equalizer tab when <paramref name="equalizer"/>. A copy without that
+    /// event (a KOS Toolbox from before Phase 17, still open during an update) only comes to the front.
+    /// </summary>
+    internal static void Ask(string app, bool equalizer)
+    {
+        if (equalizer && EventWaitHandle.TryOpenExisting($@"Local\{app}.ShowEqualizer", out var tab))
+            using (tab) tab.Set();
+        using var show = EventWaitHandle.OpenExisting($@"Local\{app}.ShowUi");
+        show.Set();
     }
 
     /// <summary>Lets a new copy start while this one closes (restarting as administrator).</summary>

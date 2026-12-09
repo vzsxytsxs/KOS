@@ -152,13 +152,19 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>"--equalizer" (KOS Engine's tray, also forwarded to a Toolbox already open): Audio on its Equalizer tab, read once.</summary>
-    public bool OpenEqualizer()
+    public bool OpenEqualizer() => OpenEqualizer(Pages, SelectedPage, p => SelectedPage = p, Fire);
+
+    /// <summary>
+    /// The Audio page on its Equalizer tab: selected (its visit reads the tab), or, when it already is the page shown, read again here
+    /// (selecting it again would read nothing). False without an Audio page.
+    /// </summary>
+    internal static bool OpenEqualizer(IEnumerable<PageViewModel> pages, PageViewModel? selected, Action<PageViewModel> select, Action<Task> run)
     {
-        if (Pages.OfType<AudioPageViewModel>().FirstOrDefault() is not { } audio) return false;
-        var here = ReferenceEquals(SelectedPage, audio);
+        if (pages.OfType<AudioPageViewModel>().FirstOrDefault() is not { } audio) return false;
+        var here = ReferenceEquals(selected, audio);
         audio.ShowEqualizer();
-        if (here) Fire(audio.RefreshAsync());
-        else SelectedPage = audio;
+        if (here) run(audio.RefreshAsync());
+        else select(audio);
         return true;
     }
 
