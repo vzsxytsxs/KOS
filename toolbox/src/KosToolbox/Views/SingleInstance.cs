@@ -14,7 +14,7 @@ namespace KosToolbox.Views;
 /// Where the names live: an elevated copy keeps its mutex and events in a private namespace of this session that only an elevated
 /// administrator's process can create or open (<see cref="AdminPrefix"/>), so a process without administrator rights can't make them first
 /// to stop the app from starting or to signal its window. It also holds the session's plain mutex name, so a start without administrator
-/// rights still finds it (and, refused access, brings its window forward by path). An unelevated copy (only KOS Toolbox runs so) uses the
+/// rights still finds it (and, finding no event it may use, brings its window forward by path). An unelevated copy (only KOS Toolbox runs so) uses the
 /// session's plain names: whatever could make those first runs as the same user and could do as much to that copy anyway.
 /// </para>
 /// </summary>
@@ -40,9 +40,9 @@ static class SingleInstance
             }
             prefix = admin;
         }
-        bool first, refused = false;
+        bool first;
         try { _running = new Mutex(false, $"{prefix}{app}.Ui", out first); }
-        catch (UnauthorizedAccessException) { first = false; refused = true; } // a copy runs as administrator and this one doesn't
+        catch (UnauthorizedAccessException) { first = false; } // a copy runs as administrator and this one doesn't
         if (first)
         {
             _show = new EventWaitHandle(false, EventResetMode.AutoReset, $"{prefix}{app}.ShowUi");
@@ -53,20 +53,19 @@ static class SingleInstance
             return true;
         }
         AllowSetForegroundWindow(-1); // this start is in front (the user just started it): the first copy may take the focus
-        Reach(app, equalizer, prefix, refused, () => Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath));
+        Reach(app, equalizer, prefix, () => Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath));
         return false;
     }
 
     /// <summary>
-    /// A start that found the app running asks it to come forward. Refused its mutex, the running copy is an administrator's and this start
-    /// isn't: that copy's events are in its private namespace (or, from before Phase 17c, the administrator's), so its window is focused from here.
+    /// A start that found the app running asks it to come forward. When this start isn't elevated and the running copy is, that copy's
+    /// events are in its private namespace (or, from before Phase 17c, the administrator's), so its window is focused from here by path:
+    /// with UAC on, such a start may open the elevated copy's plain mutex (seen in the VM) and then finds no event under the plain names.
     /// </summary>
-    internal static void Reach(string app, bool equalizer, string prefix, bool refused, Action focus)
+    internal static void Reach(string app, bool equalizer, string prefix, Action focus)
     {
-        if (refused) { focus(); return; }
         try { Ask(app, equalizer, prefix); }
-        catch (UnauthorizedAccessException) { focus(); } // its event is the administrator's
-        catch (WaitHandleCannotBeOpenedException) { } // it's closing
+        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { focus(); } // or it's closing: no window, nothing happens
     }
 
     /// <summary>

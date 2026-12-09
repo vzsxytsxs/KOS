@@ -39,15 +39,19 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
-    public void AStartRefusedTheRunningCopysMutexFocusesItsWindowFromHere()
+    public void AStartThatFindsNoEventItMayUseFocusesTheRunningWindowFromHere()
     {
-        // A start without administrator rights while an elevated copy runs: refused the plain mutex, and that copy's events aren't under
-        // the plain names (they're in its private namespace), so asking through them would find nothing and the start would end unseen.
+        // A start without administrator rights while an elevated copy runs: that copy's events aren't under the plain names (they're in its
+        // private namespace; with UAC on its plain mutex still opened, in the VM), so asking through them finds nothing and the start would end unseen.
         var app = "KosTest" + Guid.NewGuid().ToString("N");
         var focused = 0;
-        Views.SingleInstance.Reach(app, equalizer: true, @"Local\", refused: true, () => focused++);
+        Views.SingleInstance.Reach(app, equalizer: true, @"Local\", () => focused++);
         Assert.Equal(1, focused);
-        Views.SingleInstance.Reach(app, equalizer: false, @"Local\", refused: false, () => focused++); // not refused, and none runs any more: it closed
+
+        // A copy that listens on the plain names (an unelevated one) is asked through its events, not focused from here.
+        using var show = new EventWaitHandle(false, EventResetMode.ManualReset, $@"Local\{app}.ShowUi");
+        Views.SingleInstance.Reach(app, equalizer: false, @"Local\", () => focused++);
         Assert.Equal(1, focused);
+        Assert.True(show.WaitOne(0));
     }
 }
