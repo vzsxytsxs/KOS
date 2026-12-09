@@ -138,9 +138,11 @@ Invoke-Check 'Installers' {
 # ---------- the KOS apps and the first boot ----------
 Invoke-Check 'KOS apps' {
     # Copied by the build (steps\install\14-kos-apps.ps1) into KOS Setup's folders, without debug symbols.
-    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; equalizer = 'KosEqualizer.exe'; builder = 'KosBuilder.exe' }.GetEnumerator()) {
+    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; builder = 'KosBuilder.exe' }.GetEnumerator()) {
         Test-Item 'KOS apps' (Test-Path "$env:ProgramFiles\KOS\$($app.Key)\$($app.Value)") "Program Files\KOS\$($app.Key)\$($app.Value)"
     }
+    # The equalizer's audio effect beside KOS Toolbox (KOS Equalizer, its own app before Phase 17, is gone).
+    Test-Item 'KOS apps' ((Test-Path "$env:ProgramFiles\KOS\toolbox\KosEqApo.dll") -and -not (Test-Path "$env:ProgramFiles\KOS\equalizer")) 'Program Files\KOS\toolbox\KosEqApo.dll, no KOS\equalizer'
     Test-Item 'KOS apps' (-not (Get-ChildItem "$env:ProgramFiles\KOS" -Recurse -Filter *.pdb -ErrorAction SilentlyContinue)) 'no debug symbols under Program Files\KOS'
     # RunOnce (84-first-boot): KOS Engine at sign-in, the .NET 8 Desktop Runtime the other apps need, and the assistant registered.
     $engineTask = Get-ScheduledTask -TaskName 'KOS Engine' -ErrorAction SilentlyContinue

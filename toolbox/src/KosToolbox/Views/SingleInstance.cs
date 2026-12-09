@@ -4,19 +4,20 @@ using System.Windows;
 namespace KosToolbox.Views;
 
 /// <summary>
-/// One window per KOS app (KOS Toolbox, KOS Firewall, KOS Equalizer): a second start brings the first one's window to the front
-/// and exits, as KOS Governor's interface does.
+/// One window per KOS app (KOS Toolbox, KOS Firewall): a second start brings the first one's window to the front and exits, as KOS
+/// Governor's interface does. KOS Toolbox started with "--equalizer" (KOS Engine's tray) also asks the first one to open Audio › Equalizer:
+/// a second event, which carries nothing but "open that tab".
 /// </summary>
 static class SingleInstance
 {
     static Mutex? _running;
-    static EventWaitHandle? _show;
+    static EventWaitHandle? _show, _equalizer;
 
     /// <summary>
     /// True for the first copy (call <see cref="ShowOnRequest"/> once its window exists). False when the app already runs: its
-    /// window was asked to come to the front, and this start should exit.
+    /// window was asked to come to the front (and, with <paramref name="equalizer"/>, to open the Equalizer tab), and this start should exit.
     /// </summary>
-    public static bool Claim(string app)
+    public static bool Claim(string app, bool equalizer = false)
     {
         bool first;
         try { _running = new Mutex(false, $@"Local\{app}.Ui", out first); }
@@ -24,11 +25,17 @@ static class SingleInstance
         if (first)
         {
             _show = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{app}.ShowUi");
+            _equalizer = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{app}.ShowEqualizer");
             return true;
         }
         AllowSetForegroundWindow(-1); // this start is in front (the user just started it): the first copy may take the focus
         try
         {
+            if (equalizer)
+            {
+                using var tab = EventWaitHandle.OpenExisting($@"Local\{app}.ShowEqualizer");
+                tab.Set();
+            }
             using var show = EventWaitHandle.OpenExisting($@"Local\{app}.ShowUi");
             show.Set();
         }
@@ -44,18 +51,23 @@ static class SingleInstance
         _running = null;
     }
 
-    /// <summary>Brings the window to the front whenever another start asks.</summary>
-    public static void ShowOnRequest(Window window)
+    /// <summary>Brings the window to the front whenever another start asks; <paramref name="openEqualizer"/> runs (on the window's thread) when it asks for the Equalizer tab.</summary>
+    public static void ShowOnRequest(Window window, Action? openEqualizer = null)
     {
         if (_show is not { } show) return;
+        WaitHandle[] events = _equalizer is { } eq ? [show, eq] : [show];
         new Thread(() =>
         {
-            while (show.WaitOne())
+            while (true)
+            {
+                var which = WaitHandle.WaitAny(events);
                 window.Dispatcher.BeginInvoke(() =>
                 {
+                    if (which == 1) openEqualizer?.Invoke();
                     if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
                     window.Activate();
                 });
+            }
         }) { IsBackground = true, Name = "Show window" }.Start();
     }
 

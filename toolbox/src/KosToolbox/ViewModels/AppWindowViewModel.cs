@@ -3,7 +3,7 @@ using System.Windows.Input;
 namespace KosToolbox.ViewModels;
 
 /// <summary>
-/// The window of a KOS app that is a single page (KOS Firewall, KOS Equalizer): that page under the toolbox's header, with its
+/// The window of a KOS app that is a single page (KOS Firewall, KOS Builder): that page under the toolbox's header, with its
 /// toasts and theme (<see cref="Views.AppWindow"/>).
 /// </summary>
 public sealed class AppWindowViewModel : ObservableObject

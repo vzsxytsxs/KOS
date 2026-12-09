@@ -7,7 +7,7 @@ using KosToolbox.Core.Tools;
 namespace KosToolbox.Core.Execution;
 
 /// <summary>
-/// The other KOS apps (KOS Governor, KOS Firewall, KOS Equalizer, KOS Builder), which ask for administrator when they start. Installed in
+/// The other KOS apps (KOS Governor, KOS Firewall, KOS Builder; KOS Equalizer is the toolbox's Audio › Equalizer tab since Phase 17), which ask for administrator when they start. Installed in
 /// %ProgramFiles%\KOS\&lt;folder&gt;; a copy of the toolbox run from the repository also finds them in their publish folder.
 /// </summary>
 public static class KosApps

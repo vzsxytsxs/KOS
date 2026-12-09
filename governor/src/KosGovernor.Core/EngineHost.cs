@@ -285,7 +285,6 @@ public static class EngineHost
     public static string? UiPath => Find("governor", "KosGovernor.exe");
     public static string? ToolboxPath => Find("toolbox", "KosToolbox.exe");
     public static string? FirewallPath => Find("firewall", "KosFirewall.exe");
-    public static string? EqualizerPath => Find("equalizer", "KosEqualizer.exe");
     /// <summary>The instant replay's process, installed beside the engine.</summary>
     public static string? ReplayPath => Find("engine", "KosReplay.exe");
 
@@ -643,7 +642,8 @@ internal sealed class Tray : IDisposable
         if (EngineHost.ToolboxPath is not null) AppendMenu(menu, MfString, CmdToolbox, Txt.EngMenuOpen("KOS Toolbox"));
         if (EngineHost.UiPath is not null) AppendMenu(menu, MfString, CmdOpen, Txt.EngMenuOpen("KOS Governor"));
         if (EngineHost.FirewallPath is not null) AppendMenu(menu, MfString, CmdFirewall, Txt.EngMenuOpen("KOS Firewall"));
-        if (EngineHost.EqualizerPath is not null) AppendMenu(menu, MfString, CmdEqualizer, Txt.EngMenuOpen("KOS Equalizer"));
+        // KOS Equalizer is KOS Toolbox's Audio › Equalizer tab since Phase 17 (a Toolbox already open switches to it)
+        if (EngineHost.ToolboxPath is not null) AppendMenu(menu, MfString, CmdEqualizer, Txt.EngMenuOpen("KOS Equalizer"));
         AppendMenu(menu, MfSeparator, 0, null);
         // The text after the \t is shown right-aligned (the hotkey).
         AppendMenu(menu, MfString | (_engine.Gamemode ? MfChecked : 0), CmdGamemode, $"Gamemode\t{HotkeyText(config.Hotkey)}");
@@ -663,7 +663,7 @@ internal sealed class Tray : IDisposable
             case CmdOpen: Open(EngineHost.UiPath); break;
             case CmdToolbox: Open(EngineHost.ToolboxPath); break;
             case CmdFirewall: Open(EngineHost.FirewallPath); break;
-            case CmdEqualizer: Open(EngineHost.EqualizerPath); break;
+            case CmdEqualizer: Open(EngineHost.ToolboxPath, "--equalizer"); break;
             case CmdStatus: _status.Show(); break;
             case CmdGamemode: _engine.RequestToggle(); break;
             case CmdKillswitch: ToggleKillswitch(); break;
@@ -701,13 +701,18 @@ internal sealed class Tray : IDisposable
 
     static void SwitchProfile(int index) => ConfigStore.SetActiveProfile(index);
 
-    static void Open(string? exe)
+    static void Open(string? exe, params string[] args)
     {
         if (exe is null) return;
         // The engine is elevated, so what it starts is too: only a file SYSTEM or Administrators own (a user could put a file
         // where a missing app would be found, e.g. a repository-style folder at the drive's root).
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } problem) { Log.Warn($"Not opening {exe}: {problem}"); return; }
-        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })?.Dispose(); }
+        try
+        {
+            var start = new ProcessStartInfo(exe) { UseShellExecute = false };
+            foreach (var a in args) start.ArgumentList.Add(a);
+            Process.Start(start)?.Dispose();
+        }
         catch (Exception ex) { Log.Error($"Opening {Path.GetFileName(exe)} failed", ex); }
     }
 

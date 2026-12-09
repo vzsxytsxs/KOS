@@ -86,7 +86,20 @@ public static class Program
         if (args.Length is 2 or 3 && args[0] == Core.Debloat.DiscordDebloat.LogonArgument)
             return Core.Debloat.DiscordDebloat.RunAtLogonAsync(args[1], args.Length == 3 ? args[2] : "").GetAwaiter().GetResult();
 
-        if (!Views.SingleInstance.Claim("KosToolbox")) return 0; // already open: its window comes to the front
+        // KOS Setup, before removing KOS Toolbox: the equalizer off for every device (registration included), no window. 1 = not every one.
+        if (args is ["--equalizer-uninstall"])
+        {
+            try { return Core.Audio.EqRegistration.DeactivateAll().Count == 0 ? 0 : 1; }
+            catch (Exception ex) { Log.Error("Equalizer: turning off for the uninstaller failed", ex); return 1; }
+        }
+        // KOS Setup, updating from KOS Equalizer (before Phase 17): its effect registered from this folder now, then the old folder can go.
+        if (args is ["--equalizer-move"])
+        {
+            try { Core.Audio.EqRegistration.MoveFromOldFolder(); return 0; }
+            catch (Exception ex) { Log.Error("Equalizer: moving the effect's registration to KOS Toolbox's folder failed", ex); return 1; }
+        }
+
+        if (!Views.SingleInstance.Claim("KosToolbox", equalizer: args is ["--equalizer"])) return 0; // already open: its window comes to the front
         App.Phase("runtime");
         var app = new App();
         app.InitializeComponent(); // the theme and every page's templates

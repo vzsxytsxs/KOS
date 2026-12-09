@@ -406,7 +406,7 @@ public partial class KosStartCoreTests
     }
 
     static readonly string[] DefaultQuick = ["wifi", "bluetooth", "volume", "kos"];
-    static readonly string[] DefaultPins = ["KOS Toolbox", "KOS Governor", "KOS Firewall", "KOS Equalizer", "File Explorer", "Settings", "Task Manager", "Terminal"];
+    static readonly string[] DefaultPins = ["KOS Toolbox", "KOS Governor", "KOS Firewall", "File Explorer", "Settings", "Task Manager", "Terminal"];
 
     [Theory]
     [InlineData("")]

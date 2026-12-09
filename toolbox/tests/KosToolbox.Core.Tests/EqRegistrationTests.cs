@@ -15,6 +15,20 @@ public class EqRegistrationTests
     static FxValue? After(EqFxPlan plan, string name) => plan.Changes.Single(c => c.Name == name).After;
 
     [Fact]
+    public void TheUpdateMovesTheRegistrationOnlyFromKosEqualizersOldFolderToKosToolboxs()
+    {
+        var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        Assert.Equal(Path.Combine(pf, "KOS", "toolbox", "KosEqApo.dll"), EqRegistration.InstalledDll);  // beside KosToolbox.exe since Phase 17
+        Assert.Equal(Path.Combine(pf, "KOS", "equalizer", "KosEqApo.dll"), EqRegistration.OldDll);
+        var (old, now) = (EqRegistration.OldDll, EqRegistration.InstalledDll);
+        Assert.True(EqRegistration.MovesRegistration(old, old, now));
+        Assert.True(EqRegistration.MovesRegistration(old.ToUpperInvariant(), old, now));        // the registry's case doesn't matter
+        Assert.False(EqRegistration.MovesRegistration(now, old, now));                          // moved already
+        Assert.False(EqRegistration.MovesRegistration(null, old, now));                         // never registered (turned on nowhere)
+        Assert.False(EqRegistration.MovesRegistration(@"D:\elsewhere\KosEqApo.dll", old, now)); // not KOS Setup's path: left as it is
+    }
+
+    [Fact]
     public void ReplacingTheOtherEqualizerPutsBackWhatItWrappedAndTakesTheEndpointSlot()
     {
         // This PC's headset as the other equalizer left it, with its record of the originals.

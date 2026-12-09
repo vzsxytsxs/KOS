@@ -104,7 +104,6 @@ public sealed class MainViewModel : ObservableObject
         new("app-governor", Txt.AppGovernorLink, "", Txt.AppGovernorSubtitle, "governor", "KosGovernor.exe",
             "M2,9 V14 M5,5 V14 M8,7 V14 M11,2 V14 M14,6 V14"), // its logo's bars
         new("app-firewall", Txt.AppFirewallLink, "", Txt.AppFirewallSubtitle, "firewall", "KosFirewall.exe"),
-        new("app-equalizer", Txt.AppEqualizerLink, "", Txt.AppEqualizerSubtitle, "equalizer", "KosEqualizer.exe"),
         new("app-builder", Txt.AppBuilderLink, "", Txt.AppBuilderSubtitle, "builder", "KosBuilder.exe"),
     ];
 
@@ -132,12 +131,13 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>
     /// What the command line asks to open (KOS Start's buttons start the toolbox with these): "--page &lt;key&gt;" selects that page,
-    /// "--item &lt;catalog id&gt;" the page and tab that holds that setting, "--every-game &lt;tab&gt;" Games › Every game on that tab (the
+    /// "--item &lt;catalog id&gt;" the page and tab that holds that setting, "--equalizer" Audio › Equalizer (KOS Engine's tray), "--every-game &lt;tab&gt;" Games › Every game on that tab (the
     /// equalizer's link) and "--game &lt;program or library id&gt;" that game's page (KOS Governor's links). Anything else, or a key no page
     /// has, opens Home as usual.
     /// </summary>
     public bool OpenFromArguments(IReadOnlyList<string> args)
     {
+        if (args is ["--equalizer"]) return OpenEqualizer();
         if (Pages.OfType<GamesPageViewModel>().FirstOrDefault() is { } games && GamesTarget(games, args) is { } open)
         {
             SelectedPage = games;
@@ -148,6 +148,17 @@ public sealed class MainViewModel : ObservableObject
         if (page is null) return false;
         SelectedPage = page;
         if (tab is not null && page is CatalogPageViewModel catalog) catalog.SelectedTab = tab;
+        return true;
+    }
+
+    /// <summary>"--equalizer" (KOS Engine's tray, also forwarded to a Toolbox already open): Audio on its Equalizer tab, read once.</summary>
+    public bool OpenEqualizer()
+    {
+        if (Pages.OfType<AudioPageViewModel>().FirstOrDefault() is not { } audio) return false;
+        var here = ReferenceEquals(SelectedPage, audio);
+        audio.ShowEqualizer();
+        if (here) Fire(audio.RefreshAsync());
+        else SelectedPage = audio;
         return true;
     }
 

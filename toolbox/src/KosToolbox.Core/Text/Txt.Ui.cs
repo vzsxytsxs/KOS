@@ -1100,6 +1100,7 @@ public static partial class Txt
     public static string EqChangedSince => L("The device's effects were changed since (a driver update?): turn it off, then on again.", "Os efeitos do dispositivo mudaram desde então (uma atualização de driver?): desligue e ligue de novo.");
     public static string EqNoEffectsKey => L("This device has no audio effects key.", "Este dispositivo não tem chave de efeitos de áudio.");
     public static string EqOffFor(string device) => L($"KOS Equalizer is off for {device}", $"O KOS Equalizer está desligado para {device}");
+    public static string EqMovedToToolbox => L("KOS Equalizer's audio effect was moved to KOS Toolbox's folder", "O efeito de áudio do KOS Equalizer foi movido para a pasta do KOS Toolbox");
     public static string EqAudioNoRestart(string error) => L($"Windows Audio didn't restart ({error}).", $"O Áudio do Windows não reiniciou ({error}).");
     public static string EqAudioNoRestartAfter(string done, string error) => L($"{done}, but Windows Audio didn't restart ({error}). Restart Windows Audio in Services, or the PC.", $"{done}, mas o Áudio do Windows não reiniciou ({error}). Reinicie o Áudio do Windows em Serviços, ou o PC.");
     public static string EqBoostTooHigh(string max) => L($"The curve boosts more than +{max} dB; lower the bands or the preamp.", $"A curva aumenta mais de +{max} dB; abaixe as bandas ou o pré-amp.");

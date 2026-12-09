@@ -20,6 +20,7 @@
                 <ResourceDictionary Source="Views/KosStateTemplates.xaml" />
                 <ResourceDictionary Source="Views/PeripheralTemplates.xaml" />
                 <ResourceDictionary Source="Views/AudioTemplates.xaml" />
+                <ResourceDictionary Source="Views/EqualizerTemplates.xaml" />
                 <ResourceDictionary Source="Views/FramesTemplates.xaml" />
                 <ResourceDictionary Source="Views/PhoneTemplates.xaml" />
                 <ResourceDictionary Source="Views/GamesTemplates.xaml" />

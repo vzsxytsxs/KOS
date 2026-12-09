@@ -8,11 +8,12 @@ namespace KosToolbox.App.Tests;
 public sealed class KosAppLinksTests
 {
     [Fact]
-    public void TheKosAppsGroupOpensGovernorFirewallEqualizerAndBuilder_EachFromItsOwnFolder()
+    public void TheKosAppsGroupOpensGovernorFirewallAndBuilder_EachFromItsOwnFolder()
     {
+        // the equalizer is a tab of the Audio page since Phase 17, not an app of its own
         var links = MainViewModel.KosAppLinks();
-        Assert.Equal(["app-governor", "app-firewall", "app-equalizer", "app-builder"], links.Select(l => l.Key));
-        Assert.Equal(["governor/KosGovernor.exe", "firewall/KosFirewall.exe", "equalizer/KosEqualizer.exe", "builder/KosBuilder.exe"], links.Select(l => $"{l.Folder}/{l.Exe}"));
+        Assert.Equal(["app-governor", "app-firewall", "app-builder"], links.Select(l => l.Key));
+        Assert.Equal(["governor/KosGovernor.exe", "firewall/KosFirewall.exe", "builder/KosBuilder.exe"], links.Select(l => $"{l.Folder}/{l.Exe}"));
         var builder = links[^1];
         Assert.Equal(Txt.AppBuilderLink, builder.Title);
         Assert.Equal(Txt.AppBuilderSubtitle, builder.Subtitle);

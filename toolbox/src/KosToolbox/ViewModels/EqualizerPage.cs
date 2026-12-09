@@ -8,9 +8,8 @@ using System.Windows.Threading;
 using KosToolbox.Core.Audio;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
-using KosToolbox.ViewModels;
 
-namespace KosEqualizerApp;
+namespace KosToolbox.ViewModels;
 
 /// <summary>
 /// A playback or recording device in KOS Equalizer: whether KOS Equalizer is on for it (read from the system, and again after every click), its
@@ -266,11 +265,7 @@ public sealed class EqDeviceViewModel : ObservableObject
     }
     /// <summary>"In gamemode: …" — the gamemode profile is chosen in KOS Toolbox › Games › Every game › Audio.</summary>
     public string GamemodeSummary => Txt.InGamemode(_gamemodeName ?? Txt.EqGamemodeNone);
-    public ICommand ChangeInGamesCommand { get; } = new RelayCommand(() =>
-    {
-        try { KosToolbox.Core.Execution.KosApps.Start("toolbox", "KosToolbox.exe", "--every-game", "audio"); }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { Toasts.Show(ex.Message, ToastKind.Error); }
-    });
+    public ICommand ChangeInGamesCommand { get; } = new RelayCommand(() => GamesPageViewModel.OpenEveryGame?.Invoke("audio"));
     /// <summary>
     /// The picked name (null: "" = flat or none). A built-in preset the device doesn't have yet (<see cref="EqPresets"/>, listed with
     /// its profiles) becomes one of its profiles now, its own copy.

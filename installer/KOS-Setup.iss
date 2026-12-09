@@ -45,13 +45,12 @@ Name: "default"; Description: "Selected parts"; Flags: iscustom
 
 ; The order here is the order of Parts in [Code].
 [Components]
-Name: "toolbox"; Description: "KOS Toolbox"; Types: default
+Name: "toolbox"; Description: "KOS Toolbox (with the equalizer, which was KOS Equalizer)"; Types: default
 Name: "scripts"; Description: "KOS scripts (KOS Toolbox runs them)"; Types: default
 Name: "tools"; Description: "KOS tools (NVIDIA Profile Inspector, Radeon Software Slimmer)"
 Name: "governor"; Description: "KOS Governor (process rules, gamemode; needs KOS Engine)"; Types: default
 Name: "engine"; Description: "KOS Engine (tray, gamemode, dark mode for classic apps)"; Types: default
 Name: "firewall"; Description: "KOS Firewall (needs KOS Engine)"; Types: default
-Name: "equalizer"; Description: "KOS Equalizer"; Types: default
 Name: "builder"; Description: "KOS Builder (builds the KOS ISO; needs a KOS checkout)"
 
 [Tasks]
@@ -69,7 +68,7 @@ Filename: "{commonpf64}\KOS\toolbox\KosToolbox.exe"; Description: "Open KOS Tool
 
 [Code]
 const
-  PartCount = 8;
+  PartCount = 7;
   InstallerKey = 'SOFTWARE\KOS\Installer';
   DefaultSource = 'https://github.com/{#Repo}/releases/latest/download/';
 
@@ -99,7 +98,6 @@ begin
     'governor': Result := 'KosGovernor.exe';
     'engine': Result := 'KosEngine.exe';
     'firewall': Result := 'KosFirewall.exe';
-    'equalizer': Result := 'KosEqualizer.exe';
     'builder': Result := 'KosBuilder.exe';
   else Result := '';
   end;
@@ -115,7 +113,6 @@ begin
     'governor': Result := 'KosGovernor.zip';
     'engine': Result := 'KosEngine.zip';
     'firewall': Result := 'KosFirewall.zip';
-    'equalizer': Result := 'KosEqualizer.zip';
     'builder': Result := 'KosBuilder.zip';
   end;
 end;
@@ -236,7 +233,7 @@ var
   Problem: String;
 begin
   Parts[0] := 'toolbox'; Parts[1] := 'scripts'; Parts[2] := 'tools'; Parts[3] := 'governor';
-  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'equalizer'; Parts[7] := 'builder';
+  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'builder';
   Source := ExpandConstant('{param:SOURCE|' + DefaultSource + '}');
   if IsUrl(Source) and (Copy(Source, Length(Source), 1) <> '/') then Source := Source + '/';
   Manifest := ExpandConstant('{tmp}\kos-release.ini');
@@ -453,9 +450,10 @@ begin
   Sleep(1500);
   for I := 0 to PartCount - 1 do
     if PartExe(Parts[I]) <> '' then Run(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ' + PartExe(Parts[I]));
+  Run(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosEqualizer.exe'); // KOS Equalizer's own app, before Phase 17
 end;
 
-{ An app's folder emptied for the new files. A DLL in use (KOS Equalizer's audio effect inside the audio service, KOS Shell's
+{ An app's folder emptied for the new files. A DLL in use (the equalizer's audio effect inside the audio service, KOS Shell's
   inside other apps) can't be deleted: it's renamed and removed at the next restart. }
 procedure ClearAppDir(Dir: String);
 var
@@ -804,6 +802,49 @@ begin
   end;
 end;
 
+{ The equalizer off on every device it's on for (its effect registration goes with the last one): before KOS Toolbox (or KOS
+  Equalizer's folder, before Phase 17) is removed. KOS Equalizer's own app when its folder is still there, else KOS Toolbox when it
+  carries the effect (a KOS Toolbox from before Phase 17 doesn't know the switch: it would open its window). True = nothing stays on. }
+function EqualizerOffEverywhere: Boolean;
+var
+  OldExe, Toolbox: String;
+  Code: Integer;
+begin
+  OldExe := ExpandConstant('{commonpf64}\KOS\equalizer\KosEqualizer.exe');
+  Toolbox := ExpandConstant('{commonpf64}\KOS\toolbox\');
+  if FileExists(OldExe) then Result := Exec(OldExe, '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)
+  else if FileExists(Toolbox + 'KosEqApo.dll') and FileExists(Toolbox + 'KosToolbox.exe') then
+    Result := Exec(Toolbox + 'KosToolbox.exe', '--equalizer-uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)
+  else Result := True;
+end;
+
+{ KOS Equalizer was an app of its own before Phase 17 (Program Files\KOS\equalizer): it's KOS Toolbox's Audio › Equalizer tab now, with
+  the same effect DLL beside KosToolbox.exe. Where the effect is registered at the old folder, KOS Toolbox registers it at its own
+  (same file, same class: the devices and the profiles don't change) and restarts the audio service; then the old folder and its
+  installer entry go. A failure leaves the old folder (removing it would leave the devices it's on for silent), logged. }
+procedure RetireOldEqualizer;
+var
+  Old, Toolbox: String;
+begin
+  Old := ExpandConstant('{commonpf64}\KOS\equalizer');
+  if not DirExists(Old) and not IsInstalled('equalizer') then Exit;
+  Toolbox := ExpandConstant('{commonpf64}\KOS\toolbox\');
+  if not (FileExists(Toolbox + 'KosToolbox.exe') and FileExists(Toolbox + 'KosEqApo.dll')) then begin
+    Log('KOS Equalizer''s folder stays: KOS Toolbox with the equalizer isn''t installed.');
+    Exit;
+  end;
+  Status('Moving KOS Equalizer into KOS Toolbox...');
+  if Run(Toolbox + 'KosToolbox.exe', '--equalizer-move') <> 0 then begin
+    Log('KOS Equalizer''s folder stays: its effect couldn''t be registered from KOS Toolbox''s folder (see the Toolbox log).');
+    Exit;
+  end;
+  if DirExists(Old) then begin
+    ClearAppDir(Old); // a DLL still in use is renamed and removed at the next restart
+    RemoveDir(Old);
+  end;
+  RegDeleteValue(HKLM64, InstallerKey, 'equalizer');
+end;
+
 procedure InstallParts;
 var
   I: Integer;
@@ -836,9 +877,9 @@ begin
     Part := Parts[I];
     if IsInstalled(Part) and not WizardIsComponentSelected(Part) then begin
       Status('Removing ' + Part + '...');
-      // KOS Equalizer stays if it couldn't be taken off every device: removing its effect DLL would leave those devices silent.
-      if (Part = 'equalizer') and (Run(AddBackslash(PartDir(Part)) + PartExe(Part), '--uninstall') <> 0) then
-        Log('KOS Equalizer couldn''t be turned off on every device: it stays installed.')
+      // KOS Toolbox stays if the equalizer couldn't be taken off every device: removing its effect DLL would leave those devices silent.
+      if (Part = 'toolbox') and not EqualizerOffEverywhere then
+        Log('The equalizer couldn''t be turned off on every device: KOS Toolbox stays installed.')
       else begin
         if (Part = 'engine') and (EngineCommand('--setup sign-in off') <> 0) then // Windows' Start menu is back already (above)
           Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
@@ -859,6 +900,7 @@ begin
       RaiseException(Info(Part, 'name') + ' wasn''t installed: ' + PartExe(Part) + ' is missing after extracting.');
     RegWriteStringValue(HKLM64, InstallerKey, Part, Info(Part, 'id'));
   end;
+  RetireOldEqualizer;
   // Checked again before the legacy files are deleted by path: a link a user planted in bin after the first check (L3: bin absent at the start) is refused here, so
   // no path goes through it.
   if DirExists(ExpandConstant('{commonappdata}\TheKOS')) then begin
@@ -1037,20 +1079,19 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Kos, Engine, Equalizer, Data: String;
+  Kos, Engine, Data: String;
   Code: Integer;
   KeepEqualizer: Boolean;
 begin
   if CurUninstallStep <> usUninstall then Exit;
   Kos := ExpandConstant('{commonpf64}\KOS');
   Engine := Kos + '\engine\KosEngine.exe';
-  Equalizer := Kos + '\equalizer\KosEqualizer.exe';
   Data := ExpandConstant('{commonappdata}\TheKOS');
   StopEngine; // KOS Firewall is off already (InitializeUninstall)
   if InstalledReg('engine') and FileExists(Engine) and not (Exec(Engine, '--setup sign-in off', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
     Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
-  KeepEqualizer := FileExists(Equalizer) and not (Exec(Equalizer, '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0));
-  if KeepEqualizer then Log('KOS Equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
+  KeepEqualizer := not EqualizerOffEverywhere;
+  if KeepEqualizer then Log('The equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
   // The phone API's Windows Firewall rule (KOS Firewall's own rule goes with its config); exit 1 when there is none.
@@ -1058,8 +1099,9 @@ begin
   // The boot safety net: its SYSTEM task runs the Toolbox, and nothing would confirm a good start without KOS Engine.
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "TheKOS\Boot safety net" /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
   DelIf(Data + '\BootGuard');
-  DelIf(Kos + '\toolbox'); DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder');
-  if not KeepEqualizer then DelIf(Kos + '\equalizer');
+  DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder');
+  // The equalizer's effect is in KOS Toolbox's folder (or KOS Equalizer's, before Phase 17): both stay while a device still plays through it.
+  if not KeepEqualizer then begin DelIf(Kos + '\toolbox'); DelIf(Kos + '\equalizer'); end;
   RemoveDir(Kos);
   // KOS's data goes too. On a KOS Windows install, what its setup put in TheKOS (scripts, tools, bin, the baseline) stays.
   if RegValueExists(HKLM64, 'SOFTWARE\TheKOS', 'Profile') or DirExists(Data + '\bin') then begin

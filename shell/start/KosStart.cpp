@@ -255,10 +255,11 @@ namespace
     std::shared_ptr<const std::vector<App>> Apps() { std::lock_guard g(g_appsLock); return g_apps; }
 
     /// The KOS apps by name, when the Apps folder has no shortcut for them (an image without Start menu shortcuts).
+    /// (KOS Equalizer is KOS Toolbox's Audio › Equalizer tab since Phase 17: no app of its own.)
     std::wstring KosAppPath(const std::wstring& name)
     {
         static const std::pair<const wchar_t*, const wchar_t*> known[] = { { L"KOS Toolbox", L"toolbox\\KosToolbox.exe" }, { L"KOS Governor", L"governor\\KosGovernor.exe" },
-            { L"KOS Firewall", L"firewall\\KosFirewall.exe" }, { L"KOS Equalizer", L"equalizer\\KosEqualizer.exe" }, { L"KOS Builder", L"builder\\KosBuilder.exe" } };
+            { L"KOS Firewall", L"firewall\\KosFirewall.exe" }, { L"KOS Builder", L"builder\\KosBuilder.exe" } };
         wchar_t* pf = nullptr;
         std::wstring result;
         for (auto& [n, rel] : known)

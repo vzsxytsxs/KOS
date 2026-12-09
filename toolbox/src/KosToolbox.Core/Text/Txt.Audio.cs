@@ -2,11 +2,13 @@ using KosToolbox.Core.Audio;
 
 namespace KosToolbox.Core.Text;
 
-/// <summary>Texts for the Audio page and the per-device audio settings (KOS Equalizer shows the same panel).</summary>
+/// <summary>Texts for the Audio page and the per-device audio settings (its Equalizer tab shows the same panel).</summary>
 public static partial class Txt
 {
+    public static string AudioDevicesTab => L("Devices", "Dispositivos");
+    public static string AudioEqualizerTab => L("Equalizer", "Equalizador");
     public static string PageAudio => L("Audio", "Áudio");
-    public static string PageAudioSubtitle => L("Playback and recording devices: default device, volume, format, exclusive mode and enhancements.", "Dispositivos de reprodução e gravação: dispositivo padrão, volume, formato, modo exclusivo e aprimoramentos.");
+    public static string PageAudioSubtitle => L("Playback and recording devices: default device, volume, format, exclusive mode, enhancements and an equalizer for each.", "Dispositivos de reprodução e gravação: dispositivo padrão, volume, formato, modo exclusivo, aprimoramentos e um equalizador para cada um.");
     public static string AudioPlaybackHeader => L("PLAYBACK", "REPRODUÇÃO");
     public static string AudioRecordingHeader => L("RECORDING", "GRAVAÇÃO");
     public static string AudioNone => L("No active audio device found.", "Nenhum dispositivo de áudio ativo encontrado.");

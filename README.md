@@ -19,7 +19,7 @@
 |---|---|---|
 | [`toolbox/`](toolbox/README.md) | **KOS Toolbox**: tweaks, startup, power, services, devices, BIOS, NVIDIA GPU, cleanup, network, app installer, peripherals | [docs/toolbox.md](docs/toolbox.md) |
 | `toolbox/src/KosFirewall` | **KOS Firewall**: allow-list firewall on the Windows Filtering Platform, hosts editor | [docs/firewall.md](docs/firewall.md) |
-| `toolbox/src/KosEqualizer` | **KOS Equalizer**: per-device equalizer as an audio effect | [docs/equalizer.md](docs/equalizer.md) |
+| `toolbox/apo` | **KOS Equalizer**: per-device equalizer as an audio effect (KOS Toolbox's Audio › Equalizer tab) | [docs/equalizer.md](docs/equalizer.md) |
 | [`governor/`](governor/README.md) | **KOS Governor** and **KOS Engine** (tray): process rules, gamemode, network killswitch, GPU fan curve | [docs/governor.md](docs/governor.md) |
 | `shell/` | **KOS Shell** (C++): transparent taskbar, dark mode for classic apps. Off by default | [docs/shell.md](docs/shell.md) |
 | `phone/` | **KOS phone app** (Android): the PC's readings, gamemode and profile from the phone, over KOS Engine's phone API (off by default, local network only) | [docs/phone-app.md](docs/phone-app.md), [docs/phone-api.md](docs/phone-api.md) |

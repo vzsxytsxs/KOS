@@ -18,7 +18,7 @@ namespace KosStart
 {
     std::vector<std::wstring> DefaultPins()
     {
-        return { L"KOS Toolbox", L"KOS Governor", L"KOS Firewall", L"KOS Equalizer", L"File Explorer", L"Settings", L"Task Manager", L"Terminal" };
+        return { L"KOS Toolbox", L"KOS Governor", L"KOS Firewall", L"File Explorer", L"Settings", L"Task Manager", L"Terminal" };
     }
 
     const wchar_t* LayoutName(LayoutKind layout) { return layout == LayoutKind::B1 ? L"B1" : layout == LayoutKind::B3 ? L"B3" : L"B5c"; }

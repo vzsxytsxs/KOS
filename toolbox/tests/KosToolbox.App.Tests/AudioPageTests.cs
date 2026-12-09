@@ -541,6 +541,52 @@ public sealed class AudioPageTests : IDisposable
     }
 
     [Fact]
+    public async Task TheEqualizerIsATabOfThisPageAndIsReadOnlyOnceItsTabIsOpen()
+    {
+        var (list, journal, status, load, admin) = (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin);
+        var listed = 0;
+        try
+        {
+            // not elevated: the tab reads nothing and offers the restart as administrator
+            EqualizerPageViewModel.IsAdmin = () => false;
+            EqualizerPageViewModel.ListDevices = () => { listed++; return [new FakeAudio().Devices[0]]; };
+            var normal = new AudioPageViewModel(new FakeAudio());
+            normal.ShowEqualizer();
+            await normal.RefreshAsync();
+            Assert.True(normal.Equalizer!.NeedsAdmin);
+            Assert.Equal(0, listed);
+            Assert.Empty(normal.Equalizer.Devices);
+
+            EqualizerPageViewModel.IsAdmin = () => true;                      // as KOS Engine's tray starts it
+            EqualizerPageViewModel.JournalEndpoints = () => [];
+            EqualizerPageViewModel.ReadStatus = _ => new EqStatus(EqDeviceState.Off, null, false);
+            EqualizerPageViewModel.LoadConfig = () => new EqConfig();
+            var page = new AudioPageViewModel(new FakeAudio());
+            Assert.Equal([Txt.AudioDevicesTab, Txt.AudioEqualizerTab], page.Tabs.Select(t => t.Title));
+            Assert.Same(page.Tabs[0], page.SelectedTab);                     // Devices first, as the page was
+            Assert.False(page.ShowsEqualizer);
+            Assert.Null(page.Equalizer);
+            await page.RefreshAsync();
+            Assert.Equal(0, listed);                                          // a visit of Devices doesn't read the equalizer
+
+            page.ShowEqualizer();                                             // "--equalizer" (KOS Engine's tray)
+            Assert.True(page.ShowsEqualizer);
+            Assert.Same(page.Tabs[1], page.SelectedTab);
+            Assert.Equal(0, listed);                                          // read by the visit, not by the switch
+            await page.RefreshAsync();
+            Assert.Equal(1, listed);
+            var eq = page.Equalizer!;
+            Assert.Equal(["Speakers"], eq.PlaybackDevices.Select(d => d.Name));
+
+            page.SelectedTab = page.Tabs[0];                                  // back to Devices: the equalizer stays, its edits too
+            Assert.False(page.ShowsEqualizer);
+            Assert.Same(eq, page.OpenedEqualizer);
+            Assert.Same(eq, page.Equalizer);
+        }
+        finally { (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin) = (list, journal, status, load, admin); }
+    }
+
+    [Fact]
     public async Task RefreshListsPlaybackAndRecordingSelectsTheDefaultPlaybackDeviceAndReadsItsFormats()
     {
         var svc = new FakeAudio();

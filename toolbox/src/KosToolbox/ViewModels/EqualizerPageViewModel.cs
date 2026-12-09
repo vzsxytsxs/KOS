@@ -8,9 +8,8 @@ using System.Windows.Threading;
 using KosToolbox.Core.Audio;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
-using KosToolbox.ViewModels;
 
-namespace KosEqualizerApp;
+namespace KosToolbox.ViewModels;
 
 /// <summary>
 /// KOS Equalizer: the playback and recording devices (and any it's still on for that aren't connected) on the left, the selected one on the right.
@@ -22,6 +21,8 @@ public sealed class EqualizerPageViewModel : PageViewModel
     // What the page reads; the ui-shot probe swaps them for samples (the config and journal must be admin-owned, which a sample isn't).
     public static Func<List<AudioDevice>> ListDevices { get; set; } = AudioDevices.List;
     public static Func<IReadOnlyList<EqEndpointRecord>> JournalEndpoints { get; set; } = () => EqRegistration.LoadJournal().Endpoints;
+    /// <summary>The profiles, the registration and the endpoints' effects are the administrators' (KOS Equalizer always ran elevated).</summary>
+    public static Func<bool> IsAdmin { get; set; } = () => KosToolbox.Core.Execution.Elevation.IsAdmin;
     public static Func<string, EqStatus> ReadStatus { get; set; } = EqRegistration.Status;
     public static Func<EqConfig> LoadConfig { get; set; } = EqConfig.Load;
 
@@ -90,8 +91,13 @@ public sealed class EqualizerPageViewModel : PageViewModel
     /// <summary>Nothing waits to be saved and nothing is being written.</summary>
     internal bool Idle => _pending is null && _gate.CurrentCount == 1;
 
+    /// <summary>KOS Toolbox isn't elevated: nothing is read, the tab says so and offers the restart (as the Phone page does).</summary>
+    public bool NeedsAdmin { get; } = !IsAdmin();
+    public ICommand RestartAsAdminCommand { get; } = new RelayCommand(SettingsViewModel.RestartAsAdmin);
+
     public override async Task RefreshAsync()
     {
+        if (NeedsAdmin) return;
         await FlushAsync(); // edits waiting for their pause are saved before the config is read again
         await _gate.WaitAsync();
         try
