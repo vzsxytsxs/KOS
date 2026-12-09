@@ -1,6 +1,6 @@
 # Phone API (KOS Engine)
 
-KOS Engine can answer the KOS phone app ([phone-app.md](phone-app.md)) on the local network: the PC's readings, gamemode on and off, and the Governor profile. It is **off by default** and turned on in KOS Toolbox, **System › Phone**. Off, the engine has no socket, no thread and no timer for it: it only looks at the API's state file when it starts and when the toolbox signals a change.
+KOS Engine can answer the KOS phone app ([phone-app.md](phone-app.md)) on the local network: the PC's readings, gamemode on and off, and the Governor profile. It is **off by default** and turned on in KOS Toolbox, **Settings › Phone**. Off, the engine has no socket, no thread and no timer for it: it only looks at the API's state file when it starts and when the toolbox signals a change.
 
 ## Turning it on and off
 
@@ -60,7 +60,7 @@ The readings are taken once a second, and only while a phone is connected: CPU a
 
 ## Stream Deck
 
-Buttons set up only in KOS Toolbox (System › Phone › Stream Deck): a name, a program (a full path to an `.exe` on this PC; no network share), optional arguments and an icon (the chosen image or, by default, the program's own, made into a 64 px PNG). At most 24, saved with the API's state in `phone.json` (SYSTEM and Administrators only). The phone gets each button's id, name and icon; it sends back only the id, and the engine runs the button it has saved under that id (any other field the phone sends is ignored).
+Buttons set up only in KOS Toolbox (Settings › Phone › Stream Deck): a name, a program (a full path to an `.exe` on this PC; no network share), optional arguments and an icon (the chosen image or, by default, the program's own, made into a 64 px PNG). At most 24, saved with the API's state in `phone.json` (SYSTEM and Administrators only). The phone gets each button's id, name and icon; it sends back only the id, and the engine runs the button it has saved under that id (any other field the phone sends is ignored).
 
 - **Tap**: when the program doesn't run, KOS Engine opens it as the logged-in user and **never with administrator rights**: a copy of Explorer's token with the administrator groups made deny-only, the privileges cut to a standard user's and the integrity level set to medium. With UAC off (KOS's Advanced profile), Explorer's own token is a full administrator's, so it is always restricted; the program still runs as the same account, which with UAC off is an administrator's (unlike the terminal, a button only runs the program and arguments saved in the toolbox, so the phone can't choose what it does). A program that requires administrator is refused by Windows (`deck-needs-admin`) or, with UAC off, runs without administrator rights; never elevated. When it runs, its visible top-level windows get `WM_CLOSE`, as clicking X does (it may ask to save).
 - **Hold**: ends the program's processes (`TerminateProcess`).
@@ -83,7 +83,7 @@ The mice, keyboards and docks the toolbox's Peripherals page supports, through t
 
 ## Terminal
 
-A command prompt on the phone. **Off by default**, with its own switch in KOS Toolbox (System › Phone › Terminal), apart from the API's.
+A command prompt on the phone. **Off by default**, with its own switch in KOS Toolbox (Settings › Phone › Terminal), apart from the API's.
 
 - **Only on a standard account.** A restricted token keeps cmd itself from administrator rights, but cmd still runs as the signed-in account, and on an administrator's account that is not a security boundary: with UAC off (`EnableLUA` 0, as KOS's Advanced profile sets it) or Explorer running elevated the account is a full administrator's, and it could make something run as one later (its Run key, a scheduled task, a program handed to Explorer) (`term-uac-off`); with UAC on, an administrator's filtered token still reaches its administrator half (`RunAs` elevates silently at "Never notify", and Windows' auto-elevating programs read settings the account can write at the default level) (`term-admin-account`). So the engine opens the terminal only when the signed-in account is a standard user's with UAC on, or an administrator's with UAC at "Always notify" (where elevating asks on the PC's own screen, which the phone can't answer). It checks that before any PIN is tried, and the toolbox shows the same check's answer.
 - **Who**: only phones allowed one by one on their row in the toolbox (pairing alone isn't enough), with a PIN of 6 to 12 digits set in the toolbox. Only a salted hash is saved (PBKDF2-SHA256, 210 000 iterations, compared in constant time) in `phone.json` (SYSTEM and Administrators only). 5 wrong PINs lock that phone out of the terminal for 15 minutes; the count is saved, so reconnecting doesn't reset it, and a new PIN clears it. A wrong PIN also counts as a failure of the address (the limits below).

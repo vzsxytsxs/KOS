@@ -33,7 +33,7 @@
 
     <!-- Pairing -->
     <string name="pair_title">Parear com seu PC</string>
-    <string name="pair_help">No KOS Toolbox, abra Sistema › Celular e ligue a API do celular. Depois leia o código QR. O celular e o PC precisam estar na mesma rede.</string>
+    <string name="pair_help">No KOS Toolbox, abra Configurações › Celular e ligue a API do celular. Depois leia o código QR. O celular e o PC precisam estar na mesma rede.</string>
     <string name="pair_cancel">Cancelar</string>
     <string name="pair_scan">Ler código QR</string>
     <string name="pair_paste">Ou cole o link (kos://pair?…)</string>
@@ -51,7 +51,7 @@
     <string name="msg_full">O PC já tem o máximo de celulares que permite: revogue um no Toolbox.</string>
     <string name="msg_refused">O PC recusou (%1$s).</string>
     <string name="msg_lost">A conexão com o PC caiu.</string>
-    <string name="wake_sent">Pacote para ligar enviado. O PC só liga se o adaptador de rede dele permitir (KOS Toolbox, Sistema › Celular).</string>
+    <string name="wake_sent">Pacote para ligar enviado. O PC só liga se o adaptador de rede dele permitir (KOS Toolbox, Configurações › Celular).</string>
     <string name="wake_not_sent">O celular não conseguiu enviar o pacote para ligar: o Wi-Fi está ligado?</string>
     <string name="term_closed">[terminal fechado: %1$s]</string>
 
@@ -124,7 +124,7 @@
     <string name="option_about">Sobre %1$s</string>
 
     <!-- Deck tab -->
-    <string name="deck_empty">Nenhum botão ainda. Adicione no KOS Toolbox, Sistema › Celular › Stream Deck.</string>
+    <string name="deck_empty">Nenhum botão ainda. Adicione no KOS Toolbox, Configurações › Celular › Stream Deck.</string>
     <string name="deck_running">Em execução</string>
     <string name="deck_running_description">%1$s, em execução: toque para fechar, segure para encerrar</string>
     <string name="deck_tap_to_close">Tocar fecha</string>
@@ -186,7 +186,7 @@
     <string name="term_pin_typed">%1$d dígitos digitados</string>
     <string name="term_open">Abrir</string>
     <string name="term_delete">Apagar</string>
-    <string name="term_pin_help">O terminal precisa estar ligado no KOS Toolbox (Sistema › Celular › Terminal), com este celular permitido lá.</string>
+    <string name="term_pin_help">O terminal precisa estar ligado no KOS Toolbox (Configurações › Celular › Terminal), com este celular permitido lá.</string>
     <string name="term_command">Comando</string>
     <string name="term_send">Enviar</string>
     <string name="term_close">Fechar o terminal</string>
@@ -204,7 +204,7 @@
     <string name="reply_device_refused">O dispositivo não aceita esse valor (veja o log do KOS Engine).</string>
     <string name="reply_device_dock_battery">O dock está mostrando a bateria do mouse: desligue isso primeiro.</string>
     <string name="reply_device_failed">O dispositivo não aceitou a mudança (em repouso ou ocupado?): tente de novo.</string>
-    <string name="reply_term_off">O terminal está desligado no KOS Toolbox (Sistema › Celular › Terminal).</string>
+    <string name="reply_term_off">O terminal está desligado no KOS Toolbox (Configurações › Celular › Terminal).</string>
     <string name="reply_term_not_allowed">Este celular não tem permissão para abrir o terminal: permita no KOS Toolbox.</string>
     <string name="reply_term_no_pin">Ainda não há PIN do terminal: defina um no KOS Toolbox.</string>
     <string name="reply_term_pin">PIN errado.</string>
@@ -218,14 +218,14 @@
     <string name="reply_term_admin_account">O PC está com login de uma conta de administrador: o terminal só abre para uma conta padrão (ou com o UAC em \"Sempre notificar\").</string>
     <string name="reply_game_unknown">Esse jogo não está mais na biblioteca do PC.</string>
     <string name="reply_game_failed">O PC não conseguiu iniciar esse jogo (veja o log do KOS Engine).</string>
-    <string name="reply_power_off">Permita a energia pelo celular no KOS Toolbox (Sistema › Celular).</string>
+    <string name="reply_power_off">Permita a energia pelo celular no KOS Toolbox (Configurações › Celular).</string>
     <string name="reply_power_failed">O Windows não fez isso (veja o log do KOS Engine).</string>
     <string name="reply_audio_unknown">Esse dispositivo de som ou programa não existe mais.</string>
     <string name="reply_audio_failed">O PC não conseguiu mudar o som.</string>
-    <string name="reply_shot_off">Permita as capturas de tela no KOS Toolbox (Sistema › Celular).</string>
+    <string name="reply_shot_off">Permita as capturas de tela no KOS Toolbox (Configurações › Celular).</string>
     <string name="reply_shot_busy">Uma captura de tela a cada 3 segundos: tente de novo em instantes.</string>
     <string name="reply_shot_failed">O PC não conseguiu fazer a captura de tela.</string>
-    <string name="reply_clip_off">Permita salvar clipes no KOS Toolbox (Sistema › Celular).</string>
+    <string name="reply_clip_off">Permita salvar clipes no KOS Toolbox (Configurações › Celular).</string>
     <string name="reply_clip_busy">Um clipe por duração de clipe: tente de novo quando este terminar.</string>
     <string name="reply_clip_limit">12 clipes por hora pelos celulares: tente de novo mais tarde.</string>
     <string name="reply_replay_off">O replay instantâneo está desligado no PC (KOS Governor › Replay instantâneo).</string>

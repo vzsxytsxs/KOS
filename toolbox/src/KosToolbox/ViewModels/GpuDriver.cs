@@ -152,7 +152,7 @@ public sealed class GpuDriverViewModel : ObservableObject
     public bool HasPackage => _components.Count > 0;
     public IReadOnlyList<CheckItem> PostInstallTweaks { get; }
     public bool CleanInstall { get => _clean; set => Set(ref _clean, value); }
-    /// <summary>Windows Update's driver updates (Windows › System › Updates), here too: they can replace the driver installed here.</summary>
+    /// <summary>Windows Update's driver updates (Tweaks › System › Updates), here too: they can replace the driver installed here.</summary>
     public TweakViewModel? WindowsUpdateDrivers { get; }
     public ICommand FindCommand { get; }
     public ICommand FindAllCommand { get; }

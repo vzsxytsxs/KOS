@@ -62,7 +62,7 @@ public static class StoreDownloader
     public static string? ProductId(string text) =>
         Regex.Match(text ?? "", @"(?<![A-Za-z0-9])(9[A-Za-z0-9]{11}|[Xx][Pp][A-Za-z0-9]{12})(?![A-Za-z0-9])") is { Success: true } m ? m.Value.ToUpperInvariant() : null;
 
-    /// <summary>The AppX services are disabled (Windows › System › App installs and licenses): nothing can install.</summary>
+    /// <summary>The AppX services are disabled (Tweaks › System › App installs and licenses): nothing can install.</summary>
     public static bool ServicesDisabled => new[] { "AppXSvc", "ClipSVC" }.Any(s => RegistrySetting.ServiceStart(s).Read() == "4");
 
     /// <summary>Searches the Store by name, as the Store app does (desktop apps, US catalog); only free apps, since paid ones can't be installed here.</summary>

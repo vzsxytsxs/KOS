@@ -297,17 +297,17 @@ public static partial class Txt
     public static string EngLookTransparent => L("Transparent", "Transparente");
     public static string EngLookBlur => L("Blur", "Desfoque");
     public static string EngLookAcrylic => L("Acrylic", "Acrílico");
-    public static string EngLookNeedsTransparency(string look) => L($"{look} needs Transparency effects (Windows › Visuals): transparent meanwhile", $"{look} precisa dos efeitos de transparência (Windows › Visual): transparente enquanto isso");
+    public static string EngLookNeedsTransparency(string look) => L($"{look} needs Transparency effects (Tweaks › Visuals): transparent meanwhile", $"{look} precisa dos efeitos de transparência (Ajustes › Visual): transparente enquanto isso");
     public static string EngShellNoTaskbar(string look) => L($"{look} · no taskbar yet", $"{look} · ainda sem barra de tarefas");
     public static string EngShellWin10(string look) => L($"{look} · Windows 10 taskbar", $"{look} · barra de tarefas do Windows 10");
     public static string EngShellWin11Loaded(string look) => L($"{look} · Windows 11 taskbar (KOS Shell in Explorer)", $"{look} · barra de tarefas do Windows 11 (KOS Shell no Explorer)");
     public static string EngShellWin11NotLoaded(string look) => L($"{look} · Windows 11 taskbar: KOS Shell not loaded (see the log)", $"{look} · barra de tarefas do Windows 11: KOS Shell não carregado (veja o log)");
-    public static string EngShellGuardBalloon => L("Explorer closed right after KOS Shell loaded, so it isn't loaded again until nothing needs it for a moment: in the toolbox, set the taskbar style to Windows and, if KOS Start is the Start menu, the Start menu to Windows, then set them back. Both are in Windows › Visuals.",
-        "O Explorer fechou logo depois que o KOS Shell carregou, então ele não é carregado de novo até que nada precise dele por um momento: no Toolbox, defina o estilo da barra de tarefas como Windows e, se o KOS Start for o menu Iniciar, o menu Iniciar como Windows; depois volte os dois. Os dois ficam em Windows › Visual.");
-    public static string EngStartGaveUp => L("KOS Start kept closing, so Windows' Start menu is back. Choose KOS Start again in the toolbox (Windows › Visuals) to retry.",
-        "O KOS Start continuou fechando, então o menu Iniciar do Windows voltou. Escolha o KOS Start de novo no Toolbox (Windows › Visual) para tentar outra vez.");
-    public static string EngStartRetries => L("KOS Start kept closing; it is tried again in a few minutes. Windows' own Start menu is off: Win+R, KosToolbox, then Windows › Visuals › Start menu › Windows brings it back.",
-        "O KOS Start continuou fechando; ele é tentado de novo em alguns minutos. O menu Iniciar do próprio Windows está desligado: Win+R, KosToolbox, depois Windows › Visual › Menu Iniciar › Windows o traz de volta.");
+    public static string EngShellGuardBalloon => L("Explorer closed right after KOS Shell loaded, so it isn't loaded again until nothing needs it for a moment: in the toolbox, set the taskbar style to Windows and, if KOS Start is the Start menu, the Start menu to Windows, then set them back. Both are in Tweaks › Visuals.",
+        "O Explorer fechou logo depois que o KOS Shell carregou, então ele não é carregado de novo até que nada precise dele por um momento: no Toolbox, defina o estilo da barra de tarefas como Windows e, se o KOS Start for o menu Iniciar, o menu Iniciar como Windows; depois volte os dois. Os dois ficam em Ajustes › Visual.");
+    public static string EngStartGaveUp => L("KOS Start kept closing, so Windows' Start menu is back. Choose KOS Start again in the toolbox (Tweaks › Visuals) to retry.",
+        "O KOS Start continuou fechando, então o menu Iniciar do Windows voltou. Escolha o KOS Start de novo no Toolbox (Ajustes › Visual) para tentar outra vez.");
+    public static string EngStartRetries => L("KOS Start kept closing; it is tried again in a few minutes. Windows' own Start menu is off: Win+R, KosToolbox, then Tweaks › Visuals › Start menu › Windows brings it back.",
+        "O KOS Start continuou fechando; ele é tentado de novo em alguns minutos. O menu Iniciar do próprio Windows está desligado: Win+R, KosToolbox, depois Ajustes › Visual › Menu Iniciar › Windows o traz de volta.");
 
     // ---------- KOS Firewall watch, peripherals (notices) ----------
     public static string EngFwRuleNotSaved(string program, string error) => L($"The rule for {program} couldn't be saved: {error}", $"Não foi possível salvar a regra de {program}: {error}");
@@ -331,8 +331,8 @@ public static partial class Txt
     // ---------- start with Windows, profile files (KOS Governor shows them) ----------
     public static string EngSignInFolder => L("Starting with Windows needs KOS installed under Program Files (a folder only administrators can change).",
         "Iniciar com o Windows precisa do KOS instalado em Arquivos de Programas (uma pasta que só administradores podem mudar).");
-    public static string EngSignInKosStart => L("KOS Start is the Start menu and Windows' own is off, and only KOS Engine starts KOS Start: without it there would be no Start menu after the next sign-in. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu first.",
-        "O KOS Start é o menu Iniciar e o do Windows está desligado, e só o KOS Engine inicia o KOS Start: sem ele não haveria menu Iniciar depois do próximo login. Escolha Windows antes em KOS Toolbox > Windows > Visual > Menu Iniciar.");
+    public static string EngSignInKosStart => L("KOS Start is the Start menu and Windows' own is off, and only KOS Engine starts KOS Start: without it there would be no Start menu after the next sign-in. Choose Windows in KOS Toolbox > Tweaks > Visuals > Start menu first.",
+        "O KOS Start é o menu Iniciar e o do Windows está desligado, e só o KOS Engine inicia o KOS Start: sem ele não haveria menu Iniciar depois do próximo login. Escolha Windows antes em KOS Toolbox > Ajustes > Visual > Menu Iniciar.");
     public static string EngFileEmpty => L("The file is empty.", "O arquivo está vazio.");
     public static string EngFileMaskDiffers(string mask, string theirs, string yours) => L($"The file has a mask \"{mask}\" with other processors ({theirs}) than yours ({yours}). Rename one first.",
         $"O arquivo tem uma máscara \"{mask}\" com outros processadores ({theirs}) que a sua ({yours}). Renomeie uma antes.");

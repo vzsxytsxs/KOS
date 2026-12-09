@@ -81,7 +81,7 @@ public static partial class Txt
 
     // ---------- Store apps ----------
     public static string StoreAppsNote => L("Packages installed for your account: Microsoft Store apps and the apps that come with Windows. Removing affects only your account; apps can be installed again from the Microsoft Store.", "Pacotes instalados para a sua conta: aplicativos da Microsoft Store e os que vêm com o Windows. Remover afeta só a sua conta; os aplicativos podem ser instalados de novo pela Microsoft Store.");
-    public static string StoreServiceDisabled => L("Store apps can't be listed or removed while the AppX Deployment Service (AppXSvc) is disabled. Turn on Windows › System › App installs and licenses and restart.", "Os apps da Store não podem ser listados nem removidos enquanto o Serviço de Implantação de AppX (AppXSvc) estiver desativado. Ligue Windows › Sistema › Instalação e licenças de aplicativos e reinicie.");
+    public static string StoreServiceDisabled => L("Store apps can't be listed or removed while the AppX Deployment Service (AppXSvc) is disabled. Turn on Tweaks › System › App installs and licenses and restart.", "Os apps da Store não podem ser listados nem removidos enquanto o Serviço de Implantação de AppX (AppXSvc) estiver desativado. Ligue Ajustes › Sistema › Instalação e licenças de aplicativos e reinicie.");
     public static string KindApps => L("Apps", "Aplicativos");
     public static string KindSystem => L("System apps", "Apps do sistema");
     public static string KindFrameworks => "Frameworks";

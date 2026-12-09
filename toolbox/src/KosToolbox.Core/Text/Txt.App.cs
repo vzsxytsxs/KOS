@@ -23,8 +23,10 @@ public static partial class Txt
     public static string WindowTitleAdmin => L("KOS Toolbox (Administrator)", "KOS Toolbox (Administrador)");
     public static string Navigation => L("Navigation", "Navegação");
     public static string Tabs => L("Tabs", "Abas");
-    public static string SearchPlaceholder => L("Search settings (Ctrl+F)", "Pesquisar configurações (Ctrl+F)");
+    public static string SearchPlaceholder => L("Search", "Pesquisar");
     public static string SearchSettings => L("Search settings", "Pesquisar configurações");
+    /// <summary>The key that puts the cursor in the search box, as the keyboard says it (the same in both languages).</summary>
+    public static string SearchKey => "Ctrl K";
     public static string ClearSearch => L("Clear search", "Limpar pesquisa");
     public static string RefreshTooltip => L("Read the system state again (F5)", "Ler o estado do sistema de novo (F5)");
     public static string FilterPlaceholder => L("Filter", "Filtrar");
@@ -33,16 +35,15 @@ public static partial class Txt
     public static string SearchResults(string query) => L($"Results for \"{query}\"", $"Resultados para \"{query}\"");
 
     public static string NavOverview => L("Overview", "Visão geral");
-    public static string NavTune => L("Tune", "Ajustar");
-    public static string NavSystem => L("System", "Sistema");
-    public static string NavSoftware => L("Software", "Software");
+    public static string NavWindows => "Windows";
+    public static string NavHardware => "Hardware";
+    public static string NavApps => L("Apps", "Aplicativos");
     public static string NavDiagnose => L("Diagnose", "Diagnosticar");
     public static string NavCollapse => L("Collapse", "Recolher");
     public static string NavCollapseTooltip => L("Collapse the menu", "Recolher o menu");
     public static string NavExpandTooltip => L("Expand the menu", "Expandir o menu");
 
     // The other KOS apps, opened from the sidebar
-    public static string NavKosApps => L("KOS Apps", "Apps do KOS");
     public static string OpenApp => L("Open", "Abrir");
     public static string AppGovernorLink => "Governor";
     public static string AppGovernorSubtitle => L("Opens KOS Governor: process rules, gamemode and the GPU fan curve.", "Abre o KOS Governor: regras de processos, Gamemode e a curva da ventoinha da GPU.");
@@ -96,7 +97,8 @@ public static partial class Txt
     public static string StatusBypassIo(string drive) => $"BypassIO (DirectStorage) · {drive}";
     public static string StatusBypassIoValue(bool supported, string? driver, string? reason) => supported ? L("Supported", "Compatível")
         : L($"Blocked{(driver is null ? "" : $" by {driver}")}{(reason is null ? "" : $": {reason}")}", $"Bloqueado{(driver is null ? "" : $" por {driver}")}{(reason is null ? "" : $": {reason}")}");
-    public static string PageWindows => "Windows";
+    public static string PageWindows => L("Tweaks", "Ajustes");
+    public static string TabGeneral => L("General", "Geral");
     public static string PageWindowsSubtitle => L("Performance, gaming, visuals, system, peripherals, security and connectivity.", "Desempenho, jogos, visual, sistema, periféricos, segurança e conectividade.");
     public static string PageStartup => L("Startup", "Inicialização");
     public static string PageStartupSubtitle => L("What starts with Windows, by source. Disabling keeps the entry so it can be enabled again.", "O que inicia com o Windows, por origem. Desativar mantém a entrada, para poder ativar de novo.");

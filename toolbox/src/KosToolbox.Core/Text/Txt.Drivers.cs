@@ -80,7 +80,7 @@ public static partial class Txt
     public static string NvidiaReleasesFound(int count, string gpu) => count == 1 ? L($"1 driver for {gpu}.", $"1 driver para {gpu}.") : L($"{count} drivers for {gpu}.", $"{count} drivers para {gpu}.");
     public static string NvidiaReleaseLabel(string version, DateTime? date, string? size) =>
         version + (date is { } d ? $" · {d:d}" : "") + (string.IsNullOrEmpty(size) ? "" : $" · {size}");
-    // ---------- Bluetooth adapter driver (Windows › Connectivity › Wireless) ----------
+    // ---------- Bluetooth adapter driver (Tweaks › Connectivity › Wireless) ----------
     public static string BluetoothDriverName => L("Bluetooth adapter driver", "Driver do adaptador Bluetooth");
     public static string BluetoothDriverButton => L("Find and install", "Procurar e instalar");
     public static string BluetoothDriverDescription => L("For a USB Bluetooth dongle that Windows runs with its generic driver (\"Generic Bluetooth Adapter\"): looks up the dongle's own driver in the Microsoft Update Catalog by its hardware id, downloads it (checked against the catalog's SHA-256 and Microsoft's signature) and installs it for that dongle only. Chips like the Realtek RTL8761 need it to load their firmware: without it the radio is on and finds no devices. KOS leaves Windows Update's driver updates off, so this driver never arrives by itself.",

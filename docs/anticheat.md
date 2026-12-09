@@ -3,7 +3,7 @@
 Two things, both about the same question: *does this PC show something an anti-cheat may object to?*
 
 - a **check** (read only, in KOS Toolbox: Home › System › *Anti-cheat compatibility*) that lists what it finds and what to do about it;
-- a **switch** (machine-wide, Windows › Security › *Anti-cheat compatibility*) that makes KOS skip the features that could conflict.
+- a **switch** (machine-wide, Tweaks › Security › *Anti-cheat compatibility*) that makes KOS skip the features that could conflict.
 
 It does **not** guarantee that any anti-cheat accepts this PC. Nothing here knows which game or anti-cheat you play; the project's own text names only two anti-cheats (Riot Vanguard and FACEIT) and what they can ask for. Every statement below is either quoted from this project's own text (marked *project text*) or is a general caution that names no vendor (marked **GENERIC**: "kernel anti-cheats may refuse X", with no source in the project's text), or, for the requirements checklist, is what the anti-cheat's official support page states (its URL is the source).
 
@@ -25,7 +25,7 @@ A value somebody wrote is never read like an absent one: the only way to turn th
 
 **Failures.** `IsOn` fails closed: any exception while reading the value or the profile, whatever its type, counts as on. KOS Governor's state (`AntiCheatState`) does the same if its read throws (and logs a warning), so the engine's configuration reload never stops because of it, and a state that has never read the switch is on.
 
-The catalog entry (`anticheat-compat`, Windows › Security, group *Anti-cheat compatibility*) shows the effective option (a small setting reads the value as above, so the card says *Enabled* or *Disabled*, not *Not configured*) and writes the explicit DWORD `1` / `0`. Home shows the same state with where it comes from (*On (the Basic profile's default)*). The image sets nothing: the absent rule needs no image change. It needs no restart; KOS Governor reads it when its configuration loads (a profile switch is a reload) and when gamemode turns on, so a change takes effect the next time either happens. It is a Normal-risk entry (no confirmation): turning it on only makes KOS do less.
+The catalog entry (`anticheat-compat`, Tweaks › Security, group *Anti-cheat compatibility*) shows the effective option (a small setting reads the value as above, so the card says *Enabled* or *Disabled*, not *Not configured*) and writes the explicit DWORD `1` / `0`. Home shows the same state with where it comes from (*On (the Basic profile's default)*). The image sets nothing: the absent rule needs no image change. It needs no restart; KOS Governor reads it when its configuration loads (a profile switch is a reload) and when gamemode turns on, so a change takes effect the next time either happens. It is a Normal-risk entry (no confirmation): turning it on only makes KOS do less.
 
 ### What it skips
 

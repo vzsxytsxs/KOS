@@ -49,7 +49,7 @@ internal sealed class StartHost
 
     /// <summary>What opens while KOS Start can't: Windows' menu when it is in place, else nothing (it is renamed away).</summary>
     internal static string Fallback(bool windowsStart) => windowsStart ? "Windows' Start menu"
-        : "no Start menu (Windows' own is off: Win+R, KosToolbox, then Windows › Visuals › Start menu › Windows brings it back)";
+        : "no Start menu (Windows' own is off: Win+R, KosToolbox, then Tweaks › Visuals › Start menu › Windows brings it back)";
 
     /// <summary>After too many starts: given up until chosen again only when Windows' menu takes over; without it, tried again later.</summary>
     internal static bool GivesUp(bool windowsStart) => windowsStart;

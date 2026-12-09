@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf"
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
@@ -234,10 +235,10 @@
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="16" Margin="0,0,10,0" />
                                     <TextBlock Text="{x:Static t:Txt.NetAdvancedProperties}" FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding AdvancedOpen, Converter={StaticResource ChevronAngle}}" />
+                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding AdvancedOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
                         </Button>
-                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding AdvancedOpen}">
+                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding AdvancedOpen}">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="36" /><ColumnDefinition /></Grid.ColumnDefinitions>
                                 <ItemsControl ItemsSource="{Binding AdvancedLeft}" Focusable="False" />
@@ -258,10 +259,10 @@
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE950;" FontSize="16" Margin="0,0,10,0" />
                                     <TextBlock Text="{x:Static t:Txt.NetInterruptModeration}" FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding InterruptOpen, Converter={StaticResource ChevronAngle}}" />
+                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding InterruptOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
                         </Button>
-                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding InterruptOpen}">
+                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding InterruptOpen}">
                             <Border Background="#141414" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -283,10 +284,10 @@
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE9F5;" FontSize="16" Margin="0,0,10,0" />
                                     <TextBlock Text="Receive Side Scaling" FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding RssOpen, Converter={StaticResource ChevronAngle}}" />
+                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding RssOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
                         </Button>
-                        <ItemsControl Margin="18,4,18,14" ItemsSource="{Binding RssRows}" Focusable="False" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding RssOpen}" />
+                        <ItemsControl Margin="18,4,18,14" ItemsSource="{Binding RssRows}" Focusable="False" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding RssOpen}" />
                     </StackPanel>
                 </Border>
 
@@ -300,11 +301,11 @@
                                     <TextBlock Text="{x:Static t:Txt.NetTcpUdpGlobals}" FontSize="15" FontWeight="SemiBold" />
                                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NetSystemWide}" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding GlobalsOpen, Converter={StaticResource ChevronAngle}}" />
+                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding GlobalsOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
                         </Button>
                         <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="18,0,18,14" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
-                        <Grid Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding GlobalsOpen}">
+                        <Grid Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding GlobalsOpen}">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="36" /><ColumnDefinition /></Grid.ColumnDefinitions>
                             <ItemsControl ItemsSource="{Binding GlobalsLeft}" Focusable="False" />
                             <ItemsControl Grid.Column="2" ItemsSource="{Binding GlobalsRight}" Focusable="False" />
@@ -321,10 +322,10 @@
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" FontSize="16" Margin="0,0,10,0" />
                                     <TextBlock Text="DNS" FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding DnsOpen, Converter={StaticResource ChevronAngle}}" />
+                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding DnsOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
                         </Button>
-                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding DnsOpen}">
+                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding DnsOpen}">
                             <StackPanel Orientation="Horizontal">
                                 <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding DnsChoices}" Tag="{Binding SelectDnsCommand}" VerticalAlignment="Center"
                                               AutomationProperties.Name="{x:Static t:Txt.NetDnsServers}" ToolTip="{x:Static t:Txt.NetDnsServersTip}" />
@@ -345,11 +346,11 @@
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="16" Margin="0,0,10,0" />
                                     <TextBlock Text="{x:Static t:Txt.NetAdapterBindings}" FontSize="15" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" v:Motion.Angle="{Binding BindingsOpen, Converter={StaticResource ChevronAngle}}" />
+                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding BindingsOpen, Converter={StaticResource ChevronAngle}}" />
                             </Grid>
                         </Button>
                         <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="18,0,18,14" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
-                        <Grid Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" v:Motion.RevealWhen="{Binding BindingsOpen}">
+                        <Grid Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding BindingsOpen}">
                             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="36" /><ColumnDefinition /></Grid.ColumnDefinitions>
                             <ItemsControl ItemsSource="{Binding BindingsLeft}" Focusable="False" />
                             <ItemsControl Grid.Column="2" ItemsSource="{Binding BindingsRight}" Focusable="False" />

@@ -27,7 +27,7 @@ public sealed class AntiCheatRwGateTests
         var reason = WithCompat(true, RwDriver.Blocked);
         Assert.Equal(Txt.RwAntiCheatCompat, reason);
         Assert.Contains("Anti-cheat compatibility", reason);
-        Assert.Contains("Windows › Security", reason);
+        Assert.Contains("Tweaks › Security", reason);
         Assert.DoesNotContain("Windows blocks", reason); // it isn't Windows that refuses here
         // It says what it does and what it does not: KOS stops installing RW, an RW that is already installed keeps loading until the option is turned off.
         Assert.Contains("does not install RW", reason);

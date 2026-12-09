@@ -27,6 +27,8 @@ public static partial class Txt
     public static string Stopped => L("Stopped", "Parado");
     public static string Apply => L("Apply", "Aplicar");
     public static string Discard => L("Discard", "Descartar");
+    /// <summary>The pending bar: how many changes wait for Apply.</summary>
+    public static string ChangesNotApplied(int n) => L($"{n} change{(n == 1 ? "" : "s")} not applied", n == 1 ? "1 alteração não aplicada" : $"{n} alterações não aplicadas");
     public static string Restore => L("Restore", "Restaurar");
     public static string Refresh => L("Refresh", "Atualizar");
     public static string Open => L("Open", "Abrir");
@@ -93,16 +95,16 @@ public static partial class Txt
     /// <summary>Why Windows refuses the RW driver (RwDrv.sys); null when it can load.</summary>
     public static string RwBlocked(string reason) => L($"Windows blocks the RW driver this needs: {reason}. {RwHow(reason)}", $"O Windows bloqueia o driver RW de que isto precisa: {reason}. {RwHow(reason)}");
 
-    /// <summary>What to do about each reason, naming the catalog entry (Windows › Security) that turns it off; each of those asks first.</summary>
+    /// <summary>What to do about each reason, naming the catalog entry (Tweaks › Security) that turns it off; each of those asks first.</summary>
     static string RwHow(string reason) =>
         // the reason is one of the texts below, of this process's language (a switch needs constants)
-        reason == RwBlocklistOn ? L("Turn off “Vulnerable driver blocklist” under Windows › Security (it asks first, and a restart applies it). Smart App Control, if it is on, keeps the blocklist on and can only be turned off in Windows Security.",
-            "Desligue “Lista de bloqueio de drivers vulneráveis” em Windows › Segurança (ele pede confirmação antes, e uma reinicialização aplica). O Controle Inteligente de Aplicativos, se estiver ligado, mantém a lista ligada e só pode ser desligado na Segurança do Windows.")
-        : reason == RwHvciRunning ? L("Turn off “Memory integrity (HVCI)” under Windows › Security (it asks first), then restart.",
-            "Desligue “Integridade da memória (HVCI)” em Windows › Segurança (ele pede confirmação antes) e reinicie.")
+        reason == RwBlocklistOn ? L("Turn off “Vulnerable driver blocklist” under Tweaks › Security (it asks first, and a restart applies it). Smart App Control, if it is on, keeps the blocklist on and can only be turned off in Windows Security.",
+            "Desligue “Lista de bloqueio de drivers vulneráveis” em Ajustes › Segurança (ele pede confirmação antes, e uma reinicialização aplica). O Controle Inteligente de Aplicativos, se estiver ligado, mantém a lista ligada e só pode ser desligado na Segurança do Windows.")
+        : reason == RwHvciRunning ? L("Turn off “Memory integrity (HVCI)” under Tweaks › Security (it asks first), then restart.",
+            "Desligue “Integridade da memória (HVCI)” em Ajustes › Segurança (ele pede confirmação antes) e reinicie.")
         // The same text covers "the secure kernel state couldn't be read": if VBS is not on in Windows, run the toolbox as administrator and try again.
-        : reason == RwVbsRunning ? L("Turn off “Virtualization-based security (VBS)” under Windows › Security (it asks first), then restart. If VBS is not on, Windows would not tell the toolbox its state: run the toolbox as administrator and try again.",
-            "Desligue “Segurança baseada em virtualização (VBS)” em Windows › Segurança (ele pede confirmação antes) e reinicie. Se a VBS não estiver ligada, o Windows não informou o estado dela ao Toolbox: execute o Toolbox como administrador e tente de novo.")
+        : reason == RwVbsRunning ? L("Turn off “Virtualization-based security (VBS)” under Tweaks › Security (it asks first), then restart. If VBS is not on, Windows would not tell the toolbox its state: run the toolbox as administrator and try again.",
+            "Desligue “Segurança baseada em virtualização (VBS)” em Ajustes › Segurança (ele pede confirmação antes) e reinicie. Se a VBS não estiver ligada, o Windows não informou o estado dela ao Toolbox: execute o Toolbox como administrador e tente de novo.")
         : L("Run the toolbox as administrator and try again.", "Execute o Toolbox como administrador e tente de novo.");
     public static string RwBlocklistOn => L("the vulnerable driver blocklist is on", "a lista de bloqueio de drivers vulneráveis está ligada");
     public static string RwVbsRunning => L("virtualization-based security (VBS) is running", "a segurança baseada em virtualização (VBS) está em execução");

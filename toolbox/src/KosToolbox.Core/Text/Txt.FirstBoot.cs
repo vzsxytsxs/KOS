@@ -16,7 +16,7 @@ public static partial class Txt
     public static string FirstBootProfile(string? profile) => profile is null ? L("Security profile: couldn't be read.", "Perfil de segurança: não foi possível ler.") : L($"Security profile: {profile}.", $"Perfil de segurança: {profile}.");
     public static string FirstBootAntiCheat(bool on) => on
         ? L("Anticheat compatibility mode is on: KOS leaves out what could conflict with game anti-cheats.", "O modo de compatibilidade com anticheat está ligado: o KOS deixa de fora o que poderia conflitar com os anticheats dos jogos.")
-        : L("Anticheat compatibility mode is off. Turn it on in KOS Toolbox › Windows if you play games with a kernel anti-cheat.", "O modo de compatibilidade com anticheat está desligado. Ligue-o em KOS Toolbox › Windows se você joga jogos com anticheat de kernel.");
+        : L("Anticheat compatibility mode is off. Turn it on in KOS Toolbox › Tweaks if you play games with a kernel anti-cheat.", "O modo de compatibilidade com anticheat está desligado. Ligue-o em KOS Toolbox › Ajustes se você joga jogos com anticheat de kernel.");
     public static string FirstBootProfileBasic => L("Basic", "Básico");
     public static string FirstBootProfileAdvanced => L("Advanced", "Avançado");
 
@@ -35,7 +35,7 @@ public static partial class Txt
     public static string FirstBootVendorPageOption(string vendor) => L($"Open {vendor}'s official driver page when the setup ends", $"Abrir a página oficial de drivers da {vendor} quando a configuração terminar");
 
     public static string FirstBootStartHeading => L("Start menu", "Menu Iniciar");
-    public static string FirstBootStartText => L("KOS Start is the Start menu: the Windows key and the Start button open it (Windows' own menu is off). Choose how it looks; KOS Toolbox changes it later (Windows › Visuals › KOS Start layout), and the menu itself changes its pins, folders and quick buttons (right-click).", "O KOS Start é o menu Iniciar: a tecla Windows e o botão Iniciar o abrem (o menu do próprio Windows fica desligado). Escolha a aparência; o KOS Toolbox a muda depois (Windows › Visual › Layout do KOS Start), e o próprio menu muda os itens fixados, as pastas e os botões rápidos (clique com o botão direito).");
+    public static string FirstBootStartText => L("KOS Start is the Start menu: the Windows key and the Start button open it (Windows' own menu is off). Choose how it looks; KOS Toolbox changes it later (Tweaks › Visuals › KOS Start layout), and the menu itself changes its pins, folders and quick buttons (right-click).", "O KOS Start é o menu Iniciar: a tecla Windows e o botão Iniciar o abrem (o menu do próprio Windows fica desligado). Escolha a aparência; o KOS Toolbox a muda depois (Ajustes › Visual › Layout do KOS Start), e o próprio menu muda os itens fixados, as pastas e os botões rápidos (clique com o botão direito).");
     public static string FirstBootLayoutB5c => L("B5c: compact. Pins above a search box that holds the quick buttons (recommended)", "B5c: compacto. Itens fixados acima de uma caixa de pesquisa com os botões rápidos (recomendado)");
     public static string FirstBootLayoutB1 => L("B1: wide. Pins, quick buttons and your folders", "B1: largo. Itens fixados, botões rápidos e as suas pastas");
     public static string FirstBootLayoutB3 => L("B3: round quick buttons, pins and your recent files", "B3: botões rápidos redondos, itens fixados e os seus arquivos recentes");
