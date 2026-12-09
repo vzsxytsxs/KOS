@@ -111,11 +111,17 @@ public sealed class LogSink
         catch (Exception) { return new(); } // log housekeeping must never stop a process (the engine calls it at start); the next start tries again
     }
 
-    /// <summary>Retention for the given files: a file that is a link is left alone (never counted, never deleted).</summary>
+    /// <summary>
+    /// Retention for the given files: a file that is a link is left alone (never counted, never deleted). A file dated more than a day
+    /// in the future was written while the clock was wrong (a PC that started in 2116): it would never get old and would hold one of
+    /// the newest places, so it counts as expired and isn't counted.
+    /// </summary>
     internal List<string> Prune(IEnumerable<string> files, DateTime now)
     {
-        var ordered = files.Select(f => new FileInfo(f)).Where(f => f.Exists && !f.Attributes.HasFlag(FileAttributes.ReparsePoint)).OrderByDescending(f => f.LastWriteTime).ToList();
-        var remove = ordered.Where((f, i) => i >= _maxFiles || f.LastWriteTime < now.AddDays(-_retentionDays)).Select(f => f.FullName).ToList();
+        var all = files.Select(f => new FileInfo(f)).Where(f => f.Exists && !f.Attributes.HasFlag(FileAttributes.ReparsePoint)).ToList();
+        var future = all.Where(f => f.LastWriteTime > now.AddDays(1));
+        var ordered = all.Except(future).OrderByDescending(f => f.LastWriteTime);
+        var remove = future.Concat(ordered.Where((f, i) => i >= _maxFiles || f.LastWriteTime < now.AddDays(-_retentionDays))).Select(f => f.FullName).ToList();
         foreach (var f in remove) { try { File.Delete(f); } catch { /* in use by the other process; tries again next time */ } }
         return remove;
     }

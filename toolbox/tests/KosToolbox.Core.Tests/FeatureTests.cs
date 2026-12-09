@@ -282,6 +282,24 @@ public class LogTests : IDisposable
     }
 
     [Fact]
+    public void ALogFromAWrongClockInTheFutureIsExpired_AndDoesntTakeTheNewestPlaces()
+    {
+        // This PC once started with its clock in 2116 and in 2076: those days' logs were never pruned and held the newest places.
+        var now = new DateTime(2026, 12, 9, 12, 0, 0);
+        string Make(string name, DateTime written) { var f = Path.Combine(_dir, name); File.WriteAllText(f, "x"); File.SetLastWriteTime(f, written); return f; }
+        var wrong = new[] { Make("toolbox-21160101.log", new DateTime(2116, 1, 1, 3, 36, 0)), Make("toolbox-20761231.log", new DateTime(2076, 12, 31, 3, 37, 0)) };
+        var today = Make("toolbox-20261209.log", now.AddHours(-1));
+        var lateTonight = Make("toolbox-20261210.log", now.AddHours(20)); // within a day: a time zone or a clock a little ahead, kept
+        var kept = Enumerable.Range(1, Log.MaxFiles - 2).Select(i => Make($"toolbox-old{i}.log", now.AddDays(-1).AddMinutes(-i))).ToList();
+        var files = wrong.Concat(kept).Append(today).Append(lateTonight).ToList();
+
+        var removed = Log.Prune(files, now);
+
+        Assert.Equal(wrong.Order(), removed.Order());
+        Assert.All(kept.Append(today).Append(lateTonight), f => Assert.True(File.Exists(f), f)); // exactly the limit left, none lost to the two
+    }
+
+    [Fact]
     public void TargetRotatesBySize()
     {
         var day = new DateTime(2026, 10, 11);
