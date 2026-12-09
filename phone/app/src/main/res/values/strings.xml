@@ -33,7 +33,7 @@
 
     <!-- Pairing -->
     <string name="pair_title">Pair with your PC</string>
-    <string name="pair_help">In KOS Toolbox, open System › Phone and turn the phone API on. Then scan its QR code. Phone and PC must be on the same network.</string>
+    <string name="pair_help">In KOS Toolbox, open Settings › Phone and turn the phone API on. Then scan its QR code. Phone and PC must be on the same network.</string>
     <string name="pair_cancel">Cancel</string>
     <string name="pair_scan">Scan QR code</string>
     <string name="pair_paste">Or paste the link (kos://pair?…)</string>
@@ -51,7 +51,7 @@
     <string name="msg_full">The PC already has as many phones as it allows: revoke one in the toolbox.</string>
     <string name="msg_refused">The PC refused (%1$s).</string>
     <string name="msg_lost">The connection to the PC was lost.</string>
-    <string name="wake_sent">Wake-up packet sent. The PC wakes only if its network adapter allows it (KOS Toolbox, System › Phone).</string>
+    <string name="wake_sent">Wake-up packet sent. The PC wakes only if its network adapter allows it (KOS Toolbox, Settings › Phone).</string>
     <string name="wake_not_sent">The phone couldn\'t send the wake-up packet: is Wi-Fi on?</string>
     <string name="term_closed">[terminal closed: %1$s]</string>
 
@@ -124,7 +124,7 @@
     <string name="option_about">About %1$s</string>
 
     <!-- Deck tab -->
-    <string name="deck_empty">No buttons yet. Add them in KOS Toolbox, System › Phone › Stream Deck.</string>
+    <string name="deck_empty">No buttons yet. Add them in KOS Toolbox, Settings › Phone › Stream Deck.</string>
     <string name="deck_running">Running</string>
     <string name="deck_running_description">%1$s, running: tap to close, hold to force close</string>
     <string name="deck_tap_to_close">Tap to close</string>
@@ -186,7 +186,7 @@
     <string name="term_pin_typed">%1$d digits typed</string>
     <string name="term_open">Open</string>
     <string name="term_delete">Delete</string>
-    <string name="term_pin_help">The terminal must be on in KOS Toolbox (System › Phone › Terminal), with this phone allowed there.</string>
+    <string name="term_pin_help">The terminal must be on in KOS Toolbox (Settings › Phone › Terminal), with this phone allowed there.</string>
     <string name="term_command">Command</string>
     <string name="term_send">Send</string>
     <string name="term_close">Close the terminal</string>
@@ -204,7 +204,7 @@
     <string name="reply_device_refused">The device doesn\'t take that value (see KOS Engine\'s log).</string>
     <string name="reply_device_dock_battery">The dock is showing the mouse battery: turn that off first.</string>
     <string name="reply_device_failed">The device didn\'t take the change (asleep or busy?): try again.</string>
-    <string name="reply_term_off">The terminal is off in KOS Toolbox (System › Phone › Terminal).</string>
+    <string name="reply_term_off">The terminal is off in KOS Toolbox (Settings › Phone › Terminal).</string>
     <string name="reply_term_not_allowed">This phone isn\'t allowed to open the terminal: allow it in KOS Toolbox.</string>
     <string name="reply_term_no_pin">No terminal PIN is set yet: set one in KOS Toolbox.</string>
     <string name="reply_term_pin">Wrong PIN.</string>
@@ -218,14 +218,14 @@
     <string name="reply_term_admin_account">The PC is signed in with an administrator account: the terminal opens only for a standard account (or with UAC at \"Always notify\").</string>
     <string name="reply_game_unknown">That game isn\'t in the PC\'s library any more.</string>
     <string name="reply_game_failed">The PC couldn\'t start that game (see KOS Engine\'s log).</string>
-    <string name="reply_power_off">Turn on Power from the phone in KOS Toolbox (System › Phone).</string>
+    <string name="reply_power_off">Turn on Power from the phone in KOS Toolbox (Settings › Phone).</string>
     <string name="reply_power_failed">Windows didn\'t do it (see KOS Engine\'s log).</string>
     <string name="reply_audio_unknown">That sound device or program is gone.</string>
     <string name="reply_audio_failed">The PC couldn\'t change the sound.</string>
-    <string name="reply_shot_off">Turn on Screenshots in KOS Toolbox (System › Phone).</string>
+    <string name="reply_shot_off">Turn on Screenshots in KOS Toolbox (Settings › Phone).</string>
     <string name="reply_shot_busy">One screenshot every 3 seconds: try again in a moment.</string>
     <string name="reply_shot_failed">The PC couldn\'t take the screenshot.</string>
-    <string name="reply_clip_off">Turn on Save clip in KOS Toolbox (System › Phone).</string>
+    <string name="reply_clip_off">Turn on Save clip in KOS Toolbox (Settings › Phone).</string>
     <string name="reply_clip_busy">One clip per clip length: try again when this one is over.</string>
     <string name="reply_clip_limit">12 clips an hour from phones: try again later.</string>
     <string name="reply_replay_off">Instant replay is off on the PC (KOS Governor › Instant replay).</string>

@@ -6,7 +6,7 @@ Nothing runs by itself in the background: the Toolbox contacts a host only when 
 
 ## KOS Engine's phone API (opt-in, local network only)
 
-Off by default; turned on in KOS Toolbox › System › Phone ([phone-api.md](phone-api.md)). Then KOS Engine listens on **TCP 47913** for the KOS phone app ([phone-app.md](phone-app.md)): no host on the internet is involved in either direction.
+Off by default; turned on in KOS Toolbox › Settings › Phone ([phone-api.md](phone-api.md)). Then KOS Engine listens on **TCP 47913** for the KOS phone app ([phone-app.md](phone-app.md)): no host on the internet is involved in either direction.
 
 | Who | Direction | What is sent | How it is protected |
 |---|---|---|---|
@@ -33,7 +33,7 @@ An entry missing any of them is shown as unavailable, with the reason, and **no 
 | `discord.com`, `download.scdn.co`, `downloader.battle.net`, `lol.secure.dyn.riotcdn.net`, `rzr.to` | Setup installers (Discord PTB and Development, Spotify, Battle.net, Riot Client, Razer Synapse) | Vendor links that always serve the latest installer: unavailable until a versioned link and its SHA-256 are pinned. |
 | `raw.githubusercontent.com` | SpotX's `run.ps1` (Spotify patch) | A script from a branch, run with the execution policy bypassed: unavailable (a script has no signer). |
 | `github.com` | OpenAsar (`app.asar`), Vencord's `VencordInstallerCli.exe`, and the GitHub releases Setup apps used to resolve | OpenAsar and Vencord are unsigned: unavailable. The Toolbox no longer asks GitHub or winget which release is newest. |
-| `github.com` (Open-Shell's release 4.4.198, redirected to GitHub's download host) | Windows › Visuals › *Start menu* → *Open-Shell*, only when Open-Shell isn't installed: `OpenShellSetup_4_4_198.exe` | Pinned in the Toolbox and in `manifests\dependencies.json` (onDemand): versioned link, size and SHA-256, checked before the setup is written to an administrators-only folder and run (`/qn ADDLOCAL=StartMenu`). The setup isn't Authenticode-signed upstream, so the pin is the check (as for RW-Everything). The image no longer contains Open-Shell. |
+| `github.com` (Open-Shell's release 4.4.198, redirected to GitHub's download host) | Tweaks › Visuals › *Start menu* → *Open-Shell*, only when Open-Shell isn't installed: `OpenShellSetup_4_4_198.exe` | Pinned in the Toolbox and in `manifests\dependencies.json` (onDemand): versioned link, size and SHA-256, checked before the setup is written to an administrators-only folder and run (`/qn ADDLOCAL=StartMenu`). The setup isn't Authenticode-signed upstream, so the pin is the check (as for RW-Everything). The image no longer contains Open-Shell. |
 | `github.com` (memtest_vulkan's release 0.5.0, redirected to GitHub's download host) | GPU › Overclock › *Test VRAM*, the first time (and again only if the saved copy no longer matches): `memtest_vulkan-v0.5.0.exe` | Pinned in the Toolbox and in `manifests\dependencies.json` (onDemand): versioned link, size and SHA-256, checked before the exe is written to an administrators-only folder and again before every run. The exe isn't Authenticode-signed upstream, so the pin is the check. |
 | `obsproject.com` | OBS theme Fluent Dark (Grey) | A theme file from a forum page that serves its latest version: unavailable. |
 

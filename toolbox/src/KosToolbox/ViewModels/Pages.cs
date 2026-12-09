@@ -37,6 +37,10 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
     public virtual string? MasterTooltip => null;
     /// <summary>The page became (or stopped being) the one displayed; used for periodic reads only while visible.</summary>
     public virtual void OnShown(bool shown) { }
+    /// <summary>The tabs this page is one of, when its sidebar entry holds more than one page; null = the entry is this page alone.</summary>
+    public PageTabsViewModel? PageTabs { get; internal set; }
+    /// <summary>The sidebar entry this page shows under (itself, or the first of its tabs): the row marked and the title in the window's header.</summary>
+    public PageViewModel NavPage => PageTabs?.Tabs[0].Page ?? this;
     /// <summary>The bar at the window's foot while changes wait to be applied (the page sets its Count); null = the page applies at once.</summary>
     public PendingBar? PendingBar { get => _pending; private set => Set(ref _pending, value); }
     /// <summary>Gives the page its pending bar, with the app's words.</summary>

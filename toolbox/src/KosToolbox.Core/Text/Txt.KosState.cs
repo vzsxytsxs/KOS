@@ -90,8 +90,8 @@ public static partial class Txt
     public static string KosCantWriteType(string type) => L($"A {type} value can't be written back.", $"Um valor {type} não pode ser regravado.");
     public static string KosDefenderProtected => L("Defender is installed on this PC: its settings change only on the Microsoft Defender and SmartScreen entry, which checks Tamper Protection and asks first.",
         "O Defender está instalado neste PC: as configurações dele só mudam na entrada Microsoft Defender e SmartScreen, que verifica a Proteção contra Violações e pergunta antes.");
-    public static string DefenderServiceRefused => L("Defender is installed: its services are turned off only by the Microsoft Defender and SmartScreen entry (Windows › Security), which checks Tamper Protection and asks first.",
-        "O Defender está instalado: os serviços dele só são desligados pela entrada Microsoft Defender e SmartScreen (Windows › Segurança), que verifica a Proteção contra Violações e pergunta antes.");
+    public static string DefenderServiceRefused => L("Defender is installed: its services are turned off only by the Microsoft Defender and SmartScreen entry (Tweaks › Security), which checks Tamper Protection and asks first.",
+        "O Defender está instalado: os serviços dele só são desligados pela entrada Microsoft Defender e SmartScreen (Ajustes › Segurança), que verifica a Proteção contra Violações e pergunta antes.");
     public static string KosDefenderMarkerProtected => L("This marker records how the image treats Defender: it is only written by the image and the Defender script.", "Este marcador registra como a imagem trata o Defender: só é gravado pela imagem e pelo script do Defender.");
     public static string KosHighRiskOwnPage => L("This setting belongs to a high-risk entry: change it on that entry's own page, which asks first.", "Este ajuste pertence a uma entrada de alto risco: mude-o na página dessa entrada, que pergunta antes.");
 
@@ -183,8 +183,8 @@ public static partial class Txt
         : r.Summary.Count > 0 ? string.Join("\n", r.Summary)
         : L($"Finished (exit code {r.ExitCode}).", $"Terminado (código de saída {r.ExitCode}).");
     public static string RepairNoResult => L("The repair ended without a result: details are in the toolbox log.", "O reparo terminou sem resultado: os detalhes estão no log do Toolbox.");
-    public static string DismSourceHint => L("DISM couldn't get clean files: it downloads them through Windows Update, which the KOS turns off. Set Windows › System › Windows Update to On or Paused, run DISM again, then set it back.",
-        "O DISM não conseguiu arquivos limpos: ele os baixa pelo Windows Update, que o KOS desliga. Coloque Windows › Sistema › Windows Update em Ligado ou Pausado, execute o DISM de novo e depois volte a configuração.");
+    public static string DismSourceHint => L("DISM couldn't get clean files: it downloads them through Windows Update, which the KOS turns off. Set Tweaks › System › Windows Update to On or Paused, run DISM again, then set it back.",
+        "O DISM não conseguiu arquivos limpos: ele os baixa pelo Windows Update, que o KOS desliga. Coloque Ajustes › Sistema › Windows Update em Ligado ou Pausado, execute o DISM de novo e depois volte a configuração.");
     public static string RepairCheckSuggestion => L("sfc and DISM can put back what the KOS removed: check the KOS state now.", "O sfc e o DISM podem trazer de volta o que o KOS removeu: verifique o estado do KOS agora.");
 
     public static string KosApplyFailed => L("Applying didn't finish", "A aplicação não terminou");
@@ -241,7 +241,7 @@ public static partial class Txt
     public static string HealthService(string start, bool? running) => running switch { true => L($"{start}, running", $"{start}, em execução"), false => L($"{start}, stopped", $"{start}, parado"), _ => start };
     public static string HealthPackage(bool? registered) => registered switch { true => L("Registered", "Registrado"), false => L("Not registered", "Não registrado"), _ => L("Unknown", "Desconhecido") };
     public static string HealthWingetNow(bool? appInstaller, bool alias) => L($"{HealthPackage(appInstaller)}, winget.exe {(alias ? "found" : "not found")}", $"{HealthPackage(appInstaller)}, winget.exe {(alias ? "encontrado" : "não encontrado")}");
-    public static string HealthOffByWindowsUpdate(string option) => L($"Disabled by Windows › System › Windows Update ({(option == "store" ? "Microsoft Store only" : "Off")}), as the KOS sets it.",
-        $"Desativado por Windows › Sistema › Windows Update ({(option == "store" ? "só Microsoft Store" : "Desativado")}), como o KOS define.");
+    public static string HealthOffByWindowsUpdate(string option) => L($"Disabled by Tweaks › System › Windows Update ({(option == "store" ? "Microsoft Store only" : "Off")}), as the KOS sets it.",
+        $"Desativado por Ajustes › Sistema › Windows Update ({(option == "store" ? "só Microsoft Store" : "Desativado")}), como o KOS define.");
     public static string HealthStatus(bool ok, string reason) => ok ? HealthOk : $"{HealthProblem}: {reason}";
 }

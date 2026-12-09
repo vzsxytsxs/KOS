@@ -231,7 +231,7 @@ public static partial class Txt
     public static string StartupStarts => L("Starts", "Inicia");
     public static string ToolsMoreIn => L("More tools to download, such as CapFrameX, NVIDIA FrameView and MSI Afterburner, are in", "Mais ferramentas para baixar, como CapFrameX, NVIDIA FrameView e MSI Afterburner, estão em");
     public static string WuNeedsAdmin => L("Searching and installing updates turns Windows Update's services on for a moment, which needs administrator.", "Buscar e instalar atualizações liga os serviços do Windows Update por um momento, o que exige administrador.");
-    public static string WuIntro => L("Windows Update stays as set in Windows › System › Windows Update. Each button here lets it run for that one operation (its services on manual and the policies that block it removed), then puts every value back and stops the services again. Nothing installs unless you check it.", "O Windows Update fica como definido em Windows › Sistema › Windows Update. Cada botão aqui deixa ele rodar só para aquela operação (os serviços em manual e as políticas que o bloqueiam removidas), depois devolve cada valor e para os serviços de novo. Nada é instalado sem ser marcado.");
+    public static string WuIntro => L("Windows Update stays as set in Tweaks › System › Windows Update. Each button here lets it run for that one operation (its services on manual and the policies that block it removed), then puts every value back and stops the services again. Nothing installs unless you check it.", "O Windows Update fica como definido em Ajustes › Sistema › Windows Update. Cada botão aqui deixa ele rodar só para aquela operação (os serviços em manual e as políticas que o bloqueiam removidas), depois devolve cada valor e para os serviços de novo. Nada é instalado sem ser marcado.");
     public static string WuSearch => L("Search for updates", "Buscar atualizações");
     public static string WuInstallSelected => L("Install selected", "Instalar selecionadas");
     public static string WuHideSelected => L("Hide selected", "Ocultar selecionadas");
@@ -1124,8 +1124,8 @@ public static partial class Txt
     public static string FwProblemLocalPorts => L("the local ports aren't valid (e.g. 80, 443, 27000-27050).", "as portas locais não são válidas (ex.: 80, 443, 27000-27050).");
     public static string FwProblemPortsNeedTcpUdp => L("ports need TCP or UDP.", "portas exigem TCP ou UDP.");
     public static string FwProblemRemoteAddresses => L("the remote addresses aren't valid (e.g. 1.1.1.1, 10.0.0.0/8, fe80::/10).", "os endereços remotos não são válidos (ex.: 1.1.1.1, 10.0.0.0/8, fe80::/10).");
-    public static string FwBfeDisabled => L("The Base Filtering Engine service is disabled (Windows › Security › Firewall set to Disabled). Set it to Enabled and restart first.",
-        "O serviço Mecanismo de Filtragem Base está desativado (Windows › Segurança › Firewall em Desativado). Mude para Ativado e reinicie antes.");
+    public static string FwBfeDisabled => L("The Base Filtering Engine service is disabled (Tweaks › Security › Firewall set to Disabled). Set it to Enabled and restart first.",
+        "O serviço Mecanismo de Filtragem Base está desativado (Ajustes › Segurança › Firewall em Desativado). Mude para Ativado e reinicie antes.");
     public static string FwBfeNotRunning => L("The Base Filtering Engine service isn't running.", "O serviço Mecanismo de Filtragem Básica não está em execução.");
     public static string HostsNoHostName => L("No host name after the address.", "Nenhum nome de host depois do endereço.");
     public static string HostsNulChar => L("The line contains a NUL character.", "A linha contém um caractere NUL.");
@@ -1359,7 +1359,7 @@ public static partial class Txt
     public static string WuDownloadingN(int n, int count, string title) => L($"Downloading {n} of {count}: {title}", $"Baixando {n} de {count}: {title}");
     public static string WuInstallingN(int n, int count, string title) => L($"Installing {n} of {count}: {title}", $"Instalando {n} de {count}: {title}");
     public static string WuStillManual(string service) => L($"{service}: still on manual until Windows restarts", $"{service}: continua em manual até o Windows reiniciar");
-    public static string WuNotPutBack(string problems) => L($"These values couldn't be put back: {problems}. Set Windows › System › Windows Update again.", $"Estes valores não puderam ser restaurados: {problems}. Defina Windows › Sistema › Windows Update de novo.");
+    public static string WuNotPutBack(string problems) => L($"These values couldn't be put back: {problems}. Set Tweaks › System › Windows Update again.", $"Estes valores não puderam ser restaurados: {problems}. Defina Ajustes › Sistema › Windows Update de novo.");
     public static string WuStepDownload => L("download", "baixar");
     public static string WuStepInstall => L("install", "instalar");
     public static string WuFailed(string step, string why) => L($"The {step} failed: {why}", $"Falha ao {step}: {why}");

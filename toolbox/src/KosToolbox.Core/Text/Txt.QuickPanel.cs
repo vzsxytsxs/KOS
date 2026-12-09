@@ -28,7 +28,7 @@ public static partial class Txt
     public static string PanelScreenshotFailed => L("Screenshot failed", "A captura de tela falhou");
     public static string PanelSeeLog => L("See the engine's log.", "Veja o log do Engine.");
     public static string PanelNoReplay => L("Instant replay isn't running in this engine.", "O replay instantâneo não está rodando neste Engine.");
-    public static string PanelDeckGone => L("That Stream Deck button is gone (KOS Toolbox › Phone).", "Esse botão do Stream Deck não existe mais (KOS Toolbox › Celular).");
+    public static string PanelDeckGone => L("That Stream Deck button is gone (KOS Toolbox › Settings › Phone).", "Esse botão do Stream Deck não existe mais (KOS Toolbox › Configurações › Celular).");
     public static string PanelSoundGone => L("That program or output isn't playing any more.", "Esse programa ou saída não está mais tocando.");
     public static string PanelSoundRefused => L("Windows refused the sound change (see the engine's log).", "O Windows recusou a mudança de som (veja o log do Engine).");
 

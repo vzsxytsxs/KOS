@@ -5,7 +5,7 @@ using Microsoft.Win32;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// KOS Shell's taskbar style, chosen on the toolbox's Windows › Visuals page (HKCU\Software\TheKOS\Shell: TransparentTaskbar 1
+/// KOS Shell's taskbar style, chosen on the toolbox's Tweaks › Visuals page (HKCU\Software\TheKOS\Shell: TransparentTaskbar 1
 /// transparent, 2 blur, 3 acrylic; TaskbarColor "#AARRGGBB" or "accent", a tint).
 /// <list type="bullet">
 /// <item>Every taskbar window gets that accent (SetWindowCompositionAttribute) at each engine tick and shortly after a color,
@@ -327,7 +327,7 @@ internal sealed class ShellHost
         "if KOS Start is the Start menu, the Start menu to Windows, then set them back.";
 
     /// <summary>The balloon a tripped guard shows (KOS Start alone loads the DLL too, so it doesn't blame the taskbar style).</summary>
-    internal static string GuardBalloon => KosToolbox.Core.Text.Txt.EngShellGuardBalloon; // in English: "Explorer closed right after KOS Shell loaded, so " + GuardTripped + " Both are in Windows › Visuals."
+    internal static string GuardBalloon => KosToolbox.Core.Text.Txt.EngShellGuardBalloon; // in English: "Explorer closed right after KOS Shell loaded, so " + GuardTripped + " Both are in Tweaks › Visuals."
 
     internal sealed record GuardState(int Pid, DateTime Loaded, bool Crashed);
     internal enum GuardVerdict { Wait, Clear, Trip, Tripped }

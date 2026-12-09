@@ -155,8 +155,8 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <!-- What the page is for is the title's tooltip. -->
-                    <TextBlock Text="{Binding Current.Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <!-- The sidebar entry's name (a tab of Home or Settings keeps the entry's); what the page is for is the title's tooltip. -->
+                    <TextBlock Text="{Binding Current.NavPage.Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Left">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource PageTitle}">
                                 <Setter Property="ToolTip" Value="{Binding Current.Subtitle}" />
@@ -172,6 +172,10 @@
                     <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE72C;" VerticalAlignment="Center"
                             Command="{Binding RefreshCommand}" ToolTip="{x:Static t:Txt.RefreshTooltip}" AutomationProperties.Name="{x:Static t:Txt.Refresh}" />
                 </Grid>
+                <!-- A sidebar entry with more than one page (Home, Settings): its pages as tabs. -->
+                <ListBox DockPanel.Dock="Top" Style="{StaticResource TabList}" Margin="26,-4,22,12" AutomationProperties.Name="{x:Static t:Txt.Tabs}"
+                         DataContext="{Binding Current.PageTabs}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                         Visibility="{Binding Converter={StaticResource NotEmptyToVis}}" />
 
                 <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="0,0,3,6">
                     <ScrollViewer.Style>

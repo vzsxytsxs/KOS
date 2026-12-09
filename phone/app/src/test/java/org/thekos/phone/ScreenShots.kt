@@ -151,7 +151,7 @@ class ScreenShots(private val device: String) {
     }
 
     @Test fun pc_offline_wake() = shot(0, "SKZ", "Reconnecting…") {
-        WakeCard("Wake-up packet sent. The PC wakes only if its network adapter allows it (KOS Toolbox, System › Phone).") {}
+        WakeCard("Wake-up packet sent. The PC wakes only if its network adapter allows it (KOS Toolbox, Settings › Phone).") {}
         PcScreen(PcState(), false, null, {}, {})
     }
 

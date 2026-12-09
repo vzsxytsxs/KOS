@@ -17,13 +17,13 @@ class ProtocolV2Test {
     @Test fun hello_carries_the_screenshot_switch_off_unless_said() {
         assertEquals(PcInfo(2, "", false, true), PcInfo.parse(JSONObject("""{"t":"hello","v":2,"power":false,"shot":true}""")))
         assertEquals(false, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"power":true}""")).shot) // a PC that doesn't send it: hidden
-        assertEquals("Turn on Screenshots in KOS Toolbox (System › Phone).", Replies.text(StringsXml.en, "shot-off"))
+        assertEquals("Turn on Screenshots in KOS Toolbox (Settings › Phone).", Replies.text(StringsXml.en, "shot-off"))
     }
 
     @Test fun hello_carries_the_clip_switch_off_unless_said() {
         assertEquals(true, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"clip":true}""")).clip)
         assertEquals(false, PcInfo.parse(JSONObject("""{"t":"hello","v":2,"shot":true}""")).clip) // an older PC: hidden
-        assertEquals("Turn on Save clip in KOS Toolbox (System › Phone).", Replies.text(StringsXml.en, "clip-off"))
+        assertEquals("Turn on Save clip in KOS Toolbox (Settings › Phone).", Replies.text(StringsXml.en, "clip-off"))
         assertEquals("12 clips an hour from phones: try again later.", Replies.text(StringsXml.en, "clip-limit"))
     }
 

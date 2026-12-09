@@ -306,16 +306,21 @@ public sealed class UiBaseTests : IDisposable
     {
         // only what the source says (building the window's view model reads this PC); what these members do is in the tests above
         var vm = File.ReadAllText(Path.Combine(Repo, "toolbox/src/KosToolbox/ViewModels/MainViewModel.cs"));
-        Assert.Contains("new(select, AppSettings.Current, key, title, pages) { IconsOnly = _navCollapsed }", vm);
-        Assert.Contains("foreach (var group in NavGroups.Append(Foot)) group.Reveal(value);", vm);
+        Assert.Contains("], select, AppSettings.Current, _navCollapsed);", vm);                     // the places are Arrange's (NavLayoutTests)
+        Assert.Contains("Reveal(NavGroups.Append(Foot), value);", vm);
         Assert.Contains("foreach (var group in NavGroups) group.IconsOnly = value;", vm);
-        Assert.Contains("Pages = NavGroups.Append(Foot).SelectMany(g => g.Pages).ToList();", vm);
+        Assert.Contains("(NavGroups, Foot, Pages) = Arrange(", vm);
+        Assert.Contains("public IReadOnlyList<AppLinkViewModel> AppLinks { get; } = SidebarApps(KosAppLinks());", vm);
         var window = File.ReadAllText(Path.Combine(Repo, "toolbox/src/KosToolbox/Views/MainWindow.xaml"));
         Assert.Contains("IsChecked=\"{Binding IsOpen, Mode=TwoWay}\"", window);              // the category's name closes and opens it
         Assert.Contains("w:Motion.RevealWhen=\"{Binding ShowsPages}\"", window);
         Assert.Contains("ItemsSource=\"{Binding AppLinks}\"", window);                         // the other apps
         Assert.Contains("Content=\"{Binding Current.PendingBar}\"", window);                   // the page's pending bar at the sheet's foot
         Assert.Contains("Content=\"{Binding Current.Drawer}\"", window);                       // and its drawer
+        Assert.Contains("Text=\"{Binding Current.NavPage.Title}\"", window);                   // a tab of Home or Settings keeps the entry's title
+        Assert.Contains("DataContext=\"{Binding Current.PageTabs}\" ItemsSource=\"{Binding Tabs}\" SelectedItem=\"{Binding Selected, Mode=TwoWay}\"", window);
+        var tools = File.ReadAllText(Path.Combine(Repo, "toolbox/src/KosToolbox/Views/PageTemplates.xaml"));
+        Assert.Contains("<ItemsControl ItemsSource=\"{Binding Cards}\"", tools);                 // Tools › Programs: KOS Builder first, then the folder's programs
         Assert.Contains("x:Name=\"Search\" Text=\"{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}\"", window);
         var code = File.ReadAllText(Path.Combine(Repo, "toolbox/src/KosToolbox/Views/MainWindow.xaml.cs"));
         Assert.Contains("e.Key is Key.K or Key.F && Keyboard.Modifiers == ModifierKeys.Control", code); // Ctrl+K, and Ctrl+F as before

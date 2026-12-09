@@ -4,10 +4,10 @@
 
 **With a KOS Engine that speaks version 2** of the API (the PC's `hello` says so; a version 1 PC sees the app as before and is never sent a version 2 request):
 - **Deck** gets three sub-tabs, *Deck*, *Games* and *Sound*. *Games* is the PC's game library as a grid of covers, newest played first, with a search box; a cover is asked for only while its tile is on screen, one at a time, and kept in memory while the app runs; the game's name shows while it has none. A tap starts the game on the PC (the phone sends only the library id). The game that turned gamemode on is ringed in green with its profile. *Sound* has the volume and mute of the default output and of each program playing sound, the output picker and the media keys (play/pause, next, previous); a slider sends once when let go.
-- **Power** on the PC tab (Shut down, Restart, Sleep, Lock) appears only when *Power from the phone* is on in KOS Toolbox › Phone (off by default; the phone learns it when it connects); each needs a 1 s hold that fills in amber (TalkBack: the long-press action).
-- **Wake PC**: the app keeps the MAC address the PC sent with the pairing; while the PC doesn't answer, the PC tab offers *Wake PC*. It needs Wake on Magic Packet on in the PC's network adapter (KOS Toolbox › Phone shows it per adapter, with *Turn on* where KOS turned it off).
-- **Screenshot** on the PC tab, shown only when *Screenshots* is on in KOS Toolbox (System › Phone; off by default): the PC saves it where its own screenshots go and sends a copy (JPEG); *Save to phone* puts it in Pictures/KOS (Android 10 and newer, no permission; the button is hidden on older Android).
-- **Save clip** on the PC tab, shown only while the PC's instant replay records and *Save clip* is on in KOS Toolbox (System › Phone; off by default): the PC saves the replay's last seconds as an MP4 there (nothing is sent to the phone); one per clip length, 12 an hour from all phones.
+- **Power** on the PC tab (Shut down, Restart, Sleep, Lock) appears only when *Power from the phone* is on in KOS Toolbox › Settings › Phone (off by default; the phone learns it when it connects); each needs a 1 s hold that fills in amber (TalkBack: the long-press action).
+- **Wake PC**: the app keeps the MAC address the PC sent with the pairing; while the PC doesn't answer, the PC tab offers *Wake PC*. It needs Wake on Magic Packet on in the PC's network adapter (KOS Toolbox › Settings › Phone shows it per adapter, with *Turn on* where KOS turned it off).
+- **Screenshot** on the PC tab, shown only when *Screenshots* is on in KOS Toolbox (Settings › Phone; off by default): the PC saves it where its own screenshots go and sends a copy (JPEG); *Save to phone* puts it in Pictures/KOS (Android 10 and newer, no permission; the button is hidden on older Android).
+- **Save clip** on the PC tab, shown only while the PC's instant replay records and *Save clip* is on in KOS Toolbox (Settings › Phone; off by default): the PC saves the replay's last seconds as an MP4 there (nothing is sent to the phone); one per clip length, 12 an hour from all phones.
 - **Session summary**: when gamemode turns off while the app is open, a sheet shows the game, how long it ran, its average FPS and 1 % low and the average CPU and GPU temperatures (values the PC didn't measure are left out).
 
 **Design.** One action colour (green: on, active) and one warning colour (amber), three greys for surfaces, Roboto in Regular and Bold only, four text sizes (14, 16, 20, 40 sp), cards with 16 dp corners and no dividers; monospace only inside the terminal. They are all in `Theme.kt`, and `DesignRulesTest` fails on any colour, weight, size or font family set elsewhere. On a tablet the content keeps a phone's width, centred.
@@ -22,7 +22,7 @@
 
 ## Use
 
-1. On the PC: KOS Toolbox › System › Phone › **Turn on**. A QR code appears (valid five minutes, once).
+1. On the PC: KOS Toolbox › Settings › Phone › **Turn on**. A QR code appears (valid five minutes, once).
 2. On the phone (same Wi-Fi or network as the PC): open KOS, **Scan QR code**, point at the screen.
 3. The PC tab opens. The settings menu (the dots at the top right of the PC tab) shows how long the app took to open and how long the last gamemode press took (answered by the PC, then confirmed by the new state).
 

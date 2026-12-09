@@ -547,7 +547,7 @@ public static partial class Txt
     public static string GcPartReadingsHelp => L("FPS (RTSS), CPU and GPU load and temperature", "FPS (RTSS), carga e temperatura da CPU e da GPU");
     public static string GcPartClipHelp => L("The instant replay's last seconds", "Os últimos segundos do replay instantâneo");
     public static string GcPartScreenshotHelp => L("Saved where screenshots go", "Salva onde vão as capturas de tela");
-    public static string GcPartDeckHelp => L("Up to 6 of the toolbox's Phone › Stream Deck buttons", "Até 6 botões de Celular › Stream Deck do Toolbox");
+    public static string GcPartDeckHelp => L("Up to 6 of the toolbox's Settings › Phone › Stream Deck buttons", "Até 6 botões de Configurações › Celular › Stream Deck do Toolbox");
     public static string GcPartGpuHelp => L("The toolbox's gamemode GPU profile, on or back", "O perfil de GPU do Gamemode do Toolbox, ligar ou voltar");
     public static string GcPanelOn(string key) => L($"Quick panel on: {key} opens it.", $"Painel rápido ligado: {key} abre o painel.");
     public static string GcPanelOff => L("Quick panel off: its key is free.", "Painel rápido desligado: o atalho dele está livre.");
@@ -615,8 +615,8 @@ public static partial class Txt
     public static string GcTimerLeft => L("Timer resolution left to Windows.", "Resolução do timer deixada para o Windows.");
     public static string GcTimerGamemode => L("The engine raises the timer resolution while gamemode is on.", "O engine aumenta a resolução do timer enquanto o Gamemode está ligado.");
     public static string GcTimerAlways => L("The engine keeps the timer resolution raised.", "O engine mantém a resolução do timer aumentada.");
-    public static string GcTimerNote => L("\"Global timer resolution requests\" is off (KOS Toolbox › Windows › Performance): Windows only applies the engine's request to the engine itself. Turn it on there and restart for the timer to apply to games.",
-        "\"Pedidos globais de resolução do timer\" está desligado (KOS Toolbox › Windows › Desempenho): o Windows só aplica o pedido do engine ao próprio engine. Ligue-o lá e reinicie para o timer valer nos jogos.");
+    public static string GcTimerNote => L("\"Global timer resolution requests\" is off (KOS Toolbox › Tweaks › Performance): Windows only applies the engine's request to the engine itself. Turn it on there and restart for the timer to apply to games.",
+        "\"Pedidos globais de resolução do timer\" está desligado (KOS Toolbox › Ajustes › Desempenho): o Windows só aplica o pedido do engine ao próprio engine. Ligue-o lá e reinicie para o timer valer nos jogos.");
     public static string GcNoCoreGroups => L("This processor has no core groups to pick; make a mask first.", "Este processador não tem grupos de núcleos para escolher; crie uma máscara primeiro.");
     public static string GcGameCores(bool on) => on ? L("Games get these cores in gamemode.", "Os jogos recebem estes núcleos no Gamemode.") : L("Games keep all cores in gamemode.", "Os jogos mantêm todos os núcleos no Gamemode.");
     public static string GcStartsWithWindows(bool on) => on ? L("KOS Governor starts with Windows (rules apply after sign-in).", "O KOS Governor inicia com o Windows (as regras valem depois do login).") : L("KOS Governor no longer starts with Windows.", "O KOS Governor não inicia mais com o Windows.");
@@ -625,7 +625,7 @@ public static partial class Txt
     public static string GcPowerPlan(bool on) => on ? L("Gamemode switches the power plan.", "O Gamemode troca o plano de energia.") : L("Gamemode leaves the power plan alone.", "O Gamemode não mexe no plano de energia.");
     public static string GcPowerPlanSaved => L("Gamemode power plan saved.", "Plano de energia do Gamemode salvo.");
     public static string GcRightAway => L("Right away", "Na hora");
-    public static string GcDwmNoEffect(string why) => L($"No effect on this PC: {why}. Change it on KOS Toolbox's Windows page.", $"Sem efeito neste PC: {why}. Mude isso na página Windows do KOS Toolbox.");
+    public static string GcDwmNoEffect(string why) => L($"No effect on this PC: {why}. Change it on KOS Toolbox's Tweaks page.", $"Sem efeito neste PC: {why}. Mude isso na página Ajustes do KOS Toolbox.");
     public static string GcOsdFrameTimeGraph => L("Frame time graph", "Gráfico do tempo de quadro");
     public static string GcOsdGpuTemperature => L("GPU temperature", "Temperatura da GPU");
     public static string GcOsdGpuClock => L("GPU clock", "Clock da GPU");

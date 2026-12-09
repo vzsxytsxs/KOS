@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// KOS Shell's dark mode for classic Windows tools, one switch per group on the toolbox's Windows › Visuals page
+/// KOS Shell's dark mode for classic Windows tools, one switch per group on the toolbox's Tweaks › Visuals page
 /// (HKCU\Software\TheKOS\Shell: DarkRegedit, DarkConsoles, DarkNotepad, DarkDialogs, DarkTools = 1).
 /// <list type="bullet">
 /// <item>While a switch is on, an out-of-context window event hook (it loads nothing anywhere) tells the tray thread when a top-level

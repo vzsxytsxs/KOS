@@ -2,7 +2,7 @@ using KosToolbox.Core.SystemInfo;
 
 namespace KosToolbox.Core.Text;
 
-/// <summary>Texts for the anti-cheat compatibility check and its switch (Windows › Security, Home).</summary>
+/// <summary>Texts for the anti-cheat compatibility check and its switch (Tweaks › Security, Home).</summary>
 public static partial class Txt
 {
     public static string AntiCheatTitle => L("Anti-cheat compatibility", "Compatibilidade com anticheat");
@@ -39,18 +39,18 @@ public static partial class Txt
 
     public static string AntiCheatVbsOff => L("Virtualization-based security (VBS) isn't running.", "A segurança baseada em virtualização (VBS) não está em execução.");
     public static string AntiCheatHvciOff => L("Memory integrity (HVCI) isn't running.", "A integridade da memória (HVCI) não está em execução.");
-    public static string AntiCheatVbsFix => L("Turn on Virtualization-based security under Windows › Security (a restart applies it).", "Ligue Segurança baseada em virtualização em Windows › Segurança (uma reinicialização aplica).");
-    public static string AntiCheatHvciFix => L("Turn on Memory integrity (HVCI) under Windows › Security (a restart applies it).", "Ligue Integridade da memória (HVCI) em Windows › Segurança (uma reinicialização aplica).");
+    public static string AntiCheatVbsFix => L("Turn on Virtualization-based security under Tweaks › Security (a restart applies it).", "Ligue Segurança baseada em virtualização em Ajustes › Segurança (uma reinicialização aplica).");
+    public static string AntiCheatHvciFix => L("Turn on Memory integrity (HVCI) under Tweaks › Security (a restart applies it).", "Ligue Integridade da memória (HVCI) em Ajustes › Segurança (uma reinicialização aplica).");
 
     public static string AntiCheatBlocklistOff => L("The vulnerable driver blocklist is off, so Windows can load drivers Microsoft lists as vulnerable. Kernel anti-cheats may refuse a PC like that.", "A lista de bloqueio de drivers vulneráveis está desligada, então o Windows pode carregar drivers que a Microsoft lista como vulneráveis. Anticheats de kernel podem recusar um PC assim.");
-    public static string AntiCheatBlocklistFix => L("Turn the Vulnerable driver blocklist on under Windows › Security (a restart applies it).", "Ligue a Lista de bloqueio de drivers vulneráveis em Windows › Segurança (uma reinicialização aplica).");
+    public static string AntiCheatBlocklistFix => L("Turn the Vulnerable driver blocklist on under Tweaks › Security (a restart applies it).", "Ligue a Lista de bloqueio de drivers vulneráveis em Ajustes › Segurança (uma reinicialização aplica).");
 
     public static string AntiCheatSigningOn => L("Windows is set to load unsigned drivers (test signing or integrity checks off in the boot configuration). Kernel anti-cheats may refuse a PC like that.", "O Windows está configurado para carregar drivers sem assinatura (assinatura de teste ou verificações de integridade desligadas na configuração de inicialização). Anticheats de kernel podem recusar um PC assim.");
     public static string AntiCheatSigningFix => L("Run bcdedit /set testsigning off from an administrator prompt (and remove nointegritychecks if set), then restart. KOS has no switch for it.", "Execute bcdedit /set testsigning off num prompt de administrador (e remova nointegritychecks, se estiver definido) e reinicie. O KOS não tem chave para isso.");
     public static string AntiCheatSigningUnknown(string why) => L($"The boot configuration couldn't be read ({why}), so test signing wasn't checked. Run the Toolbox as administrator to check it.", $"Não foi possível ler a configuração de inicialização ({why}), então a assinatura de teste não foi verificada. Execute o Toolbox como administrador para verificá-la.");
 
     public static string AntiCheatRwInstalled => L("RW (the pinned Rw.exe and its driver, which Microsoft lists as vulnerable) is installed by the USB interrupt moderation option or is set to load at sign-in. Kernel anti-cheats may refuse a vulnerable driver.", "O RW (o Rw.exe fixado e o driver dele, que a Microsoft lista como vulnerável) foi instalado pela opção de moderação de interrupções USB ou está configurado para carregar no login. Anticheats de kernel podem recusar um driver vulnerável.");
-    public static string AntiCheatRwFix => L("Turn USB interrupt moderation off (XHCI IMOD) off under Windows › Performance: it removes RW. The switch below only stops KOS from installing it.", "Desligue Moderação de interrupções USB desligada (XHCI IMOD) em Windows › Desempenho: isso remove o RW. A chave abaixo só impede o KOS de instalá-lo.");
+    public static string AntiCheatRwFix => L("Turn USB interrupt moderation off (XHCI IMOD) off under Tweaks › Performance: it removes RW. The switch below only stops KOS from installing it.", "Desligue Moderação de interrupções USB desligada (XHCI IMOD) em Ajustes › Desempenho: isso remove o RW. A chave abaixo só impede o KOS de instalá-lo.");
 
     public static string AntiCheatRtssGovernor => L("KOS Governor is set to start RTSS, draw its on-screen display or set its frame limits while gamemode is on. RTSS hooks into the game to draw and limit, which some anti-cheats refuse.", "O KOS Governor está configurado para iniciar o RTSS, desenhar a exibição na tela dele ou definir os limites de quadros dele enquanto o gamemode está ligado. O RTSS se injeta no jogo para desenhar e limitar, o que alguns anticheats recusam.");
     public static string AntiCheatRtssGovernorSkipped => L("KOS Governor is set to use RTSS, but the compatibility switch is on, so it is skipped: RTSS is not started and nothing is written to it.", "O KOS Governor está configurado para usar o RTSS, mas a chave de compatibilidade está ligada, então isso é pulado: o RTSS não é iniciado e nada é escrito nele.");
@@ -67,7 +67,7 @@ public static partial class Txt
     public static string AntiCheatMemoryFix => L("Turn the compatibility switch on, or turn Clean memory off in KOS Governor.", "Ligue a chave de compatibilidade ou desligue Limpar memória no KOS Governor.");
 
     public static string AntiCheatShell => L("KOS Shell is on (taskbar style, dark mode for classic Windows tools, the folder fix or menu icons). It loads KosShell.dll into Explorer and a few Windows programs, never into games.", "O KOS Shell está ligado (estilo da barra de tarefas, modo escuro para ferramentas clássicas do Windows, a correção de pastas ou ícones de menu). Ele carrega o KosShell.dll no Explorer e em alguns programas do Windows, nunca em jogos.");
-    public static string AntiCheatShellFix => L("To turn it off, set the taskbar style to Windows and turn off the dark mode, folder and menu icon switches under Windows › Visuals.", "Para desligá-lo, defina o estilo da barra de tarefas como Windows e desligue as chaves de modo escuro, pastas e ícones de menu em Windows › Visual.");
+    public static string AntiCheatShellFix => L("To turn it off, set the taskbar style to Windows and turn off the dark mode, folder and menu icon switches under Tweaks › Visuals.", "Para desligá-lo, defina o estilo da barra de tarefas como Windows e desligue as chaves de modo escuro, pastas e ícones de menu em Ajustes › Visual.");
     public static string AntiCheatReplay => L("KOS Engine's instant replay is on: KosReplay.exe records the screen through Windows' own capture and the GPU's video encoder. Information only: nothing is put into a game.", "O replay instantâneo do KOS Engine está ligado: o KosReplay.exe grava a tela pela captura do próprio Windows e pelo codificador de vídeo da GPU. Só informativo: nada é colocado num jogo.");
     public static string AntiCheatKosStart => L("KOS Start (injected into Explorer) is the Start menu: KosShell.dll is in Explorer for the Start button and KosStart.exe watches the Windows key. Information only: it stays on in anticheat mode, and it is never in a game.", "O KOS Start (injetado no Explorer) é o menu Iniciar: o KosShell.dll fica no Explorer para o botão Iniciar e o KosStart.exe observa a tecla Windows. Só informativo: ele continua ligado no modo anticheat e nunca fica num jogo.");
 
@@ -133,8 +133,8 @@ public static partial class Txt
             "Na BIOS, inicie em modo UEFI com o CSM (inicialização legada) desligado e ligue o Secure Boot. O disco do sistema precisa ser GPT."),
         PlatformItem.Ca2023 => L("Install the latest Windows updates and the PC maker's latest BIOS: Windows adds the 2023 certificates to the Secure Boot database (it can take several restarts).",
             "Instale as atualizações mais recentes do Windows e a BIOS mais recente do fabricante do PC: o Windows adiciona os certificados 2023 ao banco de dados do Secure Boot (pode levar várias reinicializações)."),
-        PlatformItem.Vbs => L("Turn virtualization (Intel VT-x / AMD SVM) on in the BIOS, then Virtualization-based security on under Windows › Security (a restart applies it).",
-            "Ligue a virtualização (Intel VT-x / AMD SVM) na BIOS e depois Segurança baseada em virtualização em Windows › Segurança (uma reinicialização aplica)."),
+        PlatformItem.Vbs => L("Turn virtualization (Intel VT-x / AMD SVM) on in the BIOS, then Virtualization-based security on under Tweaks › Security (a restart applies it).",
+            "Ligue a virtualização (Intel VT-x / AMD SVM) na BIOS e depois Segurança baseada em virtualização em Ajustes › Segurança (uma reinicialização aplica)."),
         PlatformItem.Hvci => AntiCheatHvciFix,
         _ => L("In the BIOS, turn on VT-d (Intel) or IOMMU / AMD-Vi (AMD).", "Na BIOS, ligue o VT-d (Intel) ou o IOMMU / AMD-Vi (AMD)."),
     };
@@ -169,9 +169,9 @@ public static partial class Txt
     // ---------- RW gate ----------
     public static string RwAntiCheatCompat => L("Anti-cheat compatibility is on, so KOS does not install RW: its driver is on Microsoft's vulnerable driver blocklist and kernel anti-cheats may refuse a vulnerable driver. " +
         "An RW that is already installed keeps loading at sign-in until USB interrupt moderation off is turned off. " +
-        "Turn Anti-cheat compatibility off under Windows › Security to use this option.", "A compatibilidade com anticheat está ligada, então o KOS não instala o RW: o driver dele está na lista de bloqueio de drivers vulneráveis da Microsoft e anticheats de kernel podem recusar um driver vulnerável. " +
+        "Turn Anti-cheat compatibility off under Tweaks › Security to use this option.", "A compatibilidade com anticheat está ligada, então o KOS não instala o RW: o driver dele está na lista de bloqueio de drivers vulneráveis da Microsoft e anticheats de kernel podem recusar um driver vulnerável. " +
         "Um RW já instalado continua carregando no login até Moderação de interrupções USB desligada ser desligada. " +
-        "Desligue Compatibilidade com anticheat em Windows › Segurança para usar esta opção.");
+        "Desligue Compatibilidade com anticheat em Ajustes › Segurança para usar esta opção.");
 
     // ---------- Home row ----------
     public static string AntiCheatChecking => L("Checking…", "Verificando…");

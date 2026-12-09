@@ -11,9 +11,9 @@ StatusRebar            # feature name
 CpuFreqCppc
 CpuFreqPStates
 StatusBypassIo
-PageWindows
+NavWindows
 TabServiceSnapshots    # glossary: snapshot
 StartManual            # Windows' own word in Portuguese
 LogsTitle
-NavSoftware
+NavHardware
 SearchKey              # a key name, as the keyboard says it

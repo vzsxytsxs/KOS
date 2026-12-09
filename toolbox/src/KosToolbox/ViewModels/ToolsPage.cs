@@ -104,7 +104,14 @@ public sealed class ToolsPageViewModel : PageViewModel
     public ICommand OpenFolderCommand { get; }
     public ICommand ClearSearchCommand { get; }
 
-    public IReadOnlyList<ToolProgramViewModel> Programs { get => _programs; private set { Set(ref _programs, value); Raise(nameof(CountText)); Raise(nameof(IsEmpty)); } }
+    public IReadOnlyList<ToolProgramViewModel> Programs { get => _programs; private set { Set(ref _programs, value); Raise(nameof(Cards)); Raise(nameof(CountText)); Raise(nameof(IsEmpty)); } }
+    /// <summary>KOS Builder's link (in the sidebar until Phase 18): opens the app, or brings it to the front.</summary>
+    public AppLinkViewModel Builder { get; } = MainViewModel.KosAppLinks().Single(l => l.Key == "app-builder");
+    /// <summary>What the Programs tab shows: KOS Builder first, then the tools folder's programs; the filter covers both. The count and
+    /// the empty note stay about the folder.</summary>
+    public IEnumerable<object> Cards => ProgramCards(Builder, _programs, _search);
+    internal static IEnumerable<object> ProgramCards(AppLinkViewModel builder, IEnumerable<ToolProgramViewModel> programs, string search) =>
+        (MainViewModel.Matches($"{Txt.AppBuilder} {builder.Subtitle}", search.Trim()) ? new object[] { builder } : []).Concat(programs);
     public string CountText => Txt.ProgramsCount(_programs.Count, _all.Count);
     public bool IsEmpty => _loaded && _error is null && _programs.Count == 0;
     public string EmptyText => _all.Count == 0 ? Txt.NoPrograms(ToolDiscovery.Root) : Txt.NoProgramsMatch;
