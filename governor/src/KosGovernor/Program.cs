@@ -35,7 +35,7 @@ public static class Program
         }
         // While this thread starts WPF, a pool thread builds the configuration's JSON metadata (the first ConfigStore.Load, ~100 ms):
         // the interface thread still loads and checks the file itself and reports a failure, as without this.
-        Task.Run(() => { try { ConfigStore.Load(); } catch (Exception) { } });
+        Task.Run(() => { try { ConfigStore.Load(); } catch (Exception) { /* the interface thread loads it again and reports it */ } });
         ProcessControl.EnablePrivileges();
         EngineHost.EnsureRunning();
         var app = new App();
