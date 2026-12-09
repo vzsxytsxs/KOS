@@ -20,8 +20,9 @@
         <!-- Side bar: the app's name and the search on top, the categories (each closes on its name, kept across runs), the other apps
              and Settings at the foot. A column that pushes the content, open with the names or collapsed to the icons (Collapse button, kept too). -->
         <Border x:Name="SideBar" ClipToBounds="True" w:Motion.WidthTo="{Binding NavWidth}" Background="{StaticResource BgBrush}">
+            <!-- Tab goes as the eye does (search, categories, foot), not as the panel needs its children declared (the foot before the list). -->
             <DockPanel Margin="0,14,0,8">
-                <StackPanel DockPanel.Dock="Top">
+                <StackPanel DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0">
                     <StackPanel Visibility="{Binding NavCollapsed, Converter={StaticResource InverseBoolToVis}}">
                         <TextBlock Text="{x:Static t:Txt.WindowTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="SemiBold" Margin="18,0,10,12" />
                         <Grid Margin="10,0,10,10" Height="34">
@@ -55,7 +56,7 @@
                     </Button>
                 </StackPanel>
 
-                <StackPanel DockPanel.Dock="Bottom">
+                <StackPanel DockPanel.Dock="Bottom" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="8,6,8,8" />
                     <!-- The other KOS apps: buttons that open them (or bring them to the front); never selected, the page stays. -->
                     <ItemsControl ItemsSource="{Binding AppLinks}" Focusable="False">
@@ -110,7 +111,8 @@
                 </StackPanel>
 
                 <!-- With many pages the bar scrolls (mouse wheel). -->
-                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                              KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
                     <ItemsControl ItemsSource="{Binding NavGroups}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>

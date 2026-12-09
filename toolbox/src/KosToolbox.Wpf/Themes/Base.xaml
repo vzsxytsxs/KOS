@@ -569,7 +569,8 @@
                         <Grid>
                             <TextBlock x:Name="ph" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{StaticResource DimBrush}"
                                        Margin="{TemplateBinding Padding}" Padding="3,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" />
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                            <!-- No margin here: the text box gives its Padding to this host by itself (with both, typed text sat a padding to the right of the placeholder). -->
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>

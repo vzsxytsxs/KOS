@@ -27,8 +27,8 @@ public sealed class NavLayoutTests
     static readonly string[] StartItems = ["bluetooth", "recent-files", "windows-search"];
 
     static PageViewModel StandIn(string key) => key == "windows"
-        ? new CatalogPageViewModel(key, "Tweaks", "", "", StartItems.Select(id => new TweakViewModel(KosCatalog.Tweaks.Single(t => t.Id == id), null, NoApply)))
-        : new CatalogPageViewModel(key, "Title of " + key, "", "", []);
+        ? new CatalogPageViewModel(key, "Tweaks", "i", "", StartItems.Select(id => new TweakViewModel(KosCatalog.Tweaks.Single(t => t.Id == id), null, NoApply)))
+        : new CatalogPageViewModel(key, "Title of " + key, "i", "", []);
 
     sealed class Sidebar
     {
@@ -81,6 +81,15 @@ public sealed class NavLayoutTests
         Assert.Contains("\"bios\"", missing.Message);
         var tab = Assert.Throws<InvalidOperationException>(() => new Sidebar(Before.Where(k => k != "phone")));
         Assert.Contains("\"phone\"", tab.Message);
+    }
+
+    [Fact]
+    public void ASidebarRowWithoutAnIcon_StopsTheStart()
+    {
+        // a page that took Power's place with no icon: collapsed, its row would be empty
+        var pages = Before.Select(k => k == "power" ? new CatalogPageViewModel("power", "Power", " ", "", []) : StandIn(k)).ToList();
+        var bare = Assert.Throws<InvalidOperationException>(() => MainViewModel.Arrange(pages, _ => { }, new AppSettings()));
+        Assert.Contains("power", bare.Message);
     }
 
     [Fact]

@@ -322,6 +322,10 @@ public sealed class UiBaseTests : IDisposable
         var tools = File.ReadAllText(Path.Combine(Repo, "toolbox/src/KosToolbox/Views/PageTemplates.xaml"));
         Assert.Contains("<ItemsControl ItemsSource=\"{Binding Cards}\"", tools);                 // Tools › Programs: KOS Builder first, then the folder's programs
         Assert.Contains("x:Name=\"Search\" Text=\"{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}\"", window);
+        // Tab walks the sidebar as it is seen: the search, the categories, then the foot (seen in the real window, 2026-12-09)
+        Assert.Contains("<StackPanel DockPanel.Dock=\"Top\" KeyboardNavigation.TabNavigation=\"Local\" KeyboardNavigation.TabIndex=\"0\">", window);
+        Assert.Contains("KeyboardNavigation.TabNavigation=\"Local\" KeyboardNavigation.TabIndex=\"1\">\r\n                    <ItemsControl ItemsSource=\"{Binding NavGroups}\"", window.ReplaceLineEndings("\r\n"));
+        Assert.Contains("<StackPanel DockPanel.Dock=\"Bottom\" KeyboardNavigation.TabNavigation=\"Local\" KeyboardNavigation.TabIndex=\"2\">", window);
         var code = File.ReadAllText(Path.Combine(Repo, "toolbox/src/KosToolbox/Views/MainWindow.xaml.cs"));
         Assert.Contains("e.Key is Key.K or Key.F && Keyboard.Modifiers == ModifierKeys.Control", code); // Ctrl+K, and Ctrl+F as before
     }

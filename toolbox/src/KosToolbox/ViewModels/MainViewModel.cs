@@ -117,6 +117,9 @@ public sealed class MainViewModel : ObservableObject
         var ordered = groups.Append(foot).SelectMany(g => g.Pages).SelectMany(p => p.PageTabs?.Tabs.Select(t => t.Page) ?? [p]).ToList();
         if (pages.Except(ordered).Select(p => p.Key).ToList() is { Count: > 0 } lost)
             throw new InvalidOperationException($"No place in the sidebar for: {string.Join(", ", lost)}.");
+        // collapsed, the icon is all a row shows
+        if (groups.Append(foot).SelectMany(g => g.Pages).Where(p => string.IsNullOrWhiteSpace(p.Glyph) && p.IconPath is null).Select(p => p.Key).ToList() is { Count: > 0 } bare)
+            throw new InvalidOperationException($"No icon for the sidebar's row of: {string.Join(", ", bare)}.");
         return (groups, foot, ordered);
     }
 
