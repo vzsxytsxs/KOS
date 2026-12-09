@@ -45,16 +45,21 @@ public class WakeLatencyTests
     [Fact]
     public void ARealShortRunOnTheFirstProcessorStaysPinnedAndRestoresNothingGlobal()
     {
-        var before = TimerBench.Query();
         var run = WakeLatency.Run(50, CancellationToken.None, new[] { 0 });
         var (cpu, lateness) = Assert.Single(run.PerCpu);
         Assert.Equal(0, cpu);
         Assert.Equal(50, lateness.Length);
         Assert.All(lateness, l => Assert.InRange(l, 0, 200_000)); // never early, never absurd
-        Assert.Equal(before?.CurrentMs, TimerBench.Query()?.CurrentMs); // the run asked for no timer resolution
+        // The run asked for no timer resolution: this process has no request to give back. Asked of this process itself, not read off the
+        // global resolution, which another program (a VM starting, a browser, a game) can change during the run.
+        Assert.Equal(TimerResolutionNotSet, NtSetTimerResolution(0, false, out _));
         Assert.Throws<ArgumentOutOfRangeException>(() => WakeLatency.Run(0, CancellationToken.None));
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         Assert.Throws<OperationCanceledException>(() => WakeLatency.Run(10, cancelled.Token, new[] { 0 }));
     }
+
+    const int TimerResolutionNotSet = unchecked((int)0xC0000245); // STATUS_TIMER_RESOLUTION_NOT_SET: a release without a request of this process
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+    static extern int NtSetTimerResolution(uint desired, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)] bool set, out uint current);
 }

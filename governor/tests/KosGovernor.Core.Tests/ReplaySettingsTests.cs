@@ -3,6 +3,7 @@ using Xunit;
 namespace KosGovernor.Core.Tests;
 
 /// <summary>The instant replay's settings, when KosReplay.exe runs, its lines and the probe (governor/README.md, Instant replay).</summary>
+[Collection("Child processes")] // its probe runs cmd /c ping under this process, which UserLaunchTests walks every PING to check
 public sealed class ReplaySettingsTests
 {
     static GovernorConfig With(Action<ReplaySettings> change)

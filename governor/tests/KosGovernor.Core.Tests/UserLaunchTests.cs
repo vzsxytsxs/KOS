@@ -10,6 +10,7 @@ namespace KosGovernor.Core.Tests;
 /// and UAC is off (Explorer's own token is then a full administrator's). Without Explorer (a CI runner's service session) there is no user
 /// to run as: it must refuse, not fall back to the caller's token.
 /// </summary>
+[Collection("Child processes")] // never beside another class that starts cmd /c ping under this process (ReplaySettingsTests' probe): the PING walks below would find its ping
 public sealed class UserLaunchTests
 {
     [Fact]
@@ -74,13 +75,16 @@ public sealed class UserLaunchTests
             lock (output) text = output.ToString();
             Assert.Contains("S-1-16-8192", text);     // medium mandatory level
             Assert.DoesNotContain("S-1-16-12288", text); // never high
-            Thread.Sleep(500);
-            child = Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == t.Pid);
+            clock.Restart(); // a loaded PC can take longer than a fixed half second to start the ping
+            while ((child = Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == t.Pid)) == 0
+                && clock.Elapsed < TimeSpan.FromSeconds(10))
+                Thread.Sleep(50);
             Assert.NotEqual(0, child); // the ping it started runs, under the terminal (outer cmd, inner cmd, ping)
         }
         Assert.True(ended.Wait(5000));
         Assert.Equal("closed", why);
-        Thread.Sleep(500);
+        var gone = Stopwatch.StartNew(); // the job's kill is asynchronous: waited for, up to a deadline
+        while (Running(child) && gone.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(50);
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(child)); // the job ended it too
     }
 
@@ -107,18 +111,27 @@ public sealed class UserLaunchTests
     {
         // CI run 47914618639: a ping whose parent had exited was on the machine, so walking every PING threw instead of skipping it.
         var before = Process.GetProcessesByName("PING").Select(p => p.Id).ToHashSet();
-        Process.Start(new ProcessStartInfo("cmd.exe", "/d /c start \"\" /b ping -n 30 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!.WaitForExit();
-        var mine = Process.GetProcessesByName("PING").Where(p => !before.Contains(p.Id)).ToList();
+        // Held to the end: while a handle to the ended cmd is open, Windows doesn't give its pid to another process (one this test host
+        // starts would make the ping look like the terminal's).
+        using var cmd = Process.Start(new ProcessStartInfo("cmd.exe", "/d /c start \"\" /b ping -n 30 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!;
+        cmd.WaitForExit();
+        var mine = Process.GetProcessesByName("PING").Where(p => !before.Contains(p.Id) && ParentOf(p.Id) == cmd.Id).ToList(); // not another program's new ping
         try
         {
             Assert.NotEmpty(mine);
-            Assert.All(mine, p => { Assert.NotEqual(0, ParentOf(p.Id)); Assert.Equal(0, ParentOf(ParentOf(p.Id))); }); // its parent is gone, and that is not an error (assumes its pid was not reused in this second)
+            Assert.All(mine, p => Assert.Equal(0, ParentOf(ParentOf(p.Id)))); // its parent is gone, and that is not an error
             Assert.Equal(0, Process.GetProcessesByName("PING").Select(p => p.Id).FirstOrDefault(id => ParentOf(ParentOf(id)) == Environment.ProcessId)); // the terminal test's walk, over all of them
         }
         finally
         {
             foreach (var p in mine) { try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already ended */ } }
         }
+    }
+
+    static bool Running(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return true; }
+        catch (ArgumentException) { return false; } // ended
     }
 
     static int ParentOf(int pid)
