@@ -3,6 +3,7 @@ using Xunit;
 namespace KosGovernor.Core.Tests;
 
 /// <summary>The instant replay's settings, when KosReplay.exe runs, its lines and the probe (governor/README.md, Instant replay).</summary>
+[Collection("Child processes")] // its probe runs cmd /c ping under this process, which UserLaunchTests walks every PING to check
 public sealed class ReplaySettingsTests
 {
     static GovernorConfig With(Action<ReplaySettings> change)
@@ -72,7 +73,7 @@ public sealed class ReplaySettingsTests
                 case "folder": r.Folder = "\\\\server\\clips"; break;
                 case "limit": r.FolderLimitGb = -1; break;
                 case "savekey": r.SaveHotkey = new Hotkey { Modifiers = 0, Key = 0x52 }; break; // a plain R in every program
-                case "samekey": r.SaveHotkey = new Hotkey(); break; // Ctrl+Alt+G
+                case "samekey": r.SaveHotkey = new Hotkey(); break; // the gamemode default, Ctrl+Shift+G
                 case "when": r.When = (ReplayWhen)7; break;
             }
         });

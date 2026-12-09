@@ -33,6 +33,12 @@ public sealed class FirewallRule
     /// next change once none of them is left (see <see cref="FirewallPolicy.DropExpired"/>). It outranks a block rule meanwhile.
     /// </summary>
     public bool UntilRestart { get; set; }
+    /// <summary>
+    /// The fixed id of the KOS Firewall preset rule this is (<see cref="FirewallRules.Ntp"/>, <see cref="FirewallRules.NetworkDiscovery"/>);
+    /// null for every other rule (not written). How a preset knows its own rule: a rule of the user's with the same name isn't it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Preset { get; set; }
 }
 
 /// <summary>KOS Firewall's settings, in %ProgramData%\TheKOS\Firewall\config.json (admin-only); the toolbox and KOS Engine both write it.</summary>

@@ -624,7 +624,7 @@
     {"root":"HKCU","key":"Software\\Policies\\Microsoft\\WindowsMovieMaker","name":"WebHelp","type":"dword","data":"1","source":"TheKOS_reg.reg:417"},
     {"root":"HKCU","key":"Software\\Policies\\Microsoft\\WindowsMovieMaker","name":"WebPublish","type":"dword","data":"1","source":"TheKOS_reg.reg:419"},
     {"root":"HKCU","key":"Software\\techPowerUp\\GPU-Z","name":"Install_Dir","type":"sz","data":"no","source":"TheKOS_reg.reg:2247"},
-    {"root":"HKCU","key":"Software\\TheKOS\\Start","name":"Enabled","type":"dword","data":"1","source":"20-installers.cmd:19"},
+    {"root":"HKCU","key":"Software\\TheKOS\\Start","name":"Enabled","type":"dword","data":"1","source":"20-installers.cmd:20"},
     {"root":"HKCU","key":"System\\GameConfigStore","name":"GameDVR_DSEBehavior","type":"absent","data":null,"source":"TheKOS_reg.reg:2122"},
     {"root":"HKCU","key":"System\\GameConfigStore","name":"GameDVR_DXGIHonorFSEWindowsCompatible","type":"dword","data":"0","source":"TheKOS_reg.reg:2123"},
     {"root":"HKCU","key":"System\\GameConfigStore","name":"GameDVR_EFSEFeatureFlags","type":"dword","data":"0","source":"TheKOS_reg.reg:2124"},

@@ -142,7 +142,7 @@ public class GamemodeSystemTests
         Assert.Same(mine, rules.Single(r => r.Exe == "Discord.exe"));
         Assert.Null(mine.Boost);
         Assert.Equal(fresh.Active.Rules.Count, rules.Count);
-        Assert.Equal(3, ConfigStore.Migrate(old).Version);
+        Assert.Equal(4, ConfigStore.Migrate(old).Version); // the current version (4: the Ctrl+Shift hotkeys)
         Assert.Equal(fresh.Active.Rules.Count, rules.Count); // migrating again adds nothing
     }
 
@@ -151,7 +151,7 @@ public class GamemodeSystemTests
     {
         var old = new GovernorConfig { Version = 1, General = new GeneralSettings { EngineIntervalMs = 2000 } };
         Assert.Equal(3000, ConfigStore.Migrate(old).General.EngineIntervalMs);
-        Assert.Equal(3, old.Version);
+        Assert.Equal(4, old.Version);
         var chosen = new GovernorConfig { Version = 1, General = new GeneralSettings { EngineIntervalMs = 1000 } };
         Assert.Equal(1000, ConfigStore.Migrate(chosen).General.EngineIntervalMs); // chosen value stays
         Assert.Equal(3000, new GovernorConfig().General.EngineIntervalMs);

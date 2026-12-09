@@ -79,6 +79,7 @@ var
   NeedRuntime, IsKosWindows: Boolean;
   DownloadPage: TDownloadWizardPage;
   NotKosPage: TOutputMsgWizardPage;
+  OldEqualizerKept: String; // why KOS Equalizer's old folder stays this run, said at the end of the setup ('' = it didn't, or there was none)
 
 #include "release-checks.iss"
 
@@ -822,23 +823,36 @@ end;
   the same effect DLL beside KosToolbox.exe. Where the effect is registered at the old folder, KOS Toolbox registers it at its own
   (same file, same class: the devices and the profiles don't change) and restarts the audio service; then the old folder and its
   installer entry go. A failure leaves the old folder (removing it would leave the devices it's on for silent), logged. }
+{ The old KOS Equalizer stays this run: logged, and told at the end of the setup (Why, then what to do), not only in its log. }
+procedure KeepOldEqualizer(Why, ToDo: String);
+begin
+  Log('KOS Equalizer''s folder stays: ' + Why);
+  OldEqualizerKept := Why + #13#10#13#10 + ToDo;
+end;
+
 procedure RetireOldEqualizer;
 var
   Old, Toolbox: String;
 begin
   Old := ExpandConstant('{commonpf64}\KOS\equalizer');
   if not DirExists(Old) and not IsInstalled('equalizer') then Exit;
+  // A KOS Equalizer still open (an update that changes no part doesn't close the KOS apps) would keep running, as administrator, from
+  // the folder about to go: closed first. Its effect is in the audio service, not in this window, so the sound doesn't stop.
+  Run(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosEqualizer.exe');
   Toolbox := ExpandConstant('{commonpf64}\KOS\toolbox\');
   if not (FileExists(Toolbox + 'KosToolbox.exe') and FileExists(Toolbox + 'KosEqApo.dll')) then begin
     // No KOS Toolbox to carry it: no release updates the old app any more, so it's turned off everywhere and goes too.
     if not EqualizerOffEverywhere then begin
-      Log('KOS Equalizer''s folder stays: KOS Toolbox with the equalizer isn''t installed, and KOS Equalizer couldn''t be turned off on every device.');
+      KeepOldEqualizer('KOS Toolbox, which carries the equalizer now, isn''t installed, and KOS Equalizer couldn''t be turned off on every device ' +
+        '(removing it then would leave those devices silent).',
+        'Run KOS Setup again with KOS Toolbox checked: the equalizer moves into it and the old app goes. Or turn KOS Equalizer off in its own window first.');
       Exit;
     end;
   end else begin
     Status('Moving KOS Equalizer into KOS Toolbox...');
     if Run(Toolbox + 'KosToolbox.exe', '--equalizer-move') <> 0 then begin
-      Log('KOS Equalizer''s folder stays: its effect couldn''t be registered from KOS Toolbox''s folder (see the Toolbox log).');
+      KeepOldEqualizer('its effect couldn''t be registered from KOS Toolbox''s folder (the KOS Toolbox log says why). The equalizer keeps working from the old folder.',
+        'Run KOS Setup again to move it.');
       Exit;
     end;
   end;
@@ -936,6 +950,9 @@ begin
       Log('Install failed: ' + GetExceptionMessage);
       RaiseException(GetExceptionMessage);
     end;
+  if (CurStep = ssPostInstall) and (OldEqualizerKept <> '') then
+    SuppressibleMsgBox('KOS Equalizer, the app from before KOS Toolbox carried the equalizer (' + ExpandConstant('{commonpf64}\KOS\equalizer') +
+      '), wasn''t removed: ' + OldEqualizerKept, mbInformation, MB_OK, IDOK);
 end;
 
 { ---------- uninstall ---------- }

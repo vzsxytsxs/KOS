@@ -460,6 +460,57 @@ public class FirewallRulesTests
     }
 
     [Fact]
+    public void APresetKnowsItsRuleByAFixedId_NotByAUserRuleWithTheSameName()
+    {
+        // The ids are written into config.json: they never change (a changed id would add every preset a second time).
+        Assert.Equal(["kos-preset-ntp", "kos-preset-discovery-udp", "kos-preset-discovery-tcp"], FirewallRules.AllPresets().Select(r => r.Preset));
+
+        // A rule of the user's named like the preset but for something else: the preset's own rule is still added.
+        var config = new FirewallConfig();
+        config.Rules.Add(new FirewallRule { Kind = FirewallRuleKind.Custom, Name = FirewallRules.Ntp()[0].Name, Protocol = Wfp.ProtocolTcp, RemotePorts = "9999" });
+        Assert.Equal(1, FirewallRules.AddMissing(config, FirewallRules.Ntp()));
+        Assert.Equal("kos-preset-ntp", config.Rules[1].Preset);
+        Assert.Null(config.Rules[0].Preset);                                                // the user's rule is left as it is
+        Assert.Equal(0, FirewallRules.AddMissing(config, FirewallRules.Ntp()));
+
+        // The preset's rule edited afterwards (another port) is still that preset's: not added again.
+        config.Rules[1].RemotePorts = "124";
+        Assert.Equal(0, FirewallRules.AddMissing(config, FirewallRules.Ntp()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARuleAnOlderPresetAddedWithoutTheIdIsStillThatPreset(bool portuguese)
+    {
+        // config.json from before the ids: the preset's rules as they were added (in either language), with no "Preset".
+        var config = new FirewallConfig();
+        using (UiLanguage.Use(portuguese))
+            foreach (var r in FirewallRules.AllPresets()) { r.Preset = null; r.Enabled = false; config.Rules.Add(r); }
+        Assert.Equal(0, FirewallRules.AddMissing(config, FirewallRules.Ntp().Concat(FirewallRules.NetworkDiscovery())));
+        Assert.Equal(3, config.Rules.Count);
+        // Such a rule with other ports was the user's (or edited by them): the preset adds its own beside it.
+        config.Rules[2].LocalPorts = "445";
+        Assert.Equal(1, FirewallRules.AddMissing(config, FirewallRules.NetworkDiscovery()));
+        Assert.Equal("kos-preset-discovery-tcp", config.Rules[3].Preset);
+        // So is one that blocks, or that lasts only until a restart: the preset's allow rule is added beside it.
+        config.Rules[0].Allow = false;
+        config.Rules[1].UntilRestart = true;
+        Assert.Equal(2, FirewallRules.AddMissing(config, FirewallRules.AllPresets()));
+        Assert.Equal(["kos-preset-ntp", "kos-preset-discovery-udp"], config.Rules.Skip(4).Select(r => r.Preset));
+    }
+
+    [Fact]
+    public void ThePresetIdIsSavedAndReadBack_AndOtherRulesDontWriteIt()
+    {
+        var config = new FirewallConfig { Rules = [.. FirewallRules.Ntp(), new FirewallRule { Kind = FirewallRuleKind.Custom, Name = "Mine", RemotePorts = "9" }] };
+        var json = System.Text.Json.JsonSerializer.Serialize(config, KosToolbox.Core.Persistence.KosJson.Default.FirewallConfig);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(json, "\"Preset\"")); // only the preset's rule has it
+        var back = System.Text.Json.JsonSerializer.Deserialize(json, KosToolbox.Core.Persistence.KosJson.Default.FirewallConfig)!;
+        Assert.Equal(["kos-preset-ntp", null], back.Rules.Select(r => r.Preset));
+    }
+
+    [Fact]
     public void KillswitchCutsEveryPacketButLoopbackAndTheLocalNetwork()
     {
         var layers = new[] { Wfp.LayerOutboundTransportV4, Wfp.LayerInboundTransportV4, Wfp.LayerOutboundTransportV6, Wfp.LayerInboundTransportV6 };

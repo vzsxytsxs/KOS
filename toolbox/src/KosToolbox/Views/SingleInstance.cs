@@ -1,17 +1,28 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Windows;
+using KosToolbox.Core.Execution;
 
 namespace KosToolbox.Views;
 
 /// <summary>
-/// One window per KOS app (KOS Toolbox, KOS Firewall): a second start brings the first one's window to the front and exits, as KOS
-/// Governor's interface does. KOS Toolbox started with "--equalizer" (KOS Engine's tray) also asks the first one to open Audio › Equalizer:
+/// One window per KOS app (KOS Toolbox, KOS Firewall, KOS Builder): a second start brings the first one's window to the front and exits, as
+/// KOS Governor's interface does. KOS Toolbox started with "--equalizer" (KOS Engine's tray) also asks the first one to open Audio › Equalizer:
 /// a second event, which carries nothing but "open that tab".
+/// <para>
+/// Where the names live: an elevated copy keeps its mutex and events in a private namespace of this session that only an elevated
+/// administrator's process can create or open (<see cref="AdminPrefix"/>), so a process without administrator rights can't make them first
+/// to stop the app from starting or to signal its window. It also holds the session's plain mutex name, so a start without administrator
+/// rights still finds it (and, finding no event it may use, brings its window forward by path). An unelevated copy (only KOS Toolbox runs so) uses the
+/// session's plain names: whatever could make those first runs as the same user and could do as much to that copy anyway.
+/// </para>
 /// </summary>
 static class SingleInstance
 {
-    static Mutex? _running;
+    static Mutex? _running, _plain;
     static EventWaitHandle? _show, _equalizer;
+    const string Plain = @"Local\";
 
     /// <summary>
     /// True for the first copy (call <see cref="ShowOnRequest"/> once its window exists). False when the app already runs: its
@@ -19,27 +30,49 @@ static class SingleInstance
     /// </summary>
     public static bool Claim(string app, bool equalizer = false)
     {
+        var prefix = Plain;
+        if (Elevation.IsAdmin)
+        {
+            if (AdminPrefix() is not { } admin)
+            {
+                Core.Persistence.Log.Warn("Single instance: Windows refused the private namespace for the names; this copy runs on its own.");
+                return true; // never the plain names, which another process may have made first: at worst a second window
+            }
+            prefix = admin;
+        }
         bool first;
-        try { _running = new Mutex(false, $@"Local\{app}.Ui", out first); }
+        try { _running = new Mutex(false, $"{prefix}{app}.Ui", out first); }
         catch (UnauthorizedAccessException) { first = false; } // a copy runs as administrator and this one doesn't
         if (first)
         {
-            _show = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{app}.ShowUi");
-            _equalizer = Own($@"Local\{app}.ShowEqualizer");
+            _show = new EventWaitHandle(false, EventResetMode.AutoReset, $"{prefix}{app}.ShowUi");
+            _equalizer = Own($"{prefix}{app}.ShowEqualizer");
+            if (prefix != Plain) // so a start without administrator rights finds this copy (made here, only administrators may open it)
+                try { _plain = new Mutex(false, $"{Plain}{app}.Ui"); }
+                catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { } // another object by that name: such a start opens its own window
             return true;
         }
         AllowSetForegroundWindow(-1); // this start is in front (the user just started it): the first copy may take the focus
-        try { Ask(app, equalizer); }
-        catch (UnauthorizedAccessException) { Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath); } // its event is the administrator's: focus its window from here
-        catch (WaitHandleCannotBeOpenedException) { } // it's closing
+        Reach(app, equalizer, prefix, () => Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath));
         return false;
     }
 
     /// <summary>
-    /// The first copy's Equalizer event, only when it made it: one that already exists was made by another process before this copy ran
-    /// (perhaps one that isn't elevated, to switch an elevated window's page whenever it likes), so it isn't listened to (the tray then only
-    /// brings the window forward). shortcut: ShowUi and the Ui mutex keep the old behaviour (an existing name is used); a DACL or a private
-    /// namespace for all three is the fuller fix.
+    /// A start that found the app running asks it to come forward. When this start isn't elevated and the running copy is, that copy's
+    /// events are in its private namespace (or, from before Phase 17c, the administrator's), so its window is focused from here by path:
+    /// with UAC on, such a start may open the elevated copy's plain mutex (seen in the VM) and then finds no event under the plain names.
+    /// </summary>
+    internal static void Reach(string app, bool equalizer, string prefix, Action focus)
+    {
+        try { Ask(app, equalizer, prefix); }
+        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { focus(); } // or it's closing: no window, nothing happens
+    }
+
+    /// <summary>
+    /// An event only when this call made it: one that already exists was made by another process first. For the plain names that is how
+    /// the unelevated Equalizer event stays safe (perhaps made by a process that isn't elevated, to switch an elevated window's page
+    /// whenever it likes, before Phase 17c moved the elevated copy's names into the private namespace): it isn't listened to (the tray then
+    /// only brings the window forward).
     /// </summary>
     internal static EventWaitHandle? Own(string name)
     {
@@ -57,11 +90,11 @@ static class SingleInstance
     /// Asks the running copy to come to the front, first to open the Equalizer tab when <paramref name="equalizer"/>. A copy without that
     /// event (a KOS Toolbox from before Phase 17, still open during an update) only comes to the front.
     /// </summary>
-    internal static void Ask(string app, bool equalizer)
+    internal static void Ask(string app, bool equalizer, string prefix = Plain)
     {
-        if (equalizer && EventWaitHandle.TryOpenExisting($@"Local\{app}.ShowEqualizer", out var tab))
+        if (equalizer && EventWaitHandle.TryOpenExisting($"{prefix}{app}.ShowEqualizer", out var tab))
             using (tab) tab.Set();
-        using var show = EventWaitHandle.OpenExisting($@"Local\{app}.ShowUi");
+        using var show = EventWaitHandle.OpenExisting($"{prefix}{app}.ShowUi");
         show.Set();
     }
 
@@ -70,6 +103,8 @@ static class SingleInstance
     {
         _running?.Dispose();
         _running = null;
+        _plain?.Dispose();
+        _plain = null;
     }
 
     /// <summary>Brings the window to the front whenever another start asks; <paramref name="openEqualizer"/> runs (on the window's thread) when it asks for the Equalizer tab.</summary>
@@ -92,5 +127,60 @@ static class SingleInstance
         }) { IsBackground = true, Name = "Show window" }.Start();
     }
 
+    // ---------- the elevated copies' private namespace ----------
+
+    const string Alias = "TheKOS.SingleInstance";
+    static string? _adminPrefix;
+
+    /// <summary>
+    /// "TheKOS.SingleInstance\" for names in this session's private namespace, made or opened once and kept open for the process; null when
+    /// Windows refuses it. Its boundary needs the Administrators group enabled and a high integrity level, both of which only an elevated
+    /// administrator's token has, so nothing else can make it first; its security descriptor lets only Administrators and SYSTEM open it.
+    /// </summary>
+    internal static string? AdminPrefix()
+    {
+        if (_adminPrefix is not null) return _adminPrefix;
+        var boundary = CreateBoundaryDescriptorW($"TheKOS.SingleInstance.{Process.GetCurrentProcess().SessionId}", 0); // one per session, as Local\ is
+        if (boundary == IntPtr.Zero) return null;
+        try
+        {
+            if (!AddSIDToBoundaryDescriptor(ref boundary, Sid(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)))
+                || !AddIntegrityLabelToBoundaryDescriptor(ref boundary, Sid(new SecurityIdentifier("S-1-16-12288")))) return null; // High
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;BA)(A;;GA;;;SY)S:(ML;;NWNR;;;HI)", 1, out var sd, IntPtr.Zero)) return null;
+            try
+            {
+                var attributes = new SecurityAttributes { Length = Marshal.SizeOf<SecurityAttributes>(), Descriptor = sd };
+                for (var attempt = 0; attempt < 3; attempt++) // made by another copy, or that copy closed it between the two calls
+                {
+                    if (CreatePrivateNamespaceW(ref attributes, boundary, Alias) != IntPtr.Zero || OpenPrivateNamespaceW(boundary, Alias) != IntPtr.Zero)
+                        return _adminPrefix = Alias + @"\";
+                    if (Marshal.GetLastWin32Error() is 5) return null; // access denied: this token isn't an elevated administrator's
+                }
+                return null;
+            }
+            finally { LocalFree(sd); }
+        }
+        finally { DeleteBoundaryDescriptor(boundary); }
+    }
+
+    static byte[] Sid(SecurityIdentifier sid)
+    {
+        var bytes = new byte[sid.BinaryLength];
+        sid.GetBinaryForm(bytes, 0);
+        return bytes;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct SecurityAttributes { public int Length; public IntPtr Descriptor; public int Inherit; }
+
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateBoundaryDescriptorW(string name, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AddSIDToBoundaryDescriptor(ref IntPtr boundary, byte[] sid);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AddIntegrityLabelToBoundaryDescriptor(ref IntPtr boundary, byte[] label);
+    [DllImport("kernel32.dll")] static extern void DeleteBoundaryDescriptor(IntPtr boundary);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreatePrivateNamespaceW(ref SecurityAttributes attributes, IntPtr boundary, string alias);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenPrivateNamespaceW(IntPtr boundary, string alias);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, uint revision, out IntPtr descriptor, IntPtr size);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
 }

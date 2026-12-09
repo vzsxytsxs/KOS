@@ -46,7 +46,7 @@ internal sealed class GamemodePeripheralHost(
 
     static void WarnOnce(string device, string text)
     {
-        Log.Warn($"Gamemode mouse: {device}: {text}");
+        Log.Warn($"Gamemode peripherals: {device}: {text}");
         Action<string, string>? warn;
         lock (WarnLock)
         {
@@ -63,7 +63,7 @@ internal sealed class GamemodePeripheralHost(
     public void Switch(bool on, PerGameSettings? game = null)
     {
         try { if (on) TurnOn(game); else TurnOff(); }
-        catch (Exception ex) { Log.Error($"Gamemode mouse settings ({(on ? "on" : "off")}) failed", ex); }
+        catch (Exception ex) { Log.Error($"Gamemode peripheral settings ({(on ? "on" : "off")}) failed", ex); }
     }
 
     void TurnOn(PerGameSettings? game)
@@ -71,7 +71,7 @@ internal sealed class GamemodePeripheralHost(
         var config = _load();
         if (config is { Suspended: true })
         {
-            Log.Warn("Gamemode mouse settings skipped: writing them didn't finish last time (the PC may have crashed). Choose them again on the toolbox's Peripherals page.");
+            Log.Warn("Gamemode peripheral settings skipped: writing them didn't finish last time (the PC may have crashed). Choose them again on the toolbox's Peripherals page.");
             return;
         }
         // Every game's devices, then the ones only this game names (an entry with nothing of its own)
@@ -103,7 +103,7 @@ internal sealed class GamemodePeripheralHost(
                 // What the device has now, in the journal's shape: gamemode off compares with it (not read back: everything goes back)
                 if (Find(drivers, applied) is { } device && Read(device) is { } s) { state.Applied.Add(applied); state.After.Add(Before(device, s, applied)); }
             }
-            else Log.Warn($"Gamemode mouse: {e.Name} wasn't read before gamemode (not connected or asleep): left as it is.");
+            else Log.Warn($"Gamemode peripherals: {Unreachable(drivers, e)}, so its settings couldn't be saved first: gamemode doesn't change it.");
         state.Applying = false;
         _saveState(state);
     }
@@ -137,15 +137,16 @@ internal sealed class GamemodePeripheralHost(
             {
                 var changed = new List<string>();
                 entry = StillAsLeft(before, after, Before(d, s, applied), changed);
-                if (changed.Count > 0) Log.Info($"Gamemode mouse: {before.Name}: {string.Join(", ", changed)} changed since gamemode set it: left as it is.");
+                if (changed.Count > 0) Log.Info($"Gamemode peripherals: {before.Name}: {string.Join(", ", changed)} changed since gamemode set it: kept as they are now, not put back.");
             }
             var ok = Write(drivers, entry, $"the settings from before gamemode for {before.Name}", out var reached);
+            if (!reached) Log.Info($"Gamemode peripherals: {before.Name}'s settings from before gamemode stay saved: they go back at the next gamemode off or KOS Engine start that finds it.");
             if (!ok && reached) WarnOnce(before.Name ?? KosToolbox.Core.Text.Txt.EngPeriADevice, KosToolbox.Core.Text.Txt.EngPeriNotWrittenBack);
             return ok;
         }
         catch (Exception ex) // one device never stops the others from going back
         {
-            Log.Error($"Gamemode mouse: putting back {before.Name} failed", ex);
+            Log.Error($"Gamemode peripherals: putting back {before.Name} failed", ex);
             WarnOnce(before.Name ?? KosToolbox.Core.Text.Txt.EngPeriADevice, KosToolbox.Core.Text.Txt.EngPeriNotWrittenBack);
             return false;
         }
@@ -220,18 +221,22 @@ internal sealed class GamemodePeripheralHost(
             {
                 config.Suspended = true;
                 _saveConfig(config);
-                Log.Error("Writing the gamemode mouse settings didn't finish (the PC may have crashed): they stay off until chosen again on the toolbox's Peripherals page.");
+                Log.Error("Writing the gamemode peripheral settings didn't finish (the PC may have crashed): they stay off until chosen again on the toolbox's Peripherals page.");
             }
-            Log.Info("The last gamemode didn't end before the engine closed: putting the mouse settings back.");
+            Log.Info("Gamemode peripherals: settings from before gamemode not put back yet (gamemode didn't end before the engine closed, or a device wasn't there to take them): putting them back.");
             TurnOff();
         }
-        catch (Exception ex) { Log.Error("Recovering the mouse settings from before gamemode failed", ex); }
+        catch (Exception ex) { Log.Error("Recovering the peripheral settings from before gamemode failed", ex); }
     }
 
     internal static List<PeripheralDriver> Drivers() => HidDevices.List().Select(PeripheralRegistry.Claim).OfType<PeripheralDriver>().ToList();
 
     static PeripheralDriver? Find(List<PeripheralDriver> drivers, GamemodePeripheralEntry e) =>
         drivers.FirstOrDefault(d => d.Device.VendorId == e.VendorId && d.Device.ProductId == e.ProductId && !d.BatteryOnly);
+
+    /// <summary>Why a device couldn't be read, for the log: not among the connected devices, or there and silent.</summary>
+    internal static string Unreachable(List<PeripheralDriver> drivers, GamemodePeripheralEntry e) =>
+        $"{e.Name ?? "the device"} " + (Find(drivers, e) is null ? "isn't connected" : "didn't answer (asleep, or busy with another program)");
 
     static PeripheralState? Read(PeripheralDriver d)
     {
@@ -351,7 +356,7 @@ internal sealed class GamemodePeripheralHost(
         reached = false;
         if (Find(drivers, e) is not { } d || Read(d) is not { } now)
         {
-            Log.Warn($"Gamemode mouse: {what}: the device isn't connected or didn't answer.");
+            Log.Warn($"Gamemode peripherals: {what}: not written, {Unreachable(drivers, e)}.");
             return false;
         }
         reached = true;
@@ -375,12 +380,12 @@ internal sealed class GamemodePeripheralHost(
                     rz.SetLightingLive(fx, e.Color ?? 0xFFFFFF);
                 if (e.Brightness is { } br && d.HasLiveBrightness && LiveBrightness(d) != br) d.SetBrightnessLive(br);
             }
-            Log.Info($"Gamemode mouse: {what} written{(d is PlayStationDriver ? " (a light bar can't be read back)" : " and read back")}.");
+            Log.Info($"Gamemode peripherals: {what} written{(d is PlayStationDriver ? " (a light bar can't be read back)" : " and read back")}.");
             return true;
         }
         catch (Exception ex) when (ex is PeripheralException or ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception or IOException or TimeoutException)
         {
-            Log.Warn($"Gamemode mouse: writing {what} failed: {ex.Message}");
+            Log.Warn($"Gamemode peripherals: writing {what} failed: {ex.Message}");
             return false;
         }
     }

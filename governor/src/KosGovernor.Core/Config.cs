@@ -119,7 +119,7 @@ public sealed class Profile
 public sealed class Hotkey
 {
     public const uint Alt = 1, Ctrl = 2, Shift = 4, Win = 8;
-    public uint Modifiers { get; set; } = Ctrl | Alt;
+    public uint Modifiers { get; set; } = Ctrl | Shift; // no Ctrl+Alt: that is AltGr, a character on many layouts (US-International: AltGr+G)
     /// <summary>Virtual-key code (VK_*).</summary>
     public uint Key { get; set; } = 0x47; // G
 }
@@ -287,13 +287,14 @@ public sealed class GeneralSettings
 
 public sealed class GovernorConfig
 {
-    /// <summary>2: the engine's default interval went from 2 s to 3 s. 3: KOS default rules (<see cref="DefaultRules"/>).</summary>
-    public int Version { get; set; } = 3;
+    /// <summary>2: the engine's default interval went from 2 s to 3 s. 3: KOS default rules (<see cref="DefaultRules"/>). 4: the gamemode and
+    /// killswitch default hotkeys went from Ctrl+Alt to Ctrl+Shift.</summary>
+    public int Version { get; set; } = 4;
     public List<Profile> Profiles { get; set; } = new() { new Profile { Rules = DefaultRules.Create() } };
     public int ActiveProfile { get; set; }
     public List<CpuMask> Masks { get; set; } = new();
     public Hotkey Hotkey { get; set; } = new();
-    /// <summary>KOS Engine's network killswitch (KosToolbox.Core.Firewall.Killswitch); Ctrl+Alt+K by default.</summary>
+    /// <summary>KOS Engine's network killswitch (KosToolbox.Core.Firewall.Killswitch); Ctrl+Shift+K by default.</summary>
     public Hotkey KillswitchHotkey { get; set; } = new() { Key = 0x4B };
     public AutoGamemodeSettings AutoGamemode { get; set; } = new();
     public TimerSettings Timer { get; set; } = new();

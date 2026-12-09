@@ -440,8 +440,8 @@ public static partial class Txt
     public static string GcAdded(string file) => L($"{file} added.", $"{file} adicionado.");
     public static string GcPressKeys => L("Press the new shortcut… (Esc cancels)", "Pressione o novo atalho… (Esc cancela)");
     public static string GcUseModifier => L("Use at least one of Ctrl, Alt, Shift or Win with the key.", "Use pelo menos um de Ctrl, Alt, Shift ou Win com a tecla.");
-    public static string GcHotkeyReset => L("Hotkey reset to Ctrl+Alt+G.", "Atalho redefinido para Ctrl+Alt+G.");
-    public static string GcKillswitchHotkeyReset => L("Killswitch hotkey reset to Ctrl+Alt+K.", "Atalho do bloqueio total redefinido para Ctrl+Alt+K.");
+    public static string GcHotkeyReset => L("Hotkey reset to Ctrl+Shift+G.", "Atalho redefinido para Ctrl+Shift+G.");
+    public static string GcKillswitchHotkeyReset => L("Killswitch hotkey reset to Ctrl+Shift+K.", "Atalho do bloqueio total redefinido para Ctrl+Shift+K.");
     public static string GcKillswitchHotkeySaved => L("Killswitch hotkey saved.", "Atalho do bloqueio total salvo.");
     public static string GcScreenshotKeySaved => L("Screenshot key saved.", "Atalho de captura de tela salvo.");
     public static string GcSaveClipKeySaved => L("Save clip key saved.", "Atalho de salvar clipe salvo.");

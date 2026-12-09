@@ -201,21 +201,56 @@ public class ValidationTests
     }
 
     [Fact]
-    public void KillswitchHotkeyIsCtrlAltKAndNeverTheGamemodeOne()
+    public void KillswitchHotkeyIsCtrlShiftKAndNeverTheGamemodeOne()
     {
         var c = new GovernorConfig();
-        Assert.Equal((Hotkey.Ctrl | Hotkey.Alt, 0x4Bu), (c.KillswitchHotkey.Modifiers, c.KillswitchHotkey.Key));
+        Assert.Equal((Hotkey.Ctrl | Hotkey.Shift, 0x4Bu), (c.KillswitchHotkey.Modifiers, c.KillswitchHotkey.Key));
+        Assert.Equal((Hotkey.Ctrl | Hotkey.Shift, 0x47u), (c.Hotkey.Modifiers, c.Hotkey.Key));
         c.KillswitchHotkey = new Hotkey { Modifiers = c.Hotkey.Modifiers, Key = c.Hotkey.Key };
         Assert.Contains(Validation.Problems(c, Topo), p => p.Contains("same"));
         c.KillswitchHotkey = new Hotkey { Modifiers = 0, Key = 0x4B };
         Assert.Contains(Validation.Problems(c, Topo), p => p.Contains("killswitch")); // a bare key would fire while typing
 
-        // A gamemode hotkey that was already Ctrl+Alt+K keeps it; the killswitch moves to Ctrl+Alt+Shift+K.
+        // A gamemode hotkey that was already the killswitch's (Ctrl+Shift+K) keeps it; the killswitch moves to Alt+Shift+K, never Ctrl+Alt (AltGr).
         var old = new GovernorConfig { Hotkey = new Hotkey { Key = 0x4B } };
         ConfigStore.Migrate(old);
-        Assert.Equal(0x4Bu, old.Hotkey.Key);
-        Assert.Equal(Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, old.KillswitchHotkey.Modifiers);
+        Assert.Equal((Hotkey.Ctrl | Hotkey.Shift, 0x4Bu), (old.Hotkey.Modifiers, old.Hotkey.Key));
+        Assert.Equal((Hotkey.Alt | Hotkey.Shift, 0x4Bu), (old.KillswitchHotkey.Modifiers, old.KillswitchHotkey.Key));
         Assert.Empty(Validation.Problems(old, Topo));
+    }
+
+    static GovernorConfig Saved(string json) => ConfigStore.Migrate(System.Text.Json.JsonSerializer.Deserialize(json, GovernorJson.Default.GovernorConfig)!);
+    static (uint, uint) Key(Hotkey? h) => (h!.Modifiers, h.Key);
+
+    [Fact]
+    public void ASavedConfigWithTheOldCtrlAltDefaultsGetsCtrlShift_AndAKeyTheUserChoseStays()
+    {
+        const uint CtrlAlt = Hotkey.Ctrl | Hotkey.Alt, CtrlShift = Hotkey.Ctrl | Hotkey.Shift;
+        // config.json as KOS wrote it before (version 3, the old defaults; this PC's own file had exactly these)
+        var old = Saved("""{"Version":3,"Hotkey":{"Modifiers":3,"Key":71},"KillswitchHotkey":{"Modifiers":3,"Key":75}}""");
+        Assert.Equal((CtrlShift, 0x47u), Key(old.Hotkey));
+        Assert.Equal((CtrlShift, 0x4Bu), Key(old.KillswitchHotkey));
+        Assert.Equal(4, old.Version);
+        Assert.Empty(Validation.Problems(old, Topo));
+        // Saved again (version 4) with Ctrl+Alt+G chosen on purpose afterwards: it stays.
+        old.Hotkey = new Hotkey { Modifiers = CtrlAlt, Key = 0x47 };
+        var chosen = Saved(System.Text.Json.JsonSerializer.Serialize(old, GovernorJson.Default.GovernorConfig));
+        Assert.Equal((CtrlAlt, 0x47u), Key(chosen.Hotkey));
+        // Version 3 with keys the user chose (not the old defaults): kept.
+        var mine = Saved("""{"Version":3,"Hotkey":{"Modifiers":3,"Key":72},"KillswitchHotkey":{"Modifiers":6,"Key":75}}""");
+        Assert.Equal((CtrlAlt, 0x48u), Key(mine.Hotkey));
+        Assert.Equal((CtrlShift, 0x4Bu), Key(mine.KillswitchHotkey));
+        // The old default whose new key another feature already has (the user gave Ctrl+Shift+G to save clip): it keeps the old key,
+        // and save clip keeps Ctrl+Shift+G (it isn't pushed aside by the move).
+        var taken = Saved("""{"Version":3,"Hotkey":{"Modifiers":3,"Key":71},"KillswitchHotkey":{"Modifiers":3,"Key":75},"Replay":{"SaveHotkey":{"Modifiers":6,"Key":71}}}""");
+        Assert.Equal((CtrlAlt, 0x47u), Key(taken.Hotkey));
+        Assert.Equal((CtrlShift, 0x47u), Key(taken.Replay.SaveHotkey));
+        Assert.Equal((CtrlShift, 0x4Bu), Key(taken.KillswitchHotkey));
+        Assert.Empty(Validation.Problems(taken, Topo));
+        // A gamemode hotkey the user set to the new killswitch key: the old killswitch default stays Ctrl+Alt+K rather than collide.
+        var both = Saved("""{"Version":3,"Hotkey":{"Modifiers":6,"Key":75},"KillswitchHotkey":{"Modifiers":3,"Key":75}}""");
+        Assert.Equal((CtrlShift, 0x4Bu), Key(both.Hotkey));
+        Assert.Equal((CtrlAlt, 0x4Bu), Key(both.KillswitchHotkey));
     }
 }
 

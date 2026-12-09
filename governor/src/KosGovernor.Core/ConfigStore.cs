@@ -30,7 +30,8 @@ public static class ConfigStore
 
     /// <summary>
     /// Files from earlier versions: v2 changed the engine's default interval from 2 s to 3 s (a chosen value stays); v3 adds
-    /// the KOS default rules for programs that have no rule yet.
+    /// the KOS default rules for programs that have no rule yet; v4 moves the old default hotkeys Ctrl+Alt+G and Ctrl+Alt+K to
+    /// Ctrl+Shift+G and Ctrl+Shift+K (a key the user chose stays).
     /// </summary>
     internal static GovernorConfig Migrate(GovernorConfig config)
     {
@@ -44,13 +45,29 @@ public static class ConfigStore
             foreach (var p in config.Profiles) DefaultRules.AddMissing(p);
             config.Version = 3;
         }
-        // The killswitch came later with Ctrl+Alt+K: a gamemode hotkey that was already that keeps it, the killswitch moves.
+        if (config.Version < 4)
+        {
+            // Ctrl+Alt is AltGr on many layouts, so the old defaults ate a character. Only the exact old default moves, and only to a key
+            // no other KOS feature has (one the user gave the new key to stays theirs: then this one keeps the old key).
+            MoveOldDefault(config, config.Hotkey, 0x47, "gamemode");
+            MoveOldDefault(config, config.KillswitchHotkey, 0x4B, "killswitch");
+            config.Version = 4;
+        }
+        // The killswitch came later than the gamemode hotkey: a gamemode hotkey that was already the killswitch's keeps it, the killswitch moves
+        // (never to Ctrl+Alt, AltGr).
         if (config.KillswitchHotkey.Modifiers == config.Hotkey.Modifiers && config.KillswitchHotkey.Key == config.Hotkey.Key)
-            config.KillswitchHotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Alt | Hotkey.Shift, Key = 0x4B };
+            config.KillswitchHotkey = Hotkeys.FirstFree(config, [new Hotkey { Key = 0x4B }, new Hotkey { Modifiers = Hotkey.Alt | Hotkey.Shift, Key = 0x4B }], "killswitch")
+                ?? new Hotkey { Modifiers = Hotkey.Alt | Hotkey.Shift, Key = 0x4B };
         ScreenshotSettings.Migrate(config); // the screenshots came later still: their keys move aside, never the user's
         ReplaySettings.Migrate(config); // and the instant replay after them
         QuickPanelSettings.Migrate(config); // then the quick panel
         return config;
+    }
+
+    static void MoveOldDefault(GovernorConfig config, Hotkey key, uint vk, string id)
+    {
+        var moved = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = vk };
+        if (key.Modifiers == (Hotkey.Ctrl | Hotkey.Alt) && key.Key == vk && !Hotkeys.TakenElsewhere(config, moved, id)) key.Modifiers = moved.Modifiers;
     }
 
     public static DateTime Stamp => File.Exists(FilePath) ? File.GetLastWriteTimeUtc(FilePath) : DateTime.MinValue;

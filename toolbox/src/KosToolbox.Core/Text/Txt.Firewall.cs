@@ -18,10 +18,10 @@ public static partial class Txt
     public static string FwMasterOff => L("KOS Firewall off", "KOS Firewall desligado");
     public static string FwMasterTip => L("Turns KOS Firewall on or off: its filters first, then Windows Firewall off (and the reverse).", "Liga ou desliga o KOS Firewall: primeiro os filtros dele, depois desliga o Firewall do Windows (e o inverso).");
     public static string FwKillswitchLan => L("Killswitch cuts the local network too", "O bloqueio total corta a rede local também");
-    public static string FwKillswitchLanTip => L("KOS Engine's killswitch (Ctrl+Alt+K by default, set in KOS Governor) cuts the internet until pressed again, " +
+    public static string FwKillswitchLanTip => L("KOS Engine's killswitch (Ctrl+Shift+K by default, set in KOS Governor) cuts the internet until pressed again, " +
         "with or without KOS Firewall on, and what this PC forwards (WSL, Hyper-V, a hotspot). Off, the local network stays " +
         "except DNS (the router would pass it on). On: printers, NAS and other PCs here are cut too. Loopback always stays.",
-        "O bloqueio total do KOS Engine (Ctrl+Alt+K por padrão, definido no KOS Governor) corta a internet até ser pressionado de novo, " +
+        "O bloqueio total do KOS Engine (Ctrl+Shift+K por padrão, definido no KOS Governor) corta a internet até ser pressionado de novo, " +
         "com ou sem o KOS Firewall ligado, e também o que este PC repassa (WSL, Hyper-V, um hotspot). Desligado, a rede local continua, " +
         "exceto o DNS (o roteador o repassaria). Ligado: impressoras, NAS e outros PCs daqui também são cortados. O loopback sempre continua.");
     public static string FwNote => L("An allow-list: everything not allowed is blocked. Loopback, DHCP, DNS, ICMPv6 and the KOS programs are always allowed. " +

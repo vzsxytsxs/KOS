@@ -177,10 +177,11 @@ public sealed class QuickPanelTests
     public void NoNewDefaultKeyIsCtrlAltOrWinAndASavedKeyStaysTheUsers()
     {
         // Ctrl+Alt is AltGr on many layouts (US-International: AltGr+P is ö), so a Ctrl+Alt+letter hotkey eats a character in every
-        // program; gaming keyboards often turn the Win key off. The replay's and the panel's keys, and the keys they move to, avoid both.
+        // program; gaming keyboards often turn the Win key off. The gamemode, killswitch, replay and panel keys, and the keys the
+        // replay's and the panel's move to, avoid both.
         var c = new GovernorConfig();
-        var fresh = Hotkeys.All(c).Where(h => h.Id.StartsWith("replay", StringComparison.Ordinal) || h.Id == "panel").ToList();
-        Assert.Equal(3, fresh.Count);
+        var fresh = Hotkeys.All(c).Where(h => h.Id.StartsWith("replay", StringComparison.Ordinal) || h.Id is "panel" or "gamemode" or "killswitch").ToList();
+        Assert.Equal(5, fresh.Count);
         var moved = new GovernorConfig { Replay = null!, Panel = null! };
         moved.Hotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x7B };        // taken: the panel moves
         moved.KillswitchHotkey = new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x79 }; // taken: save clip moves
