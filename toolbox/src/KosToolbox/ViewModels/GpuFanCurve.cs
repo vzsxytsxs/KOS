@@ -198,7 +198,9 @@ public sealed partial class GpuPageViewModel
         return list;
     }
 
-    void StartCurve()
+    /// <param name="clicked">The user chose Curve: written (and the engine's curve restarted) even when nothing changed, as before Phase 17b.
+    /// Otherwise (opening the toolbox, a profile, the edit timer) only a change is written.</param>
+    void StartCurve(bool clicked = false)
     {
         if (_device is null) return;
         SetFanMode("curve");
@@ -215,7 +217,8 @@ public sealed partial class GpuPageViewModel
         }
         try
         {
-            new GovernorFanCurve { Enabled = true, BusId = _device.BusId, Points = points, Hysteresis = hysteresis }.Save();
+            var request = new GovernorFanCurve { Enabled = true, BusId = _device.BusId, Points = points, Hysteresis = hysteresis };
+            if (clicked) request.Save(); else request.SaveIfChanged();
             _curve.BusId = _device.BusId;
             _curve.Points = points;
             _curve.Hysteresis = hysteresis;

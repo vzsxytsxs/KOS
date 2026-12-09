@@ -47,6 +47,17 @@ public sealed class GovernorFanCurve
         WakeEngine();
     }
 
+    /// <summary>
+    /// <see cref="Save"/> only when the saved request (read again now) differs. Every write makes the engine restart the curve, which gives
+    /// the fans back to automatic for a moment, and replaces a gamemode GPU profile's fan: opening the toolbox must not do that. Whether it wrote.
+    /// </summary>
+    public bool SaveIfChanged()
+    {
+        if (Load() is { } saved && saved.Enabled == Enabled && saved.BusId == BusId && saved.Hysteresis == Hysteresis && saved.Points.SequenceEqual(Points)) return false;
+        Save();
+        return true;
+    }
+
     /// <summary>The engine rereads its files now instead of at its next interval.</summary>
     public static void WakeEngine() => Waker();
 

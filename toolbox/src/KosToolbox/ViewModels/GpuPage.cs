@@ -46,7 +46,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         Tweaks = new CatalogPageViewModel(Core.Catalog.Pages.Gpu, Txt.PageGpu, "", "", tweaks, singleTab: true);
         Driver = new GpuDriverViewModel(windowsUpdateDrivers);
         FanModes = new[] { new OptionItem("auto", "Auto") { IsSelected = true }, new OptionItem("fixed", Txt.GpuFanStatic), new OptionItem("curve", Txt.GpuFanCurveMode) };
-        SelectFanModeCommand = new RelayCommand(p => SelectFanMode((string)p!), _ => FanEnabled);
+        SelectFanModeCommand = new RelayCommand(p => SelectFanMode((string)p!, clicked: true), _ => FanEnabled);
         ApplyCommand = new AsyncCommand(ApplyAsync, () => !_busy && PendingCount > 0 && !HasErrors);
         DiscardCommand = new RelayCommand(Discard, () => !_busy && (PendingCount > 0 || HasErrors));
         ResetCommand = new RelayCommand(Reset, () => !_busy && _state is not null);
@@ -466,12 +466,12 @@ public sealed partial class GpuPageViewModel : PageViewModel
     public bool FanCurveSelected => _fanMode == "curve";
     public bool ShowFanCurve => FanCurveSelected || CurveRunning;
     public string? FanError { get => _fanError; private set => Set(ref _fanError, value); }
-    void SelectFanMode(string mode)
+    void SelectFanMode(string mode, bool clicked = false)
     {
         if (mode is not ("auto" or "fixed" or "curve")) return;
         if (mode != "curve") TurnCurveOff();
         SetFanMode(mode);
-        if (mode == "curve") StartCurve();
+        if (mode == "curve") StartCurve(clicked);
     }
     void SetFanMode(string mode)
     {
