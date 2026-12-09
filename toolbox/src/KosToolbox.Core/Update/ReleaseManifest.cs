@@ -18,7 +18,7 @@ public sealed record ReleaseManifest(string Version, DateOnly Expires, IReadOnly
     public const int MaxBytes = 65536;
     public const string InstallerName = "KOS-Setup.exe";
     const int MaxNotes = 60, MaxNoteLength = 300;
-    static readonly string[] PartKeys = ["toolbox", "scripts", "tools", "governor", "engine", "firewall", "equalizer", "builder"];
+    static readonly string[] PartKeys = ["toolbox", "scripts", "tools", "governor", "engine", "firewall", "builder"]; // "equalizer" until Phase 17: in KOS Toolbox since
 
     /// <summary>Parses the manifest; throws <see cref="FormatException"/> naming what is wrong.</summary>
     public static ReleaseManifest Parse(byte[] bytes)

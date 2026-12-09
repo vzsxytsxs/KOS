@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:vm="clr-namespace:KosEqualizerApp"
-                    xmlns:v="clr-namespace:KosToolbox.Views;assembly=KosToolbox"
+                    xmlns:vm="clr-namespace:KosToolbox.ViewModels"
+                    xmlns:v="clr-namespace:KosToolbox.Views"
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
     <!-- ===================== KOS Equalizer ===================== -->
@@ -236,7 +236,7 @@
                             </DockPanel>
                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.EqFlatEditor}" Margin="0,8,0,0"
                                        Visibility="{Binding HasProfile, Converter={StaticResource InverseBoolToVis}}" />
-                            <vm:EqGraph Points="{Binding Curve}" Height="240" Margin="0,12,0,0" AutomationProperties.Name="{x:Static t:Txt.EqResponse}" />
+                            <v:EqGraph Points="{Binding Curve}" Height="240" Margin="0,12,0,0" AutomationProperties.Name="{x:Static t:Txt.EqResponse}" />
                             <TextBlock Style="{StaticResource EqWarning}" Text="{Binding Problem}" Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
                             <StackPanel Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsEditable}">
                                 <Grid Margin="0,14,0,0">
@@ -300,9 +300,18 @@
         </Grid>
     </DataTemplate>
 
-    <!-- KOS Equalizer: playback and recording devices (280 px, scrolling on their own) and the selected one beside them (the rest of the width). -->
+    <!-- KOS Equalizer (Audio › Equalizer): playback and recording devices (280 px, scrolling on their own) and the selected one beside them (the rest of the width).
+         KOS Toolbox not elevated: only a card that says why and restarts it as administrator (nothing is read). -->
     <DataTemplate DataType="{x:Type vm:EqualizerPageViewModel}">
         <Grid>
+        <Border Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="{Binding NeedsAdmin, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.EqNeedsAdmin}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap" />
+                <Button Grid.Column="1" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Command="{Binding RestartAsAdminCommand}" />
+            </Grid>
+        </Border>
+        <Grid Visibility="{Binding NeedsAdmin, Converter={StaticResource InverseBoolToVis}}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="280" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
@@ -337,13 +346,14 @@
                     </StackPanel>
                 </Border>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                              vm:EqView.TopOn="{Binding Selected}">
+                              v:EqView.TopOn="{Binding Selected}">
                     <Grid Margin="0,0,8,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <ContentControl Content="{Binding Selected}" Focusable="False" v:Motion.Transition="{Binding Selected}" />
                     </Grid>
                 </ScrollViewer>
             </Grid>
+        </Grid>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

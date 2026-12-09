@@ -47,8 +47,26 @@ public partial class MainWindow : Window
         base.OnPreviewKeyDown(e);
     }
 
+    bool _settling;
+
     protected override void OnClosing(CancelEventArgs e)
     {
+        // The equalizer's edits waiting for their pause are saved, and a turn on or off finishes, before the window closes (as KOS Equalizer's window did).
+        if (DataContext is MainViewModel vm && vm.Pages.OfType<AudioPageViewModel>().FirstOrDefault()?.OpenedEqualizer is { Idle: false } eq)
+        {
+            e.Cancel = true;
+            base.OnClosing(e);
+            if (_settling) return;
+            _settling = true;
+            if (eq.IsBusy) Toasts.Show(Txt.EqClosingAfterChange, ToastKind.Warning);
+            Dispatcher.BeginInvoke(async () =>
+            {
+                await eq.SettleAsync();
+                _settling = false; // this close runs the check again: an edit made meanwhile is waited for too
+                Close();
+            });
+            return;
+        }
         // Closing now would end the process before Windows Update's services and policies are put back.
         if (Core.Updates.WindowsUpdates.Busy)
         {

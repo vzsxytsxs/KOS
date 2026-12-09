@@ -49,9 +49,6 @@ public static partial class Txt
     public static string AppFirewall => "KOS Firewall";
     public static string AppFirewallLink => "Firewall";
     public static string AppFirewallSubtitle => L("Opens KOS Firewall: the allow-list firewall, Windows Firewall and the hosts file.", "Abre o KOS Firewall: o firewall por lista de permissões, o Firewall do Windows e o arquivo hosts.");
-    public static string AppEqualizer => "KOS Equalizer";
-    public static string AppEqualizerLink => L("Equalizer", "Equalizador");
-    public static string AppEqualizerSubtitle => L("Opens KOS Equalizer: a parametric or graphic equalizer for each playback device, with a gamemode profile.", "Abre o KOS Equalizer: um equalizador paramétrico ou gráfico para cada dispositivo de reprodução, com um perfil para o Gamemode.");
     public static string AppBuilderLink => "Builder";
     public static string AppBuilderSubtitle => L("Opens KOS Builder: builds the KOS ISO from a Windows ISO folder.", "Abre o KOS Builder: cria a ISO do KOS a partir de uma pasta de ISO do Windows.");
     public static string AppNotInstalled(string name, string path) => L($"{name} isn't installed ({path}).", $"{name} não está instalado ({path}).");

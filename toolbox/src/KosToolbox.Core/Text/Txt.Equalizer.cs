@@ -3,7 +3,7 @@ using KosToolbox.Core.Audio;
 
 namespace KosToolbox.Core.Text;
 
-/// <summary>Texts for KOS Equalizer (its window shows one page; the per-device audio settings are the Audio page's).</summary>
+/// <summary>Texts for KOS Equalizer, the Audio page's Equalizer tab (the per-device audio settings are the Audio page's).</summary>
 public static partial class Txt
 {
     const string OtherEq = EqRegistration.OtherEqualizerName;
@@ -40,7 +40,8 @@ public static partial class Txt
     public static string EqEffectNone => L("The effect hasn't reported yet: it starts with the next sound on this device.", "O efeito ainda não deu sinal: ele começa com o próximo som neste dispositivo.");
     public static string EqNotConnectedNote => L("This device isn't connected, but KOS Equalizer is still on for it: turn it off here, so its registration goes away.", "Este dispositivo não está conectado, mas o KOS Equalizer continua ligado nele: desligue aqui, para o registro dele sumir.");
     public static string EqOffHint => L("KOS Equalizer is off for this device: its profiles are saved and play once it's on.", "O KOS Equalizer está desligado neste dispositivo: os perfis dele estão salvos e tocam quando ele for ligado.");
-    public static string EqClosingAfterChange => L("KOS Equalizer closes once the change in progress finishes.", "O KOS Equalizer fecha quando a mudança em andamento terminar.");
+    public static string EqNeedsAdmin => L("KOS Equalizer's profiles and its audio effect on each device are for administrators: restart KOS Toolbox as administrator to see or change them (KOS Engine's tray opens it that way).", "Os perfis do KOS Equalizer e o efeito de áudio dele em cada dispositivo são para administradores: reinicie o KOS Toolbox como administrador para ver ou mudar (a bandeja da KOS Engine já abre assim).");
+    public static string EqClosingAfterChange => L("KOS Toolbox closes once the equalizer's change in progress finishes.", "O KOS Toolbox fecha quando a mudança em andamento no equalizador terminar.");
     public static string EqEffect(string line, DateTime? time) => time is { } t ? L($"Effect: {line} ({t:g})", $"Efeito: {line} ({t:g})") : L($"Effect: {line}", $"Efeito: {line}");
     public static string EqStatusFailed(string error) => L($"The state couldn't be read: {error}", $"Não foi possível ler o estado: {error}");
     public static string EqJournalFailed(string error) => L($"KOS Equalizer's registration record couldn't be read: {error}", $"Não foi possível ler o histórico de registro do KOS Equalizer: {error}");

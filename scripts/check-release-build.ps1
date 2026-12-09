@@ -13,8 +13,7 @@ $expected = @(
     @{ File = 'governor\publish\win-x64\KosGovernor.exe'; Versioned = $true },
     @{ File = 'toolbox\publish\win-x64\KosToolbox.exe'; Versioned = $true },
     @{ File = 'firewall\publish\win-x64\KosFirewall.exe'; Versioned = $true },
-    @{ File = 'equalizer\publish\win-x64\KosEqualizer.exe'; Versioned = $true },
-    @{ File = 'equalizer\publish\win-x64\KosEqApo.dll'; Versioned = $false }
+    @{ File = 'toolbox\publish\win-x64\KosEqApo.dll'; Versioned = $false } # the equalizer's audio effect (KOS Equalizer was its own app before Phase 17)
 )
 $problems = 0
 foreach ($e in $expected) {

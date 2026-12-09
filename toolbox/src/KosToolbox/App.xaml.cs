@@ -70,12 +70,12 @@ public partial class App : Application
     void ShowMain(string[]? args = null)
     {
         var vm = new MainViewModel();
-        if (args is { Length: > 0 }) vm.OpenFromArguments(args); // KOS Start's buttons: --page / --item
+        if (args is { Length: > 0 }) vm.OpenFromArguments(args); // KOS Start's buttons: --page / --item; KOS Engine's tray: --equalizer
         Phase("view models");
         var window = new MainWindow { DataContext = vm };
         Phase("main window");
         MainWindow = window;
-        SingleInstance.ShowOnRequest(window);
+        SingleInstance.ShowOnRequest(window, () => vm.OpenEqualizer()); // another start with "--equalizer" (KOS Engine's tray)
         window.ContentRendered += (_, _) =>
         {
             Phase("first frame");

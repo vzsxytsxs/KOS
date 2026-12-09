@@ -541,6 +541,120 @@ public sealed class AudioPageTests : IDisposable
     }
 
     [Fact]
+    public async Task TheEqualizerIsATabOfThisPageAndIsReadOnlyOnceItsTabIsOpen()
+    {
+        var (list, journal, status, load, admin) = (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin);
+        var listed = 0;
+        try
+        {
+            // not elevated: the tab reads nothing and offers the restart as administrator
+            EqualizerPageViewModel.IsAdmin = () => false;
+            EqualizerPageViewModel.ListDevices = () => { listed++; return [new FakeAudio().Devices[0]]; };
+            var normal = new AudioPageViewModel(new FakeAudio());
+            normal.ShowEqualizer();
+            await normal.RefreshAsync();
+            Assert.True(normal.Equalizer!.NeedsAdmin);
+            Assert.Equal(0, listed);
+            Assert.Empty(normal.Equalizer.Devices);
+
+            EqualizerPageViewModel.IsAdmin = () => true;                      // as KOS Engine's tray starts it
+            EqualizerPageViewModel.JournalEndpoints = () => [];
+            EqualizerPageViewModel.ReadStatus = _ => new EqStatus(EqDeviceState.Off, null, false);
+            EqualizerPageViewModel.LoadConfig = () => new EqConfig();
+            var page = new AudioPageViewModel(new FakeAudio());
+            Assert.Equal([Txt.AudioDevicesTab, Txt.AudioEqualizerTab], page.Tabs.Select(t => t.Title));
+            Assert.Same(page.Tabs[0], page.SelectedTab);                     // Devices first, as the page was
+            Assert.False(page.ShowsEqualizer);
+            Assert.Null(page.Equalizer);
+            await page.RefreshAsync();
+            Assert.Equal(0, listed);                                          // a visit of Devices doesn't read the equalizer
+
+            page.ShowEqualizer();                                             // "--equalizer" (KOS Engine's tray)
+            Assert.True(page.ShowsEqualizer);
+            Assert.Same(page.Tabs[1], page.SelectedTab);
+            Assert.Equal(0, listed);                                          // read by the visit, not by the switch
+            await page.RefreshAsync();
+            Assert.Equal(1, listed);
+            var eq = page.Equalizer!;
+            Assert.Equal(["Speakers"], eq.PlaybackDevices.Select(d => d.Name));
+
+            page.SelectedTab = page.Tabs[0];                                  // back to Devices: the equalizer stays, its edits too
+            Assert.False(page.ShowsEqualizer);
+            Assert.Same(eq, page.OpenedEqualizer);
+            Assert.Same(eq, page.Equalizer);
+        }
+        finally { (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin) = (list, journal, status, load, admin); }
+    }
+
+    [Fact]
+    public async Task EqualizerFromTheCommandLineSelectsTheAudioPageOrReadsItAgainWhenItIsShown()
+    {
+        var admin = EqualizerPageViewModel.IsAdmin;
+        try
+        {
+            EqualizerPageViewModel.IsAdmin = () => false;                    // the tab then reads nothing
+            var home = new CatalogPageViewModel("home", "Home", "", "", []);
+            var audio = new AudioPageViewModel(new FakeAudio());
+            PageViewModel? selected = null;
+            Task? ran = null;
+
+            Assert.False(MainViewModel.OpenEqualizer([home], home, p => selected = p, t => ran = t)); // no Audio page
+
+            Assert.True(MainViewModel.OpenEqualizer([home, audio], home, p => selected = p, t => ran = t));
+            Assert.Same(audio, selected);                                     // selected: its visit reads the tab
+            Assert.Null(ran);
+            Assert.True(audio.ShowsEqualizer);
+
+            selected = null;
+            audio.SelectedTab = audio.Tabs[0];
+            Assert.True(MainViewModel.OpenEqualizer([home, audio], audio, p => selected = p, t => ran = t));
+            Assert.Null(selected);                                            // already shown: read again here instead
+            Assert.NotNull(ran);
+            await ran!;
+            Assert.True(audio.ShowsEqualizer);
+            Assert.True(audio.Equalizer!.NeedsAdmin);
+        }
+        finally { EqualizerPageViewModel.IsAdmin = admin; }
+    }
+
+    [Fact]
+    public void ASecondStartAsksTheRunningCopyForTheEqualizerTab_AndAnOlderCopyOnlyComesToTheFront()
+    {
+        var app = "KosTest" + Guid.NewGuid().ToString("N");
+        using var show = new EventWaitHandle(false, EventResetMode.ManualReset, $@"Local\{app}.ShowUi");
+
+        Views.SingleInstance.Ask(app, equalizer: true);                      // a copy without the tab's event (before Phase 17)
+        Assert.True(show.WaitOne(0));
+
+        show.Reset();
+        using var tab = new EventWaitHandle(false, EventResetMode.ManualReset, $@"Local\{app}.ShowEqualizer");
+        Views.SingleInstance.Ask(app, equalizer: false);
+        Assert.True(show.WaitOne(0));
+        Assert.False(tab.WaitOne(0));                                         // a plain second start doesn't change the page
+
+        show.Reset();
+        Views.SingleInstance.Ask(app, equalizer: true);
+        Assert.True(tab.WaitOne(0));
+        Assert.True(show.WaitOne(0));
+
+        Assert.Throws<WaitHandleCannotBeOpenedException>(() => Views.SingleInstance.Ask("KosTest" + Guid.NewGuid().ToString("N"), true)); // none runs (it closed)
+    }
+
+    [Fact]
+    public void TheFirstCopyListensForTheEqualizerTabOnlyOnAnEventItMadeItself()
+    {
+        var name = $@"Local\KosTest{Guid.NewGuid():N}.ShowEqualizer";
+        using (var own = Views.SingleInstance.Own(name)) Assert.NotNull(own);
+
+        using var squatter = new EventWaitHandle(false, EventResetMode.ManualReset, name); // made by another process first
+        Assert.Null(Views.SingleInstance.Own(name));
+
+        var mutexName = $@"Local\KosTest{Guid.NewGuid():N}.ShowEqualizer";
+        using var other = new Mutex(false, mutexName);                     // another kind of object by that name: no crash at start
+        Assert.Null(Views.SingleInstance.Own(mutexName));
+    }
+
+    [Fact]
     public async Task RefreshListsPlaybackAndRecordingSelectsTheDefaultPlaybackDeviceAndReadsItsFormats()
     {
         var svc = new FakeAudio();

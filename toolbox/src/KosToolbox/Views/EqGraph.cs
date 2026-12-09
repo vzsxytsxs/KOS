@@ -4,13 +4,13 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using KosToolbox.Core.Text;
 
-namespace KosEqualizerApp;
+namespace KosToolbox.Views;
 
 /// <summary>EqView.TopOn on a ScrollViewer: back to the top whenever the bound value changes (another device selected).</summary>
 public static class EqView
 {
     public static readonly DependencyProperty TopOnProperty = DependencyProperty.RegisterAttached("TopOn", typeof(object), typeof(EqView),
-        new PropertyMetadata(null, (d, _) => { if (d is ScrollViewer sv) KosToolbox.Views.Motion.ScrollToTop(sv); }));
+        new PropertyMetadata(null, (d, _) => { if (d is ScrollViewer sv) Motion.ScrollToTop(sv); }));
     public static object? GetTopOn(DependencyObject d) => d.GetValue(TopOnProperty);
     public static void SetTopOn(DependencyObject d, object? value) => d.SetValue(TopOnProperty, value);
 }

@@ -8,7 +8,7 @@
         Width="1120" Height="760" MinWidth="860" MinHeight="500" WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource UiFont}" FontSize="13" UseLayoutRounding="True">
-    <!-- A KOS app that is one page (KOS Firewall, KOS Equalizer): the toolbox's header, toasts and content, without the sidebar. -->
+    <!-- A KOS app that is one page (KOS Firewall, KOS Builder): the toolbox's header, toasts and content, without the sidebar. -->
     <Window.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
     </Window.InputBindings>
@@ -28,10 +28,10 @@
                     <TextBlock Style="{StaticResource PageTitle}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding Current.Subtitle}" Margin="0,2,0,0" />
                 </StackPanel>
-                <!-- The app's master switch (KOS Firewall on/off, KOS Equalizer on/off for every device). -->
-                <Button Grid.Column="1" Style="{StaticResource MasterSwitch}" Command="{Binding Current.MasterCommand}" VerticalAlignment="Center" Margin="16,0,10,0"
-                        ToolTip="{Binding Current.MasterTooltip}" AutomationProperties.Name="{Binding Current.MasterText}"
-                        Visibility="{Binding Current.MasterCommand, Converter={StaticResource NotEmptyToVis}}" />
+                <!-- The app's master switch (KOS Firewall on/off). -->
+                <Button Grid.Column="1" Style="{StaticResource MasterSwitch}" DataContext="{Binding Current}" Command="{Binding MasterCommand}" VerticalAlignment="Center" Margin="16,0,10,0"
+                        ToolTip="{Binding MasterTooltip}" AutomationProperties.Name="{Binding MasterText}"
+                        Visibility="{Binding MasterCommand, Converter={StaticResource NotEmptyToVis}}" />
                 <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="{Binding Current.HeaderGlyph}" VerticalAlignment="Center" Margin="0,0,4,0"
                         Command="{Binding Current.HeaderCommand}" ToolTip="{Binding Current.HeaderTooltip}" AutomationProperties.Name="{Binding Current.HeaderTooltip}"
                         Visibility="{Binding Current.HeaderCommand, Converter={StaticResource NotEmptyToVis}}" />

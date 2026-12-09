@@ -21,7 +21,7 @@ public class BuilderPackagingTests
         Assert.Matches(@"(?m)^Name: ""builder""; Description: ""[^""]+""\r?$", iss); // a part of its own, not ticked by default (no "Types: default")
         Assert.Contains("'builder': Result := 'KosBuilder.exe';", iss);
         Assert.Contains("'builder': Result := 'KosBuilder.zip';", iss);
-        Assert.Contains("Parts[7] := 'builder';", iss);
+        Assert.Contains("Parts[6] := 'builder';", iss);              // the last part since KOS Equalizer's left (Phase 17)
         Assert.Contains("/IM KosBuilder.exe", iss);                   // the uninstaller closes it
         Assert.Contains(@"DelIf(Kos + '\builder');", iss);             // and removes its folder
         Assert.Contains(@"Key = 'builder'; Name = 'KOS Builder'; Src = Join-Path $root 'builder\publish\win-x64'; Zip = 'KosBuilder.zip'", Read("installer", "build-release.ps1"));

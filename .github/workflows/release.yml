@@ -42,7 +42,7 @@ jobs:
       - name: Repository checks
         run: ./scripts/check-repo.ps1
 
-      # KOS Shell goes beside the engine and KosEqApo.dll beside KOS Equalizer: built first, so the publishes pick them up (the same
+      # KOS Shell goes beside the engine and KosEqApo.dll beside KOS Toolbox (its equalizer): built first, so the publishes pick them up (the same
       # order as the /publish skill), and before the tests, which load shell\bin\KosStartCore.dll (as in ci.yml).
       - name: Build KOS Shell (C++)
         shell: cmd
@@ -74,9 +74,6 @@ jobs:
       - name: Publish KOS Firewall
         run: dotnet publish toolbox/src/KosFirewall -p:PublishProfile=win-x64 -p:Version=$env:KOS_VERSION -p:Product=KOS --nologo -v q -p:WarningsAsErrors=NU1903
 
-      - name: Publish KOS Equalizer
-        run: dotnet publish toolbox/src/KosEqualizer -p:PublishProfile=win-x64 -p:Version=$env:KOS_VERSION -p:Product=KOS --nologo -v q -p:WarningsAsErrors=NU1903
-
       # Every exe must carry the release version, or the uploaded files would not be the ones this run built.
       - name: Check the published files
         run: ./scripts/check-release-build.ps1 -Version $env:KOS_VERSION
@@ -90,7 +87,6 @@ jobs:
             governor/publish/win-x64/
             toolbox/publish/win-x64/
             firewall/publish/win-x64/
-            equalizer/publish/win-x64/
           if-no-files-found: error
           retention-days: 7
 

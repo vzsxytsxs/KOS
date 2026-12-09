@@ -37,7 +37,7 @@ public class FirstBootImageTests
         var apps = File.ReadAllText(Path.Combine(Image(), "building", "kos-apps.ps1"));
         var image = Regex.Matches(Regex.Match(apps, @"\$KosApps = \[ordered\]@\{(.*?)\}").Groups[1].Value, @"(\w+) = '(\w+\.exe)'")
             .Select(m => $"{m.Groups[1].Value}={m.Groups[2].Value}").Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(6, setup.Count);
+        Assert.Equal(5, setup.Count); // toolbox, governor, engine, firewall, builder (KOS Equalizer is the toolbox's tab since Phase 17)
         Assert.Equal(setup, image);
         var step = File.ReadAllText(Path.Combine(Image(), "building", "steps", "install", "14-kos-apps.ps1"));
         Assert.Contains(@"Program Files\KOS\$part", step);

@@ -8,9 +8,8 @@ using System.Windows.Threading;
 using KosToolbox.Core.Audio;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
-using KosToolbox.ViewModels;
 
-namespace KosEqualizerApp;
+namespace KosToolbox.ViewModels;
 
 /// <summary>A filter of the parametric editor: its numbers as typed (a dot or a comma), written into the profile's band once they parse.</summary>
 public sealed class EqBandRow : ObservableObject

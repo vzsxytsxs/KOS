@@ -309,8 +309,39 @@ public static class EqRegistration
         JsonFile.Save(JournalPath, journal, KosJson.Default.EqJournal);
     }
 
-    /// <summary>The installed DLL: %ProgramFiles%\KOS\equalizer\KosEqApo.dll.</summary>
-    public static string InstalledDll => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "KOS", "equalizer", DllName);
+    /// <summary>The installed DLL: %ProgramFiles%\KOS\toolbox\KosEqApo.dll, beside KOS Toolbox (its Audio page's Equalizer tab).</summary>
+    public static string InstalledDll => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "KOS", "toolbox", DllName);
+    /// <summary>Where KOS Equalizer (its own app before Phase 17) had it: %ProgramFiles%\KOS\equalizer\KosEqApo.dll.</summary>
+    public static string OldDll => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "KOS", "equalizer", DllName);
+
+    /// <summary>
+    /// What an update from KOS Equalizer does with the registration (<see cref="MoveFromOldFolder"/>): true = register the class at
+    /// the new DLL, only when it is registered at the old one (any other path, or none, is left as it is).
+    /// </summary>
+    internal static bool MovesRegistration(string? registered, string oldDll, string newDll) =>
+        string.Equals(registered, oldDll, StringComparison.OrdinalIgnoreCase) && !string.Equals(registered, newDll, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// KOS Setup, updating from KOS Equalizer: where the effect's class is registered at <see cref="OldDll"/>, it's registered at
+    /// <see cref="InstalledDll"/> (the same file, owned by SYSTEM or Administrators) and the audio service restarts, so every device it's on
+    /// for plays through the new one and the old folder can be removed. Nothing else changes (the endpoints name the class, not the
+    /// file). False = nothing to move. Throws when the new DLL is missing or not an administrator's, or the audio service didn't restart.
+    /// </summary>
+    public static bool MoveFromOldFolder()
+    {
+        string? registered;
+        using (var root = Hklm)
+        using (var server = root.OpenSubKey($@"SOFTWARE\Classes\CLSID\{ClsidText}\InprocServer32"))
+            registered = server?.GetValue(null) as string;
+        if (!MovesRegistration(registered, OldDll, InstalledDll)) return false;
+        var dll = InstalledDll;
+        if (!File.Exists(dll)) throw new InvalidOperationException($"The equalizer's audio effect isn't installed ({dll}).");
+        if (ToolDiscovery.OwnerProblem(dll) is { } owner) throw new InvalidOperationException(owner);
+        using (var root = Hklm) RegisterClass(root, dll);
+        Log.Info($"Equalizer: the audio effect's registration moved from {registered} to {dll}.");
+        RestartAudio(Txt.EqMovedToToolbox);
+        return true;
+    }
 
     /// <summary>KOS Equalizer on this endpoint as read now, with the effect's own status line when it has run.</summary>
     public static EqStatus Status(string endpointId)
