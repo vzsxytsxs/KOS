@@ -5,13 +5,13 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using KosToolbox.ViewModels;
 
-namespace KosToolbox.Views;
+namespace KosToolbox.Wpf;
 
 /// <summary>
-/// Short animations (120–160 ms, with easing; scrolling chases its target, see ScrollTau). Only the toolbox's "Enable animations" preference turns them on and off: the Windows
-/// visual effects (which KOS turns off) do not interfere. Each new animation replaces the previous one on the same property,
+/// Short animations (120–160 ms, with easing; scrolling chases its target, see ScrollTau), the same for every KOS app. In the toolbox,
+/// KOS Firewall and KOS Builder only the toolbox's "Enable animations" preference turns them on and off (AppSettings sets Enabled): the
+/// Windows visual effects (which KOS turns off) do not interfere. Each new animation replaces the previous one on the same property,
 /// so rapid clicks do not pile up.
 /// </summary>
 public static class Motion
@@ -19,7 +19,9 @@ public static class Motion
     static readonly Duration Fast = TimeSpan.FromMilliseconds(120), Normal = TimeSpan.FromMilliseconds(160);
     static readonly IEasingFunction Ease = Frozen(new CubicEase { EasingMode = EasingMode.EaseOut });
 
-    public static bool IsOn => AppSettings.Current.EnableAnimations;
+    /// <summary>Who says whether animations run. An app that sets nothing (KOS Governor) follows Windows (Settings › Accessibility › Visual effects).</summary>
+    public static Func<bool> Enabled { get; set; } = () => SystemParameters.ClientAreaAnimation;
+    public static bool IsOn => Enabled();
 
     /// <summary>
     /// What does not depend on a XAML attribute: smooth scrolling in every ScrollViewer and the entrance of tooltips and menus.

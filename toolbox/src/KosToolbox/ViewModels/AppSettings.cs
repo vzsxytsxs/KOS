@@ -11,6 +11,8 @@ public sealed class AppSettings
     public bool ReadMemoryOnStart { get; set; } = true;
     /// <summary>The sidebar shows icons only (its Collapse button); open, with names, by default.</summary>
     public bool NavCollapsed { get; set; }
+    /// <summary>The sidebar categories closed on their name (NavListViewModel.Key); the others show their pages.</summary>
+    public List<string> NavClosedGroups { get; set; } = new();
     /// <summary>Windows build and update number ("26200.7171") at the last KOS state check; Home checks again when it changes.</summary>
     public string? KosCheckedBuild { get; set; }
     /// <summary>Servicing packages installed at that check (<see cref="Core.KosState.KosUpdates"/>): one an update adds without a new build counts too.</summary>
@@ -30,6 +32,10 @@ public sealed class AppSettings
     public DateTime? BootGuardSeenAt { get; set; }
 
     public static AppSettings Current { get; } = JsonFile.Load<AppSettings>(AppPaths.Settings);
+
+    /// <summary>Animations in every app built on the toolbox (KOS Firewall, KOS Builder, the tests) follow this file, with no call to forget.</summary>
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void HookAnimations() => Motion.Enabled = () => Current.EnableAnimations;
 
     public void Save()
     {

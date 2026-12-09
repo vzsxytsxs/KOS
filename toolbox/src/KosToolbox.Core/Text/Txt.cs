@@ -27,6 +27,8 @@ public static partial class Txt
     public static string Stopped => L("Stopped", "Parado");
     public static string Apply => L("Apply", "Aplicar");
     public static string Discard => L("Discard", "Descartar");
+    /// <summary>The pending bar: how many changes wait for Apply.</summary>
+    public static string ChangesNotApplied(int n) => L($"{n} change{(n == 1 ? "" : "s")} not applied", n == 1 ? "1 alteração não aplicada" : $"{n} alterações não aplicadas");
     public static string Restore => L("Restore", "Restaurar");
     public static string Refresh => L("Refresh", "Atualizar");
     public static string Open => L("Open", "Abrir");

@@ -8,23 +8,47 @@ using KosToolbox.Core.Text;
 namespace KosToolbox.ViewModels;
 
 /// <summary>
-/// A sidebar group: its header and its pages. Each group marks the current page only when it holds it: a ListBox given an item from
-/// another list keeps its old selection marked, so sharing one selected page would leave two rows lit.
+/// A sidebar category: its name, a button that closes or opens it, and its pages. Each category marks the current page only when it
+/// holds it: a ListBox given an item from another list keeps its old selection marked, so sharing one selected page would leave two
+/// rows lit. The closed categories' keys live in the preferences (AppSettings.NavClosedGroups), saved on every change.
 /// </summary>
-public sealed class NavListViewModel(Action<PageViewModel> select, string title, params PageViewModel[] pages) : ObservableObject
+public sealed class NavListViewModel(Action<PageViewModel> select, AppSettings settings, string key, string title, params PageViewModel[] pages) : ObservableObject
 {
     PageViewModel? _selected;
+    bool _iconsOnly;
 
-    /// <summary>Empty for the last group (Settings), which has no header.</summary>
+    public string Key { get; } = key;
+    /// <summary>Empty for the list at the sidebar's foot (Settings), which has no name to close it by.</summary>
     public string Title { get; } = title;
     public string Header { get; } = title.ToUpperInvariant();
-    public bool HasHeader => Title.Length > 0;
     public IReadOnlyList<PageViewModel> Pages { get; } = pages;
-    /// <summary>The KOS Apps group: buttons that open the other apps, shown without a selection.</summary>
-    public bool IsLinks { get; } = pages.All(p => p is AppLinkViewModel);
     public PageViewModel? Selected { get => _selected; set { if (value is not null) select(value); } }
 
+    /// <summary>The category shows its pages; kept across runs.</summary>
+    public bool IsOpen
+    {
+        get => !settings.NavClosedGroups.Contains(Key);
+        set
+        {
+            if (value == IsOpen) return;
+            if (value) settings.NavClosedGroups.Remove(Key); else settings.NavClosedGroups.Add(Key);
+            settings.Save();
+            Raise(nameof(IsOpen));
+            Raise(nameof(ShowsPages));
+        }
+    }
+    /// <summary>The sidebar collapsed to icons has no names to open a category by: every page's icon shows.</summary>
+    public bool IconsOnly { get => _iconsOnly; set { if (Set(ref _iconsOnly, value)) Raise(nameof(ShowsPages)); } }
+    public bool ShowsPages => IsOpen || _iconsOnly;
+
     public void Show(PageViewModel current) => Set(ref _selected, Pages.Contains(current) ? current : null, nameof(Selected));
+
+    /// <summary>The page now shown, reached by a link, the search or the command line: marked, and its category opened so the mark is seen.</summary>
+    public void Reveal(PageViewModel current)
+    {
+        Show(current);
+        if (_selected is not null) IsOpen = true;
+    }
 }
 
 public sealed class MainViewModel : ObservableObject
@@ -55,36 +79,36 @@ public sealed class MainViewModel : ObservableObject
         SlowPageViewModel.OpenStability = () => SelectedPage = stability;
         var games = new GamesPageViewModel();
         GamesPageViewModel.OpenEveryGame = tab => { SelectedPage = games; Fire(games.OpenEveryGameAsync(tab)); };
+        NavListViewModel Group(string key, string title, params PageViewModel[] pages) =>
+            new(select, AppSettings.Current, key, title, pages) { IconsOnly = _navCollapsed };
         NavGroups = new[]
         {
-            new NavListViewModel(select, Txt.NavOverview, new HomeViewModel(),
+            Group("overview", Txt.NavOverview, new HomeViewModel(),
                 kosState, // what Windows Update, sfc or DISM put back
                 games), // the launchers' games (KOS Engine's library), what gamemode changes for every game and for each one
-            new NavListViewModel(select, Txt.NavTune,
+            Group("tune", Txt.NavTune,
                 new CatalogPageViewModel(Core.Catalog.Pages.Windows, Txt.PageWindows, "", Txt.PageWindowsSubtitle, ItemsOf(Core.Catalog.Pages.Windows)),
                 new PowerPageViewModel(ItemsOf(Core.Catalog.Pages.Power)),
                 gpu, // includes the former Display page as a tab, the NVIDIA tool tweaks and the Driver tab
                 new NetworkPageViewModel(),
                 new PeripheralsPageViewModel(), // HID mice, keyboards and other devices: the list and each one's collections
                 new AudioPageViewModel()), // playback and recording devices: default, volume, format, exclusive mode, enhancements
-            new NavListViewModel(select, Txt.NavSystem, new StartupPageViewModel(), new ServicesPageViewModel(ItemsOf(Core.Catalog.Pages.Services).Concat(diagnostics is null ? [] : [diagnostics])), new DevicesPageViewModel(), // the diagnostic services are also here, shared with What's slow
+            Group("system", Txt.NavSystem, new StartupPageViewModel(), new ServicesPageViewModel(ItemsOf(Core.Catalog.Pages.Services).Concat(diagnostics is null ? [] : [diagnostics])), new DevicesPageViewModel(), // the diagnostic services are also here, shared with What's slow
                 new PartitionsPageViewModel(), // partitioner v1 and Windows install (DISM apply, USB stick)
                 new BiosPageViewModel(), // BIOS settings through SCEWIN, with a backup on every write
                 new PhonePageViewModel()), // KOS Engine's phone API: on/off, pairing QR code, paired phones
-            new NavListViewModel(select, Txt.NavSoftware, setup,
+            Group("software", Txt.NavSoftware, setup,
                 new WindowsUpdatePageViewModel(), // search, install and hide updates while Windows Update stays off
                 new DebloatPageViewModel(),
                 new ToolsPageViewModel(ItemsOf(Core.Catalog.Pages.Tools)),
                 new CleanupPageViewModel()), // Apps, Storage, Drivers and Ghost devices, as tabs
-            new NavListViewModel(select, Txt.NavDiagnose,
+            Group("diagnose", Txt.NavDiagnose,
                 latency, // DPC/ISR per driver, mouse report rate and Sleep(1) precision
                 new SlowPageViewModel(diagnostics), // what's frozen, slow or full now, recent hangs and when the sign-in programs started
                 stability), // crashes, driver resets and hardware errors from the System log
-            // The other KOS apps: each entry opens the app (or brings it to the front); the page that's open stays.
-            new NavListViewModel(select, Txt.NavKosApps, KosAppLinks()),
-            new NavListViewModel(select, "", new SettingsViewModel()),
         };
-        Pages = NavGroups.SelectMany(g => g.Pages).Where(p => p is not AppLinkViewModel).ToList();
+        Foot = Group("", "", new SettingsViewModel());
+        Pages = NavGroups.Append(Foot).SelectMany(g => g.Pages).ToList();
         _selected = _current = Pages[0]; // always opens on Home (system dashboard)
         NavGroups[0].Show(_selected);
         RefreshCommand = new AsyncCommand(() => Current.RefreshAsync());
@@ -98,7 +122,7 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Every page, in sidebar order; the sidebar itself shows them through the lists below.</summary>
     public IReadOnlyList<PageViewModel> Pages { get; }
-    /// <summary>The KOS Apps group: each entry opens another KOS app (or brings it to the front); the page that's open stays. KOS Builder is here, not in KOS Engine's tray.</summary>
+    /// <summary>The other KOS apps, at the sidebar's foot: each entry opens the app (or brings it to the front); the page that's open stays. KOS Builder is here, not in KOS Engine's tray.</summary>
     public static AppLinkViewModel[] KosAppLinks() =>
     [
         new("app-governor", Txt.AppGovernorLink, "", Txt.AppGovernorSubtitle, "governor", "KosGovernor.exe",
@@ -107,7 +131,11 @@ public sealed class MainViewModel : ObservableObject
         new("app-builder", Txt.AppBuilderLink, "", Txt.AppBuilderSubtitle, "builder", "KosBuilder.exe"),
     ];
 
+    /// <summary>The categories, each with its pages.</summary>
     public IReadOnlyList<NavListViewModel> NavGroups { get; }
+    public IReadOnlyList<AppLinkViewModel> AppLinks { get; } = KosAppLinks();
+    /// <summary>The pages at the sidebar's foot, under the other apps (Settings).</summary>
+    public NavListViewModel Foot { get; }
     public string Title => Elevation.IsAdmin ? Txt.WindowTitleAdmin : Txt.WindowTitle;
     public ICommand RefreshCommand { get; }
     public ICommand ClearSearchCommand { get; }
@@ -122,11 +150,12 @@ public sealed class MainViewModel : ObservableObject
             if (!Set(ref _navCollapsed, value)) return;
             Raise(nameof(NavWidth));
             Raise(nameof(NavToggleTooltip));
+            foreach (var group in NavGroups) group.IconsOnly = value;
             AppSettings.Current.NavCollapsed = value;
             AppSettings.Current.Save();
         }
     }
-    public double NavWidth => _navCollapsed ? 60 : 208;
+    public double NavWidth => _navCollapsed ? 54 : 214;
     public string NavToggleTooltip => _navCollapsed ? Txt.NavExpandTooltip : Txt.NavCollapseTooltip;
 
     /// <summary>
@@ -195,7 +224,7 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (value is null || !Set(ref _selected, value)) return;
-            foreach (var group in NavGroups) group.Show(value);
+            foreach (var group in NavGroups.Append(Foot)) group.Reveal(value);
             if (_search.Length > 0) { _search = ""; Raise(nameof(SearchText)); }
             Current = value;
             Fire(value.RefreshAsync()); // real state on every visit; nothing is applied automatically

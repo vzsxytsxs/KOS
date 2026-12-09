@@ -24,12 +24,31 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_, _) => Shown();
     }
 
+    /// <summary>The cursor in the search box; a sidebar collapsed to icons opens first (its box isn't there).</summary>
+    void FocusSearch()
+    {
+        if (DataContext is MainViewModel { NavCollapsed: true } vm) vm.ToggleNavCommand.Execute(null);
+        Dispatcher.BeginInvoke(() => { Search.Focus(); Search.SelectAll(); }, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    void OnSearchIcon(object sender, RoutedEventArgs e) => FocusSearch();
+
+    // After the controls: Esc first closes an open list or menu, then the drawer.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && DataContext is MainViewModel { Current.Drawer: not null } vm)
+        {
+            vm.Current.Drawer = null;
+            e.Handled = true;
+        }
+        base.OnKeyDown(e);
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        if (e.Key is Key.K or Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            Search.Focus();
-            Search.SelectAll();
+            FocusSearch();
             e.Handled = true;
         }
         // Ctrl+Z undoes the last edit on the GPU page; inside a text field the field's own undo applies.

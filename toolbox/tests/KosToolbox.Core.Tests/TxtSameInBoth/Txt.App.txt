@@ -16,3 +16,4 @@ TabServiceSnapshots    # glossary: snapshot
 StartManual            # Windows' own word in Portuguese
 LogsTitle
 NavSoftware
+SearchKey              # a key name, as the keyboard says it

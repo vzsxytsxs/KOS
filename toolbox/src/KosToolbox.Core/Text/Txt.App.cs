@@ -23,8 +23,10 @@ public static partial class Txt
     public static string WindowTitleAdmin => L("KOS Toolbox (Administrator)", "KOS Toolbox (Administrador)");
     public static string Navigation => L("Navigation", "Navegação");
     public static string Tabs => L("Tabs", "Abas");
-    public static string SearchPlaceholder => L("Search settings (Ctrl+F)", "Pesquisar configurações (Ctrl+F)");
+    public static string SearchPlaceholder => L("Search", "Pesquisar");
     public static string SearchSettings => L("Search settings", "Pesquisar configurações");
+    /// <summary>The key that puts the cursor in the search box, as the keyboard says it (the same in both languages).</summary>
+    public static string SearchKey => "Ctrl K";
     public static string ClearSearch => L("Clear search", "Limpar pesquisa");
     public static string RefreshTooltip => L("Read the system state again (F5)", "Ler o estado do sistema de novo (F5)");
     public static string FilterPlaceholder => L("Filter", "Filtrar");

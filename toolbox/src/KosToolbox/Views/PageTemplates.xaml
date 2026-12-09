@@ -160,7 +160,7 @@
 
             <!-- Details of the selected entry: how the state was read and what the change does. -->
             <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,10,0,0" MaxHeight="260"
-                    Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding Selected}">
+                    Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding Selected}">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
@@ -454,7 +454,7 @@
 
             <!-- Options: services KOS leaves as a choice (catalog page "services") -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                          Visibility="{Binding ShowOptions, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowOptions}">
+                          Visibility="{Binding ShowOptions, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowOptions}">
                 <StackPanel Margin="0,0,10,0">
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ServiceOptionsExplanation}" TextWrapping="Wrap" Margin="2,0,0,10" />
                     <ItemsControl ItemsSource="{Binding Options}" Focusable="False">
@@ -464,7 +464,7 @@
             </ScrollViewer>
 
             <!-- Snapshots -->
-            <Grid Grid.Row="1" Visibility="{Binding ShowSnapshots, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowSnapshots}">
+            <Grid Grid.Row="1" Visibility="{Binding ShowSnapshots, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowSnapshots}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -590,7 +590,7 @@
             <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Tabs}" Tag="{Binding SelectTabCommand}" HorizontalAlignment="Left"
                           Margin="0,0,0,12" AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
 
-            <StackPanel Visibility="{Binding ShowPrograms, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowPrograms}">
+            <StackPanel Visibility="{Binding ShowPrograms, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowPrograms}">
                 <DockPanel LastChildFill="False" Margin="0,0,0,8">
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" VerticalAlignment="Center" />
                     <Button Content="{x:Static t:Txt.Refresh}" Margin="8,0,0,0" Command="{Binding RescanCommand}" />
@@ -619,7 +619,7 @@
                 </ItemsControl>
             </StackPanel>
 
-            <StackPanel Visibility="{Binding ShowGet, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowGet}">
+            <StackPanel Visibility="{Binding ShowGet, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowGet}">
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GetToolsIntro}" TextWrapping="Wrap" Margin="0,0,0,8" />
                 <ItemsControl ItemsSource="{Binding Offers}" Focusable="False">
                     <ItemsControl.ItemTemplate>
@@ -646,7 +646,7 @@
                 </ItemsControl>
             </StackPanel>
 
-            <ItemsControl ItemsSource="{Binding Maintenance}" Focusable="False" v:Motion.Transition="{Binding ShowMaintenance}"
+            <ItemsControl ItemsSource="{Binding Maintenance}" Focusable="False" w:Motion.Transition="{Binding ShowMaintenance}"
                           Visibility="{Binding ShowMaintenance, Converter={StaticResource BoolToVis}}" />
         </StackPanel>
     </DataTemplate>
@@ -712,7 +712,7 @@
             </DockPanel>
 
             <!-- Interrupts of the connected PCI devices -->
-            <Grid Grid.Row="1" Visibility="{Binding ShowIrq, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowIrq}">
+            <Grid Grid.Row="1" Visibility="{Binding ShowIrq, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowIrq}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -801,7 +801,7 @@
 
                 <!-- Editor for the selected device: nothing is written before Apply. -->
                 <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,10,0,0"
-                        Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding Selected}">
+                        Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding Selected}">
                     <StackPanel>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RestartDevice}" ToolTip="{x:Static t:Txt.RestartDeviceTooltip}" Command="{Binding RestartDeviceCommand}"
@@ -858,7 +858,7 @@
             </Grid>
 
             <!-- Ghost devices -->
-            <Grid Grid.Row="1" Visibility="{Binding ShowGhosts, Converter={StaticResource BoolToVis}}" v:Motion.Transition="{Binding ShowGhosts}">
+            <Grid Grid.Row="1" Visibility="{Binding ShowGhosts, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowGhosts}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />

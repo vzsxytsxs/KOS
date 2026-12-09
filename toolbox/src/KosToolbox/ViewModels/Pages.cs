@@ -14,6 +14,9 @@ namespace KosToolbox.ViewModels;
 
 public abstract class PageViewModel(string key, string title, string glyph, string subtitle) : ObservableObject
 {
+    PendingBar? _pending;
+    object? _drawer;
+
     public string Key { get; } = key;
     public string Title { get; } = title;
     public string Glyph { get; } = glyph;
@@ -34,6 +37,13 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
     public virtual string? MasterTooltip => null;
     /// <summary>The page became (or stopped being) the one displayed; used for periodic reads only while visible.</summary>
     public virtual void OnShown(bool shown) { }
+    /// <summary>The bar at the window's foot while changes wait to be applied (the page sets its Count); null = the page applies at once.</summary>
+    public PendingBar? PendingBar { get => _pending; private set => Set(ref _pending, value); }
+    /// <summary>Gives the page its pending bar, with the app's words.</summary>
+    protected PendingBar UsePending(Func<Task> apply, Action discard) =>
+        PendingBar = new PendingBar(Txt.ChangesNotApplied, Txt.Discard, Txt.Apply, apply, discard);
+    /// <summary>What the drawer at the window's right shows (a view model with its DataTemplate); null = closed. Esc closes it.</summary>
+    public object? Drawer { get => _drawer; set => Set(ref _drawer, value); }
 }
 
 public sealed class GroupViewModel(string title, IReadOnlyList<ICatalogItem> items) : ObservableObject

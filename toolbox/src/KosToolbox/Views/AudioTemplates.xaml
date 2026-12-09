@@ -163,7 +163,7 @@
             </Border>
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="24,0,0,0">
                 <ContentControl Content="{Binding Selected}" Focusable="False" Margin="0,0,8,0"
-                                v:Motion.Transition="{Binding Selected}" />
+                                w:Motion.Transition="{Binding Selected}" />
             </ScrollViewer>
         </Grid>
         </DockPanel>

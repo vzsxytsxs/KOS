@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf"
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
@@ -385,7 +386,7 @@
                                                             <TextBlock Text="{Binding Label}" FontSize="14" HorizontalAlignment="Center" Foreground="{StaticResource TextBrush}" />
                                                             <TextBlock Text="{Binding Actuation}" FontSize="12" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
                                                         </StackPanel>
-                                                        <Border CornerRadius="4" Background="{StaticResource TextBrush}" Opacity="0" v:Motion.ShowWhen="{Binding IsSelected}">
+                                                        <Border CornerRadius="4" Background="{StaticResource TextBrush}" Opacity="0" w:Motion.ShowWhen="{Binding IsSelected}">
                                                             <StackPanel VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Label}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{StaticResource OnLightBrush}" />
                                                                 <TextBlock Text="{Binding Actuation}" FontSize="12" HorizontalAlignment="Center" Foreground="{StaticResource OnLightBrush}" />
@@ -861,7 +862,7 @@
                         <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource PeripheralPicture}" Tag="200" Focusable="False" Margin="0,0,0,12"
                                         Visibility="{Binding Selected, Converter={StaticResource NotEmptyToVis}}" />
                     </Grid>
-                    <ContentControl Content="{Binding Selected}" Focusable="False" v:Motion.Transition="{Binding Selected}" />
+                    <ContentControl Content="{Binding Selected}" Focusable="False" w:Motion.Transition="{Binding Selected}" />
                 </StackPanel>
             </ScrollViewer>
             <Grid Grid.Column="2" Visibility="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=940}">

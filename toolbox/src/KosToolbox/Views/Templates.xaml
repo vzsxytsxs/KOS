@@ -9,7 +9,7 @@
     <!-- A toast at the bottom of the window (MainWindow, AppWindow). -->
     <DataTemplate x:Key="Toast" DataType="{x:Type vm:ToastItem}">
         <Border Background="#161616" BorderBrush="#2E2E2E" BorderThickness="1" CornerRadius="6" Padding="14,9,8,9" Margin="0,6,0,0"
-                HorizontalAlignment="Center" MaxWidth="640" v:Motion.Appear="True">
+                HorizontalAlignment="Center" MaxWidth="640" w:Motion.Appear="True">
             <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.5" Color="Black" /></Border.Effect>
             <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="Icon" Style="{StaticResource Icon}" Text="{Binding Icon}" FontSize="15" Foreground="#4DA3FF" Margin="0,0,10,0" />
@@ -41,7 +41,7 @@
         <DockPanel Margin="0,6,0,0" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVis}}">
             <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.Cancel}" FontSize="12" Margin="10,0,0,0"
                     Command="{Binding CancelCommand}" Visibility="{Binding IsQueued, Converter={StaticResource BoolToVis}}" />
-            <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" v:Motion.Transition="{Binding Message}">
+            <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" w:Motion.Transition="{Binding Message}">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
@@ -228,7 +228,7 @@
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NoSearchResults}"
                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
             <!-- One column in a normal window, two or more when maximized (cards of at least 560 px). -->
-            <ItemsControl ItemsSource="{Binding SelectedTab.Groups}" Focusable="False" v:Motion.Transition="{Binding SelectedTab}">
+            <ItemsControl ItemsSource="{Binding SelectedTab.Groups}" Focusable="False" w:Motion.Transition="{Binding SelectedTab}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
         </StackPanel>
@@ -281,9 +281,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
-                        <Border Background="{StaticResource ControlBrush}" Opacity="0" v:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
-                        <Border Background="{StaticResource HoverBrush}" Opacity="0" v:Motion.ShowWhen="{Binding IsSelected}" />
-                        <Border Width="3" HorizontalAlignment="Left" Background="{StaticResource TextBrush}" Opacity="0" v:Motion.ShowWhen="{Binding IsSelected}" />
+                        <Border Background="{StaticResource ControlBrush}" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
+                        <Border Background="{StaticResource HoverBrush}" Opacity="0" w:Motion.ShowWhen="{Binding IsSelected}" />
+                        <Border Width="3" HorizontalAlignment="Left" Background="{StaticResource TextBrush}" Opacity="0" w:Motion.ShowWhen="{Binding IsSelected}" />
                         <ContentPresenter Margin="16,0" />
                     </Grid>
                 </ControlTemplate>
@@ -806,7 +806,7 @@
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="0" Padding="20,16">
-                    <ContentControl Content="{Binding Inspector}" Focusable="False" v:Motion.Transition="{Binding Inspector}" />
+                    <ContentControl Content="{Binding Inspector}" Focusable="False" w:Motion.Transition="{Binding Inspector}" />
                 </Border>
             </ItemsControl>
         </StackPanel>

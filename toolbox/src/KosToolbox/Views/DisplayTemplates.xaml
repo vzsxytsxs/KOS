@@ -125,10 +125,10 @@
                         <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,12">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE7F4;" FontSize="17" Margin="0,0,10,0" />
                             <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding MonitorName}" VerticalAlignment="Center" />
-                            <Border Background="#1E4E8C" CornerRadius="9" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
+                            <Border Background="#1E4E8C" CornerRadius="{StaticResource InnerRadius}" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{x:Static t:Txt.Active}" FontSize="11" Foreground="#CFE3FF" />
                             </Border>
-                            <Border Background="#3A3220" CornerRadius="9" Padding="8,1" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding HasOverride, Converter={StaticResource BoolToVis}}"
+                            <Border Background="#3A3220" CornerRadius="{StaticResource InnerRadius}" Padding="8,1" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding HasOverride, Converter={StaticResource BoolToVis}}"
                                     ToolTip="{Binding SourceText}">
                                 <TextBlock Text="{x:Static t:Txt.OverridePill}" FontSize="11" Foreground="{StaticResource WarningBrush}" />
                             </Border>
