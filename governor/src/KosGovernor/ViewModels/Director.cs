@@ -19,7 +19,8 @@ public sealed record DirectorEventRow(string Time, string Text);
 public sealed class DirectorViewModel : ObservableObject
 {
     /// <summary>Where the snapshot comes from: the engine's file; the probe sets made-up data (KOS_PROBE_DIRECTOR=sample).</summary>
-    public static Func<DirectorSnapshot?> Source { get; set; } = () => DirectorChannel.Read();
+    static readonly DirectorChannel.Reader Channel = new();
+    public static Func<DirectorSnapshot?> Source { get; set; } = () => Channel.Read();
 
     DirectorSnapshot? _s;
 
