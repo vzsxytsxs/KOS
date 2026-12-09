@@ -17,6 +17,7 @@ public sealed class GamemodePeripheralHostTests
         : PeripheralDriver(new HidDevice("fake" + pid, [new HidCollection(@"\\?\hid#fake" + pid, 0x1234, pid, 1, 1, 2, 8, 8, 0, "Fake", null, false)]), "Fake", "Fake mouse", true)
     {
         public bool Gone;                       // unplugged
+        public bool Silent;                     // plugged in, asleep: every read times out
         public int Dpi = 800;
         public int? Hz = 500;
         public bool? Lock = false;
@@ -26,7 +27,7 @@ public sealed class GamemodePeripheralHostTests
         public override bool HasLiveDpi => true;
         public override bool? WinLock => Lock;
         public override uint? WinLockKeySelection => Lock is null ? null : Keys;
-        public override PeripheralState Read() => new()
+        public override PeripheralState Read() => Silent ? throw new TimeoutException("asleep") : new()
         {
             Dpi = new PeripheralDpi(Dpi, Dpi, 100, 26000, 50),
             Polling = Hz is { } h ? new PeripheralPolling(h, [125, 500, 1000]) : null,
@@ -329,5 +330,45 @@ public sealed class GamemodePeripheralHostTests
         Assert.Equal("400/125/False", $"{_state!.Before[0].Dpi}/{_state.Before[0].PollingHz}/{_state.Before[0].WinLock}");
         host.Switch(false);
         Assert.Equal((400, 125, false, 0u), (d.Dpi, d.Hz, d.Lock, d.Keys));
+    }
+
+    [Fact]
+    public void TheLogSaysWhetherTheDeviceWasMissingOrSilent_AndThatItsSettingsWaitForTheNextTry()
+    {
+        // The line seen at every engine start for a DualShock 4 that wasn't plugged in said "mouse" and "isn't connected or didn't answer".
+        var name = "Pad " + Guid.NewGuid().ToString("N")[..8];
+        _config.Devices[0].Name = name;
+        var d = new FakeDriver(_log);
+        var host = Host(d);
+        host.Switch(true);
+        _connected = false;                                                                // unplugged during gamemode
+        host.Switch(false);
+        _connected = true;
+        d.Silent = true;                                                                   // plugged back in, asleep
+        host.Switch(false);
+        Assert.NotNull(_state);                                                            // kept for the next try both times
+        var lines = LogLines(name);
+        Assert.Single(lines, l => l.Contains($"not written, {name} isn't connected."));
+        Assert.Single(lines, l => l.Contains($"not written, {name} didn't answer (asleep, or busy with another program)."));
+        Assert.Equal(2, lines.Count(l => l.Contains($"{name}'s settings from before gamemode stay saved: they go back at the next gamemode off")));
+        Assert.DoesNotContain(lines, l => l.Contains("mouse", StringComparison.OrdinalIgnoreCase) || l.Contains("isn't connected or didn't answer"));
+
+        // Gamemode on with the device silent and nothing saved yet: why it isn't changed.
+        _state = null;
+        host.Switch(true);
+        Assert.Single(LogLines(name), l => l.Contains($"{name} didn't answer (asleep, or busy with another program), so its settings couldn't be saved first: gamemode doesn't change it."));
+    }
+
+    static List<string> LogLines(string tag)
+    {
+        Assert.StartsWith(Path.GetTempPath(), Log.Directory, StringComparison.OrdinalIgnoreCase); // the sandbox's log, never the host's
+        var lines = new List<string>();
+        foreach (var file in Directory.GetFiles(Log.Directory, "governor-*.log"))
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); // other tests append meanwhile
+            using var reader = new StreamReader(stream);
+            lines.AddRange(reader.ReadToEnd().Split('\n').Where(l => l.Contains(tag)));
+        }
+        return lines;
     }
 }
