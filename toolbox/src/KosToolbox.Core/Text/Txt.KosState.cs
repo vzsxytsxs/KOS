@@ -151,6 +151,8 @@ public static partial class Txt
     // ---------- Repair Windows (sfc, DISM) ----------
     public static string TabKosCheck => L("Check", "Verificar");
     public static string TabWindowsRepair => L("Repair Windows", "Reparar o Windows");
+    public static string KosCheckAgain => L("Check again", "Verificar de novo");
+    public static string KosStateBack => L("‹ KOS state", "‹ Estado do KOS");
     public static string RepairIntro => L("Windows' own repair and cleanup tools, one at a time, each with its progress. They need administrator and can take from a few minutes to half an hour. sfc and the component store repair can put back files and settings the KOS removed: check the KOS state afterwards.",
         "As ferramentas de reparo e limpeza do próprio Windows, uma de cada vez, cada uma com o seu progresso. Precisam de administrador e podem levar de alguns minutos a meia hora. O sfc e o reparo do repositório de componentes podem trazer de volta arquivos e configurações que o KOS removeu: verifique o estado do KOS depois.");
     public static string SfcTitle => L("System File Checker", "Verificador de Arquivos do Sistema");

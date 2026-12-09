@@ -118,4 +118,46 @@ public sealed class KosUpdateReportPageTests : IDisposable
         Assert.Equal(Txt.HealthStatus(false, Txt.HealthWingetAliasMissing), page.HealthRows.Last().Status);
         Assert.All(page.HealthRows.SkipLast(1), r => Assert.Equal(Txt.HealthOk, r.Status));
     }
+
+    [Fact]
+    public void WhatIsCheckedWaitsOnThePendingBar_DiscardUnchecksIt_ApplyPutsItBack()
+    {
+        var applied = new List<string>();
+        var page = new KosStatePageViewModel([])
+        {
+            Applier = items => { applied.AddRange(items.Select(i => i.Id)); return Task.CompletedTask; },
+            HealthReaderFactory = () => new HealthReader(_ => 3, _ => false, _ => true, () => false, () => "on", null, null),
+        };
+        Assert.Null(page.IsClean);                                                   // not checked yet: the verdict has no color
+        page.Show(Report(At("1"), At("1"),
+            new KosItem("e:1", KosSection.Outside, KosArea.Services, "a", "p", "x", "y", ""),
+            new KosItem("e:2", KosSection.Outside, KosArea.Settings, "b", "p", "x", "y", "")));
+        Assert.False(page.IsClean);
+        Assert.Equal([false, false], page.Groups.Select(g => g.IsExpanded));         // the list by kind starts closed
+        Assert.Equal(2, page.PendingBar!.Count);                                      // what changed outside the toolbox comes checked, as before
+
+        page.Groups[0].Rows[0].IsChecked = false;
+        Assert.Equal((1, Txt.KosCheckedCount(1), Txt.KosApplyChecked, Txt.KosApplyNoteShort),
+            (page.PendingBar.Count, page.PendingBar.Text, page.PendingBar.ApplyText, page.PendingBar.Note));
+        page.Groups[0].IsChecked = true;                                             // a kind's box checks its rows
+        Assert.Equal(2, page.PendingBar.Count);
+        page.SelectTabCommand.Execute("repair");                                     // Repair Windows applies nothing: no bar there
+        Assert.False(page.PendingBar.IsVisible);
+        page.SelectTabCommand.Execute("check");
+        Assert.Equal(2, page.PendingBar.Count);
+        page.PendingBar.DiscardCommand.Execute(null);
+        Assert.False(page.PendingBar.IsVisible);
+        Assert.All(page.Groups.SelectMany(g => g.Rows), r => Assert.False(r.IsChecked));
+        Assert.Empty(applied);
+
+        page.Groups[0].Rows[0].IsChecked = true;
+        page.PendingBar.ApplyCommand.Execute(null);
+        Assert.Equal([page.Groups[0].Rows[0].Item.Id], applied);
+
+        page.FilterSectionCommand.Execute(KosSection.Outside);                       // a tile's filter opens what it finds
+        Assert.Equal([true, true], page.Groups.Select(g => g.IsExpanded));
+        page.Show(Report(At("1"), At("1")));
+        Assert.True(page.IsClean);
+        Assert.False(page.PendingBar.IsVisible);                                      // a new check: nothing is checked
+    }
 }
