@@ -507,6 +507,7 @@ public sealed class PhoneServer : IDisposable
             if (shot is null) { Send(new PhoneMessage { T = "error", N = r.N, Error = error }); return true; }
             Log.Info($"Phone API: screenshot {shot.File} sent to \"{DeviceName}\".");
             Send(new PhoneMessage { T = "shot", N = r.N, Image = Convert.ToBase64String(shot.Jpeg), W = shot.Width, H = shot.Height, File = shot.File });
+            EngineMemory.TrimSoon(); // again after the send: the base64 and JSON strings are garbage only now
             return true;
         }
 

@@ -392,6 +392,41 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal(plain, o.Result().Pixels);
     }
 
+    // ---------- the memory a screenshot leaves (Phase 17b, A6) ----------
+
+    [Fact]
+    public void SavingOrCopyingAsksForOneCollectionAfterTheLastScreenshot()
+    {
+        var count = 0;
+        var (delay, collect) = (EngineMemory.Delay, EngineMemory.Collect);
+        (EngineMemory.Delay, EngineMemory.Collect) = (TimeSpan.FromMilliseconds(400), () => Interlocked.Increment(ref count));
+        try
+        {
+            using var o = new ScreenshotOverlay(() => new ScreenshotSettings(), (_, _, _) => { }, window: false);
+            o.Load(Fill(100, 80, Gray), new ShotRect(0, 0, 100, 80));
+            o.Select(new ShotRect(10, 10, 60, 50));
+            for (var i = 0; i < 3; i++) Assert.Equal("x", o.Save(_ => "x")); // three in a row: one collection
+            Thread.Sleep(1500);
+            Assert.Equal(1, Volatile.Read(ref count));
+            o.Save(_ => "x");
+            Thread.Sleep(1500);
+            Assert.Equal(2, Volatile.Read(ref count));
+        }
+        finally { (EngineMemory.Delay, EngineMemory.Collect) = (delay, collect); }
+    }
+
+    [Fact]
+    public void TheCollectionCompactsTheLargeObjectHeap()
+    {
+        var kept = new List<byte[]>();
+        for (var i = 1; i <= 8; i++) { var a = new byte[i * 1_000_000]; if (i % 2 == 1) kept.Add(a); } // garbage between live arrays
+        EngineMemory.Compact();
+        var gc = GC.GetGCMemoryInfo(GCKind.FullBlocking);
+        Assert.True(gc.Compacted);
+        Assert.True(gc.GenerationInfo[3].FragmentationAfterBytes < 1_000_000, $"{gc.GenerationInfo[3].FragmentationAfterBytes:N0} bytes of holes left in the large object heap");
+        GC.KeepAlive(kept);
+    }
+
     [Fact]
     public void TheFrameDimsOutsideTheSelectionAndShowsItAsIs()
     {

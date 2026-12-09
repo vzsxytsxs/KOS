@@ -70,6 +70,7 @@ internal sealed partial class EnginePhoneHost
 
     (string Path, int Width, int Height, int[] Pixels) SaveShot()
     {
+        EngineMemory.TrimSoon(); // first: a failed screenshot leaves its arrays too
         var (w, h, px) = PhoneScreenshot.Capture(hwnd => ProcessControl.ImagePath(PhoneScreenshot.WindowPid(hwnd)) is { } path && engine.IsGame(Path.GetFileName(path)));
         var s = screenshots();
         var format = Array.IndexOf(ScreenshotSettings.Formats, s.Format) >= 0 ? s.Format : "png";
