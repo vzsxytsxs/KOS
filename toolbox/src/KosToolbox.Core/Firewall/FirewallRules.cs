@@ -69,7 +69,7 @@ public static class FirewallRules
         using (UiLanguage.Use(true)) pt = AllPresets().Single(p => p.Preset == id).Name;
         return (string.Equals(have.Name, en, StringComparison.OrdinalIgnoreCase) || string.Equals(have.Name, pt, StringComparison.OrdinalIgnoreCase))
             && have.Direction == rule.Direction && have.Protocol == rule.Protocol && have.LocalPorts == rule.LocalPorts && have.RemotePorts == rule.RemotePorts
-            && string.IsNullOrEmpty(have.RemoteAddresses) && string.IsNullOrEmpty(have.Path);
+            && string.IsNullOrEmpty(have.RemoteAddresses) && string.IsNullOrEmpty(have.Path) && have.Allow && !have.UntilRestart; // a block or a one-off isn't the preset's
     }
 
     /// <summary>Every custom rule a preset adds (FirewallRulesTests checks that no preset method is left out of this).</summary>

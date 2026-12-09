@@ -40,9 +40,9 @@ static class SingleInstance
             }
             prefix = admin;
         }
-        bool first;
+        bool first, refused = false;
         try { _running = new Mutex(false, $"{prefix}{app}.Ui", out first); }
-        catch (UnauthorizedAccessException) { first = false; } // a copy runs as administrator and this one doesn't
+        catch (UnauthorizedAccessException) { first = false; refused = true; } // a copy runs as administrator and this one doesn't
         if (first)
         {
             _show = new EventWaitHandle(false, EventResetMode.AutoReset, $"{prefix}{app}.ShowUi");
@@ -53,10 +53,20 @@ static class SingleInstance
             return true;
         }
         AllowSetForegroundWindow(-1); // this start is in front (the user just started it): the first copy may take the focus
-        try { Ask(app, equalizer, prefix); }
-        catch (UnauthorizedAccessException) { Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath); } // its event is the administrator's: focus its window from here
-        catch (WaitHandleCannotBeOpenedException) { } // it's closing
+        Reach(app, equalizer, prefix, refused, () => Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath));
         return false;
+    }
+
+    /// <summary>
+    /// A start that found the app running asks it to come forward. Refused its mutex, the running copy is an administrator's and this start
+    /// isn't: that copy's events are in its private namespace (or, from before Phase 17c, the administrator's), so its window is focused from here.
+    /// </summary>
+    internal static void Reach(string app, bool equalizer, string prefix, bool refused, Action focus)
+    {
+        if (refused) { focus(); return; }
+        try { Ask(app, equalizer, prefix); }
+        catch (UnauthorizedAccessException) { focus(); } // its event is the administrator's
+        catch (WaitHandleCannotBeOpenedException) { } // it's closing
     }
 
     /// <summary>

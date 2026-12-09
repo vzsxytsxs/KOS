@@ -493,6 +493,11 @@ public class FirewallRulesTests
         config.Rules[2].LocalPorts = "445";
         Assert.Equal(1, FirewallRules.AddMissing(config, FirewallRules.NetworkDiscovery()));
         Assert.Equal("kos-preset-discovery-tcp", config.Rules[3].Preset);
+        // So is one that blocks, or that lasts only until a restart: the preset's allow rule is added beside it.
+        config.Rules[0].Allow = false;
+        config.Rules[1].UntilRestart = true;
+        Assert.Equal(2, FirewallRules.AddMissing(config, FirewallRules.AllPresets()));
+        Assert.Equal(["kos-preset-ntp", "kos-preset-discovery-udp"], config.Rules.Skip(4).Select(r => r.Preset));
     }
 
     [Fact]
@@ -500,7 +505,7 @@ public class FirewallRulesTests
     {
         var config = new FirewallConfig { Rules = [.. FirewallRules.Ntp(), new FirewallRule { Kind = FirewallRuleKind.Custom, Name = "Mine", RemotePorts = "9" }] };
         var json = System.Text.Json.JsonSerializer.Serialize(config, KosToolbox.Core.Persistence.KosJson.Default.FirewallConfig);
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(json, "\"Preset\"").Count); // only the preset's rule has it
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(json, "\"Preset\"")); // only the preset's rule has it
         var back = System.Text.Json.JsonSerializer.Deserialize(json, KosToolbox.Core.Persistence.KosJson.Default.FirewallConfig)!;
         Assert.Equal(["kos-preset-ntp", null], back.Rules.Select(r => r.Preset));
     }

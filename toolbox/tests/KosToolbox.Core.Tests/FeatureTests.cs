@@ -300,6 +300,17 @@ public class LogTests : IDisposable
     }
 
     [Fact]
+    public void WithTheClockBehind_TheLogsThatLookLikeTheFutureStay()
+    {
+        // A PC that started with its clock a year behind: every real log is "from the future", the history of what KOS changed.
+        var now = new DateTime(2025, 12, 9, 12, 0, 0);
+        var files = Enumerable.Range(1, 5).Select(i => { var f = Path.Combine(_dir, $"toolbox-{i}.log"); File.WriteAllText(f, "x"); File.SetLastWriteTime(f, now.AddYears(1).AddDays(-i)); return f; }).ToList();
+
+        Assert.Empty(Log.Prune(files, now));
+        Assert.All(files, f => Assert.True(File.Exists(f), f));
+    }
+
+    [Fact]
     public void TargetRotatesBySize()
     {
         var day = new DateTime(2026, 10, 11);

@@ -37,4 +37,17 @@ public sealed class SingleInstanceTests
         Assert.True(show.WaitOne(0));
         Assert.Throws<WaitHandleCannotBeOpenedException>(() => Views.SingleInstance.Ask(app, equalizer: false)); // nothing under the plain names
     }
+
+    [Fact]
+    public void AStartRefusedTheRunningCopysMutexFocusesItsWindowFromHere()
+    {
+        // A start without administrator rights while an elevated copy runs: refused the plain mutex, and that copy's events aren't under
+        // the plain names (they're in its private namespace), so asking through them would find nothing and the start would end unseen.
+        var app = "KosTest" + Guid.NewGuid().ToString("N");
+        var focused = 0;
+        Views.SingleInstance.Reach(app, equalizer: true, @"Local\", refused: true, () => focused++);
+        Assert.Equal(1, focused);
+        Views.SingleInstance.Reach(app, equalizer: false, @"Local\", refused: false, () => focused++); // not refused, and none runs any more: it closed
+        Assert.Equal(1, focused);
+    }
 }

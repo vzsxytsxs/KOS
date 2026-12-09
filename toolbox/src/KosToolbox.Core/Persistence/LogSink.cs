@@ -114,14 +114,14 @@ public sealed class LogSink
     /// <summary>
     /// Retention for the given files: a file that is a link is left alone (never counted, never deleted). A file dated more than a day
     /// in the future was written while the clock was wrong (a PC that started in 2116): it would never get old and would hold one of
-    /// the newest places, so it counts as expired and isn't counted.
+    /// the newest places, so it counts as the oldest instead, the first to go past the limit. Not deleted by its date: with the clock
+    /// behind (a flat clock battery), every real log looks like that, and the history stays until the clock is right.
     /// </summary>
     internal List<string> Prune(IEnumerable<string> files, DateTime now)
     {
         var all = files.Select(f => new FileInfo(f)).Where(f => f.Exists && !f.Attributes.HasFlag(FileAttributes.ReparsePoint)).ToList();
-        var future = all.Where(f => f.LastWriteTime > now.AddDays(1));
-        var ordered = all.Except(future).OrderByDescending(f => f.LastWriteTime);
-        var remove = future.Concat(ordered.Where((f, i) => i >= _maxFiles || f.LastWriteTime < now.AddDays(-_retentionDays))).Select(f => f.FullName).ToList();
+        var ordered = all.OrderBy(f => f.LastWriteTime > now.AddDays(1)).ThenByDescending(f => f.LastWriteTime);
+        var remove = ordered.Where((f, i) => i >= _maxFiles || f.LastWriteTime < now.AddDays(-_retentionDays)).Select(f => f.FullName).ToList();
         foreach (var f in remove) { try { File.Delete(f); } catch { /* in use by the other process; tries again next time */ } }
         return remove;
     }
