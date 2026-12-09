@@ -42,6 +42,8 @@ public sealed class GameSettingsPage : ObservableObject
     readonly IGamesHost _host;
     readonly GameTile? _tile;
     bool _auto, _busy;
+    int _pending;
+    Dictionary<GameField, string> _loaded = new();
     string? _progress;
     GameTab? _tab;
 
@@ -116,12 +118,25 @@ public sealed class GameSettingsPage : ObservableObject
         {
             if (value is null || !Set(ref _tab, value)) return;
             foreach (var t in Tabs) t.IsSelected = t == value;
+            // Every game is one list: the subject named is the one open
+            if (IsEveryGame) foreach (var t in Tabs) foreach (var g in t.Groups) g.IsOpen = t == value;
         }
     }
     /// <summary>Opens a tab by its key (links from the GPU and Peripherals pages, the equalizer, the command line).</summary>
     public void SelectTab(string key) { if (Tabs.FirstOrDefault(t => t.Key == key) is { } t) SelectedTab = t; }
     /// <summary>How many of the game's settings are its own (the grid's badge shows the same number).</summary>
     public int OwnCount => Tabs.Sum(t => t.OwnCount);
+    /// <summary>Every game's list: every subject's groups, in the tabs' order.</summary>
+    public IReadOnlyList<FieldGroup> Groups { get; private set; } = [];
+    /// <summary>How many fields differ from what was read (or last saved): what the page's pending bar counts.</summary>
+    public int PendingCount { get => _pending; private set { if (Set(ref _pending, value)) PendingChanged?.Invoke(); } }
+    public event Action? PendingChanged;
+
+    void Loaded()
+    {
+        _loaded = Tabs.SelectMany(t => t.Fields).ToDictionary(f => f, f => f.Token);
+        PendingCount = 0;
+    }
 
     // ---------- turns gamemode on ----------
     public bool AutoGamemode
@@ -193,6 +208,7 @@ public sealed class GameSettingsPage : ObservableObject
     void Build(Snapshot s)
     {
         var key = _tab?.Key;
+        var open = Groups.Where(g => g.IsOpen).Select(g => g.Heading).ToHashSet();
         _config = s.Config;
         _peripherals = s.Peripherals;
         var game = _tile is not null;
@@ -291,10 +307,16 @@ public sealed class GameSettingsPage : ObservableObject
         tabs.Add(new GameTab("audio", Txt.TabAudio, audio, game ? Txt.AudioEveryOutputNote : null, game ? null : Txt.EqNoDevices));
 
         Tabs = tabs;
-        foreach (var f in tabs.SelectMany(t => t.Fields)) f.Changed += () => Raise(nameof(OwnCount));
+        foreach (var t in tabs) foreach (var g in t.Groups) g.Heading = g.Title ?? t.Title;
+        Groups = tabs.SelectMany(t => t.Groups).ToList();
+        foreach (var f in tabs.SelectMany(t => t.Fields))
+            f.Changed += () => { Raise(nameof(OwnCount)); PendingCount = _loaded.Count(p => p.Key.Token != p.Value); };
+        Loaded();
         LoadHistory();
         Raise(string.Empty);
         SelectedTab = tabs.FirstOrDefault(t => t.Key == key) ?? tabs[0];
+        // read again after a save or a discard: the groups the user had open stay open
+        if (open.Count > 0) foreach (var g in Groups) g.IsOpen = open.Contains(g.Heading);
     }
 
     static string Hz(int? hz) => hz is { } x ? $"{x} Hz" : Txt.DontChange;
@@ -373,7 +395,8 @@ public sealed class GameSettingsPage : ObservableObject
         int? Bad(string why) { bad ??= why; return null; }
     }
 
-    void Save()
+    /// <summary>The pending bar's Apply.</summary>
+    internal void Save()
     {
         if (_tile is null) { SaveEveryGame(); return; }
         if (Program is null) { Toasts.Show(Txt.GameNeedsProgram, ToastKind.Warning); return; }
@@ -381,6 +404,7 @@ public sealed class GameSettingsPage : ObservableObject
         if (Store(s) is { } failed) { Toasts.Show(failed, ToastKind.Error); return; }
         Toasts.Show(Txt.GamePanelSaved(Title), ToastKind.Success);
         _page.Recount();
+        Loaded();
     }
 
     void ResetAll()

@@ -8,7 +8,7 @@ public static partial class Txt
         "O que o Gamemode muda quando liga, em qualquer jogo, e devolve quando desliga. A página de um jogo pode ser diferente.");
     public static string EveryGameRow(string summary) => L($"What gamemode changes for any game: {summary}", $"O que o Gamemode muda em qualquer jogo: {summary}");
     public static string EveryGameNothing => L("nothing yet", "nada ainda");
-    public static string EveryGameEdit => L("Edit", "Editar");
+    public static string FieldsSet(int set, int of) => L($"{set} of {of} set", $"{set} de {of} definidos");
     public static string EveryGameSaved => L("Every game: saved. It applies the next time gamemode turns on.", "Todos os jogos: salvo. Vale na próxima vez que o Gamemode ligar.");
     public static string GamesBack => L("‹ Games", "‹ Jogos");
     public static string GamesBackTip => L("Back to the games", "Voltar aos jogos");

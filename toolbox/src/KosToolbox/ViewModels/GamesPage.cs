@@ -108,6 +108,7 @@ public sealed class GamesPageViewModel : PageViewModel
     int _sort;
     GameTile? _selected;
     GameSettingsPage? _detail;
+    readonly PendingBar _bar;
     string? _status, _everyText;
 
     /// <summary>Where the real host reads the library: KOS Engine's cache (the ui-shot probe can read the launchers instead).</summary>
@@ -124,6 +125,7 @@ public sealed class GamesPageViewModel : PageViewModel
         AddCommand = new RelayCommand(Add);
         ReloadCommand = new RelayCommand(() => { _host.WakeEngine(); Toasts.Show(Txt.GamesRefresh + "…", ToastKind.Info); });
         CloseCommand = new RelayCommand(() => { Detail = null; Selected = null; });
+        _bar = UsePending(() => { Detail?.Save(); return Task.CompletedTask; }, () => { if (Detail is { } d) MainViewModel.Fire(d.LoadAsync()); });
         EveryGameCommand = new AsyncCommand(() => OpenAsync(null));
     }
 
@@ -160,12 +162,18 @@ public sealed class GamesPageViewModel : PageViewModel
         get => _detail;
         internal set
         {
+            var before = _detail;
             if (!Set(ref _detail, value)) return;
+            if (before is not null) before.PendingChanged -= Pending;
+            if (value is not null) value.PendingChanged += Pending;
+            Pending();
             Raise(nameof(HasDetail)); Raise(nameof(ShowsGrid));
             if (value is null && _selected is not null) { _selected = null; Raise(nameof(Selected)); }
         }
     }
     public bool HasDetail => _detail is not null;
+    /// <summary>The open page's changed fields wait on the pending bar: Apply saves them (as Save did), Discard reads the page again.</summary>
+    void Pending() => _bar.Count = _detail?.PendingCount ?? 0;
     public bool ShowsGrid => _detail is null;
 
     /// <summary>Opens a game's page (or Every game's with null), on a tab when one is named.</summary>

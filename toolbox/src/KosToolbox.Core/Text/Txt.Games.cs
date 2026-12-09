@@ -22,7 +22,6 @@ public static partial class Txt
     public static string GameStorage => L("Storage", "Armazenamento");
     public static string GameCompress => L("Compress folder", "Compactar pasta");
     public static string GameUncompress => L("Uncompress", "Descompactar");
-    public static string GameSave => L("Save", "Salvar");
     public static string GameRemoveAdded => L("Remove from the library", "Remover da biblioteca");
     public static string GameAutoTitle => L("Turns gamemode on", "Liga o Gamemode");
     public static string GameAutoHelp => L("Gamemode turns on by itself while this game runs. Off: the game is left out of automatic gamemode.", "O Gamemode liga sozinho enquanto este jogo roda. Desligado: o jogo fica fora do Gamemode automático.");
