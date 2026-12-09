@@ -71,6 +71,45 @@ public sealed class DirectorSnapshotTests
         finally { Directory.Delete(dir, true); }
     }
 
+    /// <summary>Phase 17b, A4 (c): the Governor polls every 500 ms and opened director.json twice each time, written at most once a second.</summary>
+    [Fact]
+    public void ThePollingReaderOpensTheFileOnlyWhenItChangedAndStillAgesTheSnapshot()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kos-director-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "director.json");
+            var reader = new DirectorChannel.Reader(path);
+            var now = DateTime.Now;
+            var at = new DateTime(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc);
+            void Write(string game, int second)
+            {
+                File.WriteAllText(path, DirectorChannel.Serialize(new DirectorSnapshot { At = now, Active = true, Game = game }));
+                File.SetLastWriteTimeUtc(path, at.AddSeconds(second));
+            }
+            FileStream Lock() => new(path, FileMode.Open, FileAccess.Read, FileShare.None); // opening it now fails, as during the engine's replace
+
+            Assert.Null(reader.Read(now));
+            Write("a.exe", 1);
+            Assert.Equal("a.exe", reader.Read(now)!.Game);
+            using (Lock()) Assert.Equal("a.exe", reader.Read(now)!.Game); // unchanged: not opened again
+            Assert.False(reader.Read(now.AddSeconds(30))!.Active);         // but the engine stopped publishing: no longer "directing"
+            Assert.True(reader.Read(now)!.Active);                         // each call parses its own copy
+
+            Write("b.exe", 2);
+            using (Lock()) Assert.Null(reader.Read(now));                  // changed but unreadable right now (as before: null)
+            Assert.Equal("b.exe", reader.Read(now)!.Game);                 // and read on the next call
+
+            Write("c.exe!", 2);                                            // same time, another size
+            Assert.Equal("c.exe!", reader.Read(now)!.Game);
+
+            File.Delete(path);
+            Assert.Null(reader.Read(now));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void TheSessionSectionSumsUpWhatTheDirectorDid()
     {

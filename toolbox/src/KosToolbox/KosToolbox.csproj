@@ -8,6 +8,8 @@
     <ApplicationIcon>Assets\kos-toolbox.ico</ApplicationIcon>
     <Title>KOS Toolbox</Title>
     <StartupObject>KosToolbox.Program</StartupObject>
+    <!-- No dynamic PGO: the runtime stops compiling each hot ReadyToRun method twice more in the background (Phase 17b, A2). -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\kos-logo.png" />

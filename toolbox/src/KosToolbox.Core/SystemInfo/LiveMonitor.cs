@@ -53,10 +53,11 @@ public sealed class LiveMonitor : IDisposable
         catch (Exception ex) { Log.Warn($"Performance counters aren't available: {ex.Message}"); _pdh = null; }
     }
 
-    public LiveReading Read()
+    /// <param name="gpuDetail">Also the GPU readings only Home's GPU detail shows (PCIe throughput, which blocks ~60 ms, and the throttle reasons).</param>
+    public LiveReading Read(bool gpuDetail)
     {
         _pdh?.Collect();
-        return new LiveReading(Cpu(), Memory(), Disks(), Networks(), Gpu(out var sensors), sensors);
+        return new LiveReading(Cpu(), Memory(), Disks(), Networks(), Gpu(gpuDetail, out var sensors), sensors);
     }
 
     // ---------- CPU ----------
@@ -220,14 +221,15 @@ public sealed class LiveMonitor : IDisposable
 
     // ---------- GPU ----------
 
-    GpuDevice? Gpu(out GpuSensors? sensors)
+    GpuDevice? Gpu(bool detail, out GpuSensors? sensors)
     {
         sensors = null;
         try
         {
             _gpu ??= GpuTuner.List().FirstOrDefault() is { } d ? (d, true) : (new GpuDevice("", ""), false);
             if (!_gpu.Value.Found) return null;
-            sensors = GpuTuner.ReadSensors(_gpu.Value.Device.BusId, effective: false); // the effective clock is the GPU page's: two readers would split its samples
+            // The effective clock is the GPU page's: two readers would split its samples.
+            sensors = GpuTuner.ReadSensors(_gpu.Value.Device.BusId, throughput: detail, effective: false, throttle: detail);
             return _gpu.Value.Device;
         }
         catch (Exception) { return _gpu is { Found: true } g ? g.Device : null; } // without NVML/NVIDIA: Home shows only the name, if any

@@ -231,6 +231,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
 
     public bool Copy()
     {
+        EngineMemory.TrimSoon(); // the pixels and the DIB are large arrays an idle engine would keep
         var (w, h, px) = Result();
         var dib = ImageFiles.Dib(w, h, px);
         // The memory first: a failure here leaves the user's clipboard as it was
@@ -254,6 +255,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     /// turn this elevated process's write into a write somewhere else. A new file every time, never one that exists.</summary>
     public string? Save(Func<Func<string>, string>? asUser = null)
     {
+        EngineMemory.TrimSoon(); // the pixels and the PNG are large arrays an idle engine would keep
         var (w, h, px) = Result();
         var s = _settings();
         var format = Array.IndexOf(ScreenshotSettings.Formats, s.Format) >= 0 ? s.Format : "png";

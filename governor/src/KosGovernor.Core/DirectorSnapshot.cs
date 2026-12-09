@@ -127,6 +127,28 @@ public static class DirectorChannel
         return s;
     }
 
+    /// <summary>
+    /// <see cref="Read"/> for a reader that polls (KOS Governor, every 500 ms): opens the file only when its write time or size changed,
+    /// since the engine writes it at most once a second and only while directing. The staleness rule still runs on every call.
+    /// </summary>
+    public sealed class Reader(string? path = null)
+    {
+        (DateTime, long)? _stamp;
+        string? _json;
+
+        public DirectorSnapshot? Read(DateTime? now = null)
+        {
+            var file = new FileInfo(path ?? FilePath);
+            (DateTime, long)? stamp = file.Exists ? (file.LastWriteTimeUtc, file.Length) : null;
+            if (stamp != _stamp)
+            {
+                _json = stamp is null ? null : TryRead(file.FullName);
+                _stamp = _json is null ? null : stamp; // not read (being replaced, or gone): read again next time
+            }
+            return Parse(_json, now ?? DateTime.Now);
+        }
+    }
+
     static string? TryRead(string path)
     {
         try { return File.Exists(path) ? File.ReadAllText(path) : null; }

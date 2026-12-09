@@ -100,10 +100,22 @@ public static class Program
         }
 
         if (!Views.SingleInstance.Claim("KosToolbox", equalizer: args is ["--equalizer"])) return 0; // already open: its window comes to the front
+        WarmUp();
         App.Phase("runtime");
         var app = new App();
         app.InitializeComponent(); // the theme and every page's templates
         App.Phase("resources");
         return app.Run();
     }
+
+    /// <summary>
+    /// While this thread starts WPF, a pool thread reads first what the view models read first: the preferences (the first JSON) and the
+    /// catalog (its static build opens NVML). The same reads, earlier; a static constructor runs once, so the interface thread uses this
+    /// result or waits for the rest of it.
+    /// </summary>
+    static void WarmUp() => Task.Run(() =>
+    {
+        try { _ = ViewModels.AppSettings.Current; _ = Core.Catalog.KosCatalog.Tweaks; }
+        catch (Exception) { /* the interface thread reads them again and reports a failure there, as without this */ }
+    });
 }

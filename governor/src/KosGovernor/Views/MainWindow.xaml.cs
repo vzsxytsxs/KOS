@@ -36,6 +36,10 @@ public partial class MainWindow : Window
         DataContext = _vm = vm;
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
         FocusRelease.Attach(this);
+        // The 500 ms reading stops while the window is minimized or hidden, as the toolbox's periodic reads do.
+        void Shown() => _vm.OnShown(IsVisible && WindowState != WindowState.Minimized);
+        StateChanged += (_, _) => Shown();
+        IsVisibleChanged += (_, _) => Shown();
         _columns = new GridColumns(List, Defs, key => { _vm.Sort(key); ShowColumns(); });
         ShowColumns();
         _vm.Config.ColumnsChanged += ShowColumns;

@@ -50,3 +50,36 @@ public static class Services
         return result;
     }
 }
+
+/// <summary>
+/// <see cref="Services.ByProcess"/> for KOS Governor's list, which refreshes every 500 ms: read again only when the last reading is
+/// <see cref="MaxAgeMs"/> old (or after <see cref="Invalidate"/>). A process that started after the reading gets no services from it,
+/// so a reused process id never shows the services of the process it replaced. Not thread-safe: the list calls <see cref="Refresh"/> on a
+/// pool thread and <see cref="For"/> after it, never at the same time (one refresh at a time).
+/// </summary>
+public sealed class ServiceCache(Func<Dictionary<int, List<HostedService>>> read, Func<long> clockMs, Func<long> fileTimeUtc)
+{
+    public const long MaxAgeMs = 2000;
+    Dictionary<int, List<HostedService>>? _byPid;
+    long _readMs, _readFileTime;
+    bool _due = true;
+
+    public ServiceCache() : this(Services.ByProcess, () => Environment.TickCount64, () => DateTime.UtcNow.ToFileTimeUtc()) { }
+
+    /// <summary>The next <see cref="Refresh"/> reads again, whatever its age; until then <see cref="For"/> keeps answering from the last reading.</summary>
+    public void Invalidate() => _due = true;
+
+    /// <summary>Reads again when due; then <see cref="For"/> answers from that reading.</summary>
+    public void Refresh()
+    {
+        if (!_due && clockMs() - _readMs < MaxAgeMs) return;
+        _readFileTime = fileTimeUtc(); // before reading: a process created during the reading counts as after it
+        _byPid = read();
+        _readMs = clockMs();
+        _due = false;
+    }
+
+    /// <summary>The services of the process with this id and creation time (FILETIME, as the snapshot gives it).</summary>
+    public IReadOnlyList<HostedService> For(int pid, long createTime) =>
+        _byPid is not null && createTime <= _readFileTime && _byPid.TryGetValue(pid, out var list) ? list : Array.Empty<HostedService>();
+}

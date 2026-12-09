@@ -113,13 +113,14 @@ public sealed partial class HomeViewModel
         _sampling = true;
         try
         {
+            var detail = WantsGpuDetail(_selection); // read on this thread: the selection changes here
             var (machine, reading) = await Task.Run(() =>
             {
                 _machine ??= LiveMonitor.Machine();
                 _monitor ??= new LiveMonitor();
-                return (_machine, _monitor.Read());
+                return (_machine, _monitor.Read(detail));
             });
-            Apply(machine, reading);
+            Apply(machine, reading, detail);
             _liveFailed = false;
         }
         catch (Exception ex)
@@ -130,7 +131,16 @@ public sealed partial class HomeViewModel
         finally { _sampling = false; }
     }
 
-    void Apply(MachineInfo m, LiveReading r)
+    /// <summary>The GPU readings only the GPU detail shows (PCIe throughput, throttle reasons) are read while its row is selected.</summary>
+    internal static bool WantsGpuDetail(object? selection) => selection is MonitorCard { Key: "gpu" };
+
+    /// <summary>The detail's sensor rows take only a reading that had the detail's figures, never the dashes of a lighter one.</summary>
+    internal static void UpdateGpuLive(InfoSection? live, GpuSensors g, bool detail)
+    {
+        if (detail && live is not null) live.Rows = GpuPageViewModel.Format(g);
+    }
+
+    void Apply(MachineInfo m, LiveReading r, bool gpuDetail)
     {
         // CPU: the card shows the overall figure; the details (all readings and each core) open on top.
         var parked = r.Cpu.Cores.Count(c => c.Parked == true);
@@ -188,7 +198,7 @@ public sealed partial class HomeViewModel
                 new(Txt.GpuTemperature, g.TemperatureC is { } t ? $"{t} °C" : "—"), new(Txt.HwCoreClock, g.GraphicsMhz is { } core ? $"{core} MHz" : "—"),
                 new("VRAM", g.VramUsed is { } vu && g.VramTotal is { } vt ? $"{vu / 1048576} / {vt / 1048576} MB" : "—"),
             };
-            if (_gpuLive is not null) _gpuLive.Rows = GpuPageViewModel.Format(g);
+            UpdateGpuLive(_gpuLive, g, gpuDetail);
         }
 
         // Disks

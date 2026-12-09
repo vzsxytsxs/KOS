@@ -26,6 +26,7 @@ public sealed class MainViewModel : ObservableObject
     readonly DispatcherTimer _messageTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     readonly SystemLoad _load = new();
     readonly CpuUsage _usage = new();
+    readonly ServiceCache _services = new();
     ProcessGpu? _gpu;
     bool _gpuFailed;
     string _search = "", _cpu = "", _counts = "", _memory = "";
@@ -112,6 +113,16 @@ public sealed class MainViewModel : ObservableObject
 
     public void ApplyInterval(int ms) => _timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(ms, Validation.MinGuiMs, Validation.MaxGuiMs));
 
+    /// <summary>The list is read only while the window is on screen; back on screen (restored), it reads everything again at once.</summary>
+    public void OnShown(bool shown)
+    {
+        if (!shown) { _timer.Stop(); return; }
+        if (_timer.IsEnabled) return;
+        _services.Invalidate();
+        _timer.Start();
+        _ = RefreshAsync();
+    }
+
     bool Matches(ProcessRow r)
     {
         if (r.Parent is { IsExpanded: false }) return false;
@@ -132,7 +143,7 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- reading ----------
 
-    sealed record Reading(List<ProcessEntry> Processes, Dictionary<int, ProcessDetails> Details, Dictionary<int, List<HostedService>> Services,
+    sealed record Reading(List<ProcessEntry> Processes, Dictionary<int, ProcessDetails> Details,
         Dictionary<int, double>? GpuPercent, Dictionary<int, long>? Vram, DirectorSnapshot? Director = null);
 
     async Task RefreshAsync()
@@ -152,7 +163,8 @@ public sealed class MainViewModel : ObservableObject
                 foreach (var p in list)
                     if (p.Pid > 4) details[p.Pid] = ProcessControl.Read(p.Pid, !(known.TryGetValue(p.Pid, out var c) && c == p.CreateTime), Topology);
                 var (gpu, vram) = wantGpu ? ReadGpu() : (null, null);
-                return new Reading(list, details, Services.ByProcess(), gpu, vram, DirectorViewModel.Source());
+                _services.Refresh(); // every 2 s, not every refresh
+                return new Reading(list, details, gpu, vram, DirectorViewModel.Source());
             });
             Apply(reading);
             if (ConfigStore.Stamp != _configStamp) { _configStamp = ConfigStore.Stamp; Config.Reload(); }
@@ -182,7 +194,7 @@ public sealed class MainViewModel : ObservableObject
             row.Update(e, d, Topology);
             row.UpdateUse(_usage.Percent(e), e.PrivateWorkingSet, reading.GpuPercent?.GetValueOrDefault(e.Pid), reading.Vram?.GetValueOrDefault(e.Pid));
             row.DirectorText = Director.ColumnFor(e.Pid, e.Name);
-            var services = (IReadOnlyList<HostedService>?)reading.Services.GetValueOrDefault(e.Pid) ?? Array.Empty<HostedService>();
+            var services = _services.For(e.Pid, e.CreateTime);
             if (!services.Select(s => s.Name).SequenceEqual(row.Services.Select(s => s.Name)))
             {
                 var expanded = row.IsExpanded;
