@@ -217,8 +217,7 @@ public sealed partial class GpuPageViewModel
         }
         try
         {
-            var request = new GovernorFanCurve { Enabled = true, BusId = _device.BusId, Points = points, Hysteresis = hysteresis };
-            if (clicked) request.Save(); else request.SaveIfChanged();
+            new GovernorFanCurve { Enabled = true, BusId = _device.BusId, Points = points, Hysteresis = hysteresis }.SaveIfChanged(always: clicked);
             _curve.BusId = _device.BusId;
             _curve.Points = points;
             _curve.Hysteresis = hysteresis;

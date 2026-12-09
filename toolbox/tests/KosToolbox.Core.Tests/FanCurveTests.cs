@@ -96,5 +96,14 @@ public class FanCurveTests
         File.WriteAllText(path, "{ not json"); // unreadable: written again
         Assert.True(Request().SaveIfChanged());
         Assert.Equal(text, File.ReadAllText(path));
+
+        File.WriteAllText(path, """{ "Enabled": true, "BusId": "00000000:01:00.0", "Hysteresis": 4, "Points": null }"""); // written again, no exception
+        Assert.True(Request().SaveIfChanged());
+        Assert.Equal(text, File.ReadAllText(path));
+
+        File.WriteAllText(path, text + "\n"); // the same request, other bytes: only "always" writes it again
+        Assert.False(Request().SaveIfChanged());
+        Assert.True(Request().SaveIfChanged(always: true)); // the user chose Curve
+        Assert.Equal(text, File.ReadAllText(path));
     }
 }

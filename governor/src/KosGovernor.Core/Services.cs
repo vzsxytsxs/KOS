@@ -54,7 +54,8 @@ public static class Services
 /// <summary>
 /// <see cref="Services.ByProcess"/> for KOS Governor's list, which refreshes every 500 ms: read again only when the last reading is
 /// <see cref="MaxAgeMs"/> old (or after <see cref="Invalidate"/>). A process that started after the reading gets no services from it,
-/// so a reused process id never shows the services of the process it replaced.
+/// so a reused process id never shows the services of the process it replaced. Not thread-safe: the list calls <see cref="Refresh"/> on a
+/// pool thread and <see cref="For"/> after it, never at the same time (one refresh at a time).
 /// </summary>
 public sealed class ServiceCache(Func<Dictionary<int, List<HostedService>>> read, Func<long> clockMs, Func<long> fileTimeUtc)
 {
