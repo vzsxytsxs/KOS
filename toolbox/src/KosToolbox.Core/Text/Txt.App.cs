@@ -153,9 +153,13 @@ public static partial class Txt
     public static string NeedsRestartAfterTooltip => L("Needs a restart afterwards.", "Precisa reiniciar depois.");
     public static string NeedsAdminTooltip => L("Asks for administrator confirmation (UAC).", "Pede confirmação de administrador (UAC).");
     public static string RestartExplorerNow => L("Restart Explorer now", "Reiniciar o Explorer agora");
-    public static string MoreOptions => L("More options", "Mais opções");
+    public static string NotKosValue => L("Not the KOS value", "Fora do valor do KOS");
+    public static string CatalogFilters => L("Show", "Mostrar");
+    public static string CatalogFilterAll(int n) => L($"All {n}", $"Todos {n}");
+    public static string CatalogFilterNotKos(int n) => L($"Not the KOS value {n}", $"Fora do valor do KOS {n}");
+    public static string CatalogFilterRestart(int n) => L($"Waiting for restart {n}", $"Aguardando reinício {n}");
+    public static string CatalogFilterEmpty => L("No setting of this tab is in that state. Choose All to see every setting.", "Nenhum ajuste desta aba está nesse estado. Escolha Todos para ver todos os ajustes.");
     public static string MoreInformation => L("More information", "Mais informações");
-    public static string MoreOptionsTooltip => L("Restore, defaults and details", "Restaurar, padrões e detalhes");
     public static string RestorePreviousMenu => L("Restore previous state", "Restaurar o estado anterior");
     public static string RestoreOriginalMenu => L("Restore original state (before the toolbox)", "Restaurar o estado original (antes do Toolbox)");
     public static string DetailsMenu => L("Details and source", "Detalhes e fonte");

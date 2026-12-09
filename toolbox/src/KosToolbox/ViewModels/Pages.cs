@@ -56,12 +56,32 @@ public sealed class GroupViewModel(string title, IReadOnlyList<ICatalogItem> ite
     /// <summary>The catalog group's English key, shown in the language (Txt.CatalogHeading); pages group and order by the key.</summary>
     public string Title { get; } = Txt.CatalogHeading(title);
     public IReadOnlyList<ICatalogItem> Items { get; } = items;
-    /// <summary>"6 settings": shown on the right of the group's card header.</summary>
-    public string CountText => Core.Text.Txt.SettingsCount(Items.Count);
+    IReadOnlyList<ICatalogItem> _shown = items;
+    /// <summary>The rows a filter of the page leaves (all of them without one); a group with none is not drawn.</summary>
+    public IReadOnlyList<ICatalogItem> Shown { get => _shown; private set { if (Set(ref _shown, value)) Raise(nameof(IsVisible)); } }
+    public bool IsVisible => _shown.Count > 0;
+    internal void Show(Func<ICatalogItem, bool> filter) => Shown = Items.Where(filter).ToList();
+    /// <summary>On the right of the group's card header: "6 settings", or how many of them are not at the KOS value.</summary>
+    public string CountText => Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count);
+    internal void Changed() => Raise(nameof(CountText));
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 
 public sealed record TabViewModel(string Title, IReadOnlyList<GroupViewModel> Groups);
+
+/// <summary>A filter of the Tweaks page, over what its rows already read (nothing new is checked): its name with how many rows of the
+/// tab it shows.</summary>
+public sealed class CatalogFilter(string key, Func<int, string> text, Func<ICatalogItem, bool> shows) : ObservableObject
+{
+    int _count;
+    public string Key { get; } = key;
+    public Func<ICatalogItem, bool> Shows { get; } = shows;
+    public int Count { get => _count; set { if (Set(ref _count, value)) Raise(nameof(Text)); } }
+    public string Text => text(_count);
+
+    internal static bool NotKos(ICatalogItem i) => i is TweakViewModel { NotKosValue: true };
+    internal static bool Restart(ICatalogItem i) => i is TweakViewModel { RebootPending: true };
+}
 
 /// <summary>Page generated from the catalog: tabs → expandable groups → cards.</summary>
 public sealed class CatalogPageViewModel : PageViewModel
@@ -82,6 +102,45 @@ public sealed class CatalogPageViewModel : PageViewModel
             .ToList();
         _selectedTab = Tabs.FirstOrDefault();
         ApplyKosDefaultsCommand = new AsyncCommand(ApplyKosDefaultsAsync);
+        Filters =
+        [
+            new("all", Core.Text.Txt.CatalogFilterAll, _ => true),
+            new("changed", Core.Text.Txt.CatalogFilterNotKos, CatalogFilter.NotKos),
+            new("restart", Core.Text.Txt.CatalogFilterRestart, CatalogFilter.Restart),
+        ];
+        _filter = Filters[0];
+        ShowFilters = !singleTab && HasKosDefaults;
+        // the counts follow the rows as they are read and changed; the rows shown change only with the filter or the tab
+        foreach (var tab in Tabs)
+            foreach (var g in tab.Groups)
+                foreach (var t in g.Items.OfType<TweakViewModel>())
+                    t.PropertyChanged += (_, e) =>
+                    {
+                        if (e.PropertyName is not (nameof(TweakViewModel.NotKosValue) or nameof(TweakViewModel.RebootPending))) return;
+                        g.Changed();
+                        if (ReferenceEquals(tab, _selectedTab)) Count();
+                    };
+        Count();
+    }
+
+    CatalogFilter _filter;
+    /// <summary>All, Not the KOS value, Waiting for restart: each with its count on the chosen tab.</summary>
+    public IReadOnlyList<CatalogFilter> Filters { get; }
+    public bool ShowFilters { get; }
+    // The chip list tries to clear the selection when its items change: a null is not a filter.
+    public CatalogFilter SelectedFilter { get => _filter; set { if (value is not null && Set(ref _filter, value)) Filter(); } }
+    /// <summary>The filter leaves no row on this tab.</summary>
+    public bool NothingShown => Items.Count > 0 && _selectedTab is { } tab && !tab.Groups.Any(g => g.IsVisible);
+
+    void Count()
+    {
+        foreach (var f in Filters) f.Count = _selectedTab?.Groups.Sum(g => g.Items.Count(f.Shows)) ?? 0;
+    }
+
+    void Filter()
+    {
+        foreach (var g in Tabs.SelectMany(t => t.Groups)) g.Show(_filter.Shows);
+        Raise(nameof(NothingShown));
     }
 
     static int GroupRank(string group) => Array.IndexOf(Core.Catalog.Pages.WindowsGroups, group) is var i and >= 0 ? i : int.MaxValue;
@@ -91,7 +150,7 @@ public sealed class CatalogPageViewModel : PageViewModel
     public bool HasTabs => Tabs.Count > 1;
     public bool IsEmpty => Items.Count == 0;
     // The tab list is reused across pages and tries to reset the selection when ItemsSource changes.
-    public TabViewModel? SelectedTab { get => _selectedTab; set { if (value is not null) Set(ref _selectedTab, value); } }
+    public TabViewModel? SelectedTab { get => _selectedTab; set { if (value is not null && Set(ref _selectedTab, value)) { Count(); Filter(); } } }
 
     IEnumerable<TweakViewModel> Tweaks => Items.OfType<TweakViewModel>();
     public bool HasKosDefaults => Tweaks.Any(t => t.KosDefault is not null);

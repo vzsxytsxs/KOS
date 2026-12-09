@@ -313,6 +313,7 @@ public static partial class Txt
     public static string DeckRemoveFormat => L("Remove {0}", "Remover {0}");
 
     // ---------- counts (nouns whose Portuguese plural isn't just an "s") ----------
+    public static string SettingsNotKos(int n) => L($"{n} not at the KOS value", $"{n} fora do valor do KOS");
     public static string SettingsCount(int n) => L($"{n} setting{(n == 1 ? "" : "s")}", $"{n} {(n == 1 ? "ajuste" : "ajustes")}");
     public static string ResolutionsCount(int n) => L($"{n} resolution{(n == 1 ? "" : "s")}", $"{n} {(n == 1 ? "resolução" : "resoluções")}");
     public static string DetailedResolutionsCount(int n) => L($"{n} detailed resolution{(n == 1 ? "" : "s")}", $"{n} {(n == 1 ? "resolução detalhada" : "resoluções detalhadas")}");
