@@ -836,6 +836,9 @@ var
 begin
   Old := ExpandConstant('{commonpf64}\KOS\equalizer');
   if not DirExists(Old) and not IsInstalled('equalizer') then Exit;
+  // A KOS Equalizer still open (an update that changes no part doesn't close the KOS apps) would keep running, as administrator, from
+  // the folder about to go: closed first. Its effect is in the audio service, not in this window, so the sound doesn't stop.
+  Run(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosEqualizer.exe');
   Toolbox := ExpandConstant('{commonpf64}\KOS\toolbox\');
   if not (FileExists(Toolbox + 'KosToolbox.exe') and FileExists(Toolbox + 'KosEqApo.dll')) then begin
     // No KOS Toolbox to carry it: no release updates the old app any more, so it's turned off everywhere and goes too.

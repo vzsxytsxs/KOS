@@ -62,6 +62,20 @@ public class EqualizerPackagingTests
     }
 
     [Fact]
+    public void RetiringTheOldEqualizerClosesItsAppFirst_EvenInAnUpdateThatClosesNothingElse()
+    {
+        // Decision 0042, Segurança 3: CloseKos (which also ends KosEqualizer.exe) runs only when a part changes; RetireOldEqualizer runs every time.
+        var iss = Read("installer", "KOS-Setup.iss");
+        var retire = iss[iss.IndexOf("procedure RetireOldEqualizer;", StringComparison.Ordinal)..];
+        retire = retire[..retire.IndexOf("\nend;", StringComparison.Ordinal)];
+        var kill = retire.IndexOf("Run(ExpandConstant('{sys}\\taskkill.exe'), '/F /IM KosEqualizer.exe');", StringComparison.Ordinal);
+        Assert.True(kill > retire.IndexOf("then Exit;", StringComparison.Ordinal), "only when there is an old KOS Equalizer");
+        Assert.True(kill < retire.IndexOf("EqualizerOffEverywhere", StringComparison.Ordinal), "before its own --uninstall run");
+        Assert.True(kill < retire.IndexOf("'--equalizer-move'", StringComparison.Ordinal), "before the registration moves");
+        Assert.True(kill < retire.IndexOf("ClearAppDir(Old)", StringComparison.Ordinal), "before its folder goes");
+    }
+
+    [Fact]
     public void KosEngineTrayAndKosStartOpenKosToolboxInsteadOfTheOldApp()
     {
         var host = Read("governor", "src", "KosGovernor.Core", "EngineHost.cs");
