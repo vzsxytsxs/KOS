@@ -331,8 +331,8 @@ public static partial class Txt
     // ---------- start with Windows, profile files (KOS Governor shows them) ----------
     public static string EngSignInFolder => L("Starting with Windows needs KOS installed under Program Files (a folder only administrators can change).",
         "Iniciar com o Windows precisa do KOS instalado em Arquivos de Programas (uma pasta que só administradores podem mudar).");
-    public static string EngSignInKosStart => L("KOS Start is the Start menu and Windows' own is off, and only KOS Engine starts KOS Start: without it there would be no Start menu after the next sign-in. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu first.",
-        "O KOS Start é o menu Iniciar e o do Windows está desligado, e só o KOS Engine inicia o KOS Start: sem ele não haveria menu Iniciar depois do próximo login. Escolha Windows antes em KOS Toolbox > Windows > Visual > Menu Iniciar.");
+    public static string EngSignInKosStart => L("KOS Start is the Start menu and Windows' own is off, and only KOS Engine starts KOS Start: without it there would be no Start menu after the next sign-in. Choose Windows in KOS Toolbox > Tweaks > Visuals > Start menu first.",
+        "O KOS Start é o menu Iniciar e o do Windows está desligado, e só o KOS Engine inicia o KOS Start: sem ele não haveria menu Iniciar depois do próximo login. Escolha Windows antes em KOS Toolbox > Ajustes > Visual > Menu Iniciar.");
     public static string EngFileEmpty => L("The file is empty.", "O arquivo está vazio.");
     public static string EngFileMaskDiffers(string mask, string theirs, string yours) => L($"The file has a mask \"{mask}\" with other processors ({theirs}) than yours ({yours}). Rename one first.",
         $"O arquivo tem uma máscara \"{mask}\" com outros processadores ({theirs}) que a sua ({yours}). Renomeie uma antes.");
