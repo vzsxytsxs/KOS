@@ -207,10 +207,6 @@ public sealed class DriverSettingsViewModel : ObservableObject
         // The window's bar while the GPU page is on this tab: what waits, Discard (every pending value back) and Apply.
         Bar = new PendingBar(Txt.GpuPending, Txt.Discard, Txt.Apply, () => ApplyCommand.CanExecute(null) ? ApplyAsync() : Task.CompletedTask,
             () => { if (!_busy && UndoCommand!.CanExecute(null)) UndoCommand.Execute(null); });
-        Chips = [new("all", Txt.CatalogFilterAll), new("modified", Txt.DrsChipChanged), new("pending", Txt.DrsChipPending), new("hidden", Txt.DrsChipHidden)];
-        // The window's bar while the GPU page is on this tab: what waits, Discard (every pending value back) and Apply.
-        Bar = new PendingBar(Txt.GpuPending, Txt.Discard, Txt.Apply, () => ApplyCommand.CanExecute(null) ? ApplyAsync() : Task.CompletedTask,
-            () => { if (!_busy && UndoCommand!.CanExecute(null)) UndoCommand.Execute(null); });
         UndoCommand = new RelayCommand(() => { foreach (var r in Rows) r.ClearPending(); PendingChanged(); }, () => PendingCount > 0);
         RestoreAllCommand = new AsyncCommand(RestoreAllAsync, () => !_busy && _session is not null);
         ReloadCommand = new AsyncCommand(() => LoadAsync(force: true), () => !_busy);

@@ -10,6 +10,8 @@ namespace KosToolbox.Wpf;
 /// a text box when it loses focus (Enter releases it: <see cref="FocusRelease"/>), a list when a choice made on it changes its selection.
 /// The control's own binding has updated by then; the command writes what the control shows and decides by itself whether there is
 /// anything to write (it is run whatever its CanExecute says: a release while the last one is still being written must not be lost).
+/// A release is not always a change (the key up of the Tab that brought the focus, a mouse up after a drag begun elsewhere): a command
+/// bound here must send nothing when the control shows what was last read from the device.
 /// </summary>
 public static class OnRelease
 {
