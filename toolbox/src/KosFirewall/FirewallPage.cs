@@ -55,6 +55,17 @@ public sealed class FirewallRuleRow : ObservableObject
     });
 }
 
+/// <summary>What the drawer shows for a program of the Apps list: its rule, which a change replaces with the one read back.</summary>
+public sealed class FirewallAppDrawer(FirewallRuleRow row, ICommand close) : ObservableObject
+{
+    FirewallRuleRow _row = row;
+    public FirewallRuleRow Row { get => _row; set => Set(ref _row, value); }
+    public ICommand CloseCommand { get; } = close;
+}
+
+/// <summary>What the drawer shows for New rule: the page's form of a custom rule.</summary>
+public sealed record FirewallRuleForm(FirewallPageViewModel Page);
+
 /// <summary>A service or Store app with its none / allow / block choice: one outbound rule, matched by service name or package SID.</summary>
 public sealed class FirewallTargetRow : ObservableObject
 {
@@ -119,7 +130,7 @@ public sealed class FirewallEventRow
 /// profiles and the hosts file. Every visit only reads; each change is a click, saved through <see cref="KosFirewall"/> and read back.
 /// Administrator only: the config folder is writable by administrators and the filter engine's lists need it too.
 /// </summary>
-public sealed class FirewallPageViewModel : PageViewModel
+public sealed class FirewallPageViewModel : PageViewModel, IAppNav
 {
     FirewallConfig _config = new();
     int? _filters;
@@ -144,11 +155,12 @@ public sealed class FirewallPageViewModel : PageViewModel
 
     public FirewallPageViewModel() : base("firewall", Txt.PageFirewall, "\uEA18", Txt.PageFirewallSubtitle) // a shield (escaped: private-use glyph)
     {
-        Tabs =
+        // The side bar's six entries are this one page, which knows which of them is open.
+        Entries =
         [
-            new GpuTab("apps", Txt.FwTabApps, "\uE71D") { IsSelected = true }, new GpuTab("services", Txt.FwTabServices, "\uE81C"),
-            new GpuTab("store", Txt.FwTabStore, "\uE719"), new GpuTab("rules", Txt.FwTabRules, "\uE8FD"),
-            new GpuTab("log", Txt.FwTabLog, "\uE8A5"), new GpuTab("hosts", Txt.FwTabHosts, "\uE943"),
+            new("apps", Txt.FwTabApps, "\uE71D", this), new("services", Txt.FwTabServices, "\uE81C", this),
+            new("store", Txt.FwTabStore, "\uE719", this), new("rules", Txt.FwTabRules, "\uE8FD", this),
+            new("log", Txt.FwTabLog, "\uE8A5", this), new("hosts", Txt.FwTabHosts, "\uE943", this),
         ];
         Directions = [new("out", Txt.FwOut), new("in", Txt.FwIn), new("both", Txt.FwBoth)];
         Protocols = [new("", Txt.FwAny), new("6", "TCP"), new("17", "UDP"), new("1", "ICMP"), new("58", "ICMPv6")];
@@ -169,6 +181,10 @@ public sealed class FirewallPageViewModel : PageViewModel
         SaveHostsCommand = new AsyncCommand(SaveHostsAsync, () => CanEdit && HostsDirty && _hostsProblems.Count == 0);
         ReloadHostsCommand = new AsyncCommand(LoadHostsAsync, () => !_busy);
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
+        NewRuleCommand = new RelayCommand(() => { SelectedApp = null; Drawer = new FirewallRuleForm(this); }); // the drawer is the form's: no program stays selected behind it
+        CloseDrawerCommand = new RelayCommand(() => Drawer = null);
+        // The drawer was closed (its button, Esc): no program is selected, so a click on the same row opens it again.
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Drawer) && Drawer is null) SelectedApp = null; };
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
     }
 
@@ -199,8 +215,17 @@ public sealed class FirewallPageViewModel : PageViewModel
     public ICommand RestartAsAdminCommand { get; }
 
     // ---------- tabs ----------
-    public IReadOnlyList<GpuTab> Tabs { get; }
+    public IReadOnlyList<AppNavEntry> Entries { get; }
+    /// <summary>The open entry: the side bar's choice, or <see cref="SelectTabCommand"/>.</summary>
+    public AppNavEntry Selected
+    {
+        get => Entries.First(e => e.Key == _tab);
+        set { if (value is not null) MainViewModel.Fire(SelectTabAsync(value.Key)); }
+    }
     public ICommand SelectTabCommand { get; }
+    /// <summary>Opens the form of a new custom rule in the drawer; nothing is added before its Add rule.</summary>
+    public ICommand NewRuleCommand { get; }
+    public ICommand CloseDrawerCommand { get; }
     public bool IsAppsTab => _tab == "apps";
     public bool IsServicesTab => _tab == "services";
     public bool IsStoreTab => _tab == "store";
@@ -208,10 +233,36 @@ public sealed class FirewallPageViewModel : PageViewModel
     public bool IsLogTab => _tab == "log";
     public bool IsHostsTab => _tab == "hosts";
 
-    public IReadOnlyList<FirewallRuleRow> AppRows { get => _appRows; private set { Set(ref _appRows, value); Raise(nameof(NoAppRows)); SelectedApp = value.FirstOrDefault(r => r.Rule.Id == _selectedApp?.Rule.Id); } }
-    /// <summary>The program shown in the details panel beside the list (maximized window).</summary>
-    public FirewallRuleRow? SelectedApp { get => _selectedApp; set => Set(ref _selectedApp, value); }
+    public IReadOnlyList<FirewallRuleRow> AppRows
+    {
+        get => _appRows;
+        internal set
+        {
+            // The list drops its selection as its rows are replaced: the selected program is found again by its rule, and its drawer stays open.
+            var id = _selectedApp?.Rule.Id;
+            _replacingRows = true;
+            Set(ref _appRows, value);
+            _replacingRows = false;
+            Raise(nameof(NoAppRows));
+            Entries[0].Count = Count(value);
+            Set(ref _selectedApp, id is null ? null : value.FirstOrDefault(r => r.Rule.Id == id), nameof(SelectedApp));
+            ShowSelectedApp();
+        }
+    }
+    /// <summary>The program whose rule the drawer shows.</summary>
+    public FirewallRuleRow? SelectedApp { get => _selectedApp; set { if (Set(ref _selectedApp, value) && !_replacingRows) ShowSelectedApp(); } }
     FirewallRuleRow? _selectedApp;
+    bool _replacingRows;
+
+    void ShowSelectedApp()
+    {
+        if (_selectedApp is null) { if (Drawer is FirewallAppDrawer) Drawer = null; }
+        else if (Drawer is FirewallAppDrawer open) open.Row = _selectedApp;
+        else Drawer = new FirewallAppDrawer(_selectedApp, CloseDrawerCommand);
+    }
+
+    /// <summary>The number beside an entry's name: its rules; nothing while it has none.</summary>
+    static string? Count(IReadOnlyList<FirewallRuleRow> rows) => rows.Count > 0 ? rows.Count.ToString(System.Globalization.CultureInfo.CurrentCulture) : null;
     public bool NoAppRows => _appRows.Count == 0;
     public ICommand AddProgramCommand { get; }
 
@@ -226,7 +277,7 @@ public sealed class FirewallPageViewModel : PageViewModel
     }
     public ICommand ClearSearchCommand { get; }
 
-    public IReadOnlyList<FirewallRuleRow> CustomRows { get => _customRows; private set { Set(ref _customRows, value); Raise(nameof(NoCustomRows)); } }
+    public IReadOnlyList<FirewallRuleRow> CustomRows { get => _customRows; internal set { Set(ref _customRows, value); Raise(nameof(NoCustomRows)); Entries[3].Count = Count(value); } }
     public bool NoCustomRows => _customRows.Count == 0;
     public IReadOnlyList<OptionItem> Directions { get; }
     public IReadOnlyList<OptionItem> Protocols { get; }
@@ -353,8 +404,8 @@ public sealed class FirewallPageViewModel : PageViewModel
     {
         if (key == _tab) return;
         _tab = key;
-        foreach (var t in Tabs) t.IsSelected = t.Key == key;
-        foreach (var name in new[] { nameof(IsAppsTab), nameof(IsServicesTab), nameof(IsStoreTab), nameof(IsRulesTab), nameof(IsLogTab), nameof(IsHostsTab) }) Raise(name);
+        Drawer = null; // a drawer belongs to the entry it was opened on
+        foreach (var name in new[] { nameof(Selected), nameof(IsAppsTab), nameof(IsServicesTab), nameof(IsStoreTab), nameof(IsRulesTab), nameof(IsLogTab), nameof(IsHostsTab) }) Raise(name);
         if (Elevation.IsAdmin) await LoadTabAsync(reload: false);
     }
 

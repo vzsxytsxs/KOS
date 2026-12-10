@@ -15,6 +15,15 @@ public sealed class AppsBaselineTests
     /// <summary>"kind:name" (kind = command, handler, binding or text) and where it went or why it is not needed.</summary>
     static readonly Dictionary<string, string> Gone = new()
     {
+        // KOS Firewall: the six tabs are the side bar's entries, the details panel is the drawer.
+        ["binding:Tabs"] = "the six tabs are the side bar's entries (FirewallPageViewModel.Entries, AppWindow's list)",
+        ["command:SelectTabCommand"] = "the side bar's list sets the page's Selected (AppWindow: SelectedItem); the command stays for the page itself",
+        ["binding:DataContext.SelectTabCommand"] = "the side bar's list sets the page's Selected (AppWindow: SelectedItem)",
+        ["binding:ActualWidth"] = "the details panel a wide window had beside the list is the drawer, at any width",
+        ["text:FwPickRow"] = "the details are a drawer a row opens: while it is closed nothing asks to pick a row",
+        ["text:FwColPath"] = "Apps: the path left the row for the drawer, under Path (FwDetailPath); it is the row's tooltip too",
+        ["text:FwCustomRules"] = "Rules is a side bar entry: its name is the list's title",
+        ["text:FwKosSwitch"] = "the switch is at the side bar's foot, named by the page (AppWindow's Foot)",
     };
 
     /// <summary>The repository's folder (the tests read the views' source).</summary>
