@@ -402,7 +402,7 @@
                             </StackPanel>
                     </Border>
                 </Grid>
-                <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.GpuTuningNote}" ToolTip="{x:Static t:Txt.GpuTuningNote}" Foreground="{StaticResource WarningBrush}" Margin="2,0,0,12" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GpuTuningNote}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="2,0,0,12" />
 
                 <!-- Rare or for experts: closed groups, each header saying how it stands. -->
                 <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.GpuVfCurve}" Tag="{Binding VfSummary}" Margin="0,0,0,12" Padding="14,0,14,14">
