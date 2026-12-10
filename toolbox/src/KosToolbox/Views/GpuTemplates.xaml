@@ -86,7 +86,7 @@
                                     <ContentPresenter />
                                 </Border>
                                 <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#222222" /></Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
                                     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bg" Property="Background" Value="#262626" /></Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -635,27 +635,6 @@
                 <Button Style="{StaticResource GpuToolButton}" Content="&#xE74E;" Command="{Binding Settings.SaveProfileCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuSaveSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuSaveSettingsProfile}" />
                 <Button Style="{StaticResource GpuToolButton}" Content="&#xE74D;" Command="{Binding Settings.DeleteProfileCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuDeleteSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuDeleteSettingsProfile}" />
             </StackPanel>
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10" Visibility="{Binding IsDrsTab, Converter={StaticResource BoolToVis}}">
-                <Grid Width="280">
-                    <TextBox x:Name="DrsProfileBox" Text="{Binding Drs.ProfileQuery, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.DrsSearchProfiles}" Padding="10,0,30,0" v:ClearOnFocus.Enabled="True"
-                             AutomationProperties.Name="{x:Static t:Txt.GpuDriverProfile}" ToolTip="{x:Static t:Txt.GpuDriverProfileTip}" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE70D;" FontSize="10" Width="26" Height="26" Margin="0,0,3,0" HorizontalAlignment="Right"
-                            Command="{Binding Drs.OpenProfilesCommand}" ToolTip="{x:Static t:Txt.GpuShowAllProfiles}" AutomationProperties.Name="{x:Static t:Txt.GpuShowAllProfiles}" />
-                    <Popup IsOpen="{Binding Drs.ProfilesOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=DrsProfileBox}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" w:Motion.PopOnOpen="True">
-                        <Border Width="280" Background="#161616" BorderBrush="#2E2E2E" BorderThickness="1" CornerRadius="8" Padding="4">
-                            <ListBox Style="{StaticResource DrsPlainList}" ItemsSource="{Binding Drs.FilteredProfiles}" SelectedItem="{Binding Drs.SelectedProfile, Mode=TwoWay}" MaxHeight="360"
-                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" AutomationProperties.Name="{x:Static t:Txt.GpuDriverProfiles}" />
-                        </Border>
-                    </Popup>
-                </Grid>
-                <Button Style="{StaticResource GpuToolButton}" Content="&#xE710;" Command="{Binding Drs.ProgramProfileCommand}" Margin="6,0,0,0"
-                        ToolTip="{x:Static t:Txt.GpuProfileForProgramTip}" AutomationProperties.Name="{x:Static t:Txt.GpuProfileForProgram}" />
-                <Button Style="{StaticResource GpuToolButton}" Content="&#xE74D;" Command="{Binding Drs.DeleteProfileCommand}" Margin="6,0,0,0"
-                        ToolTip="{x:Static t:Txt.GpuDeleteDriverProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuDeleteProfile}" />
-                <Button Style="{StaticResource GpuToolButton}" Content="&#xE777;" Command="{Binding Drs.RestoreAllCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuRestoreAllDriverTip}" AutomationProperties.Name="{x:Static t:Txt.GpuRestoreAllDriver}" />
-                <Button Style="{StaticResource GpuToolButton}" Content="&#xE7A7;" Command="{Binding Drs.UndoCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuUndoPending}" AutomationProperties.Name="{x:Static t:Txt.GpuUndoPending}" />
-                <Button Style="{StaticResource GpuToolApply}" Content="&#xE73E;" Command="{Binding Drs.ApplyCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuApplyPendingTip}" AutomationProperties.Name="{x:Static t:Txt.Apply}" />
-            </StackPanel>
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10" Visibility="{Binding IsDisplayTab, Converter={StaticResource BoolToVis}}">
                 <ComboBox ItemsSource="{Binding Display.MonitorItems}" DisplayMemberPath="Label" SelectedItem="{Binding Display.SelectedMonitor, Mode=TwoWay}" MinWidth="300" MaxWidth="420"
                           VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.Monitor}" />
@@ -702,7 +681,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="Box" Height="32" CornerRadius="5" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12,0,10,0">
+                    <Border x:Name="Box" Height="32" CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" Padding="12,0,10,0">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <ContentPresenter VerticalAlignment="Center" />
@@ -711,7 +690,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
-                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#4DA3FF" /></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -729,7 +708,7 @@
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#222222" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -739,20 +718,47 @@
     <DataTemplate DataType="{x:Type vm:DriverSettingsViewModel}">
         <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <ComboBox Width="170" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Filter}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DrsFilter}" />
-                <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{Binding ProfilePrograms}" ToolTip="{Binding ProfilePrograms}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal">
-                    <TextBox Width="280" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="{x:Static t:Txt.DrsSearchSettingsHint}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DrsSearchSettings}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE72C;" Command="{Binding ReloadCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.DrsReloadTip}" AutomationProperties.Name="{x:Static t:Txt.DrsReload}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE896;" Command="{Binding ImportCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.DrsImportTip}" AutomationProperties.Name="{x:Static t:Txt.DrsImport}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE898;" Command="{Binding ExportCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.DrsExportTip}" AutomationProperties.Name="{x:Static t:Txt.DrsExport}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE8A7;" Command="{Binding OpenInspectorCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.DrsOpenInspector}" AutomationProperties.Name="{x:Static t:Txt.DrsOpenInspector}" />
-                </StackPanel>
-            </Grid>
+            <StackPanel>
+                <!-- The profile (type to search, the arrow lists all), a profile for a program, the filters with their counts; at the right the
+                     search and More (the rare actions). What waits is on the window's bar. -->
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.More}" Margin="8,0,0,0" VerticalAlignment="Top" v:MenuButton.OpenOnClick="True">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{x:Static t:Txt.DrsReload}" Command="{Binding ReloadCommand}" ToolTip="{x:Static t:Txt.DrsReloadTip}" />
+                                <MenuItem Header="{x:Static t:Txt.DrsImport}" Command="{Binding ImportCommand}" ToolTip="{x:Static t:Txt.DrsImportTip}" />
+                                <MenuItem Header="{x:Static t:Txt.DrsExport}" Command="{Binding ExportCommand}" ToolTip="{x:Static t:Txt.DrsExportTip}" />
+                                <MenuItem Header="{x:Static t:Txt.GpuRestoreAllDriver}" Command="{Binding RestoreAllCommand}" ToolTip="{x:Static t:Txt.GpuRestoreAllDriverTip}" />
+                                <MenuItem Header="{x:Static t:Txt.GpuDeleteProfile}" Command="{Binding DeleteProfileCommand}" ToolTip="{x:Static t:Txt.GpuDeleteDriverProfileTip}" />
+                                <MenuItem Header="{x:Static t:Txt.DrsOpenInspector}" Command="{Binding OpenInspectorCommand}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <TextBox DockPanel.Dock="Right" Width="220" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="{x:Static t:Txt.DrsSearchSettingsHint}" VerticalAlignment="Top" Margin="8,0,0,0"
+                             AutomationProperties.Name="{x:Static t:Txt.DrsSearchSettings}" />
+                    <WrapPanel>
+                        <Grid Width="260" Margin="0,0,8,6">
+                            <TextBox x:Name="DrsProfileBox" Text="{Binding ProfileQuery, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.DrsSearchProfiles}" Padding="10,0,30,0" v:ClearOnFocus.Enabled="True"
+                                     AutomationProperties.Name="{x:Static t:Txt.GpuDriverProfile}" ToolTip="{x:Static t:Txt.GpuDriverProfileTip}" />
+                            <Button Style="{StaticResource IconButton}" Content="&#xE70D;" FontSize="10" Width="26" Height="26" Margin="0,0,3,0" HorizontalAlignment="Right"
+                                    Command="{Binding OpenProfilesCommand}" ToolTip="{x:Static t:Txt.GpuShowAllProfiles}" AutomationProperties.Name="{x:Static t:Txt.GpuShowAllProfiles}" />
+                            <Popup IsOpen="{Binding ProfilesOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=DrsProfileBox}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" w:Motion.PopOnOpen="True">
+                                <Border Width="280" Background="{StaticResource FloatBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="4">
+                                    <ListBox Style="{StaticResource DrsPlainList}" ItemsSource="{Binding FilteredProfiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" MaxHeight="360"
+                                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" AutomationProperties.Name="{x:Static t:Txt.GpuDriverProfiles}" />
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <Button Content="{x:Static t:Txt.GpuProfileForProgram}" Command="{Binding ProgramProfileCommand}" Margin="0,0,14,6" VerticalAlignment="Top" ToolTip="{x:Static t:Txt.GpuProfileForProgramTip}" />
+                        <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding Chips}" SelectedItem="{Binding SelectedChip, Mode=TwoWay}" DisplayMemberPath="Text"
+                                 AutomationProperties.Name="{x:Static t:Txt.DrsFilter}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                </DockPanel>
+                <TextBlock Style="{StaticResource OneLine}" Text="{Binding ProfilePrograms}" ToolTip="{Binding ProfilePrograms}" Margin="2,0,0,0"
+                           Visibility="{Binding ProfilePrograms, Converter={StaticResource NotEmptyToVis}}" />
+            </StackPanel>
 
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,10,0,0">
+            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,6,0,0">
                 <ListBox ItemsSource="{Binding View}" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -761,7 +767,10 @@
                         <GroupStyle>
                             <GroupStyle.HeaderTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Secondary}" FontWeight="SemiBold" Margin="22,16,0,6" />
+                                    <DockPanel Margin="14,14,14,6">
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource OneLine}" Text="{Binding ItemCount}" />
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
                                 </DataTemplate>
                             </GroupStyle.HeaderTemplate>
                         </GroupStyle>
@@ -772,11 +781,11 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Bg" Background="Transparent" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,8,12,8">
+                                        <Border x:Name="Bg" Background="Transparent" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="14,5,14,5" MinHeight="42">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#101010" /></Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Setter.Value>
@@ -785,20 +794,17 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid ToolTip="{Binding Tooltip}" ToolTipService.InitialShowDelay="900">
+                            <Grid ToolTip="{Binding Tooltip}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="24" /><ColumnDefinition Width="250" /></Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Secondary}" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                                </StackPanel>
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
                                 <!-- Dot: green = changed by you; gray = NVIDIA's value in this profile; yellow = pending. -->
                                 <Ellipse Grid.Column="1" Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsPredefined}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="#7A7A7A" /><Setter Property="ToolTip" Value="{x:Static t:Txt.DrsPredefinedTip}" /></DataTrigger>
-                                                <DataTrigger Binding="{Binding IsModified}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="#5CC98A" /><Setter Property="ToolTip" Value="{x:Static t:Txt.DrsModifiedTip}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding IsPredefined}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="{StaticResource DimBrush}" /><Setter Property="ToolTip" Value="{x:Static t:Txt.DrsPredefinedTip}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding IsModified}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="{StaticResource GoodBrush}" /><Setter Property="ToolTip" Value="{x:Static t:Txt.DrsModifiedTip}" /></DataTrigger>
                                                 <DataTrigger Binding="{Binding IsPending}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="{StaticResource WarningBrush}" /><Setter Property="ToolTip" Value="{x:Static t:Txt.UiPendingApply}" /></DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -819,7 +825,7 @@
                                     </ToggleButton>
                                     <Popup IsOpen="{Binding IsEditing, Mode=TwoWay}" PlacementTarget="{Binding ElementName=ValueButton}" Placement="Bottom" HorizontalOffset="-90" VerticalOffset="4"
                                            StaysOpen="False" AllowsTransparency="True" w:Motion.PopOnOpen="True">
-                                        <Border Width="340" Background="#161616" BorderBrush="#2E2E2E" BorderThickness="1" CornerRadius="8" Padding="10">
+                                        <Border Width="340" Background="{StaticResource FloatBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10">
                                             <StackPanel>
                                                 <Grid Margin="0,0,0,8">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

@@ -406,10 +406,9 @@ public static partial class Txt
         $"{file} já tem um perfil do driver: \"{name}\". Os ajustes dele valem só para este programa e os outros que estão nele.");
     public static string DrsNeedsAdminSuffix => L(" (the toolbox needs to run as administrator)", " (o Toolbox precisa rodar como administrador)");
     public static string DrsProfileDeleted(string name) => L($"Profile \"{name}\" deleted: its programs use the global profile again.", $"Perfil \"{name}\" excluído: os programas dele voltam a usar o perfil global.");
-    public static string DrsFilterAll => L("All settings", "Todos os ajustes");
-    public static string DrsFilterModified => L("Modified", "Alterados");
-    public static string DrsFilterPending => L("Pending", "Pendentes");
-    public static string DrsFilterHidden => L("Hidden settings", "Ajustes ocultos");
+    public static string DrsChipChanged(int n) => L($"Changed {n}", $"Alterados {n}");
+    public static string DrsChipPending(int n) => L($"Pending {n}", $"Pendentes {n}");
+    public static string DrsChipHidden(int n) => L($"Hidden {n}", $"Ocultos {n}");
     public static string DrsLoaded(int count, int pending) => L($"Loaded {count} settings" + (pending > 0 ? $" · {pending} pending" : ""), $"{count} ajustes carregados" + (pending > 0 ? $" · {pending} pendentes" : ""));
     public static string DrsLoading => L("Loading driver settings…", "Carregando os ajustes do driver…");
     public static string DrsReloaded => L("Driver settings reloaded.", "Ajustes do driver recarregados.");

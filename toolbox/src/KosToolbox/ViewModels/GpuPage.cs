@@ -137,7 +137,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         Raise(nameof(IsDriverTab));
         Raise(nameof(ShowOcToolbar));
         Raise(nameof(ScrollsItself));
-        PendingBar = key == "overclock" ? _ocBar : null;
+        PendingBar = BarFor(key);
         if (key == "main") MainViewModel.Fire(Tweaks.RefreshAsync());
         if (key == "drs") MainViewModel.Fire(Drs.LoadAsync());
         if (key == "settings") MainViewModel.Fire(Settings.LoadAsync());
@@ -557,6 +557,8 @@ public sealed partial class GpuPageViewModel : PageViewModel
         CommandManager.InvalidateRequerySuggested();
         TrackUndo();
     }
+    /// <summary>The window's bar belongs to the tab: Overclock's, DRS's, or none where a change is written at once.</summary>
+    internal PendingBar? BarFor(string tab) => tab switch { "overclock" => _ocBar, "drs" => Drs.Bar, _ => null };
     void UpdateBar() => _ocBar.Count = Math.Max(PendingCount, HasErrors ? 1 : 0);
     /// <summary>What the card has (as read), shown as the staged values. The tests give a made-up card.</summary>
     internal void ShowState(GpuState? state) { _state = state; LoadStaged(); }
