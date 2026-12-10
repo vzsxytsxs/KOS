@@ -16,6 +16,17 @@ public sealed class FirewallPageTests
     static FirewallRuleRow Row(FirewallPageViewModel page, string id, string name) =>
         new(new FirewallRule { Id = id, Kind = FirewallRuleKind.App, Name = name, Path = @"C:\Nowhere\" + name + ".exe" }, page);
 
+    [Fact]
+    public void ARowAndAStepAreNamedByWhatTheyShow()
+    {
+        // UI Automation names a list's row by its ToString: a class's own is its type name ("KosFirewallApp.FirewallRuleRow" and
+        // "KosToolbox.ViewModels.StepItem", read in the real windows of KOS Firewall and KOS Builder).
+        var row = Row(new FirewallPageViewModel(), "a", "Program a");
+        Assert.Equal("Program a", row.Name);
+        Assert.Equal(row.Name, row.ToString());
+        Assert.Equal("2. Checks", new KosToolbox.ViewModels.StepItem("2. Checks").ToString());
+    }
+
     static FirewallPageViewModel PageWith(params string[] ids)
     {
         var page = new FirewallPageViewModel();

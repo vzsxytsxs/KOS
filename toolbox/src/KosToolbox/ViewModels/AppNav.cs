@@ -33,6 +33,7 @@ public sealed class StepItem(string title) : ObservableObject
     bool _done, _current;
 
     public string Title { get; } = title;
+    public override string ToString() => Title;   // what UI Automation reads for the step
     public bool IsDone { get => _done; private set => Set(ref _done, value); }
     public bool IsCurrent { get => _current; private set => Set(ref _current, value); }
 

@@ -33,6 +33,7 @@ public sealed class FirewallRuleRow : ObservableObject
 
     public FirewallRule Rule { get; }
     public string Name => FirewallPolicy.Label(Rule);
+    public override string ToString() => Name;   // what UI Automation reads for the row
     public string Detail => Rule.Kind == FirewallRuleKind.App ? Rule.Path ?? "" : FirewallPageViewModel.Summary(Rule);
     public string Direction => FirewallPageViewModel.DirectionText(Rule.Direction);
     public bool Enabled => Rule.Enabled;
