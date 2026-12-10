@@ -100,4 +100,14 @@ public sealed class CatalogFilterTests : IDisposable
         Assert.False(new CatalogPageViewModel("x", "X", "i", "", [Row("a", "Performance", "Timers", null)]).ShowFilters);
         Assert.False(new CatalogPageViewModel("search", "Search", "i", "", [Row("a", "Performance", "Timers", Tweak.On)], singleTab: true).ShowFilters);
     }
+
+    // Seen in real use: UI Automation read "KosToolbox.ViewModels.CatalogFilter" for a chip (an item's container is named by ToString).
+    [Fact]
+    public void AChipAndARowAreReadByTheirText_NotByTheirClassName()
+    {
+        var chip = new CountChip("all", n => $"All {n}") { Count = 3 };
+        Assert.Equal("All 3", chip.ToString());
+        var update = new WuUpdateRowViewModel(new KosToolbox.Core.Updates.WuUpdate("1", "Update 1", null, 0, "", false, false, false));
+        Assert.Equal("Update 1", update.ToString());
+    }
 }

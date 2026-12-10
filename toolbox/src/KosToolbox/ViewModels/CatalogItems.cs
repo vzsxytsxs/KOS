@@ -72,6 +72,8 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
 
     public Tweak Tweak { get; }
     public string Name => Tweak.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Description => Tweak.Description;
     public string Page => Tweak.Page;
     public string? Tab => Tweak.Tab;
@@ -318,6 +320,8 @@ public sealed class ActionViewModel : OperationViewModel, ICatalogItem
     public string? Line => HasMessage ? Message : _problem;
 
     public string Name => _action.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Description => _action.Description;
     public string ButtonText => _action.ButtonText;
     public string Page => _action.Page;

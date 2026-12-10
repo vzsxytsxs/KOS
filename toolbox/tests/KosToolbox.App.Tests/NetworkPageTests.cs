@@ -76,19 +76,27 @@ public sealed class NetworkPageTests
             Assert.Equal(Txt.NetApplyNote, bar.Note);
             Assert.Equal(Txt.SettingsCount(1), page.AdvancedText);
 
-            buffers.Text = "abc";                                  // a wrong entry: Apply says so and does nothing
-            Assert.Equal(2, bar.Count);
+            buffers.Text = "abc";                                  // a wrong entry: Apply says so and does nothing; the entry waits too
+            Assert.Equal(3, bar.Count);
             Assert.Null(bar.Note);
             Assert.False(page.ApplyCommand.CanExecute(null));
             bar.ApplyCommand.Execute(null);
             lock (toasts) Assert.Contains(toasts, x => x.Message == Txt.FixValueFirst && x.Kind == ToastKind.Warning);
-            Assert.Equal(2, bar.Count);
+            Assert.Equal(3, bar.Count);
 
             bar.DiscardCommand.Execute(null);
             Assert.Equal(0, bar.Count);
             Assert.False(bar.IsVisible);
             Assert.Null(buffers.Error);
             Assert.True(page.BindingRows[0].IsEnabled);
+
+            buffers.Text = "abc";                                  // a wrong entry alone: the bar is the only place that discards it (seen in real use)
+            Assert.Equal(1, bar.Count);
+            Assert.True(bar.IsVisible);
+            bar.DiscardCommand.Execute(null);
+            Assert.False(bar.IsVisible);
+            Assert.Null(buffers.Error);
+            Assert.Equal("512", buffers.Text);
         }
         finally { Toasts.Observer = null; }
     }

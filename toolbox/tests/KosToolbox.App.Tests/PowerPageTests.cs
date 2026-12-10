@@ -979,7 +979,8 @@ public sealed class PowerPageTests : IDisposable
         bar.ApplyCommand.Execute(null);                           // the bar's Apply is always there: the page's guard runs inside it
         await Settle(rig.Page);
         Assert.Empty(rig.Svc.Writes);                             // nothing written, not even the valid edit
-        Assert.Equal(1, bar.Count);
+        Assert.Equal(2, bar.Count);                               // the wrong entry waits too
+        Assert.Equal(1, rig.Page.Filters[1].Count);               // Changed counts what would be written
         Assert.Contains(Toasted(), x => x.Message == Txt.FixValueFirst && x.Kind == ToastKind.Warning);
 
         bar.DiscardCommand.Execute(null);
@@ -987,6 +988,17 @@ public sealed class PowerPageTests : IDisposable
         Assert.False(bar.IsVisible);
         Assert.Null(sleep.Line);
         Assert.Equal("10", sleep.Text);
+
+        sleep.Text = "abc";                                       // a wrong entry alone: the bar is the only place that discards it (seen in real use)
+        Assert.Equal(1, bar.Count);
+        Assert.True(bar.IsVisible);
+        bar.ApplyCommand.Execute(null);
+        await Settle(rig.Page);
+        Assert.Empty(rig.Svc.Writes);
+        bar.DiscardCommand.Execute(null);
+        Assert.False(bar.IsVisible);
+        Assert.Equal("10", sleep.Text);
+        Assert.Null(sleep.Line);
 
         boost.SelectedChoice = boost.Choices.First(c => c.Label == "Aggressive");
         bar.ApplyCommand.Execute(null);

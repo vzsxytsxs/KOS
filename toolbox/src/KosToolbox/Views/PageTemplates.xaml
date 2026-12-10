@@ -488,22 +488,16 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <Grid Margin="10,0,10,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource OneLine}" Text="{Binding Stats}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                            <Button Grid.Column="1" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.CheckAll}" Command="{Binding CheckAllCommand}" VerticalAlignment="Center" />
-                            <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.UncheckAll}" Command="{Binding UncheckAllCommand}" VerticalAlignment="Center"
-                                    Margin="14,0,0,0" />
-                            <ContentPresenter Grid.Column="4" Content="{Binding}" ContentTemplate="{StaticResource PageSearchFilter}" VerticalAlignment="Center" />
-                            <Button Grid.Column="5" Content="{x:Static t:Txt.ExportCsv}" Margin="8,0,0,0" Command="{Binding ExportCommand}" />
-                        </Grid>
+                        <DockPanel Margin="10,0,10,8">
+                            <!-- Narrow window: the counts and the two links wrap under each other instead of running into the filter (seen in real use at 1180 px). -->
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.ExportCsv}" Margin="8,0,0,0" VerticalAlignment="Top" Command="{Binding ExportCommand}" />
+                            <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource PageSearchFilter}" VerticalAlignment="Top" />
+                            <WrapPanel VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource OneLine}" Text="{Binding Stats}" VerticalAlignment="Center" Margin="0,3,14,3" />
+                                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.CheckAll}" Command="{Binding CheckAllCommand}" VerticalAlignment="Center" Margin="0,3,14,3" />
+                                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.UncheckAll}" Command="{Binding UncheckAllCommand}" VerticalAlignment="Center" Margin="0,3,14,3" />
+                            </WrapPanel>
+                        </DockPanel>
                         <Grid Grid.Row="1" Margin="10,2,20,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="64" />

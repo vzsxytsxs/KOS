@@ -76,6 +76,8 @@ public sealed class GameTile : ObservableObject
     /// <summary>The program the settings and gamemode use: the library's, else one the user chose (marked a game in KOS Governor's list).</summary>
     public string? Program { get; set; }
     public string Name => Game.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Launcher => Game.Launcher;
     public string Initial => Game.Name.Length > 0 ? char.ToUpperInvariant(Game.Name[0]).ToString() : "?";
     public ImageSource? Image { get => _image; set { if (Set(ref _image, value)) { Raise(nameof(HasImage)); Raise(nameof(Cover)); Raise(nameof(Icon)); } } }

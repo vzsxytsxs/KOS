@@ -11,6 +11,8 @@ public sealed class WuUpdateRowViewModel(WuUpdate update, Action? changed = null
     bool _checked;
     public WuUpdate Update { get; } = update;
     public string Title => Update.Title;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public string Detail => string.Join(" · ", new[] { Update.Kb, Update.Category, Update.Size > 0 ? Txt.Size(Update.Size) : null, Update.Hidden ? Txt.WuHidden : null }
         .Where(s => !string.IsNullOrEmpty(s)));
     public string Kind => Update.Category;

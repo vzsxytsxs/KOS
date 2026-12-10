@@ -19,6 +19,8 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
 
     public string Key { get; } = key;
     public string Title { get; } = title;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public string Glyph { get; } = glyph;
     /// <summary>Drawn icon (Path data) for when the icon font has no suitable one; null = uses the Glyph.</summary>
     public virtual string? IconPath => null;
@@ -68,6 +70,8 @@ public sealed class GroupViewModel : ObservableObject
 
     /// <summary>The catalog group's English key, shown in the language (Txt.CatalogHeading); pages group and order by the key.</summary>
     public string Title { get; }
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public IReadOnlyList<ICatalogItem> Items { get; }
     IReadOnlyList<ICatalogItem> _shown;
     /// <summary>The rows a filter of the page leaves (all of them without one); a group with none is not drawn.</summary>
@@ -88,6 +92,8 @@ public class CountChip(string key, Func<int, string> text) : ObservableObject
     public string Key { get; } = key;
     public int Count { get => _count; set { if (Set(ref _count, value)) Raise(nameof(Text)); } }
     public string Text => text(_count);
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Text;
 }
 
 /// <summary>A filter of the Tweaks page, over what its rows already read (nothing new is checked): its name with how many rows of the
@@ -219,6 +225,8 @@ public sealed class HomeSystemRow(string key, string name, HomeViewModel home) :
 
     public string Key => key;
     public string Name => name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public HomeViewModel Home => home;
     public string Sub { get => _sub; set => Set(ref _sub, value); }
     /// <summary>The colour of its dot: warning and error brushes only for warnings and errors.</summary>

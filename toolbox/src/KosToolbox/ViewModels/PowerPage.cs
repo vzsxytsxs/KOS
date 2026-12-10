@@ -83,6 +83,8 @@ public sealed class PowerSettingViewModel : ObservableObject
         Raise(nameof(Comparison));
     }
     public string Name => Info.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Description => Info.Description;
     public bool HasDescription => Info.Description.Length > 0;
     public bool IsChoice => Info.Kind == PowerValueKind.Choice && Current is not null;
@@ -189,6 +191,8 @@ public sealed class PowerGroupViewModel(string name, bool hidden, IReadOnlyList<
     IReadOnlyList<PowerSettingViewModel> _visible = settings;
 
     public string Name { get; } = name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public bool Hidden { get; } = hidden;
     public IReadOnlyList<PowerSettingViewModel> Settings { get; } = settings;
     public IReadOnlyList<PowerSettingViewModel> Visible { get => _visible; set { if (Set(ref _visible, value)) Changed(); } }
@@ -275,7 +279,7 @@ public sealed class PowerPageViewModel : PageViewModel
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
-    public int PendingCount { get => _pendingCount; private set { if (Set(ref _pendingCount, value)) Raise(nameof(PendingText)); _bar.Count = Filters[1].Count = value; } }
+    public int PendingCount { get => _pendingCount; private set { if (Set(ref _pendingCount, value)) Raise(nameof(PendingText)); Filters[1].Count = value; } }
     public string PendingText => Txt.PowerPending(_pendingCount);
     /// <summary>All (what the switches beside it leave) and Changed (every setting with an unsaved change, in either power source).</summary>
     public IReadOnlyList<CountChip> Filters { get; }
@@ -417,6 +421,8 @@ public sealed class PowerPageViewModel : PageViewModel
     internal void UpdatePending()
     {
         PendingCount = AllSettings.Count(s => s.IsModified);
+        // A wrong entry waits too, even alone: the bar is the only place that discards it.
+        _bar.Count = AllSettings.Count(s => s.IsModified || s.HasError);
         foreach (var g in _groups) g.Changed();
         CommandManager.InvalidateRequerySuggested();
     }

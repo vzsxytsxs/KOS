@@ -34,6 +34,8 @@ public sealed class NetPropertyViewModel : ObservableObject
 
     public NetProperty Property { get; }
     public string Name => Property.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Keyword => Property.Keyword;
     public bool IsEnum => Property.IsEnum && !Property.Unsupported;
     public bool IsText => !Property.IsEnum && !Property.Unsupported;
@@ -89,7 +91,7 @@ public sealed class NetPropertyViewModel : ObservableObject
             if (t.Length == 0 && Property.Unlisted) { Error = null; Stage(null); return; } // empty = do not add
             Error = NetAdapters.Problem(Property, t);
             if (Error is null) Stage(t);
-            else Unstage();
+            else { Unstage(); if (!IsUnsupported) _changed(); }   // a wrong entry on a row that was not pending: the page still has to hear of it
         }
     }
 
@@ -161,6 +163,8 @@ public sealed class NetGlobalViewModel : ObservableObject
 
     public NetGlobal Global { get; }
     public string Name => Global.Label;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Key => Global.Key;
     public string? Note => Global.Note;
     public bool HasNote => Global.Note is not null;
@@ -228,6 +232,8 @@ public sealed class NetBindingViewModel(NetBinding binding, bool? recommended, A
     bool? _pending;
     public NetBinding Binding { get; } = binding;
     public string Name => Binding.DisplayName;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string ComponentId => Binding.ComponentId;
     public bool? Recommended { get; } = recommended;
     public bool HasRecommended => Recommended is not null;
@@ -263,6 +269,8 @@ public sealed class NetAdapterTab(string key, string name, string status) : Obse
     bool _isSelected;
     public string Key { get; } = key;
     public string Name { get; } = name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Status { get; } = status;
     public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
 }
@@ -535,7 +543,8 @@ public sealed class NetworkPageViewModel : PageViewModel
         Raise(nameof(PendingText));
         Raise(nameof(HasPending));
         foreach (var n in new[] { nameof(AdvancedText), nameof(InterruptText), nameof(RssText), nameof(GlobalsText), nameof(BindingsText) }) Raise(n);
-        _bar.Count = PendingCount;
+        // A wrong entry waits too, even alone: the bar is the only place that discards it.
+        _bar.Count = _all.Count(p => p.IsModified || p.HasError) + _globals.Count(g => g.IsModified || g.HasError) + _bindings.Count(b => b.IsModified);
         // Only the adapter's own properties restart it; TCP/UDP settings and bindings don't.
         _bar.Note = _all.Any(p => p.IsModified) ? Txt.NetApplyNote : null;
         CommandManager.InvalidateRequerySuggested();

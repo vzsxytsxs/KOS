@@ -20,6 +20,8 @@ public sealed class NavListViewModel(Action<PageViewModel> select, AppSettings s
     public string Key { get; } = key;
     /// <summary>Empty for the list at the sidebar's foot (Settings), which has no name to close it by.</summary>
     public string Title { get; } = title;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public string Header { get; } = title.ToUpperInvariant();
     public IReadOnlyList<PageViewModel> Pages { get; } = pages;
     public PageViewModel? Selected { get => _selected; set { if (value is not null) select(value); } }

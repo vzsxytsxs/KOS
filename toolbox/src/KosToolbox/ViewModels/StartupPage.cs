@@ -16,6 +16,8 @@ public sealed class StartupRowViewModel(StartupEntry entry) : ObservableObject
 
     public StartupEntry Entry { get; } = entry;
     public string Name => Entry.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Source => Entry.Source;
     public string Status => Entry.StatusText;
     public string StartupType => Entry.StartupType;
