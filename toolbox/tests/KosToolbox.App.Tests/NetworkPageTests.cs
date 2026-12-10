@@ -79,6 +79,7 @@ public sealed class NetworkPageTests
             buffers.Text = "abc";                                  // a wrong entry: Apply says so and does nothing; the entry waits too
             Assert.Equal(3, bar.Count);
             Assert.Null(bar.Note);
+            Assert.Equal(Txt.NetNotRecommended(1), page.AdvancedText);     // the header counts what is in effect: a wrong entry changes nothing
             Assert.False(page.ApplyCommand.CanExecute(null));
             bar.ApplyCommand.Execute(null);
             lock (toasts) Assert.Contains(toasts, x => x.Message == Txt.FixValueFirst && x.Kind == ToastKind.Warning);

@@ -110,4 +110,23 @@ public sealed class CatalogFilterTests : IDisposable
         var update = new WuUpdateRowViewModel(new KosToolbox.Core.Updates.WuUpdate("1", "Update 1", null, 0, "", false, false, false));
         Assert.Equal("Update 1", update.ToString());
     }
+
+    // Every kind of item a list, a chip row or the sidebar shows: without its own ToString the container reads as the class name.
+    [Theory]
+    [InlineData(typeof(PageViewModel)), InlineData(typeof(GroupViewModel)), InlineData(typeof(CountChip)), InlineData(typeof(TweakViewModel)), InlineData(typeof(ActionViewModel))]
+    [InlineData(typeof(NetPropertyViewModel)), InlineData(typeof(NetGlobalViewModel)), InlineData(typeof(NetBindingViewModel)), InlineData(typeof(NetAdapterTab))]
+    [InlineData(typeof(PowerSettingViewModel)), InlineData(typeof(PowerGroupViewModel)), InlineData(typeof(StartupRowViewModel)), InlineData(typeof(NavListViewModel))]
+    [InlineData(typeof(WuUpdateRowViewModel)), InlineData(typeof(GameTile)), InlineData(typeof(MonitorCard)), InlineData(typeof(HomeSystemRow))]
+    public void AnItemOfAListIsNamedByItsOwnText(Type item) =>
+        Assert.Equal(item, item.GetMethod(nameof(ToString), Type.EmptyTypes)!.DeclaringType);
+
+    [Fact]
+    public void ASnapshotAGroupAndTheRowsOfPowerNetworkAndStartupAreReadByTheirNames()
+    {
+        Assert.Equal("Before", new KosToolbox.Core.Services.SnapshotInfo("Before", default, null, null, null, false, null).ToString());
+        Assert.Equal("Group", new GroupViewModel("Group", []).ToString());
+        Assert.Equal("Adapter", new NetAdapterTab("k", "Adapter", "Up").ToString());
+        Assert.Equal("LLTD", new NetBindingViewModel(new KosToolbox.Core.Network.NetBinding("ms_lltdio", "LLTD", true), null, () => { }).ToString());
+        Assert.Equal("CPU", new MonitorCard("cpu", "CPU", "").ToString());
+    }
 }
