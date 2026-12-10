@@ -40,6 +40,18 @@ public sealed class ViewsBaselineTests
         ["binding:ThreadColumnOptions"] = "the Columns button of the thread table: ThreadsView.OnColumns passes Config.ThreadColumnOptions",
         ["text:GvProcessColumns"] = "the button on the process table says Columns (Txt.GvColumns)",
         ["text:GvThreadColumns"] = "the button on the thread table says Columns (Txt.GvColumns)",
+        // Gamemode > Games: the card of the user's changes and the window of the whole list are one table in the tab (GamesView).
+        ["command:ShowGameListCommand"] = "the list it opened in a window is the Games tab itself (GamesView)",
+        ["binding:ShowGameListCommand"] = "the list it opened in a window is the Games tab itself (GamesView)",
+        ["binding:GameListText"] = "the (i) beside the list's filters says it (GamesView sets Txt.GcGameListText as its tooltip)",
+        ["binding:GameRows"] = "the user's changes are the list's rows under the Your changes filter (GamesView.Rows, IsMine)",
+        ["text:GvShowList"] = "the list is the tab: no link opens it",
+        ["text:GvShowListTip"] = "the list is the tab: no link opens it",
+        ["text:GvGamesHeader"] = "the card it titled is the Games tab, named by Txt.PageGames",
+        ["text:GvGameListTitle"] = "the window it titled is the Games tab, named by Txt.PageGames",
+        ["text:GcKindGame"] = "a change's chip said it; its row says it in the Status column (Txt.GcGame)",
+        ["text:GcKindNever"] = "a change's chip said it; its row says it in the Status column (Txt.GcNeverAGame)",
+        ["text:GvRemoveFormat"] = "the X of a change's chip is Use the built-in list in the row's drawer and menu (Txt.GcUseBuiltIn)",
     };
 
     internal static string Root()

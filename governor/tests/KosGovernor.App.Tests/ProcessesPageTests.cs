@@ -15,10 +15,10 @@ namespace KosGovernor.App.Tests;
 /// </summary>
 public sealed class ProcessesPageTests
 {
-    static string View(string name) => File.ReadAllText(Path.Combine(ViewsBaselineTests.Root(), "src", "KosGovernor", "Views", name));
-    static string Model(string name) => File.ReadAllText(Path.Combine(ViewsBaselineTests.Root(), "src", "KosGovernor", "ViewModels", name));
+    internal static string View(string name) => File.ReadAllText(Path.Combine(ViewsBaselineTests.Root(), "src", "KosGovernor", "Views", name));
+    internal static string Model(string name) => File.ReadAllText(Path.Combine(ViewsBaselineTests.Root(), "src", "KosGovernor", "ViewModels", name));
 
-    static string Between(string text, string from, string to)
+    internal static string Between(string text, string from, string to)
     {
         var a = text.IndexOf(from, StringComparison.Ordinal);
         Assert.True(a >= 0, from);

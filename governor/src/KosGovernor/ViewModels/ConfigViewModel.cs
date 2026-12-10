@@ -71,8 +71,7 @@ public sealed partial class ConfigViewModel : ObservableObject
         AddStartCommand = new RelayCommand(p => AddStart(IsOn(p)));
         AddMaskCommand = new RelayCommand(() => EditMask(null));
         AddGameCommand = new RelayCommand(AddGame);
-        ShowGameListCommand = new RelayCommand(ShowGameList);
-        ShowGameSettingsCommand = new RelayCommand(() => GameSettingsWindow.ShowSingle(_main));
+        ShowGameSettingsCommand = new RelayCommand(() => GamesView.ShowWindowsSettings(_main));
         OpenGamesCommand = new RelayCommand(() =>
         {
             try { KosToolbox.Core.Execution.KosApps.Start("toolbox", "KosToolbox.exe", "--page", "games"); }
@@ -102,6 +101,8 @@ public sealed partial class ConfigViewModel : ObservableObject
     /// <summary>Where the window is (the pages of this view model are shown by its page key).</summary>
     public Nav Nav => _main.Nav;
     public event Action? ColumnsChanged;
+    /// <summary>The config was saved or read again (the Games tab builds its list from it).</summary>
+    public event Action? Changed;
 
     public ICommand AddRuleCommand { get; }
     public ICommand AddFromOpenCommand { get; }
@@ -109,7 +110,6 @@ public sealed partial class ConfigViewModel : ObservableObject
     public ICommand AddStartCommand { get; }
     public ICommand AddMaskCommand { get; }
     public ICommand AddGameCommand { get; }
-    public ICommand ShowGameListCommand { get; }
     public ICommand ShowGameSettingsCommand { get; }
     /// <summary>KOS Toolbox › Games: peripherals, lighting, equalizer, screen and each game's settings in gamemode.</summary>
     public ICommand OpenGamesCommand { get; }
@@ -180,7 +180,7 @@ public sealed partial class ConfigViewModel : ObservableObject
     void RaiseAll()
     {
         foreach (var n in new[] { nameof(ProfileName), nameof(RuleRows), nameof(EnableRows), nameof(DisableRows), nameof(MaskRows), nameof(HotkeyText), nameof(KillswitchHotkeyText), nameof(GuiInterval), nameof(AutoGamemode),
-                     nameof(AutoOffDelay), nameof(AutoOpensPrograms), nameof(GameListText), nameof(GameRows),
+                     nameof(AutoOffDelay), nameof(AutoOpensPrograms),
                      nameof(EngineInterval), nameof(SessionReport), nameof(ProcessColumnOptions), nameof(ThreadColumnOptions), nameof(StartWithWindows), nameof(SignInProblem),
                      nameof(ScreenshotsOn), nameof(RegionHotkeyText), nameof(FullHotkeyText), nameof(ScreenshotFolderText), nameof(ScreenshotFormat) })
             Raise(n);
@@ -188,6 +188,7 @@ public sealed partial class ConfigViewModel : ObservableObject
         RaiseReplay();
         RaisePanel();
         ColumnsChanged?.Invoke();
+        Changed?.Invoke();
         _main.ApplyInterval(_config.General.GuiIntervalMs);
     }
 

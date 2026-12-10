@@ -234,20 +234,6 @@ public sealed partial class ConfigViewModel
         set { if (value != _config.Active.AutoOpensPrograms) Mutate(c => c.Active.AutoOpensPrograms = value); }
     }
 
-    public string GameListText
-    {
-        get
-        {
-            var builtIn = GameList.BuiltIn;
-            return Txt.GcGameListText(builtIn.Count(g => !g.IsBlacklisted), builtIn.Count(g => g.IsBlacklisted), _config.AutoGamemode.Games.Count != 0);
-        }
-    }
-
-    public sealed record GameRow(string Name, string Kind, ICommand RemoveCommand);
-
-    public IReadOnlyList<GameRow> GameRows => _config.AutoGamemode.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
-        .Select(g => new GameRow(g.Name + ".exe", g.IsBlacklisted ? Txt.GcKindNever : Txt.GcKindGame,new RelayCommand(() => SetGame(g.Name, null)))).ToList();
-
     /// <summary>The Governor profile a game uses when it turns gamemode on (null = the active one); its other settings (KOS Toolbox › Games) stay.</summary>
     public bool SetGameProfile(string program, string? profile)
     {

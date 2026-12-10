@@ -53,6 +53,8 @@ public partial class MainWindow : Window
         // The Threads page belongs to Processes: leaving the section closes it (and ends its reading).
         _vm.Nav.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Nav.Page) && _vm.ShowConfig) CloseThreads(); };
         Closed += (_, _) => CloseThreads();
+        // Gamemode › Games is built the first time its tab shows (it reads the whole game list).
+        GamesHost.IsVisibleChanged += (_, _) => { if (GamesHost.IsVisible) GamesHost.Content ??= new GamesView(_vm); };
         // The forms that were dialogs: the one on top shows in the drawer. Another section, another profile or closing the window cancels them.
         DrawerStack.Window.Changed += ShowDrawer;
         var profile = (_vm.Config.Config.ActiveProfile, _vm.Config.ProfileName);
@@ -188,6 +190,10 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Escape && _threads is not null && !_vm.ShowConfig && e.OriginalSource is not TextBox { Text.Length: > 0 })
         {
             CloseThreads();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && _vm.ShowConfig && _vm.Nav.Page == "GmGames" && e.OriginalSource is not TextBox { Text.Length: > 0 } && GamesHost.Content is GamesView games && games.Back())
+        {
             e.Handled = true;
         }
         else if (e.Key == Key.Escape && Search.IsKeyboardFocused && Search.Text.Length > 0)

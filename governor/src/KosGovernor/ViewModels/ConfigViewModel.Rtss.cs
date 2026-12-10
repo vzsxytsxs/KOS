@@ -199,17 +199,6 @@ public sealed partial class ConfigViewModel
         set { if (value is not null && value != Sys.GameCoresSpec) SetSystem(s => s.GameCoresSpec = value, Txt.GcSaved); }
     }
 
-    GameListWindow? _gameList;
-
-    /// <summary>Full list (single window; clicking again brings it to the front).</summary>
-    void ShowGameList()
-    {
-        if (_gameList is { IsLoaded: true }) { _gameList.Activate(); return; }
-        _gameList = new GameListWindow(_main) { Owner = Application.Current.MainWindow };
-        _gameList.Closed += (_, _) => _gameList = null;
-        _gameList.Show();
-    }
-
     void AddGame()
     {
         var (ok, name) = Dialog.Prompt(Txt.GcAddGame, Txt.GcAddGameAsk, "", Validation.GameNameProblem);

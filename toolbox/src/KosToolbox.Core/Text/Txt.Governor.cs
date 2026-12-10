@@ -20,7 +20,6 @@ public static partial class Txt
     public static string GvAll => L("All", "Todos");
     public static string GvPreset => L("Preset", "Predefinição");
     public static string GvSave => L("Save", "Salvar");
-    public static string GvGameListTitle => L("Gamemode games", "Jogos do Gamemode");
     public static string GvYourChanges => L("Your changes", "Suas mudanças");
     public static string GvSearchProgramOrGame => L("Search program or game", "Pesquisar programa ou jogo");
     public static string GvGameSettingsTitle => L("Windows settings for games", "Configurações do Windows para jogos");
@@ -73,14 +72,12 @@ public static partial class Txt
     public static string GvHotkey => L("Hotkey", "Atalho");
     public static string GvKillswitchTip => L("Cuts the internet until pressed again (open connections too); KOS Engine closing brings it back. KOS Firewall's options say whether the local network is cut too.", "Corta a internet até ser pressionado de novo (conexões abertas também); fechar o KOS Engine traz de volta. As opções do KOS Firewall dizem se a rede local também é cortada.");
     public static string GvTimerHeader => L("TIMER RESOLUTION", "RESOLUÇÃO DO TIMER");
-    public static string GvGamesHeader => L("GAMES", "JOGOS");
     public static string GvWhen => L("When", "Quando");
     public static string GvTimerTip => L("The engine asks Windows for a finer system timer: only while gamemode is on, or all the time. Games also keep their own timer requests while minimized.", "O engine pede ao Windows um timer de sistema mais fino: só enquanto o Gamemode está ligado, ou o tempo todo. Os jogos também mantêm os próprios pedidos de timer quando minimizados.");
-    public static string GvShowList => L("Show list", "Mostrar lista");
-    public static string GvShowListTip => L("Every game and every program that never counts, with search", "Todos os jogos e todos os programas que nunca contam, com pesquisa");
     public static string GvBackToBuiltIn => L("Back to what the built-in list says", "Voltar ao que diz a lista embutida");
     public static string GvAddGame => L("+ Add game", "+ Adicionar jogo");
     public static string GvWindowsSettings => L("Windows settings", "Configurações do Windows");
+    public static string GvWindowsSettingsHeader => L("WINDOWS SETTINGS", "CONFIGURAÇÕES DO WINDOWS");
     public static string GvWindowsSettingsTip => L("Network priority (DSCP 46), fullscreen optimizations and GPU choice per game", "Prioridade de rede (DSCP 46), otimizações de tela cheia e escolha de GPU por jogo");
     public static string GvStartProgram => L("Start a program", "Abrir um programa");
     public static string GvAddProcessRule => L("+ Add process rule", "+ Adicionar regra de processo");
@@ -201,7 +198,6 @@ public static partial class Txt
     public static string GvProfileFileHint => L("Export saves the active profile to a file; Import adds a profile from one.", "Exportar salva o perfil ativo num arquivo; Importar adiciona um perfil de um arquivo.");
     public static string GvProcessorsFormat => L("Processors {0}", "Processadores {0}");
     public static string GvOffDelayFormat => L("Turn off {0} s after the last game closes", "Desligar {0} s depois que o último jogo fecha");
-    public static string GvRemoveFormat => L("Remove {0}", "Remover {0}");
     public static string GvOutVolumeFormat => L("Program sound volume: {0} %", "Volume do som dos programas: {0} %");
     public static string GvMicVolumeFormat => L("Microphone volume: {0} %", "Volume do microfone: {0} %");
     public static string GvGuiIntervalFormat => L("Process list: {0} ms", "Lista de processos: {0} ms");
@@ -489,11 +485,9 @@ public static partial class Txt
 
     // ---------- automatic gamemode, game list ----------
     public static string GcAutoGamemode(bool on) => on ? L("Automatic gamemode on.", "Gamemode automático ligado.") : L("Automatic gamemode off.", "Gamemode automático desligado.");
-    public static string GcGameListText(int games, int never, bool changed) =>
+    public static string GcGameListText(int games, int never) =>
         L($"Built-in list: {games} games; {never} programs are never treated as games (launchers, browsers, tools). ", $"Lista embutida: {games} jogos; {never} programas nunca são tratados como jogos (launchers, navegadores, ferramentas). ")
-        + (changed ? L("Your changes:", "Suas mudanças:") : L("Right-click a process › Gamemode to change it.", "Clique com o botão direito num processo › Gamemode para mudar isso."));
-    public static string GcKindNever => L("never a game", "nunca é jogo");
-    public static string GcKindGame => L("game", "jogo");
+        + L("Right-click a process › Gamemode to change it.", "Clique com o botão direito num processo › Gamemode para mudar isso.");
     public static string GcGameOn(string program) => L($"{program} turns gamemode on when it starts.", $"{program} liga o Gamemode quando abre.");
     public static string GcGameNever(string program) => L($"{program} is never treated as a game.", $"{program} nunca é tratado como jogo.");
     public static string GcGameBuiltIn(string program) => L($"{program} follows the built-in list again.", $"{program} segue a lista embutida de novo.");

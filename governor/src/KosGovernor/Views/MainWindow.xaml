@@ -26,12 +26,6 @@
             <Setter Property="Margin" Value="0,0,0,10" />
         </Style>
         <!-- Details panel: column titles (NOW, PRIORITY...), small labels and the value cards. -->
-        <Style x:Key="PanelLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-            <Setter Property="Margin" Value="0,0,0,8" />
-        </Style>
         <Style x:Key="PanelSub" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
             <Setter Property="Margin" Value="0,2,0,4" />
@@ -821,43 +815,8 @@
                                     </StackPanel>
                                 </ScrollViewer>
 
-                                <!-- Gamemode › Games: the programs that are games for automatic gamemode. -->
-                                <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=GmGames}" VerticalScrollBarVisibility="Auto">
-                                    <StackPanel Margin="22,6,22,20">
-                                        <Border Style="{StaticResource GmCard}">
-                                            <StackPanel>
-                                                <DockPanel>
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.GvShowList}" Command="{Binding ShowGameListCommand}" FontSize="12"
-                                                            ToolTip="{x:Static t:Txt.GvShowListTip}" />
-                                                    <TextBlock Style="{StaticResource PanelLabel}" Text="{x:Static t:Txt.GvGamesHeader}" />
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding GameListText}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                                                <ItemsControl ItemsSource="{Binding GameRows}" Margin="0,6,0,0" Focusable="False">
-                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource ChipRadius}" Height="26" Padding="10,0,3,0" Margin="0,4,6,0">
-                                                                <StackPanel Orientation="Horizontal">
-                                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                                    <TextBlock Text="{Binding Kind}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" Margin="6,0,0,0" VerticalAlignment="Center" />
-                                                                    <Button Command="{Binding RemoveCommand}" Width="20" Height="20" MinHeight="0" Padding="0" Margin="6,0,0,0" VerticalAlignment="Center"
-                                                                            BorderThickness="0" ToolTip="{x:Static t:Txt.GvBackToBuiltIn}" AutomationProperties.Name="{Binding Name, StringFormat={x:Static t:Txt.GvRemoveFormat}}">
-                                                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="8" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                                    </Button>
-                                                                </StackPanel>
-                                                            </Border>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <WrapPanel Margin="0,4,0,0">
-                                                    <Button Style="{StaticResource DashedChip}" Content="{x:Static t:Txt.GvAddGame}" Command="{Binding AddGameCommand}" Margin="0,4,6,0" />
-                                                    <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvWindowsSettings}" Command="{Binding ShowGameSettingsCommand}" Margin="0,4,0,0"
-                                                            ToolTip="{x:Static t:Txt.GvWindowsSettingsTip}" />
-                                                </WrapPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </ScrollViewer>
+                                <!-- Gamemode › Games: the list for automatic gamemode, its drawer and Windows settings for games (GamesView, built the first time the tab shows). -->
+                                <ContentControl x:Name="GamesHost" Focusable="False" Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=GmGames}" />
 
                                 <!-- Gamemode › Overlay: RTSS. Status on top (keep it running), then the on-screen display with a preview and the frame limit side by side when maximized. -->
                                 <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=Rtss}" VerticalScrollBarVisibility="Auto">

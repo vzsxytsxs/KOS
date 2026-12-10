@@ -169,10 +169,10 @@ static class Menus
         KosToolbox.Core.Settings.GameWindowsSettings? s = null;
         try { s = KosToolbox.Core.Settings.GameSettings.Read(path); }
         catch (Exception ex) { Log.Warn($"Game settings: reading {path} failed: {ex.Message}"); }
-        MenuItem Toggle(GameSetting what, bool current) => Item(char.ToUpper(GameSettingsWindow.Name(what)[0]) + GameSettingsWindow.Name(what)[1..], () =>
+        MenuItem Toggle(GameSetting what, bool current) => Item(GameSettingsView.Label(what), () =>
         {
-            var (_, error) = GameSettingsWindow.Apply(path, what, !current);
-            vm.Report(error ?? GameSettingsWindow.Done(path, what, !current), error is not null);
+            var (_, error) = GameSettingsView.Apply(path, what, !current);
+            vm.Report(error ?? GameSettingsView.Done(path, what, !current), error is not null);
         }, isChecked: current);
         var items = new List<object>();
         if (s is not null)
@@ -182,7 +182,7 @@ static class Menus
             items.Add(Toggle(GameSetting.HighPerformanceGpu, s.HighPerformanceGpu));
             items.Add(new Separator());
         }
-        items.Add(Item(Txt.GcAllPrograms, () => GameSettingsWindow.ShowSingle(vm)));
+        items.Add(Item(Txt.GcAllPrograms, () => GamesView.ShowWindowsSettings(vm)));
         return Sub(Txt.GcWindowsSettingsMenu, items);
     }
 
