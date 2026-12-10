@@ -11,8 +11,8 @@ public sealed record Opt(string Label, object? Value)
     public override string ToString() => Label;
 }
 
-/// <summary>Editor for process, service (+S) and thread (+T) rules.</summary>
-public partial class RuleDialog : Window
+/// <summary>Editor for process, service (+S) and thread (+T) rules: a form in the main window's drawer (<see cref="DrawerStack"/>).</summary>
+public partial class RuleDialog : UserControl
 {
     static readonly object Custom = new();
     static string NoChange => Txt.GcNoChange;
@@ -38,6 +38,7 @@ public partial class RuleDialog : Window
         d.DelayBox.ItemsSource = Delays.Union(new[] { delay }).Order().Select(s => new Opt(s == 0 ? Txt.GcNone : s % 60 == 0 ? $"{s / 60} min" : $"{s} s", s)).ToList();
         d.Select(d.DelayBox, delay);
         d.NameBox.Text = rule?.Exe ?? "";
+        d.MoreFields.Visibility = HasMore(rule) ? Visibility.Visible : Visibility.Collapsed;
         d._validate = x => validate(x.ReadProcess());
         return d.Run() ? d.ReadProcess() : null;
     }
@@ -83,16 +84,22 @@ public partial class RuleDialog : Window
 
     static RuleDialog Create(string title, string nameLabel, IEnumerable<string> names, GovernorConfig config)
     {
-        var d = new RuleDialog { Title = title, _config = config };
+        var d = new RuleDialog { _config = config };
+        System.Windows.Automation.AutomationProperties.SetName(d, title);
         d.Heading.Text = title;
         d.NameLabel.Text = nameLabel;
         d.NameBox.ItemsSource = names.ToList();
-        DialogSetup.Prepare(d, d.Root);
         d.Loaded += (_, _) => d.NameBox.Focus();
         return d;
     }
 
-    bool Run() => ShowDialog() == true;
+    // As the dialog did: back here when the form is saved or cancelled.
+    bool Run() => DrawerStack.Window.Show(this);
+
+    /// <summary>What More holds (a delay, a power plan, the CPU limiter, a screen mode): open when the rule sets one, so a rule never looks as if it had none.</summary>
+    internal static bool HasMore(ProcessRule? rule) => rule is not null && (rule.DelaySeconds > 0 || rule.PowerPlan is not null || rule.CpuLimit is not null || rule.DisplayMode is not null);
+
+    void OnMore(object sender, RoutedEventArgs e) => MoreFields.Visibility = MoreFields.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
     void Collapse(params UIElement[] elements)
     {
@@ -166,7 +173,8 @@ public partial class RuleDialog : Window
 
     // ---------- power plan, CPU limiter and screen mode (process rules only) ----------
 
-    void CollapseExtras() => Collapse(PlanLabel, PlanBox, LimitLabel, LimitPanel, ScreenLabel, ScreenBox);
+    // A service's or a thread's rule has none of what More holds.
+    void CollapseExtras() => Collapse(MoreRow, MoreFields);
 
     void FillExtras(ProcessRule? rule)
     {
@@ -280,6 +288,8 @@ public partial class RuleDialog : Window
         var error = _validate(this);
         Error.Text = error ?? "";
         Error.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
-        if (error is null) DialogResult = true;
+        if (error is null) DrawerStack.Window.Finish(this, true);
     }
+
+    void OnCancel(object sender, RoutedEventArgs e) => DrawerStack.Window.Finish(this, false);
 }

@@ -208,6 +208,7 @@ public static partial class Txt
     public static string GvEngineIntervalFormat => L("Engine (tray): {0} ms", "Engine (bandeja): {0} ms");
     public static string GvStartModuleColon => L("Start module:", "Módulo de início:");
     public static string GvActionColon => L("Action:", "Ação:");
+    public static string GvRuleMoreHint => L("Delay, power plan, CPU limiter, screen mode", "Atraso, plano de energia, limitador de CPU, modo de tela");
     public static string GvDelayColon => L("Delay:", "Atraso:");
     public static string GvDelayTip => L("Waits this long after the program starts, for games and anti-cheats that don't like changes while they load. Also the programs it opens, counted from their own start.", "Espera esse tempo depois que o programa abre, para jogos e anticheats que não gostam de mudanças enquanto carregam. Também os programas que ele abre, contando a partir da abertura de cada um.");
     public static string GvCpuPriorityColon => L("CPU Priority:", "Prioridade da CPU:");

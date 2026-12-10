@@ -53,6 +53,28 @@ public partial class MainWindow : Window
         // The Threads page belongs to Processes: leaving the section closes it (and ends its reading).
         _vm.Nav.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Nav.Page) && _vm.ShowConfig) CloseThreads(); };
         Closed += (_, _) => CloseThreads();
+        // The forms that were dialogs: the one on top shows in the drawer. Another section, another profile or closing the window cancels them.
+        DrawerStack.Window.Changed += ShowDrawer;
+        var profile = (_vm.Config.Config.ActiveProfile, _vm.Config.ProfileName);
+        _vm.Nav.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Nav.Page)) DrawerStack.Window.CancelAll(); };
+        _vm.Config.PropertyChanged += (_, e) =>
+        {
+            // Every save and every reload says the profile's name again: only another profile cancels.
+            if (e.PropertyName != nameof(ConfigViewModel.ProfileName) || profile == (_vm.Config.Config.ActiveProfile, _vm.Config.ProfileName)) return;
+            profile = (_vm.Config.Config.ActiveProfile, _vm.Config.ProfileName);
+            DrawerStack.Window.CancelAll();
+        };
+        Closing += (_, _) => DrawerStack.Window.CancelAll();
+        Closed += (_, _) => DrawerStack.Window.Changed -= ShowDrawer;
+    }
+
+    void ShowDrawer()
+    {
+        var form = DrawerStack.Window.Top;
+        DrawerSlot.Content = form;
+        DrawerLayer.Visibility = form is null ? Visibility.Collapsed : Visibility.Visible;
+        // A form that takes the focus by itself does it when loaded; for the others, and when a covered form is back, the first field.
+        if (form is not null) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => { if (!DrawerSlot.IsKeyboardFocusWithin) DrawerSlot.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); });
     }
 
     void ShowColumns()
@@ -149,6 +171,8 @@ public partial class MainWindow : Window
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        // A form is open in the drawer: the page's keys do nothing. Esc goes to the form (it closes an open list first, then cancels).
+        if (DrawerStack.Window.Top is not null) { base.OnPreviewKeyDown(e); return; }
         if (_vm.Config.CapturingHotkey)
         {
             _vm.Config.CaptureHotkey(Keyboard.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key);

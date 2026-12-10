@@ -1421,6 +1421,14 @@
                     </Grid>
                 </DockPanel>
             </Border>
+
+            <!-- ===== The drawer of what were dialogs (the rule editor, the choice of processors, rules from open programs) =====
+                 Over the sections and the page: while a form is open nothing behind it takes a click, and Tab stays in the form. -->
+            <Grid x:Name="DrawerLayer" Grid.ColumnSpan="2" Visibility="Collapsed"
+                  KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle">
+                <Border Background="{StaticResource BgBrush}" Opacity="0.55" />
+                <ContentControl x:Name="DrawerSlot" Style="{StaticResource Drawer}" HorizontalAlignment="Right" Margin="0,8,8,8" />
+            </Grid>
         </Grid>
     </DockPanel>
 </Window>

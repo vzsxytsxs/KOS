@@ -4,8 +4,8 @@ using KosGovernor.Core;
 
 namespace KosGovernor.Views;
 
-/// <summary>Choice of logical processors (affinity, CPU sets, masks) grouped by core.</summary>
-public partial class CpuDialog : Window
+/// <summary>Choice of logical processors (affinity, CPU sets, masks) grouped by core: a form in the main window's drawer (<see cref="DrawerStack"/>).</summary>
+public partial class CpuDialog : UserControl
 {
     readonly CpuTopology _topo = CpuTopology.Current;
     readonly Dictionary<int, CheckBox> _boxes = new();
@@ -18,7 +18,8 @@ public partial class CpuDialog : Window
     /// <summary>Chosen mask (never empty) and the name, when <paramref name="askName"/>.</summary>
     public static (bool Ok, ulong Mask, string Name) Pick(string title, ulong initial, GovernorConfig config, string name = "", bool askName = false)
     {
-        var d = new CpuDialog { Title = title, _config = config, _askName = askName };
+        var d = new CpuDialog { _config = config, _askName = askName };
+        System.Windows.Automation.AutomationProperties.SetName(d, title);
         d.Heading.Text = title;
         d._names = config.Masks.Select(m => m.Name).Where(n => n != name).ToList();
         d.NameRow.Visibility = askName ? Visibility.Visible : Visibility.Collapsed;
@@ -31,7 +32,7 @@ public partial class CpuDialog : Window
             var row = new WrapPanel();
             foreach (var core in cores)
             {
-                var block = new StackPanel { Margin = new Thickness(0, 0, 14, 12), MinWidth = 40 };
+                var block = new StackPanel { Margin = new Thickness(0, 0, 8, 12), MinWidth = 40 }; // six cores a row in the drawer
                 block.Children.Add(new TextBlock { Text = coreIndex++.ToString(), FontSize = 10.5, Foreground = secondary, Margin = new Thickness(0, 0, 0, 4) });
                 foreach (var cpu in core)
                 {
@@ -45,9 +46,8 @@ public partial class CpuDialog : Window
             }
             d.Cores.Children.Add(row);
         }
-        DialogSetup.Prepare(d, d.Root);
         d.Loaded += (_, _) => { d.Validate(); if (askName) { d.NameBox.Focus(); d.NameBox.SelectAll(); } };
-        return d.ShowDialog() == true ? (true, d.Mask, d.NameBox.Text.Trim()) : (false, 0, "");
+        return DrawerStack.Window.Show(d) ? (true, d.Mask, d.NameBox.Text.Trim()) : (false, 0, "");
     }
 
     ulong Mask => _boxes.Where(b => b.Value.IsChecked == true).Aggregate(0UL, (m, b) => m | 1UL << b.Key);
@@ -88,6 +88,8 @@ public partial class CpuDialog : Window
 
     void OnOk(object sender, RoutedEventArgs e)
     {
-        if (Ok.IsEnabled) DialogResult = true;
+        if (Ok.IsEnabled) DrawerStack.Window.Finish(this, true);
     }
+
+    void OnCancel(object sender, RoutedEventArgs e) => DrawerStack.Window.Finish(this, false);
 }
