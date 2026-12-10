@@ -407,6 +407,15 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{Binding ApplyText}" Command="{Binding ApplyCommand}" Margin="8,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="{Binding DiscardText}" Command="{Binding DiscardCommand}" />
+                <Button DockPanel.Dock="Right" Content="{Binding ExtraText}" Command="{Binding ExtraCommand}" Margin="0,0,8,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ExtraCommand}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <Ellipse Style="{StaticResource StateDot}" Fill="{StaticResource WarningBrush}" Margin="0,0,10,0" />
                 <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
                 <TextBlock Style="{StaticResource OneLine}" Text="{Binding Note}" VerticalAlignment="Center" Margin="14,0,12,0" />

@@ -57,6 +57,12 @@ public sealed partial class GpuPageViewModel : PageViewModel
         InitCurve();
         InitVf();
         InitProfiles();
+        // Overclock's bar: what waits, Undo (the last change; Ctrl+Z too), Discard and Apply. A wrong entry waits too: the bar is where it is discarded.
+        _ocBar = new PendingBar(Txt.GpuPending, Txt.Discard, Txt.Apply,
+            () => { if (HasErrors) Toasts.Show(Txt.FixValueFirst, ToastKind.Warning); return !HasErrors && ApplyCommand.CanExecute(null) ? ApplyAsync() : Task.CompletedTask; },
+            () => { if (DiscardCommand.CanExecute(null)) Discard(); })
+            { Note = Txt.GpuReadBackNote, ExtraText = Txt.GpuOcUndo, ExtraCommand = UndoCommand };
+        ToggleReadingsCommand = new RelayCommand(() => AllReadings = !AllReadings);
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
         Tabs[0].IsSelected = true;
     }
@@ -131,6 +137,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         Raise(nameof(IsDriverTab));
         Raise(nameof(ShowOcToolbar));
         Raise(nameof(ScrollsItself));
+        PendingBar = key == "overclock" ? _ocBar : null;
         if (key == "main") MainViewModel.Fire(Tweaks.RefreshAsync());
         if (key == "drs") MainViewModel.Fire(Drs.LoadAsync());
         if (key == "settings") MainViewModel.Fire(Settings.LoadAsync());
@@ -172,9 +179,22 @@ public sealed partial class GpuPageViewModel : PageViewModel
     public string? Notice { get => _notice; private set => Set(ref _notice, value); }
     public bool HasDevice => _device is not null;
     public bool HasManyDevices => _devices.Count > 1;
-    public IReadOnlyList<GpuDevice> Devices { get => _devices; private set { Set(ref _devices, value); Raise(nameof(HasManyDevices)); } }
+    public IReadOnlyList<GpuDevice> Devices { get => _devices; private set { Set(ref _devices, value); Raise(nameof(HasManyDevices)); Raise(nameof(DeviceLine)); } }
+    /// <summary>The card in one line beside the tabs; with more than one card its name is in the list there.</summary>
+    public string DeviceLine => _device is null ? "" : HasManyDevices ? DeviceDetail : $"{_device.Name} · {DeviceDetail}";
     public string DeviceDetail => _device is null ? "" : string.Join(" · ", new[] { Txt.GpuDriver(_driver), $"PCI {_device.BusId}" }.Where(s => s.Length > 0));
-    public IReadOnlyList<InfoRow> Readings { get => _readings; private set => Set(ref _readings, value); }
+    public IReadOnlyList<InfoRow> Readings { get => _readings; private set { if (Set(ref _readings, value)) { Raise(nameof(MainReadings)); Raise(nameof(ReadingsLink)); Raise(nameof(HasReadings)); } } }
+    public bool HasReadings => _readings.Count > 0;
+    /// <summary>The six readings the card shows closed, in this order; "All N readings" opens the rest (same read, same timer).</summary>
+    public IReadOnlyList<InfoRow> MainReadings => Pick(_readings);
+    internal static IReadOnlyList<InfoRow> Pick(IReadOnlyList<InfoRow> all) =>
+        new[] { Txt.GpuTemperature, Txt.GpuLoad, Txt.GpuVram, Txt.GpuPowerDraw, Txt.GpuFanSpeed, Txt.GpuCoreClock }
+            .Select(label => all.FirstOrDefault(r => r.Label == label)).OfType<InfoRow>().ToList();
+    public bool AllReadings { get => _allReadings; set { if (Set(ref _allReadings, value)) Raise(nameof(ReadingsLink)); } }
+    public string ReadingsLink => _allReadings ? Txt.GpuFewerReadings : Txt.GpuAllReadings(_readings.Count);
+    public ICommand ToggleReadingsCommand { get; }
+    bool _allReadings;
+    readonly PendingBar _ocBar;
     public string? ReadError { get => _readError; private set => Set(ref _readError, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
@@ -204,6 +224,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         Raise(nameof(SelectedDevice));
         Raise(nameof(HasDevice));
         Raise(nameof(DeviceDetail));
+        Raise(nameof(DeviceLine));
     }
 
     public override void OnShown(bool shown)
@@ -532,9 +553,13 @@ public sealed partial class GpuPageViewModel : PageViewModel
         Raise(nameof(PendingCount));
         Raise(nameof(HasPending));
         Raise(nameof(PendingText));
+        UpdateBar();
         CommandManager.InvalidateRequerySuggested();
         TrackUndo();
     }
+    void UpdateBar() => _ocBar.Count = Math.Max(PendingCount, HasErrors ? 1 : 0);
+    /// <summary>What the card has (as read), shown as the staged values. The tests give a made-up card.</summary>
+    internal void ShowState(GpuState? state) { _state = state; LoadStaged(); }
 
     /// <summary>Pending values; with <paramref name="full"/>, all controllable ones (what is saved for logon).</summary>
     GpuTuning Build(bool full)
@@ -581,7 +606,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         SetFanMode(CurveEnabledHere ? "curve" : s?.FanAuto == false ? "fixed" : "auto");
         _restoring = false;
         AfterReload();
-        Raise(""); // all properties of the page
+        Raise(""); // all properties of the page (the fan mode above already told the bar)
         CommandManager.InvalidateRequerySuggested();
     }
 

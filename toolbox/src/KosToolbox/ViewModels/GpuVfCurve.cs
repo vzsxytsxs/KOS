@@ -78,6 +78,8 @@ public sealed partial class GpuPageViewModel : IChartRange
     public ICommand VfClearSelectionCommand { get; private set; } = null!;
     public bool VfEnabled => _state?.Curve is { Points.Count: > 1 };
     public string? VfProblem => _state?.CurveProblem;
+    /// <summary>What the closed group's header says.</summary>
+    public string VfSummary => _vfActive ? Txt.VfCustomCurve : Txt.VfStockCurve;
     public string VfRange => _state?.Curve is { } c ? Txt.GpuCurveRange(c.MinimumDeltaKhz / 1000, c.MaximumDeltaKhz / 1000) : "";
 
     /// <summary>
@@ -93,6 +95,7 @@ public sealed partial class GpuPageViewModel : IChartRange
             _vfActive = value;
             if (value) RestoreVf(); else ResetVf();
             Raise();
+            Raise(nameof(VfSummary));
             Raise(nameof(VfLockEnabled));
             CommandManager.InvalidateRequerySuggested();
         }
@@ -355,6 +358,7 @@ public sealed partial class GpuPageViewModel : IChartRange
         UpdateVfPlot();
         VfError = null;
         Raise(nameof(VfActive));
+        Raise(nameof(VfSummary));
         Raise(nameof(VfEnabled));
         Raise(nameof(VfProblem));
         Raise(nameof(VfRange));
