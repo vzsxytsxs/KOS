@@ -20,7 +20,7 @@
         <Setter Property="Margin" Value="0,1,0,0" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <!-- "★ recommended value": clicking selects the recommended one; dimmed when it is already in effect. -->
+    <!-- "★ recommended value": clicking selects the recommended one; dimmed when it is already in effect. (The BIOS page uses it.) -->
     <Style x:Key="NicRecommended" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="#4DA3FF" />
@@ -39,324 +39,274 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- Clickable section header (expands/collapses). -->
-    <Style x:Key="NicSectionHeader" TargetType="Button">
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" Background="Transparent" Padding="16,12" CornerRadius="6,6,0,0">
-                        <ContentPresenter />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#101010" /></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-    <Style x:Key="NicSection" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource CardBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Margin" Value="0,0,0,10" />
-    </Style>
-    <Style x:Key="NicChevron" TargetType="TextBlock" BasedOn="{StaticResource Icon}">
-        <Setter Property="Text" Value="&#xE70D;" />
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="HorizontalAlignment" Value="Right" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-    </Style>
-    <v:ChevronAngle x:Key="ChevronAngle" />
     <!-- The theme sets MinWidth 190 on every ComboBox: here the box takes the column width (otherwise it gets clipped). -->
     <Style x:Key="NicEditor" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="Width" Value="170" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- An adapter's card at the top of the page (a device to choose): its name and its state; the chosen one has the bright edge. -->
+    <Style x:Key="AdapterCard" TargetType="Button">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Margin" Value="0,0,8,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="b" CornerRadius="{StaticResource CardRadius}" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" SnapsToDevicePixels="True" />
+                        <Border CornerRadius="{StaticResource CardRadius}" Background="{StaticResource HoverBrush}" Margin="1" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
+                        <StackPanel Margin="14,8" MinWidth="150" MaxWidth="260">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource TextBrush}" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- A wrong entry, said on the closed row. -->
+    <Style x:Key="RowError" TargetType="TextBlock" BasedOn="{StaticResource OneLine}">
+        <Setter Property="Text" Value="{Binding Error}" />
+        <Setter Property="ToolTip" Value="{Binding Error}" />
+        <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="10,0,0,0" />
+    </Style>
+    <!-- The badges of a network row: changed and not applied yet; not at the KOS recommended value. -->
+    <DataTemplate x:Key="NetRowBadges">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+            <Border Style="{StaticResource Pill}" BorderBrush="{StaticResource WarningBrush}" Visibility="{Binding IsModified, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{x:Static t:Txt.Modified}" FontSize="11.5" Foreground="{StaticResource WarningBrush}" />
+            </Border>
+            <Border Style="{StaticResource Pill}" Visibility="{Binding Suggestion, Converter={StaticResource NotEmptyToVis}}">
+                <TextBlock Text="{Binding Suggestion}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+            </Border>
+        </StackPanel>
+    </DataTemplate>
 
-    <!-- Advanced adapter property: name (⚠ if the driver doesn't list it), keyword, ★ recommended and the value. -->
+    <!-- Advanced adapter property: one line (name, ⚠ if the driver doesn't list it, the badges, the value); a click opens the rest. -->
+    <DataTemplate x:Key="NetPropertyMore">
+        <StackPanel>
+            <TextBlock Style="{StaticResource RowNote}" Margin="0" Text="{Binding Note}" Visibility="{Binding Note, Converter={StaticResource NotEmptyToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding Hint}" Visibility="{Binding Hint, Converter={StaticResource NotEmptyToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding UnlistedTip}" Visibility="{Binding IsUnlisted, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding UnsupportedTip}" Visibility="{Binding IsUnsupported, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding Keyword}" Margin="0,6,0,0" />
+            <WrapPanel Margin="0,10,0,0">
+                <Button Content="{x:Static t:Txt.NetUseRecommended}" Command="{Binding UseRecommendedCommand}" Margin="0,0,14,6"
+                        Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.ResetToDefault}" Command="{Binding UseDefaultCommand}" Margin="0,0,14,6" VerticalAlignment="Center" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.PowerDiscardSetting}" Command="{Binding DiscardCommand}" Margin="0,0,0,6" VerticalAlignment="Center" />
+            </WrapPanel>
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:NetPropertyViewModel}">
-        <Grid Margin="0,4">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="170" /></Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.UiPendingApply}"
-                             Visibility="{Binding IsModified, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="11" Foreground="{StaticResource WarningBrush}" Margin="6,0,0,0"
+        <Expander Style="{StaticResource SettingItem}" IsExpanded="{Binding IsOpen, Mode=TwoWay}" Content="{Binding}" ContentTemplate="{StaticResource NetPropertyMore}"
+                  AutomationProperties.Name="{Binding Name}">
+            <Expander.Header>
+                <DockPanel>
+                    <Grid DockPanel.Dock="Right" Width="170" Margin="12,0,0,0">
+                        <ComboBox Style="{StaticResource NicEditor}" ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                                  AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
+                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.NetEnterValue}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
+                                 ToolTip="{Binding Hint}" Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Style="{StaticResource OneLine}" Text="{Binding UnsupportedText}" ToolTip="{Binding UnsupportedTip}" VerticalAlignment="Center"
+                                   Visibility="{Binding IsUnsupported, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="11" Foreground="{StaticResource WarningBrush}" Margin="6,0,0,0" VerticalAlignment="Center"
                                ToolTip="{Binding UnlistedTip}" Visibility="{Binding IsUnlisted, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
-                <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding Keyword}" />
-            </StackPanel>
-            <Button Grid.Column="1" Style="{StaticResource NicRecommended}" Content="{Binding RecommendedLabel}" Command="{Binding UseRecommendedCommand}"
-                    ToolTip="{x:Static t:Txt.NetRecommendedValueTip}" Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
-            <Grid Grid.Column="2">
-                <ComboBox Style="{StaticResource NicEditor}" ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
-                          AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
-                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.NetEnterValue}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
-                         ToolTip="{Binding Hint}" Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Text="{Binding UnsupportedText}" ToolTip="{Binding UnsupportedTip}" Style="{StaticResource Secondary}" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Visibility="{Binding IsUnsupported, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" FontSize="12" Foreground="{StaticResource ErrorBrush}" HorizontalAlignment="Right" Margin="0,0,8,0"
-                           ToolTip="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
-            </Grid>
-        </Grid>
+                    <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource NetRowBadges}" />
+                    <TextBlock Style="{StaticResource RowError}" />
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
     </DataTemplate>
 
     <!-- Global TCP/UDP parameter. -->
+    <DataTemplate x:Key="NetGlobalMore">
+        <StackPanel>
+            <TextBlock Style="{StaticResource RowNote}" Margin="0" Text="{Binding Note}" Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding Key}" Margin="0,6,0,0" />
+            <Button Content="{x:Static t:Txt.NetUseRecommended}" Command="{Binding UseRecommendedCommand}" Margin="0,10,0,0" HorizontalAlignment="Left"
+                    Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:NetGlobalViewModel}">
-        <Grid Margin="0,4">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="170" /></Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.UiPendingApply}"
-                             Visibility="{Binding IsModified, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding Key}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Note}" TextWrapping="Wrap" FontSize="11.5" Margin="0,2,0,0"
-                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
-            </StackPanel>
-            <Button Grid.Column="1" Style="{StaticResource NicRecommended}" Content="{Binding RecommendedLabel}" Command="{Binding UseRecommendedCommand}"
-                    ToolTip="{x:Static t:Txt.NetRecommendedValueTip}" Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
-            <Grid Grid.Column="2">
-                <ComboBox Style="{StaticResource NicEditor}" ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
-                          AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
-                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
-                         Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" FontSize="12" Foreground="{StaticResource ErrorBrush}" HorizontalAlignment="Right" Margin="0,0,8,0"
-                           ToolTip="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
-            </Grid>
-        </Grid>
+        <Expander Style="{StaticResource SettingItem}" IsExpanded="{Binding IsOpen, Mode=TwoWay}" Content="{Binding}" ContentTemplate="{StaticResource NetGlobalMore}"
+                  AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Note}">
+            <Expander.Header>
+                <DockPanel>
+                    <Grid DockPanel.Dock="Right" Width="170" Margin="12,0,0,0">
+                        <ComboBox Style="{StaticResource NicEditor}" ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                                  AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
+                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
+                                 Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource NetRowBadges}" />
+                    <TextBlock Style="{StaticResource RowError}" />
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
     </DataTemplate>
 
-    <!-- Adapter binding. -->
+    <!-- Adapter binding: a switch. -->
+    <DataTemplate x:Key="NetBindingMore">
+        <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding ComponentId}" />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:NetBindingViewModel}">
-        <Grid Margin="0,5">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="6" Height="6" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.UiPendingApply}"
-                             Visibility="{Binding IsModified, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding ComponentId}" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" Text="{Binding RecommendedLabel}" Foreground="#4DA3FF" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,10,0"
-                       Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
-            <CheckBox Grid.Column="2" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
-        </Grid>
+        <Expander Style="{StaticResource SettingItem}" IsExpanded="{Binding IsOpen, Mode=TwoWay}" Content="{Binding}" ContentTemplate="{StaticResource NetBindingMore}"
+                  AutomationProperties.Name="{Binding Name}">
+            <Expander.Header>
+                <DockPanel LastChildFill="False">
+                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" Margin="12,0,0,0"
+                              AutomationProperties.Name="{Binding Name}" />
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource NetRowBadges}" />
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:NetworkPageViewModel}">
         <StackPanel>
-            <!-- One tab per adapter; on the right: virtual, restart adapter, recommended, undo, restore originals, apply. -->
-            <Grid Margin="0,0,0,10">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False" VerticalAlignment="Center">
+            <!-- A card per adapter; on the right, what acts on the chosen one. Discard and Apply are on the window's bar. -->
+            <DockPanel Margin="0,0,0,2">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
+                    <Button Content="{x:Static t:Txt.NetRestartNow}" Command="{Binding RestartCommand}" ToolTip="{x:Static t:Txt.NetRestartAdapterTip}" />
+                    <Button Content="{x:Static t:Txt.NetRecommendedValues}" Command="{Binding RecommendedCommand}" Margin="8,0,0,0" ToolTip="{x:Static t:Txt.NetRecommendedTip}" />
+                    <Button Content="{x:Static t:Txt.RestoreOriginal}" Command="{Binding RestoreCommand}" Margin="8,0,0,0" ToolTip="{x:Static t:Txt.RestoreOriginalTooltip}" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.NetworkAdapter}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Style="{StaticResource GpuTabButton}" Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                    CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Label}" />
+                            <Button Style="{StaticResource AdapterCard}" Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Name}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <CheckBox Style="{StaticResource GpuToolToggle}" Content="&#xE8F1;" IsChecked="{Binding ShowVirtual}" ToolTip="{x:Static t:Txt.ShowVirtualAdapters}"
-                              AutomationProperties.Name="{x:Static t:Txt.ShowVirtualAdapters}" />
-                    <CheckBox Style="{StaticResource GpuToolToggle}" Content="&#xE7BA;" IsChecked="{Binding ShowUnlisted}" Margin="6,0,0,0" AutomationProperties.Name="{x:Static t:Txt.ShowUnlistedSettings}"
+            </DockPanel>
+            <WrapPanel Margin="0,0,0,4">
+                <ToggleButton Style="{StaticResource Chip}" Content="{x:Static t:Txt.ShowVirtualAdapters}" IsChecked="{Binding ShowVirtual}" Margin="0,0,8,6" />
+                <ToggleButton Style="{StaticResource Chip}" Content="{x:Static t:Txt.ShowUnlistedSettings}" IsChecked="{Binding ShowUnlisted}" Margin="0,0,8,6"
                               ToolTip="{x:Static t:Txt.NetShowUnlistedTip}" />
-                    <Border Width="1" Height="22" Background="{StaticResource BorderBrush}" Margin="10,0" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE895;" Command="{Binding RestartCommand}" ToolTip="{x:Static t:Txt.NetRestartAdapterTip}"
-                            AutomationProperties.Name="{x:Static t:Txt.RestartAdapter}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE945;" Command="{Binding RecommendedCommand}" Margin="6,0,0,0"
-                            ToolTip="{x:Static t:Txt.NetRecommendedTip}" AutomationProperties.Name="{x:Static t:Txt.NetRecommendedValues}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE7A7;" Command="{Binding DiscardCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.NetDiscardPending}" AutomationProperties.Name="{x:Static t:Txt.Discard}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE777;" Command="{Binding RestoreCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.RestoreOriginalTooltip}"
-                            AutomationProperties.Name="{x:Static t:Txt.RestoreOriginal}" />
-                    <Button Style="{StaticResource GpuToolApply}" Content="&#xE73E;" Command="{Binding ApplyCommand}" Margin="6,0,0,0" ToolTip="{Binding PendingText}" AutomationProperties.Name="{x:Static t:Txt.Apply}" />
-                </StackPanel>
-            </Grid>
+                <ToggleButton Style="{StaticResource Chip}" Content="{x:Static t:Txt.Details}" IsChecked="{Binding DetailsOpen}" Margin="0,0,8,6"
+                              Visibility="{Binding HasAdapters, Converter={StaticResource BoolToVis}}" />
+            </WrapPanel>
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NoAdapters}" Margin="2,0,0,10" Visibility="{Binding HasAdapters, Converter={StaticResource InverseBoolToVis}}" />
             <TextBlock Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" Margin="2,0,0,10"
                        Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
 
             <StackPanel Visibility="{Binding HasAdapters, Converter={StaticResource BoolToVis}}">
-                <!-- Adapter and driver -->
-                <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                <!-- Adapter and driver: on request. -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding DetailsOpen}">
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                            <TextBlock Style="{StaticResource CardTitle}" FontSize="16" Text="{Binding AdapterName}" VerticalAlignment="Center" />
-                            <Border Background="#1E4E8C" CornerRadius="4" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{x:Static t:Txt.NetNdisDriver}" FontSize="10.5" FontWeight="SemiBold" Foreground="#CFE3FF" />
-                            </Border>
-                        </StackPanel>
-                        <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,12" />
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding AdapterName}" Margin="0,0,0,10" />
                         <UniformGrid Columns="6">
                             <StackPanel Margin="0,0,12,0" ToolTip="{Binding DriverProvider}">
                                 <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.NetManufacturer}" />
-                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding Manufacturer}" />
+                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding Manufacturer}" ToolTip="{Binding Manufacturer}" />
                             </StackPanel>
                             <StackPanel Margin="0,0,12,0">
                                 <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.ColStatus}" />
-                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding AdapterStatus}" Foreground="#4DA3FF" />
+                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding AdapterStatus}" ToolTip="{Binding AdapterStatus}" />
                             </StackPanel>
                             <StackPanel Margin="0,0,12,0">
                                 <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.NetHardwareId}" />
-                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding HardwareId}" />
+                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding HardwareId}" ToolTip="{Binding HardwareId}" />
                             </StackPanel>
                             <StackPanel Margin="0,0,12,0">
                                 <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.NetDriverVersion}" />
-                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding DriverVersion}" />
+                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding DriverVersion}" ToolTip="{Binding DriverVersion}" />
                             </StackPanel>
                             <StackPanel Margin="0,0,12,0">
                                 <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.NetDriverFile}" />
-                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding DriverFile}" />
+                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding DriverFile}" ToolTip="{Binding DriverFile}" />
                             </StackPanel>
                             <StackPanel>
                                 <TextBlock Style="{StaticResource NicLabel}" Text="{x:Static t:Txt.UiRegistryKey}" />
-                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding RegistryKey}" FontFamily="Consolas" />
+                                <TextBlock Style="{StaticResource NicValue}" Text="{Binding RegistryKey}" ToolTip="{Binding RegistryKey}" FontFamily="Consolas" />
                             </StackPanel>
                         </UniformGrid>
                     </StackPanel>
                 </Border>
 
-                <!-- Advanced properties -->
-                <Border Style="{StaticResource NicSection}">
-                    <StackPanel>
-                        <Button Style="{StaticResource NicSectionHeader}" Command="{Binding ToggleCommand}" CommandParameter="advanced">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="{x:Static t:Txt.NetAdvancedProperties}" FontSize="15" FontWeight="SemiBold" />
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding AdvancedOpen, Converter={StaticResource ChevronAngle}}" />
-                            </Grid>
-                        </Button>
-                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding AdvancedOpen}">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="36" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                                <ItemsControl ItemsSource="{Binding AdvancedLeft}" Focusable="False" />
-                                <ItemsControl Grid.Column="2" ItemsSource="{Binding AdvancedRight}" Focusable="False" />
-                            </Grid>
-                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{Binding UnlistedNote}" Margin="0,10,0,0" TextWrapping="Wrap"
+                <w:AutoColumns MinColumnWidth="560" Spacing="16">
+                    <!-- Advanced properties -->
+                    <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.NetAdvancedProperties}" Tag="{Binding AdvancedText}" IsExpanded="{Binding AdvancedOpen, Mode=TwoWay}" Padding="0,0,0,4">
+                        <StackPanel>
+                            <ItemsControl ItemsSource="{Binding AdvancedRows}" Focusable="False" />
+                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{Binding UnlistedNote}" Margin="14,8,14,8" TextWrapping="Wrap"
                                        Visibility="{Binding UnlistedNote, Converter={StaticResource NotEmptyToVis}}" />
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- Interrupt moderation -->
-                <Border Style="{StaticResource NicSection}" Visibility="{Binding HasInterrupt, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <Button Style="{StaticResource NicSectionHeader}" Command="{Binding ToggleCommand}" CommandParameter="interrupt">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE950;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="{x:Static t:Txt.NetInterruptModeration}" FontSize="15" FontWeight="SemiBold" />
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding InterruptOpen, Converter={StaticResource ChevronAngle}}" />
-                            </Grid>
-                        </Button>
-                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding InterruptOpen}">
-                            <Border Background="#141414" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="13" Margin="0,1,10,0" VerticalAlignment="Top" />
-                                    <TextBlock Grid.Column="1" Text="{Binding InterruptNote}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Style="{StaticResource Secondary}" />
-                                </Grid>
-                            </Border>
-                            <ItemsControl ItemsSource="{Binding InterruptRows}" Focusable="False" />
+                    </Expander>
+                    <!-- Interrupt moderation (its trade-off is in each opened row) -->
+                    <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.NetInterruptModeration}" Tag="{Binding InterruptText}" IsExpanded="{Binding InterruptOpen, Mode=TwoWay}" Padding="0,0,0,4"
+                              Visibility="{Binding HasInterrupt, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl ItemsSource="{Binding InterruptRows}" Focusable="False" />
+                    </Expander>
+                    <!-- RSS -->
+                    <Expander Style="{StaticResource GroupCard}" Header="Receive Side Scaling" Tag="{Binding RssText}" IsExpanded="{Binding RssOpen, Mode=TwoWay}" Padding="0,0,0,4"
+                              Visibility="{Binding HasRss, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl ItemsSource="{Binding RssRows}" Focusable="False" />
+                    </Expander>
+                    <!-- Global TCP / UDP / offload -->
+                    <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.NetTcpUdpGlobals}" Tag="{Binding GlobalsText}" IsExpanded="{Binding GlobalsOpen, Mode=TwoWay}" Padding="0,0,0,4">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="14,8" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
+                            <ItemsControl ItemsSource="{Binding GlobalRows}" Focusable="False" />
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- RSS -->
-                <Border Style="{StaticResource NicSection}" Visibility="{Binding HasRss, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <Button Style="{StaticResource NicSectionHeader}" Command="{Binding ToggleCommand}" CommandParameter="rss">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE9F5;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="Receive Side Scaling" FontSize="15" FontWeight="SemiBold" />
+                    </Expander>
+                    <!-- DNS: applies right away (not a pending change). -->
+                    <Expander Style="{StaticResource GroupCard}" Header="DNS" IsExpanded="{Binding DnsOpen, Mode=TwoWay}" Padding="0,0,0,4"
+                              Visibility="{Binding HasDns, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <Expander Style="{StaticResource SettingItem}" AutomationProperties.Name="{x:Static t:Txt.NetDnsServers}">
+                                <Expander.Header>
+                                    <DockPanel>
+                                        <ItemsControl DockPanel.Dock="Right" Style="{StaticResource Segmented}" ItemsSource="{Binding DnsChoices}" Tag="{Binding SelectDnsCommand}" VerticalAlignment="Center"
+                                                      Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.NetDnsServers}" />
+                                        <TextBlock DockPanel.Dock="Left" Text="{x:Static t:Txt.NetDnsServers}" FontSize="13.5" VerticalAlignment="Center" />
+                                        <TextBlock Style="{StaticResource OneLine}" Text="{Binding DnsStatus}" ToolTip="{Binding DnsStatus}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                    </DockPanel>
+                                </Expander.Header>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource RowNote}" Margin="0" Text="{x:Static t:Txt.NetDnsServersTip}" />
+                                    <TextBlock Style="{StaticResource RowNote}" Text="{Binding DnsStatus}" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding RssOpen, Converter={StaticResource ChevronAngle}}" />
-                            </Grid>
-                        </Button>
-                        <ItemsControl Margin="18,4,18,14" ItemsSource="{Binding RssRows}" Focusable="False" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding RssOpen}" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Global TCP / UDP / offload -->
-                <Border Style="{StaticResource NicSection}">
-                    <StackPanel>
-                        <Button Style="{StaticResource NicSectionHeader}" Command="{Binding ToggleCommand}" CommandParameter="globals">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="{x:Static t:Txt.NetTcpUdpGlobals}" FontSize="15" FontWeight="SemiBold" />
-                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NetSystemWide}" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding GlobalsOpen, Converter={StaticResource ChevronAngle}}" />
-                            </Grid>
-                        </Button>
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="18,0,18,14" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
-                        <Grid Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding GlobalsOpen}">
-                            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="36" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                            <ItemsControl ItemsSource="{Binding GlobalsLeft}" Focusable="False" />
-                            <ItemsControl Grid.Column="2" ItemsSource="{Binding GlobalsRight}" Focusable="False" />
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- DNS: applies right away (not a pending change). -->
-                <Border Style="{StaticResource NicSection}" Visibility="{Binding HasDns, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <Button Style="{StaticResource NicSectionHeader}" Command="{Binding ToggleCommand}" CommandParameter="dns">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="DNS" FontSize="15" FontWeight="SemiBold" />
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding DnsOpen, Converter={StaticResource ChevronAngle}}" />
-                            </Grid>
-                        </Button>
-                        <StackPanel Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding DnsOpen}">
-                            <StackPanel Orientation="Horizontal">
-                                <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding DnsChoices}" Tag="{Binding SelectDnsCommand}" VerticalAlignment="Center"
-                                              AutomationProperties.Name="{x:Static t:Txt.NetDnsServers}" ToolTip="{x:Static t:Txt.NetDnsServersTip}" />
-                                <CheckBox Content="{x:Static t:Txt.NetDohEncrypt}" IsChecked="{Binding DnsEncrypted, Mode=OneWay}" Command="{Binding ToggleDnsEncryptionCommand}" Margin="16,0,0,0" VerticalAlignment="Center"
-                                          ToolTip="{x:Static t:Txt.NetDohTip}" ToolTipService.ShowOnDisabled="True" />
-                            </StackPanel>
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding DnsStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </Expander>
+                            <Expander Style="{StaticResource SettingItem}" AutomationProperties.Name="{x:Static t:Txt.NetDohEncrypt}">
+                                <Expander.Header>
+                                    <DockPanel LastChildFill="False">
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding DnsEncrypted, Mode=OneWay}" Command="{Binding ToggleDnsEncryptionCommand}"
+                                                  VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.NetDohEncrypt}" />
+                                        <TextBlock DockPanel.Dock="Left" Text="{x:Static t:Txt.NetDohEncrypt}" FontSize="13.5" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Expander.Header>
+                                <TextBlock Style="{StaticResource RowNote}" Margin="0" Text="{x:Static t:Txt.NetDohTip}" />
+                            </Expander>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- Bindings -->
-                <Border Style="{StaticResource NicSection}" Visibility="{Binding HasBindings, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <Button Style="{StaticResource NicSectionHeader}" Command="{Binding ToggleCommand}" CommandParameter="bindings">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="16" Margin="0,0,10,0" />
-                                    <TextBlock Text="{x:Static t:Txt.NetAdapterBindings}" FontSize="15" FontWeight="SemiBold" />
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource NicChevron}" w:Motion.Angle="{Binding BindingsOpen, Converter={StaticResource ChevronAngle}}" />
-                            </Grid>
-                        </Button>
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="18,0,18,14" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
-                        <Grid Margin="18,4,18,14" Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding BindingsOpen}">
-                            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="36" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                            <ItemsControl ItemsSource="{Binding BindingsLeft}" Focusable="False" />
-                            <ItemsControl Grid.Column="2" ItemsSource="{Binding BindingsRight}" Focusable="False" />
-                        </Grid>
-                    </StackPanel>
-                </Border>
+                    </Expander>
+                    <!-- Bindings -->
+                    <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.NetAdapterBindings}" Tag="{Binding BindingsText}" IsExpanded="{Binding BindingsOpen, Mode=TwoWay}" Padding="0,0,0,4"
+                              Visibility="{Binding HasBindings, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="14,8" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
+                            <ItemsControl ItemsSource="{Binding BindingRows}" Focusable="False" />
+                        </StackPanel>
+                    </Expander>
+                </w:AutoColumns>
             </StackPanel>
             <TextBlock Style="{StaticResource PageMessage}" />
         </StackPanel>

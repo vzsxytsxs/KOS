@@ -23,6 +23,8 @@ public sealed class MonitorCard(string key, string title, string graph) : Observ
 
     public string Key { get; } = key;
     public string Title { get => _title; set => Set(ref _title, value); }
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public string Subtitle { get => _subtitle; set => Set(ref _subtitle, value); }
     public string Value { get => _value; set => Set(ref _value, value); }
     /// <summary>Second line of its row (model, speed, drive letters).</summary>

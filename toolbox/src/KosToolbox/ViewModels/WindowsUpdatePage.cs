@@ -6,14 +6,19 @@ using KosToolbox.Core.Updates;
 
 namespace KosToolbox.ViewModels;
 
-public sealed class WuUpdateRowViewModel(WuUpdate update) : ObservableObject
+public sealed class WuUpdateRowViewModel(WuUpdate update, Action? changed = null) : ObservableObject
 {
     bool _checked;
     public WuUpdate Update { get; } = update;
     public string Title => Update.Title;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public string Detail => string.Join(" · ", new[] { Update.Kb, Update.Category, Update.Size > 0 ? Txt.Size(Update.Size) : null, Update.Hidden ? Txt.WuHidden : null }
         .Where(s => !string.IsNullOrEmpty(s)));
-    public bool IsChecked { get => _checked; set { if (Set(ref _checked, value)) CommandManager.InvalidateRequerySuggested(); } }
+    public string Kind => Update.Category;
+    public string SizeText => Update.Size > 0 ? Txt.Size(Update.Size) : "";
+    public bool IsHidden => Update.Hidden;
+    public bool IsChecked { get => _checked; set { if (Set(ref _checked, value)) { changed?.Invoke(); CommandManager.InvalidateRequerySuggested(); } } }
 }
 
 /// <summary>
@@ -28,6 +33,7 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
 
     readonly IWindowsUpdateService _updates;
     readonly Func<bool> _isAdmin;
+    readonly PendingBar _bar;
 
     public WindowsUpdatePageViewModel() : this(new RealWindowsUpdateService(), () => Elevation.IsAdmin) { }
 
@@ -42,7 +48,14 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
         HideCommand = new AsyncCommand(() => SetHiddenAsync(true), () => !_busy && Checked.Any(r => !r.Update.Hidden && !r.Update.Mandatory));
         ShowCommand = new AsyncCommand(() => SetHiddenAsync(false), () => !_busy && Checked.Any(r => r.Update.Hidden));
         OpenKosStateCommand = new RelayCommand(() => KosStatePageViewModel.Open?.Invoke());
+        // The checked updates that can be installed wait on the window's bar. Its Apply is always there: the page's own guard (busy) runs inside it.
+        _bar = UsePending(() => InstallCommand.CanExecute(null) ? InstallAsync() : Task.CompletedTask,
+            () => { if (!_busy) foreach (var r in _rows) r.IsChecked = false; },
+            n => Txt.WuToInstall(n, Checked.Where(r => !r.Update.Hidden).Sum(r => r.Update.Size)), Txt.WuInstallSelected);
     }
+
+    /// <summary>A hidden update is never installed: it does not count (Show selected again is its own button).</summary>
+    void UpdateBar() => _bar.Count = Checked.Count(r => !r.Update.Hidden);
 
     public ICommand SearchCommand { get; }
     public ICommand InstallCommand { get; }
@@ -51,9 +64,14 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
     public ICommand OpenKosStateCommand { get; }
     public ICommand RestartAsAdminCommand { get; } = new RelayCommand(SettingsViewModel.RestartAsAdmin);
     public bool NeedsAdmin => !_isAdmin();
-    public IReadOnlyList<WuUpdateRowViewModel> Rows { get => _rows; private set { Set(ref _rows, value); Raise(nameof(HasRows)); } }
+    public IReadOnlyList<WuUpdateRowViewModel> Rows { get => _rows; private set { Set(ref _rows, value); Raise(nameof(HasRows)); UpdateBar(); } }
     public bool HasRows => _rows.Count > 0;
-    public string? Status { get => _status; private set => Set(ref _status, value); }
+    public string? Status { get => _status; private set { if (Set(ref _status, value)) { Raise(nameof(Headline)); Raise(nameof(More)); } } }
+    int Cut => _status?.IndexOf(". ", StringComparison.Ordinal) ?? -1;
+    /// <summary>The state card's sentence: the first one of what the last operation said, or that nothing was searched yet.</summary>
+    public string Headline => _status is null ? Txt.WuNotSearched : Cut < 0 ? _status : _status[..(Cut + 1)];
+    /// <summary>The rest of what the last operation said (what was not installed, the new count), under the sentence at text size.</summary>
+    public string? More => Cut < 0 ? null : _status![(Cut + 2)..];
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
     /// <summary>Updates were installed in this run: they can put back what the KOS changed, so the page points to the KOS state check.</summary>
@@ -72,7 +90,7 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
         try
         {
             var found = await _updates.SearchAsync();
-            Rows = found.Select(u => new WuUpdateRowViewModel(u)).ToList();
+            Rows = found.Select(u => new WuUpdateRowViewModel(u, UpdateBar)).ToList();
             _searched = true;
             var hidden = found.Count(u => u.Hidden);
             Report(found.Count == 0 ? Txt.WuNoneOffered

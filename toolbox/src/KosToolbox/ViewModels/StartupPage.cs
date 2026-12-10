@@ -16,6 +16,8 @@ public sealed class StartupRowViewModel(StartupEntry entry) : ObservableObject
 
     public StartupEntry Entry { get; } = entry;
     public string Name => Entry.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Source => Entry.Source;
     public string Status => Entry.StatusText;
     public string StartupType => Entry.StartupType;
@@ -24,6 +26,13 @@ public sealed class StartupRowViewModel(StartupEntry entry) : ObservableObject
     public bool IsDisabled => Entry.Enabled == false;
     public bool IsUnknown => Entry.Enabled is null;
     public bool IsCritical => Entry.CriticalReason is not null;
+    /// <summary>What the row's switch shows: on only when the entry reads as enabled.</summary>
+    public bool IsOn => Entry.Enabled == true;
+    public bool CanToggle => Entry.CanToggle;
+    /// <summary>Why the row has its state as text and no switch.</summary>
+    public string? ReadOnlyTip => Entry.CanToggle ? null : Entry.ReadOnlyReason ?? Txt.StateUnknownCantChange;
+    /// <summary>The switch flips by itself on a click; when nothing was changed (a declined question) it must show what was read again.</summary>
+    internal void Reread() => Raise(nameof(IsOn));
     public string SearchText => $"{Name} {Source} {Command} {Entry.Location} {StartupType} {Entry.Publisher} {Signer}";
     string? _signer;
     /// <summary>Who signed the file ("" while being checked or without a file; "Not signed" when nobody did).</summary>
@@ -56,8 +65,12 @@ public sealed class StartupRowViewModel(StartupEntry entry) : ObservableObject
 /// (Microsoft tasks, hidden ones and services). Drivers only with their own filter and a warning. Nothing is deleted; one entry
 /// at a time, through the source's own mechanism.
 /// </summary>
+/// <summary>What the window's drawer shows for the selected entry: the page's own data, under a type of its own for the drawer's template.</summary>
+public sealed record StartupDrawer(StartupPageViewModel Page);
+
 public sealed class StartupPageViewModel : PageViewModel
 {
+    readonly StartupDrawer _details;
     const string FilterAll = "all", FilterLogon = "logon", FilterTasks = "tasks", FilterServices = "services", FilterDrivers = "drivers", FilterHooks = "hooks";
     bool _hideMicrosoft;
     readonly IStartupService _svc;
@@ -107,8 +120,14 @@ public sealed class StartupPageViewModel : PageViewModel
         SelectModeCommand = new AsyncCommand(p => SetModeAsync((string)p! == Txt.Advanced), _ => !_loading && !_busy);
         _filters = BuildFilters();
         _filter = _filters[0];
-        EnableCommand = new AsyncCommand(() => ToggleAsync(true), () => CanToggle(false));
-        DisableCommand = new AsyncCommand(() => ToggleAsync(false), () => CanToggle(true));
+        EnableCommand = new AsyncCommand(() => ToggleAsync(_selected, true), () => CanToggle(false));
+        DisableCommand = new AsyncCommand(() => ToggleAsync(_selected, false), () => CanToggle(true));
+        // A row's switch acts on its own row (the selected one or not): on becomes off and off becomes on, from what was read.
+        ToggleCommand = new AsyncCommand(p => p is StartupRowViewModel { Entry.Enabled: { } on } row ? ToggleAsync(row, !on) : Task.CompletedTask,
+            p => !_busy && !_loading && p is StartupRowViewModel { CanToggle: true });
+        _details = new StartupDrawer(this);
+        // The window's Esc closes the drawer: the row is then no longer the selected one, so a click on it opens the drawer again.
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Drawer) && Drawer is null) Selected = null; };
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
         RemoveCommand = new AsyncCommand(p => RemoveAsync(p as StartupRowViewModel ?? _selected), p => !_busy && !_loading && (p as StartupRowViewModel ?? _selected) is { CanRemove: true });
         DelayChoices = new[] { new OptionItem("0", Txt.StartupAtSignIn) }.Concat(DelayedStartup.Choices.Select(s => new OptionItem(s.ToString(), s < 60 ? $"{s} s" : $"{s / 60} min"))).ToArray();
@@ -183,6 +202,7 @@ public sealed class StartupPageViewModel : PageViewModel
     public IReadOnlyList<OptionItem> Modes { get; }
     public ICommand SelectModeCommand { get; }
     public ICommand EnableCommand { get; }
+    public ICommand ToggleCommand { get; }
     public ICommand DisableCommand { get; }
     public ICommand ClearSearchCommand { get; }
 
@@ -191,8 +211,10 @@ public sealed class StartupPageViewModel : PageViewModel
     public bool IsLoading { get => _loading; private set { if (Set(ref _loading, value)) CommandManager.InvalidateRequerySuggested(); } }
     public double Progress { get => _progress; private set => Set(ref _progress, value); }
     public string? ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
-    public string Coverage { get => _coverage; private set => Set(ref _coverage, value); }
-    public string CountText { get => _count; private set => Set(ref _count, value); }
+    public string Coverage { get => _coverage; private set { if (Set(ref _coverage, value)) Raise(nameof(Foot)); } }
+    public string CountText { get => _count; private set { if (Set(ref _count, value)) Raise(nameof(Foot)); } }
+    /// <summary>The one line under the list: how many entries show and what was read.</summary>
+    public string Foot => string.Join(" · ", new[] { _count, _coverage }.Where(s => s.Length > 0));
     public IReadOnlyList<string> Problems { get => _problems; private set { Set(ref _problems, value); Raise(nameof(HasProblems)); } }
     public bool HasProblems => _problems.Count > 0;
     public string? Message { get => _message; private set => Set(ref _message, value); }
@@ -231,6 +253,7 @@ public sealed class StartupPageViewModel : PageViewModel
         set
         {
             if (!Set(ref _selected, value)) return;
+            Drawer = value is null ? null : _details;
             Raise(nameof(HasSelection));
             Raise(nameof(SelectedDetails));
             Raise(nameof(SelectedWarning));
@@ -369,15 +392,15 @@ public sealed class StartupPageViewModel : PageViewModel
 
     bool CanToggle(bool enabled) => !_busy && !_loading && _selected?.Entry is { CanToggle: true } e && e.Enabled == enabled;
 
-    async Task ToggleAsync(bool enable)
+    async Task ToggleAsync(StartupRowViewModel? row, bool enable)
     {
-        if (_selected?.Entry is not { CanToggle: true } e) return;
+        if (row?.Entry is not { CanToggle: true } e) return;
         var kind = e.Group switch { StartupGroup.Drivers => Txt.WordDriver, StartupGroup.Services => Txt.WordService, StartupGroup.ScheduledTasks => Txt.WordTask, _ => Txt.WordEntry };
         // Disabling something critical or part of Windows itself: applies and warns in a notification.
         var warning = enable ? null : e.CriticalReason is { } critical ? Txt.CriticalWarning(kind, critical) : e.WindowsComponent ? Txt.WindowsComponentWarning(kind) : null;
         // A service of a High-risk entry (Windows Update, the firewall) is disabled here around that entry's own confirmation: ask here.
         if (!enable && e.ServiceName is { } service && TweakEngine.HighRiskNotesForServices([service]) is { Count: > 0 } notes
-            && !_confirmer.Confirm(Txt.RiskTitle(e.Name), Txt.RiskMessage(string.Join("\n\n", notes)), Txt.RiskApply)) return;
+            && !_confirmer.Confirm(Txt.RiskTitle(e.Name), Txt.RiskMessage(string.Join("\n\n", notes)), Txt.RiskApply)) { row.Reread(); return; }
 
         _busy = true;
         IsError = false;

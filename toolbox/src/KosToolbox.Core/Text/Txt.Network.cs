@@ -10,7 +10,11 @@ public static partial class Txt
     public static string ShowUnlistedSettings => L("Show settings this driver doesn't list", "Mostrar configurações que este driver não lista");
     public static string NetworkAdapter => L("Adapter", "Adaptador");
     public static string ShowVirtualAdapters => L("Show virtual adapters", "Mostrar adaptadores virtuais");
-    public static string RestartAdapter => L("Restart the adapter after applying", "Reiniciar o adaptador depois de aplicar");
+    public static string NetRestartNow => L("Restart adapter", "Reiniciar adaptador");
+    public static string NetKosRecommends(string value) => L($"KOS recommends {value}", $"O KOS recomenda {value}");
+    public static string NetUseRecommended => L("Use the recommended value", "Usar o valor recomendado");
+    public static string NetNotRecommended(int n) => L($"{n} not at the recommended value", $"{n} fora do valor recomendado");
+    public static string NetApplyNote => L("The connection drops for a few seconds.", "A conexão cai por alguns segundos.");
     public static string NoAdapters => L("No network adapter found.", "Nenhum adaptador de rede encontrado.");
     public static string NoProperties => L("This adapter's driver doesn't describe any advanced properties.", "O driver deste adaptador não descreve nenhuma propriedade avançada.");
     public static string DefaultPill => L("Default", "Padrão");
