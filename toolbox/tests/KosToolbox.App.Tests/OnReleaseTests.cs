@@ -79,7 +79,8 @@ public sealed class OnReleaseTests
     public void ThePeripheralsPageListsTheTiles_TheHeadTheTabs_AndEveryCardShowsOnItsTabOnly()
     {
         var xaml = AntiCheatViewModelTests.Source("Views", "PeripheralTemplates.xaml");
-        Assert.Contains("Style=\"{StaticResource DeviceList}\" ItemsSource=\"{Binding Tiles}\" SelectedItem=\"{Binding SelectedDevice, Mode=TwoWay}\"", xaml);
+        Assert.Contains("<ListBox ItemsSource=\"{Binding Tiles}\" SelectedItem=\"{Binding SelectedDevice, Mode=TwoWay}\"", xaml);
+        Assert.Contains("<Style TargetType=\"ListBox\" BasedOn=\"{StaticResource DeviceList}\">", xaml);
         Assert.Contains("Style=\"{StaticResource TabList}\" ItemsSource=\"{Binding Tabs}\" SelectedItem=\"{Binding SelectedTab, Mode=TwoWay}\"", xaml);
         foreach (var (shows, times) in new[] { ("ShowsPerformance", 1), ("ShowsLighting", 1), ("ShowsKeys", 1), ("ShowsCorsair", 1), ("ShowsShark", 1), ("ShowsPower", 1),
                      ("ShowsGamemode", 1), ("ShowsTest", 1), ("ShowsDetails", 3) })

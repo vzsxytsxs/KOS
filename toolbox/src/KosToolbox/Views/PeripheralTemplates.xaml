@@ -865,9 +865,34 @@
         <DockPanel x:Name="page">
             <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <ListBox Style="{StaticResource DeviceList}" ItemsSource="{Binding Tiles}" SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                         ItemTemplate="{StaticResource PeripheralTile}" AutomationProperties.Name="{x:Static t:Txt.PageDevices}" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,6,0,0"><!-- after the tiles in the Tab order too -->
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <!-- A narrow page (a small window, the drawer open): the tiles take the whole row and the link and the button go under them. -->
+                <ListBox ItemsSource="{Binding Tiles}" SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                         ItemTemplate="{StaticResource PeripheralTile}" AutomationProperties.Name="{x:Static t:Txt.PageDevices}">
+                    <ListBox.Style>
+                        <Style TargetType="ListBox" BasedOn="{StaticResource DeviceList}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=!940}" Value="{x:Static Visibility.Visible}">
+                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.Style>
+                </ListBox>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top"><!-- after the tiles in the Tab order too -->
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Grid.Column" Value="1" />
+                            <Setter Property="Margin" Value="12,6,0,0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=!940}" Value="{x:Static Visibility.Visible}">
+                                    <Setter Property="Grid.Row" Value="1" />
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                    <Setter Property="Margin" Value="0,0,0,6" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
                     <Button Style="{StaticResource LinkButton}" Content="{Binding OthersText}" Command="{Binding OthersCommand}" VerticalAlignment="Center"
                             Visibility="{Binding HasOthers, Converter={StaticResource BoolToVis}}" />
                     <Button Content="{x:Static t:Txt.PeripheralSync}" Command="{Binding SyncCommand}" VerticalAlignment="Center" Margin="14,0,0,0"
