@@ -40,18 +40,11 @@
     <DataTemplate DataType="{x:Type vm:StartupRowViewModel}">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2*" MaxWidth="320" />
-                <ColumnDefinition Width="1.4*" MaxWidth="190" />
-                <ColumnDefinition Width="0.9*" MaxWidth="110" />
-                <ColumnDefinition Width="1.4*" MaxWidth="190" />
-                <ColumnDefinition Width="1.3*" MaxWidth="200" />
-                <ColumnDefinition Width="2.4*" />
-                <ColumnDefinition Width="40" />
+                <ColumnDefinition Width="2.2*" />
+                <ColumnDefinition Width="1.5*" />
+                <ColumnDefinition Width="1.3*" />
+                <ColumnDefinition Width="110" />
             </Grid.ColumnDefinitions>
-            <!-- Remove the entry (with backup); disabled with the reason in the tooltip when it can't be done. -->
-            <Button Grid.Column="6" Style="{StaticResource IconButton}" Content="&#xE74D;" FontSize="13" Width="30" Height="28" HorizontalAlignment="Right"
-                    CommandParameter="{Binding}" Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                    ToolTip="{Binding RemoveTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{x:Static t:Txt.Remove}" />
             <DockPanel Margin="0,0,10,0">
                 <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality" />
@@ -60,29 +53,51 @@
                            Visibility="{Binding IsCritical, Converter={StaticResource BoolToVis}}" />
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" VerticalAlignment="Center" />
             </DockPanel>
-            <TextBlock Grid.Column="1" Text="{Binding Source}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}"
-                       Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="2" Text="{Binding Status}" Margin="0,0,10,0" VerticalAlignment="Center">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsDisabled}" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsUnknown}" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-            <TextBlock Grid.Column="3" Text="{Binding StartupType}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StartupType}"
+            <TextBlock Grid.Column="1" Text="{Binding Signer}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Signer}"
                        Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="4" Text="{Binding Signer}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Signer}"
+            <TextBlock Grid.Column="2" Text="{Binding StartupType}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StartupType}"
                        Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="5" Text="{Binding Command}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Command}"
-                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" />
+            <!-- On or off, on the row itself; an entry that can't be changed has its state as text, the reason in the tooltip and in the drawer. -->
+            <CheckBox Grid.Column="3" Style="{StaticResource Switch}" HorizontalAlignment="Right" VerticalAlignment="Center" IsChecked="{Binding IsOn, Mode=OneWay}"
+                      Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
+                      Visibility="{Binding CanToggle, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding Name}" />
+            <TextBlock Grid.Column="3" Style="{StaticResource OneLine}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding Status}"
+                       ToolTip="{Binding ReadOnlyTip}" Visibility="{Binding CanToggle, Converter={StaticResource InverseBoolToVis}}" />
         </Grid>
+    </DataTemplate>
+
+    <!-- The selected entry, in the window's drawer: its switch, when it starts, how its state was read, Remove. -->
+    <DataTemplate DataType="{x:Type vm:StartupDrawer}">
+        <StackPanel DataContext="{Binding Page}">
+            <DockPanel Margin="0,0,0,4">
+                <Image DockPanel.Dock="Left" Source="{Binding Selected.Icon}" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center" />
+                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Selected.Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Selected.Name}"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{Binding Selected.Source}" Margin="0,0,0,10" />
+            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{Binding SelectedWarning}" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,10"
+                       Visibility="{Binding SelectedWarning, Converter={StaticResource NotEmptyToVis}}" />
+            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{Binding SelectedReadOnly}" Margin="0,0,0,10"
+                       Visibility="{Binding SelectedReadOnly, Converter={StaticResource NotEmptyToVis}}" />
+            <Border Style="{StaticResource FieldRow}" Visibility="{Binding Selected.CanToggle, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" IsChecked="{Binding Selected.IsOn, Mode=OneWay}"
+                              Command="{Binding ToggleCommand}" CommandParameter="{Binding Selected}" AutomationProperties.Name="{x:Static t:Txt.StartupWithWindows}" />
+                    <TextBlock Text="{x:Static t:Txt.StartupWithWindows}" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource FieldRow}" Visibility="{Binding CanDelaySelected, Converter={StaticResource BoolToVis}}" ToolTip="{x:Static t:Txt.StartupDelayTip}">
+                <StackPanel>
+                    <TextBlock Text="{x:Static t:Txt.StartupStarts}" Margin="0,0,0,8" />
+                    <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding DelayChoices}" Tag="{Binding SelectDelayCommand}" HorizontalAlignment="Left"
+                                  AutomationProperties.Name="{x:Static t:Txt.StartupStarts}" />
+                </StackPanel>
+            </Border>
+            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.Details}" Margin="0,14,0,6" />
+            <ItemsControl ItemsSource="{Binding SelectedDetails}" ItemTemplate="{StaticResource DetailRow}" Grid.IsSharedSizeScope="True" Focusable="False" />
+            <Button Content="{x:Static t:Txt.Remove}" HorizontalAlignment="Left" Margin="0,16,0,0" Command="{Binding RemoveCommand}"
+                    ToolTip="{Binding Selected.RemoveTip}" ToolTipService.ShowOnDisabled="True" />
+        </StackPanel>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:StartupPageViewModel}">
@@ -90,106 +105,79 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <DockPanel LastChildFill="False">
-                <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Modes}" Tag="{Binding SelectModeCommand}" VerticalAlignment="Center"
-                              AutomationProperties.Name="{x:Static t:Txt.Mode}" />
-                <ComboBox ItemsSource="{Binding Filters}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedFilter, Mode=TwoWay}"
-                          Margin="10,0,0,0" MinWidth="200" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.SourceFilter}" />
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                <CheckBox Content="{x:Static t:Txt.HideMicrosoft}" IsChecked="{Binding HideMicrosoft}" ToolTip="{x:Static t:Txt.HideMicrosoftTip}" Margin="14,0,0,0" VerticalAlignment="Center" />
-                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding CountText}" VerticalAlignment="Center" />
+            <!-- One row of filters: the mode, where the entries come from, the Microsoft-signed ones, the text filter. -->
+            <DockPanel>
+                <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" VerticalAlignment="Top" Margin="8,0,0,0" />
+                <WrapPanel>
+                    <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Modes}" Tag="{Binding SelectModeCommand}" VerticalAlignment="Top" Margin="0,0,12,6"
+                                  ToolTip="{Binding ModeDetail}" AutomationProperties.Name="{x:Static t:Txt.Mode}" />
+                    <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter, Mode=TwoWay}" DisplayMemberPath="Label"
+                             AutomationProperties.Name="{x:Static t:Txt.SourceFilter}" VerticalAlignment="Center" />
+                    <ToggleButton Style="{StaticResource Chip}" Content="{x:Static t:Txt.HideMicrosoft}" IsChecked="{Binding HideMicrosoft}" ToolTip="{x:Static t:Txt.HideMicrosoftTip}"
+                                  Margin="0,0,8,6" VerticalAlignment="Center" />
+                </WrapPanel>
             </DockPanel>
 
-            <StackPanel Grid.Row="1" Margin="0,10,0,6">
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding ModeDetail}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Coverage}" FontSize="12" Margin="0,3,0,0" />
-                <ItemsControl ItemsSource="{Binding Problems}" Focusable="False" Margin="0,3,0,0">
+            <StackPanel Grid.Row="1" Margin="0,2,0,6">
+                <ItemsControl ItemsSource="{Binding Problems}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding}" Foreground="{StaticResource WarningBrush}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <StackPanel Margin="0,6,0,0" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
+                <StackPanel Margin="0,4,0,0" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
                     <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding ProgressText}" FontSize="12" Margin="0,4,0,0" />
                 </StackPanel>
-                <TextBlock Style="{StaticResource PageMessage}" Margin="0,4,0,0" />
+                <TextBlock Style="{StaticResource PageMessage}" />
             </StackPanel>
 
-            <!-- Column headers (same proportions as the rows; 10 px padding and 10 px for the scroll bar). -->
-            <Grid Grid.Row="2" Margin="10,4,20,4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" MaxWidth="320" />
-                    <ColumnDefinition Width="1.4*" MaxWidth="190" />
-                    <ColumnDefinition Width="0.9*" MaxWidth="110" />
-                    <ColumnDefinition Width="1.4*" MaxWidth="190" />
-                    <ColumnDefinition Width="1.3*" MaxWidth="200" />
-                    <ColumnDefinition Width="2.4*" />
-                    <ColumnDefinition Width="40" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColName}" Margin="24,0,0,0" />
-                <TextBlock Grid.Column="1" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColSource}" />
-                <TextBlock Grid.Column="2" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColStatus}" />
-                <TextBlock Grid.Column="3" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColStartupType}" />
-                <TextBlock Grid.Column="4" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColSigner}" />
-                <TextBlock Grid.Column="5" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColCommand}" />
-            </Grid>
-
-            <Border Grid.Row="3" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
-                <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding View}" SelectedItem="{Binding Selected, Mode=TwoWay}"
-                         SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.PageStartup}">
-                    <ListBox.GroupStyle>
-                        <GroupStyle>
-                            <GroupStyle.HeaderTemplate>
-                                <DataTemplate>
-                                    <TextBlock Style="{StaticResource SectionTitle}" Margin="4,12,0,4">
-                                        <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding ItemCount, Mode=OneWay, StringFormat=' ({0})'}" />
-                                    </TextBlock>
-                                </DataTemplate>
-                            </GroupStyle.HeaderTemplate>
-                        </GroupStyle>
-                    </ListBox.GroupStyle>
-                </ListBox>
+            <!-- The table: a click on a row opens it in the drawer. -->
+            <Border Grid.Row="2" Style="{StaticResource Card}" Padding="6,10,6,6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <!-- Column headers (same proportions as the rows; 10 px padding and 10 px for the scroll bar). -->
+                    <Grid Margin="10,2,20,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2.2*" />
+                            <ColumnDefinition Width="1.5*" />
+                            <ColumnDefinition Width="1.3*" />
+                            <ColumnDefinition Width="110" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColName}" Margin="24,0,0,0" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColSigner}" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColStartupType}" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColStatus}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+                        <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding View}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                 SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.PageStartup}">
+                            <ListBox.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource SectionTitle}" Margin="4,12,0,4">
+                                                <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding ItemCount, Mode=OneWay, StringFormat=' ({0})'}" />
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListBox.GroupStyle>
+                        </ListBox>
+                    </Border>
+                </Grid>
             </Border>
 
-            <!-- Details of the selected entry: how the state was read and what the change does. -->
-            <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,10,0,0" MaxHeight="260"
-                    Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding Selected}">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                            <Button Content="{x:Static t:Txt.Enable}" MinWidth="92" Command="{Binding EnableCommand}" />
-                            <Button Content="{x:Static t:Txt.Disable}" MinWidth="92" Margin="8,0,0,0" Command="{Binding DisableCommand}" />
-                            <Button Content="{x:Static t:Txt.Remove}" MinWidth="92" Margin="8,0,0,0" Command="{Binding RemoveCommand}" ToolTip="{Binding Selected.RemoveTip}" ToolTipService.ShowOnDisabled="True" />
-                        </StackPanel>
-                        <StackPanel Margin="0,0,16,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding Selected.Icon}" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Selected.Name}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding SelectedWarning}" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0"
-                                       Visibility="{Binding SelectedWarning, Converter={StaticResource NotEmptyToVis}}" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding SelectedReadOnly}" Margin="0,6,0,0"
-                                       Visibility="{Binding SelectedReadOnly, Converter={StaticResource NotEmptyToVis}}" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding CanDelaySelected, Converter={StaticResource BoolToVis}}"
-                                        ToolTip="{x:Static t:Txt.StartupDelayTip}">
-                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StartupStarts}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding DelayChoices}" Tag="{Binding SelectDelayCommand}" VerticalAlignment="Center"
-                                              AutomationProperties.Name="{x:Static t:Txt.StartupStarts}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </DockPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-                        <ItemsControl ItemsSource="{Binding SelectedDetails}" ItemTemplate="{StaticResource DetailRow}" Grid.IsSharedSizeScope="True" Focusable="False" />
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
+            <!-- How many entries show and what was read, in one line (whole in its tooltip); what the mode covers is the mode selector's tooltip. -->
+            <TextBlock Grid.Row="3" Style="{StaticResource OneLine}" Text="{Binding Foot}" ToolTip="{Binding Foot}" Margin="2,8,0,0" />
         </Grid>
     </DataTemplate>
 

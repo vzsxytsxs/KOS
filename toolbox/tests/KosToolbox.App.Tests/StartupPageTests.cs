@@ -939,6 +939,110 @@ public sealed class StartupPageTests : IDisposable
         Assert.Contains(Toasted(), t => t.Kind == ToastKind.Warning && t.Message == "Windows Task: " + Txt.WindowsComponentWarning(Txt.WordTask));
     }
 
+    // ---------- Phase 18: the row's switch and the drawer ----------
+
+    [Fact]
+    public async Task ARowsSwitchChangesItsOwnRow_NotTheSelectedOne_FromWhatWasRead()
+    {
+        var rig = await Shown();
+        Select(rig, "run|alpha");                                   // another row is the selected one
+        var beta = Rows(rig).First(x => x.Entry.Id == "run|beta");
+        Assert.False(beta.IsOn);
+        Assert.True(rig.Page.ToggleCommand.CanExecute(beta));
+
+        await Do(rig, rig.Page.ToggleCommand, beta);                // off: the switch turns it on
+
+        Assert.Contains("enable run|beta", rig.Svc.Calls);
+        Assert.DoesNotContain(rig.Svc.Calls, c => c.Contains("run|alpha") && !c.StartsWith("delay?"));
+        Assert.True(Rows(rig).First(x => x.Entry.Id == "run|beta").IsOn);       // shown from the fresh read
+        Assert.Equal("run|alpha", rig.Page.Selected?.Entry.Id);
+
+        rig.Svc.ForgetCalls();
+        await Do(rig, rig.Page.ToggleCommand, Rows(rig).First(x => x.Entry.Id == "run|alpha"));   // on: the switch turns it off
+        Assert.Contains("disable run|alpha", rig.Svc.Calls);
+        Assert.False(Rows(rig).First(x => x.Entry.Id == "run|alpha").IsOn);
+    }
+
+    [Fact]
+    public async Task ARowThatCannotBeChangedHasNoSwitch_AndSaysWhy()
+    {
+        var rig = await Shown();
+        var locked = Rows(rig).First(x => x.Entry.Id == "run|locked");
+        var mystery = Rows(rig).First(x => x.Entry.Id == "task|mystery");
+
+        Assert.False(locked.CanToggle);
+        Assert.Equal("Set by a policy.", locked.ReadOnlyTip);
+        Assert.False(mystery.CanToggle);
+        Assert.Equal(Txt.StateUnknownCantChange, mystery.ReadOnlyTip);
+        Assert.False(rig.Page.ToggleCommand.CanExecute(locked));
+        Assert.False(rig.Page.ToggleCommand.CanExecute(mystery));
+        Assert.False(rig.Page.ToggleCommand.CanExecute(null));
+        rig.Page.ToggleCommand.Execute(locked);
+        await Task.Delay(100);
+        Assert.Empty(rig.Svc.Calls);
+
+        var alpha = Rows(rig).First(x => x.Entry.Id == "run|alpha");
+        Assert.True(alpha.CanToggle);
+        Assert.Null(alpha.ReadOnlyTip);
+    }
+
+    [Fact]
+    public async Task ADeclinedSwitchChangesNothing_AndShowsWhatWasReadAgain()
+    {
+        var rig = await Shown(confirm: false);
+        var wu = Rows(rig).First(x => x.Entry.Id == "svc|wu");
+        var told = 0;
+        wu.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StartupRowViewModel.IsOn)) told++; };
+
+        rig.Page.ToggleCommand.Execute(wu);                          // the control flipped by itself on the click
+        await Task.Delay(100);
+
+        Assert.Single(rig.Confirmer.Asked);
+        Assert.Empty(rig.Svc.Calls);
+        Assert.True(wu.IsOn);
+        Assert.Equal(1, told);                                       // the switch is told to show the read state again
+    }
+
+    [Fact]
+    public async Task SelectingARowOpensItInTheDrawer_ClosingTheDrawerUnselectsIt_SoAClickOpensItAgain()
+    {
+        var rig = await Shown();
+        Assert.Null(rig.Page.Drawer);
+
+        Select(rig, "run|alpha");
+        var drawer = Assert.IsType<StartupDrawer>(rig.Page.Drawer);
+        Assert.Same(rig.Page, drawer.Page);
+
+        Select(rig, "run|beta");                                     // another row: the same drawer shows it
+        Assert.Same(drawer, rig.Page.Drawer);
+
+        rig.Page.Drawer = null;                                      // the window's Esc
+        Assert.Null(rig.Page.Selected);
+        Assert.False(rig.Page.HasSelection);
+
+        Select(rig, "run|beta");
+        Assert.NotNull(rig.Page.Drawer);
+
+        await Do(rig, rig.Page.RemoveCommand);                       // the entry is gone after the read: so is the drawer
+        Assert.Null(rig.Page.Selected);
+        Assert.Null(rig.Page.Drawer);
+    }
+
+    [Fact]
+    public async Task TheLineUnderTheListSaysHowManyEntriesShowAndWhatWasRead()
+    {
+        var rig = NewRig();
+        Assert.Equal("", rig.Page.Foot);
+        await rig.Page.RefreshAsync();
+        await Quiet(rig);
+        Assert.Equal(rig.Page.CountText + " \u00B7 " + rig.Page.Coverage, rig.Page.Foot);
+        var told = 0;
+        rig.Page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StartupPageViewModel.Foot)) told++; };
+        rig.Page.SearchText = "alpha";
+        Assert.StartsWith(Txt.EntriesCount(1, 9), rig.Page.Foot);
+        Assert.NotEqual(0, told);
+    }
+
     [Fact]
     public async Task DisablingTheServiceOfAHighRiskEntryAsksFirstAndDoesNothingIfDeclined()
     {
