@@ -4,7 +4,6 @@
 public static partial class Txt
 {
     // ---------- XAML ----------
-    public static string AppsCheckTip => L("Check to uninstall several programs in one run", "Marque para desinstalar vários programas de uma vez");
     public static string AppsUninstallCheckedTip => L("Removes the checked programs one after another: silently when the uninstaller allows it (it can't be stopped midway), else with its own wizard. Then one leftovers search for all of them.", "Remove os programas marcados um após o outro: em silêncio quando o desinstalador permite (não dá para parar no meio), senão com o próprio assistente dele. Depois, uma única busca de restos para todos.");
     public static string EdidProductId => L("Product ID", "ID do produto");
     public static string EdidExtensionBlocksHeader => L("Extension Blocks", "Blocos de extensão");
@@ -320,7 +319,6 @@ public static partial class Txt
 
     // ========== view models and views of the WPF apps ==========
     // ---------- Apps, Cleanup, BIOS, Devices ----------
-    public static string AppsUninstallChecked(int n) => L($"Uninstall checked ({n})", $"Desinstalar marcados ({n})");
     public static string AppsUninstallProgress(string name, int i, int total, bool silent) => L($"{name} ({i} of {total}): {(silent ? "uninstalling silently…" : "finish its uninstaller…")}",
         $"{name} ({i} de {total}): {(silent ? "desinstalando em silêncio…" : "conclua o desinstalador…")}");
     public static string AppsStillListed(string name) => L($"{name} is still listed.", $"{name} ainda aparece na lista.");

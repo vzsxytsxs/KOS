@@ -534,76 +534,98 @@
     </DataTemplate>
 
     <!-- ===================== Tools ===================== -->
+    <!-- A program of the tools folder: a tile like Install's; its one action (Open) is a link. One it can't open says why on its line. -->
     <DataTemplate DataType="{x:Type vm:ToolProgramViewModel}">
-        <Border Style="{StaticResource Card}" Width="340" Margin="0,0,8,8" Padding="14,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Image Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock Style="{StaticResource CardTitle}" FontSize="13.5" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                               ToolTip="{Binding Path}" />
-                    <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Description}" MaxHeight="34" TextTrimming="CharacterEllipsis"
-                               Margin="0,2,0,0" Visibility="{Binding Description, Converter={StaticResource NotEmptyToVis}}" />
-                    <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" Margin="0,2,0,0"
-                               Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
-                <Button Grid.Column="2" Content="{x:Static t:Txt.Open}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
+        <Border Style="{StaticResource Card}" Width="238" Margin="0,0,8,8" Padding="12,10" ToolTip="{Binding Path}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.Open}" VerticalAlignment="Center" Margin="8,0,0,0"
+                        AutomationProperties.HelpText="{Binding Name}"
                         Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-            </Grid>
+                <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource CardTitle}" FontSize="13.5" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Name}" />
+                    <TextBlock FontSize="12" Text="{Binding Status}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0" ToolTip="{Binding Status}"
+                               Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasProblem}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
         </Border>
     </DataTemplate>
 
-    <!-- KOS Builder among the programs (Tools › Programs, first card): the same card, with the app's glyph. -->
+    <!-- KOS Builder among the programs (Tools > Programs, first tile): the same tile, with the app's glyph. -->
     <DataTemplate DataType="{x:Type vm:AppLinkViewModel}">
-        <Border Style="{StaticResource Card}" Width="340" Margin="0,0,8,8" Padding="14,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="24" Width="32" TextAlignment="Center" Margin="0,0,12,0" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+        <Border Style="{StaticResource Card}" Width="238" Margin="0,0,8,8" Padding="12,10" ToolTip="{Binding Subtitle}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.Open}" VerticalAlignment="Center" Margin="8,0,0,0"
+                        AutomationProperties.HelpText="{x:Static t:Txt.AppBuilder}" Command="{Binding OpenCommand}" />
+                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="24" Width="32" TextAlignment="Center" Margin="0,0,12,0" VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource CardTitle}" FontSize="13.5" Text="{x:Static t:Txt.AppBuilder}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                    <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Subtitle}" MaxHeight="34" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
-                               ToolTip="{Binding Subtitle}" />
+                    <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0" />
                 </StackPanel>
-                <Button Grid.Column="2" Content="{x:Static t:Txt.Open}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.AppBuilder}"
-                        Command="{Binding OpenCommand}" />
-            </Grid>
+            </DockPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- A program KOS doesn't ship: its tile says what it is (or that it is already in the tools folder); its link downloads it or opens its page. -->
+    <DataTemplate DataType="{x:Type vm:ToolOfferViewModel}">
+        <Border Style="{StaticResource Card}" Width="320" Margin="0,0,8,8" Padding="12,10" ToolTip="{Binding Description}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding ActionText}" VerticalAlignment="Center" Margin="8,0,0,0"
+                        AutomationProperties.HelpText="{Binding Name}" Visibility="{Binding ShowAction, Converter={StaticResource BoolToVis}}"
+                        Command="{Binding DataContext.OfferCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource CardTitle}" FontSize="13.5" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock FontSize="12" Text="{Binding Status}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPresent}" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
         </Border>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:ToolsPageViewModel}">
         <StackPanel>
-            <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Tabs}" Tag="{Binding SelectTabCommand}" HorizontalAlignment="Left"
-                          Margin="0,0,0,12" AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
+            <ListBox Style="{StaticResource TabList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}" HorizontalAlignment="Left"
+                     Margin="0,0,0,12" AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
 
             <StackPanel Visibility="{Binding ShowPrograms, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowPrograms}">
+                <!-- What the folder is and that listing runs nothing: the tooltip of Open folder and of the count. -->
                 <DockPanel LastChildFill="False" Margin="0,0,0,8">
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" VerticalAlignment="Center" />
                     <Button Content="{x:Static t:Txt.Refresh}" Margin="8,0,0,0" Command="{Binding RescanCommand}" />
-                    <Button Content="{x:Static t:Txt.OpenFolder}" Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" />
-                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding CountText}" VerticalAlignment="Center" />
+                    <Button Content="{x:Static t:Txt.OpenFolder}" Margin="8,0,0,0" Command="{Binding OpenFolderCommand}"
+                            ToolTip="{Binding Folder, StringFormat={x:Static t:Txt.ToolsFolderFormat}}" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding CountText}" TextWrapping="NoWrap" VerticalAlignment="Center"
+                               ToolTip="{Binding Folder, StringFormat={x:Static t:Txt.ToolsFolderFormat}}" />
                 </DockPanel>
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Folder, StringFormat={x:Static t:Txt.ToolsFolderFormat}}" Margin="0,0,0,4" />
-                <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,4" TextWrapping="Wrap">
+                <TextBlock Style="{StaticResource OneLine}" Margin="0,0,0,4">
                     <Run Text="{x:Static t:Txt.ToolsMoreIn}" />
                     <Hyperlink Command="{Binding OpenSetupCommand}" Foreground="{StaticResource TextBrush}"><Run Text="{x:Static t:Txt.ToolsInstallTools}" /></Hyperlink><Run Text="." />
                 </TextBlock>
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ToolsElevatedNote}" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,4"
+                <!-- states, not notes: they stay on the page -->
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ToolsElevatedNote}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,4"
                            Visibility="{Binding ShowElevatedNote, Converter={StaticResource BoolToVis}}" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ReadingToolsFolder}" Margin="0,6,0,0"
                            Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" Margin="0,6,0,0"
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
                            Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding EmptyText}" Margin="0,6,0,0"
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding EmptyText}" TextWrapping="Wrap" Margin="0,6,0,0"
                            Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
-                <ItemsControl ItemsSource="{Binding Cards}" Focusable="False" Margin="0,8,0,0">
+                <ItemsControl ItemsSource="{Binding Cards}" Focusable="False" Margin="0,8,0,0" AutomationProperties.Name="{x:Static t:Txt.TabPrograms}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel />
@@ -613,29 +635,13 @@
             </StackPanel>
 
             <StackPanel Visibility="{Binding ShowGet, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowGet}">
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GetToolsIntro}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                <ItemsControl ItemsSource="{Binding Offers}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:ToolOfferViewModel}">
-                            <Border Style="{StaticResource Card}" Margin="0,0,0,6">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Description}" TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ToolInstalledBadge}"
-                                                   Visibility="{Binding IsPresent, Converter={StaticResource BoolToVis}}" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Content="{Binding ActionText}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
-                                            Visibility="{Binding ShowAction, Converter={StaticResource BoolToVis}}"
-                                            Command="{Binding DataContext.OfferCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
+                <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.GetToolsIntro}" ToolTip="{x:Static t:Txt.GetToolsIntro}" Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding Offers}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.TabGetTools}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                 </ItemsControl>
             </StackPanel>
 
@@ -851,17 +857,16 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <StackPanel Margin="0,0,0,8">
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GhostNote}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" Margin="0,6,0,0"
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
                                Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
-                    <TextBlock Style="{StaticResource PageMessage}" Margin="0,6,0,0" />
+                    <TextBlock Style="{StaticResource PageMessage}" />
                 </StackPanel>
-                <DockPanel Grid.Row="1" LastChildFill="False" Margin="0,0,0,8">
-                    <Button Content="{x:Static t:Txt.CheckAll}" Command="{Binding CheckAllCommand}" />
-                    <Button Content="{x:Static t:Txt.UncheckAll}" Margin="8,0,0,0" Command="{Binding UncheckAllCommand}" />
-                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.RemoveChecked}" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
-                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding GhostCount}" VerticalAlignment="Center" />
+                <!-- Remove checked and Uncheck all are the window's bar; what removing does is the top line's tooltip. -->
+                <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Left" Content="{x:Static t:Txt.CheckAll}" Command="{Binding CheckAllCommand}" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding GhostCount}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.GhostNote}" ToolTip="{x:Static t:Txt.GhostNote}" VerticalAlignment="Center" Margin="12,0,0,0" />
                 </DockPanel>
                 <Grid Grid.Row="2" Margin="10,4,20,4">
                     <Grid.ColumnDefinitions>

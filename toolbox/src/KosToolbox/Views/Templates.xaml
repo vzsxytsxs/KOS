@@ -177,6 +177,11 @@
                         <Button Content="{Binding ButtonText}" MinWidth="104" Command="{Binding RunCommand}"
                                 AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Description}" />
                     </StackPanel>
+                    <!-- What the click does to the session (restarts the PC now, needs a restart afterwards): said on the line, before the button. -->
+                    <Border DockPanel.Dock="Right" Style="{StaticResource Pill}" VerticalAlignment="Center" Margin="12,0,0,0"
+                            Visibility="{Binding RestartTag, Converter={StaticResource NotEmptyToVis}}">
+                        <TextBlock Text="{Binding RestartTag}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                    </Border>
                     <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     <TextBlock Style="{StaticResource RowLine}" />
                 </DockPanel>

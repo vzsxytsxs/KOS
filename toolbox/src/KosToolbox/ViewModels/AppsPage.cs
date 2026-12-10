@@ -22,7 +22,12 @@ public sealed class ProgramRowViewModel(InstalledProgram program, Action? checke
     public string Size => Program.SizeKb is { } kb ? Txt.Size(kb * 1024) : "";
     public string Installed => Program.InstallDate?.ToString("d") ?? "";
     public string SearchText => $"{Name} {Publisher} {Version}";
+    public string Folder => Program.InstallLocation ?? "";
+    public override string ToString() => Name; // what UI Automation reads for the row
 }
+
+/// <summary>The selected row's details and actions (a program, a Store app, a Windows feature), in the window's drawer.</summary>
+public sealed record AppsDrawer(AppsPageViewModel Page);
 
 public sealed class StoreAppRowViewModel(StoreApp app)
 {
@@ -32,6 +37,7 @@ public sealed class StoreAppRowViewModel(StoreApp app)
     public string Version => App.Version;
     public string Kind => App.Kind switch { StoreAppKind.System => Txt.KindSystem, StoreAppKind.Framework => Txt.KindFrameworks, _ => Txt.KindApps };
     public string SearchText => $"{Name} {Publisher} {App.FamilyName}";
+    public override string ToString() => Name;
 }
 
 public sealed class FeatureRowViewModel(OptionalFeature feature)
@@ -40,6 +46,7 @@ public sealed class FeatureRowViewModel(OptionalFeature feature)
     public string Name => Feature.Name;
     public string State => Feature.State;
     public string SearchText => $"{Name} {State}";
+    public override string ToString() => Name;
 }
 
 /// <summary>
@@ -76,8 +83,21 @@ public sealed class AppsPageViewModel : PageViewModel
             Raise(nameof(ShowStore));
             Raise(nameof(ShowFeatures));
             Raise(nameof(CountText));
+            PendingBar = ShowPrograms ? _bar : null;
+            ShowDrawer();
             if (ShowFeatures && !_featuresLoaded && Elevation.IsAdmin) MainViewModel.Fire(LoadFeaturesAsync());
         });
+        _details = new AppsDrawer(this);
+        // The window's bar on the Programs tab: how many programs are checked, Uncheck all, Uninstall checked (the button's command).
+        PendingBar = _bar = new PendingBar(Txt.AppsChecked, Txt.UncheckAll, Txt.UninstallChecked,
+            () => UninstallCheckedCommand!.CanExecute(null) ? UninstallCheckedAsync() : Task.CompletedTask,
+            () => { foreach (var p in _allPrograms) p.IsChecked = false; }, () => UninstallCheckedCommand!.CanExecute(null)) { Note = Txt.AppsUninstallCheckedNote };
+        // The window's Esc closes the drawer: the row is then no longer the selected one, so a click on it opens the drawer again.
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(Drawer) || Drawer is not null) return;
+            if (ShowPrograms) SelectedProgram = null; else if (ShowStore) SelectedApp = null; else SelectedFeature = null;
+        };
         Kinds = new[] { new OptionItem(nameof(StoreAppKind.App), Txt.KindApps), new OptionItem(nameof(StoreAppKind.System), Txt.KindSystem),
             new OptionItem(nameof(StoreAppKind.Framework), Txt.KindFrameworks), new OptionItem("", Txt.KindAll) };
         _kind = Kinds[0];
@@ -107,21 +127,22 @@ public sealed class AppsPageViewModel : PageViewModel
     public FeatureRowViewModel? SelectedFeature
     {
         get => _selectedFeature;
-        set { if (!Set(ref _selectedFeature, value)) return; _featureInfo = null; Raise(nameof(FeatureDetail)); if (value is not null) MainViewModel.Fire(LoadInfoAsync(value)); }
+        set { if (!Set(ref _selectedFeature, value)) return; _featureInfo = null; Raise(nameof(FeatureDetail)); ShowDrawer(); if (value is not null) MainViewModel.Fire(LoadInfoAsync(value)); }
     }
     public IReadOnlyList<OptionItem> Kinds { get; }
     public ICommand SelectTabCommand { get; }
     public ICommand UninstallCommand { get; }
     public ICommand UninstallCheckedCommand { get; }
     public int CheckedCount => _allPrograms.Count(p => p.IsChecked);
-    public string UninstallCheckedText => Txt.AppsUninstallChecked(CheckedCount);
-    public bool HasChecked => CheckedCount > 0;
+    readonly PendingBar _bar;
+    readonly AppsDrawer _details;
+    /// <summary>The drawer is open while the tab shown has a selected row.</summary>
+    void ShowDrawer() => Drawer = (ShowPrograms ? _selectedProgram : ShowStore ? _selectedApp : (object?)_selectedFeature) is null ? null : _details;
 
     void CheckedChanged()
     {
         Raise(nameof(CheckedCount));
-        Raise(nameof(UninstallCheckedText));
-        Raise(nameof(HasChecked));
+        _bar.Count = CheckedCount;
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -169,8 +190,8 @@ public sealed class AppsPageViewModel : PageViewModel
 
     public IReadOnlyList<ProgramRowViewModel> Programs { get => _programs; private set { Set(ref _programs, value); Raise(nameof(CountText)); } }
     public IReadOnlyList<StoreAppRowViewModel> Apps { get => _apps; private set { Set(ref _apps, value); Raise(nameof(CountText)); } }
-    public ProgramRowViewModel? SelectedProgram { get => _selectedProgram; set => Set(ref _selectedProgram, value); }
-    public StoreAppRowViewModel? SelectedApp { get => _selectedApp; set => Set(ref _selectedApp, value); }
+    public ProgramRowViewModel? SelectedProgram { get => _selectedProgram; set { if (Set(ref _selectedProgram, value)) ShowDrawer(); } }
+    public StoreAppRowViewModel? SelectedApp { get => _selectedApp; set { if (Set(ref _selectedApp, value)) ShowDrawer(); } }
     /// <summary>Remove for every user and deprovision (administrator); also allows system apps.</summary>
     public bool RemoveForAllUsers { get; set; }
     public OptionItem SelectedKind { get => _kind; set { if (value is not null && Set(ref _kind, value)) Filter(); } }
@@ -189,6 +210,14 @@ public sealed class AppsPageViewModel : PageViewModel
     public string? ProgramsError { get => _programsError; private set => Set(ref _programsError, value); }
     public string? StoreError { get => _storeError; private set => Set(ref _storeError, value); }
 
+    /// <summary>The programs of a read: new rows, none checked.</summary>
+    internal void Show(IEnumerable<InstalledProgram> programs)
+    {
+        _allPrograms = programs.Select(p => new ProgramRowViewModel(p, CheckedChanged)).ToList();
+        CheckedChanged();
+        Filter();
+    }
+
     // The two lists are independent: a failure in one (e.g. AppXSvc disabled in KOS) does not hide the other.
     public override async Task RefreshAsync()
     {
@@ -198,8 +227,7 @@ public sealed class AppsPageViewModel : PageViewModel
         var apps = Task.Run(StoreApps.List);
         try
         {
-            _allPrograms = (await programs).Select(p => new ProgramRowViewModel(p, CheckedChanged)).ToList();
-            CheckedChanged();
+            Show(await programs);
             ProgramsError = null;
         }
         catch (Exception ex)

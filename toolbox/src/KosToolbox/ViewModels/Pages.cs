@@ -79,7 +79,9 @@ public sealed class GroupViewModel : ObservableObject
     public bool IsVisible => _shown.Count > 0;
     internal void Show(Func<ICatalogItem, bool> filter) => Shown = Items.Where(filter).ToList();
     /// <summary>On the right of the group's card header: "6 settings", or how many of them are not at the KOS value.</summary>
-    public string CountText => Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count);
+    public string CountText => Summary ?? (Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count));
+    /// <summary>The header's right side for a group whose rows are not settings ("2 actions"); null = the count of settings.</summary>
+    public string? Summary { get; init; }
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 
