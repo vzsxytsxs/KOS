@@ -24,6 +24,18 @@ public sealed class AppsBaselineTests
         ["text:FwColPath"] = "Apps: the path left the row for the drawer, under Path (FwDetailPath); it is the row's tooltip too",
         ["text:FwCustomRules"] = "Rules is a side bar entry: its name is the list's title",
         ["text:FwKosSwitch"] = "the switch is at the side bar's foot, named by the page (AppWindow's Foot)",
+        // KOS Builder
+        ["command:ReadDisksCommand"] = "Partitions is the side bar's second entry: it reads the disks as it opens, as a page of the toolbox does",
+        ["binding:ReadDisksCommand"] = "Partitions is the side bar's second entry: it reads the disks as it opens, as a page of the toolbox does",
+        ["text:BuilderReadDisks"] = "the Read disks button is gone: Partitions reads the disks as its entry opens",
+        ["text:BuilderPartitionsNote"] = "the note stood over the Partitions page inside the Build page; Partitions is a side bar entry of its own now",
+        ["binding:Partitions"] = "Partitions is the side bar's second entry (BuilderPageViewModel.Entries), no longer a part of the Build page",
+        ["binding:ProfileChoices"] = "the profile is segments: ProfileSegments.Items, made from ProfileChoices",
+        ["binding:SelectedProfile"] = "the profile is segments: ProfileSegments.ChooseCommand sets SelectedProfile",
+        ["binding:AntiCheatChoices"] = "anti-cheat is segments: AntiCheatSegments.Items, made from AntiCheatChoices",
+        ["binding:SelectedAntiCheat"] = "anti-cheat is segments: AntiCheatSegments.ChooseCommand sets SelectedAntiCheat",
+        ["binding:UtilmanChoices"] = "the accessibility button is segments: UtilmanSegments.Items, made from UtilmanChoices",
+        ["binding:SelectedUtilman"] = "the accessibility button is segments: UtilmanSegments.ChooseCommand sets SelectedUtilman",
     };
 
     /// <summary>The repository's folder (the tests read the views' source).</summary>

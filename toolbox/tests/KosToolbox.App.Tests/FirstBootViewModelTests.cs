@@ -301,4 +301,62 @@ public sealed class FirstBootViewModelTests
         }
         finally { FirstBootViewModel.ExtraPages.Clear(); }
     }
+
+    [Fact]
+    public async Task TheLineOfStepsIsThePagesOfChoicesAndTheSummaryAndFollowsThePage()
+    {
+        var vm = await Make(new Fake());
+        // Not the welcome page, not the two pages after Apply.
+        Assert.Equal(vm.Pages.Skip(1).Take(vm.Pages.Count - 3).Select(p => p.Heading), vm.Steps.Select(s => s.Title));
+        Assert.Equal(Txt.FirstBootSummaryHeading, vm.Steps[^1].Title);
+        Assert.All(vm.Steps, s => Assert.False(s.IsDone || s.IsCurrent)); // the welcome page: nothing in hand yet
+
+        vm.NextCommand.Execute(null);
+        Assert.Equal((false, true), (vm.Steps[0].IsDone, vm.Steps[0].IsCurrent));
+        vm.NextCommand.Execute(null);
+        Assert.Equal((true, false), (vm.Steps[0].IsDone, vm.Steps[0].IsCurrent));
+        Assert.Equal((false, true), (vm.Steps[1].IsDone, vm.Steps[1].IsCurrent));
+        vm.BackCommand.Execute(null);
+        Assert.Equal((false, true), (vm.Steps[0].IsDone, vm.Steps[0].IsCurrent));
+        Assert.Equal((false, false), (vm.Steps[1].IsDone, vm.Steps[1].IsCurrent));
+
+        while (vm.Current != vm.Summary) vm.NextCommand.Execute(null);
+        Assert.True(vm.Steps[^1].IsCurrent);
+        Assert.All(vm.Steps.SkipLast(1), s => Assert.True(s.IsDone && !s.IsCurrent));
+
+        await vm.ApplyAsync();
+        Assert.True(vm.IsFinished);
+        Assert.All(vm.Steps, s => Assert.True(s.IsDone && !s.IsCurrent)); // applied: every step is behind
+    }
+
+    [Fact]
+    public async Task APageAnotherPhaseAddsIsAStepToo()
+    {
+        FirstBootViewModel.ExtraPages.Add(_ => new StartMenuPage());
+        try
+        {
+            var vm = await Make(new Fake());
+            Assert.Equal(vm.Pages.Count - 3, vm.Steps.Count);
+            Assert.Equal("Start menu", vm.Steps[^2].Title); // before the summary
+        }
+        finally { FirstBootViewModel.ExtraPages.Clear(); }
+    }
+
+    [Fact]
+    public void TheWindowHasTheLineOfStepsAndTheChoicesAreStillRadioButtons()
+    {
+        var view = AppsBaselineTests.Read("toolbox/src/KosToolbox/Views/FirstBootWindow.xaml");
+        Assert.Contains(@"Style=""{StaticResource StepLine}"" ItemsSource=""{Binding Steps}""", view);
+        // One of a group, on the same property as before: only drawn as a tile.
+        Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""Browser"" IsChecked=""{Binding IsChecked}"" AutomationProperties.Name=""{Binding Label}"">", view);
+        Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""StartLayout"" IsChecked=""{Binding IsChecked}"" AutomationProperties.Name=""{Binding Label}"">", view);
+        Assert.Contains(@"<Style x:Key=""ChoiceTile"" TargetType=""RadioButton"">", view);
+        // The line of steps is a shared mold: a step is behind, in hand or ahead.
+        var theme = AppsBaselineTests.Read("toolbox/src/KosToolbox/Themes/Theme.xaml");
+        var line = System.Text.RegularExpressions.Regex.Match(theme, @"<Style x:Key=""StepLine"" TargetType=""ItemsControl"">[\s\S]*?\r?\n    </Style>").Value;
+        Assert.Contains(@"Text=""{Binding Title}""", line);
+        Assert.Contains(@"<DataTrigger Binding=""{Binding IsDone}"" Value=""True"">", line);
+        Assert.Contains(@"<DataTrigger Binding=""{Binding IsCurrent}"" Value=""True"">", line);
+        Assert.Contains(@"<Setter Property=""Focusable"" Value=""False"" />", line); // it shows where one is: not a control
+    }
 }
