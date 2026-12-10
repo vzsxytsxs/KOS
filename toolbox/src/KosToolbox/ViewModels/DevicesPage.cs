@@ -44,6 +44,9 @@ public sealed class GhostRowViewModel(PnpDevice device) : ObservableObject
     public string SearchText => $"{Name} {Class} {InstanceId}";
 }
 
+/// <summary>The selected device's editor, in the window's drawer.</summary>
+public sealed record DevicesDrawer(DevicesPageViewModel Page);
+
 /// <summary>
 /// Devices: interrupts (MSI, message limit, priority
 /// and affinity) of connected PCI devices, and removal of ghost devices. Nothing is applied without confirmation.
@@ -61,10 +64,13 @@ public sealed class DevicesPageViewModel : PageViewModel
     OptionItem _msi = MsiModes[0], _priority = Priorities[0], _policy = Policies[0];
     string _limit = "", _cpus = "", _search = "";
     string? _loadError, _message;
-    bool _msiOnly = true, _loading, _busy, _isError, _hasOriginal; // without the filter, the list fills with chipset functions that have no interrupt
+    bool _msiOnly = true, _loading, _busy, _isError, _hasOriginal;
     List<IrqRowViewModel> _rows = new();
     IReadOnlyList<string> _advice = Array.Empty<string>();
     List<IrqPick> _picks = new();
+    int _adviceCount = -1; // -1: nothing read yet
+    bool _swapping;
+    readonly DevicesDrawer _details;
 
     readonly bool _ghostsOnly;
 
@@ -93,6 +99,10 @@ public sealed class DevicesPageViewModel : PageViewModel
         ApplyLayoutCommand = new AsyncCommand(ApplyLayoutAsync, () => !_busy && !_loading && _picks.Any(p => !p.Kept));
         EnableMsiAllCommand = new AsyncCommand(EnableMsiAllAsync, () => !_busy && !_loading);
         RestartDeviceCommand = new AsyncCommand(RestartDeviceAsync, () => !_busy && _selected is not null);
+        Chips = [new("msi", Txt.DevicesChipMsi), new("all", Txt.DevicesChipAll)];
+        _details = new DevicesDrawer(this);
+        // The window's Esc closes the drawer: the row is then no longer the selected one, so a click on it opens the drawer again.
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Drawer) && Drawer is null) Selected = null; };
     }
 
     static IReadOnlyList<OptionItem> Options(params (string Key, string Label)[] o) => o.Select(x => new OptionItem(x.Key, x.Label)).ToArray();
@@ -115,6 +125,11 @@ public sealed class DevicesPageViewModel : PageViewModel
 
     // ---------- advice and suggested layout (from the last read) ----------
     public IReadOnlyList<string> Advice { get => _advice; private set => Set(ref _advice, value); }
+    public string Headline => _adviceCount < 0 ? "" : _adviceCount == 0 ? Txt.AdviceNone : Txt.DevicesAdviceCount(_adviceCount);
+    public string HeadlineState => _adviceCount < 0 ? "none" : _adviceCount == 0 ? "good" : "warn";
+    /// <summary>The list's filter: the devices that support MSI (without it the list fills with chipset functions that have no interrupt), or all.</summary>
+    public IReadOnlyList<CountChip> Chips { get; }
+    public CountChip SelectedChip { get => Chips[_msiOnly ? 0 : 1]; set { if (value is not null) MsiOnly = ReferenceEquals(value, Chips[0]); } }
     public IReadOnlyList<string> LayoutRows => _picks.Count == 0 ? new[] { Txt.LayoutEmpty } : _picks.Select(p => Txt.LayoutRow(p.Device.Name, p.Mask, p.Kept)).ToArray();
 
     public ListCollectionView IrqView { get => _irqView; private set => Set(ref _irqView, value); }
@@ -135,7 +150,7 @@ public sealed class DevicesPageViewModel : PageViewModel
     public bool MsiOnly
     {
         get => _msiOnly;
-        set { if (Set(ref _msiOnly, value)) _irqView.Refresh(); }
+        set { if (Set(ref _msiOnly, value)) { _irqView.Refresh(); Raise(nameof(SelectedChip)); } }
     }
 
     // ---------- interrupt editor ----------
@@ -145,6 +160,8 @@ public sealed class DevicesPageViewModel : PageViewModel
     public bool HasSelection => _selected is not null;
     public string? SelectedName => _selected?.Name;
     public string? SelectedDetail => _selected is { } s ? Txt.IrqDetail(s.Device.InstanceId, s.Support, s.Device.MessageMaximum) : null;
+    public string? SelectedInEffect => _selected is { } s ? $"{Txt.ColInEffect}: {s.InEffect}" : null;
+    public bool SelectedPending => _selected?.Pending == true;
     public OptionItem EditMsi { get => _msi; set { if (value is not null) Set(ref _msi, value); } }
     public OptionItem EditPriority { get => _priority; set { if (value is not null) Set(ref _priority, value); } }
     public OptionItem EditPolicy { get => _policy; set { if (value is not null && Set(ref _policy, value)) Raise(nameof(CpusEnabled)); } }
@@ -157,12 +174,16 @@ public sealed class DevicesPageViewModel : PageViewModel
         get => _selected;
         set
         {
+            if (value is null && _swapping) return; // the list lets go of its row while it takes the new read: the drawer stays
             if (!Set(ref _selected, value)) return;
             Load(value?.Config);
             _hasOriginal = value is not null && Interrupts.Original(value.Device.InstanceId) is not null;
+            Drawer = value is null ? null : _details;
             Raise(nameof(HasSelection));
             Raise(nameof(SelectedName));
             Raise(nameof(SelectedDetail));
+            Raise(nameof(SelectedInEffect));
+            Raise(nameof(SelectedPending));
             CommandManager.InvalidateRequerySuggested();
         }
     }
@@ -189,16 +210,7 @@ public sealed class DevicesPageViewModel : PageViewModel
             var (irq, ghosts) = await Task.Run(() =>
                 (_ghostsOnly ? new List<IrqRowViewModel>() : ReadIrqRows(),
                  _ghostsOnly ? GhostDevices.List().OrderBy(d => d.Class).ThenBy(d => d.Name).Select(d => new GhostRowViewModel(d)).ToList() : new List<GhostRowViewModel>()));
-            _rows = irq;
-            if (!_ghostsOnly)
-            {
-                var devices = irq.Select(r => r.Irq).ToList();
-                var cores = IrqLayout.Cores;
-                Advice = IrqAdvice.Find(devices, cores.FirstOrDefault(c => (c.Mask & 1) == 1)?.Mask ?? 1, Cpus.AllMask) is { Count: > 0 } found ? found : new[] { Txt.AdviceNone };
-                _picks = IrqLayout.Suggest(devices, cores);
-                Raise(nameof(LayoutRows));
-            }
-            IrqView = new ListCollectionView(irq) { Filter = o => o is IrqRowViewModel r && (!_msiOnly || r.SupportsMsi) && Matches(r.SearchText) };
+            if (!_ghostsOnly) Show(irq);
             var view = new ListCollectionView(ghosts) { Filter = o => o is GhostRowViewModel r && Matches(r.SearchText) };
             view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(GhostRowViewModel.Class)));
             GhostView = view;
@@ -212,6 +224,25 @@ public sealed class DevicesPageViewModel : PageViewModel
             LoadError = Txt.DevicesReadFailed(ex.Message);
         }
         finally { IsLoading = false; }
+    }
+
+    /// <summary>The interrupts from a read: the advice, the suggested layout, the chips' counts and the list (the selected row is the caller's).</summary>
+    internal void Show(List<IrqRowViewModel> irq)
+    {
+        _rows = irq;
+        var devices = irq.Select(r => r.Irq).ToList();
+        var cores = IrqLayout.Cores;
+        Advice = IrqAdvice.Find(devices, cores.FirstOrDefault(c => (c.Mask & 1) == 1)?.Mask ?? 1, Cpus.AllMask);
+        _adviceCount = Advice.Count;
+        Raise(nameof(Headline));
+        Raise(nameof(HeadlineState));
+        _picks = IrqLayout.Suggest(devices, cores);
+        Raise(nameof(LayoutRows));
+        Chips[0].Count = irq.Count(r => r.SupportsMsi);
+        Chips[1].Count = irq.Count;
+        _swapping = true;
+        try { IrqView = new ListCollectionView(irq) { Filter = o => o is IrqRowViewModel r && (!_msiOnly || r.SupportsMsi) && Matches(r.SearchText) }; }
+        finally { _swapping = false; }
     }
 
     bool Matches(string text) => _search.Trim() is not { Length: > 0 } q || MainViewModel.Matches(text, q);
