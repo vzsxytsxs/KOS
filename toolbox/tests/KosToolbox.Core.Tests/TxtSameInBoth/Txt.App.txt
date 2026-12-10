@@ -6,7 +6,7 @@ AppGovernorLink
 AppFirewall
 AppFirewallLink
 AppBuilderLink
-HomeHardwareHeader     # "HARDWARE" is the Portuguese word too
+HomeGamemode           # "Gamemode" is a KOS name: the same in Portuguese
 StatusRebar            # feature name
 CpuFreqCppc
 CpuFreqPStates

@@ -28,7 +28,7 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     TweakState? _state;
     TweakBackup? _backup;
     string? _scriptProblem;
-    bool _rebootPending, _showRestartExplorer;
+    bool _rebootPending, _showRestartExplorer, _isOpen;
     OptionItem? _pending;
 
     readonly IRiskConfirmer _confirmer;
@@ -50,6 +50,12 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
         Tweak = tweak;
         Options = tweak.Options.Select(o => new OptionItem(o.Key, o.Label)).ToList();
         SelectCommand = new AsyncCommand(p => ApplyAsync((string)p!), _ => CanChange);
+        ToggleCommand = new AsyncCommand(ToggleAsync, () => CanChange);
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Message)) Raise(nameof(Line));
+            else if (e.PropertyName == nameof(IsError) && IsError) IsOpen = true; // a failure is read in full without a click
+        };
         ApplyPendingCommand = new AsyncCommand(() => ApplyAsync(_pending!.Key), () => CanChange && PendingDiffers);
         RestorePreviousCommand = new AsyncCommand(() => RestoreAsync(RestoreTarget.Previous), () => CanChange && _backup?.Previous is not null);
         RestoreOriginalCommand = new AsyncCommand(() => RestoreAsync(RestoreTarget.Original), () => CanChange && _backup?.Original is not null);
@@ -66,12 +72,31 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
 
     public Tweak Tweak { get; }
     public string Name => Tweak.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Description => Tweak.Description;
     public string Page => Tweak.Page;
     public string? Tab => Tweak.Tab;
     public string? Group => Tweak.Group;
     public string SearchText => $"{Tweak.SearchText} {Txt.CatalogHeading(Tab ?? "")} {Txt.CatalogHeading(Group ?? "")}"; // the shown headings too (Portuguese)
     public bool IsChoice => Tweak.Kind == TweakKind.Choice;
+    /// <summary>What the switch of an on/off entry (every entry that is not a list) shows: on only when the system reads as the "on" option;
+    /// a state that matches neither option reads as off, with its badge beside the name.</summary>
+    public bool IsOn => _state is { Status: TweakStatus.Matched, Option: Tweak.On };
+    /// <summary>The switch's click. The control flips by itself; when nothing was applied (a refusal, a failure) it must show what was
+    /// read again, so IsOn is raised even when it did not change.</summary>
+    internal async Task ToggleAsync()
+    {
+        await ApplyAsync(IsOn ? Tweak.Off : Tweak.On);
+        Raise(nameof(IsOn));
+    }
+    /// <summary>The row is open: the explanation, the defaults, the way back and the details show. A failed change and the offer to restart
+    /// Explorer open it themselves, so neither is missed on a closed row.</summary>
+    public bool IsOpen { get => _isOpen; set => Set(ref _isOpen, value); }
+    /// <summary>What the closed row says after the name: the change that is running or its result, else why the setting can't be read or changed.</summary>
+    public string? Line => HasMessage ? Message : StatusDetail;
+    /// <summary>The system reads as an option that is not the KOS one (whoever chose it: the KOS state tab tells that).</summary>
+    public bool NotKosValue => _state is { Status: TweakStatus.Matched } s && KosDefault is { } d && s.Option != d;
     public IReadOnlyList<OptionItem> Options { get; }
     public bool RequiresReboot => Tweak.RequiresReboot;
     public bool ShowAdminBadge => Tweak.NeedsAdmin && !Elevation.IsAdmin;
@@ -82,6 +107,7 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     public string WindowsDefaultLabel => Txt.WindowsDefaultMenu(Label(Tweak.WindowsDefault));
 
     public ICommand SelectCommand { get; }
+    public ICommand ToggleCommand { get; }
     public ICommand ApplyPendingCommand { get; }
     public ICommand RestorePreviousCommand { get; }
     public ICommand RestoreOriginalCommand { get; }
@@ -129,7 +155,7 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     public string? PartialTooltip => _state is { Status: TweakStatus.Partial } ? Txt.PartialTooltip : null;
 
     public bool RebootPending { get => _rebootPending; private set => Set(ref _rebootPending, value); }
-    public bool ShowRestartExplorer { get => _showRestartExplorer; private set => Set(ref _showRestartExplorer, value); }
+    public bool ShowRestartExplorer { get => _showRestartExplorer; private set { if (Set(ref _showRestartExplorer, value) && value) IsOpen = true; } }
 
     public string? Label(string? key) => key is null ? null : Tweak.Options.FirstOrDefault(o => o.Key == key)?.Label;
     public string CurrentLabel => _state is { Status: TweakStatus.Matched } s ? Label(s.Option)! : StatusText ?? Txt.Unknown;
@@ -143,6 +169,9 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
         Raise(nameof(ShowDetailLine));
         Raise(nameof(PartialTooltip));
         Raise(nameof(PendingDiffers));
+        Raise(nameof(IsOn));
+        Raise(nameof(Line));
+        Raise(nameof(NotKosValue));
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -272,14 +301,27 @@ public sealed class ActionViewModel : OperationViewModel, ICatalogItem
 {
     readonly ActionItem _action;
     string? _problem;
+    bool _isOpen;
 
     public ActionViewModel(ActionItem action)
     {
         _action = action;
         RunCommand = new AsyncCommand(RunActionAsync, () => !IsBusy && _problem is null);
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Message)) Raise(nameof(Line));
+            else if (e.PropertyName == nameof(IsError) && IsError) IsOpen = true; // a failure is read in full without a click
+        };
     }
 
+    /// <summary>The row is open (its explanation shows); a failure opens it.</summary>
+    public bool IsOpen { get => _isOpen; set => Set(ref _isOpen, value); }
+    /// <summary>What the closed row says after the name: the run or its result, else why the action can't run.</summary>
+    public string? Line => HasMessage ? Message : _problem;
+
     public string Name => _action.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Description => _action.Description;
     public string ButtonText => _action.ButtonText;
     public string Page => _action.Page;
@@ -299,6 +341,7 @@ public sealed class ActionViewModel : OperationViewModel, ICatalogItem
         _problem = _action.Script is { } s ? await Task.Run(s.Problem) : null;
         Raise(nameof(Problem));
         Raise(nameof(HasProblem));
+        Raise(nameof(Line));
         CommandManager.InvalidateRequerySuggested();
     }
 

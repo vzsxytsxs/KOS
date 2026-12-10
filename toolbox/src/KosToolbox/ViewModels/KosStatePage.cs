@@ -168,13 +168,18 @@ public sealed class KosStatePageViewModel : PageViewModel
     string _searchText = "";
     IReadOnlyList<KosAreaGroup> _groups = Array.Empty<KosAreaGroup>();
     IReadOnlyList<SummaryTile> _tiles = Array.Empty<SummaryTile>();
+    readonly PendingBar _bar;
 
     public KosStatePageViewModel(IEnumerable<TweakViewModel> tweaks) : base("kos-state", Txt.PageKosState, "", Txt.PageKosStateSubtitle)
     {
         _tweaks = tweaks.ToList();
         CheckCommand = new AsyncCommand(() => CheckAsync(saveIfClean: true), () => !_busy);
         Applier = ApplyAsync;
-        ApplyCommand = new AsyncCommand(() => Applier(_sections.SelectMany(s => s.Rows).Where(r => r.IsChecked).Select(r => r.Item).ToList()), () => !_busy && _checked > 0);
+        ApplyCommand = new AsyncCommand(() => Applier(Checked()), () => !_busy && _checked > 0);
+        // the checked items wait on the bar at the window's foot: Apply puts them back to the KOS value, Discard unchecks them
+        _bar = UsePending(() => _busy ? Task.CompletedTask : Applier(Checked()),
+            () => { foreach (var r in _sections.SelectMany(s => s.Rows).ToList()) r.IsChecked = false; }, Txt.KosCheckedCount, Txt.KosApplyChecked);
+        _bar.Note = Txt.KosApplyNoteShort;
         DoctorCommand = new AsyncCommand(DoctorAsync, () => !_busy);
         DoctorRepairCommand = new AsyncCommand(() => { var items = DoctorItems(); Doctor = null; return Applier(items); }, () => !_busy && _doctor is { Empty: false });
         DoctorCancelCommand = new RelayCommand(() => Doctor = null);
@@ -299,7 +304,7 @@ public sealed class KosStatePageViewModel : PageViewModel
     public KosSection? FilterSection { get => _filterSection; set { if (Set(ref _filterSection, value)) Regroup(); } }
     public string SearchText { get => _searchText; set { if (Set(ref _searchText, value ?? "")) Regroup(); } }
 
-    /// <summary>Groups by kind of the rows that pass the filters; the first two groups open, the others closed.</summary>
+    /// <summary>Groups by kind of the rows that pass the filters (closed until opened; a tile's filter or a search opens what it finds).</summary>
     internal static IReadOnlyList<(KosArea Area, List<KosItemRow> Rows)> GroupRows(IEnumerable<KosItemRow> rows, KosSection? section, string search) =>
         rows.Where(r => section is null || r.Item.Section == section)
             .Where(r => search.Length == 0 || r.Title.Contains(search, StringComparison.OrdinalIgnoreCase) || r.Path.Contains(search, StringComparison.OrdinalIgnoreCase))
@@ -309,8 +314,9 @@ public sealed class KosStatePageViewModel : PageViewModel
     void Regroup()
     {
         var old = _groups.ToDictionary(g => g.Area, g => g.IsExpanded);
+        var found = _filterSection is not null || _searchText.Trim().Length > 0;
         Groups = GroupRows(_sections.SelectMany(s => s.Rows), _filterSection, _searchText.Trim())
-            .Select((g, i) => new KosAreaGroup(this, g.Area, g.Rows, old.TryGetValue(g.Area, out var e) ? e : i < 2)).ToList();
+            .Select(g => new KosAreaGroup(this, g.Area, g.Rows, found || (old.TryGetValue(g.Area, out var e) && e))).ToList();
         Tiles = TilesOf();
     }
 
@@ -347,6 +353,7 @@ public sealed class KosStatePageViewModel : PageViewModel
         foreach (var t in Tabs) t.IsSelected = t.Key == key;
         Raise(nameof(ShowCheck));
         Raise(nameof(ShowRepair));
+        _bar.Count = ShowCheck ? _checked : 0;
         if (key == "repair" && _health.Count == 0 && !_healthBusy) MainViewModel.Fire(RunHealthAsync());
     }
 
@@ -418,6 +425,9 @@ public sealed class KosStatePageViewModel : PageViewModel
     public string? Unreadable { get => _unreadable; private set { Set(ref _unreadable, value); Raise(nameof(ShowRestartAsAdmin)); } }
     public bool ShowRestartAsAdmin => _unreadable is not null && !Elevation.IsAdmin;
     public string CheckedText => Txt.KosCheckedCount(_checked);
+    List<KosItem> Checked() => _sections.SelectMany(s => s.Rows).Where(r => r.IsChecked).Select(r => r.Item).ToList();
+    /// <summary>The verdict's dot: null before the first check, true when nothing differs outside the user's own choices.</summary>
+    public bool? IsClean => _report?.Clean;
 
     public override Task RefreshAsync() => _busy ? Task.CompletedTask : CheckAsync(saveIfClean: true);
 
@@ -427,6 +437,7 @@ public sealed class KosStatePageViewModel : PageViewModel
         foreach (var s in _sections) s.Refresh();
         foreach (var g in _groups) g.Refresh();
         Raise(nameof(CheckedText));
+        _bar.Count = ShowCheck ? _checked : 0;   // Repair Windows has nothing to apply
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -471,6 +482,7 @@ public sealed class KosStatePageViewModel : PageViewModel
         Reference = Txt.KosReferenceText(report.MachineReference, report.UserReference);
         Unreadable = report.Unreadable > 0 ? Txt.KosUnreadable(report.Unreadable, Elevation.IsAdmin) : null;
         _report = report;
+        Raise(nameof(IsClean));
         _checkedAt = DateTime.Now;
         Update = KosUpdateReport.From(report);
         UndoneRows = _update is { } u ? u.Rows.Select(r => new KosUndoneRowViewModel(r, i => Applier(i), () => !_busy)).ToList() : Array.Empty<KosUndoneRowViewModel>();

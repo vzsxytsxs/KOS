@@ -20,6 +20,8 @@ public sealed class NavListViewModel(Action<PageViewModel> select, AppSettings s
     public string Key { get; } = key;
     /// <summary>Empty for the list at the sidebar's foot (Settings), which has no name to close it by.</summary>
     public string Title { get; } = title;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public string Header { get; } = title.ToUpperInvariant();
     public IReadOnlyList<PageViewModel> Pages { get; } = pages;
     public PageViewModel? Selected { get => _selected; set { if (value is not null) select(value); } }
@@ -89,7 +91,7 @@ public sealed class MainViewModel : ObservableObject
     internal static readonly string[] FootPages = ["settings"];
     /// <summary>Entries that hold more than one page, as tabs: the entry's own page first. A page that had its own sidebar row
     /// (KOS state, Phone) keeps its key, so "--page kos-state" and every link to it open the tab.</summary>
-    internal static readonly string[][] Tabbed = [["home", "kos-state"], ["settings", "phone"]];
+    internal static readonly string[][] Tabbed = [["home", "home-hardware", "kos-state"], ["settings", "phone"]];
 
     static string CategoryTitle(string key) => key switch
     {
@@ -156,10 +158,15 @@ public sealed class MainViewModel : ObservableObject
         SlowPageViewModel.OpenStability = () => SelectedPage = stability;
         var games = new GamesPageViewModel();
         GamesPageViewModel.OpenEveryGame = tab => { SelectedPage = games; Fire(games.OpenEveryGameAsync(tab)); };
+        var home = new HomeViewModel { GamesSource = () => games.HomeAsync(), OpenGames = () => SelectedPage = games };
+        var hardware = new HomeHardwareViewModel(home); // Home's second tab: the devices' details, over Home's own sampler
+        home.OpenHardware = () => SelectedPage = hardware;
+        home.OpenGame = id => { SelectedPage = games; Fire(games.OpenGameAsync(id)); };
         // Where each one sits in the sidebar is Layout's (and Tabbed's) business, by key.
         (NavGroups, Foot, Pages) = Arrange(
         [
-            new HomeViewModel(),
+            home,
+            hardware,
             kosState, // what Windows Update, sfc or DISM put back
             games, // the launchers' games (KOS Engine's library), what gamemode changes for every game and for each one
             new CatalogPageViewModel(Core.Catalog.Pages.Windows, Txt.PageWindows, "", Txt.PageWindowsSubtitle, ItemsOf(Core.Catalog.Pages.Windows)),

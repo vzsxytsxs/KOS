@@ -50,6 +50,7 @@ public sealed class ServicesPageViewModel : PageViewModel
     readonly Func<bool> _isAdmin;
     readonly NamePrompt _prompt;
     readonly Func<ElevatedJob, Task> _runElevated;
+    readonly PendingBar _bar;
 
     public ServicesPageViewModel(IEnumerable<ICatalogItem> options) : this(options, new RealServiceSnapshotStore(), new DialogRiskConfirmer(),
         () => Elevation.IsAdmin, Dialog.Prompt, job => ElevatedRunner.RunAsync(job)) { }
@@ -73,6 +74,10 @@ public sealed class ServicesPageViewModel : PageViewModel
         ExportCommand = new RelayCommand(Export, () => _selected is not null && _rows.Count > 0);
         OpenFolderCommand = new RelayCommand(OpenFolder);
         OrganizeCommand = new AsyncCommand(OrganizeAsync, () => !_busy && _legacy > 0);
+        // The bar's Apply is always there: the page's own guard (busy) runs inside it. Discard unchecks every row, the filtered-out ones too.
+        _bar = UsePending(() => RestoreCommand.CanExecute(null) ? RestoreAsync() : Task.CompletedTask,
+            () => { if (!_busy) foreach (var r in _rows.Where(r => r.IsChecked).ToList()) r.IsChecked = false; }, Txt.ServicesChecked, Txt.RestoreChecked);
+        _bar.Note = Txt.RestoreBarNote;
     }
 
     public override bool ScrollsItself => true;
@@ -88,7 +93,13 @@ public sealed class ServicesPageViewModel : PageViewModel
         foreach (var t in Tabs) t.IsSelected = t.Key == key;
         Raise(nameof(ShowOptions));
         Raise(nameof(ShowSnapshots));
+        UpdateBar();
     }
+
+    /// <summary>The checked services wait on the window's bar, which is the Snapshots tab's: not over the Options list.</summary>
+    void UpdateBar() => _bar.Count = ShowSnapshots ? _checked : 0;
+    /// <summary>What the one line at the tab's foot says in full (its tooltip).</summary>
+    public string SnapshotsHelp => Txt.SnapshotsExplanation + "\n\n" + Txt.RestoreNote;
     public ObservableCollection<SnapshotInfo> Snapshots { get; } = new();
     public ListCollectionView View { get => _view; private set => Set(ref _view, value); }
     public ICommand NewSnapshotCommand { get; }
@@ -194,6 +205,7 @@ public sealed class ServicesPageViewModel : PageViewModel
     internal void UpdateCounts()
     {
         _checked = _rows.Count(r => r.IsChecked);
+        UpdateBar();
         Raise(nameof(Stats));
         Raise(nameof(NoDifferences));
         CommandManager.InvalidateRequerySuggested();

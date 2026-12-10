@@ -59,7 +59,6 @@ public static partial class Txt
     public static string PowerRemoveValue => L("Remove value (use plan default)", "Remover valor (usar o padrão do plano)");
     public static string PowerShowInWindows => L("Show in Windows power options", "Mostrar nas Opções de Energia do Windows");
     public static string PowerHideInWindows => L("Hide in Windows power options", "Ocultar nas Opções de Energia do Windows");
-    public static string PowerSettingMenu => L("Setting options", "Opções da configuração");
     public static string PowerHiddenPill => L("Hidden", "Oculto");
     public static string PowerDiffersPill => L("Differs", "Difere");
     public static string PowerHiddenTooltip => L("Hidden in Windows power options (Control Panel).", "Oculto nas Opções de Energia do Windows (Painel de Controle).");

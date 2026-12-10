@@ -28,6 +28,7 @@ public sealed class PowerSettingViewModel : ObservableObject
     uint? _pendingAc, _pendingDc;
     string _text = "";
     string? _error;
+    bool _isOpen;
     IReadOnlyList<PlanValue>? _others;
 
     public PowerSettingViewModel(PowerPageViewModel page, PowerSettingInfo info)
@@ -82,11 +83,18 @@ public sealed class PowerSettingViewModel : ObservableObject
         Raise(nameof(Comparison));
     }
     public string Name => Info.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public string Description => Info.Description;
     public bool HasDescription => Info.Description.Length > 0;
     public bool IsChoice => Info.Kind == PowerValueKind.Choice && Current is not null;
     public bool IsRange => Info.Kind == PowerValueKind.Range && Current is not null;
     public bool IsReadOnly => !IsChoice && !IsRange;
+    /// <summary>The row opened (a click on its line): the description, the allowed range, the other plans' values and the commands.</summary>
+    public bool IsOpen { get => _isOpen; set => Set(ref _isOpen, value); }
+    /// <summary>What the closed row says after the name: a wrong entry, or why the value can't be changed.</summary>
+    public string? Line => _error ?? ReadOnlyNote;
+    public string? ReadOnlyNote => IsReadOnly ? ReadOnlyReason : null;
     public IReadOnlyList<PowerChoice> Choices => Info.Choices;
     public string RangeHint => Txt.PowerRangeHint(Info.Min, Info.Max, Info.Increment, Info.Units);
     public string Units => Info.Units;
@@ -99,7 +107,7 @@ public sealed class PowerSettingViewModel : ObservableObject
     public bool IsModified => _pendingAc is not null || _pendingDc is not null;
     /// <summary>Changed in the displayed mode (AC or DC).</summary>
     public bool IsModifiedHere => Pending is not null;
-    public string? Error { get => _error; private set { if (Set(ref _error, value)) Raise(nameof(HasError)); } }
+    public string? Error { get => _error; private set { if (Set(ref _error, value)) { Raise(nameof(HasError)); Raise(nameof(Line)); } } }
     public bool HasError => _error is not null;
 
     public PowerChoice? SelectedChoice
@@ -155,7 +163,7 @@ public sealed class PowerSettingViewModel : ObservableObject
         _error = null;
         foreach (var p in new[] { nameof(Text), nameof(Error), nameof(HasError), nameof(SelectedChoice), nameof(ChoicePlaceholder),
                      nameof(IsModifiedHere), nameof(IsModified), nameof(ReadOnlyText), nameof(IsChoice), nameof(IsRange), nameof(IsReadOnly),
-                     nameof(IsStoredHere), nameof(IsDefaultHere) })
+                     nameof(IsStoredHere), nameof(IsDefaultHere), nameof(Line), nameof(ReadOnlyNote) })
             Raise(p);
         RaiseComparison();
     }
@@ -183,10 +191,15 @@ public sealed class PowerGroupViewModel(string name, bool hidden, IReadOnlyList<
     IReadOnlyList<PowerSettingViewModel> _visible = settings;
 
     public string Name { get; } = name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public bool Hidden { get; } = hidden;
     public IReadOnlyList<PowerSettingViewModel> Settings { get; } = settings;
-    public IReadOnlyList<PowerSettingViewModel> Visible { get => _visible; set => Set(ref _visible, value); }
+    public IReadOnlyList<PowerSettingViewModel> Visible { get => _visible; set { if (Set(ref _visible, value)) Changed(); } }
     public bool IsExpanded { get => _expanded; set => Set(ref _expanded, value); }
+    /// <summary>On the right of the group's header: how many of its settings wait to be saved (the bar's own words), or how many it shows.</summary>
+    public string CountText => Settings.Count(s => s.IsModified) is > 0 and var n ? Txt.PowerPending(n) : Txt.SettingsCount(_visible.Count);
+    internal void Changed() => Raise(nameof(CountText));
 }
 
 /// <summary>
@@ -205,6 +218,8 @@ public sealed class PowerPageViewModel : PageViewModel
     readonly IPowerService _svc;
     readonly NamePrompt _prompt;
     readonly Action<Action> _post;
+    readonly PendingBar _bar;
+    CountChip _filter;
 
     public PowerPageViewModel(IEnumerable<ICatalogItem> profiles) : this(profiles, new RealPowerService(), Dialog.Prompt,
         a => System.Windows.Application.Current.Dispatcher.BeginInvoke(a)) { }
@@ -229,6 +244,15 @@ public sealed class PowerPageViewModel : PageViewModel
         ImportCommand = new AsyncCommand(ImportAsync, () => !_busy);
         ExportCommand = new AsyncCommand(ExportAsync, () => !_busy && _plan is not null);
         RestoreDefaultsCommand = new AsyncCommand(RestoreDefaultsAsync, () => !_busy);
+        Filters = [new("all", Txt.PowerFilterAll), new("changed", Txt.PowerFilterChanged)];
+        _filter = Filters[0];
+        // The bar's Apply is always there: the page's own guard (busy, a wrong entry) runs inside it, and a wrong entry says why.
+        _bar = UsePending(() =>
+        {
+            if (ApplyCommand.CanExecute(null)) return ApplyAsync();
+            if (AllSettings.Any(s => s.HasError)) Toasts.Show(Txt.FixValueFirst, ToastKind.Warning);
+            return Task.CompletedTask;
+        }, () => { if (!_busy) Discard(); }, Txt.PowerPending);
     }
 
     public override bool ScrollsItself => true;
@@ -255,9 +279,14 @@ public sealed class PowerPageViewModel : PageViewModel
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
-    public int PendingCount { get => _pendingCount; private set { if (Set(ref _pendingCount, value)) { Raise(nameof(HasPending)); Raise(nameof(PendingText)); } } }
-    public bool HasPending => _pendingCount > 0;
+    public int PendingCount { get => _pendingCount; private set { if (Set(ref _pendingCount, value)) Raise(nameof(PendingText)); Filters[1].Count = value; } }
     public string PendingText => Txt.PowerPending(_pendingCount);
+    /// <summary>All (what the switches beside it leave) and Changed (every setting with an unsaved change, in either power source).</summary>
+    public IReadOnlyList<CountChip> Filters { get; }
+    // The chip list tries to clear the selection when its items change: a null is not a filter.
+    public CountChip SelectedFilter { get => _filter; set { if (value is not null && Set(ref _filter, value)) { Refilter(); Raise(nameof(ShowProfiles)); } } }
+    /// <summary>The KOS profiles apply at once: they are never "changed and not saved", so Changed leaves the plan's settings alone.</summary>
+    public bool ShowProfiles => _filter.Key == "all";
     public string PlanStatus => _plan is null ? "" : _plan.IsActive ? Txt.PlanIsActive : Txt.PlanNotActive;
     public string PlanDescription { get => _planDescription; private set => Set(ref _planDescription, value); }
     string ModeName => _ac ? Txt.PowerAc : Txt.PowerDc;
@@ -370,23 +399,31 @@ public sealed class PowerPageViewModel : PageViewModel
     void Refilter()
     {
         var q = _search.Trim();
+        var changed = _filter.Key == "changed";
+        // All: what the three switches leave. Changed: every setting Apply would write, hidden ones included.
+        bool InAll(PowerGroupViewModel g, PowerSettingViewModel s) =>
+            (_advanced || !(g.Hidden || s.Info.Hidden)) && (!_compare || !_onlyDifferent || s.Differs);
         var list = new List<PowerGroupViewModel>();
         foreach (var g in _groups)
         {
-            if (g.Hidden && !_advanced) continue;
-            var visible = g.Settings.Where(s => (_advanced || !s.Info.Hidden) && (q.Length == 0 || s.Matches(q))
-                && (!_compare || !_onlyDifferent || s.Differs)).ToList();
+            var visible = g.Settings.Where(s => (changed ? s.IsModified : InAll(g, s)) && (q.Length == 0 || s.Matches(q))).ToList();
             g.Visible = visible;
             if (visible.Count == 0) continue;
-            if (q.Length > 0) g.IsExpanded = true;
+            if (q.Length > 0 || changed) g.IsExpanded = true;
             list.Add(g);
         }
         Groups = list;
+        Filters[0].Count = _groups.Sum(g => g.Settings.Count(s => InAll(g, s)));
     }
 
+    /// <summary>The counts follow each edit; the rows shown change only with a filter, the search or the plan (a row put back to its
+    /// saved value stays under Changed while it is being edited).</summary>
     internal void UpdatePending()
     {
         PendingCount = AllSettings.Count(s => s.IsModified);
+        // A wrong entry waits too, even alone: the bar is the only place that discards it.
+        _bar.Count = AllSettings.Count(s => s.IsModified || s.HasError);
+        foreach (var g in _groups) g.Changed();
         CommandManager.InvalidateRequerySuggested();
     }
 

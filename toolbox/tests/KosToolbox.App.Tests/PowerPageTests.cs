@@ -960,6 +960,98 @@ public sealed class PowerPageTests : IDisposable
         Assert.Equal(PlanA, rig.Page.SelectedPlan?.Id);
     }
 
+    // ---------- Phase 18: the window's bar, the filters, the row's line ----------
+
+    [Fact]
+    public async Task TheWindowsBarCountsTheUnsavedSettings_AWrongEntryWritesNothing_DiscardEmptiesIt()
+    {
+        var rig = await Shown();
+        var bar = rig.Page.PendingBar!;
+        Assert.False(bar.IsVisible);
+        var boost = Row(rig, Boost);
+        boost.SelectedChoice = boost.Choices.First(c => c.Label == "Aggressive");
+        Assert.Equal(1, bar.Count);
+        Assert.Equal(Txt.PowerPending(1), bar.Text);
+
+        var sleep = Row(rig, SleepAfter);
+        sleep.Text = "abc";                                       // a wrong entry: the closed row's line says it
+        Assert.Equal(Txt.PowerEnterNumber, sleep.Line);
+        bar.ApplyCommand.Execute(null);                           // the bar's Apply is always there: the page's guard runs inside it
+        await Settle(rig.Page);
+        Assert.Empty(rig.Svc.Writes);                             // nothing written, not even the valid edit
+        Assert.Equal(2, bar.Count);                               // the wrong entry waits too
+        Assert.Equal(1, rig.Page.Filters[1].Count);               // Changed counts what would be written
+        Assert.Contains(Toasted(), x => x.Message == Txt.FixValueFirst && x.Kind == ToastKind.Warning);
+
+        bar.DiscardCommand.Execute(null);
+        Assert.Equal(0, bar.Count);
+        Assert.False(bar.IsVisible);
+        Assert.Null(sleep.Line);
+        Assert.Equal("10", sleep.Text);
+
+        sleep.Text = "abc";                                       // a wrong entry alone: the bar is the only place that discards it (seen in real use)
+        Assert.Equal(1, bar.Count);
+        Assert.True(bar.IsVisible);
+        bar.ApplyCommand.Execute(null);
+        await Settle(rig.Page);
+        Assert.Empty(rig.Svc.Writes);
+        bar.DiscardCommand.Execute(null);
+        Assert.False(bar.IsVisible);
+        Assert.Equal("10", sleep.Text);
+        Assert.Null(sleep.Line);
+
+        boost.SelectedChoice = boost.Choices.First(c => c.Label == "Aggressive");
+        bar.ApplyCommand.Execute(null);
+        await Settle(rig.Page);
+        Assert.Single(rig.Svc.Writes);
+        Assert.Equal(0, bar.Count);
+    }
+
+    [Fact]
+    public async Task ChangedShowsEverySettingWithAnUnsavedChange_InEitherSource_HiddenOnesToo_AndCountsWhatTheBarCounts()
+    {
+        var rig = await Shown();
+        Assert.Equal(new[] { "all", "changed" }, rig.Page.Filters.Select(f => f.Key));
+        Assert.Same(rig.Page.Filters[0], rig.Page.SelectedFilter);
+        Assert.True(rig.Page.ShowProfiles);
+        Assert.Equal(3, rig.Page.Filters[0].Count);               // the three settings that are not hidden
+        Assert.Equal(Txt.PowerFilterAll(3), rig.Page.Filters[0].Text);
+        Assert.Equal(new[] { Txt.SettingsCount(2), Txt.SettingsCount(1) }, rig.Page.Groups.Select(g => g.CountText));
+
+        var sleep = Row(rig, SleepAfter);
+        sleep.Text = "15";                                        // plugged in
+        var unlisted = Row(rig, HiddenSetting);                   // hidden in Windows: not on the page until asked for
+        unlisted.SelectedChoice = unlisted.Choices.First(c => c.Label == "On");
+        Assert.Equal(2, rig.Page.Filters[1].Count);
+        Assert.Equal(2, rig.Page.PendingBar!.Count);
+        Assert.Equal(Txt.PowerPending(2), rig.Page.Groups[0].CountText);       // the header says it in the bar's words
+        Assert.Equal(Txt.SettingsCount(1), rig.Page.Groups[1].CountText);
+
+        rig.Page.SelectedFilter = rig.Page.Filters[1];
+        Assert.Equal(new[] { "Sleep after", "Unlisted option" }, Rows(rig).Select(r => r.Name));   // Apply writes the hidden one too
+        Assert.Equal(new[] { "Sleep" }, rig.Page.Groups.Select(g => g.Name));
+        Assert.False(rig.Page.ShowProfiles);                      // the KOS profiles apply at once: never "changed"
+
+        rig.Page.IsAc = false;                                    // on battery nothing was edited: the same two settings still wait
+        Assert.Equal(2, rig.Page.Filters[1].Count);
+        Assert.True(sleep.IsModified);
+        Assert.Equal(Txt.PowerPending(2), rig.Page.Groups[0].CountText);       // one meaning of "changed": either source
+        Assert.Equal(new[] { "Sleep after", "Unlisted option" }, Rows(rig).Select(r => r.Name));
+        rig.Page.IsAc = true;
+
+        sleep.Text = "10";                                        // put back: the count follows, the row stays while it is edited
+        Assert.Equal(1, rig.Page.Filters[1].Count);
+        Assert.Contains(sleep, Rows(rig));
+
+        rig.Page.SelectedFilter = null!;                          // the chip list clearing its selection is not a filter
+        Assert.Same(rig.Page.Filters[1], rig.Page.SelectedFilter);
+        rig.Page.SelectedFilter = rig.Page.Filters[0];
+        Assert.Equal(new[] { "Sleep after", "Hybrid sleep", "Boost mode" }, Rows(rig).Select(r => r.Name));
+
+        rig.Page.ShowAdvanced = true;                             // All is what the switches leave
+        Assert.Equal(5, rig.Page.Filters[0].Count);
+    }
+
     // ---------- the real wiring ----------
 
     [Fact]

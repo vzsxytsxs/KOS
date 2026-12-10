@@ -247,10 +247,12 @@
          explanation as Content + ContentTemplate: it is built only when the row first opens. A control inside the line keeps its own clicks. -->
     <Style x:Key="SettingItem" TargetType="Expander">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <!-- The line over the row; a row alone in its own card sets 0. -->
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Expander">
-                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" SnapsToDevicePixels="True">
+                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
                         <StackPanel>
                             <ToggleButton FocusVisualStyle="{StaticResource FocusVisualInset}" Cursor="Hand"
                                           Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
@@ -387,6 +389,9 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="t" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -1288,6 +1293,8 @@
         <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
         <!-- Without this, filtering the list moves the selection to the first visible row. -->
         <Setter Property="IsSynchronizedWithCurrentItem" Value="False" />
+        <!-- A click selects its row: the rows can move under a pressed mouse (a drawer that opens narrows the sheet). -->
+        <Setter Property="w:ListClick.NoDrag" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBox">

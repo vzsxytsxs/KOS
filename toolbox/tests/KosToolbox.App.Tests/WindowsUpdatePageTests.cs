@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Updates;
 using KosToolbox.ViewModels;
 using Xunit;
@@ -254,6 +255,91 @@ public sealed class WindowsUpdatePageTests : IDisposable
         var toast = Assert.Single(Toasted());
         Assert.Equal(ToastKind.Success, toast.Kind);
         Assert.Equal(["Update 2"], page.Rows.Select(r => r.Title));
+    }
+
+    // ---------- Phase 18: the state sentence and the window's bar ----------
+
+    [Fact]
+    public async Task TheStateSentenceSaysNothingWasSearched_ThenTheFirstSentenceOfWhatTheSearchSaid_TheRestUnderIt()
+    {
+        var service = new FakeUpdates { Offered = new[] { Update("1") } };
+        var page = Page(service);
+        Assert.Equal(Txt.WuNotSearched, page.Headline);
+        Assert.Null(page.More);
+        int told = 0, toldMore = 0;
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WindowsUpdatePageViewModel.Headline)) told++;
+            if (e.PropertyName == nameof(WindowsUpdatePageViewModel.More)) toldMore++;
+        };
+
+        await Run(page, page.SearchCommand);
+
+        var said = Txt.WuOffered(1, 0);                              // two sentences: how many, and what to do
+        var cut = said.IndexOf(". ", StringComparison.Ordinal);
+        Assert.True(cut > 0);
+        Assert.Equal(said[..(cut + 1)], page.Headline);
+        Assert.Equal(said[(cut + 2)..], page.More);
+        Assert.NotEqual(0, told);
+        Assert.NotEqual(0, toldMore);
+
+        service.SearchError = new InvalidOperationException("One sentence only");   // nothing to put under it
+        await Run(page, page.SearchCommand);
+        Assert.Equal("One sentence only", page.Headline);
+        Assert.Null(page.More);
+        Assert.Equal("Security Updates", page.Rows[0].Kind);
+        Assert.Equal(Txt.Size(1_000_000), page.Rows[0].SizeText);
+        Assert.False(page.Rows[0].IsHidden);
+    }
+
+    [Fact]
+    public async Task TheWindowsBarCountsTheCheckedUpdatesThatCanBeInstalled_WithTheirSize_InstallsThem_AndDiscardUnchecksAll()
+    {
+        var service = new FakeUpdates();
+        var page = await Searched(service, Update("1"), Update("2"), Update("3", hidden: true));
+        var bar = page.PendingBar!;
+        Assert.Equal(Txt.WuInstallSelected, bar.ApplyText);
+        Assert.False(bar.IsVisible);
+
+        page.Rows[2].IsChecked = true;                             // hidden: never installed, so nothing waits (Show selected again is its button)
+        Assert.False(bar.IsVisible);
+        Assert.True(page.ShowCommand.CanExecute(null));
+        page.Rows[0].IsChecked = true;
+        page.Rows[1].IsChecked = true;
+        Assert.Equal(2, bar.Count);
+        Assert.Equal(Txt.WuToInstall(2, 2_000_000), bar.Text);
+
+        bar.DiscardCommand.Execute(null);                          // unchecks every one, the hidden one too
+        Assert.False(bar.IsVisible);
+        Assert.DoesNotContain(page.Rows, r => r.IsChecked);
+
+        page.Rows[1].IsChecked = true;
+        Assert.Equal(Txt.WuToInstall(1, 1_000_000), bar.Text);
+        service.Offered = new[] { Update("1") };                   // what is left after the install
+        await Run(page, bar.ApplyCommand);
+        Assert.Equal(["Install 2", "Search"], service.Calls);
+        Assert.False(bar.IsVisible);                               // the new list has nothing checked
+    }
+
+    [Fact]
+    public async Task WhileAnInstallRunsTheBarStartsNoSecondOneAndUnchecksNothing()
+    {
+        var service = new FakeUpdates { InstallGate = new TaskCompletionSource() };
+        var page = await Searched(service, Update("1"));
+        page.Rows[0].IsChecked = true;
+        var bar = page.PendingBar!;
+        bar.ApplyCommand.Execute(null);
+        await WaitUntil(() => service.Calls.Any(c => c.StartsWith("Install")));
+
+        bar.ApplyCommand.Execute(null);
+        bar.DiscardCommand.Execute(null);
+        Assert.True(page.Rows[0].IsChecked);
+
+        service.InstallGate.SetResult();
+        await WaitUntil(() => !page.IsBusy);
+        await Task.Delay(20);
+        await WaitUntil(() => !page.IsBusy);
+        Assert.Single(service.Calls, c => c.StartsWith("Install"));
     }
 
     [Fact]

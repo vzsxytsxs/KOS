@@ -57,10 +57,14 @@ public static partial class Txt
     public static string PageHomeSubtitle => L("Hardware, system status and pending changes.", "Hardware, estado do sistema e mudanças pendentes.");
 
     // ---------- Home: list and inspector ----------
-    public static string HomeHardwareHeader => "HARDWARE";
-    public static string HomeSystemHeader => L("SYSTEM", "SISTEMA");
-    public static string HomeHardwareCrumb => L("Home › Hardware", "Início › Hardware");
-    public static string HomeSystemCrumb => L("Home › System", "Início › Sistema");
+    public static string HomeLook(int count) => count == 0 ? L("Nothing needs a look", "Nada precisa de atenção")
+        : count == 1 ? L("1 thing needs a look", "1 coisa precisa de atenção") : L($"{count} things need a look", $"{count} coisas precisam de atenção");
+    public static string HomeGamemode => "Gamemode";
+    public static string HomeLastSession(string game, string line) => L($"Last session: {game}, {line}", $"Última sessão: {game}, {line}");
+    public static string HomeNoSession => L("No gamemode session recorded yet.", "Nenhuma sessão do Gamemode registrada ainda.");
+    public static string HomeGamemodeLink => L("What gamemode changes", "O que o Gamemode muda");
+    public static string HomeKeepPlaying => L("Keep playing", "Continuar jogando");
+    public static string HomeAllGames => L("All games", "Ver todos");
     public static string HomeSystemStatus => L("System status", "Estado do sistema");
     public static string HomePendingTitle => L("Pending changes", "Mudanças pendentes");
     public static string HomeSixtySeconds => L(" · 60 seconds", " · 60 segundos");
@@ -149,9 +153,13 @@ public static partial class Txt
     public static string NeedsRestartAfterTooltip => L("Needs a restart afterwards.", "Precisa reiniciar depois.");
     public static string NeedsAdminTooltip => L("Asks for administrator confirmation (UAC).", "Pede confirmação de administrador (UAC).");
     public static string RestartExplorerNow => L("Restart Explorer now", "Reiniciar o Explorer agora");
-    public static string MoreOptions => L("More options", "Mais opções");
+    public static string NotKosValue => L("Not the KOS value", "Fora do valor do KOS");
+    public static string CatalogFilters => L("Show", "Mostrar");
+    public static string CatalogFilterAll(int n) => L($"All {n}", $"Todos {n}");
+    public static string CatalogFilterNotKos(int n) => L($"Not the KOS value {n}", $"Fora do valor do KOS {n}");
+    public static string CatalogFilterRestart(int n) => L($"Waiting for restart {n}", $"Aguardando reinício {n}");
+    public static string CatalogFilterEmpty => L("No setting of this tab is in that state. Choose All to see every setting.", "Nenhum ajuste desta aba está nesse estado. Escolha Todos para ver todos os ajustes.");
     public static string MoreInformation => L("More information", "Mais informações");
-    public static string MoreOptionsTooltip => L("Restore, defaults and details", "Restaurar, padrões e detalhes");
     public static string RestorePreviousMenu => L("Restore previous state", "Restaurar o estado anterior");
     public static string RestoreOriginalMenu => L("Restore original state (before the toolbox)", "Restaurar o estado original (antes do Toolbox)");
     public static string DetailsMenu => L("Details and source", "Detalhes e fonte");
@@ -209,8 +217,8 @@ public static partial class Txt
     public static string SectionData => L("Data", "Dados");
     public static string SectionAbout => L("About", "Sobre");
     public static string PrefMemoryRead => L("Read memory SPD and timings at startup", "Ler o SPD e os timings da memória ao abrir");
-    public static string PrefMemoryReadDetail => L("When the toolbox opens, runs CPU-Z from the KOS tools folder in the background (no window, about 10 seconds) so Home › Memory already shows the SPD and timings. Only as administrator.",
-        "Quando o Toolbox abre, roda o CPU-Z da pasta de ferramentas do KOS em segundo plano (sem janela, cerca de 10 segundos) para que Início › Memória já mostre o SPD e os timings. Só como administrador.");
+    public static string PrefMemoryReadDetail => L("When the toolbox opens, runs CPU-Z from the KOS tools folder in the background (no window, about 10 seconds) so Home › Hardware › Memory already shows the SPD and timings. Only as administrator.",
+        "Quando o Toolbox abre, roda o CPU-Z da pasta de ferramentas do KOS em segundo plano (sem janela, cerca de 10 segundos) para que Início › Hardware › Memória já mostre o SPD e os timings. Só como administrador.");
     public static string PrefAnimations => L("Enable animations", "Ativar animações");
     public static string PrefAnimationsDetail => L("Short transitions on pages, groups, menus and buttons, and smooth scrolling. Independent of the Windows animation setting (Accessibility › Visual effects).",
         "Transições curtas em páginas, grupos, menus e botões, e rolagem suave. Independente da configuração de animação do Windows (Acessibilidade › Efeitos visuais).");
@@ -300,8 +308,11 @@ public static partial class Txt
     public static string ShowAdvancedSettings => L("Show advanced settings", "Mostrar configurações avançadas");
     public static string PlanIsActive => L("This plan is active. Saved changes take effect right away.", "Este plano está ativo. Mudanças salvas valem na hora.");
     public static string PlanNotActive => L("You're editing a plan that isn't active. Changes are saved to it; Activate makes it the active plan.", "Este plano não está ativo. As mudanças são salvas nele; Ativar o torna o plano ativo.");
-    public static string PowerEditorNote => L("Plan editor: changes stay pending until Apply. The ⋯ button of a setting has a custom value, the Windows default and showing it in Windows power options. Settings Windows doesn't describe are read-only.",
-        "Editor de planos: as mudanças ficam pendentes até Aplicar. O botão ⋯ de uma configuração tem um valor personalizado, o padrão do Windows e a opção de mostrá-la nas opções de energia do Windows. Configurações que o Windows não descreve são só leitura.");
+    public static string PowerEditorNote => L("Plan editor: changes stay pending until Apply. An opened setting has a custom value, the Windows default and showing it in Windows power options. Settings Windows doesn't describe are read-only.",
+        "Editor de planos: as mudanças ficam pendentes até Aplicar. Uma configuração aberta tem um valor personalizado, o padrão do Windows e a opção de mostrá-la nas opções de energia do Windows. Configurações que o Windows não descreve são só leitura.");
+    public static string PowerFilterAll(int n) => L($"All {n}", $"Todas {n}");
+    public static string PowerFilterChanged(int n) => L($"Changed {n}", $"Mudadas {n}");
+    public static string FixValueFirst => L("A value is not valid: correct it or discard it first.", "Um valor não é válido: corrija ou descarte primeiro.");
     public static string PowerNoMatches => L("No setting matches the filter.", "Nenhuma configuração corresponde ao filtro.");
     public static string PowerEnterNumber => L("Enter a whole number (decimal, or hexadecimal starting with 0x).", "Digite um número inteiro (decimal, ou hexadecimal começando com 0x).");
     public static string PlanNotConfirmed => L("Windows didn't confirm the plan change.", "O Windows não confirmou a troca de plano.");
@@ -335,6 +346,8 @@ public static partial class Txt
     public static string FilterServices => L("Filter services", "Filtrar serviços");
     public static string RestoreChecked => L("Restore checked", "Restaurar marcados");
     public static string CsvFilter => L("CSV files (*.csv)|*.csv", "Arquivos CSV (*.csv)|*.csv");
+    public static string ServicesChecked(int count) => count == 1 ? L("1 service checked.", "1 serviço marcado.") : L($"{count} services checked.", $"{count} serviços marcados.");
+    public static string RestoreBarNote => L("A safety snapshot (PreRestore) is saved first. Takes effect after a restart.", "Um snapshot de segurança (PreRestore) é salvo antes. Vale depois de reiniciar.");
     public static string RestoreNote => L("Only checked services are restored. A safety snapshot (PreRestore) is saved first. Changes take effect after a restart.", "Só os serviços marcados são restaurados. Um snapshot de segurança (PreRestore) é salvo antes. As mudanças valem depois de reiniciar.");
     public static string NotInSnapshot => L("Not in the snapshot, so there's nothing to restore.", "Não está no snapshot, então não há nada para restaurar.");
     public static string NewSnapshotTitle => L("Create snapshot", "Criar snapshot");

@@ -44,6 +44,7 @@ public static partial class Txt
     public static string Disable => L("Disable", "Desativar");
     public static string CreateSnapshot => L("Create snapshot", "Criar snapshot");
     public static string Details => L("Details", "Detalhes");
+    public static string More => L("More", "Mais");
     public static string ViewDetails => L("View details", "Ver detalhes");
     public static string NotFound => L("Not found", "Não encontrado");
     public static string ReadErrorWith(string message) => L($"Read error: {message}", $"Erro de leitura: {message}");

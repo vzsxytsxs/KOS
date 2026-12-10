@@ -2,7 +2,7 @@
 
 Two things, both about the same question: *does this PC show something an anti-cheat may object to?*
 
-- a **check** (read only, in KOS Toolbox: Home › System › *Anti-cheat compatibility*) that lists what it finds and what to do about it;
+- a **check** (read only, in KOS Toolbox: Home › *Anti-cheat compatibility*) that lists what it finds and what to do about it;
 - a **switch** (machine-wide, Tweaks › Security › *Anti-cheat compatibility*) that makes KOS skip the features that could conflict.
 
 It does **not** guarantee that any anti-cheat accepts this PC. Nothing here knows which game or anti-cheat you play; the project's own text names only two anti-cheats (Riot Vanguard and FACEIT) and what they can ask for. Every statement below is either quoted from this project's own text (marked *project text*) or is a general caution that names no vendor (marked **GENERIC**: "kernel anti-cheats may refuse X", with no source in the project's text), or, for the requirements checklist, is what the anti-cheat's official support page states (its URL is the source).

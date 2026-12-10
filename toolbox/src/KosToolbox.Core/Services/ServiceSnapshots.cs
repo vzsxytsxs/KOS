@@ -15,7 +15,11 @@ public sealed record ServiceState(string Name, int Start, int? DelayedAutoStart,
 public sealed record ServiceSnapshot(string Name, DateTimeOffset? CapturedAt, string? Computer, IReadOnlyList<ServiceState> Services);
 
 /// <summary>A snapshot in the folder. <see cref="Problem"/> is set when the file isn't a valid snapshot.</summary>
-public sealed record SnapshotInfo(string Name, DateTime LastWrite, DateTimeOffset? CapturedAt, string? Computer, int? ServiceCount, bool HasFullExport, string? Problem);
+public sealed record SnapshotInfo(string Name, DateTime LastWrite, DateTimeOffset? CapturedAt, string? Computer, int? ServiceCount, bool HasFullExport, string? Problem)
+{
+    /// <summary>What UI Automation (a screen reader) reads for the snapshot in a list: its name, not the record's fields.</summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>Difference between two states. No state on one side = absent from the snapshot or service removed.</summary>
 public sealed record ServiceDiff(string Name, string Before, string After, ServiceState? Old, ServiceState? New)

@@ -67,20 +67,68 @@
         </Border>
     </DataTemplate>
 
-    <!-- ===== Tweak row: name and one line of description (the full text in the (i) tooltip), controls on the right ===== -->
+    <!-- ===== Tweak row: one line (name, state, what is going on, the control); a click on the line opens the explanation, the defaults,
+         the way back and the details (what the "more" menu held) ===== -->
+    <!-- What a row says after its name while closed: the result of a change, or why it can't be changed. -->
+    <Style x:Key="RowLine" TargetType="TextBlock" BasedOn="{StaticResource OneLine}">
+        <Setter Property="Text" Value="{Binding Line}" />
+        <Setter Property="ToolTip" Value="{Binding Line}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="10,0,0,0" />
+        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding HasMessage}" Value="True"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding HasMessage}" Value="True" />
+                    <Condition Binding="{Binding IsError}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+            </MultiDataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="RowNote" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <DataTemplate x:Key="TweakMore">
+        <StackPanel>
+            <TextBlock Style="{StaticResource RowNote}" Margin="0" Text="{Binding Description}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding StatusDetail}" Foreground="{StaticResource WarningBrush}"
+                       Visibility="{Binding ShowDetailLine, Converter={StaticResource BoolToVis}}" />
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{x:Static t:Txt.NeedsRestartTooltip}" Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{x:Static t:Txt.NeedsAdminTooltip}" Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
+            <WrapPanel Margin="0,10,0,0">
+                <Button Content="{Binding KosDefaultLabel}" Command="{Binding KosDefaultCommand}" Margin="0,0,8,6" />
+                <Button Content="{Binding WindowsDefaultLabel}" Command="{Binding WindowsDefaultCommand}" Margin="0,0,14,6" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.RestartExplorerNow}" Command="{Binding RestartExplorerCommand}" Margin="0,0,14,6"
+                        VerticalAlignment="Center" Visibility="{Binding ShowRestartExplorer, Converter={StaticResource BoolToVis}}" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.RestorePreviousMenu}" Command="{Binding RestorePreviousCommand}" Margin="0,0,14,6" VerticalAlignment="Center" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.RestoreOriginalMenu}" Command="{Binding RestoreOriginalCommand}" Margin="0,0,14,6" VerticalAlignment="Center" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.DetailsMenu}" Command="{Binding DetailsCommand}" Margin="0,0,0,6" VerticalAlignment="Center" />
+            </WrapPanel>
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:TweakViewModel}">
-        <Border Style="{StaticResource SettingRow}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                    <WrapPanel>
-                        <TextBlock Text="{Binding Name}" FontSize="13.5" Margin="0,0,0,1" VerticalAlignment="Center" />
-                        <TextBlock Style="{StaticResource InfoIcon}" Margin="6,1,10,0" AutomationProperties.HelpText="{Binding Description}">
-                            <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
-                        </TextBlock>
+        <Expander Style="{StaticResource SettingItem}" IsExpanded="{Binding IsOpen, Mode=TwoWay}" Content="{Binding}" ContentTemplate="{StaticResource TweakMore}"
+                  AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Description}">
+            <Expander.Header>
+                <!-- The control keeps its width; the name trims before it is pushed out, then the badges, then the line. -->
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.Cancel}" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Command="{Binding CancelCommand}" Visibility="{Binding IsQueued, Converter={StaticResource BoolToVis}}" />
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding CanChange}"
+                                  AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsChoice, Converter={StaticResource InverseBoolToVis}}" />
+                        <ComboBox ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding PendingOption, Mode=TwoWay}"
+                                  Tag="{Binding StatusText}" IsEnabled="{Binding CanChange}" AutomationProperties.Name="{Binding Name}"
+                                  Visibility="{Binding IsChoice, Converter={StaticResource BoolToVis}}" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.Apply}" Margin="8,0,0,0" Command="{Binding ApplyPendingCommand}"
+                                Visibility="{Binding PendingDiffers, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                         <Border Visibility="{Binding StatusText, Converter={StaticResource NotEmptyToVis}}" ToolTip="{Binding PartialTooltip}">
                             <Border.Style>
                                 <Style TargetType="Border" BasedOn="{StaticResource Pill}">
@@ -93,87 +141,53 @@
                             </Border.Style>
                             <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
                         </Border>
+                        <Border Style="{StaticResource Pill}" Visibility="{Binding NotKosValue, Converter={StaticResource BoolToVis}}" ToolTip="{Binding KosDefaultLabel}">
+                            <TextBlock Text="{x:Static t:Txt.NotKosValue}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </Border>
                         <Border Style="{StaticResource Pill}" BorderBrush="{StaticResource WarningBrush}"
                                 Visibility="{Binding RebootPending, Converter={StaticResource BoolToVis}}" ToolTip="{x:Static t:Txt.RestartPendingTooltip}">
                             <TextBlock Text="{x:Static t:Txt.RestartRequired}" FontSize="11.5" Foreground="{StaticResource WarningBrush}" />
                         </Border>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7E8;" FontSize="12" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}"
-                                   ToolTip="{x:Static t:Txt.NeedsRestartTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsRestartTooltip}"
-                                   Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xEA18;" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
-                                   ToolTip="{x:Static t:Txt.NeedsAdminTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsAdminTooltip}"
-                                   Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
-                    </WrapPanel>
-                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Description}" Margin="0,1,0,0" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding StatusDetail}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
-                               Visibility="{Binding ShowDetailLine, Converter={StaticResource BoolToVis}}" />
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
-                    <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.RestartExplorerNow}" FontSize="12" HorizontalAlignment="Left" Margin="0,6,0,0"
-                            Command="{Binding RestartExplorerCommand}" Visibility="{Binding ShowRestartExplorer, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Options}" Tag="{Binding SelectCommand}" IsEnabled="{Binding CanChange}"
-                                  AutomationProperties.Name="{Binding Name}"
-                                  Visibility="{Binding IsChoice, Converter={StaticResource InverseBoolToVis}}" />
-                    <ComboBox ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding PendingOption, Mode=TwoWay}"
-                              Tag="{Binding StatusText}" IsEnabled="{Binding CanChange}" AutomationProperties.Name="{Binding Name}"
-                              Visibility="{Binding IsChoice, Converter={StaticResource BoolToVis}}" />
-                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.Apply}" Margin="8,0,0,0" Command="{Binding ApplyPendingCommand}"
-                            Visibility="{Binding PendingDiffers, Converter={StaticResource BoolToVis}}" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE712;" Margin="6,0,0,0" v:MenuButton.OpenOnClick="True"
-                            ToolTip="{x:Static t:Txt.MoreOptionsTooltip}" AutomationProperties.Name="{x:Static t:Txt.MoreOptions}">
-                        <Button.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{x:Static t:Txt.RestorePreviousMenu}" Command="{Binding RestorePreviousCommand}" />
-                                <MenuItem Header="{x:Static t:Txt.RestoreOriginalMenu}" Command="{Binding RestoreOriginalCommand}" />
-                                <MenuItem Header="{Binding KosDefaultLabel}" Command="{Binding KosDefaultCommand}" />
-                                <MenuItem Header="{Binding WindowsDefaultLabel}" Command="{Binding WindowsDefaultCommand}" />
-                                <MenuItem Header="{x:Static t:Txt.DetailsMenu}" Command="{Binding DetailsCommand}" />
-                            </ContextMenu>
-                        </Button.ContextMenu>
-                    </Button>
-                </StackPanel>
-            </Grid>
-        </Border>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource RowLine}" />
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
     </DataTemplate>
 
-    <!-- ===== Action row (same layout as a tweak row) ===== -->
+    <!-- ===== Action row (same line as a tweak row; its button runs it) ===== -->
+    <DataTemplate x:Key="ActionMore">
+        <StackPanel>
+            <TextBlock Style="{StaticResource RowNote}" Margin="0" Text="{Binding Description}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}"
+                       Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}" />
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{x:Static t:Txt.NeedsRestartAfterTooltip}" Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{x:Static t:Txt.NeedsAdminTooltip}" Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:ActionViewModel}">
-        <Border Style="{StaticResource SettingRow}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                    <WrapPanel>
-                        <TextBlock Text="{Binding Name}" FontSize="13.5" Margin="0,0,0,1" VerticalAlignment="Center" />
-                        <TextBlock Style="{StaticResource InfoIcon}" Margin="6,1,10,0" AutomationProperties.HelpText="{Binding Description}">
-                            <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
-                        </TextBlock>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7E8;" FontSize="12" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}"
-                                   ToolTip="{x:Static t:Txt.NeedsRestartAfterTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsRestartAfterTooltip}"
-                                   Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xEA18;" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
-                                   ToolTip="{x:Static t:Txt.NeedsAdminTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsAdminTooltip}"
-                                   Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
-                    </WrapPanel>
-                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Description}" Margin="0,1,0,0" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
-                               Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}" />
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
-                </StackPanel>
-                <Button Grid.Column="1" Content="{Binding ButtonText}" MinWidth="104" VerticalAlignment="Center" Command="{Binding RunCommand}"
-                        AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Description}" ToolTipService.ShowsToolTipOnKeyboardFocus="True">
-                    <Button.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{Binding Description}" TextWrapping="Wrap" /></ToolTip></Button.ToolTip>
-                </Button>
-            </Grid>
-        </Border>
+        <Expander Style="{StaticResource SettingItem}" IsExpanded="{Binding IsOpen, Mode=TwoWay}" Content="{Binding}" ContentTemplate="{StaticResource ActionMore}"
+                  AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Description}">
+            <Expander.Header>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.Cancel}" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Command="{Binding CancelCommand}" Visibility="{Binding IsQueued, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{Binding ButtonText}" MinWidth="104" Command="{Binding RunCommand}"
+                                AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Description}" />
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Style="{StaticResource RowLine}" />
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:GroupViewModel}">
-        <Expander Style="{StaticResource GroupCard}" Header="{Binding Title}" Tag="{Binding CountText}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
-            <ItemsControl ItemsSource="{Binding Items}" Focusable="False" />
+        <Expander Style="{StaticResource GroupCard}" Header="{Binding Title}" Tag="{Binding CountText}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Padding="0,0,0,4"
+                  Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+            <ItemsControl ItemsSource="{Binding Shown}" Focusable="False" />
         </Expander>
     </DataTemplate>
 
@@ -225,8 +239,12 @@
                 <ListBox Style="{StaticResource TabList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
                          AutomationProperties.Name="{x:Static t:Txt.Tabs}" Visibility="{Binding HasTabs, Converter={StaticResource BoolToVis}}" />
             </DockPanel>
+            <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter, Mode=TwoWay}" DisplayMemberPath="Text"
+                     AutomationProperties.Name="{x:Static t:Txt.CatalogFilters}" Margin="0,0,0,6" Visibility="{Binding ShowFilters, Converter={StaticResource BoolToVis}}" />
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NoSearchResults}"
                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.CatalogFilterEmpty}"
+                       Visibility="{Binding NothingShown, Converter={StaticResource BoolToVis}}" />
             <!-- One column in a normal window, two or more when maximized (cards of at least 560 px). -->
             <ItemsControl ItemsSource="{Binding SelectedTab.Groups}" Focusable="False" w:Motion.Transition="{Binding SelectedTab}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -297,46 +315,6 @@
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
         <Setter Property="Margin" Value="16,12,16,4" />
     </Style>
-
-    <!-- Hardware row: name and second line, a small graph of the last minute, and the main figure. -->
-    <DataTemplate x:Key="HomeHardwareRow">
-        <Button Style="{StaticResource HomeRow}" Height="52" AutomationProperties.Name="{Binding Title}">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /><ColumnDefinition Width="Auto" MinWidth="62" /></Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock x:Name="name" Text="{Binding Title}" />
-                    <TextBlock Text="{Binding Line}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Line}" />
-                </StackPanel>
-                <v:Sparkline Grid.Column="1" Values="{Binding History}" Maximum="{Binding Max}" Height="24" ShowGrid="False" Framed="False" />
-                <TextBlock Grid.Column="2" Text="{Binding Short}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0"
-                           Typography.NumeralAlignment="Tabular" />
-            </Grid>
-        </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="name" Property="FontWeight" Value="SemiBold" /></DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
-    <!-- System row: a status dot (warning and error brushes only for those), name and second line. -->
-    <DataTemplate x:Key="HomeSystemRowTemplate">
-        <Button Style="{StaticResource HomeRow}" Height="48" AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <Ellipse x:Name="dot" Width="7" Height="7" Fill="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="name" Text="{Binding Name}" />
-                    <TextBlock Text="{Binding Sub}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Sub}" />
-                </StackPanel>
-                <TextBlock Grid.Column="2" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="12,0,0,0" />
-            </Grid>
-        </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="name" Property="FontWeight" Value="SemiBold" /></DataTrigger>
-            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Normal}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource TextBrush}" /></DataTrigger>
-            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Warning}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
-            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Error}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource ErrorBrush}" /></DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
 
     <!-- ===== Home inspector: hardware details ===== -->
     <ItemsPanelTemplate x:Key="SectionsStack"><StackPanel /></ItemsPanelTemplate>
@@ -458,7 +436,6 @@
     <!-- The selected hardware row: title and chips, the last minute's graph, its figures in one line, then its details (none for network). -->
     <DataTemplate DataType="{x:Type vm:HardwareInspector}">
         <StackPanel>
-            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{x:Static t:Txt.HomeHardwareCrumb}" />
             <WrapPanel Margin="0,4,0,14">
                 <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center" />
                 <ItemsControl ItemsSource="{Binding Chips}" Focusable="False" VerticalAlignment="Center">
@@ -632,23 +609,6 @@
         </Border>
     </DataTemplate>
 
-    <!-- State of system settings and hardware checks, read when Home opens. -->
-    <DataTemplate x:Key="HomeStatusSection">
-        <Border Style="{StaticResource Card}">
-            <ItemsControl ItemsSource="{Binding SystemStatus}" Focusable="False">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,5">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap" Margin="12,0,0,0" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </Border>
-    </DataTemplate>
-
     <DataTemplate x:Key="HomeLogsSection">
         <ContentControl Content="{Binding Logs}" ContentTemplate="{StaticResource LogProblem}" Focusable="False" />
     </DataTemplate>
@@ -731,37 +691,50 @@
         </StackPanel>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type vm:HomeSystemRow}">
-        <StackPanel>
-            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{x:Static t:Txt.HomeSystemCrumb}" />
-            <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" Margin="0,4,0,14" />
-            <ContentControl Content="{Binding Home}" Focusable="False">
-                <ContentControl.Style>
-                    <Style TargetType="ContentControl">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Key}" Value="update"><Setter Property="ContentTemplate" Value="{StaticResource HomeUpdateSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="kos"><Setter Property="ContentTemplate" Value="{StaticResource HomeKosSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="bootguard"><Setter Property="ContentTemplate" Value="{StaticResource HomeBootGuardSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="post"><Setter Property="ContentTemplate" Value="{StaticResource HomePostSetupSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="pending"><Setter Property="ContentTemplate" Value="{StaticResource HomePendingSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="status"><Setter Property="ContentTemplate" Value="{StaticResource HomeStatusSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="logs"><Setter Property="ContentTemplate" Value="{StaticResource HomeLogsSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="anticheat"><Setter Property="ContentTemplate" Value="{StaticResource HomeAntiCheatSection}" /></DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </ContentControl.Style>
-            </ContentControl>
-        </StackPanel>
+    <!-- A line of Home's state card: dot, what it is about, what it says now; a click opens its section under it (the sections above,
+         whose DataContext is HomeViewModel; built when the line first opens). -->
+    <DataTemplate x:Key="HomeStateRow">
+        <Expander IsExpanded="{Binding IsOpen, Mode=TwoWay}" AutomationProperties.Name="{Binding Name}" Content="{Binding Home}"
+                  Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+            <Expander.Style>
+                <Style TargetType="Expander" BasedOn="{StaticResource SettingItem}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Key}" Value="update"><Setter Property="ContentTemplate" Value="{StaticResource HomeUpdateSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="kos"><Setter Property="ContentTemplate" Value="{StaticResource HomeKosSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="bootguard"><Setter Property="ContentTemplate" Value="{StaticResource HomeBootGuardSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="post"><Setter Property="ContentTemplate" Value="{StaticResource HomePostSetupSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="pending"><Setter Property="ContentTemplate" Value="{StaticResource HomePendingSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="logs"><Setter Property="ContentTemplate" Value="{StaticResource HomeLogsSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="anticheat"><Setter Property="ContentTemplate" Value="{StaticResource HomeAntiCheatSection}" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Expander.Style>
+            <Expander.Header>
+                <DockPanel>
+                    <Ellipse x:Name="dot" DockPanel.Dock="Left" Style="{StaticResource StateDot}" Margin="4,0,12,0" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="12,0,4,0" />
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Sub}" ToolTip="{Binding Sub}" VerticalAlignment="Center" />
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Normal}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource TextBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Warning}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Error}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- Home: the list (360 px) and the inspector, each scrolling on its own; MainWindow gives Home the full height. -->
-    <!-- A hardware tile of Home: name, big value, one line and its sparkline; selected = its details in the card below. -->
-    <DataTemplate x:Key="HomeHardwareTile">
-        <Button Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
-                AutomationProperties.Name="{Binding Title}" FocusVisualStyle="{StaticResource FocusVisual}" Cursor="Hand">
-            <Button.Template>
+    <!-- A live tile of Home: name, big value, one line and its sparkline. -->
+    <Style x:Key="HomeTileButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="tile" Style="{StaticResource Tile}">
+                    <Border x:Name="tile" Style="{StaticResource Tile}" BorderBrush="{TemplateBinding BorderBrush}">
                         <Grid>
                             <v:Sparkline Values="{Binding History}" Maximum="{Binding Max}" Width="60" Height="18" ShowGrid="False" Framed="False"
                                          HorizontalAlignment="Right" VerticalAlignment="Top" />
@@ -774,15 +747,98 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
-                        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
-            </Button.Template>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- On Home > Hardware a tile chooses the device shown below (its border says which)... -->
+    <DataTemplate x:Key="HomeHardwareTile">
+        <Button Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                AutomationProperties.Name="{Binding Title}">
+            <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource HomeTileButton}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
         </Button>
     </DataTemplate>
+    <!-- ...and on Overview it opens Home > Hardware on that device. -->
+    <DataTemplate x:Key="HomeLiveTile">
+        <Button Style="{StaticResource HomeTileButton}" Command="{Binding DataContext.OpenHardwareCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" />
+    </DataTemplate>
 
-    <!-- Home: the hardware as tiles on top; below, the system's state and the selected tile's (or row's) details, side by side when there is room. -->
+    <!-- Home > Overview: what needs a look first, the live tiles, then gamemode's last session and the games played last. -->
     <DataTemplate DataType="{x:Type vm:HomeViewModel}">
+        <StackPanel>
+            <StackPanel.Resources>
+                <CollectionViewSource x:Key="HomeHardware" Source="{Binding Hardware}" />
+                <CollectionViewSource x:Key="HomeResources" Source="{Binding Resources}" />
+            </StackPanel.Resources>
+            <Border Style="{StaticResource StateCard}" Padding="0,14,0,4">
+                <StackPanel>
+                    <DockPanel Margin="18,0,18,12">
+                        <Ellipse x:Name="look" DockPanel.Dock="Left" Style="{StaticResource StateDot}" Fill="{StaticResource WarningBrush}" Margin="0,0,12,0" />
+                        <TextBlock Style="{StaticResource StateTitle}" Text="{Binding StateTitle}" />
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding SystemRows}" ItemTemplate="{StaticResource HomeStateRow}" Focusable="False" />
+                </StackPanel>
+            </Border>
+            <ItemsControl Style="{StaticResource TileStrip}" ItemTemplate="{StaticResource HomeLiveTile}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="150" Spacing="10" MaxColumns="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemsSource>
+                    <CompositeCollection>
+                        <CollectionContainer Collection="{Binding Source={StaticResource HomeHardware}}" />
+                        <CollectionContainer Collection="{Binding Source={StaticResource HomeResources}}" />
+                    </CompositeCollection>
+                </ItemsControl.ItemsSource>
+            </ItemsControl>
+            <ItemsControl Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="420" MaxColumns="2" FirstColumnShare="0.42" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <Border Style="{StaticResource Card}" Margin="0">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.HomeGamemode}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding LastSession}" TextWrapping="Wrap" Margin="0,8,0,8" />
+                        <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.HomeGamemodeLink}" Command="{Binding OpenEveryGameCommand}" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0" Visibility="{Binding HasRecentGames, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" FontSize="12" Content="{x:Static t:Txt.HomeAllGames}" Command="{Binding OpenGamesCommand}" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.HomeKeepPlaying}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding RecentGames}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <!-- the grid's own tile, made smaller when five don't fit -->
+                                    <Button Command="{Binding DataContext.OpenGameCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding Name}" Cursor="Hand" Margin="0,0,8,0" FocusVisualStyle="{StaticResource FocusVisual}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><ContentPresenter Content="{Binding}" /></Viewbox>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </ItemsControl>
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding LookCount}" Value="0"><Setter TargetName="look" Property="Fill" Value="{StaticResource GoodBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Home > Hardware (the DataContext is Home's own view model): the tiles choose; below, the chosen device's graph, figures and
+         details, then the state of the system's settings, closed until asked for. -->
+    <DataTemplate x:Key="HomeHardwarePage">
         <StackPanel>
             <StackPanel.Resources>
                 <CollectionViewSource x:Key="HomeHardware" Source="{Binding Hardware}" />
@@ -797,19 +853,26 @@
                     </CompositeCollection>
                 </ItemsControl.ItemsSource>
             </ItemsControl>
-            <ItemsControl Focusable="False">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" MaxColumns="2" FirstColumnShare="0.3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <Border Style="{StaticResource Card}" Margin="0" Padding="0,8,0,8">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.HomeSystemHeader}" Margin="16,2,16,6" />
-                        <ItemsControl ItemsSource="{Binding SystemRows}" ItemTemplate="{StaticResource HomeSystemRowTemplate}" Focusable="False" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}" Margin="0" Padding="20,16">
-                    <ContentControl Content="{Binding Inspector}" Focusable="False" w:Motion.Transition="{Binding Inspector}" />
-                </Border>
-            </ItemsControl>
+            <Border Style="{StaticResource Card}" Margin="0" Padding="20,16">
+                <ContentControl Content="{Binding Inspector}" Focusable="False" w:Motion.Transition="{Binding Inspector}" />
+            </Border>
+            <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.HomeSystemStatus}" Tag="{Binding StatusText}" Margin="0,12,0,0">
+                <ItemsControl ItemsSource="{Binding SystemStatus}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap" Margin="12,0,0,0" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Expander>
         </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:HomeHardwareViewModel}">
+        <ContentControl Content="{Binding Home}" ContentTemplate="{StaticResource HomeHardwarePage}" Focusable="False" />
     </DataTemplate>
 
     <!-- ===== Settings ===== -->

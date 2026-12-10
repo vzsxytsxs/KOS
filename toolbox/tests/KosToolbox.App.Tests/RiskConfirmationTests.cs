@@ -37,11 +37,13 @@ public sealed class RiskConfirmationTests : IDisposable
         public List<RestoreTarget> Restored { get; } = new();
         /// <summary>What the view model said about the user's confirmation on each call: it must always be "confirmed" when it reaches the engine.</summary>
         public List<bool> Confirmed { get; } = new();
+        /// <summary>When set, applying fails with this message.</summary>
+        public string? Fail { get; init; }
         public Task<OperationResult> ApplyAsync(Tweak t, string option, CancellationToken ct, Action? started, bool confirmed)
         {
             Applied.Add(option);
             Confirmed.Add(confirmed);
-            return Task.FromResult(new OperationResult(true, "applied (fake)", default!));
+            return Task.FromResult(new OperationResult(Fail is null, Fail ?? "applied (fake)", default!));
         }
         public Task<OperationResult> RestoreAsync(Tweak t, RestoreTarget target, CancellationToken ct, Action? started, bool confirmed)
         {
@@ -201,6 +203,56 @@ public sealed class RiskConfirmationTests : IDisposable
     {
         // The default confirmer, with no Application running (as in a test or a background job): the answer is "no".
         Assert.False(new DialogRiskConfirmer().Confirm("Title", "Message", "Apply"));
+    }
+
+    // ----- the row as one line that opens (Phase 18): what used to sit under the name must still be seen -----
+
+    [Fact]
+    public async Task AFailedChangeIsSeenOnAClosedRow_TheLineSaysItAndTheRowOpens()
+    {
+        var vm = await Loaded(Entry(TweakRisk.Normal), new FakeConfirmer(true), new FakeEngine { Fail = "the write was refused (fake)" });
+        Assert.False(vm.IsOpen);
+        Assert.Equal(vm.StatusDetail, vm.Line);                       // nothing running: the line says why the entry reads as it does, if anything
+
+        Assert.False(await vm.ApplyAsync(Tweak.On));
+
+        Assert.True(vm.IsError);
+        Assert.Equal("the write was refused (fake)", vm.Line);        // on the closed line
+        Assert.True(vm.IsOpen);                                        // and the row opens: the whole message is read without a click
+
+        // a change that worked says so on the line and leaves the row as the user had it
+        var fine = await Loaded(Entry(TweakRisk.Normal), new FakeConfirmer(true), new FakeEngine());
+        Assert.True(await fine.ApplyAsync(Tweak.On));
+        Assert.Equal("applied (fake)", fine.Line);
+        Assert.False(fine.IsOpen);
+    }
+
+    [Fact]
+    public async Task ASwitchThatAppliedNothingShowsWhatWasReadAgain()
+    {
+        // the risky side of this entry is "on": the switch's click asks first, and the answer is no
+        var tweak = Entry(TweakRisk.Normal);
+        tweak.LessSecureOption = Tweak.On;
+        tweak.HighRisk("The protection is removed.");
+        var (confirmer, engine) = (new FakeConfirmer(false), new FakeEngine());
+        var vm = await Loaded(tweak, confirmer, engine);
+        Assert.False(vm.IsChoice);                                     // an on/off entry: the row draws a switch
+        Assert.False(vm.IsOn);                                         // the value doesn't exist: neither option, read as off
+        var raised = 0;
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(TweakViewModel.IsOn)) raised++; };
+
+        await vm.ToggleAsync();
+
+        Assert.Single(confirmer.Asked);
+        Assert.Empty(engine.Applied);                                  // refused: nothing reached the engine
+        Assert.False(vm.IsOn);
+        Assert.True(raised > 0, "the switch flipped on the click and must be told to show the read state again");
+
+        // from "off" the click asks for "on"; a list entry has no switch
+        var plain = await Loaded(Entry(TweakRisk.Normal), new FakeConfirmer(true), engine);
+        await plain.ToggleAsync();
+        Assert.Equal([Tweak.On], engine.Applied);
+        Assert.True(new TweakViewModel(Tweak.Choice("test-choice", "Test list", "A test list.", "Windows", null, null, ("a", "A"), ("b", "B"))).IsChoice);
     }
 }
 

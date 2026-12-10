@@ -19,6 +19,8 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
 
     public string Key { get; } = key;
     public string Title { get; } = title;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public string Glyph { get; } = glyph;
     /// <summary>Drawn icon (Path data) for when the icon font has no suitable one; null = uses the Glyph.</summary>
     public virtual string? IconPath => null;
@@ -43,25 +45,66 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
     public PageViewModel NavPage => PageTabs?.Tabs[0].Page ?? this;
     /// <summary>The bar at the window's foot while changes wait to be applied (the page sets its Count); null = the page applies at once.</summary>
     public PendingBar? PendingBar { get => _pending; private set => Set(ref _pending, value); }
-    /// <summary>Gives the page its pending bar, with the app's words.</summary>
-    protected PendingBar UsePending(Func<Task> apply, Action discard) =>
-        PendingBar = new PendingBar(Txt.ChangesNotApplied, Txt.Discard, Txt.Apply, apply, discard);
+    /// <summary>Gives the page its pending bar, with the app's words (or the page's own for the count and for Apply).</summary>
+    protected PendingBar UsePending(Func<Task> apply, Action discard, Func<int, string>? text = null, string? applyText = null) =>
+        PendingBar = new PendingBar(text ?? Txt.ChangesNotApplied, Txt.Discard, applyText ?? Txt.Apply, apply, discard);
     /// <summary>What the drawer at the window's right shows (a view model with its DataTemplate); null = closed. Esc closes it.</summary>
     public object? Drawer { get => _drawer; set => Set(ref _drawer, value); }
 }
 
-public sealed class GroupViewModel(string title, IReadOnlyList<ICatalogItem> items) : ObservableObject
+public sealed class GroupViewModel : ObservableObject
 {
     bool _isExpanded = true;
+
+    public GroupViewModel(string title, IReadOnlyList<ICatalogItem> items)
+    {
+        Title = Txt.CatalogHeading(title);
+        Items = _shown = items;
+        // The header follows its own rows, on every page that shows a group (Tweaks, GPU, Services, Power). Weakly: the search
+        // results build new groups over the same rows at each query, and a row must not keep every one of them alive.
+        foreach (var t in items.OfType<TweakViewModel>())
+            System.ComponentModel.PropertyChangedEventManager.AddHandler(t, RowChanged, nameof(TweakViewModel.NotKosValue));
+    }
+
+    void RowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Raise(nameof(CountText));
+
     /// <summary>The catalog group's English key, shown in the language (Txt.CatalogHeading); pages group and order by the key.</summary>
-    public string Title { get; } = Txt.CatalogHeading(title);
-    public IReadOnlyList<ICatalogItem> Items { get; } = items;
-    /// <summary>"6 settings": shown on the right of the group's card header.</summary>
-    public string CountText => Core.Text.Txt.SettingsCount(Items.Count);
+    public string Title { get; }
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
+    public IReadOnlyList<ICatalogItem> Items { get; }
+    IReadOnlyList<ICatalogItem> _shown;
+    /// <summary>The rows a filter of the page leaves (all of them without one); a group with none is not drawn.</summary>
+    public IReadOnlyList<ICatalogItem> Shown { get => _shown; private set { if (Set(ref _shown, value)) Raise(nameof(IsVisible)); } }
+    public bool IsVisible => _shown.Count > 0;
+    internal void Show(Func<ICatalogItem, bool> filter) => Shown = Items.Where(filter).ToList();
+    /// <summary>On the right of the group's card header: "6 settings", or how many of them are not at the KOS value.</summary>
+    public string CountText => Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count);
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 
 public sealed record TabViewModel(string Title, IReadOnlyList<GroupViewModel> Groups);
+
+/// <summary>A chip of a page's filter row: its name with how many rows it shows.</summary>
+public class CountChip(string key, Func<int, string> text) : ObservableObject
+{
+    int _count;
+    public string Key { get; } = key;
+    public int Count { get => _count; set { if (Set(ref _count, value)) Raise(nameof(Text)); } }
+    public string Text => text(_count);
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Text;
+}
+
+/// <summary>A filter of the Tweaks page, over what its rows already read (nothing new is checked): its name with how many rows of the
+/// tab it shows.</summary>
+public sealed class CatalogFilter(string key, Func<int, string> text, Func<ICatalogItem, bool> shows) : CountChip(key, text)
+{
+    public Func<ICatalogItem, bool> Shows { get; } = shows;
+
+    internal static bool NotKos(ICatalogItem i) => i is TweakViewModel { NotKosValue: true };
+    internal static bool Restart(ICatalogItem i) => i is TweakViewModel { RebootPending: true };
+}
 
 /// <summary>Page generated from the catalog: tabs → expandable groups → cards.</summary>
 public sealed class CatalogPageViewModel : PageViewModel
@@ -82,6 +125,44 @@ public sealed class CatalogPageViewModel : PageViewModel
             .ToList();
         _selectedTab = Tabs.FirstOrDefault();
         ApplyKosDefaultsCommand = new AsyncCommand(ApplyKosDefaultsAsync);
+        Filters =
+        [
+            new("all", Core.Text.Txt.CatalogFilterAll, _ => true),
+            new("changed", Core.Text.Txt.CatalogFilterNotKos, CatalogFilter.NotKos),
+            new("restart", Core.Text.Txt.CatalogFilterRestart, CatalogFilter.Restart),
+        ];
+        _filter = Filters[0];
+        ShowFilters = !singleTab && HasKosDefaults;
+        // The counts follow the rows as they are read and changed; the rows shown change only with the filter or the tab.
+        // Only the page that shows the filters listens (it is built once; the search results are built at each query).
+        if (ShowFilters)
+            foreach (var tab in Tabs)
+                foreach (var t in tab.Groups.SelectMany(g => g.Items).OfType<TweakViewModel>())
+                    t.PropertyChanged += (_, e) =>
+                    {
+                        if ((e.PropertyName is nameof(TweakViewModel.NotKosValue) or nameof(TweakViewModel.RebootPending)) && ReferenceEquals(tab, _selectedTab)) Count();
+                    };
+        Count();
+    }
+
+    CatalogFilter _filter;
+    /// <summary>All, Not the KOS value, Waiting for restart: each with its count on the chosen tab.</summary>
+    public IReadOnlyList<CatalogFilter> Filters { get; }
+    public bool ShowFilters { get; }
+    // The chip list tries to clear the selection when its items change: a null is not a filter.
+    public CatalogFilter SelectedFilter { get => _filter; set { if (value is not null && Set(ref _filter, value)) Filter(); } }
+    /// <summary>The filter leaves no row on this tab.</summary>
+    public bool NothingShown => Items.Count > 0 && _selectedTab is { } tab && !tab.Groups.Any(g => g.IsVisible);
+
+    void Count()
+    {
+        foreach (var f in Filters) f.Count = _selectedTab?.Groups.Sum(g => g.Items.Count(f.Shows)) ?? 0;
+    }
+
+    void Filter()
+    {
+        foreach (var g in Tabs.SelectMany(t => t.Groups)) g.Show(_filter.Shows);
+        Raise(nameof(NothingShown));
     }
 
     static int GroupRank(string group) => Array.IndexOf(Core.Catalog.Pages.WindowsGroups, group) is var i and >= 0 ? i : int.MaxValue;
@@ -91,7 +172,7 @@ public sealed class CatalogPageViewModel : PageViewModel
     public bool HasTabs => Tabs.Count > 1;
     public bool IsEmpty => Items.Count == 0;
     // The tab list is reused across pages and tries to reset the selection when ItemsSource changes.
-    public TabViewModel? SelectedTab { get => _selectedTab; set { if (value is not null) Set(ref _selectedTab, value); } }
+    public TabViewModel? SelectedTab { get => _selectedTab; set { if (value is not null && Set(ref _selectedTab, value)) { Count(); Filter(); } } }
 
     IEnumerable<TweakViewModel> Tweaks => Items.OfType<TweakViewModel>();
     public bool HasKosDefaults => Tweaks.Any(t => t.KosDefault is not null);
@@ -135,30 +216,36 @@ public sealed class CatalogPageViewModel : PageViewModel
 
 public enum HomeLevel { Muted, Normal, Warning, Error }
 
-/// <summary>A row under System on Home; selected, its section shows in the inspector. Rows with nothing to say are hidden.</summary>
+/// <summary>A line of Home's state card: what it is about and what it says now; a click opens its section under it. Lines with nothing to say are hidden.</summary>
 public sealed class HomeSystemRow(string key, string name, HomeViewModel home) : ObservableObject
 {
     string _sub = "";
     HomeLevel _level;
-    bool _visible, _selected;
+    bool _visible, _open;
 
     public string Key => key;
     public string Name => name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
     public HomeViewModel Home => home;
     public string Sub { get => _sub; set => Set(ref _sub, value); }
     /// <summary>The colour of its dot: warning and error brushes only for warnings and errors.</summary>
     public HomeLevel Level { get => _level; set => Set(ref _level, value); }
     public bool IsVisible { get => _visible; set => Set(ref _visible, value); }
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    public bool IsOpen { get => _open; set => Set(ref _open, value); }
+    /// <summary>Counted in the card's sentence: a warning, an error, a restart that waits or a KOS update (not a line that only says all is well).</summary>
+    public bool NeedsALook => IsVisible && (Level >= HomeLevel.Warning || Key is "pending" or "update");
 }
 
-/// <summary>Home: a list of the hardware and of the system's state on the left, the selected row's details on the right (CPU when it opens).</summary>
+/// <summary>Home › Overview: what needs a look first (each line opens its section in place), the live tiles (a click opens Home › Hardware on
+/// that device), the last gamemode session and the games played last. The hardware's details are Home › Hardware, over this same object.</summary>
 public sealed partial class HomeViewModel : PageViewModel
 {
     IReadOnlyList<string> _pending = Array.Empty<string>();
     PostSetupReport? _postSetup;
-    string? _kosNotice, _kosCheckedFor;
+    string? _kosNotice, _kosCheckedFor, _lastSession;
     object? _selection, _inspector;
+    IReadOnlyList<GameTile> _recent = Array.Empty<GameTile>();
 
     public HomeViewModel() : base("home", Txt.PageHome, "", Txt.PageHomeSubtitle)
     {
@@ -170,6 +257,10 @@ public sealed partial class HomeViewModel : PageViewModel
         });
         OpenKosStateCommand = new RelayCommand(() => KosStatePageViewModel.Open?.Invoke());
         SelectCommand = new RelayCommand(p => { if (p is not null) Select(p); });
+        OpenHardwareCommand = new RelayCommand(p => { if (p is not null) Select(p); OpenHardware?.Invoke(); });
+        OpenGameCommand = new RelayCommand(p => { if (p is GameTile t) OpenGame?.Invoke(t.Game.Id); });
+        OpenGamesCommand = new RelayCommand(() => OpenGames?.Invoke());
+        OpenEveryGameCommand = new RelayCommand(() => GamesPageViewModel.OpenEveryGame?.Invoke("performance"));
         Logs = new LogStatusViewModel();
         Logs.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LogStatusViewModel.HasProblem)) UpdateSystemRows(); };
         Update.PropertyChanged += (_, _) => UpdateSystemRows();
@@ -180,8 +271,7 @@ public sealed partial class HomeViewModel : PageViewModel
             new HomeSystemRow("bootguard", Txt.BootGuardHomeTitle, this),
             new HomeSystemRow("update", Txt.UpdateHomeTitle, this), new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
             new HomeSystemRow("anticheat", Txt.AntiCheatTitle, this),
-            new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("status", Txt.HomeSystemStatus, this),
-            new HomeSystemRow("logs", Txt.LogProblemTitle, this),
+            new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("logs", Txt.LogProblemTitle, this),
         };
         InitLive();
         UpdateSystemRows();
@@ -189,18 +279,39 @@ public sealed partial class HomeViewModel : PageViewModel
     }
 
     public IReadOnlyList<HomeSystemRow> SystemRows { get; }
-    /// <summary>What the inspector shows: a <see cref="HardwareInspector"/> or a <see cref="HomeSystemRow"/>.</summary>
+    /// <summary>The state card's sentence: how many lines need a look.</summary>
+    public string StateTitle => Txt.HomeLook(LookCount);
+    public int LookCount => SystemRows.Count(r => r.NeedsALook);
+    /// <summary>Home › Hardware: the chosen device's graph, figures and details.</summary>
     public object? Inspector { get => _inspector; private set => Set(ref _inspector, value); }
     public ICommand SelectCommand { get; }
+    /// <summary>A live tile of Overview: Home › Hardware, on that device.</summary>
+    public ICommand OpenHardwareCommand { get; }
+    public ICommand OpenGameCommand { get; }
+    public ICommand OpenGamesCommand { get; }
+    public ICommand OpenEveryGameCommand { get; }
+    /// <summary>Set by the window: where the cards' clicks go (another page of the Toolbox).</summary>
+    internal Action? OpenHardware { get; set; }
+    internal Action<string>? OpenGame { get; set; }
+    internal Action? OpenGames { get; set; }
+    /// <summary>The games played last and the last gamemode session's line, from the Games page (the engine's library file and the history file: nothing is scanned).</summary>
+    internal Func<Task<(IReadOnlyList<GameTile> Recent, string? LastSession)>>? GamesSource { get; set; }
+    public IReadOnlyList<GameTile> RecentGames { get => _recent; private set { Set(ref _recent, value); Raise(nameof(HasRecentGames)); } }
+    public bool HasRecentGames => _recent.Count > 0;
+    public string LastSession { get => _lastSession ?? Txt.HomeNoSession; private set => Set(ref _lastSession, value); }
 
-    /// <summary>A hardware row or a system row; the details of a hardware row are read in the background (cached, except disks).</summary>
+    async Task LoadGamesAsync()
+    {
+        if (GamesSource is null) return;
+        (RecentGames, LastSession) = await GamesSource();
+    }
+
+    /// <summary>A device's tile; its details are read in the background (cached, except disks).</summary>
     internal void Select(object item)
     {
-        if (ReferenceEquals(item, _selection)) return;
+        if (ReferenceEquals(item, _selection) || item is not MonitorCard card) return;
         _selection = item;
         foreach (var c in Hardware.Concat(Resources)) c.IsSelected = ReferenceEquals(c, item);
-        foreach (var r in SystemRows) r.IsSelected = ReferenceEquals(r, item);
-        if (item is not MonitorCard card) { Inspector = item; return; }
         var inspector = new HardwareInspector(card);
         Inspector = inspector;
         if (card.LoadDetail is { } load) MainViewModel.Fire(LoadDetailAsync(inspector, load));
@@ -224,10 +335,10 @@ public sealed partial class HomeViewModel : PageViewModel
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
         Row("anticheat", true, AntiCheat.Sub, AntiCheat.Level);
-        Row("pending", true, Txt.HomePending(_pending.Count), HasPending ? HomeLevel.Normal : HomeLevel.Muted);
-        Row("status", true, Txt.HomeStatusCount(SystemStatus.Count), HomeLevel.Muted);
+        Row("pending", HasPending, Txt.HomePending(_pending.Count), HomeLevel.Normal);
         Row("logs", Logs.HasProblem, Logs.Problem ?? "", HomeLevel.Warning);
-        if (_selection is HomeSystemRow { IsVisible: false }) Select(Cpu);
+        Raise(nameof(LookCount));
+        Raise(nameof(StateTitle));
     }
 
     public IReadOnlyList<string> Pending { get => _pending; private set { Set(ref _pending, value); Raise(nameof(HasPending)); } }
@@ -251,6 +362,7 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override async Task RefreshAsync()
     {
+        MainViewModel.Fire(LoadGamesAsync()); // beside the rest: the cards fill in when the two files are read
         var (pending, postSetup) = await Task.Run(() =>
         {
             var names = TweakEngine.Instance.Pending.Current().Keys
@@ -266,7 +378,6 @@ public sealed partial class HomeViewModel : PageViewModel
         });
         Pending = pending;
         PostSetup = postSetup;
-        SystemStatus = await Task.Run(ReadStatus);
         KosNotice = await KosNoticeAsync();
         BootGuard.Refresh();
         UpdateSystemRows();

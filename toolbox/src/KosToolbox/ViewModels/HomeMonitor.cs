@@ -23,6 +23,8 @@ public sealed class MonitorCard(string key, string title, string graph) : Observ
 
     public string Key { get; } = key;
     public string Title { get => _title; set => Set(ref _title, value); }
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Title;
     public string Subtitle { get => _subtitle; set => Set(ref _subtitle, value); }
     public string Value { get => _value; set => Set(ref _value, value); }
     /// <summary>Second line of its row (model, speed, drive letters).</summary>
@@ -88,8 +90,10 @@ public sealed partial class HomeViewModel
     public ObservableCollection<MonitorCard> Hardware { get; } = new();
     /// <summary>Each disk and each physical adapter, in that order.</summary>
     public ObservableCollection<MonitorCard> Resources { get; } = new();
-    /// <summary>State of system settings (from the toolbox catalog), updated when Home opens.</summary>
-    public IReadOnlyList<StatusRow> SystemStatus { get => _status; private set => Set(ref _status, value); }
+    /// <summary>State of system settings (from the toolbox catalog), read when Home › Hardware opens.</summary>
+    public IReadOnlyList<StatusRow> SystemStatus { get => _status; private set { Set(ref _status, value); Raise(nameof(StatusText)); } }
+    public string StatusText => Txt.HomeStatusCount(_status.Count);
+    internal async Task ReadStatusAsync() => SystemStatus = await Task.Run(ReadStatus);
 
     void InitLive()
     {
@@ -345,4 +349,13 @@ public sealed partial class HomeViewModel
             catch (Exception ex) { Log.Warn($"Home: BypassIO on {drive.Name}: {ex.Message}"); }
         }
     }
+}
+
+/// <summary>Home › Hardware: the live tiles, the chosen one's graph, figures and details, and the system status table, over Home's own
+/// sampler (one read a second while either tab shows).</summary>
+public sealed class HomeHardwareViewModel(HomeViewModel home) : PageViewModel("home-hardware", Txt.NavHardware, "", Txt.PageHomeSubtitle)
+{
+    public HomeViewModel Home => home;
+    public override void OnShown(bool shown) => home.OnShown(shown);
+    public override Task RefreshAsync() => home.ReadStatusAsync();
 }
