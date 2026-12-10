@@ -1,3 +1,5 @@
+using KosToolbox.Core.Text;
+using KosToolbox.Core.KosState;
 using KosToolbox.Core.SystemInfo;
 using KosToolbox.ViewModels;
 using Xunit;
@@ -18,6 +20,19 @@ public class ScreenReaderNamesTests
         Assert.Equal("A step failed", new PostSetupIssue("10:00", "step", true, "A step failed", 1, 2, "why").ToString()); // Home's alert details
         Assert.Equal("FPS limit", new NumberField("FPS limit", true, "60", null, 0, 1000).ToString());                  // a game's fields
         Assert.Equal("Profile", new ChoiceField("Profile", true, "Default", [new GameChoice("One", 1)], null).ToString());
+    }
+
+    [Fact]
+    public void ATabAndAGroupAreNamedByTheirTitle()
+    {
+        // Read in the real window with the rows above fixed: these five were still a type's name.
+        var group = new FieldGroup("Limits", null, []);
+        Assert.Equal("Limits", group.ToString());                                                         // a game's group of fields
+        Assert.Equal("", new FieldGroup(null, null, []).ToString());                                      // a group with no title has no name, not a type's
+        Assert.Equal("Performance", new GameTab("perf", "Performance", [group]).ToString());              // a game's tab
+        Assert.Equal("Fans", new GpuTab("fans", "Fans", "").ToString());                                  // a GPU tab
+        Assert.Equal("Sensors", new InfoSection("Sensors").ToString());                                   // the hardware inspector's sections
+        Assert.Equal(Txt.KosAreaName(KosArea.Settings), new KosAreaGroup(new KosStatePageViewModel([]), KosArea.Settings, [], true).ToString());   // KOS state's groups
     }
 
     [Fact]

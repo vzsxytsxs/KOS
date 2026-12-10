@@ -168,6 +168,7 @@ public sealed class FieldGroup : ObservableObject
     }
 
     public string? Title { get; }
+    public override string ToString() => Title ?? "";   // what UI Automation reads for it
     public string? Subtitle { get; }
     public bool HasTitle => Title is not null;
     public IReadOnlyList<GameField> Fields { get; }
@@ -193,6 +194,7 @@ public sealed class GameTab : ObservableObject
 
     public string Key { get; }
     public string Title { get; }
+    public override string ToString() => Title;   // what UI Automation reads for it
     public bool IsOverview => Key == "overview";
     public bool IsFields => !IsOverview;
     public bool IsPerformance => Key == "performance";

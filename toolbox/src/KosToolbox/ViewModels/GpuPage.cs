@@ -22,6 +22,7 @@ public sealed class GpuTab(string key, string label, string icon, bool nvidiaOnl
     public bool IsAvailable { get => _isAvailable; set => Set(ref _isAvailable, value); }
     public string Key { get; } = key;
     public string Label { get; } = label;
+    public override string ToString() => Label;   // what UI Automation reads for it
     public string Icon { get; } = icon;
     public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
 }

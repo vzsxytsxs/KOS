@@ -15,6 +15,7 @@ public sealed class InfoSection(string title, int columns = 2) : ObservableObjec
 {
     IReadOnlyList<InfoRow> _rows = Array.Empty<InfoRow>();
     public string Title { get; } = title;
+    public override string ToString() => Title;   // what UI Automation reads for it
     public int Columns { get; } = columns;
     public IReadOnlyList<InfoRow> Rows { get => _rows; set => Set(ref _rows, value); }
     public string? Note { get; init; }
