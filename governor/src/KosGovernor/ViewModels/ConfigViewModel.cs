@@ -23,6 +23,7 @@ public sealed class RuleRow
     public bool IsStart { get; init; }
     /// <summary>The summary's parts, one chip each (Gamemode tab).</summary>
     public string[] Chips => IsStart ? [] : Summary.Split(" · ", StringSplitOptions.RemoveEmptyEntries);
+    public override string ToString() => Title;   // what UI Automation reads for the row
 }
 
 public sealed class ColumnOption(string key, bool visible, Action<string, bool> changed, string? label = null) : ObservableObject
