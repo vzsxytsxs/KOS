@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Input;
 using KosToolbox.Core.Peripherals;
+using KosToolbox.Core.Peripherals.AttackShark;
+using KosToolbox.Core.Peripherals.Corsair;
 using KosToolbox.Core.Peripherals.Hid;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
@@ -46,9 +48,9 @@ public sealed class PeripheralsPageTests : IDisposable
 
     // ---------- fakes ----------
 
-    static HidDevice Device(string key, ushort pid, string product) => new(key, new[]
+    static HidDevice Device(string key, ushort pid, string product, ushort page = 0xFF00, ushort usage = 0x0001) => new(key, new[]
     {
-        new HidCollection($@"\\?\hid#vid_1234&pid_{pid:x4}&mi_00#{key}", 0x1234, pid, 0x0100, 0xFF00, 0x0001, 8, 8, 0, product, null, false),
+        new HidCollection($@"\\?\hid#vid_1234&pid_{pid:x4}&mi_00#{key}", 0x1234, pid, 0x0100, page, usage, 8, 8, 0, product, null, false),
     });
 
     /// <summary>Records every call; a setter returns the state the "device" has after it (the read-back), unless told to fail.</summary>
@@ -78,6 +80,9 @@ public sealed class PeripheralsPageTests : IDisposable
         void Record(string call) { lock (_calls) _calls.Add(call); }
 
         public override IReadOnlySet<PeripheralSetting> Writable => _writable;
+        /// <summary>The kind the driver says (null: what the device's usage says).</summary>
+        public PeripheralKind? As { get; set; }
+        public override PeripheralKind Kind => As ?? base.Kind;
         /// <summary>A Windows key lock as read (null: the device has none).</summary>
         public bool? Lock { get; set; }
         public override bool? WinLock => Lock;
@@ -304,9 +309,8 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.Equal("1600", row.DpiText);
         Assert.Equal(1600, row.Dpi!.X);
         Assert.False(row.IsBusy);
-        var toast = Assert.Single(Toasted());
-        Assert.Equal(ToastKind.Success, toast.Kind);
-        Assert.Equal(Txt.PeripheralApplied(Txt.PeripheralDpi), toast.Message);
+        Assert.Equal(("good", Txt.PeripheralApplied(Txt.PeripheralDpi)), (row.ResultKind, row.Result)); // the line under the name says it
+        Assert.Empty(Toasted());
     }
 
     [Fact]
@@ -322,26 +326,29 @@ public sealed class PeripheralsPageTests : IDisposable
         await Run(row.ApplyDpiCommand);
 
         Assert.Equal("1600", row.DpiText);
-        var toast = Assert.Single(Toasted());
-        Assert.Equal(ToastKind.Error, toast.Kind);
-        Assert.Contains("the device kept 1600", toast.Message);
+        Assert.Equal("error", row.ResultKind);
+        Assert.Contains("the device kept 1600", row.Result);
+        Assert.Empty(Toasted());
         Assert.False(row.IsBusy);
     }
 
     [Fact]
-    public async Task ADeviceErrorOnWriteIsAnErrorToastAndTheRowKeepsItsState()
+    public async Task ADeviceErrorOnWriteIsAnErrorOnTheLine_AndTheControlGoesBackToWhatTheDeviceHas()
     {
         var (row, driver) = NewRow();
         await row.ReadAsync();
         driver.WriteError = new PeripheralAsleepException();
+        row.DpiText = "1600";
 
         await Run(row.ApplyDpiCommand);
 
-        Assert.Equal("800", row.DpiText);
+        Assert.Equal(["SetDpi 1600,1600"], driver.Setters);
+        Assert.Equal("800", row.DpiText);          // nothing was read back: the box shows the device's value again, not the one it refused
+        Assert.Equal(800, row.Dpi!.X);
         Assert.False(row.IsBusy);
-        var toast = Assert.Single(Toasted());
-        Assert.Equal(ToastKind.Error, toast.Kind);
-        Assert.Contains("asleep", toast.Message);
+        Assert.Equal("error", row.ResultKind);
+        Assert.Contains("asleep", row.Result);
+        Assert.Empty(Toasted());
     }
 
     [Fact]
@@ -353,10 +360,16 @@ public sealed class PeripheralsPageTests : IDisposable
         row.SleepText = "";
 
         await Run(row.ApplyDpiCommand);
+        Assert.Equal(("error", Txt.PeripheralWriteFailed(Txt.PeripheralEnterWholeNumber)), (row.ResultKind, row.Result));
+        Assert.Equal("fast", row.DpiText);         // a wrong entry stays to be corrected
+        await Run(row.HostModeCommand);            // a good write in between: the line is its confirmation...
+        Assert.Equal("good", row.ResultKind);
+        Assert.Equal("fast", row.DpiText);         // ...and its read-back leaves the wrong entry where it is
         await Run(row.ApplySleepCommand);
+        Assert.Equal("error", row.ResultKind);     // ...until the next wrong entry
 
-        Assert.Empty(driver.Setters);
-        Assert.Equal(2, Toasted().Count(t => t.Kind == ToastKind.Error));
+        Assert.Equal(["SetHostMode"], driver.Setters);
+        Assert.Empty(Toasted());
     }
 
     [Fact]
@@ -411,9 +424,9 @@ public sealed class PeripheralsPageTests : IDisposable
         await Run(row.ApplyColorCommand);
 
         Assert.Empty(driver.Setters);
-        var toast = Assert.Single(Toasted());
-        Assert.Equal(ToastKind.Error, toast.Kind);
-        Assert.Contains(Txt.PeripheralColorInvalid, toast.Message);
+        Assert.Equal("error", row.ResultKind);
+        Assert.Contains(Txt.PeripheralColorInvalid, row.Result);
+        Assert.Equal("red", row.ColorText);
     }
 
     [Fact]
@@ -425,34 +438,272 @@ public sealed class PeripheralsPageTests : IDisposable
         await Run(row.HostModeCommand);
 
         Assert.Equal(["SetHostMode"], driver.Setters);
-        Assert.Contains(Toasted(), t => t.Kind == ToastKind.Warning && t.Message == Txt.PeripheralUntestedApplied(Txt.PeripheralUseHostMode));
+        Assert.Equal("warn", row.ResultKind);
+        Assert.Equal($"{Txt.PeripheralApplied(Txt.PeripheralUseHostMode)} {Txt.PeripheralUntestedApplied(Txt.PeripheralUseHostMode)}", row.Result);
     }
 
+    // Phase 18: the Apply buttons are gone and a control writes when it is let go, so a release while another write runs is no longer
+    // dropped (the control would show a value the device doesn't have): it waits its turn. This test used to say the second write was lost.
     [Fact]
-    public async Task WhileAWriteRunsNothingElseIsWritten_AndTheButtonIsDisabled()
+    public async Task AReleaseWhileAnotherIsBeingWrittenWaitsItsTurn_KeepsWhatItShows_AndIsWrittenAfterIt_ARefreshMeanwhileIsSkipped()
     {
         var (row, driver) = NewRow();
         await row.ReadAsync();
         driver.Gate = new ManualResetEventSlim(false);
         row.DpiText = "1600";
-        row.SleepText = "1";
 
         row.ApplyDpiCommand.Execute(null);
         await WaitUntil(() => driver.Setters.Count == 1); // the write is in the device now
         Assert.True(row.IsBusy);
-        Assert.False(row.ApplyDpiCommand.CanExecute(null));
 
-        row.ApplySleepCommand.Execute(null); // another button while the device is busy
-        await row.ReadAsync(); // and a refresh
-        Assert.Equal(["SetDpi 1600,1600"], driver.Setters);
-        Assert.Equal(["Read", "SetDpi 1600,1600"], driver.Calls);
+        row.SleepText = "1";                        // another control, typed and let go while the device is busy
+        row.ApplySleepCommand.Execute(null);
+        await row.ReadAsync();                      // and a refresh
+        Assert.Equal(["Read", "SetDpi 1600,1600"], driver.Calls); // neither reached the device: no two writes at once
 
         driver.Gate.Set();
-        await WaitUntil(() => !row.IsBusy);
+        await WaitUntil(() => driver.Setters.Count == 2);
+        await row.SettleAsync();
 
-        Assert.Equal(["SetDpi 1600,1600"], driver.Setters);
-        Assert.True(row.ApplyDpiCommand.CanExecute(null));
+        Assert.Equal(["SetDpi 1600,1600", "SetSleep 60"], driver.Setters); // the DPI's read-back did not wipe the sleep box (the fake had no sleep value)
+        Assert.Equal(("1600", "1"), (row.DpiText, row.SleepText));
+        Assert.False(row.IsBusy);
+        Assert.Equal(("good", Txt.PeripheralApplied(Txt.PeripheralSleep)), (row.ResultKind, row.Result));
     }
+
+    [Fact]
+    public async Task TwoQuickReleasesOfOneControlWriteItsLastValueOnce_OneAtATime()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();
+        driver.Gate = new ManualResetEventSlim(false);
+
+        row.DpiText = "1600";
+        row.ApplyDpiCommand.Execute(null);
+        await WaitUntil(() => driver.Setters.Count == 1);
+        row.DpiText = "2400";                       // the slider moved on and was let go twice more while the first value was being written
+        row.ApplyDpiCommand.Execute(null);
+        row.DpiText = "3200";
+        row.ApplyDpiCommand.Execute(null);
+        Assert.Equal(["SetDpi 1600,1600"], driver.Setters);
+
+        driver.Gate.Set();
+        await WaitUntil(() => driver.Setters.Count == 2);
+        await row.SettleAsync();
+
+        Assert.Equal(["SetDpi 1600,1600", "SetDpi 3200,3200"], driver.Setters); // 2400 was never the last value shown: not written
+        Assert.Equal("3200", row.DpiText);
+        Assert.Equal(3200, row.Dpi!.X);
+    }
+
+    [Fact]
+    public async Task LettingGoOfAControlThatShowsWhatTheDeviceHasWritesNothing_ASwatchIsAReleaseOfItsColor()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();
+
+        foreach (var command in new[] { row.ApplyDpiCommand, row.ApplySleepCommand, row.ApplyLowCommand, row.ApplyBrightnessCommand, row.ApplyColorCommand, row.ApplySwitchesCommand })
+            await Run(command);                     // Tab through the boxes: focus leaves each one
+        await Run(row.SwatchCommand, "#00FF00");    // the color the light already has
+        await row.SettleAsync();
+        Assert.Empty(driver.Setters);
+        Assert.Null(row.Result);                    // and nothing to say
+
+        row.SwatchCommand.Execute("#FF0000");
+        await WaitUntil(() => driver.Setters.Count == 1);
+        await row.SettleAsync();
+        Assert.Equal([$"SetLighting Static,{0xFF0000}"], driver.Setters);
+        Assert.Equal("#FF0000", row.ColorText);
+    }
+
+    [Fact]
+    public async Task AReadWritesNothing_AndLeavesAlonesWhatIsBeingTyped_ItsReleaseThenWritesIt()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();
+        row.DpiText = "1600";                       // typed, not let go yet
+
+        await row.ReadAsync();                      // the page's refresh
+        var info = row.Info.Rows;
+        await row.ReadBatteryAsync();               // and the battery's own, every minute
+        Assert.Same(info, row.Info.Rows);           // which builds nothing again (a vendor row being chosen in would lose its choice)
+        Assert.Empty(driver.Setters);
+        Assert.Equal("1600", row.DpiText);
+        Assert.Equal(800, row.Dpi!.X);              // the device still has its own
+
+        await Run(row.ApplyDpiCommand);
+        Assert.Equal(["SetDpi 1600,1600"], driver.Setters);
+    }
+
+    [Fact]
+    public void ARowOfItsOwnKnowsWhetherItShowsWhatTheDeviceHas_AndGoesBackToIt()
+    {
+        var stage = new SharkStageViewModel(1, 800, 0xFF0000, _ => Task.CompletedTask);
+        Assert.True(stage.Unchanged);                                        // as read: letting go of it writes nothing
+        stage.ColorText = "#00FF00";
+        Assert.False(stage.Unchanged);
+        stage.Back();                                                        // a write the mouse refused
+        Assert.Equal(("800", "#FF0000", true), (stage.DpiText, stage.ColorText, stage.Unchanged));
+
+        var button = new SharkButtonViewModel(6, "Front", new ButtonAction(0x06, 0, 0), _ => Task.CompletedTask);
+        var read = button.Function;
+        Assert.True(button.Unchanged);
+        button.Function = AttackSharkButtons.Functions.First(f => f != read);
+        Assert.False(button.Unchanged);
+        button.Function = AttackSharkButtons.KeyFunction;                    // "Key" with no key yet: nothing to write until its key is chosen
+        Assert.Equal((true, (UsageOption?)null), (button.IsKey, button.Key));
+        button.Back();
+        Assert.Equal((read, true), (button.Function, button.Unchanged));
+
+        var sabre = new SabreButtonViewModel(1, "Left button", SabreAction.Left, _ => Task.CompletedTask);
+        Assert.True(sabre.Unchanged);
+        sabre.Function = SabreButtons.Choices.First(f => f.Action == SabreAction.Middle);
+        Assert.False(sabre.Unchanged);
+        sabre.Back();
+        Assert.Equal((SabreAction.Left, true), (sabre.Function!.Action, sabre.Unchanged));
+    }
+
+    // ---------- the row: the tabs over its cards ----------
+
+    static System.Windows.Controls.ListBox ListOf(object source, string items, string selected)
+    {
+        var list = new System.Windows.Controls.ListBox { DataContext = source };
+        list.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(items));
+        list.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new System.Windows.Data.Binding(selected) { Mode = System.Windows.Data.BindingMode.TwoWay });
+        return list;
+    }
+
+    [Fact]
+    public void TheTabsAreWhatTheDeviceHas_DetailsLast_ACardShowsOnItsTab_ATabThatLeavesFallsBackToTheFirst_ARealListShowsTheChosenTab() => AudioPageTests.OnStaAsync(async () =>
+    {
+        var (row, driver) = NewRow();
+        var list = ListOf(row, nameof(row.Tabs), nameof(row.SelectedTab));
+        Assert.Equal([Txt.Details], row.Tabs.Select(t => t.Title));         // before the first read: what the enumeration gave
+        Assert.True(row.ShowsDetails);
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+
+        await row.ReadAsync();
+        Assert.Equal([Txt.PeripheralPerformance, Txt.PeripheralLighting, Txt.Details], row.Tabs.Select(t => t.Title));
+        Assert.Equal(Txt.PeripheralPerformance, row.SelectedTab!.Title);    // no tab chosen yet: the first one
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+        Assert.Equal((true, true, false, false, false), (row.ShowsPerformance, row.ShowsPower, row.ShowsLighting, row.ShowsDetails, row.ShowsTest));
+        Assert.True(row.CanGamemode);
+        Assert.True(row.ShowsGamemode);                                      // the gamemode profile is under a tab of settings
+
+        list.SelectedItem = row.Tabs[1];                                     // Lighting, chosen on the list
+        Assert.Equal((false, false, true, false, true), (row.ShowsPerformance, row.ShowsPower, row.ShowsLighting, row.ShowsDetails, row.ShowsGamemode));
+        await row.ReadAsync();                                               // a new read keeps the tab
+        Assert.Equal(Txt.PeripheralLighting, row.SelectedTab!.Title);
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+
+        list.SelectedItem = row.Tabs[2];                                     // Details: no settings, so no gamemode profile under it
+        Assert.Equal((true, false, false, false), (row.ShowsDetails, row.ShowsGamemode, row.ShowsPerformance, row.ShowsLighting));
+        list.SelectedItem = row.Tabs[1];
+
+        driver.Current = driver.Current with { Lighting = null, Brightness = null };   // the light is gone on the next read: so is its tab
+        await row.ReadAsync();
+        Assert.Equal([Txt.PeripheralPerformance, Txt.Details], row.Tabs.Select(t => t.Title));
+        Assert.Equal(Txt.PeripheralPerformance, row.SelectedTab!.Title);
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+        Assert.True(row.ShowsPerformance);
+
+        driver.Current = new PeripheralState { Battery = new PeripheralBattery(55, false) };   // a battery and nothing else: the first tab is Battery
+        await row.ReadAsync();
+        Assert.Equal([Txt.PeripheralBatteryLabel, Txt.Details], row.Tabs.Select(t => t.Title));
+        Assert.Equal((false, true), (row.ShowsPerformance, row.ShowsPower));
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+    });
+
+    [Fact]
+    public async Task AKeyboardsLightComesFirst_AControllerHasATestTab_TheLinksOpenTheirPages_TheTileSaysTheBattery_TheStateIsOverTheCards()
+    {
+        var (keyboard, keys) = NewRow();
+        keys.As = PeripheralKind.Keyboard;
+        await keyboard.ReadAsync();
+        Assert.Equal([Txt.PeripheralLighting, Txt.PeripheralPerformance, Txt.Details], keyboard.Tabs.Select(t => t.Title));
+        Assert.True(keyboard.ShowsLighting);
+
+        var pad = new PeripheralRowViewModel(Device("pad", 9, "Pad", page: 0x01, usage: 0x05), null);   // no driver: its test is Latency's all the same
+        Assert.Equal([Txt.PeripheralTestTab, Txt.Details], pad.Tabs.Select(t => t.Title));
+        Assert.Equal((true, false, false), (pad.ShowsTest, pad.ShowsDetails, pad.ShowsGamemode));
+        Assert.False(pad.IsHeadset);
+
+        var (audio, latency) = (PeripheralRowViewModel.OpenAudio, SlowPageViewModel.OpenLatency);
+        var opened = new List<string>();
+        try
+        {
+            PeripheralRowViewModel.OpenAudio = () => opened.Add("audio");
+            SlowPageViewModel.OpenLatency = () => opened.Add("latency");
+            pad.OpenLatencyCommand.Execute(null);
+            keyboard.OpenAudioCommand.Execute(null);
+            Assert.Equal(["latency", "audio"], opened);
+        }
+        finally { (PeripheralRowViewModel.OpenAudio, SlowPageViewModel.OpenLatency) = (audio, latency); }
+
+        var (mouse, driver) = NewRow();
+        Assert.Equal(Txt.HidIds(0x1234, 1), mouse.TileSub);                  // nothing read yet: VID:PID tells two alike apart
+        await mouse.ReadAsync();
+        Assert.Equal(mouse.BatteryText, mouse.TileSub);
+        Assert.Null(mouse.HeadNote);
+        driver.Current = driver.Current with { Battery = new PeripheralBattery(null, null, Asleep: true) };
+        await mouse.ReadAsync();
+        Assert.Equal(Txt.PeripheralAsleepNote, mouse.HeadNote);              // a state: said over the cards
+
+        var untested = NewRow(tested: false).Row;
+        Assert.Equal((Txt.PeripheralUntestedNote, null, true), (untested.Note, untested.HeadNote, untested.IsUntested));   // the picture's tag says it
+        var other = new PeripheralRowViewModel(Device("x", 7, "Gadget"), null);
+        Assert.Equal((Txt.PeripheralNotSupportedNote, null), (other.Note, other.HeadNote));                               // Details says it
+        Assert.Equal("Gadget", other.ToString());                            // UI Automation names the tile with this
+    }
+
+    // ---------- the page: tiles on top, the devices without support once asked for ----------
+
+    [Fact]
+    public void TheTilesAreTheSupportedDevices_TheOthersOnceAskedFor_ARealListKeepsTheChosenTileShown_ANewReadKeepsTheDeviceAndItsTab() => AudioPageTests.OnStaAsync(async () =>
+    {
+        Install(new Bench().Add("u", 3, "Zeta gadget", supported: false).Add("b", 2, "Mouse B").Add("a", 1, "Mouse A"));
+        var page = new PeripheralsPageViewModel();
+        var list = ListOf(page, nameof(page.Tiles), nameof(page.SelectedDevice));
+
+        await page.RefreshAsync();
+        Assert.Equal(["Mouse A", "Mouse B"], page.Tiles.Select(r => r.Name));
+        Assert.Equal((true, false, Txt.PeripheralsOthers(1)), (page.HasOthers, page.ShowOthers, page.OthersText));
+        Assert.Same(page.Selected, list.SelectedItem);
+        var tiles = page.Tiles;
+        list.SelectedItem = page.Tiles[1];                                   // a choice on the list
+        Assert.Equal("Mouse B", page.Selected!.Name);
+        Assert.Same(tiles, page.Tiles);                                      // the same tiles stay the same list (the tile with the focus keeps it)
+
+        page.Selected.SelectedTab = page.Selected.Tabs[1];                   // Lighting
+        await page.RefreshAsync();                                           // new rows for the same devices: the same device, on the tab it was on
+        Assert.NotSame(tiles, page.Tiles);
+        Assert.Equal(("Mouse B", Txt.PeripheralLighting), (page.Selected!.Name, page.Selected.SelectedTab!.Title));
+        Assert.Same(page.Selected, list.SelectedItem);
+
+        page.OthersCommand.Execute(null);                                    // the others are tiles now
+        Assert.Equal(["Mouse A", "Mouse B", "Zeta gadget"], page.Tiles.Select(r => r.Name));
+        Assert.True(page.ShowOthers);
+        Assert.Same(page.Selected, list.SelectedItem);                       // the list took new tiles and still shows the chosen one
+        list.SelectedItem = page.Tiles[2];
+        Assert.Equal("Zeta gadget", page.Selected!.Name);
+
+        page.OthersCommand.Execute(null);                                    // hidden again: the chosen tile is leaving, so the first device is chosen
+        Assert.Equal(["Mouse A", "Mouse B"], page.Tiles.Select(r => r.Name));
+        Assert.Equal(("Mouse A", false), (page.Selected!.Name, page.ShowOthers));
+        Assert.Same(page.Selected, list.SelectedItem);
+
+        Assert.Null(page.Drawer);                                            // Lighting sync opens in the window's drawer, and closes
+        page.SyncCommand.Execute(null);
+        Assert.Same(page, Assert.IsType<PeripheralsSyncDrawer>(page.Drawer).Page);
+        page.SyncCommand.Execute(null);
+        Assert.Null(page.Drawer);
+
+        Install(new Bench().Add("u", 3, "Zeta gadget", supported: false));   // nothing with support: the others are all there is
+        await page.RefreshAsync();
+        Assert.Equal((false, true), (page.HasOthers, page.ShowOthers));
+        Assert.Equal(["Zeta gadget"], page.Tiles.Select(r => r.Name));
+        Assert.Same(page.Selected, list.SelectedItem);
+    });
 
     // ---------- the row: gamemode and the tray need administrator and write the engine's files ----------
 
@@ -658,6 +909,7 @@ public sealed class PeripheralsPageTests : IDisposable
 
         Assert.All(bench.Drivers.Values, d => Assert.Equal(["SetLighting Off,0"], d.Setters));
         Assert.DoesNotContain(Toasted(), t => t.Kind == ToastKind.Error);
+        Assert.All(page.SyncRows, r => Assert.Equal("good", r.ResultKind)); // a device's own error would be on its line
     }
 
     [Fact]

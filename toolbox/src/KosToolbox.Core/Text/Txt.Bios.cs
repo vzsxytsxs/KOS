@@ -21,8 +21,13 @@ public static partial class Txt
         "turning on Publish HII Resources or turning off Password protection of Runtime Variables in the BIOS makes them available.",
         $"O SCEWIN encontrou só {count} configurações: esta BIOS não disponibiliza as outras para o Windows. Em algumas placas ASUS e ASRock, " +
         "ligar Publish HII Resources ou desligar Password protection of Runtime Variables na BIOS as disponibiliza.");
-    public static string BiosOnlyNotDefault => L("Different from BIOS default", "Diferente do padrão da BIOS");
-    public static string BiosOnlyPending => L("Only pending changes", "Só mudanças pendentes");
+    public static string BiosChipNotDefault(int n) => L($"Different from BIOS default {n}", $"Diferente do padrão da BIOS {n}");
+    public static string BiosChipPending(int n) => L($"Pending {n}", $"Pendentes {n}");
+    public static string BiosChipNotRecommended(int n) => L($"Not at recommended {n}", $"Fora do recomendado {n}");
+    public static string BiosNotReadTitle => L("The BIOS hasn't been read yet", "A BIOS ainda não foi lida");
+    public static string BiosNotAtRecommended(int n) => n == 1 ? L("1 setting is not at the recommended value", "1 configuração está fora do valor recomendado")
+        : L($"{n} settings are not at the recommended value", $"{n} configurações estão fora do valor recomendado");
+    public static string BiosAllRecommended => L("Every recommended setting is in effect", "Todas as configurações recomendadas estão em vigor");
     public static string BiosNoMatches => L("No settings match the filter.", "Nenhuma configuração corresponde ao filtro.");
     public static string BiosCount(int shown, int total) => shown == total ? L($"{total} settings", $"{total} configurações") : L($"{shown} of {total} settings", $"{shown} de {total} configurações");
     public static string BiosPending(int n, int invalid) => string.Join(" · ", new[]
@@ -30,7 +35,7 @@ public static partial class Txt
         n == 0 ? null : n == 1 ? L("1 pending change", "1 mudança pendente") : L($"{n} pending changes", $"{n} mudanças pendentes"),
         invalid == 0 ? null : invalid == 1 ? L("1 invalid value (fix or discard it to apply)", "1 valor inválido (corrija ou descarte para aplicar)") : L($"{invalid} invalid values (fix or discard them to apply)", $"{invalid} valores inválidos (corrija ou descarte para aplicar)"),
     }.Where(s => s is not null));
-    public static string BiosApplyNote => L("Nothing is written before Apply. The toolbox reads the BIOS again, saves the current settings as a backup, writes, and reads again to confirm. Restart for the BIOS to use them.", "Nada é gravado antes de Aplicar. O Toolbox lê a BIOS de novo, salva as configurações atuais como backup, grava e lê de novo para confirmar. Reinicie para a BIOS usá-las.");
+    public static string BiosApplyNote => L("The toolbox saves a backup, writes, and reads the BIOS again to confirm. Takes effect after a restart.", "O Toolbox salva um backup, grava e lê a BIOS de novo para confirmar. Vale depois de reiniciar.");
     public static string BiosDefault(string value) => L($"Default: {value}", $"Padrão: {value}");
     public static string BiosWas(string value) => L($"Was: {value}", $"Era: {value}");
     public static string BiosNotSet => L("Not set", "Não definido");
@@ -40,8 +45,7 @@ public static partial class Txt
     public static string BiosPendingName => L("BIOS settings", "Configurações da BIOS");
 
     // recommended values
-    public static string BiosRecommended => L("Recommended", "Recomendado");
-    public static string BiosOnlyNotRecommended => L("Not at recommended", "Fora do recomendado");
+    public static string BiosRecommended => L("Mark the recommended values", "Marcar os valores recomendados");
     public static string BiosRecommendedTooltip => L("Marks the KOS recommended value on every setting of this BIOS that has one, except the optional ones. Nothing is written before Apply.", "Marca o valor recomendado pelo KOS em toda configuração desta BIOS que tenha um, exceto as opcionais. Nada é gravado antes de Aplicar.");
     public static string BiosRecommendedUse => L("KOS recommended value: click to use it.", "Valor recomendado pelo KOS: clique para usar.");
     public static string BiosRecommendedAlready => L("Everything is already at the recommended values.", "Tudo já está nos valores recomendados.");
@@ -49,7 +53,7 @@ public static partial class Txt
     public static string BiosRecommendedNewerRyzen => L("Ryzen 7000 and newer lose boost and performance with C-states off, so Auto is recommended here.", "Ryzen 7000 e mais novos perdem boost e desempenho com os C-states desligados, então Auto é o recomendado aqui.");
     public static string BiosRecommendedMarked(int n) => L($"{n} recommended setting{(n == 1 ? "" : "s")} marked. Review {(n == 1 ? "it" : "them")} and press Apply.", $"{n} {(n == 1 ? "configuração recomendada marcada" : "configurações recomendadas marcadas")}. Revise-{(n == 1 ? "a" : "as")} e pressione Aplicar.");
     /// <summary>"Recommended for Intel: 87 settings found in this BIOS, 12 differ (3 optional)."</summary>
-    public static string BiosRecommendedStatus(string processor, int found, int differ, int optional) => L($"Recommended for {processor}: {found} setting{(found == 1 ? "" : "s")} found in this BIOS, {differ} differ{(optional == 0 ? "" : $" ({optional} optional, left out by Recommended)")}.", $"Recomendado para {processor}: {found} {(found == 1 ? "configuração encontrada" : "configurações encontradas")} nesta BIOS, {differ} {(differ == 1 ? "difere" : "diferem")}{(optional == 0 ? "" : $" ({optional} {(optional == 1 ? "opcional, deixada" : "opcionais, deixadas")} de fora pelo Recomendado)")}.");
+    public static string BiosRecommendedStatus(string processor, int found, int differ, int optional) => L($"Recommended for {processor}: {found} setting{(found == 1 ? "" : "s")} found in this BIOS, {differ} differ{(optional == 0 ? "" : $" ({optional} optional, not marked by the button)")}.", $"Recomendado para {processor}: {found} {(found == 1 ? "configuração encontrada" : "configurações encontradas")} nesta BIOS, {differ} {(differ == 1 ? "difere" : "diferem")}{(optional == 0 ? "" : $" ({optional} {(optional == 1 ? "opcional, que o botão não marca" : "opcionais, que o botão não marca")})")}.");
     public static string BiosRecommendedNone => L("No recommended list for this processor.", "Nenhuma lista recomendada para este processador.");
     public static string BiosPendingFirst => L("Apply or discard the pending changes first.", "Aplique ou descarte primeiro as mudanças pendentes.");
 

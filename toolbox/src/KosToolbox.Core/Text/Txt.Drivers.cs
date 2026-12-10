@@ -15,8 +15,11 @@ public static partial class Txt
     public static string CheckOldVersions => L("Check older versions", "Marcar versões antigas");
     public static string CheckOlderWide => L("Check older by provider and class", "Marcar antigas por provedor e classe");
     public static string DeleteChecked => L("Delete checked", "Excluir marcados");
+    public static string DriversChecked(int n) => n == 1 ? L("1 package checked", "1 pacote marcado") : L($"{n} packages checked", $"{n} pacotes marcados");
     public static string ExportSelected => L("Export…", "Exportar…");
     public static string ForceDelete => L("Force: delete even while a device uses it (pnputil /force); that device may lose its driver after a restart", "Forçar: excluir mesmo com um dispositivo usando (pnputil /force); esse dispositivo pode perder o driver depois de reiniciar");
+    public static string DriversBarUninstall => L("Also removed from the devices that use them.", "Também removidos dos dispositivos que os usam.");
+    public static string DriversBarForce => L("Forced: deleted even while a device uses them.", "Forçado: excluídos mesmo com um dispositivo usando.");
     public static string UninstallFromDevices => L("Also remove it from devices that use it (pnputil /uninstall)", "Remover também dos dispositivos que o usam (pnputil /uninstall)");
     public static string NotInUse => L("Not in use", "Não está em uso");
     public static string NoDrivers => L("No third-party driver packages found.", "Nenhum pacote de driver de terceiros encontrado.");
@@ -115,6 +118,7 @@ public static partial class Txt
     public static string DduSafeModeNote => L("Safe Mode is the most thorough. In Safe Mode, sign in as an administrator with the account password (the Windows Hello PIN may not work there); if you can't, restart: Windows starts normally again.",
         "O Modo de Segurança é o mais completo. No Modo de Segurança, entre como administrador com a senha da conta (o PIN do Windows Hello pode não funcionar lá); se não conseguir, reinicie: o Windows inicia normalmente de novo.");
     public static string DduVendor => L("Vendor", "Fabricante");
+    public static string RemoveDriverGroup => L("Remove the driver", "Remover o driver");
     public static string DduOptionsTitle => L("Also remove", "Remover também");
     public static string DduRunNow => L("Clean and restart", "Limpar e reiniciar");
     public static string DduRunSafeMode => L("Restart in Safe Mode and clean", "Reiniciar no Modo de Segurança e limpar");

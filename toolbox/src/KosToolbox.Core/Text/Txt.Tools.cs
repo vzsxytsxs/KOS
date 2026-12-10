@@ -17,6 +17,9 @@ public static partial class Txt
     public static string ToolDownload => L("Download", "Baixar");
     public static string ToolOfficialPage => L("Official page", "Página oficial");
     public static string ToolInstalledBadge => L("In the tools folder", "Na pasta de ferramentas");
+    public static string ActionsCount(int n) => n == 1 ? L("1 action", "1 ação") : L($"{n} actions", $"{n} ações");
+    public static string RestartsNow => L("Restarts right away", "Reinicia na hora");
+    public static string NeedsRestartTag => L("Needs a restart", "Precisa reiniciar");
     public static string ToolLinkOnly(string name) => L($"{name} isn't pinned by KOS: get it from its official page.", $"{name} não é fixado pelo KOS: baixe-o pela página oficial.");
     public static string ToolAlreadyThere(string name, string folder) => L($"{name} is already in {folder}. Delete that folder first to download it again.", $"{name} já está em {folder}. Exclua essa pasta primeiro para baixá-lo de novo.");
     public static string ToolProgramMissing(string name, string exe) => L($"{name}: the download doesn't contain {exe}; nothing was installed.", $"{name}: o download não contém {exe}; nada foi instalado.");

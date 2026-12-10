@@ -14,8 +14,11 @@ public sealed class OpenProgram
     public bool IsSelected { get; set; }
 }
 
-/// <summary>Rules for several open programs at once: the ticked ones get the chosen cores (CPU sets for games, affinity for the rest).</summary>
-public partial class AddRulesDialog : Window
+/// <summary>
+/// Rules for several open programs at once: the ticked ones get the chosen cores (CPU sets for games, affinity for the rest).
+/// A form in the main window's drawer (<see cref="DrawerStack"/>).
+/// </summary>
+public partial class AddRulesDialog : UserControl
 {
     AddRulesDialog() => InitializeComponent();
 
@@ -30,9 +33,8 @@ public partial class AddRulesDialog : Window
         d.CoresBox.ItemsSource = cores;
         // The V-Cache CCD or the P-cores, when the CPU has them: what a game usually wants.
         d.CoresBox.SelectedItem = cores.FirstOrDefault(o => (string?)o.Value == CpuSpec.VCache) ?? cores.FirstOrDefault(o => (string?)o.Value == CpuSpec.PCores) ?? cores[0];
-        DialogSetup.Prepare(d, d.Root);
         d.Loaded += (_, _) => d.Validate();
-        if (d.ShowDialog() != true) return null;
+        if (!DrawerStack.Window.Show(d)) return null;
         return (programs.Where(p => p.IsSelected).ToList(), (string)((Opt)d.CoresBox.SelectedItem).Value!, d.ChildrenBox.IsChecked == true);
     }
 
@@ -53,6 +55,8 @@ public partial class AddRulesDialog : Window
 
     void OnAdd(object sender, RoutedEventArgs e)
     {
-        if (Validate()) DialogResult = true;
+        if (Validate()) DrawerStack.Window.Finish(this, true);
     }
+
+    void OnCancel(object sender, RoutedEventArgs e) => DrawerStack.Window.Finish(this, false);
 }

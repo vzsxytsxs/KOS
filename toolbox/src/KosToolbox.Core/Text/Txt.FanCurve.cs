@@ -10,6 +10,7 @@ public static partial class Txt
     public static string FanCurveHysteresis => L("Hysteresis (°C)", "Histerese (°C)");
     public static string FanCurveHysteresisHint => L("The speed only drops after the temperature falls this much below where it rose.", "A velocidade só cai depois que a temperatura desce isso abaixo de onde subiu.");
     public static string AddPoint => L("Add point", "Adicionar ponto");
+    public static string RemovePoint => L("Remove point", "Remover ponto");
     public static string FanCurveStopped => L("The curve isn't running.", "A curva não está rodando.");
     public static string FanCurveStarting => L("Sent to KOS Engine; starting…", "Enviada ao KOS Engine; iniciando…");
     public static string FanCurveWaitingGovernor => L("KOS Engine isn't running: open it (it stays in the tray) and the curve starts by itself.", "O KOS Engine não está rodando: abra-o (ele fica na bandeja) e a curva começa sozinha.");

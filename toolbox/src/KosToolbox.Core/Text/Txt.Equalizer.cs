@@ -25,7 +25,6 @@ public static partial class Txt
     public static string EqMonitorFailed(string why) => L($"Couldn't open the microphone: {why}", $"Não foi possível abrir o microfone: {why}");
 
     // ---------- KOS Equalizer on this device ----------
-    public static string EqCardTitle => L("KOS Equalizer on this device", "KOS Equalizer neste dispositivo");
     public static string EqStateOn => L("On", "Ligado");
     public static string EqStateOff => L("Off", "Desligado");
     public static string EqStateOther => L("Off · " + OtherEq + " is on this device", "Desligado · " + OtherEq + " está neste dispositivo");
@@ -58,7 +57,6 @@ public static partial class Txt
     public static string EqNotConfirmed(string device, string state) => L($"{device}: the change didn't take; it reads back {state}.", $"{device}: a mudança não pegou; a releitura mostra {state}.");
 
     // ---------- profiles ----------
-    public static string EqProfilesTitle => L("Profiles", "Perfis");
     public static string EqActiveLabel => L("Active profile", "Perfil ativo");
     public static string EqFlat => L("Flat (no profile)", "Plano (sem perfil)");
     public static string EqNew => L("New", "Novo");
@@ -66,7 +64,6 @@ public static partial class Txt
     public static string EqDelete => L("Delete", "Excluir");
     public static string EqRename => L("Rename", "Renomear");
     public static string EqNameLabel => L("Name", "Nome");
-    public static string EqGamemodeLabel => L("Gamemode profile", "Perfil do Gamemode");
     public static string EqGamemodeNone => L("None (the active profile stays)", "Nenhum (o perfil ativo continua)");
     public static string EqGamemodeHint => L("KOS Engine switches this device to the gamemode profile while gamemode is on, and back afterwards.", "O KOS Engine troca este dispositivo para o perfil do Gamemode enquanto o Gamemode está ligado, e volta depois.");
     public static string EqGamemodeNowOn => L("Gamemode is on now: the device plays its gamemode profile.", "O Gamemode está ligado agora: o dispositivo toca o perfil do Gamemode dele.");

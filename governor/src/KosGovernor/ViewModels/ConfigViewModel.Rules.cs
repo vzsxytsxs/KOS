@@ -116,7 +116,7 @@ public sealed partial class ConfigViewModel
     {
         var parent = Find(list(_config.Active), exe);
         var existing = index is { } i && parent is not null && i < parent.Threads.Count ? parent.Threads[i] : null;
-        var (descriptions, modules) = ThreadsWindow.KnownThreads(exe);
+        var (descriptions, modules) = ThreadsView.KnownThreads(exe);
         var edited = RuleDialog.EditThread(existing is null ? null : Clone(existing), exe, descriptions, modules, _config);
         if (edited is null) return;
         Mutate(c =>

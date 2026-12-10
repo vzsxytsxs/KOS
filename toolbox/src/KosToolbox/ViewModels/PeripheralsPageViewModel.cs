@@ -14,14 +14,20 @@ using KosToolbox.Core.Text;
 
 namespace KosToolbox.ViewModels;
 
+/// <summary>What the window's drawer shows for Lighting sync: the page's own fields.</summary>
+public sealed record PeripheralsSyncDrawer(PeripheralsPageViewModel Page);
+
 /// <summary>
 /// Peripherals: the HID devices connected now, one row per physical device, supported ones first. A device a driver claims (exact VID,
 /// PID and collection) is read with getters when the page is shown and on Refresh, its battery again every 60 s while the page is
-/// visible; nothing is written except by a click. Unclaimed devices are only enumerated (access-0 opens) and dumped. Device changes
+/// visible; nothing is written except when a control is let go or a named button is clicked. Unclaimed devices are only enumerated (access-0 opens) and dumped. Device changes
 /// re-read the list 2.5 s after Windows reports them.
 /// </summary>
 public sealed class PeripheralsPageViewModel : PageViewModel
 {
+    readonly PeripheralsSyncDrawer _sync;
+    IReadOnlyList<PeripheralRowViewModel> _tiles = [];
+    bool _others;
     const int WmDeviceChange = 0x0219, DbtDevNodesChanged = 0x0007;
     readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromSeconds(2.5) };
     readonly DispatcherTimer _battery = new() { Interval = TimeSpan.FromSeconds(60) };
@@ -39,6 +45,14 @@ public sealed class PeripheralsPageViewModel : PageViewModel
     public PeripheralsPageViewModel() : base("peripherals", Txt.PagePeripherals, "", Txt.PagePeripheralsSubtitle) // a mouse (escaped: private-use glyph)
     {
         SelectCommand = new RelayCommand(p => { if (p is PeripheralRowViewModel row) Selected = row; });
+        _sync = new PeripheralsSyncDrawer(this);
+        SyncCommand = new RelayCommand(() => Drawer = Drawer is null ? _sync : null);
+        OthersCommand = new RelayCommand(() =>
+        {
+            _others = !ShowOthers;
+            if (!_others && _selected is { IsSupported: false } && Supported.FirstOrDefault() is { } first) Selected = first; // its tile is leaving
+            RaiseTiles();
+        });
         // A read still running when the timer fires: try again later rather than miss the change.
         _debounce.Tick += (_, _) =>
         {
@@ -58,8 +72,29 @@ public sealed class PeripheralsPageViewModel : PageViewModel
     public IReadOnlyList<PeripheralRowViewModel> Devices
     {
         get => _devices;
-        private set { Set(ref _devices, value); Raise(nameof(HasDevices)); Raise(nameof(Supported)); Raise(nameof(Unsupported)); }
+        private set { Set(ref _devices, value); Raise(nameof(HasDevices)); Raise(nameof(Supported)); Raise(nameof(Unsupported)); RaiseTiles(); }
     }
+    // ---------- the tiles on top: the supported devices; the others once asked for ----------
+    public ICommand OthersCommand { get; }
+    /// <summary>The devices without support are tiles too once asked for, when there is no other, and while one of them is the chosen device.</summary>
+    public bool ShowOthers => _others || !HasSupported || _selected is { IsSupported: false };
+    public bool HasOthers => HasSupported && HasUnsupported;
+    public string OthersText => Txt.PeripheralsOthers(Unsupported.Count);
+    public IReadOnlyList<PeripheralRowViewModel> Tiles => _tiles;
+    /// <summary>The list's chosen device. The list lets go of its item (null) while it takes new tiles: that is not a choice.</summary>
+    public PeripheralRowViewModel? SelectedDevice { get => _selected; set => SelectCommand.Execute(value); }
+    void RaiseTiles()
+    {
+        var tiles = ShowOthers ? _devices : Supported;
+        if (!tiles.SequenceEqual(_tiles)) // the same tiles stay the same list: the one with the keyboard focus keeps it
+        {
+            _tiles = tiles;
+            Raise(nameof(Tiles));
+        }
+        foreach (var n in new[] { nameof(SelectedDevice), nameof(ShowOthers), nameof(HasOthers), nameof(OthersText) }) Raise(n);
+    }
+    /// <summary>Lighting sync, in the window's drawer.</summary>
+    public ICommand SyncCommand { get; }
     public IReadOnlyList<PeripheralRowViewModel> Supported => _devices.Where(d => d.IsSupported).ToList();
     public IReadOnlyList<PeripheralRowViewModel> Unsupported => _devices.Where(d => !d.IsSupported).ToList();
     public bool HasSupported => Supported.Count > 0;
@@ -76,6 +111,7 @@ public sealed class PeripheralsPageViewModel : PageViewModel
         {
             if (!Set(ref _selected, value)) return;
             foreach (var d in _devices) d.IsSelected = ReferenceEquals(d, value);
+            RaiseTiles();
         }
     }
 
@@ -83,7 +119,7 @@ public sealed class PeripheralsPageViewModel : PageViewModel
     {
         if (_loading) return;
         IsLoading = true;
-        var keep = _selected?.Device.Key;
+        var (keep, tab) = (_selected?.Device.Key, _selected?.TabTitle);
         try
         {
             var devices = await Task.Run(() => Source().Select(d => (Device: d, Driver: SafeClaim(d))).ToList());
@@ -106,6 +142,7 @@ public sealed class PeripheralsPageViewModel : PageViewModel
             Raise(nameof(IsEmpty));
         }
         Selected = _devices.FirstOrDefault(r => r.Device.Key == keep) ?? _devices.FirstOrDefault();
+        if (_selected is { } same && same.Device.Key == keep) same.TabTitle = tab; // the same device on a new read: the tab it was on
         // One device at a time: drivers on different devices are independent, but this keeps the bus quiet.
         foreach (var row in _devices.Where(r => r.IsSupported).ToList()) await row.ReadAsync();
         Raise(nameof(SyncRows));

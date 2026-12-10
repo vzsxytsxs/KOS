@@ -214,7 +214,6 @@ public static partial class Txt
 
     // ---------- Settings and logs ----------
     public static string SectionPreferences => L("Preferences", "Preferências");
-    public static string SectionData => L("Data", "Dados");
     public static string SectionAbout => L("About", "Sobre");
     public static string PrefMemoryRead => L("Read memory SPD and timings at startup", "Ler o SPD e os timings da memória ao abrir");
     public static string PrefMemoryReadDetail => L("When the toolbox opens, runs CPU-Z from the KOS tools folder in the background (no window, about 10 seconds) so Home › Hardware › Memory already shows the SPD and timings. Only as administrator.",
@@ -230,7 +229,6 @@ public static partial class Txt
     public static string LanguagePortuguese => "Português (Brasil)";
     public static string LanguageSaved => L("Language saved. Reopen the KOS apps to see it.", "Idioma salvo. Reabra os apps do KOS para ver.");
     public static string LanguageNotSaved(string message) => L($"The language couldn't be saved: {message}", $"Não foi possível salvar o idioma: {message}");
-    public static string LogsTitle => "Logs";
     public static string LogsDetail => L("Daily logs, rotated by size and kept for 30 days.", "Logs diários, divididos por tamanho e guardados por 30 dias.");
     public static string LogsUserFormat => L("Normal toolbox: {0}", "Toolbox normal: {0}");
     public static string LogsElevatedFormat => L("As administrator: {0}", "Como administrador: {0}");
@@ -245,6 +243,9 @@ public static partial class Txt
 
     // ---------- change history (Settings) ----------
     public static string SectionHistory => L("Change history", "Histórico de mudanças");
+    public static string PageHistory => L("History", "Histórico");
+    public static string SectionProfilesData => L("Profiles and data", "Perfis e dados");
+    public static string LogsAndStates => L("Logs and saved states", "Logs e estados salvos");
     public static string HistoryDetail => L("Settings changed on the Windows, Power, GPU and Tools pages, newest first. Undo puts back the state from before a change, as long as nothing changed it since.",
         "Ajustes mudados nas páginas Windows, Energia, GPU e Ferramentas, os mais novos primeiro. Desfazer volta o estado de antes de uma mudança, desde que nada o tenha mudado depois.");
     public static string HistoryEmpty => L("No changes yet.", "Nenhuma mudança ainda.");

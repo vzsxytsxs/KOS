@@ -24,6 +24,7 @@ public sealed class DriverRowViewModel(DriverPackage package, bool old) : Observ
     public bool IsOld { get; } = old;
     public bool IsChecked { get => _checked; set => Set(ref _checked, value); }
     public string SearchText => $"{Name} {Published} {Provider} {Class} {Devices}";
+    public override string ToString() => Name; // what UI Automation reads for the row
 }
 
 /// <summary>
@@ -52,6 +53,9 @@ public sealed class DriversPageViewModel : PageViewModel
         ExportCommand = new AsyncCommand(ExportAsync, () => !_busy && _selected is not null);
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
         OpenGpuDriverCommand = new RelayCommand(() => OpenGpuDriver?.Invoke());
+        // The window's bar: how many packages are checked (of all of them, filtered out or not: what Delete acts on), Uncheck all, Delete checked.
+        PendingBar = new PendingBar(Txt.DriversChecked, Txt.UncheckAll, Txt.DeleteChecked, () => DeleteCommand.CanExecute(null) ? DeleteAsync() : Task.CompletedTask,
+            () => UncheckAllCommand.Execute(null), () => DeleteCommand.CanExecute(null));
     }
 
     /// <summary>Installing and removing the display driver live on GPU › Driver; set by MainViewModel.</summary>
@@ -70,8 +74,16 @@ public sealed class DriversPageViewModel : PageViewModel
     public DriverRowViewModel? Selected { get => _selected; set => Set(ref _selected, value); }
     public string CountText => Txt.DriversCount(_rows.Count, _all.Count);
     public bool IsEmpty => !_loading && _loadError is null && _all.Count == 0;
-    public bool UninstallFromDevices { get => _uninstall; set => Set(ref _uninstall, value); }
-    public bool ForceDelete { get => _force; set => Set(ref _force, value); }
+    public bool UninstallFromDevices { get => _uninstall; set { if (Set(ref _uninstall, value)) Options(); } }
+    public bool ForceDelete { get => _force; set { if (Set(ref _force, value)) Options(); } }
+    // The two boxes are under the list and Delete checked is in the bar: the bar says which are on.
+    void Options() => PendingBar!.Note = (_uninstall, _force) switch
+    {
+        (true, true) => $"{Txt.DriversBarUninstall} {Txt.DriversBarForce}",
+        (true, false) => Txt.DriversBarUninstall,
+        (false, true) => Txt.DriversBarForce,
+        _ => null,
+    };
     public bool IsLoading { get => _loading; private set { if (Set(ref _loading, value)) CommandManager.InvalidateRequerySuggested(); } }
     public string? LoadError { get => _loadError; private set => Set(ref _loadError, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }
@@ -89,9 +101,7 @@ public sealed class DriversPageViewModel : PageViewModel
         IsLoading = true;
         try
         {
-            var list = await Task.Run(DriverStore.List);
-            var old = DriverStore.OldVersions(list);
-            _all = list.Select(p => new DriverRowViewModel(p, old.Contains(p.PublishedName))).ToList();
+            Show(await Task.Run(DriverStore.List));
             LoadError = null;
         }
         catch (Exception ex)
@@ -104,11 +114,23 @@ public sealed class DriversPageViewModel : PageViewModel
         Filter();
     }
 
+    /// <summary>The packages of a read: new rows, none checked.</summary>
+    internal void Show(IReadOnlyList<DriverPackage> list)
+    {
+        var old = DriverStore.OldVersions(list);
+        _all = list.Select(p => new DriverRowViewModel(p, old.Contains(p.PublishedName))).ToList();
+        foreach (var r in _all) r.PropertyChanged += (_, _) => Counted();
+        Filter();
+    }
+
     void Filter()
     {
         var q = _search.Trim();
         Rows = q.Length == 0 ? _all : _all.Where(r => MainViewModel.Matches(r.SearchText, q)).ToList();
+        Counted(); // a new read has new rows, none checked
     }
+
+    void Counted() => PendingBar!.Count = _all.Count(r => r.IsChecked);
 
     async Task DeleteAsync()
     {

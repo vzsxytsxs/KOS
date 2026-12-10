@@ -130,6 +130,7 @@ public sealed class EqDeviceViewModel : ObservableObject
     public string Name => Settings?.Name ?? _name;
     /// <summary>A recording endpoint's id starts "{0.0.1." (playback "{0.0.0."); also true for a microphone that isn't connected.</summary>
     public bool IsRecording => Id.StartsWith("{0.0.1.", StringComparison.Ordinal);
+    public override string ToString() => Name; // the list shows this, and UI Automation names the item by it
     public string Glyph => IsRecording ? "" : ""; // microphone, speakers
     public string FlowText => IsRecording ? Txt.AudioRecordingDevice : Txt.AudioPlaybackDevice;
     public string Sub => Txt.EqRowText(Settings?.IsDefault == true, IsConnected, StateShort, Find() is { } entry ? entry.Find(entry.Active)?.Name : null);
@@ -303,10 +304,13 @@ public sealed class EqDeviceViewModel : ObservableObject
             ApplyLeveler();
         }
     }
+    /// <summary>The closed group's header.</summary>
+    public string LevelerSummary => LevelerOn ? $"{Txt.On} · {LevelerTarget.Label}" : Txt.Off;
     void ApplyLeveler()
     {
         Raise(nameof(LevelerOn));
         Raise(nameof(LevelerTarget));
+        Raise(nameof(LevelerSummary));
         _page.Apply(this, Txt.EqLevelerSet(LevelerOn, LevelerTarget.Label));
     }
 
@@ -350,7 +354,7 @@ public sealed class EqDeviceViewModel : ObservableObject
             _gamemodeName = entry?.Find(entry.Gamemode)?.Name;
             _renameText = _profile?.Name ?? "";
             foreach (var name in new[] { nameof(ActiveItem), nameof(GamemodeSummary), nameof(RenameText), nameof(RenameProblem), nameof(HasProfile),
-                         nameof(LevelerOn), nameof(LevelerTarget), nameof(IsEditable), nameof(ConfigError), nameof(Sub) }) Raise(name);
+                         nameof(LevelerOn), nameof(LevelerTarget), nameof(LevelerSummary), nameof(IsEditable), nameof(ConfigError), nameof(Sub) }) Raise(name);
             ShowEditor();
         }
         finally { _loading = false; }

@@ -1,89 +1,107 @@
-<Window x:Class="KosGovernor.Views.RuleDialog"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
-        Style="{StaticResource DialogWindow}" WindowStartupLocation="CenterOwner">
-    <Window.Resources>
+<UserControl x:Class="KosGovernor.Views.RuleDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+    <!-- The rule editor: a form in the main window's drawer (it was a dialog). A label and its choice a row. -->
+    <UserControl.Resources>
         <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Width" Value="230" />
             <Setter Property="Margin" Value="0,3" />
             <Setter Property="MaxDropDownHeight" Value="380" />
         </Style>
         <Style x:Key="Edit" TargetType="ComboBox" BasedOn="{StaticResource EditableCombo}">
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Width" Value="230" />
             <Setter Property="Margin" Value="0,3" />
         </Style>
-    </Window.Resources>
-    <Border x:Name="Root" Style="{StaticResource DialogFrame}">
-        <StackPanel>
-            <StackPanel Margin="24,20,24,18">
-                <TextBlock x:Name="Heading" Style="{StaticResource CardTitle}" FontSize="17" Margin="0,0,0,14" MaxWidth="400" />
-                <Grid x:Name="Fields">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" MinWidth="120" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                    </Grid.RowDefinitions>
-                    <TextBlock x:Name="NameLabel" Style="{StaticResource FieldLabel}" />
-                    <ComboBox x:Name="NameBox" Grid.Column="1" Style="{StaticResource Edit}" />
-                    <TextBlock x:Name="ModuleLabel" Grid.Row="1" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvStartModuleColon}" />
-                    <ComboBox x:Name="ModuleBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource Edit}" />
-                    <TextBlock x:Name="ActionLabel" Grid.Row="2" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvActionColon}" />
-                    <ComboBox x:Name="ActionBox" Grid.Row="2" Grid.Column="1" SelectionChanged="OnActionChanged" />
-                    <TextBlock x:Name="DelayLabel" Grid.Row="11" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvDelayColon}" />
-                    <ComboBox x:Name="DelayBox" Grid.Row="11" Grid.Column="1"
-                              ToolTip="{x:Static t:Txt.GvDelayTip}" />
-                    <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" x:Name="PriorityLabel" Text="{x:Static t:Txt.GvCpuPriorityColon}" />
-                    <ComboBox x:Name="PriorityBox" Grid.Row="3" Grid.Column="1" />
-                    <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvIoPriorityColon}" />
-                    <ComboBox x:Name="IoBox" Grid.Row="4" Grid.Column="1" />
-                    <TextBlock Grid.Row="5" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvMemoryPriorityColon}" />
-                    <ComboBox x:Name="MemoryBox" Grid.Row="5" Grid.Column="1" />
-                    <TextBlock x:Name="EfficiencyLabel" Grid.Row="6" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvEfficiencyColon}" />
-                    <ComboBox x:Name="EfficiencyBox" Grid.Row="6" Grid.Column="1" />
-                    <TextBlock Grid.Row="7" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvBoostColon}" />
-                    <ComboBox x:Name="BoostBox" Grid.Row="7" Grid.Column="1" />
-                    <TextBlock x:Name="IdealLabel" Grid.Row="8" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvIdealColon}" />
-                    <ComboBox x:Name="IdealBox" Grid.Row="8" Grid.Column="1" />
-                    <TextBlock Grid.Row="9" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvAffinityColon}" />
-                    <ComboBox x:Name="AffinityBox" Grid.Row="9" Grid.Column="1" SelectionChanged="OnCpuChanged" />
-                    <TextBlock Grid.Row="10" Style="{StaticResource FieldLabel}" Text="CPU Sets:" />
-                    <ComboBox x:Name="CpuSetsBox" Grid.Row="10" Grid.Column="1" SelectionChanged="OnCpuChanged" />
-                    <TextBlock x:Name="PlanLabel" Grid.Row="13" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvPowerPlanColon}" />
-                    <ComboBox x:Name="PlanBox" Grid.Row="13" Grid.Column="1"
-                              ToolTip="{x:Static t:Txt.GvRulePlanTip}" />
-                    <TextBlock x:Name="LimitLabel" Grid.Row="14" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvCpuLimiterColon}" VerticalAlignment="Top" Margin="0,8,12,0" />
-                    <StackPanel x:Name="LimitPanel" Grid.Row="14" Grid.Column="1" Width="230" HorizontalAlignment="Left"
-                                ToolTip="{x:Static t:Txt.GvCpuLimitTip}">
-                        <ComboBox x:Name="LimitPercentBox" SelectionChanged="OnLimitChanged" />
-                        <StackPanel x:Name="LimitDetails" Orientation="Horizontal">
-                            <ComboBox x:Name="LimitOverBox" Width="72" Margin="0,3,4,3" ToolTip="{x:Static t:Txt.GvForAtLeast}" />
-                            <ComboBox x:Name="LimitCoresBox" Width="70" Margin="0,3,4,3" ToolTip="{x:Static t:Txt.GvProcessorsTaken}" />
-                            <ComboBox x:Name="LimitForBox" Width="76" Margin="0,3" ToolTip="{x:Static t:Txt.GvFor}" />
-                        </StackPanel>
-                    </StackPanel>
-                    <TextBlock x:Name="ScreenLabel" Grid.Row="15" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvScreenModeColon}" />
-                    <ComboBox x:Name="ScreenBox" Grid.Row="15" Grid.Column="1"
-                              ToolTip="{x:Static t:Txt.GvScreenModeTip}" />
-                    <TextBlock x:Name="GpuLabel" Grid.Row="16" Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.GvGpuPriorityColon}" />
-                    <ComboBox x:Name="GpuBox" Grid.Row="16" Grid.Column="1"
-                              ToolTip="{x:Static t:Txt.GvGpuPriorityTip}" />
-                    <CheckBox x:Name="ChildrenBox" Grid.Row="12" Grid.Column="1" Content="{x:Static t:Txt.GcSumChildren}" Margin="0,8,0,0"
-                              ToolTip="{x:Static t:Txt.GvAlsoChildrenTip}" />
-                </Grid>
-                <TextBlock x:Name="Error" Style="{StaticResource Secondary}" Foreground="{StaticResource ErrorBrush}" Margin="0,10,0,0" MaxWidth="380" Visibility="Collapsed" />
-            </StackPanel>
-            <Border Style="{StaticResource DialogFooter}">
-                <UniformGrid Rows="1">
-                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GvSave}" Margin="0,0,6,0" IsDefault="True" Click="OnSave" />
-                    <Button Content="{x:Static t:Txt.Cancel}" Margin="6,0,0,0" IsCancel="True" />
+        <!-- The drawer is 330 px wide: the longest labels ("Aumento de prioridade:") leave the choices little room. -->
+        <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+    </UserControl.Resources>
+    <StackPanel x:Name="Root" Grid.IsSharedSizeScope="True">
+        <DockPanel Margin="0,0,0,12">
+            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Click="OnCancel" Margin="6,0,0,0" Width="28" MinHeight="28" Padding="0" VerticalAlignment="Top"
+                    ToolTip="{x:Static t:Txt.Cancel}" AutomationProperties.Name="{x:Static t:Txt.Cancel}">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="11" />
+            </Button>
+            <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <Grid x:Name="Fields">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="NameLabel" Style="{StaticResource Label}" />
+            <ComboBox x:Name="NameBox" Grid.Column="1" Style="{StaticResource Edit}" />
+            <TextBlock x:Name="ModuleLabel" Grid.Row="1" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvStartModuleColon}" />
+            <ComboBox x:Name="ModuleBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource Edit}" />
+            <TextBlock x:Name="ActionLabel" Grid.Row="2" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvActionColon}" />
+            <ComboBox x:Name="ActionBox" Grid.Row="2" Grid.Column="1" SelectionChanged="OnActionChanged" />
+            <TextBlock Grid.Row="3" Style="{StaticResource Label}" x:Name="PriorityLabel" Text="{x:Static t:Txt.GvCpuPriorityColon}" />
+            <ComboBox x:Name="PriorityBox" Grid.Row="3" Grid.Column="1" />
+            <TextBlock Grid.Row="4" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvIoPriorityColon}" />
+            <ComboBox x:Name="IoBox" Grid.Row="4" Grid.Column="1" />
+            <TextBlock Grid.Row="5" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvMemoryPriorityColon}" />
+            <ComboBox x:Name="MemoryBox" Grid.Row="5" Grid.Column="1" />
+            <TextBlock x:Name="GpuLabel" Grid.Row="6" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvGpuPriorityColon}" />
+            <ComboBox x:Name="GpuBox" Grid.Row="6" Grid.Column="1"
+                      ToolTip="{x:Static t:Txt.GvGpuPriorityTip}" />
+            <TextBlock x:Name="IdealLabel" Grid.Row="7" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvIdealColon}" />
+            <ComboBox x:Name="IdealBox" Grid.Row="7" Grid.Column="1" />
+            <TextBlock Grid.Row="8" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvAffinityColon}" />
+            <ComboBox x:Name="AffinityBox" Grid.Row="8" Grid.Column="1" SelectionChanged="OnCpuChanged" />
+            <TextBlock Grid.Row="9" Style="{StaticResource Label}" Text="CPU Sets:" />
+            <ComboBox x:Name="CpuSetsBox" Grid.Row="9" Grid.Column="1" SelectionChanged="OnCpuChanged" />
+            <TextBlock x:Name="EfficiencyLabel" Grid.Row="10" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvEfficiencyColon}" />
+            <ComboBox x:Name="EfficiencyBox" Grid.Row="10" Grid.Column="1" />
+            <TextBlock Grid.Row="11" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvBoostColon}" />
+            <ComboBox x:Name="BoostBox" Grid.Row="11" Grid.Column="1" />
+            <CheckBox x:Name="ChildrenBox" Grid.Row="12" Grid.ColumnSpan="2" Content="{x:Static t:Txt.GcSumChildren}" Margin="0,8,0,0"
+                      ToolTip="{x:Static t:Txt.GvAlsoChildrenTip}" />
+        </Grid>
+        <!-- More (a process's rule only): what few rules use. Closed, unless the rule being edited sets one of them. -->
+        <Border x:Name="MoreRow" Style="{StaticResource FieldRow}" Margin="0,12,0,0" Padding="0,10,0,0">
+            <DockPanel>
+                <Button DockPanel.Dock="Left" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.More}" Click="OnMore" VerticalAlignment="Center"
+                        AutomationProperties.HelpText="{x:Static t:Txt.GvRuleMoreHint}" />
+                <TextBlock Text="{x:Static t:Txt.GvRuleMoreHint}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+        </Border>
+        <Grid x:Name="MoreFields" Margin="0,8,0,0" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="DelayLabel" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvDelayColon}" />
+            <ComboBox x:Name="DelayBox" Grid.Column="1"
+                      ToolTip="{x:Static t:Txt.GvDelayTip}" />
+            <TextBlock x:Name="PlanLabel" Grid.Row="1" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvPowerPlanColon}" />
+            <ComboBox x:Name="PlanBox" Grid.Row="1" Grid.Column="1"
+                      ToolTip="{x:Static t:Txt.GvRulePlanTip}" />
+            <TextBlock x:Name="ScreenLabel" Grid.Row="2" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvScreenModeColon}" />
+            <ComboBox x:Name="ScreenBox" Grid.Row="2" Grid.Column="1"
+                      ToolTip="{x:Static t:Txt.GvScreenModeTip}" />
+            <TextBlock x:Name="LimitLabel" Grid.Row="3" Style="{StaticResource Label}" Text="{x:Static t:Txt.GvCpuLimiterColon}" />
+            <!-- The limiter's three details take the drawer's whole width, under its first choice. -->
+            <ComboBox x:Name="LimitPercentBox" Grid.Row="3" Grid.Column="1" SelectionChanged="OnLimitChanged" ToolTip="{x:Static t:Txt.GvCpuLimitTip}" />
+            <StackPanel x:Name="LimitPanel" Grid.Row="4" Grid.ColumnSpan="2" ToolTip="{x:Static t:Txt.GvCpuLimitTip}">
+                <UniformGrid x:Name="LimitDetails" Rows="1">
+                    <ComboBox x:Name="LimitOverBox" Margin="0,3,4,3" ToolTip="{x:Static t:Txt.GvForAtLeast}" />
+                    <ComboBox x:Name="LimitCoresBox" Margin="0,3,4,3" ToolTip="{x:Static t:Txt.GvProcessorsTaken}" />
+                    <ComboBox x:Name="LimitForBox" Margin="0,3" ToolTip="{x:Static t:Txt.GvFor}" />
                 </UniformGrid>
-            </Border>
-        </StackPanel>
-    </Border>
-</Window>
+            </StackPanel>
+        </Grid>
+        <TextBlock x:Name="Error" Style="{StaticResource Secondary}" Foreground="{StaticResource ErrorBrush}" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        <UniformGrid Rows="1" Margin="0,16,0,0">
+            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.GvSave}" Margin="0,0,6,0" IsDefault="True" Click="OnSave" />
+            <Button Content="{x:Static t:Txt.Cancel}" Margin="6,0,0,0" IsCancel="True" Click="OnCancel" />
+        </UniformGrid>
+    </StackPanel>
+</UserControl>

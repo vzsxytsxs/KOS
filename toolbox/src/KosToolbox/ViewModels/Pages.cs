@@ -44,7 +44,7 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
     /// <summary>The sidebar entry this page shows under (itself, or the first of its tabs): the row marked and the title in the window's header.</summary>
     public PageViewModel NavPage => PageTabs?.Tabs[0].Page ?? this;
     /// <summary>The bar at the window's foot while changes wait to be applied (the page sets its Count); null = the page applies at once.</summary>
-    public PendingBar? PendingBar { get => _pending; private set => Set(ref _pending, value); }
+    public PendingBar? PendingBar { get => _pending; protected set => Set(ref _pending, value); }
     /// <summary>Gives the page its pending bar, with the app's words (or the page's own for the count and for Apply).</summary>
     protected PendingBar UsePending(Func<Task> apply, Action discard, Func<int, string>? text = null, string? applyText = null) =>
         PendingBar = new PendingBar(text ?? Txt.ChangesNotApplied, Txt.Discard, applyText ?? Txt.Apply, apply, discard);
@@ -79,7 +79,9 @@ public sealed class GroupViewModel : ObservableObject
     public bool IsVisible => _shown.Count > 0;
     internal void Show(Func<ICatalogItem, bool> filter) => Shown = Items.Where(filter).ToList();
     /// <summary>On the right of the group's card header: "6 settings", or how many of them are not at the KOS value.</summary>
-    public string CountText => Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count);
+    public string CountText => Summary ?? (Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count));
+    /// <summary>The header's right side for a group whose rows are not settings ("2 actions"); null = the count of settings.</summary>
+    public string? Summary { get; init; }
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 
@@ -94,6 +96,14 @@ public class CountChip(string key, Func<int, string> text) : ObservableObject
     public string Text => text(_count);
     /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
     public override string ToString() => Text;
+}
+
+/// <summary>A tab that says how many things are in it ("Updates 2"); with none, its name alone. The tab mold shows Title.</summary>
+public sealed class CountTab : CountChip
+{
+    public CountTab(string key, string title) : base(key, n => n > 0 ? $"{title} {n}" : title) =>
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Text)) Raise(nameof(Title)); };
+    public string Title => Text;
 }
 
 /// <summary>A filter of the Tweaks page, over what its rows already read (nothing new is checked): its name with how many rows of the
@@ -456,8 +466,8 @@ public sealed class LogStatusViewModel : ObservableObject
     }
 }
 
-/// <summary>Binary preference of the toolbox itself, shown with the same segmented control as the tweaks.</summary>
-public sealed class PreferenceViewModel
+/// <summary>Binary preference of the toolbox itself: a switch when it is on or off, the segmented control when its two choices have names (the language).</summary>
+public sealed class PreferenceViewModel : ObservableObject
 {
     public PreferenceViewModel(string name, string description, Func<bool> get, Action<bool> set, string? offLabel = null, string? onLabel = null)
     {
@@ -470,6 +480,8 @@ public sealed class PreferenceViewModel
             AppSettings.Current.Save();
             Sync(get());
         });
+        IsSwitch = offLabel is null && onLabel is null;
+        ToggleCommand = new RelayCommand(() => SelectCommand.Execute(IsOn ? Tweak.Off : Tweak.On));
         Sync(get());
     }
 
@@ -477,8 +489,12 @@ public sealed class PreferenceViewModel
     public string Description { get; }
     public IReadOnlyList<OptionItem> Options { get; }
     public ICommand SelectCommand { get; }
+    public bool IsSwitch { get; }
+    /// <summary>What was read back after the last change: once the command ends the switch shows this, whatever the click did.</summary>
+    public bool IsOn => Options[1].IsSelected;
+    public ICommand ToggleCommand { get; }
 
-    void Sync(bool on) { Options[0].IsSelected = !on; Options[1].IsSelected = on; }
+    void Sync(bool on) { Options[0].IsSelected = !on; Options[1].IsSelected = on; Raise(nameof(IsOn)); }
 }
 
 /// <summary>A change in Settings › Change history: what changed, the option before and after, the values in the tooltip, and Undo.</summary>
@@ -546,6 +562,10 @@ public sealed class SettingsViewModel : PageViewModel
 
     /// <summary>Opens the first-boot assistant again (it opens by itself only once).</summary>
     public ICommand OpenFirstBootCommand { get; }
+
+    /// <summary>The Logs and saved states row: where each folder is, as the tooltip of its button.</summary>
+    public string UserLogsTip => string.Format(Txt.LogsUserFormat, Logs.UserDirectory);
+    public string ElevatedLogsTip => string.Format(Txt.LogsElevatedFormat, Logs.ElevatedDirectory);
 
     public const string GitHubUrl = "https://github.com/vzsxytsxs";
     /// <summary>KOS updates: the status line and <i>Check now</i> (the switch is the first preference).</summary>
@@ -615,4 +635,17 @@ public sealed class SettingsViewModel : PageViewModel
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { /* UAC cancelled: stays as it is */ }
     }
+}
+
+/// <summary>Settings › History: the change history with Undo, as a tab of Settings over the same view model.</summary>
+public sealed class SettingsHistoryViewModel(SettingsViewModel settings) : PageViewModel("history", Txt.PageHistory, "", Txt.HistoryDetail)
+{
+    public SettingsViewModel Settings => settings;
+    public override Task RefreshAsync() => settings.RefreshAsync();
+}
+
+/// <summary>Settings › About: the version, the KOS rows and the link, as a tab of Settings over the same view model.</summary>
+public sealed class SettingsAboutViewModel(SettingsViewModel settings) : PageViewModel("about", Txt.SectionAbout, "", "")
+{
+    public SettingsViewModel Settings => settings;
 }

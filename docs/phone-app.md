@@ -22,7 +22,7 @@
 
 ## Use
 
-1. On the PC: KOS Toolbox › Settings › Phone › **Turn on**. A QR code appears (valid five minutes, once).
+1. On the PC: KOS Toolbox › Settings › Phone: turn on the switch at the top (*Phone API*). A QR code appears (valid five minutes, once).
 2. On the phone (same Wi-Fi or network as the PC): open KOS, **Scan QR code**, point at the screen.
 3. The PC tab opens. The settings menu (the dots at the top right of the PC tab) shows how long the app took to open and how long the last gamemode press took (answered by the PC, then confirmed by the new state).
 

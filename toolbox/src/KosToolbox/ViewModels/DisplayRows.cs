@@ -14,11 +14,13 @@ namespace KosToolbox.ViewModels;
 public sealed record DescriptorRow(EdidDescriptor Descriptor, string Text)
 {
     public bool IsTiming => Descriptor.Kind == DescriptorKind.Timing;
+    public override string ToString() => Text; // UI Automation names a list's item by this
 }
 
 public sealed record StandardRow(int Index, StandardTiming Timing)
 {
     public string Text => Timing.ToString();
+    public override string ToString() => Text;
 }
 
 /// <summary>Established resolutions of one size (CRU groups them: 640x480 (4:3) with 60/72/75 Hz...).</summary>

@@ -29,6 +29,19 @@ public sealed partial class ConfigViewModel
 
     QuickPanelSettings P => _config.Panel;
 
+    /// <summary>The panel's rows for the chosen parts, beside the switches: what each part is, with made-up values.</summary>
+    public IReadOnlyList<PanelRow> PanelPreview => PanelSample(P.Items);
+
+    /// <summary>The engine's own rows (<see cref="QuickPanelModel.Rows"/>) for a made-up state in which every part has something to show.</summary>
+    internal static List<PanelRow> PanelSample(IReadOnlyList<string> items) => QuickPanelModel.Rows(new PanelData
+    {
+        Gamemode = true, Profiles = ["Profile 1", "Profile 2"], FpsLimit = 237, Rtss = true, Volume = 62,
+        Apps = [new("1", "Discord", 80, false), new("2", "cs2", 100, false)],
+        Outputs = [new("1", Txt.GvSampleSpeakers, true), new("2", "", false)],
+        Fps = 144, Cpu = 31, CpuTemp = 58, Gpu = 87, GpuTemp = 64, Recording = true,
+        Deck = [new("1", Txt.AudioMute)], GpuOn = Txt.PanelGamemode, GpuApplied = true,
+    }, items);
+
     public IReadOnlyList<PanelPartOption> PanelParts { get; private set; } = [];
 
     void InitPanel()
@@ -60,7 +73,7 @@ public sealed partial class ConfigViewModel
 
     void RaisePanel()
     {
-        foreach (var n in new[] { nameof(PanelOn), nameof(PanelInCaptures), nameof(PanelHotkeyText) }) Raise(n);
+        foreach (var n in new[] { nameof(PanelOn), nameof(PanelInCaptures), nameof(PanelHotkeyText), nameof(PanelPreview) }) Raise(n);
         foreach (var p in PanelParts) p.Refresh();
     }
 }

@@ -19,7 +19,7 @@ public sealed class PhonePageTests : IDisposable
     sealed class FakeService : IPhoneService
     {
         public PhoneApiState State = new();
-        public bool Listening, Fail;
+        public bool Listening, Fail, Refuse;
         public readonly List<string> Calls = new();
         public int Loads;
         public PhoneApiState Load() { Interlocked.Increment(ref Loads); return State; }
@@ -39,16 +39,17 @@ public sealed class PhonePageTests : IDisposable
         public string? SaveDeck(DeckButton button) { Calls.Add("deck " + button.Name); return PhoneDeck.Save(State, button); }
         public void RemoveDeck(string id) { Calls.Add("remove " + id); PhoneDeck.Remove(State, id); }
         public void MoveDeck(string id, int by) { Calls.Add($"move {id} {by}"); PhoneDeck.Move(State, id, by); }
-        public void SetTerminal(bool on) { Calls.Add("terminal " + on); State.TerminalEnabled = on; }
+        void Change(string call) { Calls.Add(call); if (Refuse) throw new InvalidOperationException("refused"); }
+        public void SetTerminal(bool on) { Change("terminal " + on); State.TerminalEnabled = on; }
         public string? SetTerminalPin(string pin) { Calls.Add("pin"); return PhoneTerminal.SetPin(State, pin); }
-        public void AllowTerminal(string id, bool allow) { Calls.Add($"allow {id} {allow}"); State.Devices.Single(d => d.Id == id).Terminal = allow; }
+        public void AllowTerminal(string id, bool allow) { Change($"allow {id} {allow}"); State.Devices.Single(d => d.Id == id).Terminal = allow; }
         public List<PhoneTerminal.HistoryLine> Lines = new();
         public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => Lines;
         public string? Account;
         public string? TerminalAccountProblem() => Account;
-        public void SetPower(bool on) { Calls.Add("power " + on); State.PowerEnabled = on; }
-        public void SetShot(bool on) { Calls.Add("shot " + on); State.ShotEnabled = on; }
-        public void SetClip(bool on) { Calls.Add("clip " + on); State.ClipEnabled = on; }
+        public void SetPower(bool on) { Change("power " + on); State.PowerEnabled = on; }
+        public void SetShot(bool on) { Change("shot " + on); State.ShotEnabled = on; }
+        public void SetClip(bool on) { Change("clip " + on); State.ClipEnabled = on; }
         public List<WakeStatus> Adapters = [new("nic-1", "Ethernet", false, true), new("nic-2", "Wi-Fi", null, false)];
         public bool WakeReboot;
         public IReadOnlyList<WakeStatus> Wake() => Adapters;
@@ -70,10 +71,12 @@ public sealed class PhonePageTests : IDisposable
         var page = new PhonePageViewModel(svc, () => Now);
         await page.RefreshAsync();
         Assert.False(page.TerminalOn); // off by default
+        Assert.Equal(Txt.Off, page.TerminalState);
         Assert.EndsWith("dir", page.History[0]);
 
         page.TerminalToggleCommand.Execute(null);
         await WaitUntil(() => page.TerminalOn);
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState); // what the closed group says at its right: on, and what is inside warns
         Assert.Contains("no PIN", page.TerminalStatus);
 
         page.SetPinCommand.Execute("12345"); // too short: refused before the service
@@ -82,11 +85,21 @@ public sealed class PhonePageTests : IDisposable
         page.SetPinCommand.Execute("482916");
         await WaitUntil(() => svc.State.TerminalPin is not null);
         Assert.DoesNotContain("482916", svc.State.TerminalPin);
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState); // a PIN, but no phone is allowed yet
 
         page.Devices[0].TerminalCommand.Execute(null);
         await WaitUntil(() => page.Devices[0].Terminal);
         Assert.Equal("On for 1 phone.", page.TerminalStatus);
+        Assert.Equal(Txt.On, page.TerminalState);
+        var pin = svc.State.TerminalPin;
+        svc.State.TerminalPin = null; // a phone is allowed, but the PIN is gone
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState);
+        svc.State.TerminalPin = pin;
+        Assert.Equal(Txt.On, page.TerminalState);
         Assert.Equal(["terminal True", "pin", "allow dev1 True"], svc.Calls);
+        svc.Account = "term-uac-off"; // this account can't have a terminal without administrator rights
+        Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState);
     }
 
     [Fact]
@@ -96,11 +109,13 @@ public sealed class PhonePageTests : IDisposable
         var page = new PhonePageViewModel(svc, () => Now);
         await page.RefreshAsync();
         Assert.True(page.DeckIsEmpty);
+        Assert.Equal(Txt.DeckCount(0, PhoneDeck.MaxButtons), page.DeckCount);
         page.EditName = "Notepad";
         page.EditPath = @"C:\Windows\notepad.exe";
         Assert.NotNull(page.EditIconImage); // no icon chosen: the program's own
         page.SaveDeckCommand.Execute(null);
         await WaitUntil(() => page.Deck.Count == 1);
+        Assert.Equal(Txt.DeckCount(1, PhoneDeck.MaxButtons), page.DeckCount); // what the closed group says at its right
         var saved = svc.State.Deck[0];
         Assert.Equal(("Notepad", @"C:\Windows\notepad.exe"), (saved.Name, saved.Path));
         Assert.NotNull(PhoneDeck.IconBytes(saved.Icon!));
@@ -355,4 +370,103 @@ public sealed class PhonePageTests : IDisposable
         Assert.Contains((Txt.PhoneWakeTurnedOnReboot("Ethernet"), ToastKind.Warning), Toasted());
         Assert.DoesNotContain((Txt.PhoneWakeTurnedOn("Ethernet"), ToastKind.Success), Toasted());
     }
+
+    [Fact]
+    public async Task A_switch_whose_change_was_refused_is_told_the_state_that_was_read_back()
+    {
+        var svc = new FakeService { Refuse = true, Fail = true };
+        svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30) });
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        var told = new List<string>();
+        page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };
+        bool Told(string name) { lock (told) return told.Contains(name); }
+
+        // The switch is bound one way and has already moved with the click: only a change notice puts it back.
+        foreach (var (command, name, state) in new (System.Windows.Input.ICommand, string, Func<bool>)[]
+                 {
+                     (page.ToggleCommand, nameof(page.IsOn), () => page.IsOn),
+                     (page.PowerToggleCommand, nameof(page.PowerOn), () => page.PowerOn),
+                     (page.ShotToggleCommand, nameof(page.ShotOn), () => page.ShotOn),
+                     (page.ClipToggleCommand, nameof(page.ClipOn), () => page.ClipOn),
+                     (page.TerminalToggleCommand, nameof(page.TerminalOn), () => page.TerminalOn),
+                 })
+        {
+            lock (told) told.Clear();
+            var before = Toasted().Count;
+            command.Execute(null);
+            await WaitUntil(() => Toasted().Count > before && Told(name));
+            Assert.Equal((Txt.PhoneFailed(name == nameof(page.IsOn) ? "no network" : "refused"), ToastKind.Error), Toasted()[^1]);
+            Assert.False(state());
+        }
+
+        // A paired phone's terminal switch: its row is made again from what was read back.
+        var row = page.Devices[0];
+        var toasts = Toasted().Count;
+        row.TerminalCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count > toasts && !ReferenceEquals(page.Devices[0], row));
+        Assert.False(page.Devices[0].Terminal);
+        Assert.Equal(["on", "power True", "shot True", "clip True", "terminal True", "allow dev1 True"], svc.Calls);
+    }
+
+    [Fact]
+    public async Task The_closed_groups_are_told_when_their_count_and_their_state_change()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        var told = new List<string>();
+        page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };
+        bool Told(string name) { lock (told) return told.Contains(name); }
+
+        page.EditName = "Notepad";
+        page.EditPath = @"C:\Windows\notepad.exe";
+        page.SaveDeckCommand.Execute(null);
+        await WaitUntil(() => page.Deck.Count == 1 && Told(nameof(page.DeckCount))); // a header that only reads the getter once would stay at "0 of 24"
+
+        lock (told) told.Clear();
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => page.TerminalOn && Told(nameof(page.TerminalState)));
+    }
+
+    [Fact]
+    public void Every_switch_of_the_page_shows_what_was_read_and_runs_the_command_that_was_already_there()
+    {
+        var xaml = AntiCheatViewModelTests.Source("Views", "PhoneTemplates.xaml");
+        foreach (var (style, state, command) in new[]
+                 {
+                     ("HeroSwitch", "IsOn", "ToggleCommand"), ("Switch", "Terminal", "TerminalCommand"), ("Switch", "PowerOn", "PowerToggleCommand"),
+                     ("Switch", "ShotOn", "ShotToggleCommand"), ("Switch", "ClipOn", "ClipToggleCommand"), ("Switch", "TerminalOn", "TerminalToggleCommand"),
+                 })
+            Assert.Contains($"Style=\"{{StaticResource {style}}}\" IsChecked=\"{{Binding {state}, Mode=OneWay}}\" Command=\"{{Binding {command}}}\"", xaml);
+        Assert.Equal(6, Count(xaml, "IsChecked="));
+        Assert.Equal(6, Count(xaml, "Mode=OneWay}\" Command="));
+        Assert.DoesNotContain("TwoWay", xaml);
+
+        // Wake on LAN is only ever turned on from here: a button, never a switch.
+        Assert.Contains("<Button DockPanel.Dock=\"Right\" Content=\"{x:Static t:Txt.PhoneWakeTurnOn}\" Command=\"{Binding TurnOnCommand}\"", xaml);
+
+        // Without administrator rights the three groups are off, and the rows still say what they are.
+        Assert.Equal(3, Count(xaml, "<StackPanel IsEnabled=\"{Binding NeedsAdmin, Converter={StaticResource InvertBool}}\">"));
+        Assert.Equal(3, Count(xaml, "ToolTipService.ShowOnDisabled=\"True\""));
+        Assert.Contains("Header=\"{x:Static t:Txt.DeckTitle}\" Tag=\"{Binding DeckCount}\"", xaml);
+        Assert.Contains("Header=\"{x:Static t:Txt.TermTitle}\" Tag=\"{Binding TerminalState}\"", xaml);
+    }
+
+    [Fact]
+    public void The_PIN_box_and_its_button_are_in_the_page_s_own_template()
+    {
+        var xaml = AntiCheatViewModelTests.Source("Views", "PhoneTemplates.xaml");
+        var page = xaml[xaml.IndexOf("<DataTemplate DataType=\"{x:Type vm:PhonePageViewModel}\">", StringComparison.Ordinal)..];
+        Assert.Equal(1, Count(xaml, "x:Name=\"TerminalPin\""));
+        Assert.Equal(1, Count(xaml, "Command=\"{Binding SetPinCommand}\" CommandParameter=\"{Binding ElementName=TerminalPin}\""));
+        // ElementName only finds the box from the same template: no row template may be open at the box or at the button.
+        foreach (var mark in new[] { "x:Name=\"TerminalPin\"", "ElementName=TerminalPin" })
+        {
+            var upTo = page[..page.IndexOf(mark, StringComparison.Ordinal)];
+            Assert.Equal(1, Count(upTo, "<DataTemplate") - Count(upTo, "</DataTemplate>"));
+        }
+    }
+
+    static int Count(string text, string part) => text.Split(part).Length - 1;
 }

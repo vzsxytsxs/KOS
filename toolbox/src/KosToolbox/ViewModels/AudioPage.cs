@@ -125,6 +125,9 @@ public sealed class AudioDeviceSettingsViewModel : ObservableObject
     public bool HasEnhancements => _device.EnhancementsOff is not null;
     public bool EnhancementsOff => _device.EnhancementsOff == true;
     public ICommand ToggleEnhancementsCommand { get; }
+    /// <summary>The closed Advanced group's header.</summary>
+    public string AdvancedSummary => Txt.AudioAdvancedSummary(_device.ExclusiveAllowed, _device.EnhancementsOff);
+    public override string ToString() => Name; // UI Automation names a list's item by this
 
     /// <summary>Reads the device and the formats it takes (COM, off the UI thread).</summary>
     public async Task RefreshAsync()
@@ -252,7 +255,7 @@ public sealed class AudioPageViewModel : PageViewModel
     List<AudioDeviceSettingsViewModel> _devices = new();
     AudioDeviceSettingsViewModel? _selected;
     string? _loadError;
-    bool _loaded;
+    bool _loaded, _swapping;
 
     readonly IAudioService _svc;
 
@@ -271,27 +274,45 @@ public sealed class AudioPageViewModel : PageViewModel
         });
     }
 
-    /// <summary>The list and the selected device scroll on their own, side by side.</summary>
+    /// <summary>The devices stay on top; the selected one's settings scroll under them.</summary>
     public override bool ScrollsItself => true;
     public ICommand SelectCommand { get; }
 
-    // ---------- the tabs: the devices' settings and the equalizer (KOS Equalizer before Phase 17) ----------
+    // ---------- the tabs: the playback devices, the recording devices, and the equalizer (KOS Equalizer before Phase 17) ----------
 
     EqualizerPageViewModel? _equalizer;
     TabViewModel _tab = null!;
-    public IReadOnlyList<TabViewModel> Tabs { get; } = [new(Txt.AudioDevicesTab, []), new(Txt.AudioEqualizerTab, [])];
+    public IReadOnlyList<TabViewModel> Tabs { get; } = [new(Txt.AudioPlaybackTab, []), new(Txt.AudioRecordingTab, []), new(Txt.AudioEqualizerTab, [])];
     public TabViewModel SelectedTab
     {
         get => _tab;
         set
         {
             if (value is null || !Set(ref _tab, value)) return;
-            Raise(nameof(ShowsEqualizer));
-            Raise(nameof(Equalizer));
+            RaiseTab();
+            if (!ShowsEqualizer) Selected = Pick(TabFlow); // the tab's default device (none on a tab without devices)
             MainViewModel.Fire(RefreshAsync()); // the tab's real state, as a visit of the page reads it
         }
     }
-    public bool ShowsEqualizer => ReferenceEquals(_tab, Tabs[1]);
+    public bool ShowsEqualizer => ReferenceEquals(_tab, Tabs[2]);
+    AudioFlow TabFlow => ReferenceEquals(_tab, Tabs[1]) ? AudioFlow.Recording : AudioFlow.Playback;
+    void RaiseTab()
+    {
+        foreach (var n in new[] { nameof(ShowsEqualizer), nameof(Equalizer), nameof(IsEmpty) }) Raise(n);
+        RaiseDevices();
+    }
+    /// <summary>
+    /// The list takes the tab's devices. While it lets go of an item that isn't among them it asks which one is chosen: it is told none,
+    /// then the real one (told the real one while it is letting go, it keeps the value and shows nothing chosen).
+    /// </summary>
+    void RaiseDevices()
+    {
+        _swapping = true;
+        Raise(nameof(Devices));
+        _swapping = false;
+        Raise(nameof(SelectedDevice));
+    }
+    AudioDeviceSettingsViewModel? Pick(AudioFlow flow) => _devices.FirstOrDefault(d => d.Flow == flow && d.IsDefault) ?? _devices.FirstOrDefault(d => d.Flow == flow);
     /// <summary>Made on the first visit of its tab (it reads only then).</summary>
     public EqualizerPageViewModel? Equalizer => ShowsEqualizer ? _equalizer ??= new EqualizerPageViewModel() : _equalizer;
     /// <summary>The equalizer if its tab was ever opened (the window waits for its edits before closing).</summary>
@@ -299,15 +320,16 @@ public sealed class AudioPageViewModel : PageViewModel
     /// <summary>"--equalizer" (KOS Engine's tray): the Equalizer tab, without reading it (the page's visit or <see cref="MainViewModel.OpenEqualizer"/> does).</summary>
     internal void ShowEqualizer()
     {
-        if (!Set(ref _tab, Tabs[1], nameof(SelectedTab))) return;
-        Raise(nameof(ShowsEqualizer));
-        Raise(nameof(Equalizer));
+        if (Set(ref _tab, Tabs[2], nameof(SelectedTab))) RaiseTab();
     }
+    /// <summary>The devices of the tab on screen.</summary>
+    public IReadOnlyList<AudioDeviceSettingsViewModel> Devices => _devices.Where(d => d.Flow == TabFlow).ToList();
     public IReadOnlyList<AudioDeviceSettingsViewModel> Playback => _devices.Where(d => d.Flow == AudioFlow.Playback).ToList();
     public IReadOnlyList<AudioDeviceSettingsViewModel> Recording => _devices.Where(d => d.Flow == AudioFlow.Recording).ToList();
     public bool HasPlayback => _devices.Any(d => d.Flow == AudioFlow.Playback);
     public bool HasRecording => _devices.Any(d => d.Flow == AudioFlow.Recording);
-    public bool IsEmpty => _loaded && _devices.Count == 0 && _loadError is null;
+    /// <summary>The tab has no device (a PC without a microphone still has its Recording tab).</summary>
+    public bool IsEmpty => _loaded && _loadError is null && !_devices.Any(d => d.Flow == TabFlow);
     public string? LoadError { get => _loadError; private set => Set(ref _loadError, value); }
 
     public AudioDeviceSettingsViewModel? Selected
@@ -317,8 +339,13 @@ public sealed class AudioPageViewModel : PageViewModel
         {
             if (!Set(ref _selected, value)) return;
             foreach (var d in _devices) d.IsSelected = ReferenceEquals(d, value);
+            // The tab follows the device: the selection moved to the other kind because the tab's last device went away.
+            if (value is not null && !ShowsEqualizer && value.Flow != TabFlow && Set(ref _tab, Tabs[value.Flow == AudioFlow.Recording ? 1 : 0], nameof(SelectedTab))) RaiseTab();
+            Raise(nameof(SelectedDevice));
         }
     }
+    /// <summary>The list's chosen device; choosing one reads its formats. The list lets go of its item while it takes a new read: that is not a choice.</summary>
+    public AudioDeviceSettingsViewModel? SelectedDevice { get => _swapping ? null : _selected; set => SelectCommand.Execute(value); }
 
     public override Task RefreshAsync() => ShowsEqualizer ? Equalizer!.RefreshAsync() : ListAsync(readSelected: true);
 
@@ -341,11 +368,15 @@ public sealed class AudioPageViewModel : PageViewModel
             LoadError = Txt.AudioReadFailed(ex.Message);
         }
         var old = _devices.ToDictionary(d => d.Id);
+        var first = !_loaded;
         _devices = list.Select(d => old.TryGetValue(d.Id, out var vm) ? vm.Update(d) : New(d)).ToList();
         _loaded = true;
         foreach (var n in new[] { nameof(Playback), nameof(Recording), nameof(HasPlayback), nameof(HasRecording), nameof(IsEmpty) }) Raise(n);
+        RaiseDevices();
+        // The selected device if it is still there, else the tab's default one. A device that went away without another of its kind
+        // (and the first read) falls back to the default playback device; a tab opened without devices stays empty.
         var next = _selected is { } s && _devices.Contains(s) ? s
-            : _devices.FirstOrDefault(d => d.Flow == AudioFlow.Playback && d.IsDefault) ?? _devices.FirstOrDefault();
+            : Pick(TabFlow) ?? (_selected is not null || first ? Pick(AudioFlow.Playback) ?? _devices.FirstOrDefault() : null);
         var moved = next != _selected;
         Selected = next;
         if (next is not null && (readSelected || moved)) await next.RefreshAsync();

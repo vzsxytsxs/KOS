@@ -70,6 +70,8 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         RescanCommand = new AsyncCommand(RescanAsync, () => !_busy);
         MaxRefreshCommand = new RelayCommand(() => { if (RefreshRates.Count > 0) SelectedRefresh = RefreshRates[0]; }, () => RefreshRates.Count > 0);
         MakePrimaryCommand = new RelayCommand(MakePrimary, () => _win is { Primary: false });
+        Bar = new PendingBar(Txt.EdidPending, Txt.Discard, Txt.SaveOverride, () => SaveCommand.CanExecute(null) ? SaveAsync() : Task.CompletedTask,
+            () => { if (DiscardCommand.CanExecute(null)) Load(); }) { Note = Txt.EdidBarNote };
     }
 
     public override bool ScrollsItself => false;
@@ -118,6 +120,10 @@ public sealed partial class DisplayPageViewModel : PageViewModel
     public string? NoCtaText => _work is { HasCta: false } ? Txt.EdidNoCta : null;
     public bool HasCta => _work is { HasCta: true };
     public bool HasPending => _changes.Count > 0;
+    /// <summary>The EDID changes that wait, on the window's bar while the Display tab shows (the GPU page hands it over).</summary>
+    public PendingBar Bar { get; }
+    /// <summary>What the closed EDID group says of itself: what waits, or whether an override is saved.</summary>
+    public string EdidSummary => HasPending ? PendingText : HasOverride ? Txt.OverridePill : Txt.EdidNoOverride;
     public string PendingText => Txt.EdidPending(_changes.Count);
     public string? LoadError { get => _loadError; private set => Set(ref _loadError, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }
@@ -338,12 +344,19 @@ public sealed partial class DisplayPageViewModel : PageViewModel
             _monitors = new();
             LoadError = Txt.DisplayReadFailed(ex.Message);
         }
+        ShowMonitors(_monitors);
+        await LoadWindowsAsync();
+    }
+
+    /// <summary>Shows these monitors as read (a refresh ends here; a test starts here with made-up ones).</summary>
+    internal void ShowMonitors(List<MonitorInfo> monitors)
+    {
+        _monitors = monitors;
         var keep = _selected?.Key;
         MonitorItems = _monitors.Select(m => new MonitorChoice(m.InstanceId, Label(m))).ToList();
         _selected = _monitorItems.FirstOrDefault(i => i.Key == keep) ?? _monitorItems.FirstOrDefault();
         Raise(nameof(SelectedMonitor));
         Load();
-        await LoadWindowsAsync();
     }
 
     async Task RescanAsync()
@@ -397,11 +410,12 @@ public sealed partial class DisplayPageViewModel : PageViewModel
         foreach (var item in _monitorItems) item.Label = item.BaseLabel + (item == _selected && _changes.Count > 0 ? Txt.EdidUnsavedSuffix : "");
         // The range fields are not re-read while they are being typed in.
         foreach (var name in new[] { nameof(HasEdid), nameof(MonitorName), nameof(IsActive), nameof(ProductId), nameof(ExtensionBlocks), nameof(RegistryKey),
-            nameof(DeviceName), nameof(NativeResolution), nameof(SourceText), nameof(HasOverride), nameof(NoCtaText), nameof(HasCta), nameof(HasPending), nameof(PendingText),
+            nameof(DeviceName), nameof(NativeResolution), nameof(SourceText), nameof(HasOverride), nameof(NoCtaText), nameof(HasCta), nameof(HasPending), nameof(PendingText), nameof(EdidSummary),
             nameof(AudioEnabled), nameof(AudioStatus), nameof(RangeEnabled), nameof(RangeNote), nameof(SelectedDetailed), nameof(DetailedSlotsText),
             nameof(SelectedStandard), nameof(StandardSlotsText), nameof(SelectedExtension), nameof(ExtensionSlotsText) })
             Raise(name);
         if (!keepFields) { Raise(nameof(MinHz)); Raise(nameof(MaxHz)); Raise(nameof(MaxPixelClock)); }
+        Bar.Count = _changes.Count;
         CommandManager.InvalidateRequerySuggested();
     }
 

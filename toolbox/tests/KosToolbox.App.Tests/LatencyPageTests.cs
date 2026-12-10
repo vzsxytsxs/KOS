@@ -1244,6 +1244,224 @@ public sealed class LatencyPageTests : IDisposable
     }
     // ---------- A/B (measure → apply → measure) ----------
 
+    // ---------- Phase 18: where things are on the page ----------
+
+    [Fact]
+    public void TheTabsAreInTheDesignsOrder_AndDpcIsTheOneOpen()
+    {
+        var page = NewPage(new FakeLatency());
+        Assert.Equal(new[] { "dpc", "frames", "mouse", "controller", "timer", "ping", "bufferbloat", "ab" }, page.Tabs.Select(t => t.Key));
+        Assert.Equal("dpc", Assert.Single(page.Tabs, t => t.IsSelected).Key);
+    }
+
+    [Fact]
+    public async Task TheStateCardSaysNothingWasMeasuredYet_ThenTheVerdict()
+    {
+        var svc = new FakeLatency { Trace = new FakeTrace(Report(driverMaxUs: 1500), 120) };
+        var page = NewPage(svc);
+        Assert.Equal(Txt.LatencyNothingYet, page.Headline);
+        Assert.Equal("", page.Elapsed);
+        await Toggle(page);
+        Assert.NotEqual("", page.Elapsed);
+        // the sentence is the verdict's first one and its advice is the line under it: nothing of the verdict is lost
+        var (first, rest) = LatencyPageViewModel.Sentences(Txt.LatencySlowDriver("fast.sys", 1500));
+        Assert.Equal((first, rest), (page.Headline, page.VerdictMore));
+        Assert.EndsWith(".", first);
+        Assert.NotEqual("", rest);
+        Assert.Equal(page.Verdict, first + " " + rest);
+        Assert.Equal(("a.sys ran 1,5 ms.", "Then more. And more."), LatencyPageViewModel.Sentences("a.sys ran 1,5 ms. Then more. And more."));
+        Assert.Equal(("One sentence: no advice.", ""), LatencyPageViewModel.Sentences("One sentence: no advice."));
+
+        // the card in the template: the sentence, how long, the (i) with the paragraph, and the dot that follows the verdict
+        var xaml = AntiCheatViewModelTests.Source("Views", "PageTemplates.xaml");
+        Assert.Contains("<TextBlock Style=\"{StaticResource StateTitle}\" Text=\"{Binding Headline}\" />", xaml);
+        Assert.Contains("Text=\"{Binding VerdictMore}\"", xaml);
+        Assert.Contains("<DataTrigger Binding=\"{Binding HasReport}\" Value=\"True\"><Setter TargetName=\"dpcDot\" Property=\"Fill\" Value=\"{StaticResource TextBrush}\" /></DataTrigger>", xaml);
+        Assert.Contains("<DataTrigger Binding=\"{Binding VerdictIsWarning}\" Value=\"True\"><Setter TargetName=\"dpcDot\" Property=\"Fill\" Value=\"{StaticResource WarningBrush}\" /></DataTrigger>", xaml);
+        Assert.True(xaml.IndexOf("Binding HasReport}\" Value=\"True\"><Setter TargetName=\"dpcDot\"", StringComparison.Ordinal)
+            < xaml.IndexOf("Binding VerdictIsWarning}\" Value=\"True\"><Setter TargetName=\"dpcDot\"", StringComparison.Ordinal)); // the later trigger wins: a warning stays a warning
+    }
+
+    [Fact]
+    public void TheTablesShowTheColumnsThatDecide_UntilAllColumnsIsAsked()
+    {
+        var page = NewPage(new FakeLatency());
+        var raised = new List<string?>();
+        page.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        Assert.False(page.AllColumns);
+        Assert.Equal(Txt.LatencyAllColumns, page.ColumnsText);
+        page.ToggleColumnsCommand.Execute(null);
+        Assert.True(page.AllColumns);
+        Assert.Equal(Txt.LatencyFewerColumns, page.ColumnsText);
+        Assert.Contains(nameof(page.AllColumns), raised);
+        Assert.Contains(nameof(page.ColumnsText), raised);
+        page.ToggleColumnsCommand.Execute(null);
+        Assert.False(page.AllColumns);
+        Assert.NotEqual(Txt.LatencyAllColumns, Txt.LatencyFewerColumns);
+
+        // the two headers and the row hide the same three columns (the counts and the ISR total) while it is off
+        var xaml = AntiCheatViewModelTests.Source("Views", "PageTemplates.xaml");
+        Assert.Equal(2, Count(xaml, "<DataTrigger Binding=\"{Binding DataContext.AllColumns, RelativeSource={RelativeSource AncestorType=StackPanel}}\" Value=\"False\">"));
+        Assert.Equal(1, Count(xaml, "<DataTrigger Binding=\"{Binding DataContext.AllColumns, RelativeSource={RelativeSource AncestorType=ItemsControl}}\" Value=\"False\">"));
+        foreach (var column in new[] { "Isrs", "IsrTotal", "Dpcs" })
+        {
+            Assert.Equal(3, Count(xaml, $"<ColumnDefinition x:Name=\"c{column}\" "));
+            Assert.Equal(3, Count(xaml, $"<Setter TargetName=\"c{column}\" Property=\"Width\" Value=\"0\" />"));
+            Assert.Equal(3, Count(xaml, $"<Setter TargetName=\"t{column}\" Property=\"Visibility\" Value=\"Collapsed\" />"));
+        }
+        Assert.Contains("Text=\"{Binding Isrs}\"", xaml);          // still there for All columns
+        Assert.Contains("Text=\"{Binding IsrTotal}\"", xaml);
+        Assert.Contains("Text=\"{Binding Dpcs}\"", xaml);
+        Assert.Contains("Content=\"{Binding ColumnsText}\" Command=\"{Binding ToggleColumnsCommand}\"", xaml);
+        // the processors and the processes are groups that start closed (no IsExpanded on them)
+        Assert.Contains("<Expander Style=\"{StaticResource GroupCard}\" Header=\"{x:Static t:Txt.LatencyCpus}\" Padding=\"14,0,14,14\" Margin=\"0,0,0,10\">", xaml);
+        Assert.Contains("<Expander Style=\"{StaticResource GroupCard}\" Header=\"{x:Static t:Txt.LatencyProcesses}\" Tag=\"{Binding FaultsValue}\" Padding=\"14,0,14,14\">", xaml);
+    }
+
+    static int Count(string text, string what) => text.Split(what).Length - 1;
+
+    [Fact]
+    public void NoTabHasItsParagraphOpen_EachIsBehindTheInfoIconOfItsControls()
+    {
+        var pages = AntiCheatViewModelTests.Source("Views", "PageTemplates.xaml");
+        var frames = AntiCheatViewModelTests.Source("Views", "FramesTemplates.xaml");
+        foreach (var (note, xaml) in new[] { ("LatencyNote", pages), ("MouseNote", pages), ("PadNote", pages), ("TimerNote", pages), ("WakeNote", pages), ("PingNote", pages),
+                     ("BloatNote", pages), ("AbNote", pages), ("FramesIntro", frames) })
+        {
+            Assert.Equal(1, Count(xaml, $"<ContentControl Content=\"{{x:Static t:Txt.{note}}}\" ContentTemplate=\"{{StaticResource NoteIcon}}\" Focusable=\"False\""));
+            Assert.DoesNotContain($"Text=\"{{x:Static t:Txt.{note}}}\"", xaml);
+        }
+        // the icon: the whole text as its tooltip and as what a screen reader reads, reachable with Tab (InfoIcon)
+        var icon = AntiCheatViewModelTests.Source("Views", "Templates.xaml");
+        var at = icon.IndexOf("<DataTemplate x:Key=\"NoteIcon\">", StringComparison.Ordinal);
+        Assert.True(at > 0);
+        var template = icon[at..icon.IndexOf("</DataTemplate>", at, StringComparison.Ordinal)];
+        Assert.Contains("Style=\"{StaticResource InfoIcon}\"", template);
+        Assert.Contains("AutomationProperties.HelpText=\"{Binding}\"", template);
+        Assert.Contains("<ToolTip MaxWidth=\"520\"><TextBlock Text=\"{Binding}\" TextWrapping=\"Wrap\" /></ToolTip>", template);
+        // A/B: the icon is in the row of buttons, not in the rows the page disables while it runs (a disabled control shows no tooltip)
+        var ab = pages[pages.IndexOf("Txt.AbCopy}", StringComparison.Ordinal)..];
+        Assert.True(ab.IndexOf("Txt.AbNote}", StringComparison.Ordinal) < ab.IndexOf("</WrapPanel>", StringComparison.Ordinal));
+        foreach (var note in new[] { Txt.LatencyNote, Txt.MouseNote, Txt.PadNote, Txt.TimerNote, Txt.WakeNote, Txt.PingNote, Txt.BloatNote, Txt.AbNote, Txt.FramesIntro })
+            Assert.True(note.Length > 80); // the paragraphs themselves were not shortened into the icon
+    }
+
+    [Fact]
+    public void ACapturesFourFiguresAreTiles_TheRestIsInDetails()
+    {
+        var tiles = FramesViewModel.TilesOf(Frames("game.exe"));
+        Assert.Equal(new[] { Txt.FramesAverage, "1 % low", "0.1 % low", Txt.FramesSpikes }, tiles.Select(t => t.Key));
+        Assert.Equal(new[] { "58.2 FPS", "40.1 FPS", "30.0 FPS", "6" }, tiles.Select(t => t.Value));
+        Assert.Equal(new[] { $"{1000 / 58.2:0.0} ms", $"{1000 / 40.1:0.0} ms", $"{1000 / 30.0:0.0} ms", Txt.FramesSpikesOver(33.4) }, tiles.Select(t => t.Detail));
+        Assert.Equal(new[] { false, false, false, true }, tiles.Select(t => t.Warning));               // spikes: the warning colour
+        Assert.Equal(Txt.FramesSpikesValue(6), tiles[3].ToolTip);
+        var calm = FramesViewModel.TilesOf(Frames("game.exe") with { Spikes = 0, AverageFps = 0 });
+        Assert.False(calm[3].Warning);
+        Assert.Equal("", calm[0].Detail);                                                               // no frame time for 0 FPS (no division by zero shown)
+
+        var frames = new FramesViewModel(new FakeLatency(), () => true);
+        Assert.Empty(frames.Tiles);
+        frames.Show(Frames("game.exe"));
+        Assert.Equal(4, frames.Tiles.Count);
+        Assert.Equal(FramesViewModel.Format(Frames("game.exe")).Count, frames.Results.Count);           // Details still has every figure
+
+        var xaml = AntiCheatViewModelTests.Source("Views", "FramesTemplates.xaml");
+        Assert.Contains("<ItemsControl ItemsSource=\"{Binding Tiles}\" Focusable=\"False\"", xaml);
+        var details = xaml[xaml.IndexOf("<Expander Style=\"{StaticResource GroupCard}\" Header=\"{x:Static t:Txt.Details}\"", StringComparison.Ordinal)..];
+        details = details[..details.IndexOf("</Expander>", StringComparison.Ordinal)];
+        Assert.Contains("ItemsSource=\"{Binding Results}\"", details);
+        Assert.Contains("Text=\"{x:Static t:Txt.FramesLowsNote}\"", details);
+        // the saved captures: 300 px at the right, the whole width while no capture is shown
+        Assert.Contains("<Border x:Name=\"captures\" Grid.Column=\"1\" Width=\"300\"", xaml);
+        var trigger = xaml[xaml.IndexOf("<DataTrigger Binding=\"{Binding HasResults}\" Value=\"False\">", StringComparison.Ordinal)..];
+        Assert.Contains("<Setter TargetName=\"captures\" Property=\"Grid.ColumnSpan\" Value=\"2\" />", trigger);
+        Assert.Contains("<Setter TargetName=\"captures\" Property=\"Width\" Value=\"Auto\" />", trigger);
+    }
+
+    [Fact]
+    public void ASelectedCaptureOpensTheDrawer_OnTheFramesTabOnly_AndClosingItLetsTheRowGo()
+    {
+        var page = NewPage(new FakeLatency());
+        SavedCapture One(int i) => FrameStore.FromReport(Frames("g" + i + ".exe"), 10, DateTime.Now.AddMinutes(i));
+        page.SelectTabCommand.Execute("frames");
+        var first = new CaptureRowViewModel(One(1));
+        var second = new CaptureRowViewModel(One(2));
+        page.Frames.Captures.Add(first);
+        page.Frames.Captures.Add(second);
+        Assert.Equal(first.Name, first.ToString());                 // what UI Automation reads for the row
+        Assert.Null(page.Drawer);
+
+        page.Frames.SelectedCapture = second;
+        var drawer = Assert.IsType<CaptureDrawer>(page.Drawer);
+        Assert.Same(second, drawer.Row);
+        Assert.Same(page.Frames, drawer.Frames);
+        page.Frames.SelectedCapture = first;                         // another row: the drawer is that row's
+        Assert.Same(first, Assert.IsType<CaptureDrawer>(page.Drawer).Row);
+
+        page.Drawer = null;                                          // Esc: the row is no longer the selected one, so a click on it opens the drawer again
+        Assert.Null(page.Frames.SelectedCapture);
+        page.Frames.SelectedCapture = first;
+        Assert.NotNull(page.Drawer);
+
+        page.Frames.Captures.Remove(first);                          // the capture left the list (deleted): nothing is selected, the drawer closes
+        Assert.Null(page.Frames.SelectedCapture);
+        Assert.Null(page.Drawer);
+        page.Frames.SelectedCapture = second;
+        Assert.NotNull(page.Drawer);
+        page.Frames.Captures.Remove(first);                          // another row leaving changes nothing
+        Assert.Same(second, page.Frames.SelectedCapture);
+
+        page.SelectTabCommand.Execute("mouse");                      // the drawer belongs to the Frames tab
+        Assert.Null(page.Drawer);
+        Assert.Null(page.Frames.SelectedCapture);
+        page.Frames.SelectedCapture = second;                        // (the list is not on screen; were it set, no drawer opens on another tab)
+        Assert.Null(page.Drawer);
+
+        // the drawer has the four things a row could do, each given the row; the list hands its selection to the page
+        var xaml = AntiCheatViewModelTests.Source("Views", "FramesTemplates.xaml");
+        var template = xaml[xaml.IndexOf("<DataTemplate DataType=\"{x:Type vm:CaptureDrawer}\">", StringComparison.Ordinal)..];
+        template = template[..template.IndexOf("<DataTemplate DataType=\"{x:Type vm:CompareRowViewModel}\">", StringComparison.Ordinal)];
+        foreach (var command in new[] { "LoadCaptureCommand", "RenameCommand", "ExportCommand", "DeleteCommand" })
+            Assert.Contains($"Command=\"{{Binding Frames.{command}}}\" CommandParameter=\"{{Binding Row}}\"", template);
+        Assert.Contains("<KeyBinding Key=\"Return\" Command=\"{Binding Frames.RenameCommand}\" CommandParameter=\"{Binding Row}\" />", template);
+        Assert.Contains("Text=\"{Binding Row.EditName, UpdateSourceTrigger=PropertyChanged}\"", template);
+        Assert.Contains("Text=\"{Binding Row.Program}\"", template);
+        Assert.Contains("Text=\"{Binding Row.Low1}\"", template);
+        Assert.Contains("ItemsSource=\"{Binding Captures}\" SelectedItem=\"{Binding SelectedCapture, Mode=TwoWay}\"", xaml);
+        var row = xaml[xaml.IndexOf("<DataTemplate DataType=\"{x:Type vm:CaptureRowViewModel}\">", StringComparison.Ordinal)..xaml.IndexOf("<DataTemplate DataType=\"{x:Type vm:CaptureDrawer}\">", StringComparison.Ordinal)];
+        Assert.DoesNotContain("<Button", row);                       // no button on a row
+        Assert.Contains("IsChecked=\"{Binding IsPicked}\"", row);
+    }
+
+    [Fact]
+    public void WhatsSlowAndStability_TheNoteIsATooltipAndASessionsLinesStayOneLine()
+    {
+        var xaml = AntiCheatViewModelTests.Source("Views", "PageTemplates.xaml");
+        Assert.Contains("<StackPanel Orientation=\"Horizontal\" Margin=\"2,12,0,0\" ToolTip=\"{x:Static t:Txt.SlowMore}\">", xaml);
+        Assert.DoesNotContain("Text=\"{x:Static t:Txt.SlowMore}\"", xaml);
+        Assert.Contains("Command=\"{Binding OpenLatencyCommand}\"", xaml);
+        Assert.Contains("Command=\"{Binding OpenStabilityCommand}\"", xaml);
+        Assert.Contains("<w:AutoColumns MinColumnWidth=\"460\" MaxColumns=\"2\" />", xaml);      // the two cards side by side in a normal window
+        Assert.Contains("<w:AutoColumns MinColumnWidth=\"400\" Spacing=\"10\" MaxColumns=\"2\" />", xaml);
+        Assert.Contains("<TextBlock Style=\"{StaticResource OneLine}\" Text=\"{Binding Label}\" Margin=\"0,0,12,0\" />", xaml);
+        Assert.Contains("<TextBlock Grid.Column=\"1\" FontSize=\"12\" Text=\"{Binding Value}\" TextTrimming=\"CharacterEllipsis\" ToolTip=\"{Binding Value}\">", xaml);
+    }
+
+    [Fact]
+    public void TheAbResultsFiguresAndVerdictAreNeverCut_OnlyTheMetricsNameGivesWay()
+    {
+        // star columns cut the verdict ("Nenhuma diferença mensurável") in a normal window in Portuguese
+        var xaml = AntiCheatViewModelTests.Source("Views", "PageTemplates.xaml");
+        var card = xaml[xaml.IndexOf("Txt.AbResults}", StringComparison.Ordinal)..xaml.IndexOf("{Binding Evidence}", StringComparison.Ordinal)];
+        Assert.Matches("<StackPanel Grid.IsSharedSizeScope=\"True\">\\s*<TextBlock Style=\"\\{StaticResource CardTitle\\}\" Text=\"\\{x:Static t:Txt.AbResults\\}\"", xaml);
+        // the four columns of figures are as wide as their widest text, header and rows together; the name takes what is left
+        for (var i = 1; i < 5; i++) Assert.Equal(2, Count(card, $"<ColumnDefinition Width=\"Auto\" SharedSizeGroup=\"ab{i}\" />"));
+        Assert.Equal(2, Count(card, "<ColumnDefinition Width=\"*\" /><ColumnDefinition Width=\"Auto\" SharedSizeGroup=\"ab1\" />"));
+        Assert.Equal(2, Count(card, "*\""));
+        Assert.Contains("<TextBlock Text=\"{Binding Metric}\" TextTrimming=\"CharacterEllipsis\" ToolTip=\"{Binding Metric}\" Margin=\"0,0,24,0\" />", card);
+        Assert.Equal(1, Count(card, "TextTrimming"));
+    }
+
     sealed class FakeAbTweaks : IAbTweaks
     {
         public AbApplied Applies { get; set; } = AbApplied.Applied;

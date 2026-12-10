@@ -14,6 +14,5 @@ StatusBypassIo
 NavWindows
 TabServiceSnapshots    # glossary: snapshot
 StartManual            # Windows' own word in Portuguese
-LogsTitle
 NavHardware
 SearchKey              # a key name, as the keyboard says it

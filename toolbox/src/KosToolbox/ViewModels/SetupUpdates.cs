@@ -38,7 +38,20 @@ public sealed class SetupUpdatesViewModel : ObservableObject
 
     public ICommand CheckCommand { get; }
     public ICommand UpdateCommand { get; }
-    public IReadOnlyList<AppUpdateRowViewModel> Rows { get => _rows; private set { Set(ref _rows, value); Raise(nameof(HasRows)); } }
+    public IReadOnlyList<AppUpdateRowViewModel> Rows
+    {
+        get => _rows;
+        private set
+        {
+            foreach (var r in value) r.PropertyChanged += (_, _) => Raise(nameof(CheckedCount));
+            Set(ref _rows, value);
+            Raise(nameof(HasRows));
+        }
+    }
+    public int CheckedCount => _rows.Count(r => r.IsChecked);
+    public void ClearChecks() { foreach (var r in _rows) r.IsChecked = false; }
+    /// <summary>Rows as a check found them (tests and pictures: nothing is asked of the network).</summary>
+    internal void Show(IReadOnlyList<AppUpdateRowViewModel> rows) => Rows = rows;
     public bool HasRows => _rows.Count > 0;
     public string? Status { get => _status; private set => Set(ref _status, value); }
     public bool IsChecking { get => _checking; private set { if (Set(ref _checking, value)) CommandManager.InvalidateRequerySuggested(); } }

@@ -91,6 +91,7 @@ public sealed class VicItem(Vic vic, Action changed) : ObservableObject
     bool _on, _native;
     public Vic Vic { get; } = vic;
     public string Label => Vic.ToString();
+    public override string ToString() => Label; // UI Automation names a list's item by this
     public bool CanBeNative => _on && Vic.Code <= 64;
     public bool IsOn { get => _on; set { if (Set(ref _on, value)) { if (!value) Native = false; Raise(nameof(CanBeNative)); changed(); } } }
     public bool Native { get => _native; set { if (Set(ref _native, value && CanBeNative)) changed(); } }
@@ -345,8 +346,8 @@ public sealed class HexBlockEditor : DataBlockEditor
 // Extension block (CTA-861)
 // =====================================================================
 
-public sealed record TimingRow(int Index, string Text);
-public sealed record DataBlockRow(int Index, string Name, string Size, string Summary);
+public sealed record TimingRow(int Index, string Text) { public override string ToString() => Text; } // UI Automation names a list's item by this
+public sealed record DataBlockRow(int Index, string Name, string Size, string Summary) { public override string ToString() => Name; }
 
 /// <summary>CRU's Extension Block window for a CTA-861 block: its flags, detailed resolutions and data blocks, edited on a copy.</summary>
 public sealed class CtaEditorViewModel : EdidEditorBase

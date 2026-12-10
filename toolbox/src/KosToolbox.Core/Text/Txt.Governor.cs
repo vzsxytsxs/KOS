@@ -20,7 +20,6 @@ public static partial class Txt
     public static string GvAll => L("All", "Todos");
     public static string GvPreset => L("Preset", "Predefinição");
     public static string GvSave => L("Save", "Salvar");
-    public static string GvGameListTitle => L("Gamemode games", "Jogos do Gamemode");
     public static string GvYourChanges => L("Your changes", "Suas mudanças");
     public static string GvSearchProgramOrGame => L("Search program or game", "Pesquisar programa ou jogo");
     public static string GvGameSettingsTitle => L("Windows settings for games", "Configurações do Windows para jogos");
@@ -31,7 +30,6 @@ public static partial class Txt
     public static string GvGamemodeOff => L("Gamemode off", "Gamemode desligado");
     public static string GvGamemodeOn => L("Gamemode on", "Gamemode ligado");
     public static string GvEngineRunning => L("Engine running", "Engine em execução");
-    public static string GvEngineStopped => L("Engine stopped", "Engine parado");
     public static string GvEngineStoppedSettings => L("Stopped: rules aren't applied.", "Parado: as regras não são aplicadas.");
     public static string GvEngineInTray => L("Running in the tray.", "Em execução na bandeja.");
     public static string GvGmOffManual => L("Off · turn it on here or with the hotkey.", "Desligado · ligue aqui ou com o atalho.");
@@ -42,11 +40,27 @@ public static partial class Txt
     public static string GvEngineStoppedBanner => L("Engine stopped: rules aren't applied", "Engine parado: as regras não são aplicadas");
     public static string GvProfilesTip => L("Switch, add, rename or delete profiles", "Trocar, adicionar, renomear ou excluir perfis");
     public static string GvViews => L("Views", "Visualizações");
-    public static string GvClickProcess => L("Click a process to open its details below.", "Clique num processo para abrir os detalhes abaixo.");
+    public static string GvTabChanges => L("What it changes", "O que muda");
+    public static string GvTabOverlay => "Overlay";
+    public static string GvClickProcess => L("Click a process to open its details.", "Clique num processo para abrir os detalhes.");
     public static string GvSearchProcess => L("Search name, PID or service", "Pesquisar nome, PID ou serviço");
     public static string GvCloseDetails => L("Close the details", "Fechar os detalhes");
     public static string GvOpenFileLocation => L("Open file location", "Abrir local do arquivo");
     public static string GvNowHeader => L("NOW", "AGORA");
+    public static string GvOnOf(int on, int total) => L($"{on} of {total} on", $"{on} de {total} ligados");
+    public static string GvDirHow => L("How it decides", "Como ele decide");
+    public static string GvDirHowOwn => L("A thread gets a core of its own", "Uma thread ganha um núcleo só dela");
+    public static string GvDirHowOwnText => L("The busiest first, by CPU cycles. A thread that uses little of a core waits.", "As mais ocupadas primeiro, por ciclos de CPU. Uma thread que usa pouco de um núcleo espera.");
+    public static string GvDirHowWide => L("The game gets the other cores too", "O jogo recebe também os outros núcleos");
+    public static string GvDirHowWideText(string at, string seconds, string narrowAt, string narrowSeconds) => L(
+        $"When its load stays at {at} or more for {seconds} s. Back to its own cores after {narrowSeconds} s under {narrowAt}.",
+        $"Quando a carga dele fica em {at} ou mais por {seconds} s. Volta aos núcleos dele depois de {narrowSeconds} s abaixo de {narrowAt}.");
+    public static string GvDirHowAlone => L("Threads it leaves alone", "Threads que ele deixa como estão");
+    public static string GvDirHowAloneText => L("Worker and pool threads, threads that spin on a wait, threads the game pinned, threads with a rule, and threads that can't be read or changed.",
+        "Threads de trabalho e de pool, threads que giram numa espera, threads que o jogo fixou, threads com regra e threads que não podem ser lidas ou mudadas.");
+    public static string GvProfileNote => L($"{GcSecRules}, {GvTabChanges}, {TabPrograms} and {GvTabOverlay} belong to the profile. {GcSecMasks}, the timer resolution, the game list, the shortcuts and turning on when a game starts are the same for every profile.",
+        $"{GcSecRules}, {GvTabChanges}, {TabPrograms} e {GvTabOverlay} pertencem ao perfil. {GcSecMasks}, a resolução do timer, a lista de jogos, os atalhos e ligar quando um jogo abre valem para todos os perfis.");
+    public static string GvSampleSpeakers => L("Speakers", "Alto-falantes");
     public static string GvOpenDirector => L("Open Director", "Abrir o Diretor");
     public static string GvPriorityHeader => L("PRIORITY", "PRIORIDADE");
     public static string GvCpuPriority => L("CPU priority", "Prioridade da CPU");
@@ -72,18 +86,15 @@ public static partial class Txt
     public static string GvHotkey => L("Hotkey", "Atalho");
     public static string GvKillswitchTip => L("Cuts the internet until pressed again (open connections too); KOS Engine closing brings it back. KOS Firewall's options say whether the local network is cut too.", "Corta a internet até ser pressionado de novo (conexões abertas também); fechar o KOS Engine traz de volta. As opções do KOS Firewall dizem se a rede local também é cortada.");
     public static string GvTimerHeader => L("TIMER RESOLUTION", "RESOLUÇÃO DO TIMER");
-    public static string GvGamesHeader => L("GAMES", "JOGOS");
     public static string GvWhen => L("When", "Quando");
     public static string GvTimerTip => L("The engine asks Windows for a finer system timer: only while gamemode is on, or all the time. Games also keep their own timer requests while minimized.", "O engine pede ao Windows um timer de sistema mais fino: só enquanto o Gamemode está ligado, ou o tempo todo. Os jogos também mantêm os próprios pedidos de timer quando minimizados.");
-    public static string GvShowList => L("Show list", "Mostrar lista");
-    public static string GvShowListTip => L("Every game and every program that never counts, with search", "Todos os jogos e todos os programas que nunca contam, com pesquisa");
     public static string GvBackToBuiltIn => L("Back to what the built-in list says", "Voltar ao que diz a lista embutida");
     public static string GvAddGame => L("+ Add game", "+ Adicionar jogo");
     public static string GvWindowsSettings => L("Windows settings", "Configurações do Windows");
+    public static string GvWindowsSettingsHeader => L("WINDOWS SETTINGS", "CONFIGURAÇÕES DO WINDOWS");
     public static string GvWindowsSettingsTip => L("Network priority (DSCP 46), fullscreen optimizations and GPU choice per game", "Prioridade de rede (DSCP 46), otimizações de tela cheia e escolha de GPU por jogo");
     public static string GvStartProgram => L("Start a program", "Abrir um programa");
     public static string GvAddProcessRule => L("+ Add process rule", "+ Adicionar regra de processo");
-    public static string GvWhileOn => L("While it is on", "Enquanto está ligado");
     public static string GvWhenOn => L("When it turns on", "Quando liga");
     public static string GvWhenOff => L("When it turns off", "Quando desliga");
     public static string GvUndoneHint => L("Undone when it turns off, or at the next start after a crash.", "Desfeito quando desliga, ou na próxima inicialização depois de uma falha.");
@@ -179,8 +190,8 @@ public static partial class Txt
     public static string GvOpenOrClose => L("Open or close", "Abrir ou fechar");
     public static string GvPanelInCaptures => L("Screenshots and clips can show the panel", "Capturas de tela e clipes podem mostrar o painel");
     public static string GvWhatItShows => L("What it shows", "O que ele mostra");
-    public static string GvProcessColumns => L("Process columns", "Colunas de processos");
-    public static string GvThreadColumns => L("Thread columns", "Colunas de threads");
+    public static string GvColumns => L("Columns", "Colunas");
+    public static string GvMoreHint => L("GPU priority, efficiency mode, boost, Windows settings", "Prioridade da GPU, modo de eficiência, boost, configurações do Windows");
     public static string GvRefreshIntervals => L("Refresh intervals", "Intervalos de atualização");
     public static string GvRefreshHelp => L("How often the engine looks for new programs. Lower reacts faster and uses a little more CPU.", "Com que frequência o engine procura programas novos. Menor reage mais rápido e usa um pouco mais de CPU.");
     public static string GvStart => L("Start", "Iniciar");
@@ -201,13 +212,13 @@ public static partial class Txt
     public static string GvProfileFileHint => L("Export saves the active profile to a file; Import adds a profile from one.", "Exportar salva o perfil ativo num arquivo; Importar adiciona um perfil de um arquivo.");
     public static string GvProcessorsFormat => L("Processors {0}", "Processadores {0}");
     public static string GvOffDelayFormat => L("Turn off {0} s after the last game closes", "Desligar {0} s depois que o último jogo fecha");
-    public static string GvRemoveFormat => L("Remove {0}", "Remover {0}");
     public static string GvOutVolumeFormat => L("Program sound volume: {0} %", "Volume do som dos programas: {0} %");
     public static string GvMicVolumeFormat => L("Microphone volume: {0} %", "Volume do microfone: {0} %");
     public static string GvGuiIntervalFormat => L("Process list: {0} ms", "Lista de processos: {0} ms");
     public static string GvEngineIntervalFormat => L("Engine (tray): {0} ms", "Engine (bandeja): {0} ms");
     public static string GvStartModuleColon => L("Start module:", "Módulo de início:");
     public static string GvActionColon => L("Action:", "Ação:");
+    public static string GvRuleMoreHint => L("Delay, power plan, CPU limiter, screen mode", "Atraso, plano de energia, limitador de CPU, modo de tela");
     public static string GvDelayColon => L("Delay:", "Atraso:");
     public static string GvDelayTip => L("Waits this long after the program starts, for games and anti-cheats that don't like changes while they load. Also the programs it opens, counted from their own start.", "Espera esse tempo depois que o programa abre, para jogos e anticheats que não gostam de mudanças enquanto carregam. Também os programas que ele abre, contando a partir da abertura de cada um.");
     public static string GvCpuPriorityColon => L("CPU Priority:", "Prioridade da CPU:");
@@ -488,11 +499,9 @@ public static partial class Txt
 
     // ---------- automatic gamemode, game list ----------
     public static string GcAutoGamemode(bool on) => on ? L("Automatic gamemode on.", "Gamemode automático ligado.") : L("Automatic gamemode off.", "Gamemode automático desligado.");
-    public static string GcGameListText(int games, int never, bool changed) =>
+    public static string GcGameListText(int games, int never) =>
         L($"Built-in list: {games} games; {never} programs are never treated as games (launchers, browsers, tools). ", $"Lista embutida: {games} jogos; {never} programas nunca são tratados como jogos (launchers, navegadores, ferramentas). ")
-        + (changed ? L("Your changes:", "Suas mudanças:") : L("Right-click a process › Gamemode to change it.", "Clique com o botão direito num processo › Gamemode para mudar isso."));
-    public static string GcKindNever => L("never a game", "nunca é jogo");
-    public static string GcKindGame => L("game", "jogo");
+        + L("Right-click a process › Gamemode to change it.", "Clique com o botão direito num processo › Gamemode para mudar isso.");
     public static string GcGameOn(string program) => L($"{program} turns gamemode on when it starts.", $"{program} liga o Gamemode quando abre.");
     public static string GcGameNever(string program) => L($"{program} is never treated as a game.", $"{program} nunca é tratado como jogo.");
     public static string GcGameBuiltIn(string program) => L($"{program} follows the built-in list again.", $"{program} segue a lista embutida de novo.");

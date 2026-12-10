@@ -13,9 +13,9 @@ public sealed partial class ConfigViewModel
 {
     // ---------- gamemode ----------
 
-    IEnumerable<RuleRow> StartRows()
+    IEnumerable<RuleRow> StartRows(bool on)
     {
-        var starts = Phase(_config.Active).Start;
+        var starts = Phase(_config.Active, on).Start;
         for (var i = 0; i < starts.Count; i++)
         {
             var index = i;
@@ -24,27 +24,27 @@ public sealed partial class ConfigViewModel
             {
                 Title = Txt.GcStartRow(Path.GetFileName(s.Path)), Summary = string.IsNullOrWhiteSpace(s.Arguments) ? s.Path : $"{s.Path}  {s.Arguments}",
                 Indent = new Thickness(12, 0, 0, 0), Weight = FontWeights.SemiBold, IsStart = true,
-                EditCommand = new RelayCommand(() => EditStart(index)),
-                DeleteCommand = new RelayCommand(() => Delete(Txt.GcFromTheList(Path.GetFileName(s.Path)),c => Phase(c.Active).Start.RemoveAt(index))),
+                EditCommand = new RelayCommand(() => EditStart(on, index)),
+                DeleteCommand = new RelayCommand(() => Delete(Txt.GcFromTheList(Path.GetFileName(s.Path)),c => Phase(c.Active, on).Start.RemoveAt(index))),
             };
         }
     }
 
-    void AddStart()
+    void AddStart(bool on)
     {
         var pick = new OpenFileDialog { Title = Txt.GcProgramToOpen, Filter = Txt.GcExeFilter };
         if (pick.ShowDialog() != true) return;
         var (ok, args) = Dialog.Prompt(Txt.GcArguments, Txt.GcArgumentsFor(Path.GetFileName(pick.FileName)), "", _ => null);
         if (!ok) return;
         var entry = new StartEntry { Path = pick.FileName, Arguments = args.Length == 0 ? null : args };
-        Mutate(c => Phase(c.Active).Start.Add(entry), Txt.GcAdded(Path.GetFileName(entry.Path)));
+        Mutate(c => Phase(c.Active, on).Start.Add(entry), Txt.GcAdded(Path.GetFileName(entry.Path)));
     }
 
-    void EditStart(int index)
+    void EditStart(bool on, int index)
     {
-        var s = Phase(_config.Active).Start[index];
+        var s = Phase(_config.Active, on).Start[index];
         var (ok, args) = Dialog.Prompt(Txt.GcArguments, Txt.GcArgumentsFor(Path.GetFileName(s.Path)), s.Arguments ?? "", _ => null);
-        if (ok) Mutate(c => Phase(c.Active).Start[index].Arguments = args.Length == 0 ? null : args, Txt.GcSaved);
+        if (ok) Mutate(c => Phase(c.Active, on).Start[index].Arguments = args.Length == 0 ? null : args, Txt.GcSaved);
     }
 
     static string PressKeys => Txt.GcPressKeys;
@@ -233,20 +233,6 @@ public sealed partial class ConfigViewModel
         get => _config.Active.AutoOpensPrograms;
         set { if (value != _config.Active.AutoOpensPrograms) Mutate(c => c.Active.AutoOpensPrograms = value); }
     }
-
-    public string GameListText
-    {
-        get
-        {
-            var builtIn = GameList.BuiltIn;
-            return Txt.GcGameListText(builtIn.Count(g => !g.IsBlacklisted), builtIn.Count(g => g.IsBlacklisted), _config.AutoGamemode.Games.Count != 0);
-        }
-    }
-
-    public sealed record GameRow(string Name, string Kind, ICommand RemoveCommand);
-
-    public IReadOnlyList<GameRow> GameRows => _config.AutoGamemode.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
-        .Select(g => new GameRow(g.Name + ".exe", g.IsBlacklisted ? Txt.GcKindNever : Txt.GcKindGame,new RelayCommand(() => SetGame(g.Name, null)))).ToList();
 
     /// <summary>The Governor profile a game uses when it turns gamemode on (null = the active one); its other settings (KOS Toolbox › Games) stay.</summary>
     public bool SetGameProfile(string program, string? profile)

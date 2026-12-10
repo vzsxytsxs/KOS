@@ -22,6 +22,9 @@ public sealed class ToolProgramViewModel(ToolProgram program) : ObservableObject
     public bool HasProblem => Program.Problem is not null;
     public string Path => Program.Path;
     public string SearchText => $"{Name} {Description} {System.IO.Path.GetFileName(Path)}";
+    /// <summary>The tile's second line: why it can't be opened, else what it is.</summary>
+    public string? Status => Problem ?? Description;
+    public override string ToString() => Name; // what UI Automation reads for the tile
 
     public ImageSource? Icon
     {
@@ -49,7 +52,10 @@ public sealed class ToolOfferViewModel(DownloadEntry entry) : ObservableObject
     public string? Version => Entry.Version;
     public bool CanDownload => ToolCatalog.Unavailable(Entry) is null;
     public string ActionText => CanDownload ? Txt.ToolDownload : Txt.ToolOfficialPage;
-    public bool IsPresent { get => _present; set { if (Set(ref _present, value)) Raise(nameof(ShowAction)); } }
+    public bool IsPresent { get => _present; set { if (Set(ref _present, value)) { Raise(nameof(ShowAction)); Raise(nameof(Status)); } } }
+    /// <summary>The tile's second line: that it is already in the tools folder, else what it is.</summary>
+    public string? Status => IsPresent ? Txt.ToolInstalledBadge : Description;
+    public override string ToString() => Name;
     public bool IsBusy { get => _busy; set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
     /// <summary>A downloaded tool is listed on the Programs tab; the page link stays for the others.</summary>
     public bool ShowAction => !(IsPresent && CanDownload);
@@ -66,19 +72,24 @@ public sealed class ToolsPageViewModel : PageViewModel
     string _search = "";
     string? _error;
     bool _loading, _loaded;
+    CountTab _tab;
 
     public ToolsPageViewModel(IEnumerable<ICatalogItem> maintenance) : base("tools", Txt.PageTools, "", Txt.PageToolsSubtitle)
     {
-        Maintenance = maintenance.GroupBy(i => i.Group ?? "").Select(g => new GroupViewModel(g.Key, g.ToList())).ToList();
-        Tabs = new[] { new OptionItem(ProgramsTab, Txt.TabPrograms) { IsSelected = true }, new OptionItem(GetTab, Txt.TabGetTools), new OptionItem(MaintenanceTab, Txt.TabMaintenance) };
+        // System and Fixes first and open; the others closed. A group says how many actions it has.
+        Maintenance = maintenance.GroupBy(i => i.Group ?? "").OrderBy(g => OpenGroups.Contains(g.Key) ? 0 : 1)
+            .Select(g => new GroupViewModel(g.Key, g.ToList()) { Summary = Txt.ActionsCount(g.Count()), IsExpanded = OpenGroups.Contains(g.Key) }).ToList();
+        Tabs = [new(ProgramsTab, Txt.TabPrograms), new(GetTab, Txt.TabGetTools), new(MaintenanceTab, Txt.TabMaintenance)];
+        _tab = Tabs[0];
         Offers = ToolCatalog.Offers.Select(e => new ToolOfferViewModel(e)).OrderByDescending(o => o.CanDownload).ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ToList();
         OfferCommand = new AsyncCommand(p => OfferAsync((ToolOfferViewModel)p!), p => p is ToolOfferViewModel { IsBusy: false });
         SelectTabCommand = new RelayCommand(p =>
         {
-            foreach (var t in Tabs) t.IsSelected = t.Key == (string)p!;
+            _tab = Tabs.First(t => t.Key == (string)p!);
             Raise(nameof(ShowPrograms));
             Raise(nameof(ShowGet));
             Raise(nameof(ShowMaintenance));
+            Raise(nameof(SelectedTab));
         });
         OpenCommand = new RelayCommand(p => Open((ToolProgramViewModel)p!), p => p is ToolProgramViewModel { HasProblem: false });
         RescanCommand = new AsyncCommand(ScanAsync, () => !_loading);
@@ -91,11 +102,14 @@ public sealed class ToolsPageViewModel : PageViewModel
     public static Action? OpenSetup { get; set; }
     public ICommand OpenSetupCommand { get; }
 
-    public IReadOnlyList<OptionItem> Tabs { get; }
+    static readonly string[] OpenGroups = ["System", "Fixes"];
+    public IReadOnlyList<CountTab> Tabs { get; }
+    /// <summary>The tab list's selection (the tabs are drawn as Install's).</summary>
+    public CountTab SelectedTab { get => _tab; set { if (value is not null && !ReferenceEquals(value, _tab)) SelectTabCommand.Execute(value.Key); } }
     public IReadOnlyList<GroupViewModel> Maintenance { get; }
-    public bool ShowPrograms => Tabs[0].IsSelected;
-    public bool ShowGet => Tabs[1].IsSelected;
-    public bool ShowMaintenance => Tabs[2].IsSelected;
+    public bool ShowPrograms => _tab.Key == ProgramsTab;
+    public bool ShowGet => _tab.Key == GetTab;
+    public bool ShowMaintenance => _tab.Key == MaintenanceTab;
     public IReadOnlyList<ToolOfferViewModel> Offers { get; }
     public ICommand OfferCommand { get; }
     public ICommand SelectTabCommand { get; }

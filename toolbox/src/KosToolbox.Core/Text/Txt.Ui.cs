@@ -4,7 +4,6 @@
 public static partial class Txt
 {
     // ---------- XAML ----------
-    public static string AppsCheckTip => L("Check to uninstall several programs in one run", "Marque para desinstalar vários programas de uma vez");
     public static string AppsUninstallCheckedTip => L("Removes the checked programs one after another: silently when the uninstaller allows it (it can't be stopped midway), else with its own wizard. Then one leftovers search for all of them.", "Remove os programas marcados um após o outro: em silêncio quando o desinstalador permite (não dá para parar no meio), senão com o próprio assistente dele. Depois, uma única busca de restos para todos.");
     public static string EdidProductId => L("Product ID", "ID do produto");
     public static string EdidExtensionBlocksHeader => L("Extension Blocks", "Blocos de extensão");
@@ -39,14 +38,12 @@ public static partial class Txt
     public static string EdidEditCtaTip => L("Detailed resolutions, data blocks (TV resolutions, audio, speakers, HDMI, FreeSync, colorimetry, HDR...) and flags", "Resoluções detalhadas, blocos de dados (resoluções de TV, áudio, alto-falantes, HDMI, FreeSync, colorimetria, HDR...) e flags");
     public static string DisplayArrangement => L("Display arrangement", "Organização das telas");
     public static string DisplayArrangementTip => L("Click to select; drag to move (with more than one display)", "Clique para selecionar; arraste para mover (com mais de uma tela)");
-    public static string DisplaySelected => L("Selected display", "Tela selecionada");
-    public static string DisplayLabel => L("Display", "Tela");
     public static string DisplayMakeMain => L("Make this my main display", "Tornar esta a minha tela principal");
     public static string DisplayScale => L("Display scale", "Escala da tela");
     public static string DisplayResolution => L("Resolution", "Resolução");
     public static string DisplayRotation => L("Rotation", "Rotação");
     public static string DisplayRefreshRate => L("Refresh rate", "Taxa de atualização");
-    public static string DisplayMaxRefresh => L("Max Refresh Rate", "Taxa máxima");
+    public static string DisplayMaxRefresh => L("Highest", "Mais alta");
     public static string EdidResolutionLabel => L("Resolution:", "Resolução:");
     public static string EdidWidthLabel => L("Width:", "Largura:");
     public static string EdidHeightLabel => L("Height:", "Altura:");
@@ -140,8 +137,7 @@ public static partial class Txt
     public static string EdidRescan => L("Rescan monitors", "Ler monitores de novo");
     public static string EdidRestartDriverTip => L("Restart Driver - disable and re-enable the display adapters so saved overrides apply without a reboot. The screen will flicker for a few seconds.", "Reiniciar driver - desativa e reativa os adaptadores de vídeo para as substituições salvas valerem sem reiniciar o PC. A tela vai piscar por alguns segundos.");
     public static string EdidRestoreTip => L("Restore monitor EDID - delete the saved override", "Restaurar EDID do monitor - exclui a substituição salva");
-    public static string EdidDiscardTip => L("Discard unsaved changes", "Descartar mudanças não salvas");
-    public static string EdidSaveTip => L("Save - write the EDID override to the registry; a driver restart is needed to apply it", "Salvar - grava a substituição do EDID no registro; é preciso reiniciar o driver para aplicá-la");
+    public static string EdidBarNote => L("Saved to the registry; the display driver uses it after it restarts", "Gravado no registro; o driver de vídeo passa a usar depois de reiniciar");
     public static string GpuOcProfileTip => L("Profile: choosing one loads its settings (press Apply to write them). The chosen profile is applied every time the toolbox opens.", "Perfil: escolher um carrega os ajustes dele (pressione Aplicar para gravá-los). O perfil escolhido é aplicado sempre que o Toolbox abre.");
     public static string GpuOcProfile => L("Profile", "Perfil");
     public static string GpuNewOcProfileTip => L("New profile from the current settings", "Novo perfil a partir dos ajustes atuais");
@@ -163,7 +159,7 @@ public static partial class Txt
     public static string VfLockTip => L("Same as L on the chart: lock the selected point's voltage, then its clock, then unlock", "O mesmo que L no gráfico: trava a tensão do ponto selecionado, depois o clock dele, depois destrava");
     public static string VfFrequencyMhz => L("Frequency (MHz)", "Frequência (MHz)");
     public static string VfHelp1 => L("Drag a square up or down, or type the clock in MHz (Enter). Ctrl+click adds or removes points, Shift+click or Shift+drag on the chart selects a range, Ctrl+A selects all; the selection moves together. ↑/↓ move 1 MHz (Shift: 15 MHz). Points to the right that would end up lower follow the moved point (flat curve).", "Arraste um quadrado para cima ou para baixo, ou digite o clock em MHz (Enter). Ctrl+clique adiciona ou remove pontos, Shift+clique ou Shift+arrastar no gráfico seleciona um intervalo, Ctrl+A seleciona tudo; a seleção se move junta. ↑/↓ movem 1 MHz (Shift: 15 MHz). Os pontos à direita que ficariam mais baixos acompanham o ponto movido (curva plana).");
-    public static string VfHelp2 => L("L: lock the selected point's voltage, L again: lock its clock, L a third time: unlock. Blue = changed, not applied yet; the faint line is the driver's stock curve.", "L: trava a tensão do ponto selecionado, L de novo: trava o clock dele, L pela terceira vez: destrava. Azul = alterado, ainda não aplicado; a linha clara é a curva original do driver.");
+    public static string VfHelp2 => L("L: lock the selected point's voltage, L again: lock its clock, L a third time: unlock. Amber = changed, not applied yet; the faint line is the driver's stock curve.", "L: trava a tensão do ponto selecionado, L de novo: trava o clock dele, L pela terceira vez: destrava. Âmbar = alterado, ainda não aplicado; a linha clara é a curva original do driver.");
     public static string VfResetSelected => L("Reset selected points", "Redefinir pontos selecionados");
     public static string DrsFilter => L("Filter", "Filtro");
     public static string DrsSearchSettings => L("Search settings", "Buscar ajustes");
@@ -180,28 +176,29 @@ public static partial class Txt
     public static string DrsBitmask => L("Bitmask", "Máscara de bits");
     public static string DrsDriverDefaultTip => L("Back to the driver default for this profile", "Voltar ao padrão do driver para este perfil");
     public static string DrsDriverDefault => L("Driver default", "Padrão do driver");
-    public static string NvDisplayAdapter => L("Display Adapter", "Adaptador de vídeo");
-    public static string NvColorFormatHeader => L("Color Format", "Formato de cor");
+    public static string NvVideoSignal => L("Video signal", "Sinal de vídeo");
+    public static string NvColorTitle => L("Color", "Cor");
+    public static string NvColorFormatHeader => L("Color format", "Formato de cor");
     public static string NvColorFormat => L("Color format", "Formato de cor");
-    public static string NvDynamicRangeHeader => L("Dynamic Range", "Faixa dinâmica");
+    public static string NvDynamicRangeHeader => L("Dynamic range", "Faixa dinâmica");
     public static string NvDynamicRange => L("Dynamic range", "Faixa dinâmica");
-    public static string NvColorDepthHeader => L("Color Depth", "Profundidade de cor");
+    public static string NvColorDepthHeader => L("Color depth", "Profundidade de cor");
     public static string NvColorDepth => L("Color depth", "Profundidade de cor");
-    public static string NvScalingModeHeader => L("Scaling Mode", "Modo de dimensionamento");
-    public static string NvScalingModeNote => L("How a resolution below the display's own is shown: Full-screen stretches it (4:3 stretched). Integer scaling needs Perform Scaling On: GPU.", "Como uma resolução menor que a do monitor é mostrada: Tela cheia estica a imagem (4:3 esticado). O dimensionamento por inteiros exige Executar dimensionamento em: GPU.");
+    public static string NvScalingModeHeader => L("Scaling", "Dimensionamento");
+    public static string NvScalingModeNote => L("How a resolution below the display's own is shown: Full-screen stretches it (4:3 stretched). Integer scaling needs Scaled by: GPU.", "Como uma resolução menor que a do monitor é mostrada: Tela cheia estica a imagem (4:3 esticado). O dimensionamento por inteiros exige Dimensionado por: GPU.");
     public static string NvScalingMode => L("Scaling mode", "Modo de dimensionamento");
-    public static string NvPerformScalingOnHeader => L("Perform Scaling On", "Executar dimensionamento em");
+    public static string NvPerformScalingOnHeader => L("Scaled by", "Dimensionado por");
     public static string NvPerformScalingOn => L("Perform scaling on", "Executar dimensionamento em");
-    public static string NvOverrideScalingHeader => L("Override Scaling Set by Games and Programs", "Substituir a escala de jogos e programas");
+    public static string NvOverrideScalingHeader => L("Override the scaling set by games", "Substituir a escala definida pelos jogos");
     public static string NvOverrideScalingNote => L("Games and programs can't change the scaling chosen above. Changing it restarts the NVIDIA driver: the screen goes black for a few seconds.", "Jogos e programas não podem mudar o dimensionamento escolhido acima. Mudar isto reinicia o driver da NVIDIA: a tela fica preta por alguns segundos.");
     public static string NvOverrideScaling => L("Override the scaling mode set by games and programs", "Substituir o modo de dimensionamento definido por jogos e programas");
-    public static string NvPerfCountersHeader => L("GPU Performance Counters for All Users", "Contadores da GPU para todos");
+    public static string NvPerfCountersHeader => L("GPU performance counters for all users", "Contadores da GPU para todos");
     public static string NvPerfCounters => L("GPU performance counters for all users", "Contadores de desempenho da GPU para todos os usuários");
     public static string NvColorChannel => L("Color channel", "Canal de cor");
     public static string NvGamma => L("Gamma", "Gama");
-    public static string NvVibranceHeader => L("Digital Vibrance", "Vibração digital");
+    public static string NvVibranceHeader => L("Digital vibrance", "Vibração digital");
     public static string NvHue => L("Hue", "Matiz");
-    public static string NvReferenceModeHeader => L("Override to Reference Mode", "Substituir pelo modo de referência");
+    public static string NvReferenceModeHeader => L("Reference mode", "Modo de referência");
     public static string NvReferenceModeTip => L("Shows the desktop without any of the color adjustments above (they are kept and come back when you turn this off)", "Mostra a área de trabalho sem nenhum dos ajustes de cor acima (eles são mantidos e voltam quando isto é desligado)");
     public static string NvReferenceMode => L("Override to reference mode", "Substituir pelo modo de referência");
     public static string NvColorNote => L("Changes apply right away. Color format, range, depth, scaling and HDR are kept by the driver/Windows; brightness, contrast, gamma, vibrance and hue set here are re-applied when the toolbox opens.", "As mudanças valem na hora. Formato de cor, faixa, profundidade, dimensionamento e HDR são mantidos pelo driver/Windows; brilho, contraste, gama, vibração e matiz definidos aqui são reaplicados quando o Toolbox abre.");
@@ -322,7 +319,6 @@ public static partial class Txt
 
     // ========== view models and views of the WPF apps ==========
     // ---------- Apps, Cleanup, BIOS, Devices ----------
-    public static string AppsUninstallChecked(int n) => L($"Uninstall checked ({n})", $"Desinstalar marcados ({n})");
     public static string AppsUninstallProgress(string name, int i, int total, bool silent) => L($"{name} ({i} of {total}): {(silent ? "uninstalling silently…" : "finish its uninstaller…")}",
         $"{name} ({i} de {total}): {(silent ? "desinstalando em silêncio…" : "conclua o desinstalador…")}");
     public static string AppsStillListed(string name) => L($"{name} is still listed.", $"{name} ainda aparece na lista.");
@@ -406,10 +402,9 @@ public static partial class Txt
         $"{file} já tem um perfil do driver: \"{name}\". Os ajustes dele valem só para este programa e os outros que estão nele.");
     public static string DrsNeedsAdminSuffix => L(" (the toolbox needs to run as administrator)", " (o Toolbox precisa rodar como administrador)");
     public static string DrsProfileDeleted(string name) => L($"Profile \"{name}\" deleted: its programs use the global profile again.", $"Perfil \"{name}\" excluído: os programas dele voltam a usar o perfil global.");
-    public static string DrsFilterAll => L("All settings", "Todos os ajustes");
-    public static string DrsFilterModified => L("Modified", "Alterados");
-    public static string DrsFilterPending => L("Pending", "Pendentes");
-    public static string DrsFilterHidden => L("Hidden settings", "Ajustes ocultos");
+    public static string DrsChipChanged(int n) => L($"Changed {n}", $"Alterados {n}");
+    public static string DrsChipPending(int n) => L($"Pending {n}", $"Pendentes {n}");
+    public static string DrsChipHidden(int n) => L($"Hidden {n}", $"Ocultos {n}");
     public static string DrsLoaded(int count, int pending) => L($"Loaded {count} settings" + (pending > 0 ? $" · {pending} pending" : ""), $"{count} ajustes carregados" + (pending > 0 ? $" · {pending} pendentes" : ""));
     public static string DrsLoading => L("Loading driver settings…", "Carregando os ajustes do driver…");
     public static string DrsReloaded => L("Driver settings reloaded.", "Ajustes do driver recarregados.");
@@ -475,6 +470,7 @@ public static partial class Txt
     public static string FramesFrameTime => L("Frame time", "Tempo de quadro");
     public static string FramesFrameTimeValue(double medianMs, double maxMs) => L($"median {medianMs:0.00} ms · worst {maxMs:0.0} ms", $"mediana {medianMs:0.00} ms · pior {maxMs:0.0} ms");
     public static string FramesSpikes => L("Spikes", "Picos");
+    public static string FramesSpikesOver(double ms) => L($"over {ms:0.0} ms", $"acima de {ms:0.0} ms");
     public static string FramesSpikesValue(int spikes) => L($"{spikes:N0} frame(s) over twice the median", $"{spikes:N0} quadro(s) acima do dobro da mediana");
     public static string FramesWorstAverage => L("Worst 1 % / 0.1 % average", "Média dos piores 1 % / 0.1 %");
     public static string FramesPercentile99 => L("99th / 99.9th percentile", "Percentil 99 / 99.9");

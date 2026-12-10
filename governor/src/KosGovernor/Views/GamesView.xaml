@@ -1,0 +1,135 @@
+<UserControl x:Class="KosGovernor.Views.GamesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="clr-namespace:KosGovernor.Views"
+             xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
+    <!-- Gamemode › Games: the list for automatic gamemode as the tab's table (it was a window), the chosen row in a drawer,
+         and Windows settings for games as a page inside it (it was a window too). -->
+    <UserControl.Resources>
+        <v:VisibleIf x:Key="VisibleIf" />
+        <!-- A game's page in KOS Toolbox › Games (its peripherals, screen, equalizer and the rest) -->
+        <DataTemplate x:Key="GamesLinkCell">
+            <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.GameOpenInGames}" Click="OnOpenInGames" HorizontalAlignment="Left"
+                    ToolTip="{x:Static t:Txt.GameOpenInGamesTip}" Visibility="{Binding HasPage, Converter={StaticResource VisibleIf}}" />
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid>
+        <ContentControl x:Name="WindowsHost" Focusable="False" Visibility="Collapsed" />
+        <DockPanel x:Name="Body">
+            <Grid DockPanel.Dock="Top" Margin="16,4,16,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="All" Style="{StaticResource Tab}" Content="{x:Static t:Txt.GvAll}" GroupName="GameFilter" IsChecked="True" Checked="OnFilter" />
+                    <RadioButton x:Name="Games" Style="{StaticResource Tab}" Content="{x:Static t:Txt.PageGames}" GroupName="GameFilter" Checked="OnFilter" />
+                    <RadioButton x:Name="Never" Style="{StaticResource Tab}" Content="{x:Static t:Txt.GcNeverAGame}" GroupName="GameFilter" Checked="OnFilter" />
+                    <RadioButton x:Name="Mine" Style="{StaticResource Tab}" Content="{x:Static t:Txt.GvYourChanges}" GroupName="GameFilter" Checked="OnFilter" />
+                    <RadioButton x:Name="Steam" Style="{StaticResource Tab}" GroupName="GameFilter" Checked="OnFilter" Visibility="Collapsed" />
+                    <Button x:Name="SteamButton" Style="{StaticResource Small}" Margin="6,0,0,0" MinHeight="30" Click="OnSteam" />
+                    <!-- What the built-in list holds (it was the card's opening line). -->
+                    <TextBlock x:Name="Info" Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,1,0,0" Cursor="Help" Focusable="True"
+                               VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" />
+                </StackPanel>
+                <TextBox x:Name="Search" Grid.Column="2" Width="220" Tag="{x:Static t:Txt.GvSearchProgramOrGame}" MinHeight="30" Margin="0,0,8,0" TextChanged="OnSearch" />
+                <Button Grid.Column="3" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvAddGame}" Command="{Binding AddGameCommand}" MinHeight="30" Margin="0,0,8,0" />
+                <Button Grid.Column="4" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvWindowsSettings}" Command="{Binding ShowGameSettingsCommand}" MinHeight="30"
+                        ToolTip="{x:Static t:Txt.GvWindowsSettingsTip}" />
+            </Grid>
+            <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,5">
+                <TextBlock x:Name="Status" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+            </Border>
+            <!-- The chosen row: what its right-click menu does. Showing it writes nothing: every control here acts on a click only. -->
+            <ContentControl x:Name="Drawer" DockPanel.Dock="Right" Style="{StaticResource Drawer}" Margin="8,0,8,8" Visibility="Collapsed">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Click="OnCloseDrawer" Margin="6,0,0,0" Width="28" MinHeight="28" Padding="0" VerticalAlignment="Top"
+                                ToolTip="{x:Static t:Txt.EngShotClose}" AutomationProperties.Name="{x:Static t:Txt.GvCloseDetails}">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="11" />
+                        </Button>
+                        <StackPanel>
+                            <TextBlock x:Name="DrawerTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="DrawerSub" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- A Steam game the list doesn't know: Steam's files don't name its program, so the user does. -->
+                    <Button x:Name="AddAs" Content="{x:Static t:Txt.SteamAddAs}" Click="OnAddAs" HorizontalAlignment="Left" />
+                    <StackPanel x:Name="Named">
+                        <Border Style="{StaticResource FieldRow}">
+                            <DockPanel>
+                                <UniformGrid DockPanel.Dock="Right" Rows="1" Width="196" Margin="0,0,-4,-4">
+                                    <Button x:Name="GameOption" Style="{StaticResource OptionButton}" />
+                                    <Button x:Name="NeverOption" Style="{StaticResource OptionButton}" />
+                                </UniformGrid>
+                                <TextBlock Text="Gamemode" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <DockPanel>
+                                <!-- A button with a menu, not a list to choose from: a list would write its choice back when the row changes. -->
+                                <Button x:Name="ProfileButton" DockPanel.Dock="Right" Style="{StaticResource Small}" v:ClickMenu.Open="True" MaxWidth="190"
+                                        AutomationProperties.Name="{x:Static t:Txt.GameColumnProfile}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="ProfileName" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="9" Margin="7,1,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="{x:Static t:Txt.GameColumnProfile}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <!-- The program's three Windows settings, per folder Windows has them for. A switch writes to Windows at once and shows what Windows reads back. -->
+                        <TextBlock Style="{StaticResource PanelLabel}" Text="{x:Static t:Txt.GvWindowsSettingsHeader}" Margin="0,16,0,4" />
+                        <ItemsControl x:Name="Windows" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,6">
+                                        <TextBlock Text="{Binding Folder}" ToolTip="{Binding FullPath}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,6" />
+                                        <Border Style="{StaticResource FieldRow}">
+                                            <DockPanel>
+                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding Dscp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                          AutomationProperties.Name="{x:Static v:GameSettingsView.DscpLabel}" />
+                                                <TextBlock Text="{x:Static v:GameSettingsView.DscpLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource FieldRow}">
+                                            <DockPanel IsEnabled="{Binding HasFullPath}">
+                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding Fse, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                          AutomationProperties.Name="{x:Static v:GameSettingsView.FseLabel}" />
+                                                <TextBlock Text="{x:Static v:GameSettingsView.FseLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource FieldRow}">
+                                            <DockPanel IsEnabled="{Binding HasFullPath}">
+                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding Gpu, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                          AutomationProperties.Name="{x:Static v:GameSettingsView.GpuLabel}" />
+                                                <TextBlock Text="{x:Static v:GameSettingsView.GpuLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Style="{StaticResource FieldRow}" Margin="0,4,0,0">
+                            <StackPanel>
+                                <Button x:Name="InGames" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.GameOpenInGames}" Click="OnDrawerInGames" HorizontalAlignment="Left"
+                                        ToolTip="{x:Static t:Txt.GameOpenInGamesTip}" />
+                                <Button x:Name="Clear" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.GameSettingsClear}" Click="OnClear" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                <Button x:Name="BuiltIn" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.GcUseBuiltIn}" Click="OnBuiltIn" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                        ToolTip="{x:Static t:Txt.GvBackToBuiltIn}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </ContentControl>
+            <ListView x:Name="List" Style="{StaticResource GridList}" SelectionMode="Single" ContextMenuOpening="OnMenu" SelectionChanged="OnSelected"
+                      BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+                <ListView.ContextMenu>
+                    <ContextMenu />
+                </ListView.ContextMenu>
+            </ListView>
+        </DockPanel>
+    </Grid>
+</UserControl>

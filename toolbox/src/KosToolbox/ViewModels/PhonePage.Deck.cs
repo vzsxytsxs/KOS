@@ -30,8 +30,10 @@ public sealed partial class PhonePageViewModel
     bool _iconChosen;
     ImageSource? _editIconImage;
 
-    public IReadOnlyList<DeckRow> Deck { get => _deck; private set { Set(ref _deck, value); Raise(nameof(DeckIsEmpty)); } }
+    public IReadOnlyList<DeckRow> Deck { get => _deck; private set { Set(ref _deck, value); Raise(nameof(DeckIsEmpty)); Raise(nameof(DeckCount)); } }
     public bool DeckIsEmpty => _deck.Count == 0;
+    /// <summary>On the closed group's line: how many of the buttons the phone can hold are set up.</summary>
+    public string DeckCount => Txt.DeckCount(_deck.Count, PhoneDeck.MaxButtons);
     public string EditName { get => _editName; set => Set(ref _editName, value); }
     public string EditPath
     {

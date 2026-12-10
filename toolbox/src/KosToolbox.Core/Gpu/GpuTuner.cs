@@ -6,7 +6,7 @@ using KosToolbox.Core.Tools;
 
 namespace KosToolbox.Core.Gpu;
 
-public sealed record GpuDevice(string Name, string BusId);
+public sealed record GpuDevice(string Name, string BusId) { public override string ToString() => Name; } // UI Automation names a list's item by this
 
 /// <summary>
 /// The card's bus: the BAR1 window next to the VRAM (about the VRAM size = Resizable BAR on, 256 MB = off) and the top PCIe generation

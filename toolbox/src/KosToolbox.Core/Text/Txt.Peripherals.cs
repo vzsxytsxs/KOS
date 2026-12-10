@@ -9,7 +9,6 @@ public static partial class Txt
 {
     public static string PagePeripherals => L("Peripherals", "Periféricos");
     public static string PagePeripheralsSubtitle => L("Mice, keyboards and other HID devices, over plain HID without vendor software.", "Mouses, teclados e outros dispositivos HID, por HID puro, sem software do fabricante.");
-    public static string PeripheralsNotSupportedHeader => L("NOT SUPPORTED", "SEM SUPORTE");
     public static string PeripheralNotSupported => L("Not supported", "Sem suporte");
     public static string PeripheralNotSupportedNote => L("The toolbox has no driver for this device yet, so it shows only what Windows reports about it; nothing is sent to the device. Copy device report puts its HID collections on the clipboard for a support request.", "O Toolbox ainda não tem driver para este dispositivo, então mostra só o que o Windows informa sobre ele; nada é enviado ao dispositivo. Copiar relatório do dispositivo coloca as coleções HID dele na área de transferência para um pedido de suporte.");
     public static string PeripheralsNone => L("No HID device found.", "Nenhum dispositivo HID encontrado.");
@@ -31,7 +30,13 @@ public static partial class Txt
     public static string PeripheralKindLabel => L("Kind (guessed)", "Tipo (estimado)");
     public static string Bluetooth => "Bluetooth";
 
-    public static string PeripheralsSupportedHeader => L("DEVICES", "DISPOSITIVOS");
+    public static string PeripheralsOthers(int n) => n == 1 ? L("1 other without support", "1 outro sem suporte") : L($"{n} others without support", $"{n} outros sem suporte");
+    public static string PeripheralKeysTab => L("Keys", "Teclas");
+    public static string PeripheralTestTab => L("Test", "Teste");
+    public static string PeripheralTestNote => L("The stick, trigger and report rate test is in Latency.", "O teste de analógicos, gatilhos e taxa de relatórios fica em Latência.");
+    public static string PeripheralSound => L("Sound", "Som");
+    public static string PeripheralSoundNote => L("Volume, format and the equalizer are in Audio.", "Volume, formato e o equalizador ficam em Áudio.");
+    public static string PeripheralOpenAudio => L("Open Audio", "Abrir Áudio");
     public static string PeripheralUntested => L("Untested model", "Modelo não testado");
     public static string PeripheralUntestedNote => L("This model hasn't been checked on hardware yet. Every change is read back from the device, but check it behaves as expected.", "Este modelo ainda não foi verificado no hardware. Cada mudança é lida de volta do dispositivo, mas confira se ele se comporta como esperado.");
     public static string PeripheralBatteryOnlyNote => L("The toolbox reads this device's battery only; it has no settings here.", "O Toolbox só lê a bateria deste dispositivo; ele não tem configurações aqui.");
@@ -85,7 +90,7 @@ public static partial class Txt
     public static string PeripheralGamemodeNothing => L("choose at least one thing for gamemode to change.", "escolha pelo menos uma coisa para o gamemode mudar.");
     public static string PeripheralLightOff => L("Light off", "Luz desligada");
     public static string PeripheralLightOn => L("Light on", "Luz ligada");
-    public static string PeripheralLivePreview => L("Shows the values above before Apply.", "Mostra os valores acima antes de Aplicar.");
+    public static string PeripheralLivePreview => L("Shows the values above before they are written.", "Mostra os valores acima antes de serem gravados.");
 
 
     public static string PeripheralEffect => L("Effect", "Efeito");
@@ -254,9 +259,9 @@ public static partial class Txt
     public static string PeripheralRtRelease => L("Release step (mm)", "Passo ao soltar (mm)");
     public static string PeripheralDeadZone => L("Bottom dead zone (mm)", "Zona morta inferior (mm)");
     public static string PeripheralSwitchesNote => L("Applies the same travel to every key of the active profile (the release point follows the actuation); each key keeps its mode (snap tap, dynamic keystroke…).", "Aplica o mesmo curso a todas as teclas do perfil ativo (o ponto de soltura segue o acionamento); cada tecla mantém o modo dela (snap tap, toque dinâmico…).");
-    public static string PeripheralSwitchesMixed => L("The keys have different values now: Apply sets these on every key.", "As teclas estão com valores diferentes agora: Aplicar define estes em todas as teclas.");
-    public static string PeripheralKeysMixed => L("The chosen keys have different values now: Apply sets these on each of them.", "As teclas escolhidas estão com valores diferentes agora: Aplicar define estes em cada uma delas.");
-    public static string PeripheralKeysAll => L("No key chosen: Apply sets every key. Click keys to set only those.", "Nenhuma tecla escolhida: Aplicar define todas as teclas. Clique em teclas para definir só essas.");
+    public static string PeripheralSwitchesMixed => L("The keys have different values now: a change here sets these on every key.", "As teclas estão com valores diferentes agora: uma mudança aqui define estes em todas as teclas.");
+    public static string PeripheralKeysMixed => L("The chosen keys have different values now: a change here sets these on each of them.", "As teclas escolhidas estão com valores diferentes agora: uma mudança aqui define estes em cada uma delas.");
+    public static string PeripheralKeysAll => L("No key chosen: a change sets every key. Click keys to set only those.", "Nenhuma tecla escolhida: uma mudança define todas as teclas. Clique em teclas para definir só essas.");
     public static string PeripheralKeysSelectAll => L("All keys", "Todas as teclas");
     public static string PeripheralKeysClear => L("Clear", "Limpar");
     public static string PeripheralSwitchesInvalid => L("enter the travel in millimetres, like 1.5.", "digite o curso em milímetros, como 1.5.");
@@ -284,6 +289,7 @@ public static partial class Txt
     public static string PeripheralModeToggleNote => L("A press latches the key down, the next press releases it.", "Um toque trava a tecla pressionada, o próximo toque a solta.");
     public static string PeripheralModeModTapNote => L("Tapped, the key sends Tap; held longer than the time, it sends Hold.", "Tocada, a tecla envia Toque; segurada por mais que o tempo, envia Segurar.");
     public static string PeripheralModeDksNote => L("Up to four keys, each with an action at: press past the first point, press past actuation, release above actuation, release above the first point.", "Até quatro teclas, cada uma com uma ação ao: pressionar além do primeiro ponto, pressionar além do acionamento, soltar acima do acionamento, soltar acima do primeiro ponto.");
+    public static string PeripheralModeSet => L("Set key mode", "Definir modo da tecla");
     public static string PeripheralModeInvalid => L("check the key mode's values.", "confira os valores do modo da tecla.");
     public static string[] PeripheralDksCells => ["—", L("Tap", "Toque"), L("Press", "Pressionar"), L("Hold", "Segurar")];
     public static string PeripheralRemap => L("Remap", "Remapear");
@@ -308,7 +314,7 @@ public static partial class Txt
     public static string PeripheralPictureSent => L("Per-key colors sent and the picture mode is on. The keyboard can't report its colors back, so they aren't confirmed: check the keys.", "Cores por tecla enviadas e o modo de imagem está ligado. O teclado não informa as cores de volta, então elas não foram confirmadas: confira as teclas.");
     public static string[] PeripheralMacroModes => [L("Repeat count", "Repetir N vezes"), L("Toggle", "Alternar"), L("While held", "Enquanto pressionado")];
     public static string PeripheralMacroInvalid(int line) => L($"step {line} isn't \"key down|up ms\".", $"o passo {line} não está no formato \"tecla down|up ms\".");
-    public static string PeripheralKeysChosen(int n) => n == 1 ? L("1 key chosen: Apply sets only it.", "1 tecla escolhida: Aplicar define só ela.") : L($"{n} keys chosen: Apply sets only them.", $"{n} teclas escolhidas: Aplicar define só elas.");
+    public static string PeripheralKeysChosen(int n) => n == 1 ? L("1 key chosen: a change sets only it.", "1 tecla escolhida: uma mudança define só ela.") : L($"{n} keys chosen: a change sets only them.", $"{n} teclas escolhidas: uma mudança define só elas.");
     public static string PeripheralSwitchesRange(double step) => L($"0.1 to 3.3 mm, steps of {step:0.###} mm", $"0.1 a 3.3 mm, passos de {step:0.###} mm");
     public static string PeripheralSwitchesStored(int? profile) => L($"The switch travel is stored in the keyboard's profile {profile?.ToString() ?? "(active)"}, not just for this session.", $"O curso dos switches fica gravado no perfil {profile?.ToString() ?? "(ativo)"} do teclado, não só nesta sessão.");
     public static string PeripheralProfileItem(int n) => L($"Profile {n}", $"Perfil {n}");

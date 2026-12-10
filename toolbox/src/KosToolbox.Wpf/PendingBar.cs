@@ -5,9 +5,10 @@ namespace KosToolbox.Wpf;
 /// <summary>
 /// The bar at the foot of a page while changes wait to be applied: "N changes not applied", Discard, Apply (Themes/Base.xaml draws it,
 /// the window shows the current page's). The page owns it, sets <see cref="Count"/> whenever its pending set changes and gives what
-/// Apply and Discard do; with nothing pending the bar is not there. The words come from the app (its Txt).
+/// Apply and Discard do; with nothing pending the bar is not there. The words come from the app (its Txt). canApply greys Apply out
+/// while the page can't do it (it is busy, or reading).
 /// </summary>
-public sealed class PendingBar(Func<int, string> text, string discardText, string applyText, Func<Task> apply, Action discard) : ObservableObject
+public sealed class PendingBar(Func<int, string> text, string discardText, string applyText, Func<Task> apply, Action discard, Func<bool>? canApply = null) : ObservableObject
 {
     int _count;
     string? _note;
@@ -29,6 +30,9 @@ public sealed class PendingBar(Func<int, string> text, string discardText, strin
     public string? Note { get => _note; set => Set(ref _note, value); }
     public string DiscardText => discardText;
     public string ApplyText => applyText;
-    public ICommand ApplyCommand { get; } = new AsyncCommand(apply);
+    public ICommand ApplyCommand { get; } = new AsyncCommand(apply, canApply);
     public ICommand DiscardCommand { get; } = new RelayCommand(discard);
+    /// <summary>A third button before Discard, for a page that has one more thing to do with what waits (Undo the last change); null = none.</summary>
+    public string? ExtraText { get; init; }
+    public ICommand? ExtraCommand { get; init; }
 }

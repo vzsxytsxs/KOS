@@ -1,1 +1,2 @@
 # Txt.Governor.cs: the same in English and Portuguese on purpose
+GvTabOverlay   # a tab's name: "overlay" is the word in Portuguese too (as in "overlay do RTSS")
