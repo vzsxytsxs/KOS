@@ -4,7 +4,8 @@
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
     <!-- ===================== PHONE (KOS Engine's phone API) ===================== -->
-    <!-- A paired phone: its name and one line; whether it may open the terminal is a switch (what was read back, never its own click). -->
+    <!-- A paired phone: its name and one line; whether it may open the terminal is a switch (once its command ends it shows
+         what was read back, whatever the click did; while the command runs it is disabled and shows the click). -->
     <DataTemplate DataType="{x:Type vm:PhoneDeviceRow}">
         <Border x:Name="row" Style="{StaticResource FieldRow}" Padding="0,8">
             <DockPanel>
@@ -56,7 +57,7 @@
                     <TextBlock Text="{x:Static t:Txt.PhoneNeedsAdmin}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
-            <!-- On / off, state first: the big switch shows what was read back (the port, the firewall rule), never its own click; the
+            <!-- On / off, state first: the big switch shows what was read back (the port, the firewall rule) once its command ends, whatever the click did; the
                  result of each change also goes to a toast. -->
             <Border Style="{StaticResource StateCard}" Margin="0,0,0,10">
                 <DockPanel>

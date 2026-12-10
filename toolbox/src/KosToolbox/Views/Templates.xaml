@@ -888,7 +888,8 @@
 
     <!-- ===== Settings: General, History and About (Phone, the tab between them, is in PhoneTemplates.xaml) ===== -->
     <!-- A preference is a row of its group: the name (what it does is the row's tooltip), a switch, or the segmented control when the
-         two choices have names (the language). The switch shows what was read back, never its own click. -->
+         two choices have names (the language). Once its command ends the switch shows what was read back, whatever
+         the click did. -->
     <DataTemplate DataType="{x:Type vm:PreferenceViewModel}">
         <Border x:Name="row" Style="{StaticResource FieldRow}" ToolTip="{Binding Description}">
             <DockPanel>

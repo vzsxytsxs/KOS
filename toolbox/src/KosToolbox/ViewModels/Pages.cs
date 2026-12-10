@@ -490,7 +490,7 @@ public sealed class PreferenceViewModel : ObservableObject
     public IReadOnlyList<OptionItem> Options { get; }
     public ICommand SelectCommand { get; }
     public bool IsSwitch { get; }
-    /// <summary>What was read back after the last change: the switch shows this, never its own click.</summary>
+    /// <summary>What was read back after the last change: once the command ends the switch shows this, whatever the click did.</summary>
     public bool IsOn => Options[1].IsSelected;
     public ICommand ToggleCommand { get; }
 
