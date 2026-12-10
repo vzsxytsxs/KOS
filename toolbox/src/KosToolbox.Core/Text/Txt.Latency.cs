@@ -9,6 +9,10 @@ public static partial class Txt
         "Clique em Iniciar e use o PC como de costume por alguns minutos (jogue, ouça música, assista a um vídeo) e volte. Medir só lê: nada é mudado. A medição continua em outras páginas e para com Parar ou quando o Toolbox fecha.");
     public static string LatencyNeedsAdmin => L("Measuring uses a kernel trace, which only an administrator can start.", "A medição usa um rastreamento do kernel, que só um administrador pode iniciar.");
     public static string LatencyStart => L("Start", "Iniciar");
+    public static string LatencyNothingYet => L("Nothing measured yet.", "Nada medido ainda.");
+    public static string LatencyAllColumns => L("All columns", "Todas as colunas");
+    public static string LatencyFewerColumns => L("Fewer columns", "Menos colunas");
+    public static string HowItWorks => L("How this test works", "Como este teste funciona");
     public static string LatencyStop => L("Stop", "Parar");
     public static string LatencyTimer => L("Interrupt to thread", "Interrupção até a thread");
     public static string LatencyDpc => L("Highest DPC", "Maior DPC");

@@ -7,6 +7,9 @@ using KosToolbox.Core.Text;
 
 namespace KosToolbox.ViewModels;
 
+/// <summary>What the window's drawer shows for the selected capture of the Frames tab.</summary>
+public sealed record CaptureDrawer(FramesViewModel Frames, CaptureRowViewModel Row);
+
 public sealed class LatencyRowViewModel(LatencyRow row)
 {
     public string Name => row.Name;
@@ -48,7 +51,7 @@ public sealed class LatencyPageViewModel : PageViewModel
     readonly ILatencyService _svc;
     readonly Func<bool> _isAdmin;
     LatencyReport? _report;
-    bool _shown, _namesHidden;
+    bool _shown, _namesHidden, _allColumns;
 
     public LatencyPageViewModel() : this(new RealLatencyService(), () => Elevation.IsAdmin) { }
 
@@ -65,8 +68,12 @@ public sealed class LatencyPageViewModel : PageViewModel
         Ping = new PingTestViewModel(service);
         Bloat = new BufferbloatViewModel(service);
         Ab = ab ?? new AbViewModel(service, isAdmin, new RealAbTweaks(), KosToolbox.Core.Catalog.KosCatalog.Tweaks, t => System.Windows.Clipboard.SetText(t), new RealAbPendingStore(), AbViewModel.RestartWindows);
-        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("mouse", "Mouse", ""), new GpuTab("controller", Txt.PadDeviceLabel, ""), new GpuTab("timer", Txt.LatencyTabTimer, ""), new GpuTab("frames", Txt.LatencyTabFrames, ""), new GpuTab("ping", "Ping", ""), new GpuTab("bufferbloat", "Bufferbloat", ""), new GpuTab("ab", "A/B", "") };
+        Tabs = new[] { new GpuTab("dpc", "DPC / ISR", "") { IsSelected = true }, new GpuTab("frames", Txt.LatencyTabFrames, ""), new GpuTab("mouse", "Mouse", ""), new GpuTab("controller", Txt.PadDeviceLabel, ""), new GpuTab("timer", Txt.LatencyTabTimer, ""), new GpuTab("ping", "Ping", ""), new GpuTab("bufferbloat", "Bufferbloat", ""), new GpuTab("ab", "A/B", "") };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
+        ToggleColumnsCommand = new RelayCommand(() => { AllColumns = !AllColumns; Raise(nameof(ColumnsText)); });
+        // A selected capture of the Frames tab opens the window's drawer with what can be done with it; closing the drawer (Esc) lets the row go.
+        Frames.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FramesViewModel.SelectedCapture)) ShowDrawer(); };
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Drawer) && Drawer is null) Frames.SelectedCapture = null; };
         ToggleCommand = new AsyncCommand(ToggleAsync, () => _isAdmin());
         RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
         SaveReportCommand = new AsyncCommand(SaveReportAsync, () => _report is not null);
@@ -79,6 +86,11 @@ public sealed class LatencyPageViewModel : PageViewModel
     public ICommand SaveReportCommand { get; }
     public IReadOnlyList<GpuTab> Tabs { get; }
     public ICommand SelectTabCommand { get; }
+    /// <summary>The driver and processor tables show the columns that decide (the highest times, the DPC total, where it ran); the counts and the ISR total with this on.</summary>
+    public bool AllColumns { get => _allColumns; private set => Set(ref _allColumns, value); }
+    public string ColumnsText => AllColumns ? Txt.LatencyFewerColumns : Txt.LatencyAllColumns;
+    public ICommand ToggleColumnsCommand { get; }
+    void ShowDrawer() => Drawer = IsFramesTab && Frames.SelectedCapture is { } row ? new CaptureDrawer(Frames, row) : null;
     bool Shown(string key) => Tabs.First(t => t.Key == key).IsSelected;
     public bool IsDpcTab => Shown("dpc");
     public bool IsMouseTab => Shown("mouse");
@@ -122,6 +134,7 @@ public sealed class LatencyPageViewModel : PageViewModel
         if (IsFramesTab) { Frames.RefreshPrograms(); Frames.ReloadCaptures(); }
         if (IsPingTab) Ping.RefreshHosts();
         if (IsAbTab) Ab.RefreshPrograms();
+        ShowDrawer();
     }
     public bool NeedsAdmin => !_isAdmin();
     public bool IsRunning => _trace is not null;
@@ -129,6 +142,10 @@ public sealed class LatencyPageViewModel : PageViewModel
     public bool HasReport => _report is not null;
 
     public string Elapsed => _report is null ? "" : Txt.LatencyElapsed(_report.Elapsed, IsRunning);
+    /// <summary>The state card's sentence: the verdict's first sentence, or that nothing was measured yet. The verdict's advice is the line under it.</summary>
+    public string Headline => _report is null ? Txt.LatencyNothingYet : Sentences(Verdict).First;
+    public string VerdictMore => Sentences(Verdict).More;
+    internal static (string First, string More) Sentences(string text) => text.IndexOf(". ", StringComparison.Ordinal) is var i and >= 0 ? (text[..(i + 1)], text[(i + 2)..]) : (text, "");
     public string TimerValue => _report is { TimerSamples: > 0 } r ? Txt.Microseconds(r.TimerMaxUs) : "–";
     public string TimerDetail => _report is { TimerSamples: > 0 } r ? Txt.LatencyAverage(r.TimerAverageUs) : "";
     LatencyRow? TopDpc => _report?.Drivers.Where(d => d.Dpc.Count > 0).MaxBy(d => d.Dpc.MaxUs);
