@@ -18,6 +18,11 @@ public static partial class Txt
     // Preflight
     public static string BuilderPreflight => L("Checks", "Verificações");
     public static string BuilderRunPreflight => L("Check", "Verificar");
+    public static string BuilderChecksLine(int passed, int toLook, int skipped) =>
+        L($"{passed} passed, {toLook} to look at", $"{passed} passaram, {toLook} para olhar") + (skipped > 0 ? L($", {skipped} skipped", $", {skipped} puladas") : "");
+    public static string BuilderShowAll => L("Show all", "Mostrar todas");
+    public static string BuilderShowLess => L("Only what needs a look", "Só o que pede atenção");
+    public static string BuilderChange => L("Change", "Alterar");
     public static string BuilderRunPreflightTip => L("Reads the PC and the base folder; changes nothing.", "Lê o PC e a pasta base; não muda nada.");
     public static string BuilderPreflightRunning => L("Checking…", "Verificando…");
     public static string BuilderCheckAgain => L("These checks were for before the build: check again before another one.", "Estas verificações valiam para antes da criação: verifique de novo antes de outra.");

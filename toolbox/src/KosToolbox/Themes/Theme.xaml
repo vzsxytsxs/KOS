@@ -80,4 +80,33 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- A line of steps (KOS Builder's four, the first-boot assistant's pages): each a StepItem. A step ahead is dim, a step behind
+         has its line lit, the step in hand has line and name in the text's colour. Not a control: it shows where one is. -->
+    <Style x:Key="StepLine" TargetType="ItemsControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></Setter.Value>
+        </Setter>
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Border x:Name="line" BorderThickness="0,3,0,0" BorderBrush="{StaticResource BorderStrongBrush}" Margin="0,0,6,0" Padding="0,7,0,0">
+                        <TextBlock x:Name="name" Text="{Binding Title}" FontSize="12" Foreground="{StaticResource DimBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsDone}" Value="True">
+                            <Setter TargetName="line" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" />
+                            <Setter TargetName="name" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                            <Setter TargetName="line" Property="BorderBrush" Value="{StaticResource TextBrush}" />
+                            <Setter TargetName="name" Property="Foreground" Value="{StaticResource TextBrush}" />
+                            <Setter TargetName="name" Property="FontWeight" Value="SemiBold" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

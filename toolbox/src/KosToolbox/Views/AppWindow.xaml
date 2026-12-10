@@ -3,55 +3,117 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:KosToolbox.Views"
         xmlns:vm="clr-namespace:KosToolbox.ViewModels"
+        xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf"
         xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
         Title="{Binding Title}"
-        Width="1120" Height="760" MinWidth="860" MinHeight="500" WindowStartupLocation="CenterScreen"
+        Width="1180" Height="780" MinWidth="1000" MinHeight="500" WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource UiFont}" FontSize="13" UseLayoutRounding="True">
-    <!-- A KOS app that is one page (KOS Firewall, KOS Builder): the toolbox's header, toasts and content, without the sidebar. -->
+    <!-- A KOS app with a window of its own (KOS Firewall, KOS Builder): the toolbox's shell. The side bar has the app's name, its
+         entries and, at the foot, the app's switch; the sheet has the open entry's name and page; a row's drawer floats over the
+         sheet's right side. -->
     <Window.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
     </Window.InputBindings>
     <Grid>
-        <ItemsControl Panel.ZIndex="10" ItemsSource="{x:Static vm:Toasts.Items}" Focusable="False" ItemTemplate="{StaticResource Toast}"
-                      HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26" />
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="214" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <DockPanel>
-            <Grid DockPanel.Dock="Top" Margin="28,20,28,14">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource PageTitle}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Current.Subtitle}" Margin="0,2,0,0" />
-                </StackPanel>
-                <!-- The app's master switch (KOS Firewall on/off). -->
-                <Button Grid.Column="1" Style="{StaticResource MasterSwitch}" DataContext="{Binding Current}" Command="{Binding MasterCommand}" VerticalAlignment="Center" Margin="16,0,10,0"
-                        ToolTip="{Binding MasterTooltip}" AutomationProperties.Name="{Binding MasterText}"
-                        Visibility="{Binding MasterCommand, Converter={StaticResource NotEmptyToVis}}" />
-                <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="{Binding Current.HeaderGlyph}" VerticalAlignment="Center" Margin="0,0,4,0"
-                        Command="{Binding Current.HeaderCommand}" ToolTip="{Binding Current.HeaderTooltip}" AutomationProperties.Name="{Binding Current.HeaderTooltip}"
-                        Visibility="{Binding Current.HeaderCommand, Converter={StaticResource NotEmptyToVis}}" />
-                <Button Grid.Column="3" Style="{StaticResource IconButton}" Content="&#xE72C;" VerticalAlignment="Center"
-                        Command="{Binding RefreshCommand}" ToolTip="{x:Static t:Txt.RefreshTooltip}" AutomationProperties.Name="{x:Static t:Txt.Refresh}" />
-            </Grid>
+        <!-- Side bar. Tab goes as the eye does (entries, then the foot), not as the panel needs its children declared. -->
+        <DockPanel x:Name="SideBar" Margin="0,14,0,8">
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="SemiBold" Margin="18,0,10,12" />
+            <!-- The app's switch (KOS Firewall on and off): always in sight, whatever entry is open. A button, so a refused change never leaves it showing what isn't so. -->
+            <StackPanel x:Name="Foot" DockPanel.Dock="Bottom" DataContext="{Binding Root}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1"
+                        Visibility="{Binding MasterCommand, Converter={StaticResource NotEmptyToVis}}">
+                <Border Height="1" Background="{StaticResource BorderBrush}" Margin="8,6,8,8" />
+                <Button Style="{StaticResource NavButton}" Command="{Binding MasterCommand}" ToolTip="{Binding MasterTooltip}" AutomationProperties.Name="{Binding MasterText}">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="38" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="15" HorizontalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <CheckBox Grid.Column="2" Style="{StaticResource Switch}" IsChecked="{Binding MasterOn, Mode=OneWay}" IsHitTestVisible="False" Focusable="False"
+                                  VerticalAlignment="Center" Margin="6,0,10,0" />
+                    </Grid>
+                </Button>
+            </StackPanel>
+            <ListBox Style="{StaticResource NavList}" ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected, Mode=TwoWay}" VerticalAlignment="Top"
+                     KeyboardNavigation.TabIndex="0" AutomationProperties.Name="{x:Static t:Txt.Navigation}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:AppNavEntry}">
+                        <Grid Background="Transparent">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="38" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="15" FontWeight="Normal" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="11.5" FontWeight="Normal" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" Margin="6,0,10,0" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
 
-            <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <ScrollViewer.Style>
-                    <Style TargetType="ScrollViewer">
-                        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <!-- Notifications (toasts): at the bottom, over the content. -->
+        <ItemsControl Grid.Column="1" Panel.ZIndex="10" ItemsSource="{x:Static vm:Toasts.Items}" Focusable="False" ItemTemplate="{StaticResource Toast}"
+                      HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,34" />
+
+        <!-- The sheet: the entry's name, the page, and at its foot the page's pending bar while something waits to be applied. -->
+        <Border Grid.Column="1" Style="{StaticResource Sheet}" Margin="0,8,8,8">
+            <DockPanel>
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <!-- An open drawer (over the sheet's right side) takes its width from the page. -->
+                        <Setter Property="Margin" Value="0,0,338,0" />
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding Current.ScrollsItself}" Value="True">
-                                <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
-                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Current.Drawer}" Value="{x:Null}"><Setter Property="Margin" Value="0" /></DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </ScrollViewer.Style>
-                <ContentControl Content="{Binding Current}" Focusable="False" Margin="28,0,28,24" />
-            </ScrollViewer>
-        </DockPanel>
+                </DockPanel.Style>
+                <ContentControl DockPanel.Dock="Bottom" Content="{Binding Current.PendingBar}" Focusable="False" />
+                <Grid DockPanel.Dock="Top" Margin="26,20,22,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The open entry's name; what its page is for is the title's tooltip. -->
+                    <TextBlock Text="{Binding Selected.Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource PageTitle}">
+                                <Setter Property="ToolTip" Value="{Binding Current.Subtitle}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Current.Subtitle}" Value=""><Setter Property="ToolTip" Value="{x:Null}" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Content="{Binding Current.HeaderGlyph}" VerticalAlignment="Center" Margin="0,0,4,0"
+                            Command="{Binding Current.HeaderCommand}" ToolTip="{Binding Current.HeaderTooltip}" AutomationProperties.Name="{Binding Current.HeaderTooltip}"
+                            Visibility="{Binding Current.HeaderCommand, Converter={StaticResource NotEmptyToVis}}" />
+                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE72C;" VerticalAlignment="Center"
+                            Command="{Binding RefreshCommand}" ToolTip="{x:Static t:Txt.RefreshTooltip}" AutomationProperties.Name="{x:Static t:Txt.Refresh}" />
+                </Grid>
+
+                <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="0,0,3,6">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                            <Style.Triggers>
+                                <!-- Pages with their own (virtualized) list get the window height and scroll on their own. -->
+                                <DataTrigger Binding="{Binding Current.ScrollsItself}" Value="True">
+                                    <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <ContentControl Content="{Binding Current}" Focusable="False" w:Motion.Transition="{Binding Current}" Margin="26,0,13,18" />
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- The drawer: what a row of the page opens (PageViewModel.Drawer), floating over the sheet's right side. Esc closes it. -->
+        <ContentControl x:Name="DrawerHost" Grid.Column="1" Style="{StaticResource Drawer}" Content="{Binding Current.Drawer}" HorizontalAlignment="Right" Margin="0,8,8,8"
+                        w:Motion.Transition="{Binding Current.Drawer}"
+                        Visibility="{Binding Current.Drawer, Converter={StaticResource NotEmptyToVis}}" />
     </Grid>
 </Window>
