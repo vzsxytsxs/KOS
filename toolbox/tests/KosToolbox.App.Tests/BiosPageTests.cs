@@ -55,6 +55,7 @@ public sealed class BiosPageTests : IDisposable
 
         page.SelectedChip = page.Chips[1];
         Assert.Equal(new[] { "C States", "Spread Spectrum" }, Shown(page));
+        Assert.Equal("C States", page.View.Cast<BiosSettingRow>().First().ToString()); // what UI Automation reads for the list's row
         page.SelectedChip = page.Chips[2];                        // one filter at a time
         Assert.Equal(new[] { "Spread Spectrum", "Power Limit 1" }, Shown(page));
         Assert.False(page.OnlyNotRecommended);

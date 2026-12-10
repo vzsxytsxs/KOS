@@ -562,16 +562,16 @@ public sealed class AudioPageTests : IDisposable
             EqualizerPageViewModel.ReadStatus = _ => new EqStatus(EqDeviceState.Off, null, false);
             EqualizerPageViewModel.LoadConfig = () => new EqConfig();
             var page = new AudioPageViewModel(new FakeAudio());
-            Assert.Equal([Txt.AudioDevicesTab, Txt.AudioEqualizerTab], page.Tabs.Select(t => t.Title));
-            Assert.Same(page.Tabs[0], page.SelectedTab);                     // Devices first, as the page was
+            Assert.Equal([Txt.AudioPlaybackTab, Txt.AudioRecordingTab, Txt.AudioEqualizerTab], page.Tabs.Select(t => t.Title));
+            Assert.Same(page.Tabs[0], page.SelectedTab);                     // Playback first
             Assert.False(page.ShowsEqualizer);
             Assert.Null(page.Equalizer);
             await page.RefreshAsync();
-            Assert.Equal(0, listed);                                          // a visit of Devices doesn't read the equalizer
+            Assert.Equal(0, listed);                                          // a visit of Playback doesn't read the equalizer
 
             page.ShowEqualizer();                                             // "--equalizer" (KOS Engine's tray)
             Assert.True(page.ShowsEqualizer);
-            Assert.Same(page.Tabs[1], page.SelectedTab);
+            Assert.Same(page.Tabs[2], page.SelectedTab);
             Assert.Equal(0, listed);                                          // read by the visit, not by the switch
             await page.RefreshAsync();
             Assert.Equal(1, listed);
@@ -795,5 +795,81 @@ public sealed class AudioPageTests : IDisposable
 
         Assert.True(headset.IsGone);
         Assert.Equal("play-a", page.Selected?.Id);
+    }
+
+    [Fact]
+    public async Task EachTabShowsItsOwnDevicesAndSelectsItsDefault_ATabWithoutDevicesIsEmpty_TheTabFollowsADeviceOfTheOtherKind()
+    {
+        var svc = new FakeAudio();
+        var page = new AudioPageViewModel(svc);
+        await page.RefreshAsync();
+        Assert.Equal(new[] { "Speakers", "Headset" }, page.Devices.Select(d => d.Name));   // Playback
+        Assert.Same(page.Selected, page.SelectedDevice);
+        Assert.Equal("Speakers", page.Selected!.ToString());                                // what UI Automation reads for the list's item
+
+        page.SelectedTab = page.Tabs[1];                                                    // Recording: its devices, its default one
+        Assert.Equal(new[] { "Microphone" }, page.Devices.Select(d => d.Name));
+        Assert.Equal("rec-a", page.Selected?.Id);
+        await WaitUntil(() => svc.Calls.Contains("formats rec-a"));
+        Assert.False(page.IsEmpty);
+
+        page.SelectedDevice = null;                                                         // the list letting go of its item is not a choice
+        Assert.Equal("rec-a", page.Selected?.Id);
+
+        page.SelectedTab = page.Tabs[0];
+        Assert.Equal("play-a", page.Selected?.Id);
+        page.SelectedDevice = page.Devices[1];                                              // a click on the list
+        Assert.Equal("play-b", page.Selected?.Id);
+        page.SelectCommand.Execute(page.Recording.Single());                                // a device of the other kind: the tab follows it
+        Assert.Same(page.Tabs[1], page.SelectedTab);
+        Assert.Equal(new[] { "Microphone" }, page.Devices.Select(d => d.Name));
+
+        svc.Devices.RemoveAll(d => d.Flow == AudioFlow.Recording);                          // the tab's last device goes away: back to playback
+        await page.RefreshAsync();
+        Assert.Same(page.Tabs[0], page.SelectedTab);
+        Assert.Equal("play-a", page.Selected?.Id);
+
+        page.SelectedTab = page.Tabs[1];                                                    // opened without devices: empty, and it stays there
+        await page.RefreshAsync();
+        Assert.Same(page.Tabs[1], page.SelectedTab);
+        Assert.Null(page.Selected);
+        Assert.Empty(page.Devices);
+        Assert.True(page.IsEmpty);
+        page.SelectedTab = page.Tabs[0];
+        Assert.False(page.IsEmpty);
+    }
+
+    [Fact]
+    public void TheAdvancedGroupsHeaderSaysHowExclusiveModeAndTheEnhancementsStand()
+    {
+        AudioDeviceSettingsViewModel Device(bool? exclusive, bool? enhancementsOff) =>
+            new(new("d", "Device", AudioFlow.Playback, false, false, 0.5f, false, F24, exclusive, exclusive, enhancementsOff), new FakeAudio());
+        Assert.Equal(Txt.AudioAdvancedSummary(true, false), Device(true, false).AdvancedSummary);
+        Assert.Equal(Txt.AudioAdvancedSummary(false, true), Device(false, true).AdvancedSummary);
+        Assert.NotEqual(Txt.AudioAdvancedSummary(true, true), Txt.AudioAdvancedSummary(true, false));
+        Assert.NotEqual(Txt.AudioAdvancedSummary(true, true), Txt.AudioAdvancedSummary(false, true));
+        Assert.Equal("", Device(null, null).AdvancedSummary);                               // a device that reports neither says nothing
+        Assert.True(char.IsUpper(Txt.AudioAdvancedSummary(null, true)[0]));                 // a sentence, whichever part comes first
+    }
+
+    [Fact]
+    public async Task TheListOnScreenShowsTheChosenDeviceAlsoWhenTheTabFollowedItToTheOtherDevices()
+    {
+        var page = new AudioPageViewModel(new FakeAudio());
+        await page.RefreshAsync();
+        LayoutSystemTests.OnSta(() =>
+        {
+            // The page's list as its template binds it.
+            var list = new System.Windows.Controls.ListBox();
+            list.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(nameof(page.Devices)) { Source = page });
+            list.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
+                new System.Windows.Data.Binding(nameof(page.SelectedDevice)) { Source = page, Mode = System.Windows.Data.BindingMode.TwoWay });
+            Assert.Equal(0, list.SelectedIndex);                                            // Speakers
+
+            page.SelectCommand.Execute(page.Recording.Single());                            // the list lets go of Speakers and takes the microphones
+            Assert.Equal(1, list.Items.Count);
+            Assert.Equal("rec-a", page.Selected?.Id);                                       // letting go was not a choice
+            Assert.Equal(0, list.SelectedIndex);                                            // and the microphone shows as the chosen one
+        });
     }
 }

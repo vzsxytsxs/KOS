@@ -652,8 +652,8 @@
                 <ColumnDefinition Width="3*" />
                 <ColumnDefinition Width="1.2*" MaxWidth="170" />
                 <ColumnDefinition Width="0.7*" MaxWidth="90" />
-                <ColumnDefinition Width="1*" MaxWidth="130" />
-                <ColumnDefinition Width="2.2*" />
+                <ColumnDefinition Width="1.3*" MaxWidth="150" />
+                <ColumnDefinition Width="2*" />
                 <ColumnDefinition Width="14" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" VerticalAlignment="Center" />
@@ -686,35 +686,35 @@
             </DockPanel>
             <Border Style="{StaticResource FieldRow}">
                 <DockPanel>
-                    <ComboBox DockPanel.Dock="Right" Width="170" ItemsSource="{Binding MsiOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditMsi, Mode=TwoWay}"
+                    <ComboBox DockPanel.Dock="Right" Width="146" Margin="8,0,0,0" ItemsSource="{Binding MsiOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditMsi, Mode=TwoWay}"
                               AutomationProperties.Name="{x:Static t:Txt.LabelMsi}" />
                     <TextBlock Text="{x:Static t:Txt.LabelMsi}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
             <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.LimitHint}">
                 <DockPanel>
-                    <TextBox DockPanel.Dock="Right" Width="170" Text="{Binding EditLimit, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.LabelLimit}"
+                    <TextBox DockPanel.Dock="Right" Width="146" Margin="8,0,0,0" Text="{Binding EditLimit, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.LabelLimit}"
                              AutomationProperties.HelpText="{x:Static t:Txt.LimitHint}" />
                     <TextBlock Text="{x:Static t:Txt.LabelLimit}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
             <Border Style="{StaticResource FieldRow}">
                 <DockPanel>
-                    <ComboBox DockPanel.Dock="Right" Width="170" ItemsSource="{Binding PriorityOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditPriority, Mode=TwoWay}"
+                    <ComboBox DockPanel.Dock="Right" Width="146" Margin="8,0,0,0" ItemsSource="{Binding PriorityOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditPriority, Mode=TwoWay}"
                               AutomationProperties.Name="{x:Static t:Txt.LabelPriority}" />
                     <TextBlock Text="{x:Static t:Txt.LabelPriority}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
             <Border Style="{StaticResource FieldRow}">
                 <DockPanel>
-                    <ComboBox DockPanel.Dock="Right" Width="170" ItemsSource="{Binding PolicyOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditPolicy, Mode=TwoWay}"
+                    <ComboBox DockPanel.Dock="Right" Width="146" Margin="8,0,0,0" ItemsSource="{Binding PolicyOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditPolicy, Mode=TwoWay}"
                               AutomationProperties.Name="{x:Static t:Txt.LabelPolicy}" />
                     <TextBlock Text="{x:Static t:Txt.LabelPolicy}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
             <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.CpusHint}" ToolTipService.ShowOnDisabled="True">
                 <DockPanel>
-                    <TextBox DockPanel.Dock="Right" Width="170" Text="{Binding EditCpus, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CpusEnabled}"
+                    <TextBox DockPanel.Dock="Right" Width="146" Margin="8,0,0,0" Text="{Binding EditCpus, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CpusEnabled}"
                              AutomationProperties.Name="{x:Static t:Txt.LabelCpus}" AutomationProperties.HelpText="{x:Static t:Txt.CpusHint}" />
                     <TextBlock Text="{x:Static t:Txt.LabelCpus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DockPanel>
@@ -827,8 +827,8 @@
                         <ColumnDefinition Width="3*" />
                         <ColumnDefinition Width="1.2*" MaxWidth="170" />
                         <ColumnDefinition Width="0.7*" MaxWidth="90" />
-                        <ColumnDefinition Width="1*" MaxWidth="130" />
-                        <ColumnDefinition Width="2.2*" />
+                        <ColumnDefinition Width="1.3*" MaxWidth="150" />
+                        <ColumnDefinition Width="2*" />
                         <ColumnDefinition Width="14" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColDevice}" />

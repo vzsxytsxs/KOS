@@ -34,7 +34,7 @@
 
     <!-- One device's settings (the Audio page's detail, and the Equalizer tab's). Each control writes its change and the device is read back;
          a switch shows what was read (OneWay), its command writes the other value. The slider writes once it rests.
-         In two parts: the header (name, default badges, read error) and the cards; the Equalizer tab puts its own cards between them. -->
+         In two parts: the header (name, default badges, read error; the Equalizer tab's) and the cards; the Equalizer tab puts its own cards between them. -->
     <DataTemplate x:Key="AudioDeviceHeader">
         <StackPanel>
             <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding FlowText}" />
@@ -52,90 +52,109 @@
         </StackPanel>
     </DataTemplate>
 
-    <DataTemplate x:Key="AudioDeviceCards">
-        <!-- the device's cards in as many columns as fit (one in a normal window, two when maximized) -->
-        <w:AutoColumns MinColumnWidth="420" Spacing="10">
-            <!-- Default device: for everything (console and multimedia roles) or for communications. -->
-            <Border Style="{StaticResource AudioCard}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.AudioDefaultTitle}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding DefaultText}" Margin="0,2,0,10" />
-                    <WrapPanel>
-                        <Button Content="{x:Static t:Txt.AudioMakeDefault}" Command="{Binding MakeDefaultCommand}" Margin="0,0,8,0" />
-                        <Button Content="{x:Static t:Txt.AudioMakeCommunications}" Command="{Binding MakeCommunicationsCommand}" />
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-
-            <!-- Volume (the slider's limits come before its value, so nothing is ever coerced and written back) and mute. -->
-            <Border Style="{StaticResource AudioCard}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.AudioVolumeTitle}" Margin="0,0,0,8" />
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <Slider Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}"
-                                AutomationProperties.Name="{x:Static t:Txt.AudioVolumeTitle}" />
-                        <TextBlock Grid.Column="1" Text="{Binding VolumeText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                        <CheckBox Grid.Column="2" Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.AudioMute}" IsChecked="{Binding Muted, Mode=OneWay}"
-                                  Command="{Binding ToggleMuteCommand}" Margin="24,0,0,0" AutomationProperties.Name="{x:Static t:Txt.AudioMute}" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- Format: the formats the device takes, one per depth and rate; Apply writes the chosen one. -->
-            <Border Style="{StaticResource AudioCard}" Visibility="{Binding HasFormat, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.AudioFormatTitle}" />
-                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.AudioFormatNote}" Margin="0,2,0,10" />
-                    <StackPanel Orientation="Horizontal">
-                        <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding ChosenFormat, Mode=TwoWay}" Width="220"
-                                  AutomationProperties.Name="{x:Static t:Txt.AudioFormatTitle}" />
-                        <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyFormatCommand}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.AudioFormatOnly}" Margin="0,8,0,0"
-                               Visibility="{Binding FormatOnly, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
-            </Border>
-
-            <!-- Exclusive mode: the Sound control panel's two Advanced checkboxes; priority only counts while exclusive mode is allowed. -->
-            <Border Style="{StaticResource AudioCard}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.AudioExclusiveTitle}" Margin="0,0,0,10" />
-                    <StackPanel Visibility="{Binding HasExclusive, Converter={StaticResource BoolToVis}}">
-                        <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.AudioExclusiveAllow}" IsChecked="{Binding ExclusiveAllowed, Mode=OneWay}"
-                                  Command="{Binding ToggleExclusiveCommand}" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.AudioExclusiveAllow}" />
-                        <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.AudioExclusivePriority}" IsChecked="{Binding ExclusivePriority, Mode=OneWay}"
-                                  Command="{Binding TogglePriorityCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" AutomationProperties.Name="{x:Static t:Txt.AudioExclusivePriority}" />
-                    </StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AudioExclusiveNone}"
-                               Visibility="{Binding HasExclusive, Converter={StaticResource InverseBoolToVis}}" />
-                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.AudioExclusiveNote}" Margin="0,12,0,0" />
-                </StackPanel>
-            </Border>
-
-            <!-- Audio enhancements: only devices that have effects can turn them off. -->
-            <Border Style="{StaticResource AudioCard}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.AudioEnhancementsTitle}" Margin="0,0,0,10" />
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.AudioEnhancementsOff}" IsChecked="{Binding EnhancementsOff, Mode=OneWay}"
-                              Command="{Binding ToggleEnhancementsCommand}" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.AudioEnhancementsOff}"
-                              Visibility="{Binding HasEnhancements, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AudioNoEnhancements}"
-                               Visibility="{Binding HasEnhancements, Converter={StaticResource InverseBoolToVis}}" />
-                </StackPanel>
-            </Border>
-        </w:AutoColumns>
+    <!-- A device of the page's list: speaker or microphone, its name, then the default markers, muted and the format. -->
+    <DataTemplate x:Key="AudioDeviceTile">
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="20" Width="24" Margin="0,0,12,0" VerticalAlignment="Center" />
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                <TextBlock Style="{StaticResource OneLine}" FontSize="12" Text="{Binding Sub}" ToolTip="{Binding Sub}" />
+            </StackPanel>
+        </DockPanel>
     </DataTemplate>
 
+    <!-- What is changed all the time in one card (volume, default, format), a row each; exclusive mode and the enhancements in a closed group
+         whose header says how they stand. -->
+    <DataTemplate x:Key="AudioDeviceCards">
+        <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <!-- Volume (the slider's limits come before its value, so nothing is ever coerced and written back) and mute. -->
+                    <Border Style="{StaticResource FieldRow}" BorderThickness="0" Padding="0,2,0,11">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AudioVolumeTitle}" VerticalAlignment="Center" />
+                            <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}"
+                                    AutomationProperties.Name="{x:Static t:Txt.AudioVolumeTitle}" />
+                            <TextBlock Grid.Column="2" Text="{Binding VolumeText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                            <TextBlock Grid.Column="3" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AudioMute}" VerticalAlignment="Center" Margin="24,0,10,0" />
+                            <CheckBox Grid.Column="4" Style="{StaticResource GpuSwitch}" IsChecked="{Binding Muted, Mode=OneWay}" Command="{Binding ToggleMuteCommand}" VerticalAlignment="Center"
+                                      AutomationProperties.Name="{x:Static t:Txt.AudioMute}" />
+                        </Grid>
+                    </Border>
+                    <!-- Default device: for everything (console and multimedia roles) or for communications. -->
+                    <Border Style="{StaticResource FieldRow}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Secondary}" Width="150" Text="{x:Static t:Txt.AudioDefaultTitle}" VerticalAlignment="Center" />
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <Button Style="{StaticResource SmallButton}" Content="{x:Static t:Txt.AudioMakeDefault}" Command="{Binding MakeDefaultCommand}" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource SmallButton}" Content="{x:Static t:Txt.AudioMakeCommunications}" Command="{Binding MakeCommunicationsCommand}" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding DefaultText}" ToolTip="{Binding DefaultText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <!-- Format: the formats the device takes, one per depth and rate; Apply writes the chosen one. -->
+                    <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0" ToolTip="{x:Static t:Txt.AudioFormatNote}" Visibility="{Binding HasFormat, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Secondary}" Width="150" Text="{x:Static t:Txt.AudioFormatTitle}" VerticalAlignment="Center" />
+                            <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Formats}" SelectedItem="{Binding ChosenFormat, Mode=TwoWay}" Width="220"
+                                      AutomationProperties.Name="{x:Static t:Txt.AudioFormatTitle}" AutomationProperties.HelpText="{x:Static t:Txt.AudioFormatNote}" />
+                            <Button DockPanel.Dock="Left" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyFormatCommand}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.AudioFormatOnly}" ToolTip="{x:Static t:Txt.AudioFormatOnly}" Margin="14,0,0,0" VerticalAlignment="Center"
+                                       Visibility="{Binding FormatOnly, Converter={StaticResource BoolToVis}}" />
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Exclusive mode (the Sound control panel's two Advanced checkboxes; priority only counts while exclusive mode is allowed) and the
+                 enhancements (only a device that has effects can turn them off). -->
+            <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.Advanced}" Tag="{Binding AdvancedSummary}" Padding="14,0,14,14">
+                <StackPanel>
+                    <StackPanel ToolTip="{x:Static t:Txt.AudioExclusiveNote}" Visibility="{Binding HasExclusive, Converter={StaticResource BoolToVis}}">
+                        <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding ExclusiveAllowed, Mode=OneWay}" Command="{Binding ToggleExclusiveCommand}"
+                                          VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.AudioExclusiveAllow}" AutomationProperties.HelpText="{x:Static t:Txt.AudioExclusiveNote}" />
+                                <TextBlock Text="{x:Static t:Txt.AudioExclusiveAllow}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding ExclusivePriority, Mode=OneWay}" Command="{Binding TogglePriorityCommand}"
+                                          VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.AudioExclusivePriority}" />
+                                <TextBlock Text="{x:Static t:Txt.AudioExclusivePriority}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AudioExclusiveNone}" TextWrapping="Wrap" Margin="0,11"
+                               Visibility="{Binding HasExclusive, Converter={StaticResource InverseBoolToVis}}" />
+                    <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0" Visibility="{Binding HasEnhancements, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding EnhancementsOff, Mode=OneWay}" Command="{Binding ToggleEnhancementsCommand}"
+                                      VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.AudioEnhancementsOff}" />
+                            <TextBlock Text="{x:Static t:Txt.AudioEnhancementsOff}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0" Visibility="{Binding HasEnhancements, Converter={StaticResource InverseBoolToVis}}">
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AudioNoEnhancements}" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Expander>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- The selected device under the page's list (its name is on the list): a read error, then its settings. -->
     <DataTemplate DataType="{x:Type vm:AudioDeviceSettingsViewModel}">
         <StackPanel>
-            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource AudioDeviceHeader}" />
+            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,0,0,10"
+                       Visibility="{Binding Error, Converter={StaticResource NotEmptyToVis}}" />
             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource AudioDeviceCards}" />
         </StackPanel>
     </DataTemplate>
 
-    <!-- Audio: two tabs. Devices: playback and recording devices (280 px, scrolling on their own) and the selected device's settings beside
-         them. Equalizer (KOS Equalizer before Phase 17): its own page, with its master switch beside the tabs. -->
+    <!-- Audio: three tabs. Playback and Recording: the tab's devices on top, the chosen one's settings under them (scrolling on their own).
+         Equalizer (KOS Equalizer before Phase 17): its own page, with its master switch beside the tabs. -->
     <DataTemplate DataType="{x:Type vm:AudioPageViewModel}">
         <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14" MinHeight="34"><!-- the master switch's height: the tabs don't move when it shows -->
@@ -145,27 +164,19 @@
                 <ListBox Style="{StaticResource TabList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}" VerticalAlignment="Center"
                          AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
             </DockPanel>
-            <ContentControl Content="{Binding Equalizer}" Focusable="False" Visibility="{Binding ShowsEqualizer, Converter={StaticResource BoolToVis}}" />
-        <Grid Visibility="{Binding ShowsEqualizer, Converter={StaticResource InverseBoolToVis}}">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="280" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel Margin="0,4,0,12">
-                        <TextBlock Style="{StaticResource HomeHeader}" Text="{x:Static t:Txt.AudioPlaybackHeader}" Visibility="{Binding HasPlayback, Converter={StaticResource BoolToVis}}" />
-                        <ItemsControl ItemsSource="{Binding Playback}" ItemTemplate="{StaticResource AudioDeviceRow}" Focusable="False" />
-                        <TextBlock Style="{StaticResource HomeHeader}" Text="{x:Static t:Txt.AudioRecordingHeader}" Visibility="{Binding HasRecording, Converter={StaticResource BoolToVis}}" />
-                        <ItemsControl ItemsSource="{Binding Recording}" ItemTemplate="{StaticResource AudioDeviceRow}" Focusable="False" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AudioNone}" Margin="16,12" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" Margin="16,12"
-                                   Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
-                    </StackPanel>
-                </ScrollViewer>
-            </Border>
-            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="24,0,0,0">
-                <ContentControl Content="{Binding Selected}" Focusable="False" Margin="0,0,8,0"
-                                w:Motion.Transition="{Binding Selected}" />
-            </ScrollViewer>
-        </Grid>
+            <Grid>
+                <ContentControl Content="{Binding Equalizer}" Focusable="False" Visibility="{Binding ShowsEqualizer, Converter={StaticResource BoolToVis}}" />
+                <DockPanel Visibility="{Binding ShowsEqualizer, Converter={StaticResource InverseBoolToVis}}">
+                    <ListBox DockPanel.Dock="Top" Style="{StaticResource DeviceList}" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                             ItemTemplate="{StaticResource AudioDeviceTile}" Margin="0,0,0,4" AutomationProperties.Name="{x:Static t:Txt.PageDevices}" />
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AudioNone}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
+                               Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ContentControl Content="{Binding Selected}" Focusable="False" Margin="0,0,8,0" w:Motion.Transition="{Binding Selected}" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Grid>
         </DockPanel>
     </DataTemplate>
 </ResourceDictionary>

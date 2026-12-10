@@ -5,7 +5,8 @@ namespace KosToolbox.Core.Text;
 /// <summary>Texts for the Audio page and the per-device audio settings (its Equalizer tab shows the same panel).</summary>
 public static partial class Txt
 {
-    public static string AudioDevicesTab => L("Devices", "Dispositivos");
+    public static string AudioPlaybackTab => L("Playback", "Reprodução");
+    public static string AudioRecordingTab => L("Recording", "Gravação");
     public static string AudioEqualizerTab => L("Equalizer", "Equalizador");
     public static string PageAudio => L("Audio", "Áudio");
     public static string PageAudioSubtitle => L("Playback and recording devices: default device, volume, format, exclusive mode, enhancements and an equalizer for each.", "Dispositivos de reprodução e gravação: dispositivo padrão, volume, formato, modo exclusivo, aprimoramentos e um equalizador para cada um.");
@@ -54,6 +55,12 @@ public static partial class Txt
         (false, true) => L("the default communications device", "o dispositivo padrão de comunicações"),
         _ => L("not a default device", "não é um dispositivo padrão"),
     };
+    /// <summary>The closed Advanced group's header: how exclusive mode and the enhancements stand (a device that has neither says nothing).</summary>
+    public static string AudioAdvancedSummary(bool? exclusive, bool? enhancementsOff) => string.Join(", ", new[]
+    {
+        exclusive is not { } e ? null : e ? L("exclusive mode on", "modo exclusivo ligado") : L("exclusive mode off", "modo exclusivo desligado"),
+        enhancementsOff is not { } off ? null : off ? L("enhancements off", "aprimoramentos desligados") : L("enhancements on", "aprimoramentos ligados"),
+    }.Where(s => s is not null)) is { Length: > 0 } text ? char.ToUpper(text[0]) + text[1..] : "";
     public static string AudioDefaultLine(bool main, bool communications) => L($"This is {AudioDefaultState(main, communications)}.", $"Situação: {AudioDefaultState(main, communications)}.");
 
     /// <summary>The list's second line: the default markers, muted, and the format.</summary>

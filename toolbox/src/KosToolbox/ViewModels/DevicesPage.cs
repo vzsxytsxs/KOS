@@ -27,6 +27,7 @@ public sealed class IrqRowViewModel(PnpDevice device, InterruptConfig config, Ir
     public string Policy => Label(DevicesPageViewModel.Policies, Config.Policy)
         + (Config.Policy == Interrupts.PolicySpecified && Config.Mask is { } m ? $" ({Cpus.Format(m)})" : "");
     public string SearchText => $"{Name} {Class} {Device.InstanceId}";
+    public override string ToString() => Name; // UI Automation names a list's item by this
 
     static string Label(IReadOnlyList<OptionItem> options, uint? value) =>
         options.FirstOrDefault(o => o.Key == (value?.ToString() ?? ""))?.Label ?? value?.ToString() ?? "";

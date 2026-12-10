@@ -44,6 +44,7 @@ public sealed class BiosSettingRow : ObservableObject
 
     public BiosQuestion Question { get; }
     public string Name => Question.Name;
+    public override string ToString() => Name; // UI Automation names a list's item by this
     public string? Help => Question.Help;
     public IReadOnlyList<BiosChoice> Choices { get; }
     public bool IsChoice => Choices.Count > 0;

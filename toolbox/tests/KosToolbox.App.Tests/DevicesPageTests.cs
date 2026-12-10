@@ -55,6 +55,7 @@ public sealed class DevicesPageTests : IDisposable
         Assert.Equal(new[] { 3, 4 }, page.Chips.Select(c => c.Count));
         Assert.Same(page.Chips[0], page.SelectedChip);                       // the list opens on what supports MSI
         Assert.Equal(new[] { "Card", "Sound", "Sound 2" }, Shown(page));
+        Assert.Equal("Card", Rows()[0].ToString());                          // what UI Automation reads for the list's row
 
         page.SelectedChip = page.Chips[1];
         Assert.False(page.MsiOnly);
@@ -69,7 +70,7 @@ public sealed class DevicesPageTests : IDisposable
     }
 
     [Fact]
-    public void ARowOpensItsEditorInTheDrawer_WithWhatIsInEffect_ClosingTheDrawerLetsGoOfTheRow_ANewReadKeepsIt()
+    public void ARowOpensItsEditorInTheDrawer_WithWhatIsInEffect_ClosingTheDrawerLetsGoOfTheRow_ANewReadKeepsIt() => LayoutSystemTests.OnSta(() =>
     {
         var page = new DevicesPageViewModel();
         var rows = Rows();
@@ -93,14 +94,21 @@ public sealed class DevicesPageTests : IDisposable
         var read = Rows();
         var closed = 0;
         page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(page.Drawer) && page.Drawer is null) closed++; };
-        page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(page.IrqView)) page.Selected = null; }; // the list, on its new source
-        page.Show(read);                                                     // a new read doesn't close the drawer: the caller selects the row again
-        page.Selected = read[0];
+        var list = new System.Windows.Controls.ListBox();                    // the page's list as its template binds it
+        list.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(nameof(page.IrqView)) { Source = page });
+        list.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
+            new System.Windows.Data.Binding(nameof(page.Selected)) { Source = page, Mode = System.Windows.Data.BindingMode.TwoWay });
+        Assert.Same(rows[0], list.SelectedItem);
+        page.Show(read);                                                     // a new read: the list lets go of its row, the drawer stays...
+        page.Selected = read[0];                                             // ...and the caller selects the device's new row
         Assert.Equal(0, closed);
         Assert.Same(drawer, page.Drawer);
+        Assert.Same(read[0], list.SelectedItem);
+        Assert.Equal(0, list.SelectedIndex);
 
         page.Drawer = null;                                                  // Esc on the window
         Assert.Null(page.Selected);
         Assert.False(page.HasSelection);
-    }
+        Assert.Equal(-1, list.SelectedIndex);
+    });
 }
