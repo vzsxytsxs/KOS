@@ -558,7 +558,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         TrackUndo();
     }
     /// <summary>The window's bar belongs to the tab: Overclock's, DRS's, or none where a change is written at once.</summary>
-    internal PendingBar? BarFor(string tab) => tab switch { "overclock" => _ocBar, "drs" => Drs.Bar, _ => null };
+    internal PendingBar? BarFor(string tab) => tab switch { "overclock" => _ocBar, "drs" => Drs.Bar, "display" => Display.Bar, _ => null };
     void UpdateBar() => _ocBar.Count = Math.Max(PendingCount, HasErrors ? 1 : 0);
     /// <summary>What the card has (as read), shown as the staged values. The tests give a made-up card.</summary>
     internal void ShowState(GpuState? state) { _state = state; LoadStaged(); }

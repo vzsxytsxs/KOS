@@ -73,6 +73,7 @@ public sealed class GpuPageTests : IDisposable
         Assert.Equal(Txt.GpuOcUndo, bar.ExtraText);
         Assert.Same(page.UndoCommand, bar.ExtraCommand);
         Assert.Same(page.Drs.Bar, page.BarFor("drs"));            // each tab that stages changes has its own bar...
+        Assert.Same(page.Display.Bar, page.BarFor("display"));
         Assert.Null(page.BarFor("settings"));                     // ...and a tab that writes at once has none
 
         page.PowerText = "90";
