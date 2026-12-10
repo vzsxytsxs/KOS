@@ -53,26 +53,31 @@ public sealed partial class PeripheralRowViewModel
             : Array.Empty<SabreButtonViewModel>();
     }
 
-    Task ApplyCorsairButton(SabreButtonViewModel b)
+    Task ApplyCorsairButton(SabreButtonViewModel b) => Write(b.Label, () =>
     {
-        if (b.Function?.Action is not { } action) return Invalid(Txt.CorsairButtonInvalid);
+        if (b.Unchanged) return null;
+        if (b.Function?.Action is not { } action) throw new FormatException(Txt.CorsairButtonInvalid);
         var key = b.Key;
-        return Write(b.Label, d => ((SabreDriver)d).SetButton(key, action));
-    }
+        return d => ((SabreDriver)d).SetButton(key, action);
+    }, back: b.Back);
 }
 
-/// <summary>One of the SABRE's five buttons: a function from the list; Apply writes it to the mouse.</summary>
+/// <summary>One of the SABRE's five buttons: a function from the list; choosing one writes it to the mouse.</summary>
 public sealed class SabreButtonViewModel : ObservableObject
 {
     SabreFunction? _function;
+    readonly SabreFunction _read;
 
     public SabreButtonViewModel(int key, string label, SabreAction? now, Func<SabreButtonViewModel, Task> apply)
     {
         Key = key;
         Label = label;
-        _function = SabreButtons.Choices.First(f => f.Action == now);
+        _function = _read = SabreButtons.Choices.First(f => f.Action == now);
         ApplyCommand = new AsyncCommand(() => apply(this));
     }
+
+    internal bool Unchanged => _function == _read;
+    internal void Back() => Function = _read;
 
     public int Key { get; }
     public string Label { get; }

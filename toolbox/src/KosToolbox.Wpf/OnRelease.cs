@@ -1,0 +1,40 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+
+namespace KosToolbox.Wpf;
+
+/// <summary>
+/// Runs a command when the user lets go of a control: a slider on mouse up (the end of a drag or of a click on its track) and on key up,
+/// a text box when it loses focus (Enter releases it: <see cref="FocusRelease"/>), a list when a choice made on it changes its selection.
+/// The control's own binding has updated by then; the command writes what the control shows and decides by itself whether there is
+/// anything to write (it is run whatever its CanExecute says: a release while the last one is still being written must not be lost).
+/// </summary>
+public static class OnRelease
+{
+    public static readonly DependencyProperty CommandProperty =
+        DependencyProperty.RegisterAttached("Command", typeof(ICommand), typeof(OnRelease), new PropertyMetadata(null, Changed));
+    public static ICommand? GetCommand(DependencyObject d) => (ICommand?)d.GetValue(CommandProperty);
+    public static void SetCommand(DependencyObject d, ICommand? value) => d.SetValue(CommandProperty, value);
+
+    static void Changed(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is not null) return; // hooked once; the command is read when a release happens
+        switch (d)
+        {
+            case Slider slider:
+                slider.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => Run(slider)), handledEventsToo: true);
+                slider.KeyUp += (_, _) => Run(slider);
+                break;
+            case TextBox box:
+                box.LostFocus += (_, _) => Run(box);
+                break;
+            case Selector list: // only a choice made on the list: a selection the view model set (a new read) is not a release
+                list.SelectionChanged += (_, a) => { if (list.IsKeyboardFocusWithin && ReferenceEquals(a.OriginalSource, list)) Run(list); };
+                break;
+        }
+    }
+
+    static void Run(DependencyObject d) => GetCommand(d)?.Execute(null);
+}

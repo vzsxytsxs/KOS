@@ -244,7 +244,8 @@
     </DataTemplate>
 
     <!-- The selected device's controls (the picture sits beside them, outside the scroll): name, status, Performance, Lighting,
-         Gamemode profile, Power, Info and the HID collections. A slider only moves its box and the picture; Apply writes once and reads back. -->
+         Gamemode profile, Power, Info and the HID collections. A control writes when it is let go (w:OnRelease: a slider on mouse up or key up, a box on
+         Enter or when it loses focus, a list on a choice): written once, read back, and the line under the name says what the device has. -->
     <DataTemplate DataType="{x:Type vm:PeripheralRowViewModel}">
         <StackPanel>
             <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding KindText}" />
@@ -265,8 +266,23 @@
                        Visibility="{Binding Error, Converter={StaticResource NotEmptyToVis}}" />
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralReading}" Margin="0,0,0,10"
                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+            <!-- What the last change did, as read back from the device (or why it was not made). -->
+            <DockPanel Margin="0,0,8,10" Visibility="{Binding Result, Converter={StaticResource NotEmptyToVis}}">
+                <Ellipse DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse" BasedOn="{StaticResource StateDot}">
+                            <Setter Property="Fill" Value="{StaticResource GoodBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ResultKind}" Value="warn"><Setter Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding ResultKind}" Value="error"><Setter Property="Fill" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Result}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
 
-            <!-- Performance: DPI, stages, polling rate. A control shows only when the driver read its value; Apply only when it can write it. -->
+            <!-- Performance: DPI, stages, polling rate. A control shows only when the driver read its value and is enabled only when it can write it. -->
             <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding HasPerformance, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralPerformance}" Margin="0,0,0,12" />
@@ -278,9 +294,8 @@
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="76" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding DpiLogMin}" Maximum="{Binding DpiLogMax}" IsSnapToTickEnabled="False" SmallChange="0.02"
-                                    LargeChange="0.1" Value="{Binding DpiSlider, Mode=TwoWay}" IsEnabled="{Binding CanDpi}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
-                            <TextBox Grid.Column="2" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanDpi}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
-                            <Button Grid.Column="3" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyDpiCommand}" Margin="8,0,0,0" Visibility="{Binding CanDpi, Converter={StaticResource BoolToVis}}" />
+                                    LargeChange="0.1" Value="{Binding DpiSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplyDpiCommand}" IsEnabled="{Binding CanDpi}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
+                            <TextBox Grid.Column="2" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyDpiCommand}" IsEnabled="{Binding CanDpi}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
                         </Grid>
                     </StackPanel>
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding HasStages, Converter={StaticResource BoolToVis}}">
@@ -318,10 +333,9 @@
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralBrightness}" />
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="76" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <Slider Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding BrightnessSlider, Mode=TwoWay}" IsEnabled="{Binding CanBrightness}"
+                            <Slider Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding BrightnessSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplyBrightnessCommand}" IsEnabled="{Binding CanBrightness}"
                                     AutomationProperties.Name="{x:Static t:Txt.PeripheralBrightness}" />
-                            <TextBox Grid.Column="2" Text="{Binding BrightnessText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBrightness}" AutomationProperties.Name="{x:Static t:Txt.PeripheralBrightness}" />
-                            <Button Grid.Column="3" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyBrightnessCommand}" Margin="8,0,0,0" Visibility="{Binding CanBrightness, Converter={StaticResource BoolToVis}}" />
+                            <TextBox Grid.Column="2" Text="{Binding BrightnessText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyBrightnessCommand}" IsEnabled="{Binding CanBrightness}" AutomationProperties.Name="{x:Static t:Txt.PeripheralBrightness}" />
                         </Grid>
                     </StackPanel>
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding HasLighting, Converter={StaticResource BoolToVis}}">
@@ -333,8 +347,7 @@
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralColor}" />
                         <ItemsControl Style="{StaticResource PeriSwatches}" ItemsSource="{Binding Swatches}" Tag="{Binding SwatchCommand}" Margin="0,0,0,2" IsEnabled="{Binding CanLighting}" />
                         <StackPanel Orientation="Horizontal">
-                            <TextBox Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" IsEnabled="{Binding CanLighting}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyColorCommand}" Margin="8,0,0,0" Visibility="{Binding CanLighting, Converter={StaticResource BoolToVis}}" />
+                            <TextBox Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" w:OnRelease.Command="{Binding ApplyColorCommand}" IsEnabled="{Binding CanLighting}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
                         </StackPanel>
                     </StackPanel>
                     <!-- Dock only: KOS Governor sets the ring's live color from the mouse battery. -->
@@ -354,7 +367,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- Switches (magnetic keyboards): one travel for every key of the active profile, stored in the keyboard; one Apply writes it all and reads it back. -->
+            <!-- Switches (magnetic keyboards): one travel for every key of the active profile, stored in the keyboard; any of its controls let go writes it all and reads it back. -->
             <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding HasSwitches, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralSwitches}" />
@@ -420,29 +433,28 @@
                         </DockPanel>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
-                            <Slider Style="{StaticResource GpuSlider}" Minimum="0.1" Maximum="3.3" SmallChange="0.05" LargeChange="0.1" Value="{Binding ActuationSlider, Mode=TwoWay}"
+                            <Slider Style="{StaticResource GpuSlider}" Minimum="0.1" Maximum="3.3" SmallChange="0.05" LargeChange="0.1" Value="{Binding ActuationSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplySwitchesCommand}"
                                     IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralActuation}" />
-                            <TextBox Grid.Column="2" Text="{Binding ActuationText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralActuation}" />
+                            <TextBox Grid.Column="2" Text="{Binding ActuationText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralActuation}" />
                         </Grid>
                     </StackPanel>
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralRapidTrigger}" IsChecked="{Binding RapidTrigger}" IsEnabled="{Binding CanSwitches}"
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralRapidTrigger}" IsChecked="{Binding RapidTrigger}" Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}"
                               HorizontalAlignment="Left" Margin="0,0,0,12" />
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <StackPanel IsEnabled="{Binding RapidTrigger}">
                             <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralRtPress}" />
-                            <TextBox Text="{Binding RtPressText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRtPress}" />
+                            <TextBox Text="{Binding RtPressText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRtPress}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" IsEnabled="{Binding RapidTrigger}">
                             <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralRtRelease}" />
-                            <TextBox Text="{Binding RtReleaseText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRtRelease}" />
+                            <TextBox Text="{Binding RtReleaseText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRtRelease}" />
                         </StackPanel>
                         <StackPanel Grid.Column="4">
                             <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralDeadZone}" />
-                            <TextBox Text="{Binding DeadZoneText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDeadZone}" />
+                            <TextBox Text="{Binding DeadZoneText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDeadZone}" />
                         </StackPanel>
                     </Grid>
-                    <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplySwitchesCommand}" HorizontalAlignment="Left" Visibility="{Binding CanSwitches, Converter={StaticResource BoolToVis}}" />
                     <!-- Key mode: one chosen key (two for snap tap); written to the active profile and read back. -->
                     <StackPanel Margin="0,16,0,0" Visibility="{Binding HasKeyCaps, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralKeyMode}" />
@@ -490,7 +502,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyModeCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                            <Button Content="{x:Static t:Txt.PeripheralModeSet}" Command="{Binding ApplyModeCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
                         </StackPanel>
                     </StackPanel>
                     <!-- Remap: the chosen key's base and Fn-layer key; Restore default puts back the catalog's factory key. -->
@@ -500,16 +512,15 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Style="{StaticResource GpuHint}" Text="{Binding RemapKeyLabel}" Margin="0,0,0,4" />
-                                <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding RemapKey}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRemapKey}" />
+                                <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding RemapKey}" w:OnRelease.Command="{Binding ApplyRemapCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRemapKey}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Style="{StaticResource GpuHint}" Text="{Binding RemapFnLabel}" Margin="0,0,0,4" />
-                                <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding RemapFn}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRemapFn}" />
+                                <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding RemapFn}" w:OnRelease.Command="{Binding ApplyRemapCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRemapFn}" />
                             </StackPanel>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyRemapCommand}" />
-                            <Button Content="{x:Static t:Txt.PeripheralRemapDefault}" Command="{Binding RemapDefaultCommand}" Margin="8,0,0,0" />
+                            <Button Content="{x:Static t:Txt.PeripheralRemapDefault}" Command="{Binding RemapDefaultCommand}" />
                         </StackPanel>
                     </StackPanel>
                     <!-- Per-key colors: painted on this page (the keyboard can't report them) and sent whole; the toast says it isn't confirmed. -->
@@ -651,8 +662,7 @@
                                     <Grid Margin="0,0,0,6">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Functions}" SelectedItem="{Binding Function}" AutomationProperties.Name="{Binding Label}" />
-                                        <Button Grid.Column="2" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyCommand}" Margin="8,0,0,0" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Functions}" SelectedItem="{Binding Function}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{Binding Label}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -678,9 +688,8 @@
                                 <Grid Margin="0,0,0,6">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="64" /><ColumnDefinition Width="80" /><ColumnDefinition Width="8" /><ColumnDefinition Width="90" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                    <TextBox Grid.Column="1" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
-                                    <TextBox Grid.Column="3" Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
-                                    <Button Grid.Column="4" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyCommand}" Margin="8,0,0,0" />
+                                    <TextBox Grid.Column="1" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
+                                    <TextBox Grid.Column="3" Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -688,15 +697,13 @@
 
                     <DockPanel Margin="0,10,0,6">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBox Text="{Binding DeepSleepText, UpdateSourceTrigger=PropertyChanged}" Width="60" AutomationProperties.Name="{x:Static t:Txt.SharkDeepSleep}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding DeepSleepCommand}" Margin="8,0,0,0" />
+                            <TextBox Text="{Binding DeepSleepText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding DeepSleepCommand}" Width="60" AutomationProperties.Name="{x:Static t:Txt.SharkDeepSleep}" />
                         </StackPanel>
                         <TextBlock Text="{x:Static t:Txt.SharkDeepSleep}" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </DockPanel>
                     <DockPanel Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBox Text="{Binding DebounceText, UpdateSourceTrigger=PropertyChanged}" Width="60" AutomationProperties.Name="{x:Static t:Txt.SharkDebounce}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding DebounceCommand}" Margin="8,0,0,0" />
+                            <TextBox Text="{Binding DebounceText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding DebounceCommand}" Width="60" AutomationProperties.Name="{x:Static t:Txt.SharkDebounce}" />
                         </StackPanel>
                         <TextBlock Text="{x:Static t:Txt.SharkDebounce}" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </DockPanel>
@@ -710,13 +717,12 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Functions}" SelectedItem="{Binding Function}" AutomationProperties.Name="{Binding Label}" />
-                                        <Button Grid.Column="2" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyCommand}" Margin="8,0,0,0" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Functions}" SelectedItem="{Binding Function}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{Binding Label}" />
                                     </Grid>
                                     <Grid Margin="130,6,0,0" Visibility="{Binding IsKey, Converter={StaticResource BoolToVis}}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
-                                        <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding Key}" AutomationProperties.Name="{x:Static t:Txt.SharkFnKey}" />
-                                        <ComboBox Grid.Column="2" ItemsSource="{Binding Modifiers}" SelectedIndex="{Binding ModifierIndex}" />
+                                        <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding Key}" AutomationProperties.Name="{x:Static t:Txt.SharkFnKey}" w:OnRelease.Command="{Binding ApplyCommand}" />
+                                        <ComboBox Grid.Column="2" ItemsSource="{Binding Modifiers}" SelectedIndex="{Binding ModifierIndex}" w:OnRelease.Command="{Binding ApplyCommand}" />
                                     </Grid>
                                 </StackPanel>
                             </DataTemplate>
@@ -751,15 +757,13 @@
                               ToolTip="{x:Static t:Txt.PeripheralShowInTrayNote}" Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}" />
                     <DockPanel Margin="0,0,0,10" Visibility="{Binding HasSleep, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBox Text="{Binding SleepText, UpdateSourceTrigger=PropertyChanged}" Width="60" IsEnabled="{Binding CanSleep}" AutomationProperties.Name="{x:Static t:Txt.PeripheralSleep}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplySleepCommand}" Margin="8,0,0,0" Visibility="{Binding CanSleep, Converter={StaticResource BoolToVis}}" />
+                            <TextBox Text="{Binding SleepText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySleepCommand}" Width="60" IsEnabled="{Binding CanSleep}" AutomationProperties.Name="{x:Static t:Txt.PeripheralSleep}" />
                         </StackPanel>
                         <TextBlock Text="{x:Static t:Txt.PeripheralSleep}" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </DockPanel>
                     <DockPanel Visibility="{Binding HasLow, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBox Text="{Binding LowText, UpdateSourceTrigger=PropertyChanged}" Width="60" IsEnabled="{Binding CanLow}" AutomationProperties.Name="{x:Static t:Txt.PeripheralLowBattery}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyLowCommand}" Margin="8,0,0,0" Visibility="{Binding CanLow, Converter={StaticResource BoolToVis}}" />
+                            <TextBox Text="{Binding LowText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyLowCommand}" Width="60" IsEnabled="{Binding CanLow}" AutomationProperties.Name="{x:Static t:Txt.PeripheralLowBattery}" />
                         </StackPanel>
                         <TextBlock Text="{x:Static t:Txt.PeripheralLowBattery}" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </DockPanel>
