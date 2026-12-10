@@ -104,35 +104,75 @@
         </Border>
     </DataTemplate>
 
-    <!-- One debloat function: the box runs it, and only the name shows; what it does is in the tooltip. -->
-    <ItemsPanelTemplate x:Key="DebloatRows"><WrapPanel /></ItemsPanelTemplate>
+    <!-- One debloat function: a line with its box (the box runs it at once) and what it needs; what it does opens on the line's click. -->
+    <DataTemplate x:Key="DebloatMore">
+        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Description}" TextWrapping="Wrap" />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:DebloatOptionViewModel}">
-        <Border Style="{StaticResource Card}" Width="340" Margin="0,0,8,8" Padding="12,10" ToolTip="{Binding Description}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <CheckBox IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanClick}" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="{Binding Name}" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource CardTitle}" FontSize="13.5" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
-                </StackPanel>
-                <TextBlock Grid.Column="2" Style="{StaticResource Icon}" Text="&#xEA18;" FontSize="12" Margin="8,0,0,0" Foreground="{StaticResource TextSecondaryBrush}"
-                           ToolTip="{x:Static t:Txt.NeedsAdminTooltip}" AutomationProperties.Name="{x:Static t:Txt.NeedsAdminTooltip}"
-                           Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}" />
-            </Grid>
-        </Border>
+        <Expander Style="{StaticResource SettingItem}" Content="{Binding}" ContentTemplate="{StaticResource DebloatMore}"
+                  AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Description}">
+            <Expander.Header>
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanClick}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="{Binding Name}" />
+                    <Border DockPanel.Dock="Right" Style="{StaticResource Pill}" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="{x:Static t:Txt.NeedsAdminTooltip}"
+                            Visibility="{Binding ShowAdminBadge, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{x:Static t:Txt.AdminBadge}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
+                    </StackPanel>
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
+    </DataTemplate>
+    <!-- A preset is a button that keeps the box's state and its click: a tick when applied (the click undoes it), a dash when partly
+         (the click finishes it). What it does is its tooltip. -->
+    <Style x:Key="PresetButton" TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Grid SnapsToDevicePixels="True" MinHeight="26">
+                        <Border Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" />
+                        <Border Margin="1" CornerRadius="{StaticResource ChipRadius}" Background="{StaticResource HoverBrush}" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
+                        <StackPanel Orientation="Horizontal" Margin="9,2" VerticalAlignment="Center">
+                            <TextBlock x:Name="mark" Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="10" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="mark" Property="Visibility" Value="Visible" /></Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="mark" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="mark" Property="Text" Value="&#xE738;" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <DataTemplate x:Key="DebloatPreset">
+        <StackPanel Margin="0,0,8,0">
+            <CheckBox Style="{StaticResource PresetButton}" Content="{Binding Name}" IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanClick}" ToolTip="{Binding Description}"
+                      AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Description}" />
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OperationMessage}" />
+        </StackPanel>
     </DataTemplate>
 
     <!-- OBS profile form. -->
     <DataTemplate DataType="{x:Type vm:ObsProfileViewModel}">
-        <Border Style="{StaticResource Card}">
+        <!-- Inside OBS Studio's group, over its functions: what the profile sets is the title's tooltip. -->
+        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="14,10,14,12">
             <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.ObsProfileTitle}" Margin="0,0,0,2" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ObsProfileInfo}" TextWrapping="Wrap" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding ActiveText}" Margin="0,3,0,10" />
+                <DockPanel Margin="0,0,0,10">
+                    <TextBlock Text="{x:Static t:Txt.ObsProfileTitle}" FontWeight="SemiBold" ToolTip="{x:Static t:Txt.ObsProfileInfo}" VerticalAlignment="Center" />
+                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding ActiveText}" ToolTip="{Binding ActiveText}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </DockPanel>
                 <WrapPanel>
                     <StackPanel Margin="0,0,12,6">
                         <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ObsResolution}" Margin="0,0,0,4" />
@@ -157,44 +197,30 @@
         </Border>
     </DataTemplate>
 
-    <!-- An installed app: header that expands to its functions. -->
+    <!-- An installed app: a closed group whose header says how many of its functions are applied; inside, the presets and a line per function. -->
     <DataTemplate DataType="{x:Type vm:DebloatAppViewModel}">
-        <StackPanel Margin="0,0,0,8">
-            <ToggleButton Cursor="Hand" IsChecked="{Binding IsExpanded, Mode=TwoWay}" FocusVisualStyle="{StaticResource FocusVisual}" AutomationProperties.Name="{Binding Header}">
-                <ToggleButton.Template>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border Background="Transparent" Padding="2,6,2,8">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="chev" Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="10" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
-                                <Image Source="{Binding Icon}" Width="20" Height="20" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
-                                <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding Header}" VerticalAlignment="Center" Margin="0" />
-                            </StackPanel>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="False">
-                                <Setter TargetName="chev" Property="w:Motion.Angle" Value="-90" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </ToggleButton.Template>
-            </ToggleButton>
-            <StackPanel Visibility="Collapsed" Opacity="0" w:Motion.RevealWhen="{Binding IsExpanded}">
+        <Expander Style="{StaticResource GroupCard}" Header="{Binding Header}" Tag="{Binding Summary}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Padding="0" Margin="0,0,0,8">
+            <StackPanel>
                 <ContentPresenter Content="{Binding ObsProfile}" Visibility="{Binding ObsProfile, Converter={StaticResource NotEmptyToVis}}" />
-                <StackPanel Visibility="{Binding HasPresets, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.DebloatPresets}" Margin="2,0,0,8" />
-                    <ItemsControl ItemsSource="{Binding Presets}" ItemsPanel="{StaticResource DebloatRows}" Focusable="False" Margin="0,0,0,6" />
-                    <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.DebloatFunctions}" Margin="2,0,0,8" />
-                </StackPanel>
-                <ItemsControl ItemsSource="{Binding Functions}" ItemsPanel="{StaticResource DebloatRows}" Focusable="False" />
+                <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="14,8" Visibility="{Binding HasPresets, Converter={StaticResource BoolToVis}}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{x:Static t:Txt.DebloatPresets}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <ItemsControl ItemsSource="{Binding Presets}" ItemTemplate="{StaticResource DebloatPreset}" Focusable="False" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DebloatPresets}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </DockPanel>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Functions}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.DebloatFunctions}" />
             </StackPanel>
-        </StackPanel>
+        </Expander>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:DebloatPageViewModel}">
         <StackPanel>
-            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DebloatIntro}" TextWrapping="Wrap" Margin="0,0,0,10" />
+            <!-- What ticking does and why the boxes are read every time is this line's tooltip. -->
+            <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.DebloatReadNote}" ToolTip="{x:Static t:Txt.DebloatIntro}" Margin="0,0,0,10" />
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DebloatNoApps}" TextWrapping="Wrap"
-                       Visibility="{Binding HasDebloatApps, Converter={StaticResource InverseBoolToVis}}" />
+                       Visibility="{Binding ShowNoApps, Converter={StaticResource BoolToVis}}" />
             <ItemsControl ItemsSource="{Binding DebloatApps}" Focusable="False" />
         </StackPanel>
     </DataTemplate>

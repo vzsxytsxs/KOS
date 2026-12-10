@@ -4,8 +4,11 @@ public static partial class Txt
 {
     public static string PageDebloat => "Debloat"; // the word Brazilian users know; "Limpeza" is Storage › Cleanup
     public static string PageDebloatSubtitle => L("Telemetry, ads and extras of the installed apps, read from each app on every visit.", "Telemetria, anúncios e extras dos aplicativos instalados, lidos de cada aplicativo a cada visita.");
-    public static string DebloatIntro => L("Ticking a box runs that function right away; unticking undoes it, when it can be undone. App updates can bring things back: the boxes are read from the app every time. Hover a function to see what it does.",
-        "Marcar uma caixa executa a função na hora; desmarcar a desfaz, quando dá para desfazer. Atualizações do aplicativo podem trazer coisas de volta: as caixas são lidas do aplicativo toda vez. Passe o mouse sobre uma função para ver o que ela faz.");
+    public static string DebloatIntro => L("Ticking a box runs that function right away; unticking undoes it, when it can be undone. App updates can bring things back: the boxes are read from the app every time. Click a function's line to see what it does.",
+        "Marcar uma caixa executa a função na hora; desmarcar a desfaz, quando dá para desfazer. Atualizações do aplicativo podem trazer coisas de volta: as caixas são lidas do aplicativo toda vez. Clique na linha de uma função para ver o que ela faz.");
+    public static string DebloatReadNote => L("Read from each app on every visit", "Lido de cada aplicativo a cada visita");
+    public static string DebloatAppliedCount(int n, int m) => L($"{n} of {m} applied", $"{n} de {m} aplicadas");
+    public static string DebloatFunctionCount(int n) => n == 1 ? L("1 function", "1 função") : L($"{n} functions", $"{n} funções");
     public static string DebloatPresets => L("Presets", "Predefinições");
     public static string DebloatFunctions => L("Functions", "Funções");
     public static string DebloatNoApps => L("None of the supported apps is installed: Discord, Spotify, Chrome, Brave, Firefox, LibreWolf, Thorium or OBS Studio.", "Nenhum dos aplicativos suportados está instalado: Discord, Spotify, Chrome, Brave, Firefox, LibreWolf, Thorium ou OBS Studio.");
