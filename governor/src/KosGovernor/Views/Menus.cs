@@ -68,6 +68,32 @@ static class Menus
     static string? CurrentSpec(ulong? mask, ulong all, bool zeroIsAll = false) =>
         mask is null ? null : mask == all || (zeroIsAll && mask == 0) ? CpuSpec.All : CpuSpec.FormatList(mask.Value);
 
+    // ---------- columns ----------
+
+    /// <summary>A table's Columns button: one entry per column, ticked while it shows. A tick is saved at once.</summary>
+    /// <summary>The processes the chosen rows stand for: a service's row counts as the process that hosts it, once.</summary>
+    public static List<ProcessRow> Owners(IEnumerable<ProcessRow> rows) => rows.Select(r => r.Parent ?? r).Distinct().ToList();
+
+    public static ContextMenu ForColumns(IEnumerable<ColumnOption> columns)
+    {
+        var menu = new ContextMenu();
+        foreach (var column in columns)
+        {
+            var item = new MenuItem { Header = column.Label, IsCheckable = true, IsChecked = column.IsVisible, StaysOpenOnClick = true };
+            item.Click += (_, _) => column.IsVisible = item.IsChecked;
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    public static void OpenColumns(Button button, IEnumerable<ColumnOption> columns)
+    {
+        var menu = ForColumns(columns);
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
     // ---------- processes ----------
 
     public static ContextMenu ForProcesses(MainViewModel vm, IList<ProcessRow> rows, Action<ProcessRow> openThreads)
@@ -107,7 +133,7 @@ static class Menus
         menu.Items.Add(new Separator());
 
         // Suspend/terminate always apply to the program (a service rule only applies adjustments).
-        var owners = rows.Select(r => r.Parent ?? r).Distinct().ToList();
+        var owners = Owners(rows);
         var ownerRule = single ? processRule : null;
         menu.Items.Add(Sub(Txt.GcSuspend, new object[]
         {
@@ -143,10 +169,10 @@ static class Menus
         KosToolbox.Core.Settings.GameWindowsSettings? s = null;
         try { s = KosToolbox.Core.Settings.GameSettings.Read(path); }
         catch (Exception ex) { Log.Warn($"Game settings: reading {path} failed: {ex.Message}"); }
-        MenuItem Toggle(GameSetting what, bool current) => Item(char.ToUpper(GameSettingsWindow.Name(what)[0]) + GameSettingsWindow.Name(what)[1..], () =>
+        MenuItem Toggle(GameSetting what, bool current) => Item(GameSettingsView.Label(what), () =>
         {
-            var (_, error) = GameSettingsWindow.Apply(path, what, !current);
-            vm.Report(error ?? GameSettingsWindow.Done(path, what, !current), error is not null);
+            var (_, error) = GameSettingsView.Apply(path, what, !current);
+            vm.Report(error ?? GameSettingsView.Done(path, what, !current), error is not null);
         }, isChecked: current);
         var items = new List<object>();
         if (s is not null)
@@ -156,7 +182,7 @@ static class Menus
             items.Add(Toggle(GameSetting.HighPerformanceGpu, s.HighPerformanceGpu));
             items.Add(new Separator());
         }
-        items.Add(Item(Txt.GcAllPrograms, () => GameSettingsWindow.ShowSingle(vm)));
+        items.Add(Item(Txt.GcAllPrograms, () => GamesView.ShowWindowsSettings(vm)));
         return Sub(Txt.GcWindowsSettingsMenu, items);
     }
 
@@ -186,7 +212,7 @@ static class Menus
 
     // ---------- threads ----------
 
-    public static ContextMenu ForThreads(ThreadsWindow window, IList<ThreadRow> rows)
+    public static ContextMenu ForThreads(ThreadsView window, IList<ThreadRow> rows)
     {
         var menu = new ContextMenu();
         if (rows.Count == 0) return menu;

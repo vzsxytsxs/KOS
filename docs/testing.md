@@ -70,6 +70,7 @@ The SDK is in `%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe` (the `dotnet` in Prog
 $dotnet = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe"
 & $dotnet test toolbox\tests\KosToolbox.Core.Tests -c Release --nologo -v q
 & $dotnet test governor\tests\KosGovernor.Core.Tests -c Release --nologo -v q
+& $dotnet test governor\tests\KosGovernor.App.Tests -c Release --nologo -v q   # the Governor's WPF app: navigation, drawers, views from their source
 & $dotnet build toolbox\src\KosToolbox -c Release -v q --nologo     # the tests don't compile the WPF app
 python -I -B scripts\vm\test_server.py                              # rules of the VM job channel server
 powershell -File scripts\check-repo.ps1                             # repository hygiene (see below)

@@ -33,7 +33,6 @@ public sealed class MainViewModel : ObservableObject
     string? _message;
     bool _refreshing, _engineRunning, _gamemode, _messageIsError;
     DateTime _configStamp;
-    SectionItem _section;
 
     public MainViewModel()
     {
@@ -41,12 +40,12 @@ public sealed class MainViewModel : ObservableObject
         View = (ListCollectionView)CollectionViewSource.GetDefaultView(Rows);
         View.Filter = o => o is ProcessRow r && Matches(r);
         View.CustomSort = new ProcessComparer("Name", true);
-        Sections = new[]
+        Nav.PropertyChanged += (_, e) =>
         {
-            new SectionItem("Processes", Txt.GcSecProcesses, "\uE8FD"), new SectionItem("Rules", Txt.GcSecRules, "\uE9D5"), new SectionItem("Gamemode", "Gamemode", "\uE7FC"),
-            new SectionItem("Director", Txt.EngDirSection, "\uE9D9"), new SectionItem("Masks", Txt.GcSecMasks, "\uE950"), new SectionItem("Rtss", "RTSS", "\uE7F4"), new SectionItem("Replay", Txt.GameReplayLabel, "\uE714"), new SectionItem("Panel", Txt.PanelNoticeTitle, "\uE8A1"),new SectionItem("Settings", Txt.PageSettings, "\uE713"),
+            if (e.PropertyName != nameof(Nav.Page)) return;
+            Raise(nameof(ShowConfig));
+            if (Nav.Page == "Replay") Config.ProbeReplay();
         };
-        _section = Sections[0];
         Panel = new ProcessPanelViewModel(this);
         Director = new DirectorViewModel(() => ShowSection("Gamemode"));
         Config.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ConfigViewModel.StartWithWindows) or nameof(ConfigViewModel.SignInProblem)) Raise(nameof(EngineNote)); };
@@ -64,27 +63,20 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<ProcessRow> Rows { get; } = new();
     public ListCollectionView View { get; }
     public ICommand ToggleGamemodeCommand { get; }
-    public IReadOnlyList<SectionItem> Sections { get; }
+    /// <summary>The sidebar's sections, their tabs and the page shown.</summary>
+    public Nav Nav { get; } = new();
     /// <summary>The details panel under the process list (the selected processes).</summary>
     public ProcessPanelViewModel Panel { get; }
     /// <summary>The thread director's state from KOS Engine (Director page, Processes column), read at every refresh.</summary>
     public DirectorViewModel Director { get; }
-    public ICommand OpenDirectorCommand => new RelayCommand(() => ShowSection("Director"));
+    /// <summary>The Director section; with a parameter, that page of it ("DirectorSettings").</summary>
+    public ICommand OpenDirectorCommand => new RelayCommand(p => ShowSection(p as string ?? "Director"));
 
-    /// <summary>Processes, or one of the configuration views (Rules, Gamemode, CPU masks, RTSS, Settings = ConfigViewModel's tabs).</summary>
-    public SectionItem SelectedSection
-    {
-        get => _section;
-        set
-        {
-            if (value is null || !Set(ref _section, value)) return;
-            if (value.Key != "Processes") Config.Tab = value.Key == "Settings" ? "General" : value.Key;
-            Raise(nameof(ShowConfig));
-        }
-    }
-    public bool ShowConfig => _section.Key != "Processes";
+    /// <summary>Processes, or one of the configuration pages (ConfigViewModel's).</summary>
+    public bool ShowConfig => Nav.Page != "Processes";
 
-    public void ShowSection(string key) => SelectedSection = Sections.First(s => s.Key == key);
+    /// <summary>Goes to a page by its key (a section's or a tab's).</summary>
+    public void ShowSection(string key) => Nav.Show(key);
     public string CpuText { get => _cpu; private set => Set(ref _cpu, value); }
     public string CountsText { get => _counts; private set => Set(ref _counts, value); }
     public string MemoryText { get => _memory; private set => Set(ref _memory, value); }
@@ -212,8 +204,9 @@ public sealed class MainViewModel : ObservableObject
         EngineRunning = Names.EngineRunning;
         GamemodeOn = Names.Exists(Names.GamemodeOn);
         var config = Config.Config;
-        (Sections[0].Count, Sections[1].Count, Sections[2].Count, Sections[3].Count, Sections[4].Count) =
-            (_byPid.Count.ToString(), config.Active.Rules.Count.ToString(), GamemodeOn ? Txt.On : Txt.Off, Director.SideText, config.Masks.Count.ToString());
+        // Processes, Rules, Gamemode, Director: the first four sections.
+        (Nav.Sections[0].Count, Nav.Sections[1].Count, Nav.Sections[2].Count, Nav.Sections[3].Count) =
+            (_byPid.Count.ToString(), config.Active.Rules.Count.ToString(), GamemodeOn ? Txt.On : Txt.Off, Director.SideText);
     }
 
     /// <summary>GPU counters, opened the first time a GPU column is shown; missing counters (no GPU driver) only blank the columns.</summary>

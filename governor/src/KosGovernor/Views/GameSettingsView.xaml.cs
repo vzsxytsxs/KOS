@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using KosGovernor.Core;
 using KosGovernor.ViewModels;
 using KosToolbox.Core.Settings;
@@ -46,9 +47,10 @@ public enum GameSetting { Dscp, FullscreenOptimizationsOff, HighPerformanceGpu }
 
 /// <summary>
 /// Per-program Windows settings for games (what the KOS "Auto DSCP &amp; FSE" script set): network priority, fullscreen optimizations
-/// and GPU choice, listed from the registry, changed one box at a time and read back.
+/// and GPU choice, listed from the registry, changed one box at a time and read back. A page inside Gamemode › Games (it was a
+/// window): built, and its list read, each time it is asked for.
 /// </summary>
-public partial class GameSettingsWindow : Window
+public partial class GameSettingsView : UserControl
 {
     static readonly ColumnDef[] Defs =
     {
@@ -56,31 +58,22 @@ public partial class GameSettingsWindow : Window
         new("Folder", Txt.GcFolder, 330, "Folder", Center: false, Fill: true),
         new("Dscp", Txt.GcNetworkPriority, 120, "Dscp", TemplateKey: "DscpCell"),
         new("Fse", Txt.GcFullscreenOptOff, 130, "Fse", TemplateKey: "FseCell"),
-        new("Gpu", Txt.GcHighPerfGpu, 110, "Gpu", TemplateKey: "GpuCell"),
+        new("Gpu", Txt.GcHighPerfGpu, 140, "Gpu", TemplateKey: "GpuCell"), // fits "GPU de alto desemp."
         new("Remove", "", 90, "", TemplateKey: "RemoveCell"),
     };
 
-    static GameSettingsWindow? _open;
-    readonly MainViewModel _main;
+    readonly Action _back;
     List<GameSettingsRow> _rows = new();
 
-    GameSettingsWindow(MainViewModel main)
+    public GameSettingsView(Action back)
     {
         InitializeComponent();
-        _main = main;
-        SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
+        _back = back;
         new GridColumns(List, Defs, _ => { }).Show(Array.Empty<string>(), "", true);
         Load();
     }
 
-    /// <summary>One window; asking again brings it to the front with the list read again.</summary>
-    public static void ShowSingle(MainViewModel main)
-    {
-        if (_open is { IsLoaded: true }) { _open.Load(); _open.Activate(); return; }
-        _open = new GameSettingsWindow(main) { Owner = Application.Current.MainWindow };
-        _open.Closed += (_, _) => _open = null;
-        _open.Show();
-    }
+    void OnBack(object sender, RoutedEventArgs e) => _back();
 
     void Load()
     {
@@ -127,12 +120,18 @@ public partial class GameSettingsWindow : Window
         _ => Txt.GcGsGpu,
     };
 
+    /// <summary>A setting's name as a label (the drawer's switches, the process menu's items).</summary>
+    internal static string Label(GameSetting what) => char.ToUpper(Name(what)[0]) + Name(what)[1..];
+    public static string DscpLabel => Label(GameSetting.Dscp);
+    public static string FseLabel => Label(GameSetting.FullscreenOptimizationsOff);
+    public static string GpuLabel => Label(GameSetting.HighPerformanceGpu);
+
     internal static string Done(string path, GameSetting what, bool on) => Txt.GcGsDone(Path.GetFileName(path), Name(what), on, what != GameSetting.Dscp);
 
     void OnAdd(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = Txt.GcChooseGameProgram, Filter = Txt.GcExeFilter };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         var path = dialog.FileName;
         if (_rows.FirstOrDefault(r => r.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } existing) { List.SelectedItem = existing; List.ScrollIntoView(existing); return; }
         var row = new GameSettingsRow(GameSettings.Read(path), Change);

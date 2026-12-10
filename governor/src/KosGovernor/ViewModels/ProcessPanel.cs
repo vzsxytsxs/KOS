@@ -40,7 +40,7 @@ public sealed class ProcessPanelViewModel : ObservableObject
         Cpus = main.Topology.Cpus.Select(c => new PanelOption(c.Index.ToString(), new RelayCommand(() => ToggleCpu(c.Index)), $"CPU {c.Index}")).ToList();
         ToggleRuleCommand = new RelayCommand(ToggleRule);
         ToggleGamemodeOnlyCommand = new RelayCommand(ToggleGamemodeOnly);
-        SeeRulesCommand = new RelayCommand(() => main.ShowSection(GamemodeOnly ? "Gamemode" : "Rules"));
+        SeeRulesCommand = new RelayCommand(() => main.ShowSection(GamemodeOnly ? "GmPrograms" : "Rules"));
         OpenLocationCommand = new RelayCommand(() => { if (_rows.Count > 0) main.OpenLocation(_rows[0]); });
         main.Config.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ConfigViewModel.RuleRows)) RaiseRule(); };
     }

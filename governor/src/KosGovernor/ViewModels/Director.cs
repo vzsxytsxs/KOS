@@ -40,6 +40,9 @@ public sealed class DirectorViewModel : ObservableObject
     public string WidenText => _s is null ? "" : _s.Widened
         ? Txt.GcDirNarrows($"{_s.NarrowAt:P0}", $"{_s.NarrowSeconds:0}", $"{_s.CoolSeconds:0}")
         : Txt.GcDirWidens($"{_s.WidenAt:P0}", $"{_s.WidenSeconds:0}", $"{_s.HotSeconds:0}");
+    /// <summary>Director › Settings, "How it decides": when the game gets the other cores too and when it loses them, with the engine's own numbers (a new snapshot holds them).</summary>
+    public static string HowWide => HowWideText(new DirectorSnapshot());
+    internal static string HowWideText(DirectorSnapshot s) => Txt.GvDirHowWideText($"{s.WidenAt:P0}", $"{s.WidenSeconds:0}", $"{s.NarrowAt:P0}", $"{s.NarrowSeconds:0}");
     public IReadOnlyList<DirectorCoreTile> Cores => _s?.Active != true ? [] : _s.Cores.Select(Tile).ToList();
     public IReadOnlyList<DirectorThreadRow> Threads => _s?.Active != true ? [] : _s.Threads.Select(t => new DirectorThreadRow(t.Tid.ToString(), t.Name ?? Txt.GcDirNoName,
         $"{t.Busy:P0}", t.Switches is { } x ? x.ToString("N0") : "—", t.Decision, LeftAlone(t.Decision))).ToList();

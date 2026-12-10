@@ -8,8 +8,11 @@ using KosGovernor.ViewModels;
 
 namespace KosGovernor.Views;
 
-/// <summary>Live threads of a process, with the same "Apply Now" / "Always" adjustments (+T rules).</summary>
-public partial class ThreadsWindow : Window
+/// <summary>
+/// Live threads of a process, with the same "Apply Now" / "Always" adjustments (+T rules): a page inside Processes (it was a window).
+/// It reads at the window's interval only while it shows: <see cref="Close"/> ends it, <see cref="Pause"/> holds it while the window is hidden.
+/// </summary>
+public partial class ThreadsView : UserControl
 {
     static readonly ColumnDef[] Defs =
     {
@@ -36,18 +39,19 @@ public partial class ThreadsWindow : Window
     readonly GridColumns _columns;
     readonly DispatcherTimer _timer = new();
     ModuleMap _modules = new();
+    readonly Action _back;
     bool _refreshing, _ended;
     string _message = "";
 
-    public ThreadsWindow(MainViewModel main, ProcessRow owner)
+    public ThreadsView(MainViewModel main, ProcessRow owner, Action back)
     {
         InitializeComponent();
         _main = main;
+        _back = back;
         _pid = owner.Pid;
         _create = owner.CreateTime;
         _exe = owner.Name;
-        Title = Heading.Text = $"{_exe} ({_pid}) — Threads";
-        SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
+        Heading.Text = $"›  {_exe} ({_pid})  ›  Threads";
         _view = (ListCollectionView)CollectionViewSource.GetDefaultView(_rows);
         _view.CustomSort = new ThreadComparer("TID", true);
         _view.Filter = o => o is ThreadRow r
@@ -57,7 +61,6 @@ public partial class ThreadsWindow : Window
         _columns = new GridColumns(List, Defs, Sort);
         ShowColumns();
         _main.Config.ColumnsChanged += ShowColumns;
-        Closed += (_, _) => { _timer.Stop(); _main.Config.ColumnsChanged -= ShowColumns; };
         _timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(Config.General.GuiIntervalMs, Validation.MinGuiMs, Validation.MaxGuiMs));
         _timer.Tick += async (_, _) => await RefreshAsync();
         _timer.Start();
@@ -65,6 +68,28 @@ public partial class ThreadsWindow : Window
     }
 
     public GovernorConfig Config => _main.Config.Config;
+
+    /// <summary>The page is left (back, another section, another process): no more reading, and the settings let go of it.</summary>
+    public void Close()
+    {
+        _ended = true;
+        _timer.Stop();
+        _main.Config.ColumnsChanged -= ShowColumns;
+    }
+
+    /// <summary>The window is minimized or hidden: the reading waits, as the process list's does.</summary>
+    public void Pause(bool paused)
+    {
+        if (_ended) return;
+        if (paused) _timer.Stop(); else { _timer.Start(); _ = RefreshAsync(); }
+    }
+
+    public void FocusSearch() { DescriptionSearch.Focus(); DescriptionSearch.SelectAll(); }
+
+    void OnBack(object sender, RoutedEventArgs e) => _back();
+
+    // A tick is saved at once, as the check boxes of Settings were.
+    void OnColumns(object sender, RoutedEventArgs e) => Menus.OpenColumns(ColumnsButton, _main.Config.ThreadColumnOptions);
 
     void ShowColumns()
     {

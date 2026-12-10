@@ -20,6 +20,15 @@ public sealed class VisibleIf : System.Windows.Data.IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>Visible when the value (the key of the page or section shown) is the parameter.</summary>
+public sealed class IsPage : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+        value is string page && page == parameter as string ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>True when the value (a width) is under the parameter: a layout for narrow windows.</summary>
 public sealed class NarrowerThan : System.Windows.Data.IValueConverter
 {
