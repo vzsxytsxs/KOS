@@ -220,6 +220,18 @@ public sealed class FirewallPageTests
     }
 
     [Fact]
+    public void ATablesTitlesHaveTheirRowsColumnsAndANameKeepsItsRoomBesideTheDrawer()
+    {
+        var groups = Regex.Matches(View(), @"<Grid\.ColumnDefinitions>([\s\S]*?)</Grid\.ColumnDefinitions>")
+            .Select(m => string.Join("|", Regex.Matches(m.Groups[1].Value, @"<ColumnDefinition ([^/]*?)\s*/>").Select(c => c.Groups[1].Value))).ToList();
+        // Apps and Rules, the row and the titles over it: the name's column has a floor, so the open drawer of a 1000 px window cuts the row's end, not its name.
+        Assert.Equal(2, groups.Count(g => g == @"Width=""*"" MinWidth=""120""|Width=""170""|Width=""110""|Width=""52"""));
+        Assert.Equal(2, groups.Count(g => g == @"Width=""1*"" MinWidth=""120""|Width=""1.6*""|Width=""110""|Width=""170""|Width=""52""|Width=""38"""));
+        // A title over a column with no room is cut: wrapped, it made the titles' line as tall as its letters.
+        Assert.Matches(@"x:Key=""FwHead""[\s\S]{0,200}""TextWrapping"" Value=""NoWrap""", View());
+    }
+
+    [Fact]
     public void TheViewUsesTheSharedMoldsAndNoTabStripOrPill()
     {
         var view = View();

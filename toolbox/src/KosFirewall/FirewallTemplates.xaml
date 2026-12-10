@@ -44,6 +44,7 @@
     <!-- A column's title over a table. -->
     <Style x:Key="FwHead" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
         <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextWrapping" Value="NoWrap" /><!-- a title over a column with no room is cut, it does not grow the line -->
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
@@ -51,7 +52,7 @@
     <DataTemplate DataType="{x:Type vm:FirewallRuleRow}">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" MinWidth="120" /><!-- beside the open drawer of a narrow window the row runs past the edge, the name stays -->
                 <ColumnDefinition Width="170" />
                 <ColumnDefinition Width="110" />
                 <ColumnDefinition Width="52" />
@@ -75,7 +76,7 @@
     <DataTemplate x:Key="FwCustomRow" DataType="{x:Type vm:FirewallRuleRow}">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="1*" MinWidth="120" />
                 <ColumnDefinition Width="1.6*" />
                 <ColumnDefinition Width="110" />
                 <ColumnDefinition Width="170" />
@@ -310,7 +311,7 @@
                             <!-- Same columns as the row (FirewallRuleRow); the list's own padding and scroll bar at the sides. -->
                             <Grid DockPanel.Dock="Top" Margin="10,6,20,4">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="170" /><ColumnDefinition Width="110" /><ColumnDefinition Width="52" />
+                                    <ColumnDefinition Width="*" MinWidth="120" /><ColumnDefinition Width="170" /><ColumnDefinition Width="110" /><ColumnDefinition Width="52" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Style="{StaticResource FwHead}" Text="{x:Static t:Txt.FwColProgram}" />
                                 <TextBlock Grid.Column="1" Style="{StaticResource FwHead}" Text="{x:Static t:Txt.FwColAction}" />
@@ -367,7 +368,7 @@
                             <!-- Same columns as the row (FwCustomRow). -->
                             <Grid DockPanel.Dock="Top" Margin="10,6,20,4">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="1*" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="110" /><ColumnDefinition Width="170" /><ColumnDefinition Width="52" /><ColumnDefinition Width="38" />
+                                    <ColumnDefinition Width="1*" MinWidth="120" /><ColumnDefinition Width="1.6*" /><ColumnDefinition Width="110" /><ColumnDefinition Width="170" /><ColumnDefinition Width="52" /><ColumnDefinition Width="38" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Style="{StaticResource FwHead}" Text="{x:Static t:Txt.FwDetailRule}" />
                                 <TextBlock Grid.Column="1" Style="{StaticResource FwHead}" Text="{x:Static t:Txt.FwColMatches}" />
