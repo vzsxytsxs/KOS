@@ -17,6 +17,9 @@
     <Resource Include="Assets\kos-governor.ico" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="KosGovernor.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\KosGovernor.Core\KosGovernor.Core.csproj" />
     <ProjectReference Include="..\..\..\toolbox\src\KosToolbox.Wpf\KosToolbox.Wpf.csproj" />
   </ItemGroup>

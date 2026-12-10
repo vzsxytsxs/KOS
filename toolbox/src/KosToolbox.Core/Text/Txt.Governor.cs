@@ -31,7 +31,6 @@ public static partial class Txt
     public static string GvGamemodeOff => L("Gamemode off", "Gamemode desligado");
     public static string GvGamemodeOn => L("Gamemode on", "Gamemode ligado");
     public static string GvEngineRunning => L("Engine running", "Engine em execução");
-    public static string GvEngineStopped => L("Engine stopped", "Engine parado");
     public static string GvEngineStoppedSettings => L("Stopped: rules aren't applied.", "Parado: as regras não são aplicadas.");
     public static string GvEngineInTray => L("Running in the tray.", "Em execução na bandeja.");
     public static string GvGmOffManual => L("Off · turn it on here or with the hotkey.", "Desligado · ligue aqui ou com o atalho.");
@@ -42,6 +41,8 @@ public static partial class Txt
     public static string GvEngineStoppedBanner => L("Engine stopped: rules aren't applied", "Engine parado: as regras não são aplicadas");
     public static string GvProfilesTip => L("Switch, add, rename or delete profiles", "Trocar, adicionar, renomear ou excluir perfis");
     public static string GvViews => L("Views", "Visualizações");
+    public static string GvTabChanges => L("What it changes", "O que muda");
+    public static string GvTabOverlay => "Overlay";
     public static string GvClickProcess => L("Click a process to open its details below.", "Clique num processo para abrir os detalhes abaixo.");
     public static string GvSearchProcess => L("Search name, PID or service", "Pesquisar nome, PID ou serviço");
     public static string GvCloseDetails => L("Close the details", "Fechar os detalhes");
@@ -83,7 +84,6 @@ public static partial class Txt
     public static string GvWindowsSettingsTip => L("Network priority (DSCP 46), fullscreen optimizations and GPU choice per game", "Prioridade de rede (DSCP 46), otimizações de tela cheia e escolha de GPU por jogo");
     public static string GvStartProgram => L("Start a program", "Abrir um programa");
     public static string GvAddProcessRule => L("+ Add process rule", "+ Adicionar regra de processo");
-    public static string GvWhileOn => L("While it is on", "Enquanto está ligado");
     public static string GvWhenOn => L("When it turns on", "Quando liga");
     public static string GvWhenOff => L("When it turns off", "Quando desliga");
     public static string GvUndoneHint => L("Undone when it turns off, or at the next start after a crash.", "Desfeito quando desliga, ou na próxima inicialização depois de uma falha.");

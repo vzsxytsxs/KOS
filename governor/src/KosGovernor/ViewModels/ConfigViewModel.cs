@@ -55,8 +55,8 @@ public sealed partial class ConfigViewModel : ObservableObject
 
     readonly MainViewModel _main;
     GovernorConfig _config = new();
-    string _tab = "Rules", _search = "";
-    bool _enablePhase = true, _capturing;
+    string _search = "";
+    bool _capturing;
     /// <summary>Which hotkey "Change" is capturing: gamemode, killswitch, region or full (the screenshot keys).</summary>
     string _captureFor = "gamemode";
     bool? _signIn;
@@ -67,8 +67,8 @@ public sealed partial class ConfigViewModel : ObservableObject
         _main = main;
         AddRuleCommand = new RelayCommand(() => EditRule(RulesList, null));
         AddFromOpenCommand = new RelayCommand(AddFromOpen);
-        AddGamemodeRuleCommand = new RelayCommand(() => EditRule(PhaseList, null));
-        AddStartCommand = new RelayCommand(AddStart);
+        AddGamemodeRuleCommand = new RelayCommand(p => EditRule(PhaseList(IsOn(p)), null));
+        AddStartCommand = new RelayCommand(p => AddStart(IsOn(p)));
         AddMaskCommand = new RelayCommand(() => EditMask(null));
         AddGameCommand = new RelayCommand(AddGame);
         ShowGameListCommand = new RelayCommand(ShowGameList);
@@ -99,6 +99,8 @@ public sealed partial class ConfigViewModel : ObservableObject
     void Capture(string what) { _captureFor = what; CapturingHotkey = true; }
 
     public GovernorConfig Config => _config;
+    /// <summary>Where the window is (the pages of this view model are shown by its page key).</summary>
+    public Nav Nav => _main.Nav;
     public event Action? ColumnsChanged;
 
     public ICommand AddRuleCommand { get; }
@@ -121,50 +123,19 @@ public sealed partial class ConfigViewModel : ObservableObject
     public string? LoadProblem { get => _loadProblem; private set => Set(ref _loadProblem, value); }
     public string ProfileName => _config.Active.Name;
 
-    // ---------- tabs ----------
-    public string Tab
-    {
-        get => _tab;
-        set { if (Set(ref _tab, value)) foreach (var n in new[] { nameof(IsRules), nameof(IsMasks), nameof(IsGamemode), nameof(IsRtss), nameof(IsGeneral), nameof(IsDirector), nameof(IsReplay), nameof(IsPanel) }) Raise(n); if (value == "Replay") ProbeReplay(); }
-    }
-    public bool IsRules { get => _tab == "Rules"; set { if (value) Tab = "Rules"; } }
-    public bool IsMasks { get => _tab == "Masks"; set { if (value) Tab = "Masks"; } }
-    public bool IsGamemode { get => _tab == "Gamemode"; set { if (value) Tab = "Gamemode"; } }
-    public bool IsRtss { get => _tab == "Rtss"; set { if (value) Tab = "Rtss"; } }
-    public bool IsDirector { get => _tab == "Director"; set { if (value) Tab = "Director"; } }
-    public bool IsGeneral { get => _tab == "General"; set { if (value) Tab = "General"; } }
-    public bool IsReplay { get => _tab == "Replay"; set { if (value) Tab = "Replay"; } }
-    public bool IsPanel { get => _tab == "Panel"; set { if (value) Tab = "Panel"; } }
-
     public string RuleSearch { get => _search; set { if (Set(ref _search, value ?? "")) Raise(nameof(RuleRows)); } }
 
     static List<ProcessRule> RulesList(Profile p) => p.Rules;
-    List<ProcessRule> PhaseList(Profile p) => _enablePhase ? p.OnEnable.Rules : p.OnDisable.Rules;
-    GamemodePhase Phase(Profile p) => _enablePhase ? p.OnEnable : p.OnDisable;
+    // The two phases of gamemode, "when it turns on" and "when it turns off": each has its programs to open and its rules.
+    // Their buttons say which with the command's parameter ("off" = when it turns off).
+    internal static bool IsOn(object? parameter) => parameter as string != "off";
+    internal static Func<Profile, List<ProcessRule>> PhaseList(bool on) => p => Phase(p, on).Rules;
+    internal static GamemodePhase Phase(Profile p, bool on) => on ? p.OnEnable : p.OnDisable;
 
     public IReadOnlyList<RuleRow> RuleRows => Rows(RulesList, _search).ToList();
-    public IReadOnlyList<RuleRow> GamemodeRows => StartRows().Concat(Rows(PhaseList, "")).ToList();
-
-    // Gamemode tabs: "While it is on" (the Windows actions) or one of the two rule phases. View only, not saved.
-    bool _showActions = true;
-    public bool ShowGamemodeActions { get => _showActions; set { if (value && !_showActions) { _showActions = true; RaisePhase(); } } }
-    public bool IsEnableTab { get => !_showActions && _enablePhase; set { if (value) { _showActions = false; _enablePhase = true; RaisePhase(); } } }
-    public bool IsDisableTab { get => !_showActions && !_enablePhase; set { if (value) { _showActions = false; _enablePhase = false; RaisePhase(); } } }
-
-    public bool IsEnablePhase { get => _enablePhase; set { if (value && !_enablePhase) { _enablePhase = true; RaisePhase(); } } }
-    public bool IsDisablePhase { get => !_enablePhase; set { if (value && _enablePhase) { _enablePhase = false; RaisePhase(); } } }
-    public string PhaseHint => _enablePhase ? Txt.GcPhaseHintOn : Txt.GcPhaseHintOff;
-
-    void RaisePhase()
-    {
-        Raise(nameof(IsEnablePhase));
-        Raise(nameof(IsDisablePhase));
-        Raise(nameof(ShowGamemodeActions));
-        Raise(nameof(IsEnableTab));
-        Raise(nameof(IsDisableTab));
-        Raise(nameof(GamemodeRows));
-        Raise(nameof(PhaseHint));
-    }
+    public IReadOnlyList<RuleRow> EnableRows => PhaseRows(true);
+    public IReadOnlyList<RuleRow> DisableRows => PhaseRows(false);
+    IReadOnlyList<RuleRow> PhaseRows(bool on) => StartRows(on).Concat(Rows(PhaseList(on), "")).ToList();
 
     // ---------- load and save ----------
 
@@ -208,7 +179,7 @@ public sealed partial class ConfigViewModel : ObservableObject
 
     void RaiseAll()
     {
-        foreach (var n in new[] { nameof(ProfileName), nameof(RuleRows), nameof(GamemodeRows), nameof(MaskRows), nameof(HotkeyText), nameof(KillswitchHotkeyText), nameof(GuiInterval), nameof(AutoGamemode),
+        foreach (var n in new[] { nameof(ProfileName), nameof(RuleRows), nameof(EnableRows), nameof(DisableRows), nameof(MaskRows), nameof(HotkeyText), nameof(KillswitchHotkeyText), nameof(GuiInterval), nameof(AutoGamemode),
                      nameof(AutoOffDelay), nameof(AutoOpensPrograms), nameof(GameListText), nameof(GameRows),
                      nameof(EngineInterval), nameof(SessionReport), nameof(ProcessColumnOptions), nameof(ThreadColumnOptions), nameof(StartWithWindows), nameof(SignInProblem),
                      nameof(ScreenshotsOn), nameof(RegionHotkeyText), nameof(FullHotkeyText), nameof(ScreenshotFolderText), nameof(ScreenshotFormat) })

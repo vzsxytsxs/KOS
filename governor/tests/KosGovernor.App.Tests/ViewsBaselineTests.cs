@@ -14,6 +14,27 @@ public sealed class ViewsBaselineTests
     /// <summary>"kind:name" (kind = command, handler, binding or text) and where it went or why it is not needed.</summary>
     static readonly Dictionary<string, string> Gone = new()
     {
+        // Navigation: the sidebar's sections and each section's tabs are in Nav; a page is shown by Nav.Page.
+        ["binding:Sections"] = "Nav.Sections",
+        ["binding:SelectedSection"] = "Nav.Section",
+        ["binding:SelectedSection.Key"] = "Nav.Section.Key",
+        ["binding:SelectedSection.Title"] = "Nav.Section.Title",
+        ["binding:IsRules"] = "Nav.Page is Rules (Rules, tab Programs)",
+        ["binding:IsMasks"] = "Nav.Page is Masks (Rules, tab CPU masks)",
+        ["binding:IsGamemode"] = "Nav.Page is Gamemode (Gamemode, tab What it changes); its header shows on every tab of the section",
+        ["binding:IsRtss"] = "Nav.Page is Rtss (Gamemode, tab Overlay)",
+        ["binding:IsDirector"] = "Nav.Page is Director (Director, tab Now)",
+        ["binding:IsReplay"] = "Nav.Page is Replay",
+        ["binding:IsPanel"] = "Nav.Page is Panel",
+        ["binding:IsGeneral"] = "Nav.Page is Settings",
+        // Gamemode's three inner tabs (While it is on, When it turns on, When it turns off) are the section's tabs now.
+        ["binding:ShowGamemodeActions"] = "the tab What it changes (Nav.Page is Gamemode)",
+        ["binding:IsEnableTab"] = "the tab Programs shows both phases, each with its own card (EnableRows)",
+        ["binding:IsDisableTab"] = "the tab Programs shows both phases, each with its own card (DisableRows)",
+        ["binding:GamemodeRows"] = "EnableRows and DisableRows, one list per phase",
+        ["binding:PhaseHint"] = "Txt.GcPhaseHintOn and Txt.GcPhaseHintOff, each under its phase's card",
+        ["text:GvWhileOn"] = "the tab is named What it changes (Txt.GvTabChanges)",
+        ["text:GvEngineStopped"] = "the engine's state is in the status bar, which says Txt.GvEngineStoppedBanner when it is stopped",
     };
 
     internal static string Root()
