@@ -260,18 +260,33 @@ public sealed class WindowsUpdatePageTests : IDisposable
     // ---------- Phase 18: the state sentence and the window's bar ----------
 
     [Fact]
-    public async Task TheStateSentenceSaysNothingWasSearched_ThenWhatTheSearchSaid()
+    public async Task TheStateSentenceSaysNothingWasSearched_ThenTheFirstSentenceOfWhatTheSearchSaid_TheRestUnderIt()
     {
         var service = new FakeUpdates { Offered = new[] { Update("1") } };
         var page = Page(service);
         Assert.Equal(Txt.WuNotSearched, page.Headline);
-        var told = 0;
-        page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(WindowsUpdatePageViewModel.Headline)) told++; };
+        Assert.Null(page.More);
+        int told = 0, toldMore = 0;
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WindowsUpdatePageViewModel.Headline)) told++;
+            if (e.PropertyName == nameof(WindowsUpdatePageViewModel.More)) toldMore++;
+        };
 
         await Run(page, page.SearchCommand);
 
-        Assert.Equal(Txt.WuOffered(1, 0), page.Headline);
+        var said = Txt.WuOffered(1, 0);                              // two sentences: how many, and what to do
+        var cut = said.IndexOf(". ", StringComparison.Ordinal);
+        Assert.True(cut > 0);
+        Assert.Equal(said[..(cut + 1)], page.Headline);
+        Assert.Equal(said[(cut + 2)..], page.More);
         Assert.NotEqual(0, told);
+        Assert.NotEqual(0, toldMore);
+
+        service.SearchError = new InvalidOperationException("One sentence only");   // nothing to put under it
+        await Run(page, page.SearchCommand);
+        Assert.Equal("One sentence only", page.Headline);
+        Assert.Null(page.More);
         Assert.Equal("Security Updates", page.Rows[0].Kind);
         Assert.Equal(Txt.Size(1_000_000), page.Rows[0].SizeText);
         Assert.False(page.Rows[0].IsHidden);

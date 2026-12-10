@@ -64,9 +64,12 @@ public sealed class WindowsUpdatePageViewModel : PageViewModel
     public bool NeedsAdmin => !_isAdmin();
     public IReadOnlyList<WuUpdateRowViewModel> Rows { get => _rows; private set { Set(ref _rows, value); Raise(nameof(HasRows)); UpdateBar(); } }
     public bool HasRows => _rows.Count > 0;
-    public string? Status { get => _status; private set { if (Set(ref _status, value)) Raise(nameof(Headline)); } }
-    /// <summary>The state card's sentence: what the last operation said, or that nothing was searched yet.</summary>
-    public string Headline => _status ?? Txt.WuNotSearched;
+    public string? Status { get => _status; private set { if (Set(ref _status, value)) { Raise(nameof(Headline)); Raise(nameof(More)); } } }
+    int Cut => _status?.IndexOf(". ", StringComparison.Ordinal) ?? -1;
+    /// <summary>The state card's sentence: the first one of what the last operation said, or that nothing was searched yet.</summary>
+    public string Headline => _status is null ? Txt.WuNotSearched : Cut < 0 ? _status : _status[..(Cut + 1)];
+    /// <summary>The rest of what the last operation said (what was not installed, the new count), under the sentence at text size.</summary>
+    public string? More => Cut < 0 ? null : _status![(Cut + 2)..];
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
     /// <summary>Updates were installed in this run: they can put back what the KOS changed, so the page points to the KOS state check.</summary>
