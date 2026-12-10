@@ -171,8 +171,8 @@
                             </Border>
                             <Border Style="{StaticResource FieldRow}">
                                 <DockPanel>
-                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding Hdr}" IsEnabled="{Binding HdrSupported}" VerticalAlignment="Center" AutomationProperties.Name="HDR" />
-                                    <TextBlock Text="HDR" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding Hdr}" IsEnabled="{Binding HdrSupported}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GameHdrLabel}" />
+                                    <TextBlock Text="{x:Static t:Txt.GameHdrLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                 </DockPanel>
                             </Border>
                         </StackPanel>

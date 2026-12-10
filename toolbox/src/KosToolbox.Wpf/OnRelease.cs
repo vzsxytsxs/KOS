@@ -31,10 +31,13 @@ public static class OnRelease
                 box.LostFocus += (_, _) => Run(box);
                 break;
             case Selector list: // only a choice made on the list: a selection the view model set (a new read) is not a release
-                list.SelectionChanged += (_, a) => { if (list.IsKeyboardFocusWithin && ReferenceEquals(a.OriginalSource, list)) Run(list); };
+                list.SelectionChanged += (_, a) => { if (IsChoice(list.IsKeyboardFocusWithin, a.OriginalSource, list)) Run(list); };
                 break;
         }
     }
+
+    /// <summary>A choice made on the list itself: the focus is in it, and the change is its own (a list inside one of its items reports to it too).</summary>
+    public static bool IsChoice(bool focusWithin, object? source, Selector list) => focusWithin && ReferenceEquals(source, list);
 
     static void Run(DependencyObject d) => GetCommand(d)?.Execute(null);
 }

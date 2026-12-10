@@ -55,6 +55,9 @@ public sealed class OnReleaseTests
             OnRelease.SetCommand(list, chosen);
             list.SelectedIndex = 1;                                                       // set by the view model (a read): the list has no focus
             Assert.Equal(0, chosen.Runs);
+            Assert.True(OnRelease.IsChoice(focusWithin: true, list, list));               // the focus in it and the change its own
+            Assert.False(OnRelease.IsChoice(focusWithin: false, list, list));
+            Assert.False(OnRelease.IsChoice(focusWithin: true, new ComboBox(), list));    // a list inside one of its items changed: not this list's choice
         }
         finally { source.Dispose(); }
     });
