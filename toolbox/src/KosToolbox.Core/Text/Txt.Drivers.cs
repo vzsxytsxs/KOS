@@ -115,6 +115,7 @@ public static partial class Txt
     public static string DduSafeModeNote => L("Safe Mode is the most thorough. In Safe Mode, sign in as an administrator with the account password (the Windows Hello PIN may not work there); if you can't, restart: Windows starts normally again.",
         "O Modo de Segurança é o mais completo. No Modo de Segurança, entre como administrador com a senha da conta (o PIN do Windows Hello pode não funcionar lá); se não conseguir, reinicie: o Windows inicia normalmente de novo.");
     public static string DduVendor => L("Vendor", "Fabricante");
+    public static string RemoveDriverGroup => L("Remove the driver", "Remover o driver");
     public static string DduOptionsTitle => L("Also remove", "Remover também");
     public static string DduRunNow => L("Clean and restart", "Limpar e reiniciar");
     public static string DduRunSafeMode => L("Restart in Safe Mode and clean", "Reiniciar no Modo de Segurança e limpar");

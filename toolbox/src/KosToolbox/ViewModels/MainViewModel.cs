@@ -156,6 +156,8 @@ public sealed class MainViewModel : ObservableObject
         var stability = new StabilityPageViewModel();
         SlowPageViewModel.OpenLatency = () => SelectedPage = latency;
         SlowPageViewModel.OpenStability = () => SelectedPage = stability;
+        var audio = new AudioPageViewModel();
+        PeripheralRowViewModel.OpenAudio = () => SelectedPage = audio;
         var games = new GamesPageViewModel();
         GamesPageViewModel.OpenEveryGame = tab => { SelectedPage = games; Fire(games.OpenEveryGameAsync(tab)); };
         var home = new HomeViewModel { GamesSource = () => games.HomeAsync(), OpenGames = () => SelectedPage = games };
@@ -174,7 +176,7 @@ public sealed class MainViewModel : ObservableObject
             gpu, // includes the former Display page as a tab, the NVIDIA tool tweaks and the Driver tab
             new NetworkPageViewModel(),
             new PeripheralsPageViewModel(), // HID mice, keyboards and other devices: the list and each one's collections
-            new AudioPageViewModel(), // playback and recording devices: default, volume, format, exclusive mode, enhancements
+            audio, // playback and recording devices: default, volume, format, exclusive mode, enhancements
             new StartupPageViewModel(),
             new ServicesPageViewModel(ItemsOf(Core.Catalog.Pages.Services).Concat(diagnostics is null ? [] : [diagnostics])), // the diagnostic services are also here, shared with What's slow
             new DevicesPageViewModel(),

@@ -34,9 +34,9 @@ public sealed partial class PeripheralRowViewModel
     public ICommand RippleCommand => _rippleCommand ??= new AsyncCommand(p => p is bool on ? Write(Txt.SharkRipple, d => ((AttackSharkDriver)d).SetRipple(on)) : Task.CompletedTask);
     public ICommand AngleSnapCommand => _angleSnapCommand ??= new AsyncCommand(p => p is bool on ? Write(Txt.SharkAngleSnap, d => ((AttackSharkDriver)d).SetAngleSnap(on)) : Task.CompletedTask);
     public ICommand DeepSleepCommand => _deepSleepCommand ??= new AsyncCommand(() =>
-        Int(_deepSleepText) is { } m ? Write(Txt.SharkDeepSleep, d => ((AttackSharkDriver)d).SetDeepSleep(m)) : Invalid());
+        Release("deepSleep", Txt.SharkDeepSleep, () => Int(_deepSleepText) is { } m ? d => ((AttackSharkDriver)d).SetDeepSleep(m) : null));
     public ICommand DebounceCommand => _debounceCommand ??= new AsyncCommand(() =>
-        Int(_debounceText) is { } ms ? Write(Txt.SharkDebounce, d => ((AttackSharkDriver)d).SetDebounce(ms)) : Invalid());
+        Release("debounce", Txt.SharkDebounce, () => Int(_debounceText) is { } ms ? d => ((AttackSharkDriver)d).SetDebounce(ms) : null));
     public ICommand SharkMacroCommand => _sharkMacroCommand ??= new AsyncCommand(SaveSharkMacro);
 
     /// <summary>Fills the X11 fields from what the driver last read (called by <see cref="Show"/>).</summary>
@@ -56,25 +56,29 @@ public sealed partial class PeripheralRowViewModel
         SharkMacroLoops ??= "1";
     }
 
-    Task ApplyStage(SharkStageViewModel s)
+    // shortcut: the stage and button rows are built again by every read, so a row being edited while another field's read-back arrives
+    // loses its edit; keep the rows (as the fields above are kept) if that turns out to happen in use.
+    Task ApplyStage(SharkStageViewModel s) => Write(Txt.SharkStage(s.Stage), () =>
     {
-        if (Int(s.DpiText) is not { } dpi) return Invalid();
-        if (HexColor(s.ColorText) is not { } color) return Invalid(Txt.SharkColorInvalid);
+        if (s.Unchanged) return null;
+        if (Int(s.DpiText) is not { } dpi) throw new FormatException(Txt.PeripheralEnterWholeNumber);
+        if (HexColor(s.ColorText) is not { } color) throw new FormatException(Txt.SharkColorInvalid);
         var n = s.Stage;
-        return Write(Txt.SharkStage(n), d =>
+        return d =>
         {
             var shark = (AttackSharkDriver)d;
             var state = shark.SetStageDpi(n, dpi);
             return shark.Extras?.StageColors[n - 1] == color ? state : shark.SetStageColor(n, color);
-        });
-    }
+        };
+    }, back: s.Back);
 
-    Task ApplyButton(SharkButtonViewModel b)
+    Task ApplyButton(SharkButtonViewModel b) => Write(Txt.SharkButton(b.Label), () =>
     {
-        if (b.Action() is not { } action) return Invalid(Txt.SharkButtonInvalid);
+        if (b.Unchanged || b.IsKey && b.Key is null) return null; // "Key" just chosen: its key comes next
+        if (b.Action() is not { } action) throw new FormatException(Txt.SharkButtonInvalid);
         var slot = b.Slot;
-        return Write(Txt.SharkButton(b.Label), d => ((AttackSharkDriver)d).SetButton(slot, action));
-    }
+        return d => ((AttackSharkDriver)d).SetButton(slot, action);
+    }, back: b.Back);
 
     /// <summary>Stores the macro in the chosen button's slot (+1, as the vendor app does) and binds that button to it.</summary>
     Task SaveSharkMacro()
@@ -138,14 +142,18 @@ public sealed partial class PeripheralRowViewModel
 public sealed class SharkStageViewModel : ObservableObject
 {
     string? _dpiText, _colorText;
+    readonly (string? Dpi, string? Color) _read;
 
     public SharkStageViewModel(int stage, int dpi, int color, Func<SharkStageViewModel, Task> apply)
     {
         Stage = stage;
-        _dpiText = dpi.ToString();
-        _colorText = $"#{color:X6}";
+        _read = (_dpiText, _colorText) = (dpi.ToString(), $"#{color:X6}");
         ApplyCommand = new AsyncCommand(() => apply(this));
     }
+
+    /// <summary>The row shows what the mouse has: letting go of it writes nothing.</summary>
+    internal bool Unchanged => (_dpiText, _colorText) == _read;
+    internal void Back() => (DpiText, ColorText) = _read;
 
     public int Stage { get; }
     public string Label => Txt.SharkStageLabel(Stage);
@@ -186,8 +194,14 @@ public sealed class SharkButtonViewModel : ObservableObject
     public IReadOnlyList<string> Modifiers => AttackSharkButtons.ModifierLabels;
     public int ModifierIndex { get => _modifiers; set => Set(ref _modifiers, value); }
     public ICommand ApplyCommand { get; }
+    internal bool Unchanged => Action() == Current;
+    internal void Back()
+    {
+        var read = new SharkButtonViewModel(Slot, Label, Current, _ => Task.CompletedTask);
+        (Function, Key, ModifierIndex) = (read._function, read._key, read._modifiers);
+    }
 
-    /// <summary>What Apply writes; null when Key is chosen without a key. Macro keeps the bound macro (it's written from the editor).</summary>
+    /// <summary>What a choice writes; null when Key is chosen without a key. Macro keeps the bound macro (it's written from the editor).</summary>
     public ButtonAction? Action() => _function switch
     {
         null => null,

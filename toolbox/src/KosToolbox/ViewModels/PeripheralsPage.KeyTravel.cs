@@ -129,6 +129,7 @@ public sealed partial class PeripheralRowViewModel
     public async Task ReadAsync()
     {
         if (Driver is not { } driver || _busy) return;
+        await _writes.WaitAsync(); // free: a write would have the row busy
         StopTravel(); // the travel reads hold the device's HID lock while they wait
         IsBusy = true;
         try
@@ -143,24 +144,31 @@ public sealed partial class PeripheralRowViewModel
             Log.Warn($"Peripherals: reading {Name} failed: {ex.Message}");
             Error = Txt.PeripheralReadFailed(ex.Message);
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+            _writes.Release();
+        }
     }
 
     /// <summary>The battery only (the 60 s refresh while the page is shown).</summary>
     public async Task ReadBatteryAsync()
     {
         if (Driver is not { } driver || _busy || _state is null) return;
+        await _writes.WaitAsync(); // a control let go meanwhile is written after this read
         try
         {
             var battery = await Task.Run(driver.ReadBattery);
-            Show(_state with { Battery = battery });
+            _state = _state with { Battery = battery };
+            Raise(string.Empty); // the battery line and the picture; the fields keep what they show
         }
         catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or System.IO.IOException or TimeoutException) { } // the battery line keeps its last value; the next refresh tries again
+        finally { _writes.Release(); }
     }
 
     Task Invalid(string? problem = null)
     {
-        Toasts.Show(Txt.PeripheralWriteFailed(problem ?? Txt.PeripheralEnterWholeNumber), ToastKind.Error);
+        Say(Txt.PeripheralWriteFailed(problem ?? Txt.PeripheralEnterWholeNumber), "error");
         return Task.CompletedTask;
     }
 }

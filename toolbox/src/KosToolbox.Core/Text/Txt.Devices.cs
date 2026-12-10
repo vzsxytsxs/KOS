@@ -22,20 +22,21 @@ public static partial class Txt
     public static string TabInterrupts => L("Interrupts", "Interrupções");
     public static string TabGhostDevices => L("Ghost devices", "Dispositivos fantasma");
     public static string IrqNote => L("Settings for connected PCI devices, read from Enum\\…\\Device Parameters\\Interrupt Management (the values MSI utilities use). They take effect after restarting the device or Windows. A device that doesn't support MSI can stop working with it on; if Windows doesn't start, undo it in Safe Mode.", "Configurações dos dispositivos PCI conectados, lidas de Enum\\…\\Device Parameters\\Interrupt Management (os valores que os utilitários de MSI usam). Valem depois de reiniciar o dispositivo ou o Windows. Um dispositivo que não aceita MSI pode parar de funcionar com ele ligado; se o Windows não iniciar, desfaça no Modo de Segurança.");
-    public static string MsiOnlyFilter => L("Only devices that support MSI", "Só dispositivos que aceitam MSI");
+    public static string DevicesChipMsi(int n) => L($"Supports MSI {n}", $"Aceita MSI {n}");
+    public static string DevicesChipAll(int n) => L($"All devices {n}", $"Todos os dispositivos {n}");
+    public static string DevicesAdviceCount(int n) => n == 1 ? L("1 thing could be better", "1 ponto pode melhorar") : L($"{n} things could be better", $"{n} pontos podem melhorar");
     public static string ColDevice => L("Device", "Dispositivo");
     public static string ColClass => L("Class", "Classe");
-    public static string ColSupport => L("Supports", "Aceita");
     public static string ColMsi => "MSI";
-    public static string ColLimit => L("Limit", "Limite");
+    public static string ColLimit => L("Limit", "Limite"); // KOS Governor's frame limit row
     public static string ColPriority => L("Priority", "Prioridade");
-    public static string ColPolicy => L("Affinity policy", "Política de afinidade");
+    public static string ColPolicy => L("Affinity", "Afinidade");
     public static string ColLastSeen => L("Last connected", "Última conexão");
     public static string ColInstanceId => L("Instance ID", "ID da instância");
     public static string LabelMsi => L("Interrupt mode", "Modo de interrupção");
     public static string LabelLimit => L("Message limit", "Limite de mensagens");
-    public static string LabelPriority => L("Device priority", "Prioridade do dispositivo");
-    public static string LabelPolicy => L("Affinity policy", "Política de afinidade");
+    public static string LabelPriority => L("Priority", "Prioridade");
+    public static string LabelPolicy => L("Affinity", "Afinidade");
     public static string LabelCpus => L("Processors", "Processadores");
     public static string LimitHint => L("Empty = no limit (1–2048)", "Vazio = sem limite (1–2048)");
     public static string CpusHint => L("Used with \"Specified processors\", for example 2,4-5", "Usado com \"Specified processors\", por exemplo 2,4-5");
@@ -64,7 +65,6 @@ public static partial class Txt
         return mode + cpus + (pending ? L(" · pending restart", " · reinício pendente") : "");
     }
 
-    public static string AdviceTitle => L("Advice", "Dicas");
     public static string AdviceNone => L("Nothing to point out in the interrupts in effect.", "Nada a apontar nas interrupções em vigor.");
     public static string AdviceLineBased(string device) => L($"{device}: runs on a line-based interrupt; MSI mode gives it its own.", $"{device}: usa uma interrupção por linha; o modo MSI dá uma só para ele.");
     public static string AdviceSharedLine(uint irq, IEnumerable<string> devices) => L($"{string.Join(" and ", devices)} share line IRQ {irq}.", $"{string.Join(" e ", devices)} compartilham a IRQ de linha {irq}.");

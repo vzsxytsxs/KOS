@@ -156,7 +156,8 @@ public sealed partial class PeripheralRowViewModel
         var slot = _chosen.First();
         var key = _remapKey?.Key; // an empty choice keeps what the key has (it can be a kind the list doesn't offer)
         var fn = _remapFn?.Key;
-        return Write(Txt.PeripheralRemap, d =>
+        // Either list let go writes what differs from the keyboard; a choice it already has writes nothing.
+        return Write(Txt.PeripheralRemap, () => Driver is RoyuanDriver now && (key is null || now.Keymap?[slot] == key) && (fn is null || now.FnLayer?[slot] == fn) ? null : d =>
         {
             var driver = (RoyuanDriver)d;
             var state = key is { } k && driver.Keymap?[slot] != k ? driver.SetKey(slot, 0, k) : d.Read();
@@ -211,6 +212,7 @@ public sealed partial class PeripheralRowViewModel
     async Task MacroLoad()
     {
         if (Driver is not RoyuanDriver r || _busy) return;
+        await _writes.WaitAsync();
         StopTravel();
         IsBusy = true;
         try
@@ -221,9 +223,13 @@ public sealed partial class PeripheralRowViewModel
         }
         catch (Exception ex) when (ex is PeripheralException or ArgumentException or System.ComponentModel.Win32Exception or System.IO.IOException)
         {
-            Toasts.Show(Txt.PeripheralWriteFailed(ex.Message), ToastKind.Error);
+            Say(Txt.PeripheralWriteFailed(ex.Message), "error");
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+            _writes.Release();
+        }
     }
 
     static string StepText(RoyuanMacroStep s) => $"{(s.MouseButton ? $"Mouse{s.Code + 1}" : RoyuanKey.Usage(s.Code))} {(s.Pressed ? "down" : "up")} {s.DelayMs}";
@@ -279,6 +285,7 @@ public sealed partial class PeripheralRowViewModel
         RtPressText = MmText(m.RtPressMm);
         RtReleaseText = MmText(m.RtReleaseMm);
         DeadZoneText = MmText(m.BottomDeadZoneMm);
+        Mark("switches"); // also when other keys are chosen: their travel is what the device has
     }
     public string SwitchesRange => Txt.PeripheralSwitchesRange(_state?.Magnetic?.StepMm ?? 0.01);
     public ICommand ApplySwitchesCommand { get; }

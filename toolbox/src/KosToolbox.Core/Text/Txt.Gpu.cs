@@ -33,7 +33,7 @@ public static partial class Txt
     public static string GpuVram => "VRAM";
     public static string GpuPcie => L("PCIe link", "Link PCIe");
     public static string GpuPState => L("Dynamic P-state", "P-state dinâmico");
-    public static string GpuFanSpeed => L("Fan speed", "Velocidade da ventoinha");
+    public static string GpuFanSpeed => L("Fan speed", "Ventoinha");
     public static string GpuThermalSlowdown => L("Thermal slowdown", "Redução térmica");
     public static string GpuHotspot => L("Hotspot temperature", "Temperatura do hotspot");
     public static string GpuMemoryJunction => L("Memory junction", "Junção da memória");
@@ -57,11 +57,10 @@ public static partial class Txt
     public static string GpuGamemodeSuspended(string profile) => L($"Profile \"{profile}\" is paused: KOS Engine started writing it and never finished (the PC may have crashed). Choose it again to turn it back on.", $"O perfil \"{profile}\" está pausado: o KOS Engine começou a gravá-lo e nunca terminou (o PC pode ter travado). Escolha-o de novo para religá-lo.");
 
     // ---------- tuning ----------
-    public static string GpuTuningTitle => L("Tuning", "Ajuste fino");
     public static string GpuTuningNote => L("Overclocking can make games, apps or the driver crash, and a wrong fan speed can overheat the card. Changes reset when the driver or Windows restarts; \"Apply at sign-in\" writes them again at every sign-in, and opening the toolbox applies the chosen profile. Changing these values needs administrator rights.", "O overclock pode travar jogos, aplicativos ou o driver, e uma velocidade de ventoinha errada pode superaquecer a placa. As mudanças voltam ao padrão quando o driver ou o Windows reinicia; \"Aplicar no login\" as grava de novo a cada login, e abrir o Toolbox aplica o perfil escolhido. Mudar estes valores exige direitos de administrador.");
     public static string GpuPowerLimit => L("Power limit (W)", "Limite de energia (W)");
-    public static string GpuCoreOffset => L("Core clock offset (MHz)", "Offset do clock do núcleo (MHz)");
-    public static string GpuMemOffset => L("Memory clock offset (MHz)", "Offset do clock da memória (MHz)");
+    public static string GpuCoreOffset => L("Core clock offset (MHz)", "Offset do núcleo (MHz)");
+    public static string GpuMemOffset => L("Memory clock offset (MHz)", "Offset da memória (MHz)");
     public static string GpuFan => L("Fan speed (%)", "Velocidade da ventoinha (%)");
     public static string GpuThermalLimit => L("Temperature target (°C)", "Alvo de temperatura (°C)");
     public static string GpuVfCurve => L("V/F curve", "Curva V/F");
@@ -103,6 +102,10 @@ public static partial class Txt
     public static string GpuEnterMhz => L("Enter a whole number of MHz, for example 100 or -50.", "Digite um número inteiro de MHz, por exemplo 100 ou -50.");
     public static string GpuEnterVfMhz => L("Enter a positive clock in MHz (up to three decimal places).", "Digite um clock positivo em MHz (até três casas decimais).");
     public static string GpuEnterPercent => L("Enter a whole percentage.", "Digite uma porcentagem inteira.");
+    public static string GpuAllReadings(int count) => L($"All {count} readings", $"Todas as {count} leituras");
+    public static string GpuFewerReadings => L("Fewer readings", "Menos leituras");
+    public static string GpuReadBackNote => L("Every value is read back from the card.", "Cada valor é lido de volta da placa.");
+    public static string VfStockCurve => L("Stock curve", "Curva de fábrica");
     public static string GpuPending(int count) => count == 1 ? L("1 change not applied", "1 mudança não aplicada") : L($"{count} changes not applied", $"{count} mudanças não aplicadas");
     public static string GpuApplied(int count) => L($"{count} value{(count == 1 ? "" : "s")} applied and verified.", $"{count} {(count == 1 ? "valor aplicado e verificado" : "valores aplicados e verificados")}.");
     public static string GpuNotConfirmed(IEnumerable<string> names) => L($"The GPU reports different values for: {string.Join(", ", names)}. Details are in the log.", $"A GPU informa valores diferentes para: {string.Join(", ", names)}. Os detalhes estão no log.");

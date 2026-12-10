@@ -42,6 +42,8 @@ public static partial class Txt
     public static string Monitor => "Monitor";
     public static string ActiveMonitor => L("active", "ativo");
     public static string OverridePill => L("Override saved", "Substituição salva");
+    public static string EdidNoOverride => L("No override saved", "Nenhuma substituição salva");
+    public static string EdidGroup => L("Custom resolutions and monitor data (EDID)", "Resoluções personalizadas e dados do monitor (EDID)");
     public static string NoMonitors => L("No monitor EDID found in the registry.", "Nenhum EDID de monitor encontrado no registro.");
     public static string EdidSourceMonitor => L("Showing the monitor's own EDID.", "Mostrando o EDID do próprio monitor.");
     public static string EdidSourceOverride => L("Showing the saved EDID override (not the monitor's own EDID).", "Mostrando a substituição do EDID salva (não o EDID do próprio monitor).");
@@ -69,7 +71,7 @@ public static partial class Txt
     public static string EdidInfo(string manufacturer, int product, string version, int year, int widthCm, int heightCm, int extensions) => L($"{manufacturer} {product:X4} · EDID {version} · {year} · {widthCm} × {heightCm} cm · {extensions} extension block{(extensions == 1 ? "" : "s")}", $"{manufacturer} {product:X4} · EDID {version} · {year} · {widthCm} × {heightCm} cm · {extensions} {(extensions == 1 ? "bloco" : "blocos")} de extensão");
     public static string TimingText(DetailedTimingInfo t) => $"{t.Width} × {t.Height} @ {t.Refresh:0.###} Hz · {t.PixelClockMhz:0.00} MHz · total {t.HTotal} × {t.VTotal}";
     public static string RangeText(int minV, int maxV, int maxPclk) => L($"{minV}–{maxV} Hz vertical · up to {maxPclk} MHz", $"{minV}–{maxV} Hz vertical · até {maxPclk} MHz");
-    public static string EdidPending(int changes) => changes == 1 ? L("1 change not saved.", "1 mudança não salva.") : L($"{changes} changes not saved.", $"{changes} mudanças não salvas.");
+    public static string EdidPending(int changes) => changes == 1 ? L("1 change not saved", "1 mudança não salva") : L($"{changes} changes not saved", $"{changes} mudanças não salvas");
     public static string EnterWholeNumber => L("Enter whole numbers.", "Digite números inteiros.");
     public static string EnterRefresh => L("Enter a refresh rate, for example 75 or 143.856.", "Digite uma taxa de atualização, por exemplo 75 ou 143.856.");
     public static string EdidNoNative => L("This EDID has no native timing to copy; use CVT reduced blanking.", "Este EDID não tem timing nativo para copiar; use CVT com blanking reduzido.");

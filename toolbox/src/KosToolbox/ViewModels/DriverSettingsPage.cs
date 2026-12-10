@@ -55,6 +55,7 @@ public sealed class DrsRow : ObservableObject
 
     public DrsMeta Meta { get; }
     public string Name => Meta.Name;
+    public override string ToString() => Name; // UI Automation names a list's item by this
     public string Group => Meta.Group;
     public string Description => Meta.Description.Length > 0 ? Meta.Description : $"0x{Meta.Id:X8}";
     public string Tooltip => $"{Meta.Name} (0x{Meta.Id:X8})\n{Meta.Description}"
@@ -202,6 +203,10 @@ public sealed class DriverSettingsViewModel : ObservableObject
         View.GroupDescriptions.Add(new PropertyGroupDescription(nameof(DrsRow.Group)));
         View.Filter = o => o is DrsRow r && Visible(r);
         ApplyCommand = new AsyncCommand(ApplyAsync, () => !_busy && PendingCount > 0);
+        Chips = [new("all", Txt.CatalogFilterAll), new("modified", Txt.DrsChipChanged), new("pending", Txt.DrsChipPending), new("hidden", Txt.DrsChipHidden)];
+        // The window's bar while the GPU page is on this tab: what waits, Discard (every pending value back) and Apply.
+        Bar = new PendingBar(Txt.GpuPending, Txt.Discard, Txt.Apply, () => ApplyCommand.CanExecute(null) ? ApplyAsync() : Task.CompletedTask,
+            () => { if (!_busy && UndoCommand!.CanExecute(null)) UndoCommand.Execute(null); });
         UndoCommand = new RelayCommand(() => { foreach (var r in Rows) r.ClearPending(); PendingChanged(); }, () => PendingCount > 0);
         RestoreAllCommand = new AsyncCommand(RestoreAllAsync, () => !_busy && _session is not null);
         ReloadCommand = new AsyncCommand(() => LoadAsync(force: true), () => !_busy);
@@ -287,11 +292,21 @@ public sealed class DriverSettingsViewModel : ObservableObject
         ProfilesOpen = true;
     });
 
-    public IReadOnlyList<Choice> Filters { get; } = new[] { new Choice(0, Txt.DrsFilterAll), new Choice(1, Txt.DrsFilterModified), new Choice(2, Txt.DrsFilterPending), new Choice(3, Txt.DrsFilterHidden) };
-    public int Filter
+    public PendingBar Bar { get; }
+    /// <summary>The filters, each with how many settings it shows: all (the hidden ones aside), changed in this profile or pending, pending, hidden.</summary>
+    public IReadOnlyList<CountChip> Chips { get; }
+    public CountChip SelectedChip
     {
-        get => _filter switch { "modified" => 1, "pending" => 2, "hidden" => 3, _ => 0 };
-        set { _filter = value switch { 1 => "modified", 2 => "pending", 3 => "hidden", _ => "all" }; Raise(); View.Refresh(); Raise(nameof(LoadedText)); }
+        get => Chips.First(c => c.Key == _filter);
+        set { if (value is null || value.Key == _filter) return; _filter = value.Key; Raise(); View.Refresh(); Raise(nameof(LoadedText)); }
+    }
+    void Count()
+    {
+        Chips[0].Count = Rows.Count(r => !r.Meta.Hidden);
+        Chips[1].Count = Rows.Count(r => r.Own is not null || r.IsPending);
+        Chips[2].Count = PendingCount;
+        Chips[3].Count = Rows.Count(r => r.Meta.Hidden);
+        Bar.Count = PendingCount;
     }
     public string Search { get => _search; set { if (Set(ref _search, value ?? "")) { View.Refresh(); Raise(nameof(LoadedText)); } } }
     public int PendingCount => Rows.Count(r => r.IsPending);
@@ -434,6 +449,7 @@ public sealed class DriverSettingsViewModel : ObservableObject
     {
         Raise(nameof(PendingCount));
         Raise(nameof(LoadedText));
+        Count();
         if (_filter is "pending" or "modified") View.Refresh();
         CommandManager.InvalidateRequerySuggested();
     }

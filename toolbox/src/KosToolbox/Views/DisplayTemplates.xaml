@@ -17,24 +17,12 @@
     <Style x:Key="DisplayCard" TargetType="Border" BasedOn="{StaticResource Card}">
         <Setter Property="Margin" Value="0,0,0,14" />
     </Style>
-    <Style x:Key="DisplaySection" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="15" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Margin" Value="0,4,0,10" />
-    </Style>
     <Style x:Key="DisplayHeader" TargetType="StackPanel">
         <Setter Property="Orientation" Value="Horizontal" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style x:Key="DisplayRow" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource CardBrush}" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Padding" Value="16,8" />
-        <Setter Property="Margin" Value="0,0,0,6" />
-        <Setter Property="MinHeight" Value="48" />
-    </Style>
     <Style x:Key="DisplayRowCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-        <Setter Property="Width" Value="280" />
+        <Setter Property="Width" Value="220" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="DisplayMemberPath" Value="Label" />
         <Setter Property="SelectedValuePath" Value="Value" />
@@ -73,7 +61,7 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- Dark resolution list: the selected one gets a background and a blue stripe. -->
+    <!-- Dark resolution list: the selected one gets a background and a stripe. -->
     <Style x:Key="TimingList" TargetType="ListBox">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -88,14 +76,14 @@
                             <ControlTemplate TargetType="ListBoxItem">
                                 <Border x:Name="Bg" Background="Transparent" CornerRadius="4" Padding="12,7" Margin="0,1">
                                     <Grid>
-                                        <Border x:Name="Bar" Width="3" CornerRadius="1.5" Background="#4DA3FF" HorizontalAlignment="Left" Margin="-12,1,0,1" Visibility="Collapsed" />
+                                        <Border x:Name="Bar" Width="3" CornerRadius="1.5" Background="{StaticResource TextBrush}" HorizontalAlignment="Left" Margin="-12,1,0,1" Visibility="Collapsed" />
                                         <ContentPresenter />
                                     </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#141414" /></Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
                                     <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="Bg" Property="Background" Value="#1A1A1A" />
+                                        <Setter TargetName="Bg" Property="Background" Value="{StaticResource ControlBrush}" />
                                         <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
@@ -114,333 +102,325 @@
             <TextBlock Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" Margin="2,0,0,10"
                        Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
 
-            <!-- ===== EDID: pending until Save; the driver uses it after a restart ===== -->
-            <Grid Visibility="{Binding HasEdid, Converter={StaticResource BoolToVis}}">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-
-                <!-- Monitor -->
-                <Border Style="{StaticResource DisplayCard}">
-                    <StackPanel>
-                        <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,12">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE7F4;" FontSize="17" Margin="0,0,10,0" />
-                            <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding MonitorName}" VerticalAlignment="Center" />
-                            <Border Background="#1E4E8C" CornerRadius="{StaticResource InnerRadius}" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{x:Static t:Txt.Active}" FontSize="11" Foreground="#CFE3FF" />
+            <!-- ===== Windows: where the displays are and the selected one's settings (written when chosen) ===== -->
+            <StackPanel Visibility="{Binding HasWindowsDisplays, Converter={StaticResource BoolToVis}}">
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="220" /><ColumnDefinition Width="12" /><ColumnDefinition Width="1.25*" MinWidth="280" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Card}" Margin="0" Padding="0" MinHeight="230">
+                        <Canvas v:ChartSize.Track="True" v:ChartSize.Size="{Binding ArrangeSize, Mode=OneWayToSource}" Background="Transparent" ClipToBounds="True">
+                            <ItemsControl ItemsSource="{Binding Arrangement}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.DisplayArrangement}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter"><Setter Property="Canvas.Left" Value="{Binding Left}" /><Setter Property="Canvas.Top" Value="{Binding Top}" /></Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Thumb v:ChartDrag.Enabled="True" Width="{Binding Width}" Height="{Binding Height}" Cursor="Hand" ToolTip="{x:Static t:Txt.DisplayArrangementTip}">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border x:Name="Box" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}">
+                                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                            <TextBlock Text="{Binding Number}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{StaticResource TextBrush}" />
+                                                            <TextBlock Text="{Binding Name}" FontSize="11.5" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextBrush}" />
+                                                            <TextBlock Text="{Binding Mode}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></Trigger>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource TextBrush}" /><Setter TargetName="Box" Property="BorderThickness" Value="2" /></DataTrigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Canvas>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" VerticalAlignment="Top">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.DisplayMakeMain}" Command="{Binding MakePrimaryCommand}" VerticalAlignment="Center"
+                                        Visibility="{Binding CanMakePrimary, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding WinName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                                <DockPanel>
+                                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding Resolutions}" SelectedValue="{Binding SelectedResolution}" AutomationProperties.Name="{x:Static t:Txt.DisplayResolution}" />
+                                    <TextBlock Text="{x:Static t:Txt.DisplayResolution}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                </DockPanel>
                             </Border>
-                            <Border Background="#3A3220" CornerRadius="{StaticResource InnerRadius}" Padding="8,1" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding HasOverride, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="{Binding SourceText}">
-                                <TextBlock Text="{x:Static t:Txt.OverridePill}" FontSize="11" Foreground="{StaticResource WarningBrush}" />
+                            <Border Style="{StaticResource FieldRow}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="{x:Static t:Txt.DisplayMaxRefresh}" Command="{Binding MaxRefreshCommand}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding RefreshChoices}" SelectedValue="{Binding SelectedRefresh}" Width="140" AutomationProperties.Name="{x:Static t:Txt.DisplayRefreshRate}" />
+                                    <TextBlock Text="{x:Static t:Txt.DisplayRefreshRate}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource FieldRow}">
+                                <DockPanel>
+                                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding Scales}" SelectedValue="{Binding SelectedScale}" IsEnabled="{Binding ScaleAvailable}" AutomationProperties.Name="{x:Static t:Txt.DisplayScale}" />
+                                    <TextBlock Text="{x:Static t:Txt.DisplayScale}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource FieldRow}">
+                                <DockPanel>
+                                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding Rotations}" SelectedValue="{Binding SelectedRotation}" AutomationProperties.Name="{x:Static t:Txt.DisplayRotation}" />
+                                    <TextBlock Text="{x:Static t:Txt.DisplayRotation}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource FieldRow}">
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding Hdr}" IsEnabled="{Binding HdrSupported}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GameHdrLabel}" />
+                                    <TextBlock Text="{x:Static t:Txt.GameHdrLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                </DockPanel>
                             </Border>
                         </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- The monitor's own controls (DDC/CI): only the ones it answers for. -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.DdcTitle}" ToolTip="{Binding DdcCapabilities}" HorizontalAlignment="Left" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding DdcStatus}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding DdcStatus, Converter={StaticResource NotEmptyToVis}}" />
                         <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidProductId}" />
-                                <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding ProductId}" />
-                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidExtensionBlocksHeader}" />
-                                <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding ExtensionBlocks}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidNativeResolutionHeader}" />
-                                <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding NativeResolution}" />
-                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidDeviceName}" />
-                                <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding DeviceName}" />
-                            </StackPanel>
-                        </Grid>
-                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.UiRegistryKey}" />
-                        <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding RegistryKey}" Margin="0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- HDMI audio -->
-                <Border Grid.Column="2" Style="{StaticResource DisplayCard}">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel Style="{StaticResource DisplayHeader}">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE767;" FontSize="16" Margin="0,0,10,0" />
-                                <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{x:Static t:Txt.HdmiAudio}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <CheckBox Style="{StaticResource GpuOnOff}" HorizontalAlignment="Right" IsChecked="{Binding AudioEnabled}" IsEnabled="{Binding HasCta}" AutomationProperties.Name="{x:Static t:Txt.HdmiAudio}" />
-                        </Grid>
-                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidOptionalBitstream}" Margin="0,0,0,6" />
-                        <ItemsControl ItemsSource="{Binding AudioFormats}" IsEnabled="{Binding HasCta}" Focusable="False">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsOn}" Margin="0,0,0,10" /></DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{Binding AudioStatus}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Refresh rate range (VRR) -->
-                <Border Grid.Row="1" Style="{StaticResource DisplayCard}">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel Style="{StaticResource DisplayHeader}">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE9E9;" FontSize="16" Margin="0,0,10,0" />
-                                <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{x:Static t:Txt.EdidRangeHeader}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <CheckBox Style="{StaticResource GpuOnOff}" HorizontalAlignment="Right" IsChecked="{Binding RangeEnabled}" AutomationProperties.Name="{x:Static t:Txt.EdidRangeName}" />
-                        </Grid>
-                        <Grid IsEnabled="{Binding RangeEnabled}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidMinHz}" />
-                                <TextBox Text="{Binding MinHz, UpdateSourceTrigger=PropertyChanged}" v:Spin.Step="1" ToolTip="{x:Static t:Txt.UiArrowsOrWheel}" AutomationProperties.Name="{x:Static t:Txt.EdidMinRefreshName}" />
+                                <Border Style="{StaticResource FieldRow}" BorderThickness="0" Visibility="{Binding HasBrightness, Converter={StaticResource BoolToVis}}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DdcBrightness, StringFormat={}{0:0}}" Width="34" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Slider DockPanel.Dock="Right" Width="200" Minimum="0" Maximum="{Binding BrightnessMax}" Value="{Binding DdcBrightness, Mode=TwoWay}" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcBrightness}" />
+                                        <TextBlock Text="{x:Static t:Txt.DdcBrightness}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource FieldRow}" Visibility="{Binding HasContrast, Converter={StaticResource BoolToVis}}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DdcContrast, StringFormat={}{0:0}}" Width="34" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Slider DockPanel.Dock="Right" Width="200" Minimum="0" Maximum="{Binding ContrastMax}" Value="{Binding DdcContrast, Mode=TwoWay}" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcContrast}" />
+                                        <TextBlock Text="{x:Static t:Txt.DdcContrast}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    </DockPanel>
+                                </Border>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidMaxHz}" />
-                                <TextBox Text="{Binding MaxHz, UpdateSourceTrigger=PropertyChanged}" v:Spin.Step="1" ToolTip="{x:Static t:Txt.UiArrowsOrWheel}" AutomationProperties.Name="{x:Static t:Txt.EdidMaxRefreshName}" />
+                                <Border Style="{StaticResource FieldRow}" BorderThickness="0" Visibility="{Binding HasInputs, Converter={StaticResource BoolToVis}}" ToolTip="{x:Static t:Txt.DdcInputTip}">
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding DdcInputs}" SelectedValue="{Binding DdcInput}" AutomationProperties.Name="{x:Static t:Txt.DdcInput}" />
+                                        <TextBlock Text="{x:Static t:Txt.DdcInput}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource FieldRow}" Visibility="{Binding CanRestoreMonitor, Converter={StaticResource BoolToVis}}" ToolTip="{x:Static t:Txt.DdcRestoreTip}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="{x:Static t:Txt.DdcRestore}" Command="{Binding DdcRestoreCommand}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static t:Txt.DdcRestoreRow}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    </DockPanel>
+                                </Border>
                             </StackPanel>
                         </Grid>
-                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidMaxPixelClock}" Margin="0,10,0,2" />
-                        <TextBox Text="{Binding MaxPixelClock, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding RangeEnabled}" v:Spin.Step="10" ToolTip="{x:Static t:Txt.UiArrowsOrWheel}" AutomationProperties.Name="{x:Static t:Txt.EdidMaxPixelClockName}" />
-                        <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{Binding RangeNote}" Margin="0,8,0,0" TextWrapping="Wrap" />
                     </StackPanel>
-                </Border>
-
-                <!-- Established resolutions (CRU's left column) -->
-                <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource DisplayCard}">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel Style="{StaticResource DisplayHeader}">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;" FontSize="16" Margin="0,0,10,0" />
-                                <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{x:Static t:Txt.EdidEstablishedHeader}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button Content="{x:Static t:Txt.UiAll}" Command="{Binding AllEstablishedCommand}" />
-                                <Button Content="{x:Static t:Txt.UiNone}" Command="{Binding NoEstablishedCommand}" Margin="6,0,0,0" />
-                            </StackPanel>
-                        </Grid>
-                        <ItemsControl ItemsSource="{Binding Established}" Focusable="False">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="0,0,10,10">
-                                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                        <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsOn}" Margin="0,0,0,4" /></DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" TextWrapping="Wrap"
-                                   Text="{x:Static t:Txt.EdidEstablishedNote}" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Detailed resolutions (base block) -->
-                <Border Grid.Row="2" Style="{StaticResource DisplayCard}">
-                    <StackPanel>
-                        <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,8">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE7B3;" FontSize="16" Margin="0,0,10,0" />
-                            <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding DetailedSlotsText}" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <ListBox Style="{StaticResource TimingList}" ItemsSource="{Binding Detailed}" SelectedItem="{Binding SelectedDetailed, Mode=TwoWay}" MinHeight="40" MaxHeight="190"
-                                 AutomationProperties.Name="{x:Static t:Txt.EdidDetailedResolutions}">
-                            <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" /></DataTemplate></ListBox.ItemTemplate>
-                        </ListBox>
-                        <WrapPanel Margin="0,8,0,0">
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE710;" Content="{x:Static t:Txt.UiAdd}" Command="{Binding AddDetailedCommand}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE70F;" Content="{x:Static t:Txt.UiEdit}" Command="{Binding EditDetailedCommand}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE74D;" Content="{x:Static t:Txt.UiDelete}" Command="{Binding DeleteDetailedCommand}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource ArrowButton}" Content="&#xE70E;" Command="{Binding DetailedUpCommand}" ToolTip="{x:Static t:Txt.UiMoveUp}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource ArrowButton}" Content="&#xE70D;" Command="{Binding DetailedDownCommand}" ToolTip="{x:Static t:Txt.UiMoveDown}" Margin="0,0,0,6" />
-                        </WrapPanel>
-                        <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" TextWrapping="Wrap"
-                                   Text="{x:Static t:Txt.EdidDescriptorsNote}" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Standard resolutions -->
-                <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource DisplayCard}">
-                    <StackPanel>
-                        <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,8">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8B3;" FontSize="16" Margin="0,0,10,0" />
-                            <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding StandardSlotsText}" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <ListBox Style="{StaticResource TimingList}" ItemsSource="{Binding Standard}" SelectedItem="{Binding SelectedStandard, Mode=TwoWay}" MinHeight="40" MaxHeight="190"
-                                 AutomationProperties.Name="{x:Static t:Txt.EdidStandardResolutions}">
-                            <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" /></DataTemplate></ListBox.ItemTemplate>
-                        </ListBox>
-                        <WrapPanel Margin="0,8,0,0">
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE710;" Content="{x:Static t:Txt.UiAdd}" Command="{Binding AddStandardCommand}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE70F;" Content="{x:Static t:Txt.UiEdit}" Command="{Binding EditStandardCommand}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE74D;" Content="{x:Static t:Txt.UiDelete}" Command="{Binding DeleteStandardCommand}" Margin="0,0,6,6" />
-                            <Button Content="{x:Static t:Txt.UiDeleteAll}" Command="{Binding ClearStandardCommand}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource ArrowButton}" Content="&#xE70E;" Command="{Binding StandardUpCommand}" ToolTip="{x:Static t:Txt.UiMoveUp}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource ArrowButton}" Content="&#xE70D;" Command="{Binding StandardDownCommand}" ToolTip="{x:Static t:Txt.UiMoveDown}" Margin="0,0,0,6" />
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- Extension blocks -->
-                <Border Grid.Row="3" Grid.ColumnSpan="3" Style="{StaticResource DisplayCard}">
-                    <StackPanel>
-                        <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,8">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE71D;" FontSize="16" Margin="0,0,10,0" />
-                            <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding ExtensionSlotsText}" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding NoCtaText}" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,6"
-                                   Visibility="{Binding NoCtaText, Converter={StaticResource NotEmptyToVis}}" />
-                        <ListBox Style="{StaticResource TimingList}" ItemsSource="{Binding Extensions}" SelectedItem="{Binding SelectedExtension, Mode=TwoWay}" MinHeight="40" MaxHeight="150"
-                                 AutomationProperties.Name="{x:Static t:Txt.EdidExtensionBlocks}">
-                            <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" /></DataTemplate></ListBox.ItemTemplate>
-                        </ListBox>
-                        <WrapPanel Margin="0,8,0,0">
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE710;" Content="{x:Static t:Txt.EdidAddCta}" Command="{Binding AddExtensionCommand}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE70F;" Content="{x:Static t:Txt.UiEdit}" Command="{Binding EditExtensionCommand}" Margin="0,0,6,6"
-                                    ToolTip="{x:Static t:Txt.EdidEditCtaTip}" />
-                            <Button Style="{StaticResource IconTextButton}" Tag="&#xE74D;" Content="{x:Static t:Txt.UiDelete}" Command="{Binding DeleteExtensionCommand}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource ArrowButton}" Content="&#xE70E;" Command="{Binding ExtensionUpCommand}" ToolTip="{x:Static t:Txt.UiMoveUp}" Margin="0,0,6,6" />
-                            <Button Style="{StaticResource ArrowButton}" Content="&#xE70D;" Command="{Binding ExtensionDownCommand}" ToolTip="{x:Static t:Txt.UiMoveDown}" Margin="0,0,0,6" />
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <!-- ===== Windows: layout and settings of the selected monitor (apply immediately) ===== -->
-            <StackPanel Visibility="{Binding HasWindowsDisplays, Converter={StaticResource BoolToVis}}">
-                <TextBlock Style="{StaticResource DisplaySection}" Text="{x:Static t:Txt.DisplayArrangement}" />
-                <Border Style="{StaticResource DisplayCard}" Padding="0" Height="300">
-                    <Canvas v:ChartSize.Track="True" v:ChartSize.Size="{Binding ArrangeSize, Mode=OneWayToSource}" Background="Transparent" ClipToBounds="True">
-                        <ItemsControl ItemsSource="{Binding Arrangement}" Focusable="False">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemContainerStyle>
-                                <Style TargetType="ContentPresenter"><Setter Property="Canvas.Left" Value="{Binding Left}" /><Setter Property="Canvas.Top" Value="{Binding Top}" /></Style>
-                            </ItemsControl.ItemContainerStyle>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Thumb v:ChartDrag.Enabled="True" Width="{Binding Width}" Height="{Binding Height}" Cursor="Hand" ToolTip="{x:Static t:Txt.DisplayArrangementTip}">
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="Box" Background="#1A1A1A" BorderBrush="#3A3A3A" BorderThickness="1.5" CornerRadius="6">
-                                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                        <TextBlock Text="{Binding Number}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{StaticResource TextBrush}" />
-                                                        <TextBlock Text="{Binding Name}" FontSize="11.5" HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextBrush}" />
-                                                        <TextBlock Text="{Binding Mode}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0" />
-                                                    </StackPanel>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#8A8A8A" /></Trigger>
-                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#FFFFFF" /><Setter TargetName="Box" Property="BorderThickness" Value="2" /></DataTrigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Canvas>
-                </Border>
-
-                <TextBlock Style="{StaticResource DisplaySection}" Text="{x:Static t:Txt.DisplaySelected}" />
-                <Border Style="{StaticResource DisplayRow}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7F4;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DisplayLabel}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button Content="{x:Static t:Txt.DisplayMakeMain}" Command="{Binding MakePrimaryCommand}" Margin="0,0,8,0" Visibility="{Binding CanMakePrimary, Converter={StaticResource BoolToVis}}" />
-                            <TextBox Width="280" Text="{Binding WinName, Mode=OneWay}" IsReadOnly="True" IsTabStop="False" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource DisplayRow}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE740;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DisplayScale}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="2" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding Scales}" SelectedValue="{Binding SelectedScale}" IsEnabled="{Binding ScaleAvailable}" AutomationProperties.Name="{x:Static t:Txt.DisplayScale}" />
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource DisplayRow}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7B3;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DisplayResolution}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="2" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding Resolutions}" SelectedValue="{Binding SelectedResolution}" AutomationProperties.Name="{x:Static t:Txt.DisplayResolution}" />
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource DisplayRow}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7AD;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DisplayRotation}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="2" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding Rotations}" SelectedValue="{Binding SelectedRotation}" AutomationProperties.Name="{x:Static t:Txt.DisplayRotation}" />
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource DisplayRow}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE895;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DisplayRefreshRate}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button Content="{x:Static t:Txt.DisplayMaxRefresh}" Command="{Binding MaxRefreshCommand}" Margin="0,0,8,0" />
-                            <ComboBox Style="{StaticResource DisplayRowCombo}" Width="140" ItemsSource="{Binding RefreshChoices}" SelectedValue="{Binding SelectedRefresh}" AutomationProperties.Name="{x:Static t:Txt.DisplayRefreshRate}" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource DisplayRow}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE706;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="HDR" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <CheckBox Grid.Column="2" Style="{StaticResource GpuOnOff}" IsChecked="{Binding Hdr}" IsEnabled="{Binding HdrSupported}" AutomationProperties.Name="HDR" />
-                    </Grid>
-                </Border>
-
-                <TextBlock Style="{StaticResource DisplaySection}" Text="{x:Static t:Txt.DdcTitle}" ToolTip="{Binding DdcCapabilities}" />
-                <Border Style="{StaticResource DisplayRow}" Visibility="{Binding DdcStatus, Converter={StaticResource NotEmptyToVis}}">
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding DdcStatus}" TextWrapping="Wrap" />
-                </Border>
-                <Border Style="{StaticResource DisplayRow}" Visibility="{Binding HasBrightness, Converter={StaticResource BoolToVis}}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE706;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DdcBrightness}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Slider Width="240" Minimum="0" Maximum="{Binding BrightnessMax}" Value="{Binding DdcBrightness, Mode=TwoWay}" IsSnapToTickEnabled="True" TickFrequency="1"
-                                    VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcBrightness}" />
-                            <TextBlock Text="{Binding DdcBrightness, StringFormat={}{0:0}}" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource DisplayRow}" Visibility="{Binding HasContrast, Converter={StaticResource BoolToVis}}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE793;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DdcContrast}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Slider Width="240" Minimum="0" Maximum="{Binding ContrastMax}" Value="{Binding DdcContrast, Mode=TwoWay}" IsSnapToTickEnabled="True" TickFrequency="1"
-                                    VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcContrast}" />
-                            <TextBlock Text="{Binding DdcContrast, StringFormat={}{0:0}}" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource DisplayRow}" Visibility="{Binding HasInputs, Converter={StaticResource BoolToVis}}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7F4;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DdcInput}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="2" Style="{StaticResource DisplayRowCombo}" ItemsSource="{Binding DdcInputs}" SelectedValue="{Binding DdcInput}"
-                                  ToolTip="{x:Static t:Txt.DdcInputTip}" AutomationProperties.Name="{x:Static t:Txt.DdcInput}" />
-                    </Grid>
-                </Border>
-                <Border Style="{StaticResource DisplayRow}" Visibility="{Binding CanRestoreMonitor, Converter={StaticResource BoolToVis}}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE777;" FontSize="17" Foreground="#4DA3FF" />
-                        <TextBlock Grid.Column="1" Text="{x:Static t:Txt.DdcRestoreRow}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Grid.Column="2" Content="{x:Static t:Txt.DdcRestore}" Command="{Binding DdcRestoreCommand}" ToolTip="{x:Static t:Txt.DdcRestoreTip}" />
-                    </Grid>
                 </Border>
             </StackPanel>
+
+            <!-- ===== EDID: for experts, closed. A change waits on the window's bar until Save override; the driver uses it after a restart. ===== -->
+            <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.EdidGroup}" Tag="{Binding EdidSummary}" Padding="14,0,14,0">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <Button Content="{x:Static t:Txt.EdidRescan}" Command="{Binding RescanCommand}" Margin="8,0,0,0" ToolTip="{x:Static t:Txt.EdidRescanTip}" />
+                            <Button Content="{x:Static t:Txt.RestartDisplayDriver}" Command="{Binding RestartCommand}" Margin="8,0,0,0" ToolTip="{x:Static t:Txt.EdidRestartDriverTip}" />
+                            <Button Content="{x:Static t:Txt.RestoreMonitorEdid}" Command="{Binding RestoreCommand}" Margin="8,0,0,0" ToolTip="{x:Static t:Txt.EdidRestoreTip}" />
+                        </WrapPanel>
+                        <ComboBox ItemsSource="{Binding MonitorItems}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMonitor, Mode=TwoWay}" MinWidth="220" MaxWidth="420" HorizontalAlignment="Left"
+                                  VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.Monitor}" />
+                    </DockPanel>
+                    <Grid Visibility="{Binding HasEdid, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+
+                        <!-- Monitor -->
+                        <Border Style="{StaticResource DisplayCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,12">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE7F4;" FontSize="17" Margin="0,0,10,0" />
+                                    <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding MonitorName}" VerticalAlignment="Center" />
+                                    <Border Style="{StaticResource Pill}" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{x:Static t:Txt.Active}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource Pill}" BorderBrush="{StaticResource WarningBrush}" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding HasOverride, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="{Binding SourceText}">
+                                        <TextBlock Text="{x:Static t:Txt.OverridePill}" FontSize="11" Foreground="{StaticResource WarningBrush}" />
+                                    </Border>
+                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidProductId}" />
+                                        <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding ProductId}" />
+                                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidExtensionBlocksHeader}" />
+                                        <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding ExtensionBlocks}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidNativeResolutionHeader}" />
+                                        <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding NativeResolution}" />
+                                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidDeviceName}" />
+                                        <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding DeviceName}" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.UiRegistryKey}" />
+                                <TextBlock Style="{StaticResource DisplayValue}" Text="{Binding RegistryKey}" Margin="0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- HDMI audio -->
+                        <Border Grid.Column="2" Style="{StaticResource DisplayCard}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <StackPanel Style="{StaticResource DisplayHeader}">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE767;" FontSize="16" Margin="0,0,10,0" />
+                                        <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{x:Static t:Txt.HdmiAudio}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <CheckBox Style="{StaticResource GpuSwitch}" HorizontalAlignment="Right" IsChecked="{Binding AudioEnabled}" IsEnabled="{Binding HasCta}" AutomationProperties.Name="{x:Static t:Txt.HdmiAudio}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidOptionalBitstream}" Margin="0,0,0,6" />
+                                <ItemsControl ItemsSource="{Binding AudioFormats}" IsEnabled="{Binding HasCta}" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsOn}" Margin="0,0,0,10" /></DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{Binding AudioStatus}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Refresh rate range (VRR) -->
+                        <Border Grid.Row="1" Style="{StaticResource DisplayCard}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <StackPanel Style="{StaticResource DisplayHeader}">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE9E9;" FontSize="16" Margin="0,0,10,0" />
+                                        <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{x:Static t:Txt.EdidRangeHeader}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <CheckBox Style="{StaticResource GpuSwitch}" HorizontalAlignment="Right" IsChecked="{Binding RangeEnabled}" AutomationProperties.Name="{x:Static t:Txt.EdidRangeName}" />
+                                </Grid>
+                                <Grid IsEnabled="{Binding RangeEnabled}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidMinHz}" />
+                                        <TextBox Text="{Binding MinHz, UpdateSourceTrigger=PropertyChanged}" v:Spin.Step="1" ToolTip="{x:Static t:Txt.UiArrowsOrWheel}" AutomationProperties.Name="{x:Static t:Txt.EdidMinRefreshName}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidMaxHz}" />
+                                        <TextBox Text="{Binding MaxHz, UpdateSourceTrigger=PropertyChanged}" v:Spin.Step="1" ToolTip="{x:Static t:Txt.UiArrowsOrWheel}" AutomationProperties.Name="{x:Static t:Txt.EdidMaxRefreshName}" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{x:Static t:Txt.EdidMaxPixelClock}" Margin="0,10,0,2" />
+                                <TextBox Text="{Binding MaxPixelClock, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding RangeEnabled}" v:Spin.Step="10" ToolTip="{x:Static t:Txt.UiArrowsOrWheel}" AutomationProperties.Name="{x:Static t:Txt.EdidMaxPixelClockName}" />
+                                <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{Binding RangeNote}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Established resolutions -->
+                        <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource DisplayCard}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <StackPanel Style="{StaticResource DisplayHeader}">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;" FontSize="16" Margin="0,0,10,0" />
+                                        <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{x:Static t:Txt.EdidEstablishedHeader}" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.EdidEstablishedNote}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="{x:Static t:Txt.UiAll}" Command="{Binding AllEstablishedCommand}" />
+                                        <Button Content="{x:Static t:Txt.UiNone}" Command="{Binding NoEstablishedCommand}" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Established}" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,10,10">
+                                                <TextBlock Style="{StaticResource DisplayLabel}" Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsOn}" Margin="0,0,0,4" /></DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Detailed resolutions (base block) -->
+                        <Border Grid.Row="2" Style="{StaticResource DisplayCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,8">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE7B3;" FontSize="16" Margin="0,0,10,0" />
+                                    <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding DetailedSlotsText}" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.EdidDescriptorsNote}" />
+                                </StackPanel>
+                                <ListBox Style="{StaticResource TimingList}" ItemsSource="{Binding Detailed}" SelectedItem="{Binding SelectedDetailed, Mode=TwoWay}" MinHeight="40" MaxHeight="190"
+                                         AutomationProperties.Name="{x:Static t:Txt.EdidDetailedResolutions}">
+                                    <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" /></DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE710;" Content="{x:Static t:Txt.UiAdd}" Command="{Binding AddDetailedCommand}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE70F;" Content="{x:Static t:Txt.UiEdit}" Command="{Binding EditDetailedCommand}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE74D;" Content="{x:Static t:Txt.UiDelete}" Command="{Binding DeleteDetailedCommand}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource ArrowButton}" Content="&#xE70E;" Command="{Binding DetailedUpCommand}" ToolTip="{x:Static t:Txt.UiMoveUp}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource ArrowButton}" Content="&#xE70D;" Command="{Binding DetailedDownCommand}" ToolTip="{x:Static t:Txt.UiMoveDown}" Margin="0,0,0,6" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Standard resolutions -->
+                        <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource DisplayCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,8">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8B3;" FontSize="16" Margin="0,0,10,0" />
+                                    <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding StandardSlotsText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <ListBox Style="{StaticResource TimingList}" ItemsSource="{Binding Standard}" SelectedItem="{Binding SelectedStandard, Mode=TwoWay}" MinHeight="40" MaxHeight="190"
+                                         AutomationProperties.Name="{x:Static t:Txt.EdidStandardResolutions}">
+                                    <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" /></DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE710;" Content="{x:Static t:Txt.UiAdd}" Command="{Binding AddStandardCommand}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE70F;" Content="{x:Static t:Txt.UiEdit}" Command="{Binding EditStandardCommand}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE74D;" Content="{x:Static t:Txt.UiDelete}" Command="{Binding DeleteStandardCommand}" Margin="0,0,6,6" />
+                                    <Button Content="{x:Static t:Txt.UiDeleteAll}" Command="{Binding ClearStandardCommand}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource ArrowButton}" Content="&#xE70E;" Command="{Binding StandardUpCommand}" ToolTip="{x:Static t:Txt.UiMoveUp}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource ArrowButton}" Content="&#xE70D;" Command="{Binding StandardDownCommand}" ToolTip="{x:Static t:Txt.UiMoveDown}" Margin="0,0,0,6" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Extension blocks -->
+                        <Border Grid.Row="3" Grid.ColumnSpan="3" Style="{StaticResource DisplayCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource DisplayHeader}" Margin="0,0,0,8">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE71D;" FontSize="16" Margin="0,0,10,0" />
+                                    <TextBlock Style="{StaticResource CardTitle}" FontSize="15" Text="{Binding ExtensionSlotsText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding NoCtaText}" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,6"
+                                           Visibility="{Binding NoCtaText, Converter={StaticResource NotEmptyToVis}}" />
+                                <ListBox Style="{StaticResource TimingList}" ItemsSource="{Binding Extensions}" SelectedItem="{Binding SelectedExtension, Mode=TwoWay}" MinHeight="40" MaxHeight="150"
+                                         AutomationProperties.Name="{x:Static t:Txt.EdidExtensionBlocks}">
+                                    <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" /></DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE710;" Content="{x:Static t:Txt.EdidAddCta}" Command="{Binding AddExtensionCommand}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE70F;" Content="{x:Static t:Txt.UiEdit}" Command="{Binding EditExtensionCommand}" Margin="0,0,6,6"
+                                            ToolTip="{x:Static t:Txt.EdidEditCtaTip}" />
+                                    <Button Style="{StaticResource IconTextButton}" Tag="&#xE74D;" Content="{x:Static t:Txt.UiDelete}" Command="{Binding DeleteExtensionCommand}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource ArrowButton}" Content="&#xE70E;" Command="{Binding ExtensionUpCommand}" ToolTip="{x:Static t:Txt.UiMoveUp}" Margin="0,0,6,6" />
+                                    <Button Style="{StaticResource ArrowButton}" Content="&#xE70D;" Command="{Binding ExtensionDownCommand}" ToolTip="{x:Static t:Txt.UiMoveDown}" Margin="0,0,0,6" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Expander>
             <TextBlock Style="{StaticResource PageMessage}" />
         </StackPanel>
     </DataTemplate>

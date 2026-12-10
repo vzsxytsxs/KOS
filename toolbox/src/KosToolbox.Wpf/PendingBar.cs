@@ -31,4 +31,7 @@ public sealed class PendingBar(Func<int, string> text, string discardText, strin
     public string ApplyText => applyText;
     public ICommand ApplyCommand { get; } = new AsyncCommand(apply);
     public ICommand DiscardCommand { get; } = new RelayCommand(discard);
+    /// <summary>A third button before Discard, for a page that has one more thing to do with what waits (Undo the last change); null = none.</summary>
+    public string? ExtraText { get; init; }
+    public ICommand? ExtraCommand { get; init; }
 }

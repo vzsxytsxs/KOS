@@ -407,6 +407,15 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{Binding ApplyText}" Command="{Binding ApplyCommand}" Margin="8,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="{Binding DiscardText}" Command="{Binding DiscardCommand}" />
+                <Button DockPanel.Dock="Right" Content="{Binding ExtraText}" Command="{Binding ExtraCommand}" Margin="0,0,8,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ExtraCommand}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <Ellipse Style="{StaticResource StateDot}" Fill="{StaticResource WarningBrush}" Margin="0,0,10,0" />
                 <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
                 <TextBlock Style="{StaticResource OneLine}" Text="{Binding Note}" VerticalAlignment="Center" Margin="14,0,12,0" />
@@ -515,6 +524,52 @@
                                     <Trigger Property="IsSelected" Value="True">
                                         <Setter Property="Foreground" Value="{StaticResource OnLightBrush}" />
                                         <Setter Property="FontWeight" Value="SemiBold" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- ===== The devices of a device page (Audio, Peripherals): one of them is chosen; the item's template draws its picture, name and one line ===== -->
+    <Style x:Key="DeviceList" TargetType="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <ItemsPresenter />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="Margin" Value="0,0,10,10" />
+                    <Setter Property="MinWidth" Value="200" />
+                    <Setter Property="MaxWidth" Value="300" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Grid>
+                                    <Border x:Name="b" CornerRadius="{StaticResource CardRadius}" BorderThickness="1" BorderBrush="{StaticResource BorderBrush}" Background="{StaticResource CardBrush}" />
+                                    <Border CornerRadius="{StaticResource CardRadius}" Background="{StaticResource HoverBrush}" Margin="1" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
+                                    <ContentPresenter Margin="14,10" VerticalAlignment="Center" />
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource TextBrush}" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>

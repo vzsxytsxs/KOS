@@ -108,7 +108,6 @@ public sealed partial class PeripheralRowViewModel
     public bool HasGmExtras => CanGmRt || CanGmShark || CanGmWinLock || CanGmLightBar;
     /// <summary>A DualShock 4's light bar: still set on this card (Every game sets the other lights).</summary>
     public bool CanGmLightBar => IsLightBar && CanGmLight;
-    public string GamemodeSummary => Txt.InGamemode(GamemodeText);
     public ICommand ChangeInGamesCommand { get; } = new RelayCommand(() => GamesPageViewModel.OpenEveryGame?.Invoke("peripherals"));
     /// <summary>A keyboard with a Windows key lock (the driver read one): gamemode can lock or unlock it.</summary>
     public bool CanGmWinLock => Driver is { WinLock: not null };

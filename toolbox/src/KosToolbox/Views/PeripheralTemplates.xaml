@@ -6,22 +6,6 @@
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
     <!-- ===================== Peripherals ===================== -->
-    <!-- A device of the list: icon by its guessed kind, name, VID:PID (after Bluetooth when it is connected that way). -->
-    <DataTemplate x:Key="PeripheralRow">
-        <Button Style="{StaticResource HomeRow}" Height="52" AutomationProperties.Name="{Binding Name}">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="18" Width="22" Margin="0,0,14,0" ToolTip="{Binding KindText}" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                    <TextBlock Text="{Binding Sub}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-            </Grid>
-        </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="name" Property="FontWeight" Value="SemiBold" /></DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
 
     <Style x:Key="HidHeader" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
@@ -70,7 +54,7 @@
                             AutomationProperties.Name="{Binding}" ToolTip="{Binding}" Cursor="Hand" Margin="0,0,8,6" FocusVisualStyle="{StaticResource FocusVisual}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Ellipse x:Name="dot" Width="22" Height="22" Fill="{Binding}" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1" />
+                                <Rectangle x:Name="dot" Width="22" Height="22" RadiusX="6" RadiusY="6" Fill="{Binding}" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1" />
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="dot" Property="Stroke" Value="{StaticResource TextBrush}" /><Setter TargetName="dot" Property="StrokeThickness" Value="2" /></Trigger>
                                 </ControlTemplate.Triggers>
@@ -213,61 +197,93 @@
         <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="96" Foreground="{StaticResource TextSecondaryBrush}" Margin="40" />
     </DataTemplate>
 
-    <!-- The picture beside the controls: the drawing for the device's family, its battery and what its light shows. -->
+    <!-- The drawing for the device's family: small on its tile, large on the picture card. -->
+    <Style x:Key="PeriArt" TargetType="ContentControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ContentTemplate" Value="{StaticResource ArtOther}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Art}" Value="Mouse"><Setter Property="ContentTemplate" Value="{StaticResource ArtMouse}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Art}" Value="Dock"><Setter Property="ContentTemplate" Value="{StaticResource ArtDock}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Art}" Value="Headset"><Setter Property="ContentTemplate" Value="{StaticResource ArtHeadset}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Art}" Value="Keyboard"><Setter Property="ContentTemplate" Value="{StaticResource ArtKeyboard}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Art}" Value="Controller"><Setter Property="ContentTemplate" Value="{StaticResource ArtController}" /></DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- A device's tile: its picture, name, how it is connected and its battery (VID:PID and the rest in the tooltip). -->
+    <DataTemplate x:Key="PeripheralTile">
+        <DockPanel>
+            <Viewbox DockPanel.Dock="Left" Width="38" Height="38" Margin="0,0,12,0" Stretch="Uniform">
+                <ContentControl Content="{Binding}" Style="{StaticResource PeriArt}" />
+            </Viewbox>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                <TextBlock Style="{StaticResource OneLine}" FontSize="12" Text="{Binding TileSub}" ToolTip="{Binding Sub}" />
+            </StackPanel>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- The picture card: the drawing, the battery, what the light shows (the color and brightness the controls show, before they are written)
+         and a tag while the model is untested. Tag = the drawing's height. -->
     <DataTemplate x:Key="PeripheralPicture">
-        <Border Background="{StaticResource ArtStage}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="20,24,20,18">
+        <Border Background="{StaticResource ArtStage}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="20,24,20,18">
             <StackPanel>
-                <Viewbox Height="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}, FallbackValue=330}" Stretch="Uniform">
-                    <ContentControl Content="{Binding}" Focusable="False" Margin="8">
-                        <ContentControl.Style>
-                            <Style TargetType="ContentControl">
-                                <Setter Property="ContentTemplate" Value="{StaticResource ArtOther}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Art}" Value="Mouse"><Setter Property="ContentTemplate" Value="{StaticResource ArtMouse}" /></DataTrigger>
-                                    <DataTrigger Binding="{Binding Art}" Value="Dock"><Setter Property="ContentTemplate" Value="{StaticResource ArtDock}" /></DataTrigger>
-                                    <DataTrigger Binding="{Binding Art}" Value="Headset"><Setter Property="ContentTemplate" Value="{StaticResource ArtHeadset}" /></DataTrigger>
-                                    <DataTrigger Binding="{Binding Art}" Value="Keyboard"><Setter Property="ContentTemplate" Value="{StaticResource ArtKeyboard}" /></DataTrigger>
-                                    <DataTrigger Binding="{Binding Art}" Value="Controller"><Setter Property="ContentTemplate" Value="{StaticResource ArtController}" /></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ContentControl.Style>
-                    </ContentControl>
+                <Viewbox Height="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}, FallbackValue=300}" Stretch="Uniform">
+                    <ContentControl Content="{Binding}" Style="{StaticResource PeriArt}" Margin="8" />
                 </Viewbox>
-                <TextBlock Text="{Binding BatteryText}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"
+                <TextBlock Text="{Binding BatteryText}" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"
                            Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding LedText}" HorizontalAlignment="Center" Margin="0,4,0,0"
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralBatteryLabel}" HorizontalAlignment="Center"
+                           Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding LedText}" HorizontalAlignment="Center" Margin="0,4,0,0" ToolTip="{x:Static t:Txt.PeripheralLivePreview}"
                            Visibility="{Binding HasLight, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{x:Static t:Txt.PeripheralLivePreview}" HorizontalAlignment="Center" TextAlignment="Center"
-                           TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding CanLighting, Converter={StaticResource BoolToVis}}" />
+                <Border Style="{StaticResource Pill}" HorizontalAlignment="Center" Margin="0,12,0,0" ToolTip="{x:Static t:Txt.PeripheralUntestedNote}"
+                        Visibility="{Binding IsUntested, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{x:Static t:Txt.PeripheralUntested}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                </Border>
             </StackPanel>
         </Border>
     </DataTemplate>
 
-    <!-- The selected device's controls (the picture sits beside them, outside the scroll): name, status, Performance, Lighting,
-         Gamemode profile, Power, Info and the HID collections. A slider only moves its box and the picture; Apply writes once and reads back. -->
-    <DataTemplate DataType="{x:Type vm:PeripheralRowViewModel}">
+    <!-- Over the selected device's cards, outside their scroll: its tabs, the state it is in and what the last change did, as read back
+         from the device (or why it was not made). -->
+    <DataTemplate x:Key="PeripheralHead">
         <StackPanel>
-            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding KindText}" />
-            <WrapPanel Margin="0,4,0,8">
-                <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" />
-                <Border Style="{StaticResource Pill}" Margin="0,2,0,0">
-                    <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
-                </Border>
-            </WrapPanel>
-            <Grid Margin="0,0,8,14">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Note}" Margin="0,0,16,0" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="{x:Static t:Txt.CopyDeviceReport}" Command="{Binding CopyReportCommand}" VerticalAlignment="Center" />
-            </Grid>
+            <ListBox Style="{StaticResource TabList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}" Margin="0,0,0,12"
+                     AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
+            <TextBlock Style="{StaticResource Secondary}" Text="{Binding HeadNote}" TextWrapping="Wrap" Margin="0,0,8,10"
+                       Visibility="{Binding HeadNote, Converter={StaticResource NotEmptyToVis}}" />
             <TextBlock Style="{StaticResource Secondary}" Text="{Binding VendorNote}" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,10"
                        Visibility="{Binding VendorNote, Converter={StaticResource NotEmptyToVis}}" />
             <TextBlock Style="{StaticResource Secondary}" Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" Margin="0,0,0,10"
                        Visibility="{Binding Error, Converter={StaticResource NotEmptyToVis}}" />
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralReading}" Margin="0,0,0,10"
                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+            <DockPanel Margin="0,0,8,10" Visibility="{Binding Result, Converter={StaticResource NotEmptyToVis}}">
+                <Ellipse DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse" BasedOn="{StaticResource StateDot}">
+                            <Setter Property="Fill" Value="{StaticResource GoodBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ResultKind}" Value="warn"><Setter Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding ResultKind}" Value="error"><Setter Property="Fill" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Result}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+        </StackPanel>
+    </DataTemplate>
 
-            <!-- Performance: DPI, stages, polling rate. A control shows only when the driver read its value; Apply only when it can write it. -->
-            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding HasPerformance, Converter={StaticResource BoolToVis}}">
+    <!-- The selected device's cards, the chosen tab's only: Performance (with the brand's own settings and Power), Lighting, Keys, Test,
+         Details (what it is, Info and the HID collections); the gamemode profile is a closed group under every tab of settings. A control
+         writes when it is let go (w:OnRelease: a slider on mouse up or key up, a box on Enter or when it loses focus, a list on a choice):
+         written once, read back, and the line over the cards says what the device has. -->
+    <DataTemplate DataType="{x:Type vm:PeripheralRowViewModel}">
+        <StackPanel>
+            <!-- Performance: DPI, stages, polling rate. A control shows only when the driver read its value and is enabled only when it can write it. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsPerformance, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralPerformance}" Margin="0,0,0,12" />
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding Dpi, Converter={StaticResource NotEmptyToVis}}">
@@ -278,9 +294,8 @@
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="76" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding DpiLogMin}" Maximum="{Binding DpiLogMax}" IsSnapToTickEnabled="False" SmallChange="0.02"
-                                    LargeChange="0.1" Value="{Binding DpiSlider, Mode=TwoWay}" IsEnabled="{Binding CanDpi}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
-                            <TextBox Grid.Column="2" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanDpi}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
-                            <Button Grid.Column="3" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyDpiCommand}" Margin="8,0,0,0" Visibility="{Binding CanDpi, Converter={StaticResource BoolToVis}}" />
+                                    LargeChange="0.1" Value="{Binding DpiSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplyDpiCommand}" IsEnabled="{Binding CanDpi}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
+                            <TextBox Grid.Column="2" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyDpiCommand}" IsEnabled="{Binding CanDpi}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
                         </Grid>
                     </StackPanel>
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding HasStages, Converter={StaticResource BoolToVis}}">
@@ -311,17 +326,16 @@
             </Border>
 
             <!-- Lighting: brightness, effect and color, each written stored and live and read back (only effects the device reports back). -->
-            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding HasLightingCard, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsLighting, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralLighting}" Margin="0,0,0,12" />
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding HasBrightness, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralBrightness}" />
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="76" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <Slider Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding BrightnessSlider, Mode=TwoWay}" IsEnabled="{Binding CanBrightness}"
+                            <Slider Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding BrightnessSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplyBrightnessCommand}" IsEnabled="{Binding CanBrightness}"
                                     AutomationProperties.Name="{x:Static t:Txt.PeripheralBrightness}" />
-                            <TextBox Grid.Column="2" Text="{Binding BrightnessText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanBrightness}" AutomationProperties.Name="{x:Static t:Txt.PeripheralBrightness}" />
-                            <Button Grid.Column="3" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyBrightnessCommand}" Margin="8,0,0,0" Visibility="{Binding CanBrightness, Converter={StaticResource BoolToVis}}" />
+                            <TextBox Grid.Column="2" Text="{Binding BrightnessText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyBrightnessCommand}" IsEnabled="{Binding CanBrightness}" AutomationProperties.Name="{x:Static t:Txt.PeripheralBrightness}" />
                         </Grid>
                     </StackPanel>
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding HasLighting, Converter={StaticResource BoolToVis}}">
@@ -333,8 +347,7 @@
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralColor}" />
                         <ItemsControl Style="{StaticResource PeriSwatches}" ItemsSource="{Binding Swatches}" Tag="{Binding SwatchCommand}" Margin="0,0,0,2" IsEnabled="{Binding CanLighting}" />
                         <StackPanel Orientation="Horizontal">
-                            <TextBox Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" IsEnabled="{Binding CanLighting}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyColorCommand}" Margin="8,0,0,0" Visibility="{Binding CanLighting, Converter={StaticResource BoolToVis}}" />
+                            <TextBox Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" w:OnRelease.Command="{Binding ApplyColorCommand}" IsEnabled="{Binding CanLighting}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
                         </StackPanel>
                     </StackPanel>
                     <!-- Dock only: KOS Governor sets the ring's live color from the mouse battery. -->
@@ -345,20 +358,18 @@
                                 <Button Content="{x:Static t:Txt.PeripheralTurnOff}" Command="{Binding DockBatteryOffCommand}" Margin="8,0,0,0" />
                             </StackPanel>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{x:Static t:Txt.PeripheralDockBattery}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Static t:Txt.PeripheralDockBattery}" TextWrapping="Wrap" ToolTip="{x:Static t:Txt.PeripheralDockBatteryNote}" />
                                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding DockBatteryText}" />
                             </StackPanel>
                         </DockPanel>
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralDockBatteryNote}" Margin="0,8,0,0" />
                     </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- Switches (magnetic keyboards): one travel for every key of the active profile, stored in the keyboard; one Apply writes it all and reads it back. -->
-            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding HasSwitches, Converter={StaticResource BoolToVis}}">
+            <!-- Switches (magnetic keyboards): one travel for every key of the active profile, stored in the keyboard; any of its controls let go writes it all and reads it back. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsKeys, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralSwitches}" />
-                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralSwitchesNote}" Margin="0,2,0,4" />
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralSwitches}" ToolTip="{x:Static t:Txt.PeripheralSwitchesNote}" Margin="0,0,0,4" />
                     <!-- The keyboard: click keys to choose them (the editor below then shows and sets those keys only); the live travel fills a key from the bottom. -->
                     <StackPanel Visibility="{Binding HasKeyCaps, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
                         <Viewbox Stretch="Uniform" HorizontalAlignment="Left">
@@ -420,29 +431,28 @@
                         </DockPanel>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
-                            <Slider Style="{StaticResource GpuSlider}" Minimum="0.1" Maximum="3.3" SmallChange="0.05" LargeChange="0.1" Value="{Binding ActuationSlider, Mode=TwoWay}"
+                            <Slider Style="{StaticResource GpuSlider}" Minimum="0.1" Maximum="3.3" SmallChange="0.05" LargeChange="0.1" Value="{Binding ActuationSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplySwitchesCommand}"
                                     IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralActuation}" />
-                            <TextBox Grid.Column="2" Text="{Binding ActuationText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralActuation}" />
+                            <TextBox Grid.Column="2" Text="{Binding ActuationText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralActuation}" />
                         </Grid>
                     </StackPanel>
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralRapidTrigger}" IsChecked="{Binding RapidTrigger}" IsEnabled="{Binding CanSwitches}"
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralRapidTrigger}" IsChecked="{Binding RapidTrigger}" Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}"
                               HorizontalAlignment="Left" Margin="0,0,0,12" />
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <StackPanel IsEnabled="{Binding RapidTrigger}">
                             <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralRtPress}" />
-                            <TextBox Text="{Binding RtPressText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRtPress}" />
+                            <TextBox Text="{Binding RtPressText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRtPress}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" IsEnabled="{Binding RapidTrigger}">
                             <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralRtRelease}" />
-                            <TextBox Text="{Binding RtReleaseText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRtRelease}" />
+                            <TextBox Text="{Binding RtReleaseText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRtRelease}" />
                         </StackPanel>
                         <StackPanel Grid.Column="4">
                             <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralDeadZone}" />
-                            <TextBox Text="{Binding DeadZoneText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDeadZone}" />
+                            <TextBox Text="{Binding DeadZoneText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySwitchesCommand}" IsEnabled="{Binding CanSwitches}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDeadZone}" />
                         </StackPanel>
                     </Grid>
-                    <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplySwitchesCommand}" HorizontalAlignment="Left" Visibility="{Binding CanSwitches, Converter={StaticResource BoolToVis}}" />
                     <!-- Key mode: one chosen key (two for snap tap); written to the active profile and read back. -->
                     <StackPanel Margin="0,16,0,0" Visibility="{Binding HasKeyCaps, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralKeyMode}" />
@@ -490,7 +500,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyModeCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                            <Button Content="{x:Static t:Txt.PeripheralModeSet}" Command="{Binding ApplyModeCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
                         </StackPanel>
                     </StackPanel>
                     <!-- Remap: the chosen key's base and Fn-layer key; Restore default puts back the catalog's factory key. -->
@@ -500,22 +510,20 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Style="{StaticResource GpuHint}" Text="{Binding RemapKeyLabel}" Margin="0,0,0,4" />
-                                <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding RemapKey}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRemapKey}" />
+                                <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding RemapKey}" w:OnRelease.Command="{Binding ApplyRemapCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRemapKey}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Style="{StaticResource GpuHint}" Text="{Binding RemapFnLabel}" Margin="0,0,0,4" />
-                                <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding RemapFn}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRemapFn}" />
+                                <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding RemapFn}" w:OnRelease.Command="{Binding ApplyRemapCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRemapFn}" />
                             </StackPanel>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyRemapCommand}" />
-                            <Button Content="{x:Static t:Txt.PeripheralRemapDefault}" Command="{Binding RemapDefaultCommand}" Margin="8,0,0,0" />
+                            <Button Content="{x:Static t:Txt.PeripheralRemapDefault}" Command="{Binding RemapDefaultCommand}" />
                         </StackPanel>
                     </StackPanel>
                     <!-- Per-key colors: painted on this page (the keyboard can't report them) and sent whole; the toast says it isn't confirmed. -->
                     <StackPanel Margin="0,16,0,0" Visibility="{Binding HasPicture, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralPicture}" />
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralPictureNote}" Margin="0,0,0,6" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralPicture}" ToolTip="{x:Static t:Txt.PeripheralPictureNote}" />
                         <WrapPanel>
                             <TextBox Text="{Binding PaintText, UpdateSourceTrigger=PropertyChanged}" Width="96" Margin="0,0,8,6" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
                             <Button Content="{x:Static t:Txt.PeripheralPicturePaint}" Command="{Binding PaintCommand}" Margin="0,0,8,6" />
@@ -534,8 +542,8 @@
                             <TextBlock Grid.Column="3" Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralMacroRepeat}" VerticalAlignment="Center" Margin="12,0,6,0" />
                             <TextBox Grid.Column="4" Text="{Binding MacroRepeat, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.PeripheralMacroRepeat}" />
                         </Grid>
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralMacroSteps}" Margin="0,8,0,4" TextWrapping="Wrap" />
-                        <TextBox Text="{Binding MacroSteps, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="72" MaxHeight="160"
+                        <TextBox Text="{Binding MacroSteps, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="72" MaxHeight="160" Margin="0,8,0,0"
+                                 ToolTip="{x:Static t:Txt.PeripheralMacroSteps}"
                                  VerticalScrollBarVisibility="Auto" FontFamily="Consolas" AutomationProperties.Name="{x:Static t:Txt.PeripheralMacros}" />
                         <WrapPanel Margin="0,10,0,0">
                             <Button Content="{x:Static t:Txt.PeripheralMacroSave}" Command="{Binding MacroSaveCommand}" Margin="0,0,8,6" />
@@ -557,11 +565,155 @@
                 </StackPanel>
             </Border>
 
+            <!-- Corsair: the SABRE's sensor toggles, lift-off and buttons; the K65's Win Lock. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsCorsair, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.CorsairHeader}" Margin="0,0,0,10" />
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.CorsairWinLock}" IsChecked="{Binding WinLockOn, Mode=OneWay}" HorizontalAlignment="Left"
+                              Visibility="{Binding HasWinLock, Converter={StaticResource BoolToVis}}" Command="{Binding WinLockCommand}"
+                              CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.CorsairWinLockNote}" Margin="0,0,0,6" />
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.CorsairMotionSync}" IsChecked="{Binding MotionSyncOn, Mode=OneWay}" HorizontalAlignment="Left"
+                              Visibility="{Binding HasMotionSync, Converter={StaticResource BoolToVis}}" Command="{Binding MotionSyncCommand}"
+                              CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.CorsairMotionSyncNote}" Margin="0,0,0,6" />
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.CorsairAngleSnap}" IsChecked="{Binding AngleSnapOn, Mode=OneWay}" HorizontalAlignment="Left"
+                              Visibility="{Binding HasAngleSnap, Converter={StaticResource BoolToVis}}" Command="{Binding SabreAngleSnapCommand}"
+                              CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.CorsairAngleSnapNote}" Margin="0,0,0,6" />
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.CorsairRipple}" IsChecked="{Binding RippleOn, Mode=OneWay}" HorizontalAlignment="Left"
+                              Visibility="{Binding HasRipple, Converter={StaticResource BoolToVis}}" Command="{Binding SabreRippleCommand}"
+                              CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.CorsairRippleNote}" Margin="0,0,0,12" />
+
+                    <StackPanel Visibility="{Binding HasLiftOff, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.CorsairLiftOff}" />
+                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding LiftOffs}" Tag="{Binding LiftOffCommand}" IsEnabled="{Binding CanLiftOff}"
+                                      AutomationProperties.Name="{x:Static t:Txt.CorsairLiftOff}" />
+                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.CorsairLiftOffLocked}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Visibility="{Binding LiftOffLocked, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding HasSabreButtons, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.CorsairButtonsHeader}" ToolTip="{x:Static t:Txt.CorsairButtonsNote}" />
+                        <ItemsControl ItemsSource="{Binding SabreButtons}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Functions}" SelectedItem="{Binding Function}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{Binding Label}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Attack Shark X11: its own settings (sensor toggles, every DPI stage, deep sleep, key response, buttons, a macro). -->
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsShark, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.SharkHeader}" Margin="0,0,0,10" />
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.SharkRipple}" IsChecked="{Binding SharkRipple, Mode=OneWay}" HorizontalAlignment="Left"
+                              Command="{Binding RippleCommand}" CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.SharkRippleNote}" Margin="0,0,0,6" />
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.SharkAngleSnap}" IsChecked="{Binding SharkAngleSnap, Mode=OneWay}" HorizontalAlignment="Left"
+                              Command="{Binding AngleSnapCommand}" CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.SharkAngleSnapNote}" Margin="0,0,0,12" />
+
+                    <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.SharkStagesHeader}" ToolTip="{x:Static t:Txt.SharkStagesNote}" />
+                    <ItemsControl ItemsSource="{Binding SharkStages}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="64" /><ColumnDefinition Width="80" /><ColumnDefinition Width="8" /><ColumnDefinition Width="90" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="1" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
+                                    <TextBox Grid.Column="3" Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <DockPanel Margin="0,10,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBox Text="{Binding DeepSleepText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding DeepSleepCommand}" Width="60" AutomationProperties.Name="{x:Static t:Txt.SharkDeepSleep}" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Static t:Txt.SharkDeepSleep}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBox Text="{Binding DebounceText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding DebounceCommand}" Width="60" AutomationProperties.Name="{x:Static t:Txt.SharkDebounce}" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Static t:Txt.SharkDebounce}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </DockPanel>
+
+                    <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.SharkButtonsHeader}" ToolTip="{x:Static t:Txt.SharkButtonsNote}" />
+                    <ItemsControl ItemsSource="{Binding SharkButtons}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Functions}" SelectedItem="{Binding Function}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{Binding Label}" />
+                                    </Grid>
+                                    <Grid Margin="130,6,0,0" Visibility="{Binding IsKey, Converter={StaticResource BoolToVis}}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
+                                        <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding Key}" AutomationProperties.Name="{x:Static t:Txt.SharkFnKey}" w:OnRelease.Command="{Binding ApplyCommand}" />
+                                        <ComboBox Grid.Column="2" ItemsSource="{Binding Modifiers}" SelectedIndex="{Binding ModifierIndex}" w:OnRelease.Command="{Binding ApplyCommand}" />
+                                    </Grid>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.SharkMacroHeader}" Margin="0,10,0,0" />
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.SharkMacroButton}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding SharkMacroButtons}" SelectedItem="{Binding SharkMacroButton}" AutomationProperties.Name="{x:Static t:Txt.SharkMacroButton}" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.SharkMacroLoopsLabel}" VerticalAlignment="Center" Margin="12,0,6,0" />
+                        <TextBox Grid.Column="3" Text="{Binding SharkMacroLoops, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.SharkMacroLoopsLabel}" />
+                    </Grid>
+                    <ComboBox ItemsSource="{Binding SharkMacroModes}" SelectedIndex="{Binding SharkMacroMode}" HorizontalAlignment="Left" MinWidth="220" Margin="0,0,0,6" />
+                    <TextBox Text="{Binding SharkMacroSteps, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="72" MaxHeight="160"
+                             ToolTip="{x:Static t:Txt.SharkMacroStepsNote}"
+                             VerticalScrollBarVisibility="Auto" FontFamily="Consolas" AutomationProperties.Name="{x:Static t:Txt.SharkMacroHeader}" />
+                    <Button Content="{x:Static t:Txt.SharkMacroSave}" Command="{Binding SharkMacroCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Power: battery, sleep timer, low-battery threshold. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsPower, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralPower}" Margin="0,0,0,10" />
+                    <DockPanel Margin="0,0,0,10" Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding BatteryText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Static t:Txt.PeripheralBatteryLabel}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralShowInTray}" IsChecked="{Binding ShowInTray}" HorizontalAlignment="Left" Margin="0,0,0,10"
+                              ToolTip="{x:Static t:Txt.PeripheralShowInTrayNote}" Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}" />
+                    <DockPanel Margin="0,0,0,10" Visibility="{Binding HasSleep, Converter={StaticResource BoolToVis}}">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBox Text="{Binding SleepText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySleepCommand}" Width="60" IsEnabled="{Binding CanSleep}" AutomationProperties.Name="{x:Static t:Txt.PeripheralSleep}" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Static t:Txt.PeripheralSleep}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </DockPanel>
+                    <DockPanel Visibility="{Binding HasLow, Converter={StaticResource BoolToVis}}">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBox Text="{Binding LowText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyLowCommand}" Width="60" IsEnabled="{Binding CanLow}" AutomationProperties.Name="{x:Static t:Txt.PeripheralLowBattery}" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Static t:Txt.PeripheralLowBattery}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </DockPanel>
+                    <!-- A headset: its sound is the Audio page's. -->
+                    <DockPanel Margin="0,10,0,0" Visibility="{Binding IsHeadset, Converter={StaticResource BoolToVis}}">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.PeripheralOpenAudio}" Command="{Binding OpenAudioCommand}" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Left" Text="{x:Static t:Txt.PeripheralSound}" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.PeripheralSoundNote}" ToolTip="{x:Static t:Txt.PeripheralSoundNote}" Margin="14,0,14,0" VerticalAlignment="Center" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
             <!-- Gamemode profile: KOS Governor writes these when gamemode turns on (live on mice and the dock, stored on a keyboard that
                  keeps every setting) and puts back what was there. -->
-            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding CanGamemode, Converter={StaticResource BoolToVis}}">
+            <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.PeripheralGamemode}" Tag="{Binding GamemodeText}" Padding="14,0,14,14" Margin="0,0,8,8"
+                      Visibility="{Binding ShowsGamemode, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralGamemode}" />
                     <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralGamemodeNote}" Margin="0,2,0,12" />
                     <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralGamemodeStoredNote}" Foreground="{StaticResource WarningBrush}" Margin="0,-6,0,12"
                                Visibility="{Binding GmStoredOnly, Converter={StaticResource BoolToVis}}" />
@@ -609,166 +761,38 @@
                             <Button Content="{x:Static t:Txt.PeripheralGamemodeClear}" Command="{Binding GamemodeClearCommand}" Margin="8,0,0,0"
                                     Visibility="{Binding HasGamemode, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock Text="{Binding GamemodeSummary}" TextWrapping="Wrap" />
-                            <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.ChangeInGames}" Command="{Binding ChangeInGamesCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
-                        </StackPanel>
+                        <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.ChangeInGames}" Command="{Binding ChangeInGamesCommand}" HorizontalAlignment="Left" VerticalAlignment="Center" />
                     </DockPanel>
                 </StackPanel>
+            </Expander>
+            <!-- A controller: its test (sticks, triggers, report rate) is the Latency page's. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsTest, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.SlowOpenLatency}" Command="{Binding OpenLatencyCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                    <TextBlock Text="{x:Static t:Txt.PeripheralTestNote}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
             </Border>
-
-            <!-- Corsair: the SABRE's sensor toggles, lift-off and buttons; the K65's Win Lock. -->
-            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding HasCorsair, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.CorsairHeader}" Margin="0,0,0,10" />
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.CorsairWinLock}" IsChecked="{Binding WinLockOn, Mode=OneWay}" HorizontalAlignment="Left"
-                              Visibility="{Binding HasWinLock, Converter={StaticResource BoolToVis}}" Command="{Binding WinLockCommand}"
-                              CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.CorsairWinLockNote}" Margin="0,0,0,6" />
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.CorsairMotionSync}" IsChecked="{Binding MotionSyncOn, Mode=OneWay}" HorizontalAlignment="Left"
-                              Visibility="{Binding HasMotionSync, Converter={StaticResource BoolToVis}}" Command="{Binding MotionSyncCommand}"
-                              CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.CorsairMotionSyncNote}" Margin="0,0,0,6" />
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.CorsairAngleSnap}" IsChecked="{Binding AngleSnapOn, Mode=OneWay}" HorizontalAlignment="Left"
-                              Visibility="{Binding HasAngleSnap, Converter={StaticResource BoolToVis}}" Command="{Binding SabreAngleSnapCommand}"
-                              CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.CorsairAngleSnapNote}" Margin="0,0,0,6" />
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.CorsairRipple}" IsChecked="{Binding RippleOn, Mode=OneWay}" HorizontalAlignment="Left"
-                              Visibility="{Binding HasRipple, Converter={StaticResource BoolToVis}}" Command="{Binding SabreRippleCommand}"
-                              CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.CorsairRippleNote}" Margin="0,0,0,12" />
-
-                    <StackPanel Visibility="{Binding HasLiftOff, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
-                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.CorsairLiftOff}" />
-                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding LiftOffs}" Tag="{Binding LiftOffCommand}" IsEnabled="{Binding CanLiftOff}"
-                                      AutomationProperties.Name="{x:Static t:Txt.CorsairLiftOff}" />
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.CorsairLiftOffLocked}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                   Visibility="{Binding LiftOffLocked, Converter={StaticResource BoolToVis}}" />
+            <!-- Details: what the device is and how it stands, Copy device report, Info and the HID collections. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsDetails, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.CopyDeviceReport}" Command="{Binding CopyReportCommand}" VerticalAlignment="Top" Margin="16,0,0,0" />
+                    <StackPanel>
+                        <WrapPanel>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" TextWrapping="Wrap" />
+                            <Border Style="{StaticResource Pill}">
+                                <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                            </Border>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding KindText}" Margin="0,2,0,0" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding Note}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding Note, Converter={StaticResource NotEmptyToVis}}" />
                     </StackPanel>
-
-                    <StackPanel Visibility="{Binding HasSabreButtons, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.CorsairButtonsHeader}" />
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.CorsairButtonsNote}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                        <ItemsControl ItemsSource="{Binding SabreButtons}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,0,0,6">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Functions}" SelectedItem="{Binding Function}" AutomationProperties.Name="{Binding Label}" />
-                                        <Button Grid.Column="2" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyCommand}" Margin="8,0,0,0" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </StackPanel>
+                </DockPanel>
             </Border>
-
-            <!-- Attack Shark X11: its own settings (sensor toggles, every DPI stage, deep sleep, key response, buttons, a macro). -->
-            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding HasShark, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.SharkHeader}" Margin="0,0,0,10" />
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.SharkRipple}" IsChecked="{Binding SharkRipple, Mode=OneWay}" HorizontalAlignment="Left"
-                              Command="{Binding RippleCommand}" CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.SharkRippleNote}" Margin="0,0,0,6" />
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.SharkAngleSnap}" IsChecked="{Binding SharkAngleSnap, Mode=OneWay}" HorizontalAlignment="Left"
-                              Command="{Binding AngleSnapCommand}" CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="{x:Static t:Txt.SharkAngleSnapNote}" Margin="0,0,0,12" />
-
-                    <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.SharkStagesHeader}" />
-                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.SharkStagesNote}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                    <ItemsControl ItemsSource="{Binding SharkStages}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="64" /><ColumnDefinition Width="80" /><ColumnDefinition Width="8" /><ColumnDefinition Width="90" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                    <TextBox Grid.Column="1" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
-                                    <TextBox Grid.Column="3" Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
-                                    <Button Grid.Column="4" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyCommand}" Margin="8,0,0,0" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <DockPanel Margin="0,10,0,6">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBox Text="{Binding DeepSleepText, UpdateSourceTrigger=PropertyChanged}" Width="60" AutomationProperties.Name="{x:Static t:Txt.SharkDeepSleep}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding DeepSleepCommand}" Margin="8,0,0,0" />
-                        </StackPanel>
-                        <TextBlock Text="{x:Static t:Txt.SharkDeepSleep}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    </DockPanel>
-                    <DockPanel Margin="0,0,0,12">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBox Text="{Binding DebounceText, UpdateSourceTrigger=PropertyChanged}" Width="60" AutomationProperties.Name="{x:Static t:Txt.SharkDebounce}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding DebounceCommand}" Margin="8,0,0,0" />
-                        </StackPanel>
-                        <TextBlock Text="{x:Static t:Txt.SharkDebounce}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    </DockPanel>
-
-                    <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.SharkButtonsHeader}" />
-                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.SharkButtonsNote}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                    <ItemsControl ItemsSource="{Binding SharkButtons}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="0,0,0,6">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="130" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Functions}" SelectedItem="{Binding Function}" AutomationProperties.Name="{Binding Label}" />
-                                        <Button Grid.Column="2" Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyCommand}" Margin="8,0,0,0" />
-                                    </Grid>
-                                    <Grid Margin="130,6,0,0" Visibility="{Binding IsKey, Converter={StaticResource BoolToVis}}">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
-                                        <ComboBox ItemsSource="{Binding Source={x:Static vm:PeripheralRowViewModel.Usages}}" SelectedItem="{Binding Key}" AutomationProperties.Name="{x:Static t:Txt.SharkFnKey}" />
-                                        <ComboBox Grid.Column="2" ItemsSource="{Binding Modifiers}" SelectedIndex="{Binding ModifierIndex}" />
-                                    </Grid>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.SharkMacroHeader}" Margin="0,10,0,0" />
-                    <Grid Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.SharkMacroButton}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding SharkMacroButtons}" SelectedItem="{Binding SharkMacroButton}" AutomationProperties.Name="{x:Static t:Txt.SharkMacroButton}" />
-                        <TextBlock Grid.Column="2" Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.SharkMacroLoopsLabel}" VerticalAlignment="Center" Margin="12,0,6,0" />
-                        <TextBox Grid.Column="3" Text="{Binding SharkMacroLoops, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.SharkMacroLoopsLabel}" />
-                    </Grid>
-                    <ComboBox ItemsSource="{Binding SharkMacroModes}" SelectedIndex="{Binding SharkMacroMode}" HorizontalAlignment="Left" MinWidth="220" Margin="0,0,0,6" />
-                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.SharkMacroStepsNote}" TextWrapping="Wrap" Margin="0,0,0,4" />
-                    <TextBox Text="{Binding SharkMacroSteps, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="72" MaxHeight="160"
-                             VerticalScrollBarVisibility="Auto" FontFamily="Consolas" AutomationProperties.Name="{x:Static t:Txt.SharkMacroHeader}" />
-                    <Button Content="{x:Static t:Txt.SharkMacroSave}" Command="{Binding SharkMacroCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
-                </StackPanel>
-            </Border>
-
-            <!-- Power: battery, sleep timer, low-battery threshold. -->
-            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding HasPower, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralPower}" Margin="0,0,0,10" />
-                    <DockPanel Margin="0,0,0,10" Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}">
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding BatteryText}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <TextBlock Text="{x:Static t:Txt.PeripheralBatteryLabel}" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralShowInTray}" IsChecked="{Binding ShowInTray}" HorizontalAlignment="Left" Margin="0,0,0,10"
-                              ToolTip="{x:Static t:Txt.PeripheralShowInTrayNote}" Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}" />
-                    <DockPanel Margin="0,0,0,10" Visibility="{Binding HasSleep, Converter={StaticResource BoolToVis}}">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBox Text="{Binding SleepText, UpdateSourceTrigger=PropertyChanged}" Width="60" IsEnabled="{Binding CanSleep}" AutomationProperties.Name="{x:Static t:Txt.PeripheralSleep}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplySleepCommand}" Margin="8,0,0,0" Visibility="{Binding CanSleep, Converter={StaticResource BoolToVis}}" />
-                        </StackPanel>
-                        <TextBlock Text="{x:Static t:Txt.PeripheralSleep}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    </DockPanel>
-                    <DockPanel Visibility="{Binding HasLow, Converter={StaticResource BoolToVis}}">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <TextBox Text="{Binding LowText, UpdateSourceTrigger=PropertyChanged}" Width="60" IsEnabled="{Binding CanLow}" AutomationProperties.Name="{x:Static t:Txt.PeripheralLowBattery}" />
-                            <Button Content="{x:Static t:Txt.Apply}" Command="{Binding ApplyLowCommand}" Margin="8,0,0,0" Visibility="{Binding CanLow, Converter={StaticResource BoolToVis}}" />
-                        </StackPanel>
-                        <TextBlock Text="{x:Static t:Txt.PeripheralLowBattery}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    </DockPanel>
-                </StackPanel>
-            </Border>
-            <ContentControl Content="{Binding Info}" Focusable="False" />
-            <Border Style="{StaticResource Card}" Margin="0,0,8,8">
+            <ContentControl Content="{Binding Info}" Focusable="False" Visibility="{Binding ShowsDetails, Converter={StaticResource BoolToVis}}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,8,8" Visibility="{Binding ShowsDetails, Converter={StaticResource BoolToVis}}">
                 <StackPanel Grid.IsSharedSizeScope="True">
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralCollections}" Margin="0,0,0,8" />
+                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralCollections}" Margin="0,0,0,8" ToolTip="{x:Static t:Txt.HidLengthsNote}" />
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="HidLocation" /><ColumnDefinition Width="*" />
@@ -804,71 +828,98 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{x:Static t:Txt.HidLengthsNote}" Margin="0,8,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </StackPanel>
     </DataTemplate>
 
-    <!-- Peripherals: the device list (280 px), the selected device's controls (scrolling on their own) and its picture, which stays in
-         place while the controls scroll. Narrower than 940 px (the window near its minimum width) the picture goes above the controls, smaller. -->
+    <!-- Lighting sync, in the window's drawer: one effect and color on the checked devices, each read back. -->
+    <DataTemplate DataType="{x:Type vm:PeripheralsSyncDrawer}">
+        <StackPanel DataContext="{Binding Page}">
+            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralSync}" />
+            <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralSyncNote}" Margin="0,2,0,10" />
+            <ItemsControl ItemsSource="{Binding SyncRows}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsSynced}" Margin="0,0,0,6" /></DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding SyncEffects}" Tag="{Binding SyncEffectCommand}" Margin="0,6,0,10"
+                          AutomationProperties.Name="{x:Static t:Txt.PeripheralEffect}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <StackPanel Visibility="{Binding SyncHasColor, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
+                <ItemsControl Style="{StaticResource PeriSwatches}" ItemsSource="{Binding Swatches}" Tag="{Binding SyncSwatchCommand}" />
+                <TextBox Text="{Binding SyncColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
+            </StackPanel>
+            <WrapPanel>
+                <Button Content="{x:Static t:Txt.PeripheralSyncApply}" Command="{Binding SyncApplyCommand}" Margin="0,0,8,6" />
+            </WrapPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Peripherals: the devices as tiles on top (those without support once asked for), then the chosen device: its picture (330 px, in place
+         while the cards scroll) and, beside it, its tabs and the chosen tab's cards. Narrower than 940 px (the window near its minimum width)
+         the picture goes above the cards, smaller. -->
     <v:WidthAtLeast x:Key="PeriWide" />
     <DataTemplate DataType="{x:Type vm:PeripheralsPageViewModel}">
-        <Grid x:Name="page">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="280" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel Margin="0,4,0,12">
-                        <TextBlock Style="{StaticResource HomeHeader}" Text="{x:Static t:Txt.PeripheralsSupportedHeader}"
-                                   Visibility="{Binding HasSupported, Converter={StaticResource BoolToVis}}" />
-                        <ItemsControl ItemsSource="{Binding Supported}" ItemTemplate="{StaticResource PeripheralRow}" Focusable="False" />
-                        <TextBlock Style="{StaticResource HomeHeader}" Text="{x:Static t:Txt.PeripheralsNotSupportedHeader}"
-                                   Visibility="{Binding HasUnsupported, Converter={StaticResource BoolToVis}}" />
-                        <ItemsControl ItemsSource="{Binding Unsupported}" ItemTemplate="{StaticResource PeripheralRow}" Focusable="False" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralsNone}" Margin="16,12"
-                                   Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" Margin="16,12"
-                                   Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
-                        <!-- Lighting sync: one effect and color on the checked devices, now (each read back) or in their gamemode profiles. -->
-                        <Border Margin="16,16,16,0" Padding="0,14,0,0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
-                                Visibility="{Binding HasSync, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PeripheralSync}" />
-                                <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralSyncNote}" Margin="0,2,0,10" />
-                                <ItemsControl ItemsSource="{Binding SyncRows}" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsSynced}" Margin="0,0,0,6" /></DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding SyncEffects}" Tag="{Binding SyncEffectCommand}" Margin="0,6,0,10"
-                                              AutomationProperties.Name="{x:Static t:Txt.PeripheralEffect}">
-                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                </ItemsControl>
-                                <StackPanel Visibility="{Binding SyncHasColor, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
-                                    <ItemsControl Style="{StaticResource PeriSwatches}" ItemsSource="{Binding Swatches}" Tag="{Binding SyncSwatchCommand}" />
-                                    <TextBox Text="{Binding SyncColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
-                                </StackPanel>
-                                <WrapPanel>
-                                    <Button Content="{x:Static t:Txt.PeripheralSyncApply}" Command="{Binding SyncApplyCommand}" Margin="0,0,8,6" />
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-            </Border>
-            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="24,0,0,0">
-                <StackPanel Margin="0,0,4,0">
-                    <Grid Visibility="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=!940}">
-                        <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource PeripheralPicture}" Tag="200" Focusable="False" Margin="0,0,0,12"
-                                        Visibility="{Binding Selected, Converter={StaticResource NotEmptyToVis}}" />
-                    </Grid>
-                    <ContentControl Content="{Binding Selected}" Focusable="False" w:Motion.Transition="{Binding Selected}" />
+        <DockPanel x:Name="page">
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <!-- A narrow page (a small window, the drawer open): the tiles take the whole row and the link and the button go under them. -->
+                <ListBox ItemsSource="{Binding Tiles}" SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                         ItemTemplate="{StaticResource PeripheralTile}" AutomationProperties.Name="{x:Static t:Txt.PageDevices}">
+                    <ListBox.Style>
+                        <Style TargetType="ListBox" BasedOn="{StaticResource DeviceList}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=!940}" Value="{x:Static Visibility.Visible}">
+                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.Style>
+                </ListBox>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top"><!-- after the tiles in the Tab order too -->
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Grid.Column" Value="1" />
+                            <Setter Property="Margin" Value="12,6,0,0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=!940}" Value="{x:Static Visibility.Visible}">
+                                    <Setter Property="Grid.Row" Value="1" />
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                    <Setter Property="Margin" Value="0,0,0,6" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <Button Style="{StaticResource LinkButton}" Content="{Binding OthersText}" Command="{Binding OthersCommand}" VerticalAlignment="Center"
+                            Visibility="{Binding HasOthers, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="{x:Static t:Txt.PeripheralSync}" Command="{Binding SyncCommand}" VerticalAlignment="Center" Margin="14,0,0,0"
+                            Visibility="{Binding HasSync, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
-            </ScrollViewer>
-            <Grid Grid.Column="2" Visibility="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=940}">
-                <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource PeripheralPicture}" Tag="330" Focusable="False" Width="250" Margin="12,0,0,0"
-                                VerticalAlignment="Top" Visibility="{Binding Selected, Converter={StaticResource NotEmptyToVis}}" />
             </Grid>
-        </Grid>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralsNone}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
+                       Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
+            <Grid Visibility="{Binding Selected, Converter={StaticResource NotEmptyToVis}}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Grid Visibility="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=940}">
+                    <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource PeripheralPicture}" Tag="300" Focusable="False" Width="330" Margin="0,0,14,0"
+                                    VerticalAlignment="Top" />
+                </Grid>
+                <DockPanel Grid.Column="1">
+                    <ContentControl DockPanel.Dock="Top" Content="{Binding Selected}" ContentTemplate="{StaticResource PeripheralHead}" Focusable="False" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <StackPanel Margin="0,0,4,0">
+                            <Grid Visibility="{Binding ActualWidth, ElementName=page, Converter={StaticResource PeriWide}, ConverterParameter=!940}">
+                                <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource PeripheralPicture}" Tag="180" Focusable="False" Margin="0,0,8,8" />
+                            </Grid>
+                            <ContentControl Content="{Binding Selected}" Focusable="False" w:Motion.Transition="{Binding Selected}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Grid>
+        </DockPanel>
     </DataTemplate>
 </ResourceDictionary>

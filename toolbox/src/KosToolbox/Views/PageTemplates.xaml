@@ -645,32 +645,90 @@
     </DataTemplate>
 
     <!-- ===================== Devices ===================== -->
-    <!-- Label above an editor field. -->
-    <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
-        <Setter Property="Margin" Value="0,0,0,4" />
-    </Style>
-
+    <!-- One line per device; what is in effect is the row's tooltip, and a dot says a restart is still owed. -->
     <DataTemplate DataType="{x:Type vm:IrqRowViewModel}">
-        <Grid>
+        <Grid ToolTip="{Binding InEffect}" Background="Transparent">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2.2*" MaxWidth="360" />
-                <ColumnDefinition Width="0.9*" MaxWidth="130" />
-                <ColumnDefinition Width="1*" MaxWidth="140" />
-                <ColumnDefinition Width="0.5*" MaxWidth="70" />
-                <ColumnDefinition Width="0.5*" MaxWidth="70" />
-                <ColumnDefinition Width="0.7*" MaxWidth="100" />
-                <ColumnDefinition Width="1.5*" MaxWidth="220" />
+                <ColumnDefinition Width="3*" />
+                <ColumnDefinition Width="1.2*" MaxWidth="170" />
+                <ColumnDefinition Width="0.7*" MaxWidth="90" />
+                <ColumnDefinition Width="1.3*" MaxWidth="150" />
                 <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="14" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Device.InstanceId}" Margin="0,0,10,0" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding Class}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="2" Text="{Binding Support}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="3" Text="{Binding Msi}" Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="4" Text="{Binding Limit}" Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="5" Text="{Binding Priority}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="6" Text="{Binding Policy}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Policy}" Margin="0,0,10,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="7" Text="{Binding InEffect}" TextTrimming="CharacterEllipsis" ToolTip="{Binding InEffect}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="{Binding Msi}" Margin="0,0,10,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" Text="{Binding Priority}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="4" Text="{Binding Policy}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" VerticalAlignment="Center" />
+            <Ellipse Grid.Column="5" Style="{StaticResource StateDot}" Fill="{StaticResource WarningBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                     Visibility="{Binding Pending, Converter={StaticResource BoolToVis}}" />
         </Grid>
+    </DataTemplate>
+
+    <!-- The selected device, in the window's drawer: what is in effect, then what would be written. Nothing is written before Apply. -->
+    <DataTemplate DataType="{x:Type vm:DevicesDrawer}">
+        <StackPanel DataContext="{Binding Page}">
+            <TextBlock Style="{StaticResource CardTitle}" Text="{Binding SelectedName}" TextWrapping="Wrap" />
+            <TextBox Style="{StaticResource ReadOnlyText}" Text="{Binding SelectedDetail, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,8" />
+            <DockPanel Margin="0,0,0,10">
+                <Ellipse DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse" BasedOn="{StaticResource StateDot}">
+                            <Setter Property="Fill" Value="{StaticResource GoodBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedPending}" Value="True"><Setter Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock Text="{Binding SelectedInEffect}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" />
+            </DockPanel>
+            <Border Style="{StaticResource FieldRow}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" Width="146" MinWidth="0" Margin="8,0,0,0" ItemsSource="{Binding MsiOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditMsi, Mode=TwoWay}"
+                              AutomationProperties.Name="{x:Static t:Txt.LabelMsi}" />
+                    <TextBlock Text="{x:Static t:Txt.LabelMsi}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.LimitHint}">
+                <DockPanel>
+                    <TextBox DockPanel.Dock="Right" Width="146" Margin="8,0,0,0" Text="{Binding EditLimit, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.LabelLimit}"
+                             AutomationProperties.HelpText="{x:Static t:Txt.LimitHint}" />
+                    <TextBlock Text="{x:Static t:Txt.LabelLimit}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource FieldRow}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" Width="146" MinWidth="0" Margin="8,0,0,0" ItemsSource="{Binding PriorityOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditPriority, Mode=TwoWay}"
+                              AutomationProperties.Name="{x:Static t:Txt.LabelPriority}" />
+                    <TextBlock Text="{x:Static t:Txt.LabelPriority}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource FieldRow}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" Width="146" MinWidth="0" Margin="8,0,0,0" ItemsSource="{Binding PolicyOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditPolicy, Mode=TwoWay}"
+                              AutomationProperties.Name="{x:Static t:Txt.LabelPolicy}" />
+                    <TextBlock Text="{x:Static t:Txt.LabelPolicy}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.CpusHint}" ToolTipService.ShowOnDisabled="True">
+                <DockPanel>
+                    <TextBox DockPanel.Dock="Right" Width="146" Margin="8,0,0,0" Text="{Binding EditCpus, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CpusEnabled}"
+                             AutomationProperties.Name="{x:Static t:Txt.LabelCpus}" AutomationProperties.HelpText="{x:Static t:Txt.CpusHint}" />
+                    <TextBlock Text="{x:Static t:Txt.LabelCpus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{Binding CpuInfo}" FontSize="12" Margin="0,2,0,0" />
+            <WrapPanel Margin="0,14,0,-6">
+                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.Apply}" MinWidth="84" Margin="0,0,8,6" Command="{Binding ApplyCommand}" />
+                <Button Content="{x:Static t:Txt.RestoreOriginal}" ToolTip="{x:Static t:Txt.RestoreOriginalTooltip}" ToolTipService.ShowOnDisabled="True" Margin="0,0,8,6"
+                        Command="{Binding RestoreCommand}" />
+                <Button Content="{x:Static t:Txt.RestartDevice}" ToolTip="{x:Static t:Txt.RestartDeviceTooltip}" Margin="0,0,0,6" Command="{Binding RestartDeviceCommand}" />
+            </WrapPanel>
+            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.Details}" Margin="0,16,0,6" />
+            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{x:Static t:Txt.IrqNote}" FontSize="12" />
+        </StackPanel>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:GhostRowViewModel}">
@@ -704,149 +762,84 @@
                            Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
             </DockPanel>
 
-            <!-- Interrupts of the connected PCI devices -->
+            <!-- Interrupts of the connected PCI devices: what could be better first, then the list; a row opens its editor in the drawer. -->
             <Grid Grid.Row="1" Visibility="{Binding ShowIrq, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowIrq}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel Margin="0,0,0,6">
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.IrqNote}" />
-                    <DockPanel LastChildFill="False" Margin="0,8,0,0">
-                        <CheckBox Content="{x:Static t:Txt.MsiOnlyFilter}" IsChecked="{Binding MsiOnly}" VerticalAlignment="Center" />
-                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.EnableMsiAll}" ToolTip="{x:Static t:Txt.EnableMsiAllTooltip}" Command="{Binding EnableMsiAllCommand}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" Margin="0,6,0,0"
-                               Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
-                    <TextBlock Style="{StaticResource PageMessage}" Margin="0,6,0,0" />
-                </StackPanel>
+                <Border Style="{StaticResource StateCard}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.ApplyLayout}" ToolTip="{x:Static t:Txt.LayoutNote}"
+                                    ToolTipService.ShowOnDisabled="True" VerticalAlignment="Top" Margin="14,0,0,0" Command="{Binding ApplyLayoutCommand}" />
+                            <Ellipse DockPanel.Dock="Left" Margin="0,0,10,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse" BasedOn="{StaticResource StateDot}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HeadlineState}" Value="warn"><Setter Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
+                                            <DataTrigger Binding="{Binding HeadlineState}" Value="good"><Setter Property="Fill" Value="{StaticResource GoodBrush}" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Style="{StaticResource StateTitle}" Text="{Binding Headline}" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
+                        <TextBlock Style="{StaticResource PageMessage}" />
+                        <ItemsControl ItemsSource="{Binding Advice}" Focusable="False" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding}" ToolTip="{Binding}" Margin="0,2,0,0" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- What the button would pin where: as many to a line as fit. -->
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.LayoutTitle}" FontSize="12" Margin="0,10,0,2" />
+                        <ScrollViewer MaxHeight="76" VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding LayoutRows}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.LayoutTitle}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="12.5" Margin="0,2,22,0" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.LayoutShortNote}" ToolTip="{x:Static t:Txt.LayoutNote}" FontSize="11.5" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
 
-                <!-- Advice (read only) and the suggested layout -->
-                <Grid Grid.Row="1" Margin="0,4,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.AdviceTitle}" Margin="0,0,0,6" />
-                            <ScrollViewer MaxHeight="112" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding Advice}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Margin="0,0,0,4" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Border>
-                    <Border Grid.Column="2" Style="{StaticResource Card}">
-                        <DockPanel>
-                            <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,6">
-                                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.LayoutTitle}" VerticalAlignment="Center" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.ApplyLayout}" ToolTip="{x:Static t:Txt.LayoutNote}"
-                                        Command="{Binding ApplyLayoutCommand}" />
-                            </DockPanel>
-                            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.LayoutShortNote}" ToolTip="{x:Static t:Txt.LayoutNote}"
-                                       TextTrimming="CharacterEllipsis" FontSize="11.5" Margin="0,6,0,0" />
-                            <ScrollViewer MaxHeight="112" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding LayoutRows}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" Margin="0,0,0,2" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Border>
-                </Grid>
+                <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="{x:Static t:Txt.EnableMsiAll}" ToolTip="{x:Static t:Txt.EnableMsiAllTooltip}"
+                            VerticalAlignment="Center" Margin="10,0,0,0" Command="{Binding EnableMsiAllCommand}" />
+                    <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding Chips}" SelectedItem="{Binding SelectedChip, Mode=TwoWay}" DisplayMemberPath="Text"
+                             VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.FilterPlaceholder}" />
+                </DockPanel>
 
                 <Grid Grid.Row="2" Margin="10,4,20,4">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2.2*" MaxWidth="360" />
-                        <ColumnDefinition Width="0.9*" MaxWidth="130" />
-                        <ColumnDefinition Width="1*" MaxWidth="140" />
-                        <ColumnDefinition Width="0.5*" MaxWidth="70" />
-                        <ColumnDefinition Width="0.5*" MaxWidth="70" />
-                        <ColumnDefinition Width="0.7*" MaxWidth="100" />
-                        <ColumnDefinition Width="1.5*" MaxWidth="220" />
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="1.2*" MaxWidth="170" />
+                        <ColumnDefinition Width="0.7*" MaxWidth="90" />
+                        <ColumnDefinition Width="1.3*" MaxWidth="150" />
                         <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="14" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColDevice}" />
                     <TextBlock Grid.Column="1" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColClass}" />
-                    <TextBlock Grid.Column="2" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColSupport}" />
-                    <TextBlock Grid.Column="3" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColMsi}" />
-                    <TextBlock Grid.Column="4" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColLimit}" />
-                    <TextBlock Grid.Column="5" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColPriority}" />
-                    <TextBlock Grid.Column="6" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColPolicy}" />
-                    <TextBlock Grid.Column="7" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColInEffect}" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColMsi}" />
+                    <TextBlock Grid.Column="3" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColPriority}" />
+                    <TextBlock Grid.Column="4" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.ColPolicy}" />
                 </Grid>
                 <Border Grid.Row="3" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                     <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding IrqView}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                              SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabInterrupts}" />
-                </Border>
-
-                <!-- Editor for the selected device: nothing is written before Apply. -->
-                <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,10,0,0"
-                        Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding Selected}">
-                    <StackPanel>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RestartDevice}" ToolTip="{x:Static t:Txt.RestartDeviceTooltip}" Command="{Binding RestartDeviceCommand}"
-                                    VerticalAlignment="Top" Margin="10,0,0,0" />
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{Binding SelectedName}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBox Style="{StaticResource ReadOnlyText}" Text="{Binding SelectedDetail, Mode=OneWay}" FontSize="12" Margin="0,4,0,10" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="10" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.LabelMsi}" />
-                                <ComboBox ItemsSource="{Binding MsiOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditMsi, Mode=TwoWay}"
-                                          AutomationProperties.Name="{x:Static t:Txt.LabelMsi}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.LabelLimit}" />
-                                <TextBox Text="{Binding EditLimit, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.LimitHint}"
-                                         AutomationProperties.Name="{x:Static t:Txt.LabelLimit}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="4">
-                                <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.LabelPriority}" />
-                                <ComboBox ItemsSource="{Binding PriorityOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditPriority, Mode=TwoWay}"
-                                          AutomationProperties.Name="{x:Static t:Txt.LabelPriority}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="2">
-                                <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.LabelPolicy}" />
-                                <ComboBox ItemsSource="{Binding PolicyOptions}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding EditPolicy, Mode=TwoWay}"
-                                          AutomationProperties.Name="{x:Static t:Txt.LabelPolicy}" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="2" Grid.Column="2">
-                                <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static t:Txt.LabelCpus}" />
-                                <TextBox Text="{Binding EditCpus, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.CpusHint}"
-                                         IsEnabled="{Binding CpusEnabled}" AutomationProperties.Name="{x:Static t:Txt.LabelCpus}" />
-                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding CpuInfo}" FontSize="11.5" Margin="0,4,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="2" Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                                <Button Content="{x:Static t:Txt.RestoreOriginal}" ToolTip="{x:Static t:Txt.RestoreOriginalTooltip}" Command="{Binding RestoreCommand}" />
-                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.Apply}" MinWidth="92" Margin="8,0,0,0" Command="{Binding ApplyCommand}" />
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
                 </Border>
             </Grid>
 

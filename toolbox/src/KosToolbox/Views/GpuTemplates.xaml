@@ -36,39 +36,6 @@
         </Setter>
     </Style>
 
-    <!-- Disabled | Enabled (two-half CheckBox), as in the NVIDIA control panel. -->
-    <Style x:Key="GpuOnOff" TargetType="CheckBox">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="CheckBox">
-                    <Border Width="194" Height="32" CornerRadius="5" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="2">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                            <Border x:Name="OffBg" CornerRadius="4" Background="#1C1C1C" />
-                            <Border x:Name="OnBg" Grid.Column="1" CornerRadius="4" Background="Transparent" />
-                            <TextBlock x:Name="OffText" Text="{x:Static t:Txt.Disabled}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#4DA3FF" FontWeight="SemiBold" />
-                            <TextBlock x:Name="OnText" Grid.Column="1" Text="{x:Static t:Txt.Enabled}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
-                        </Grid>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="OffBg" Property="Background" Value="Transparent" />
-                            <Setter TargetName="OnBg" Property="Background" Value="#1C1C1C" />
-                            <Setter TargetName="OffText" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                            <Setter TargetName="OffText" Property="FontWeight" Value="Normal" />
-                            <Setter TargetName="OnText" Property="Foreground" Value="#4DA3FF" />
-                            <Setter TargetName="OnText" Property="FontWeight" Value="SemiBold" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <!-- Simple dark list (driver profiles): background on mouse over and on the selected item. -->
     <Style x:Key="DrsPlainList" TargetType="ListBox">
         <Setter Property="Background" Value="Transparent" />
@@ -86,7 +53,7 @@
                                     <ContentPresenter />
                                 </Border>
                                 <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#222222" /></Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
                                     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bg" Property="Background" Value="#262626" /></Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -97,74 +64,24 @@
         </Setter>
     </Style>
 
-    <!-- Top action bar: square buttons with icons. -->
-    <Style x:Key="GpuToolButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Width" Value="38" />
-        <Setter Property="Height" Value="34" />
-        <Setter Property="MinHeight" Value="0" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
-        <Setter Property="FontSize" Value="15" />
-    </Style>
-    <Style x:Key="GpuToolApply" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
-        <Setter Property="Width" Value="38" />
-        <Setter Property="Height" Value="34" />
-        <Setter Property="MinHeight" Value="0" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
-        <Setter Property="FontSize" Value="15" />
-    </Style>
-    <!-- Bar toggle button (apply at logon): blue when on. -->
-    <Style x:Key="GpuToolToggle" TargetType="CheckBox">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Width" Value="38" />
-        <Setter Property="Height" Value="34" />
-        <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
-        <Setter Property="FontSize" Value="15" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="CheckBox">
-                    <Grid>
-                        <Border x:Name="Bg" CornerRadius="5" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" />
-                        <Border x:Name="Hover" Margin="1" CornerRadius="4" Background="{StaticResource HoverBrush}" Opacity="0" />
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1" /></Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="#1E9BE0" />
-                            <Setter TargetName="Bg" Property="BorderBrush" Value="#1E9BE0" />
-                            <Setter TargetName="Hover" Property="Background" Value="#22FFFFFF" />
-                            <Setter Property="Foreground" Value="#FFFFFF" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- Fan curve: blue in Curve mode, gray (disabled) in Auto/Static. -->
+    <!-- Fan curve: the text colour in Curve mode, gray (disabled) in Auto/Static. -->
     <Style x:Key="GpuCurveChart" TargetType="Border">
-        <Setter Property="Background" Value="#06141C" />
+        <Setter Property="Background" Value="{StaticResource SheetBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="5" />
-        <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="#101010" /></Trigger></Style.Triggers>
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
     </Style>
     <Style x:Key="GpuCurveFill" TargetType="Polygon">
-        <Setter Property="Fill" Value="#2A1E9BE0" />
+        <Setter Property="Fill" Value="#14FFFFFF" />
         <Setter Property="IsHitTestVisible" Value="False" />
-        <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Fill" Value="#14FFFFFF" /></Trigger></Style.Triggers>
+        <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Fill" Value="#0AFFFFFF" /></Trigger></Style.Triggers>
     </Style>
     <Style x:Key="GpuCurveLine" TargetType="Polyline">
-        <Setter Property="Stroke" Value="#1E9BE0" />
-        <Setter Property="StrokeThickness" Value="2.5" />
+        <Setter Property="Stroke" Value="{StaticResource TextBrush}" />
+        <Setter Property="StrokeThickness" Value="2" />
         <Setter Property="StrokeLineJoin" Value="Round" />
         <Setter Property="IsHitTestVisible" Value="False" />
-        <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Stroke" Value="#8C8C8C" /></Trigger></Style.Triggers>
+        <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Stroke" Value="{StaticResource DimBrush}" /></Trigger></Style.Triggers>
     </Style>
 
     <!-- Switch (pill-shaped CheckBox), used on the V/F curve. -->
@@ -193,19 +110,34 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- Card status (Main and Overclock tabs): fixed positions, even when the driver doesn't report a sensor. -->
+    <!-- The card's readings (Main and Overclock): six of them in a row, the rest behind "All N readings". One read, one timer. -->
     <DataTemplate x:Key="GpuStatusCard">
-        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+        <Border Style="{StaticResource Card}">
             <StackPanel>
-                <ItemsControl ItemsSource="{Binding Readings}" Focusable="False">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding ReadingsLink}" Command="{Binding ToggleReadingsCommand}" VerticalAlignment="Center" Margin="12,0,0,0"
+                            Visibility="{Binding HasReadings, Converter={StaticResource BoolToVis}}" />
+                    <ItemsControl ItemsSource="{Binding MainReadings}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,12,0" MinWidth="0">
+                                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Label}" ToolTip="{Binding Label}" />
+                                    <TextBlock Text="{Binding Value}" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding Readings}" Focusable="False" Margin="0,14,0,0" Visibility="{Binding AllReadings, Converter={StaticResource BoolToVis}}">
                     <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><UniformGrid Columns="7" /></ItemsPanelTemplate>
+                        <ItemsPanelTemplate><UniformGrid Columns="5" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="0,5,12,7" MinWidth="0">
-                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Label}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
-                                <TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                <TextBlock Style="{StaticResource OneLine}" Text="{Binding Label}" ToolTip="{Binding Label}" />
+                                <TextBlock Text="{Binding Value}" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -218,9 +150,13 @@
     <DataTemplate DataType="{x:Type vm:GpuPageViewModel}">
         <!-- DockPanel: on the Display tab (which scrolls on its own) the last child fills the window height; on the others the page scrolls. -->
         <DockPanel LastChildFill="True">
-            <!-- Tabs on the left, action bar on the right (profiles, defaults, apply at logon, discard, undo, apply). Without an NVIDIA card, only Main and Driver. -->
-            <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <!-- The tabs; at their right the card in one line (its name, driver and bus), or the list of cards when there is more than one.
+                 Without an NVIDIA card, only Main and Driver. -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Devices}" ItemTemplate="{StaticResource GpuDeviceText}" SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                          MinWidth="220" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.PageGpu}"
+                          Visibility="{Binding HasManyDevices, Converter={StaticResource BoolToVis}}" />
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource OneLine}" Text="{Binding DeviceLine}" ToolTip="{Binding DeviceLine}" VerticalAlignment="Center" MaxWidth="420" Margin="12,0,0,0" />
                 <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False" VerticalAlignment="Center">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -230,201 +166,140 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <!-- Settings: own profiles (they don't touch the overclock); they apply immediately. -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsSettingsTab, Converter={StaticResource BoolToVis}}">
-                    <ComboBox ItemsSource="{Binding Settings.ProfileNames}" SelectedItem="{Binding Settings.SelectedProfile, Mode=TwoWay}" MinWidth="170" VerticalAlignment="Center"
-                              ToolTip="{x:Static t:Txt.GpuSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuSettingsProfile}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE710;" Command="{Binding Settings.NewProfileCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuNewSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuNewSettingsProfile}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE74E;" Command="{Binding Settings.SaveProfileCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuSaveSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuSaveSettingsProfile}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE74D;" Command="{Binding Settings.DeleteProfileCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuDeleteSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuDeleteSettingsProfile}" />
-                </StackPanel>
-                <!-- DRS: driver profile search, restore all, undo pending and apply. -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsDrsTab, Converter={StaticResource BoolToVis}}">
-                    <Grid Width="280">
-                        <TextBox x:Name="DrsProfileBox" Text="{Binding Drs.ProfileQuery, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.DrsSearchProfiles}" Padding="10,0,30,0" v:ClearOnFocus.Enabled="True"
-                                 AutomationProperties.Name="{x:Static t:Txt.GpuDriverProfile}" ToolTip="{x:Static t:Txt.GpuDriverProfileTip}" />
-                        <Button Style="{StaticResource IconButton}" Content="&#xE70D;" FontSize="10" Width="26" Height="26" Margin="0,0,3,0" HorizontalAlignment="Right"
-                                Command="{Binding Drs.OpenProfilesCommand}" ToolTip="{x:Static t:Txt.GpuShowAllProfiles}" AutomationProperties.Name="{x:Static t:Txt.GpuShowAllProfiles}" />
-                        <Popup IsOpen="{Binding Drs.ProfilesOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=DrsProfileBox}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" w:Motion.PopOnOpen="True">
-                            <Border Width="280" Background="#161616" BorderBrush="#2E2E2E" BorderThickness="1" CornerRadius="8" Padding="4">
-                                <ListBox Style="{StaticResource DrsPlainList}" ItemsSource="{Binding Drs.FilteredProfiles}" SelectedItem="{Binding Drs.SelectedProfile, Mode=TwoWay}" MaxHeight="360"
-                                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" AutomationProperties.Name="{x:Static t:Txt.GpuDriverProfiles}" />
-                            </Border>
-                        </Popup>
-                    </Grid>
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE710;" Command="{Binding Drs.ProgramProfileCommand}" Margin="6,0,0,0"
-                            ToolTip="{x:Static t:Txt.GpuProfileForProgramTip}" AutomationProperties.Name="{x:Static t:Txt.GpuProfileForProgram}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE74D;" Command="{Binding Drs.DeleteProfileCommand}" Margin="6,0,0,0"
-                            ToolTip="{x:Static t:Txt.GpuDeleteDriverProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuDeleteProfile}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE777;" Command="{Binding Drs.RestoreAllCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuRestoreAllDriverTip}" AutomationProperties.Name="{x:Static t:Txt.GpuRestoreAllDriver}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE7A7;" Command="{Binding Drs.UndoCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuUndoPending}" AutomationProperties.Name="{x:Static t:Txt.GpuUndoPending}" />
-                    <Button Style="{StaticResource GpuToolApply}" Content="&#xE73E;" Command="{Binding Drs.ApplyCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuApplyPendingTip}" AutomationProperties.Name="{x:Static t:Txt.Apply}" />
-                </StackPanel>
-                <!-- Display: EDID monitor, re-read, restart driver, back to the monitor's EDID, discard and save the override. -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsDisplayTab, Converter={StaticResource BoolToVis}}">
-                    <ComboBox ItemsSource="{Binding Display.MonitorItems}" DisplayMemberPath="Label" SelectedItem="{Binding Display.SelectedMonitor, Mode=TwoWay}" MinWidth="300" MaxWidth="420"
-                              VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.Monitor}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE72C;" Command="{Binding Display.RescanCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.EdidRescanTip}" AutomationProperties.Name="{x:Static t:Txt.EdidRescan}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE895;" Command="{Binding Display.RestartCommand}" Margin="6,0,0,0"
-                            ToolTip="{x:Static t:Txt.EdidRestartDriverTip}" AutomationProperties.Name="{x:Static t:Txt.RestartDisplayDriver}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE777;" Command="{Binding Display.RestoreCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.EdidRestoreTip}" AutomationProperties.Name="{x:Static t:Txt.RestoreMonitorEdid}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE7A7;" Command="{Binding Display.DiscardCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.EdidDiscardTip}" AutomationProperties.Name="{x:Static t:Txt.Discard}" />
-                    <Button Command="{Binding Display.SaveCommand}" Content="&#xE74E;" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.EdidSaveTip}" AutomationProperties.Name="{x:Static t:Txt.SaveOverride}">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource GpuToolButton}">
-                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Display.HasPending}" Value="True">
-                                        <Setter Property="Foreground" Value="#4DA3FF" />
-                                        <Setter Property="BorderBrush" Value="#4DA3FF" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding ShowOcToolbar, Converter={StaticResource BoolToVis}}">
-                                <ComboBox ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" MinWidth="170" VerticalAlignment="Center"
-                                          ToolTip="{x:Static t:Txt.GpuOcProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuOcProfile}" />
-                                <Button Style="{StaticResource GpuToolButton}" Content="&#xE710;" Command="{Binding NewProfileCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuNewOcProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuNewOcProfile}" />
-                                <Button Style="{StaticResource GpuToolButton}" Content="&#xE74E;" Command="{Binding SaveProfileCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuSaveOcProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuSaveOcProfile}" />
-                                <Button Style="{StaticResource GpuToolButton}" Content="&#xE74D;" Command="{Binding DeleteProfileCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuDeleteOcProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuDeleteProfile}" />
-                                <Border Width="1" Height="22" Background="{StaticResource BorderBrush}" Margin="10,0" />
-                                <Button Style="{StaticResource GpuToolButton}" Content="&#xE777;" Command="{Binding ResetCommand}" ToolTip="{x:Static t:Txt.GpuResetDefaultsTooltip}" AutomationProperties.Name="{x:Static t:Txt.GpuResetDefaults}" />
-                                <CheckBox Style="{StaticResource GpuToolToggle}" Content="&#xE7E8;" IsChecked="{Binding SignIn}" Margin="6,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GpuSignIn}">
-                                    <CheckBox.ToolTip>
-                                        <StackPanel MaxWidth="360">
-                                            <TextBlock Text="{x:Static t:Txt.GpuSignIn}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{x:Static t:Txt.GpuSignInNote}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                        </StackPanel>
-                                    </CheckBox.ToolTip>
-                                </CheckBox>
-                                <Button Style="{StaticResource GpuToolButton}" Content="&#xE72C;" Command="{Binding DiscardCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuOcDiscardTip}" AutomationProperties.Name="{x:Static t:Txt.Discard}" />
-                                <Button Style="{StaticResource GpuToolButton}" Content="&#xE7A7;" Command="{Binding UndoCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.GpuOcUndoTip}" AutomationProperties.Name="{x:Static t:Txt.GpuOcUndo}" />
-                                <Button Style="{StaticResource GpuToolApply}" Content="&#xE73E;" Command="{Binding ApplyCommand}" Margin="6,0,0,0" ToolTip="{Binding PendingText}" AutomationProperties.Name="{x:Static t:Txt.Apply}" />
-                            </StackPanel>
-            </Grid>
+            </DockPanel>
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageMessage}" TextWrapping="Wrap" Margin="2,0,0,10" />
 
             <!-- No NVML, no NVIDIA card, or cards from other vendors (the Display tab works without NVIDIA). -->
-            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding Notice, Converter={StaticResource NotEmptyToVis}}">
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Visibility="{Binding Notice, Converter={StaticResource NotEmptyToVis}}">
                 <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
             </Border>
 
             <StackPanel DockPanel.Dock="Top" Visibility="{Binding HasDevice, Converter={StaticResource BoolToVis}}">
-              <!-- ===== Main ===== -->
-              <StackPanel Visibility="{Binding IsMainTab, Converter={StaticResource BoolToVis}}">
-                <Border Style="{StaticResource Card}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{Binding SelectedDevice.Name}" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding DeviceDetail}" Margin="0,3,0,0" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding Devices}" ItemTemplate="{StaticResource GpuDeviceText}" SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                                  MinWidth="220" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.PageGpu}"
-                                  Visibility="{Binding HasManyDevices, Converter={StaticResource BoolToVis}}" />
-                    </Grid>
-                </Border>
-                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource GpuStatusCard}" Focusable="False" />
-              </StackPanel>
+              <!-- ===== Main: the readings; the driver's tweaks follow (the last child) ===== -->
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource GpuStatusCard}" Focusable="False" Visibility="{Binding IsMainTab, Converter={StaticResource BoolToVis}}" />
 
               <!-- ===== Overclock ===== -->
               <StackPanel Visibility="{Binding IsOverclockTab, Converter={StaticResource BoolToVis}}">
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource GpuStatusCard}" Focusable="False" />
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.GpuTuningTitle}" Margin="0,0,0,12" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="250" />
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="*" MinWidth="250" />
-                            </Grid.ColumnDefinitions>
+                <!-- The profile and what is done with it; at the right, sign-in and the defaults. What waits (Undo, Discard, Apply) is on the window's bar. -->
+                <DockPanel Margin="0,0,0,12">
+                    <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.GpuResetDefaults}" Command="{Binding ResetCommand}" ToolTip="{x:Static t:Txt.GpuResetDefaultsTooltip}" VerticalAlignment="Top" Margin="14,0,0,0" />
+                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.GpuSignIn}" IsChecked="{Binding SignIn}" VerticalAlignment="Top" Margin="14,6,0,0"
+                              ToolTip="{x:Static t:Txt.GpuSignInNote}" AutomationProperties.Name="{x:Static t:Txt.GpuSignIn}" />
+                    <WrapPanel>
+                        <ComboBox ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" MinWidth="170" VerticalAlignment="Center" Margin="0,0,8,0"
+                                  ToolTip="{x:Static t:Txt.GpuOcProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuOcProfile}" />
+                        <Button Content="{x:Static t:Txt.GpuNewOcProfile}" Command="{Binding NewProfileCommand}" Margin="0,0,8,0" ToolTip="{x:Static t:Txt.GpuNewOcProfileTip}" />
+                        <Button Content="{x:Static t:Txt.GpuSaveOcProfile}" Command="{Binding SaveProfileCommand}" Margin="0,0,8,0" ToolTip="{x:Static t:Txt.GpuSaveOcProfileTip}" />
+                        <Button Content="{x:Static t:Txt.GpuDeleteProfile}" Command="{Binding DeleteProfileCommand}" ToolTip="{x:Static t:Txt.GpuDeleteOcProfileTip}" />
+                    </WrapPanel>
+                </DockPanel>
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="250" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" MinWidth="250" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The clocks and the limits: a label, the slider, the value. The range is the row's tooltip; an error or why it can't be changed shows under it. -->
+                    <Border Style="{StaticResource Card}" Margin="0" VerticalAlignment="Top">
+                      <StackPanel>
+                        <Border Style="{StaticResource FieldRow}" ToolTip="{Binding CoreHint}" BorderThickness="0" Padding="0,0,0,11">
                             <StackPanel>
-                                <StackPanel Margin="0,0,0,14">
-                                    <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.GpuCoreOffset}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
-                                        <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding CoreMinimum}" Maximum="{Binding CoreMaximum}" Value="{Binding CoreSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CoreEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuCoreOffset}" />
-                                        <TextBox Grid.Column="2" Text="{Binding CoreText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CoreEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuCoreOffset}" />
-                                    </Grid>
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding CoreHint}" />
-                                    <TextBlock Style="{StaticResource GpuError}" Text="{Binding CoreError}" Visibility="{Binding CoreError, Converter={StaticResource NotEmptyToVis}}" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding CoreProblem}" Visibility="{Binding CoreProblem, Converter={StaticResource NotEmptyToVis}}" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,0,14">
-                                    <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.GpuMemOffset}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
-                                        <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding MemMinimum}" Maximum="{Binding MemMaximum}" Value="{Binding MemSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding MemEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuMemOffset}" />
-                                        <TextBox Grid.Column="2" Text="{Binding MemText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding MemEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuMemOffset}" />
-                                    </Grid>
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding MemHint}" />
-                                    <TextBlock Style="{StaticResource GpuError}" Text="{Binding MemError}" Visibility="{Binding MemError, Converter={StaticResource NotEmptyToVis}}" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding MemProblem}" Visibility="{Binding MemProblem, Converter={StaticResource NotEmptyToVis}}" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,0,14">
-                                    <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.GpuMinClock}" />
-                                    <TextBox Text="{Binding MinClockText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding MinClockEnabled}" Width="86" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.GpuMinClock}" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding MinClockHint}" />
-                                    <TextBlock Style="{StaticResource GpuError}" Text="{Binding MinClockError}" Visibility="{Binding MinClockError, Converter={StaticResource NotEmptyToVis}}" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding MinClockProblem}" Visibility="{Binding MinClockProblem, Converter={StaticResource NotEmptyToVis}}" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,0,14">
-                                    <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.GpuThermalLimit}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
-                                        <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding ThermalMinimum}" Maximum="{Binding ThermalMaximum}" Value="{Binding ThermalSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ThermalEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuThermalLimit}" />
-                                        <TextBox Grid.Column="2" Text="{Binding ThermalText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ThermalEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuThermalLimit}" />
-                                    </Grid>
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding ThermalHint}" />
-                                    <TextBlock Style="{StaticResource GpuError}" Text="{Binding ThermalError}" Visibility="{Binding ThermalError, Converter={StaticResource NotEmptyToVis}}" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding ThermalProblem}" Visibility="{Binding ThermalProblem, Converter={StaticResource NotEmptyToVis}}" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,0,14">
-                                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.GpuThermalSlowdown}" IsChecked="{Binding ThermalSlowdownOn}" IsEnabled="{Binding SlowdownEnabled}" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.GpuThermalSlowdown}" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.GpuThermalSlowdownWarning}" Foreground="{StaticResource WarningBrush}" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding SlowdownProblem}" Visibility="{Binding SlowdownProblem, Converter={StaticResource NotEmptyToVis}}" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,0,14">
-                                    <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.GpuPowerLimit}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
-                                        <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding PowerMinimum}" Maximum="{Binding PowerMaximum}" Value="{Binding PowerSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding PowerEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuPowerLimit}" />
-                                        <TextBox Grid.Column="2" Text="{Binding PowerText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding PowerEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuPowerLimit}" />
-                                    </Grid>
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding PowerHint}" />
-                                    <TextBlock Style="{StaticResource GpuError}" Text="{Binding PowerError}" Visibility="{Binding PowerError, Converter={StaticResource NotEmptyToVis}}" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding PowerProblem}" Visibility="{Binding PowerProblem, Converter={StaticResource NotEmptyToVis}}" />
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.GpuThermalNote}" />
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="2">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                    <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.GpuFan}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                    <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding FanModes}" Tag="{Binding SelectFanModeCommand}" AutomationProperties.Name="{x:Static t:Txt.GpuFan}" />
-                                </StackPanel>
                                 <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Static t:Txt.GpuCoreOffset}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="{Binding CoreMinimum}" Maximum="{Binding CoreMaximum}" Value="{Binding CoreSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CoreEnabled}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GpuCoreOffset}" />
+                                    <TextBox Grid.Column="3" Text="{Binding CoreText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CoreEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuCoreOffset}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource GpuError}" Text="{Binding CoreError}" Visibility="{Binding CoreError, Converter={StaticResource NotEmptyToVis}}" />
+                                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding CoreProblem}" Visibility="{Binding CoreProblem, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" ToolTip="{Binding MemHint}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Static t:Txt.GpuMemOffset}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="{Binding MemMinimum}" Maximum="{Binding MemMaximum}" Value="{Binding MemSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding MemEnabled}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GpuMemOffset}" />
+                                    <TextBox Grid.Column="3" Text="{Binding MemText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding MemEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuMemOffset}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource GpuError}" Text="{Binding MemError}" Visibility="{Binding MemError, Converter={StaticResource NotEmptyToVis}}" />
+                                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding MemProblem}" Visibility="{Binding MemProblem, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" ToolTip="{Binding MinClockHint}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Static t:Txt.GpuMinClock}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <TextBox Grid.Column="3" Text="{Binding MinClockText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding MinClockEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuMinClock}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource GpuError}" Text="{Binding MinClockError}" Visibility="{Binding MinClockError, Converter={StaticResource NotEmptyToVis}}" />
+                                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding MinClockProblem}" Visibility="{Binding MinClockProblem, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" ToolTip="{Binding PowerHint}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Static t:Txt.GpuPowerLimit}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="{Binding PowerMinimum}" Maximum="{Binding PowerMaximum}" Value="{Binding PowerSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding PowerEnabled}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GpuPowerLimit}" />
+                                    <TextBox Grid.Column="3" Text="{Binding PowerText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding PowerEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuPowerLimit}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource GpuError}" Text="{Binding PowerError}" Visibility="{Binding PowerError, Converter={StaticResource NotEmptyToVis}}" />
+                                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding PowerProblem}" Visibility="{Binding PowerProblem, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" >
+                            <Border.ToolTip>
+                                <StackPanel MaxWidth="360">
+                                    <TextBlock Text="{Binding ThermalHint}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Static t:Txt.GpuThermalNote}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border.ToolTip>
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Static t:Txt.GpuThermalLimit}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="{Binding ThermalMinimum}" Maximum="{Binding ThermalMaximum}" Value="{Binding ThermalSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ThermalEnabled}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GpuThermalLimit}" />
+                                    <TextBox Grid.Column="3" Text="{Binding ThermalText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ThermalEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuThermalLimit}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource GpuError}" Text="{Binding ThermalError}" Visibility="{Binding ThermalError, Converter={StaticResource NotEmptyToVis}}" />
+                                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding ThermalProblem}" Visibility="{Binding ThermalProblem, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
+                            <StackPanel>
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding ThermalSlowdownOn}" IsEnabled="{Binding SlowdownEnabled}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                              AutomationProperties.Name="{x:Static t:Txt.GpuThermalSlowdown}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{x:Static t:Txt.GpuThermalSlowdown}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Style="{StaticResource Secondary}" Foreground="{StaticResource WarningBrush}" Text="{x:Static t:Txt.GpuThermalSlowdownWarning}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding SlowdownProblem}" Visibility="{Binding SlowdownProblem, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- The fan: how it is driven, the fixed speed, the curve (drag the points or type them). -->
+                    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" VerticalAlignment="Top">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <ItemsControl DockPanel.Dock="Right" Style="{StaticResource Segmented}" ItemsSource="{Binding FanModes}" Tag="{Binding SelectFanModeCommand}" AutomationProperties.Name="{x:Static t:Txt.GpuFan}" />
+                                    <TextBlock Text="{x:Static t:Txt.GpuFan}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <Grid ToolTip="{Binding FanHint}">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
-                                    <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding FanMinimum}" Maximum="{Binding FanMaximum}" Value="{Binding FanSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FanPercentEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuFanFixed}" />
+                                    <Slider Style="{StaticResource GpuSlider}" Minimum="{Binding FanMinimum}" Maximum="{Binding FanMaximum}" Value="{Binding FanSlider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FanPercentEnabled}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GpuFanFixed}" />
                                     <TextBox Grid.Column="2" Text="{Binding FanText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding FanPercentEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuFanFixed}" />
                                 </Grid>
-                                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding FanHint}" />
                                 <TextBlock Style="{StaticResource GpuError}" Text="{Binding FanError}" Visibility="{Binding FanError, Converter={StaticResource NotEmptyToVis}}" />
                                 <TextBlock Style="{StaticResource GpuHint}" Text="{Binding FanProblem}" Visibility="{Binding FanProblem, Converter={StaticResource NotEmptyToVis}}" />
-
                                 <!-- Always visible; outside Curve mode it is disabled and gray (GpuCurve* styles). -->
-                                <StackPanel Margin="0,16,0,0" IsEnabled="{Binding FanCurveSelected}" Visibility="{Binding FanEnabled, Converter={StaticResource BoolToVis}}">
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.FanCurveTitle}" />
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                            <Button Content="+" Command="{Binding AddPointCommand}" Width="32" Height="30" Padding="0" FontSize="16" ToolTip="{x:Static t:Txt.AddPoint}" AutomationProperties.Name="{x:Static t:Txt.AddPoint}" />
-                                            <Button Content="−" Command="{Binding RemovePointCommand}" Width="32" Height="30" Padding="0" FontSize="16" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.Remove}" AutomationProperties.Name="{x:Static t:Txt.Remove}" />
-                                        </StackPanel>
-                                    </Grid>
+                                <StackPanel Margin="0,12,0,0" IsEnabled="{Binding FanCurveSelected}" Visibility="{Binding FanEnabled, Converter={StaticResource BoolToVis}}">
                                     <Border Style="{StaticResource GpuCurveChart}">
                                         <!-- Chart area in real pixels; the margins hold the axis labels and half a dot at the edges. -->
                                         <Grid Height="250" Margin="46,14,18,28">
@@ -454,7 +329,7 @@
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
                                                 <Polygon Points="{Binding CurveFill}" Style="{StaticResource GpuCurveFill}" />
-                                                <Line X1="{Binding TemperatureX}" X2="{Binding TemperatureX}" Y1="0" Y2="{Binding FanPlotHeight}" Stroke="#E05555" StrokeThickness="1.5" StrokeDashArray="4 3" Visibility="{Binding CurveRunning, Converter={StaticResource BoolToVis}}" />
+                                                <Line X1="{Binding TemperatureX}" X2="{Binding TemperatureX}" Y1="0" Y2="{Binding FanPlotHeight}" Stroke="{StaticResource WarningBrush}" StrokeThickness="1.5" StrokeDashArray="4 3" Visibility="{Binding CurveRunning, Converter={StaticResource BoolToVis}}" />
                                                 <Polyline Points="{Binding CurvePreview}" Style="{StaticResource GpuCurveLine}" />
                                                 <ItemsControl ItemsSource="{Binding CurvePoints}" Focusable="False">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -466,9 +341,9 @@
                                                             <Thumb v:ChartDrag.Enabled="True" Cursor="SizeAll" ToolTip="{Binding Label}">
                                                                 <Thumb.Template>
                                                                     <ControlTemplate TargetType="Thumb">
-                                                                        <Ellipse x:Name="Dot" Width="14" Height="14" Fill="#06141C" Stroke="#1E9BE0" StrokeThickness="2.5" />
+                                                                        <Ellipse x:Name="Dot" Width="14" Height="14" Fill="{StaticResource CardBrush}" Stroke="{StaticResource TextBrush}" StrokeThickness="2.5" />
                                                                         <ControlTemplate.Triggers>
-                                                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Fill" Value="#1E9BE0" /></Trigger>
+                                                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Fill" Value="{StaticResource TextBrush}" /></Trigger>
                                                                             <Trigger Property="IsDragging" Value="True"><Setter TargetName="Dot" Property="Fill" Value="#FFFFFF" /></Trigger>
                                                                             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Dot" Property="Stroke" Value="#8C8C8C" /><Setter TargetName="Dot" Property="Fill" Value="#161616" /></Trigger>
                                                                         </ControlTemplate.Triggers>
@@ -482,8 +357,8 @@
                                         </Grid>
                                     </Border>
                                     <Grid Margin="0,12,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="62" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <StackPanel Margin="0,20,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="62" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,20,8,0">
                                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FanSpeedPercent}" Height="34" Padding="0,8,0,0" />
                                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FanTempC}" Height="34" Padding="0,8,0,0" Margin="0,4,0,0" />
                                         </StackPanel>
@@ -512,26 +387,30 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </Grid>
-                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FanHysteresisC}" VerticalAlignment="Center" />
-                                        <TextBox Text="{Binding Hysteresis, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="8,0,0,0" AutomationProperties.Name="{x:Static t:Txt.FanCurveHysteresis}" />
-                                    </StackPanel>
+                                    <DockPanel Margin="0,8,0,0">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="{x:Static t:Txt.RemovePoint}" Command="{Binding RemovePointCommand}" Margin="6,0,0,0" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="{x:Static t:Txt.AddPoint}" Command="{Binding AddPointCommand}" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FanHysteresisC}" VerticalAlignment="Center" />
+                                            <TextBox Text="{Binding Hysteresis, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="8,0,0,0" AutomationProperties.Name="{x:Static t:Txt.FanCurveHysteresis}" />
+                                        </StackPanel>
+                                    </DockPanel>
                                     <TextBlock Style="{StaticResource GpuError}" Text="{Binding CurveError}" Visibility="{Binding CurveError, Converter={StaticResource NotEmptyToVis}}" />
                                     <TextBlock Style="{StaticResource GpuHint}" Text="{Binding CurveStatus}" Margin="0,8,0,0" />
-                                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.FanCurveNeedsAdmin}" Foreground="{StaticResource WarningBrush}" Visibility="{Binding CurveNeedsAdmin, Converter={StaticResource BoolToVis}}" />                                </StackPanel>
+                                    <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.FanCurveNeedsAdmin}" Foreground="{StaticResource WarningBrush}" Visibility="{Binding CurveNeedsAdmin, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
                             </StackPanel>
-                        </Grid>
-                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.GpuTuningNote}" Foreground="{StaticResource WarningBrush}" Margin="0,12,0,0" />
-                    </StackPanel>
-                </Border>
+                    </Border>
+                </Grid>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GpuTuningNote}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="2,0,0,12" />
 
-                <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                <!-- Rare or for experts: closed groups, each header saying how it stands. -->
+                <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.GpuVfCurve}" Tag="{Binding VfSummary}" Margin="0,0,0,12" Padding="14,0,14,14">
                     <StackPanel>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.GpuVfCurve}" VerticalAlignment="Center" />
-                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding VfSelectionLabel}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding VfSelectionLabel}" VerticalAlignment="Center" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.VfCustomCurve}" IsChecked="{Binding VfActive}" IsEnabled="{Binding VfEnabled}" Margin="0,0,20,0" ToolTip="{x:Static t:Txt.VfCustomCurveTip}" />
@@ -547,10 +426,10 @@
                         </Grid>
                         <TextBlock Style="{StaticResource GpuHint}" Text="{Binding VfProblem}" Visibility="{Binding VfProblem, Converter={StaticResource NotEmptyToVis}}" />
                         <StackPanel Visibility="{Binding VfEnabled, Converter={StaticResource BoolToVis}}">
-                            <Border Background="#050505" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5">
+                            <Border Background="{StaticResource SheetBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}">
                                 <Grid Height="330" Margin="56,30,22,30">
                                     <TextBlock Text="{x:Static t:Txt.VfFrequencyMhz}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="-50,-24,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-26,0,0" Padding="8,3" CornerRadius="4" Background="#1A1A1A" Panel.ZIndex="1"
+                                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-26,0,0" Padding="8,3" CornerRadius="4" Background="{StaticResource ControlBrush}" Panel.ZIndex="1"
                                             Visibility="{Binding HasVfSelection, Converter={StaticResource BoolToVis}}">
                                         <TextBlock Text="{Binding VfSelectedTip}" FontSize="11" Foreground="{StaticResource TextBrush}" />
                                     </Border>
@@ -566,7 +445,7 @@
                                             <KeyBinding Key="Escape" Command="{Binding VfClearSelectionCommand}" />
                                         </Canvas.InputBindings>
                                         <!-- Selection band (more than one point), a blue area. -->
-                                        <Rectangle Canvas.Left="{Binding VfSelectionLeft}" Width="{Binding VfSelectionWidth}" Height="{Binding VfPlotHeight}" Fill="#2E3D4BFF" IsHitTestVisible="False"
+                                        <Rectangle Canvas.Left="{Binding VfSelectionLeft}" Width="{Binding VfSelectionWidth}" Height="{Binding VfPlotHeight}" Fill="#22FFFFFF" IsHitTestVisible="False"
                                                    Visibility="{Binding VfSelectionVisible, Converter={StaticResource BoolToVis}}" />
                                         <ItemsControl ItemsSource="{Binding VfYTicks}" Focusable="False">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -605,7 +484,7 @@
                                               IsHitTestVisible="False" Visibility="{Binding VfLiveVisible, Converter={StaticResource BoolToVis}}" />
                                         <Polyline Points="{Binding VfStockPreview}" Stroke="#55FFFFFF" StrokeThickness="1" StrokeLineJoin="Round" IsHitTestVisible="False" />
                                         <Polyline Points="{Binding VfPreview}" Stroke="#8C8C8C" StrokeThickness="1.5" StrokeLineJoin="Round" IsHitTestVisible="False" />
-                                        <Line X1="{Binding VfSelectedX}" X2="{Binding VfSelectedX}" Y1="0" Y2="{Binding VfPlotHeight}" Stroke="#1E9BE0" StrokeThickness="1" StrokeDashArray="4 3" IsHitTestVisible="False" Visibility="{Binding HasVfSelection, Converter={StaticResource BoolToVis}}" />
+                                        <Line X1="{Binding VfSelectedX}" X2="{Binding VfSelectedX}" Y1="0" Y2="{Binding VfPlotHeight}" Stroke="{StaticResource TextBrush}" StrokeThickness="1" StrokeDashArray="4 3" IsHitTestVisible="False" Visibility="{Binding HasVfSelection, Converter={StaticResource BoolToVis}}" />
                                         <ItemsControl ItemsSource="{Binding VfPoints}" Focusable="False">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="Canvas.Left" Value="{Binding PlotLeft}" /><Setter Property="Canvas.Top" Value="{Binding PlotTop}" /></Style></ItemsControl.ItemContainerStyle>
@@ -616,9 +495,9 @@
                                                             <ControlTemplate TargetType="Thumb">
                                                                 <Rectangle x:Name="Dot" Width="8" Height="8" Fill="#8C8C8C" />
                                                                 <ControlTemplate.Triggers>
-                                                                    <DataTrigger Binding="{Binding Pending}" Value="True"><Setter TargetName="Dot" Property="Fill" Value="#1E9BE0" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Pending}" Value="True"><Setter TargetName="Dot" Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
                                                                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Fill" Value="#FFFFFF" /></Trigger>
-                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Dot" Property="Fill" Value="#E8F4FF" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Dot" Property="Fill" Value="#FFFFFF" /></DataTrigger>
                                                                 </ControlTemplate.Triggers>
                                                             </ControlTemplate>
                                                         </Thumb.Template>
@@ -628,7 +507,7 @@
                                         </ItemsControl>
                                         <!-- Selected point: on top, without capturing the mouse (dragging still works on the square below). -->
                                         <Canvas Canvas.Left="{Binding VfSelectedX}" Canvas.Top="{Binding VfSelectedY}" IsHitTestVisible="False" Visibility="{Binding HasVfSelection, Converter={StaticResource BoolToVis}}">
-                                            <Ellipse Canvas.Left="-6" Canvas.Top="-6" Width="12" Height="12" Fill="#1E9BE0" Stroke="#CFEFFF" StrokeThickness="1.5" />
+                                            <Ellipse Canvas.Left="-6" Canvas.Top="-6" Width="12" Height="12" Fill="{StaticResource TextBrush}" Stroke="{StaticResource SheetBrush}" StrokeThickness="1.5" />
                                         </Canvas>
                                         <Canvas Canvas.Left="{Binding VfLiveX}" Canvas.Top="{Binding VfLiveY}" IsHitTestVisible="False" Visibility="{Binding VfLiveVisible, Converter={StaticResource BoolToVis}}">
                                             <Ellipse Canvas.Left="-5" Canvas.Top="-5" Width="10" Height="10" Fill="#E05555" Stroke="#FFD6D6" StrokeThickness="1.5" />
@@ -651,19 +530,18 @@
                             <TextBlock Style="{StaticResource GpuError}" Text="{Binding VfError}" Visibility="{Binding VfError, Converter={StaticResource NotEmptyToVis}}" />
                         </StackPanel>
                     </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                </Expander>
+                <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.VramTestTitle}" Margin="0,0,0,12" Padding="14,0,14,14">
+                    <ContentControl Content="{Binding VramTest}" Focusable="False" />
+                </Expander>
+                <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.GpuGamemodeTitle}" Tag="{Binding GamemodeSummary}" Margin="0,0,0,12" Padding="14,0,14,14">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.GpuGamemodeTitle}" Margin="0,0,0,12" />
-                        <TextBlock Text="{Binding GamemodeSummary}" TextWrapping="Wrap" />
-                        <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.ChangeInGames}" Command="{Binding ChangeGamemodeCommand}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                        <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.ChangeInGames}" Command="{Binding ChangeGamemodeCommand}" HorizontalAlignment="Left" />
                         <TextBlock Style="{StaticResource GpuError}" Text="{Binding GamemodeStatus}" Visibility="{Binding GamemodeStatus, Converter={StaticResource NotEmptyToVis}}" />
                         <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.GpuGamemodeNote}" Margin="0,10,0,0" />
                         <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.GpuGamemodeNeedsAdmin}" Foreground="{StaticResource WarningBrush}" Visibility="{Binding CurveNeedsAdmin, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
-                </Border>
-                <ContentControl Content="{Binding VramTest}" Focusable="False" />
+                </Expander>
               </StackPanel>
             </StackPanel>
 
@@ -690,7 +568,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="Box" Height="32" CornerRadius="5" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12,0,10,0">
+                    <Border x:Name="Box" Height="32" CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource ControlBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" Padding="12,0,10,0">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <ContentPresenter VerticalAlignment="Center" />
@@ -699,7 +577,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
-                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#4DA3FF" /></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -717,7 +595,7 @@
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#222222" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -727,20 +605,47 @@
     <DataTemplate DataType="{x:Type vm:DriverSettingsViewModel}">
         <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <ComboBox Width="170" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Filter}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DrsFilter}" />
-                <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{Binding ProfilePrograms}" ToolTip="{Binding ProfilePrograms}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal">
-                    <TextBox Width="280" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="{x:Static t:Txt.DrsSearchSettingsHint}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DrsSearchSettings}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE72C;" Command="{Binding ReloadCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.DrsReloadTip}" AutomationProperties.Name="{x:Static t:Txt.DrsReload}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE896;" Command="{Binding ImportCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.DrsImportTip}" AutomationProperties.Name="{x:Static t:Txt.DrsImport}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE898;" Command="{Binding ExportCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.DrsExportTip}" AutomationProperties.Name="{x:Static t:Txt.DrsExport}" />
-                    <Button Style="{StaticResource GpuToolButton}" Content="&#xE8A7;" Command="{Binding OpenInspectorCommand}" Margin="6,0,0,0" ToolTip="{x:Static t:Txt.DrsOpenInspector}" AutomationProperties.Name="{x:Static t:Txt.DrsOpenInspector}" />
-                </StackPanel>
-            </Grid>
+            <StackPanel>
+                <!-- The profile (type to search, the arrow lists all), a profile for a program, the filters with their counts; at the right the
+                     search and More (the rare actions). What waits is on the window's bar. -->
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.More}" Margin="8,0,0,0" VerticalAlignment="Top" v:MenuButton.OpenOnClick="True">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{x:Static t:Txt.DrsReload}" Command="{Binding ReloadCommand}" ToolTip="{x:Static t:Txt.DrsReloadTip}" />
+                                <MenuItem Header="{x:Static t:Txt.DrsImport}" Command="{Binding ImportCommand}" ToolTip="{x:Static t:Txt.DrsImportTip}" />
+                                <MenuItem Header="{x:Static t:Txt.DrsExport}" Command="{Binding ExportCommand}" ToolTip="{x:Static t:Txt.DrsExportTip}" />
+                                <MenuItem Header="{x:Static t:Txt.GpuRestoreAllDriver}" Command="{Binding RestoreAllCommand}" ToolTip="{x:Static t:Txt.GpuRestoreAllDriverTip}" />
+                                <MenuItem Header="{x:Static t:Txt.GpuDeleteProfile}" Command="{Binding DeleteProfileCommand}" ToolTip="{x:Static t:Txt.GpuDeleteDriverProfileTip}" />
+                                <MenuItem Header="{x:Static t:Txt.DrsOpenInspector}" Command="{Binding OpenInspectorCommand}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <TextBox DockPanel.Dock="Right" Width="220" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="{x:Static t:Txt.DrsSearchSettingsHint}" VerticalAlignment="Top" Margin="8,0,0,0"
+                             AutomationProperties.Name="{x:Static t:Txt.DrsSearchSettings}" />
+                    <WrapPanel>
+                        <Grid Width="260" Margin="0,0,8,6">
+                            <TextBox x:Name="DrsProfileBox" Text="{Binding ProfileQuery, UpdateSourceTrigger=PropertyChanged}" Tag="{x:Static t:Txt.DrsSearchProfiles}" Padding="10,0,30,0" v:ClearOnFocus.Enabled="True"
+                                     AutomationProperties.Name="{x:Static t:Txt.GpuDriverProfile}" ToolTip="{x:Static t:Txt.GpuDriverProfileTip}" />
+                            <Button Style="{StaticResource IconButton}" Content="&#xE70D;" FontSize="10" Width="26" Height="26" Margin="0,0,3,0" HorizontalAlignment="Right"
+                                    Command="{Binding OpenProfilesCommand}" ToolTip="{x:Static t:Txt.GpuShowAllProfiles}" AutomationProperties.Name="{x:Static t:Txt.GpuShowAllProfiles}" />
+                            <Popup IsOpen="{Binding ProfilesOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=DrsProfileBox}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" w:Motion.PopOnOpen="True">
+                                <Border Width="280" Background="{StaticResource FloatBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="4">
+                                    <ListBox Style="{StaticResource DrsPlainList}" ItemsSource="{Binding FilteredProfiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" MaxHeight="360"
+                                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" AutomationProperties.Name="{x:Static t:Txt.GpuDriverProfiles}" />
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <Button Content="{x:Static t:Txt.GpuProfileForProgram}" Command="{Binding ProgramProfileCommand}" Margin="0,0,14,6" VerticalAlignment="Top" ToolTip="{x:Static t:Txt.GpuProfileForProgramTip}" />
+                        <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding Chips}" SelectedItem="{Binding SelectedChip, Mode=TwoWay}" DisplayMemberPath="Text"
+                                 AutomationProperties.Name="{x:Static t:Txt.DrsFilter}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                </DockPanel>
+                <TextBlock Style="{StaticResource OneLine}" Text="{Binding ProfilePrograms}" ToolTip="{Binding ProfilePrograms}" Margin="2,0,0,0"
+                           Visibility="{Binding ProfilePrograms, Converter={StaticResource NotEmptyToVis}}" />
+            </StackPanel>
 
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,10,0,0">
+            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,6,0,0">
                 <ListBox ItemsSource="{Binding View}" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -749,7 +654,10 @@
                         <GroupStyle>
                             <GroupStyle.HeaderTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Secondary}" FontWeight="SemiBold" Margin="22,16,0,6" />
+                                    <DockPanel Margin="14,14,14,6">
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource OneLine}" Text="{Binding ItemCount}" />
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
                                 </DataTemplate>
                             </GroupStyle.HeaderTemplate>
                         </GroupStyle>
@@ -760,11 +668,11 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Bg" Background="Transparent" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,8,12,8">
+                                        <Border x:Name="Bg" Background="Transparent" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="14,5,14,5" MinHeight="42">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#101010" /></Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Setter.Value>
@@ -773,20 +681,17 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid ToolTip="{Binding Tooltip}" ToolTipService.InitialShowDelay="900">
+                            <Grid ToolTip="{Binding Tooltip}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="24" /><ColumnDefinition Width="250" /></Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Secondary}" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                                </StackPanel>
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
                                 <!-- Dot: green = changed by you; gray = NVIDIA's value in this profile; yellow = pending. -->
                                 <Ellipse Grid.Column="1" Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsPredefined}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="#7A7A7A" /><Setter Property="ToolTip" Value="{x:Static t:Txt.DrsPredefinedTip}" /></DataTrigger>
-                                                <DataTrigger Binding="{Binding IsModified}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="#5CC98A" /><Setter Property="ToolTip" Value="{x:Static t:Txt.DrsModifiedTip}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding IsPredefined}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="{StaticResource DimBrush}" /><Setter Property="ToolTip" Value="{x:Static t:Txt.DrsPredefinedTip}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding IsModified}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="{StaticResource GoodBrush}" /><Setter Property="ToolTip" Value="{x:Static t:Txt.DrsModifiedTip}" /></DataTrigger>
                                                 <DataTrigger Binding="{Binding IsPending}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Fill" Value="{StaticResource WarningBrush}" /><Setter Property="ToolTip" Value="{x:Static t:Txt.UiPendingApply}" /></DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -807,7 +712,7 @@
                                     </ToggleButton>
                                     <Popup IsOpen="{Binding IsEditing, Mode=TwoWay}" PlacementTarget="{Binding ElementName=ValueButton}" Placement="Bottom" HorizontalOffset="-90" VerticalOffset="4"
                                            StaysOpen="False" AllowsTransparency="True" w:Motion.PopOnOpen="True">
-                                        <Border Width="340" Background="#161616" BorderBrush="#2E2E2E" BorderThickness="1" CornerRadius="8" Padding="10">
+                                        <Border Width="340" Background="{StaticResource FloatBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10">
                                             <StackPanel>
                                                 <Grid Margin="0,0,0,8">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -867,21 +772,6 @@
     </DataTemplate>
 
     <!-- ===================== GPU › Settings ===================== -->
-    <!-- Settings tab row: label on the left, control on the right, thin line below. -->
-    <Style x:Key="NvRow" TargetType="Grid">
-        <Setter Property="MinHeight" Value="52" />
-    </Style>
-    <Style x:Key="NvLabel" TargetType="TextBlock">
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style x:Key="NvLine" TargetType="Border">
-        <Setter Property="Height" Value="1" />
-        <Setter Property="Background" Value="{StaticResource BorderBrush}" />
-        <Setter Property="VerticalAlignment" Value="Bottom" />
-        <Setter Property="Grid.ColumnSpan" Value="2" />
-    </Style>
     <Style x:Key="NvCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
         <Setter Property="Width" Value="190" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -889,139 +779,144 @@
         <Setter Property="SelectedValuePath" Value="Value" />
     </Style>
 
+    <!-- Everything here is written when it is chosen (no pending bar). The monitor and the profile in one row; the signal and the colour in two cards. -->
     <DataTemplate DataType="{x:Type vm:GpuSettingsViewModel}">
         <StackPanel>
-            <Border Style="{StaticResource Card}">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <WrapPanel Margin="0,0,0,4">
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.Monitor}" VerticalAlignment="Center" Margin="0,0,8,8" />
+                <ComboBox Width="220" VerticalAlignment="Center" Margin="0,0,18,8" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
+                          Visibility="{Binding HasManyTargets, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Static t:Txt.Monitor}" />
+                <TextBlock Text="{Binding TargetName}" VerticalAlignment="Center" Margin="0,0,18,8" MaxWidth="260" TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding HasManyTargets, Converter={StaticResource InverseBoolToVis}}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GpuOcProfile}" VerticalAlignment="Center" Margin="0,0,8,8" />
+                <ComboBox ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" MinWidth="170" VerticalAlignment="Center" Margin="0,0,8,8"
+                          ToolTip="{x:Static t:Txt.GpuSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuSettingsProfile}" />
+                <Button Content="{x:Static t:Txt.GpuNewOcProfile}" Command="{Binding NewProfileCommand}" Margin="0,0,8,8" ToolTip="{x:Static t:Txt.GpuNewSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuNewSettingsProfile}" />
+                <Button Content="{x:Static t:Txt.GpuSaveOcProfile}" Command="{Binding SaveProfileCommand}" Margin="0,0,8,8" ToolTip="{x:Static t:Txt.GpuSaveSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuSaveSettingsProfile}" />
+                <Button Content="{x:Static t:Txt.GpuDeleteProfile}" Command="{Binding DeleteProfileCommand}" Margin="0,0,0,8" ToolTip="{x:Static t:Txt.GpuDeleteSettingsProfileTip}" AutomationProperties.Name="{x:Static t:Txt.GpuDeleteSettingsProfile}" />
+            </WrapPanel>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="250" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" MinWidth="250" /></Grid.ColumnDefinitions>
 
-                    <!-- Left column: video output -->
+                <Border Style="{StaticResource Card}" Margin="0" VerticalAlignment="Top">
                     <StackPanel>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvDisplayAdapter}" />
-                            <ComboBox Grid.Column="1" Width="190" VerticalAlignment="Center" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
-                                      Visibility="{Binding HasManyTargets, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Static t:Txt.DisplayLabel}" />
-                            <TextBox Grid.Column="1" Width="190" VerticalAlignment="Center" Text="{Binding TargetName, Mode=OneWay}" IsReadOnly="True" IsTabStop="False"
-                                     Visibility="{Binding HasManyTargets, Converter={StaticResource InverseBoolToVis}}" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvColorFormatHeader}" />
-                            <ComboBox Grid.Column="1" Style="{StaticResource NvCombo}" ItemsSource="{Binding Formats}" SelectedValue="{Binding Format}" IsEnabled="{Binding ColorAvailable}" AutomationProperties.Name="{x:Static t:Txt.NvColorFormat}" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvDynamicRangeHeader}" />
-                            <ComboBox Grid.Column="1" Style="{StaticResource NvCombo}" ItemsSource="{Binding Ranges}" SelectedValue="{Binding Range}" IsEnabled="{Binding ColorAvailable}" AutomationProperties.Name="{x:Static t:Txt.NvDynamicRange}" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvColorDepthHeader}" />
-                            <ComboBox Grid.Column="1" Style="{StaticResource NvCombo}" ItemsSource="{Binding Depths}" SelectedValue="{Binding Depth}" IsEnabled="{Binding ColorAvailable}" AutomationProperties.Name="{x:Static t:Txt.NvColorDepth}" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvScalingModeHeader}" />
-                            <ComboBox Grid.Column="1" Style="{StaticResource NvCombo}" ItemsSource="{Binding ScaleModes}" SelectedValue="{Binding ScaleMode}" IsEnabled="{Binding ScaleModeEnabled}"
-                                      ToolTip="{x:Static t:Txt.NvScalingModeNote}"
-                                      AutomationProperties.Name="{x:Static t:Txt.NvScalingMode}" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvPerformScalingOnHeader}" />
-                            <ComboBox Grid.Column="1" Style="{StaticResource NvCombo}" ItemsSource="{Binding ScaleTargets}" SelectedValue="{Binding ScaleOn}" AutomationProperties.Name="{x:Static t:Txt.NvPerformScalingOn}" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvOverrideScalingHeader}" />
-                            <CheckBox Grid.Column="1" Style="{StaticResource GpuOnOff}" IsChecked="{Binding ScalingOverride}" IsEnabled="{Binding OverrideAvailable}"
-                                      ToolTip="{x:Static t:Txt.NvOverrideScalingNote}"
-                                      AutomationProperties.Name="{x:Static t:Txt.NvOverrideScaling}" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvPerfCountersHeader}" />
-                            <CheckBox Grid.Column="1" Style="{StaticResource GpuOnOff}" IsChecked="{Binding CountersForAllUsers}" AutomationProperties.Name="{x:Static t:Txt.NvPerfCounters}" />
-                        </Grid>
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.NvVideoSignal}" Margin="0" />
+                        <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                            <DockPanel>
+                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource NvCombo}" ItemsSource="{Binding Formats}" SelectedValue="{Binding Format}" IsEnabled="{Binding ColorAvailable}" AutomationProperties.Name="{x:Static t:Txt.NvColorFormat}" />
+                                <TextBlock Text="{x:Static t:Txt.NvColorFormatHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <DockPanel>
+                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource NvCombo}" ItemsSource="{Binding Ranges}" SelectedValue="{Binding Range}" IsEnabled="{Binding ColorAvailable}" AutomationProperties.Name="{x:Static t:Txt.NvDynamicRange}" />
+                                <TextBlock Text="{x:Static t:Txt.NvDynamicRangeHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <DockPanel>
+                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource NvCombo}" ItemsSource="{Binding Depths}" SelectedValue="{Binding Depth}" IsEnabled="{Binding ColorAvailable}" AutomationProperties.Name="{x:Static t:Txt.NvColorDepth}" />
+                                <TextBlock Text="{x:Static t:Txt.NvColorDepthHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.NvScalingModeNote}">
+                            <DockPanel>
+                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource NvCombo}" ItemsSource="{Binding ScaleModes}" SelectedValue="{Binding ScaleMode}" IsEnabled="{Binding ScaleModeEnabled}" AutomationProperties.Name="{x:Static t:Txt.NvScalingMode}" />
+                                <TextBlock Text="{x:Static t:Txt.NvScalingModeHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <DockPanel>
+                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource NvCombo}" ItemsSource="{Binding ScaleTargets}" SelectedValue="{Binding ScaleOn}" AutomationProperties.Name="{x:Static t:Txt.NvPerformScalingOn}" />
+                                <TextBlock Text="{x:Static t:Txt.NvPerformScalingOnHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.NvOverrideScalingNote}">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding ScalingOverride}" IsEnabled="{Binding OverrideAvailable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvOverrideScaling}" />
+                                <TextBlock Text="{x:Static t:Txt.NvOverrideScalingHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding CountersForAllUsers}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvPerfCounters}" />
+                                <TextBlock Text="{x:Static t:Txt.NvPerfCountersHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
                     </StackPanel>
+                </Border>
 
-                    <!-- Right column: desktop color -->
-                    <StackPanel Grid.Column="2">
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="HDR10" />
-                            <CheckBox Grid.Column="1" Style="{StaticResource GpuOnOff}" IsChecked="{Binding Hdr}" IsEnabled="{Binding HdrSupported}" AutomationProperties.Name="HDR10" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvColorChannel}" />
-                            <ComboBox Grid.Column="1" Style="{StaticResource NvCombo}" ItemsSource="{Binding Channels}" SelectedValue="{Binding Channel}" IsEnabled="{Binding Adjustable}" AutomationProperties.Name="{x:Static t:Txt.NvColorChannel}" />
-                            <Border Style="{StaticResource NvLine}" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="220" /><ColumnDefinition Width="12" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.DdcBrightness}" />
-                            <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding Brightness}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcBrightness}" />
-                            <TextBox Grid.Column="3" Text="{Binding Brightness, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource NvLine}" Grid.ColumnSpan="4" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="220" /><ColumnDefinition Width="12" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.DdcContrast}" />
-                            <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding Contrast}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcContrast}" />
-                            <TextBox Grid.Column="3" Text="{Binding Contrast, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource NvLine}" Grid.ColumnSpan="4" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="220" /><ColumnDefinition Width="12" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvGamma}" />
-                            <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="30" Maximum="280" Value="{Binding Gamma}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvGamma}" />
-                            <TextBox Grid.Column="3" Text="{Binding GammaText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource NvLine}" Grid.ColumnSpan="4" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="220" /><ColumnDefinition Width="12" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvVibranceHeader}" />
-                            <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding Vibrance}" IsEnabled="{Binding VibranceAvailable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GameVibranceLabel}" />
-                            <TextBox Grid.Column="3" Text="{Binding Vibrance, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding VibranceAvailable}" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource NvLine}" Grid.ColumnSpan="4" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="220" /><ColumnDefinition Width="12" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvHue}" />
-                            <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="359" Value="{Binding Hue}" IsEnabled="{Binding HueAvailable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvHue}" />
-                            <TextBox Grid.Column="3" Text="{Binding Hue, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding HueAvailable}" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource NvLine}" Grid.ColumnSpan="4" />
-                        </Grid>
-                        <Grid Style="{StaticResource NvRow}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource NvLabel}" Text="{x:Static t:Txt.NvReferenceModeHeader}" />
-                            <CheckBox Grid.Column="1" Style="{StaticResource GpuOnOff}" IsChecked="{Binding ReferenceMode}"
+                <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" VerticalAlignment="Top">
+                    <StackPanel>
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.NvReferenceModeHeader}" IsChecked="{Binding ReferenceMode}" VerticalAlignment="Center"
                                       ToolTip="{x:Static t:Txt.NvReferenceModeTip}" AutomationProperties.Name="{x:Static t:Txt.NvReferenceMode}" />
-                        </Grid>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.NvColorTitle}" Margin="0" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding Hdr}" IsEnabled="{Binding HdrSupported}" VerticalAlignment="Center" AutomationProperties.Name="HDR10" />
+                                <TextBlock Text="HDR10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <DockPanel>
+                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource NvCombo}" ItemsSource="{Binding Channels}" SelectedValue="{Binding Channel}" IsEnabled="{Binding Adjustable}" AutomationProperties.Name="{x:Static t:Txt.NvColorChannel}" />
+                                <TextBlock Text="{x:Static t:Txt.NvColorChannel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static t:Txt.DdcBrightness}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding Brightness}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcBrightness}" />
+                                <TextBox Grid.Column="3" Text="{Binding Brightness, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcBrightness}" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static t:Txt.DdcContrast}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding Contrast}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcContrast}" />
+                                <TextBox Grid.Column="3" Text="{Binding Contrast, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DdcContrast}" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static t:Txt.NvGamma}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="30" Maximum="280" Value="{Binding Gamma}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvGamma}" />
+                                <TextBox Grid.Column="3" Text="{Binding GammaText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding Adjustable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvGamma}" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static t:Txt.NvVibranceHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding Vibrance}" IsEnabled="{Binding VibranceAvailable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvVibranceHeader}" />
+                                <TextBox Grid.Column="3" Text="{Binding Vibrance, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding VibranceAvailable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvVibranceHeader}" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static t:Txt.NvHue}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="359" Value="{Binding Hue}" IsEnabled="{Binding HueAvailable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvHue}" />
+                                <TextBox Grid.Column="3" Text="{Binding Hue, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding HueAvailable}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.NvHue}" />
+                            </Grid>
+                        </Border>
+                        <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.NvColorNote}" ToolTip="{x:Static t:Txt.NvColorNote}" Margin="0,4,0,0" />
                     </StackPanel>
-                </Grid>
-            </Border>
+                </Border>
+            </Grid>
             <TextBlock Style="{StaticResource PageMessage}" TextWrapping="Wrap" Margin="2,10,0,0" />
-            <TextBlock Style="{StaticResource GpuHint}" Margin="2,6,0,0"
-                       Text="{x:Static t:Txt.NvColorNote}" />
         </StackPanel>
     </DataTemplate>
 
     <!-- ===================== GPU › Overclock › VRAM test (memtest_vulkan) ===================== -->
     <DataTemplate DataType="{x:Type vm:GpuVramTestViewModel}">
-        <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+        <Border>
             <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.VramTestTitle}" Margin="0,0,0,12" />
                 <WrapPanel>
                     <TextBlock Style="{StaticResource GpuFieldLabel}" Text="{x:Static t:Txt.VramTestDuration}" VerticalAlignment="Center" Margin="0,0,8,6" />
                     <ComboBox ItemsSource="{Binding Durations}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedDuration, Mode=TwoWay}"
@@ -1053,69 +948,90 @@
 
     <DataTemplate DataType="{x:Type vm:GpuDriverViewModel}">
         <StackPanel>
-            <!-- Installed driver: remove (pnputil /uninstall /force), install from an extracted folder, official download pages -->
-            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
-                <StackPanel>
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                            <ComboBox ItemsSource="{Binding DisplayVendors}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedVendor, Mode=TwoWay}"
-                                      MinWidth="110" AutomationProperties.Name="{x:Static t:Txt.ColProvider}"
-                                      Visibility="{Binding HasDisplayDriver, Converter={StaticResource BoolToVis}}" />
-                            <Button Content="{x:Static t:Txt.RemoveDisplayDriver}" Margin="8,0,0,0" Command="{Binding RemoveDisplayCommand}" />
-                            <Button Content="{x:Static t:Txt.InstallFromFolder}" Margin="8,0,0,0" Command="{Binding InstallFromFolderCommand}" />
+            <!-- What is installed, and the ways to get another one: NVIDIA's list or a downloaded file (NVIDIA), an extracted folder (any vendor). -->
+            <Border Style="{StaticResource StateCard}">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="14,0,0,-6">
+                        <Button Content="{x:Static t:Txt.InstallFromFolder}" Margin="8,0,0,6" Command="{Binding InstallFromFolderCommand}" ToolTip="{x:Static t:Txt.DisplayDownloadNote}" />
+                        <Button Content="{x:Static t:Txt.UseDownloadedFile}" Command="{Binding UseFileCommand}" Margin="8,0,0,6" Visibility="{Binding IsNvidia, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{x:Static t:Txt.FindAllDrivers}" Command="{Binding FindAllCommand}" ToolTip="{x:Static t:Txt.FindAllDriversTip}" Margin="8,0,0,6" Visibility="{Binding IsNvidia, Converter={StaticResource BoolToVis}}" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.FindDrivers}" Command="{Binding FindCommand}" Margin="8,0,0,6" Visibility="{Binding IsNvidia, Converter={StaticResource BoolToVis}}" />
+                    </WrapPanel>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse>
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse" BasedOn="{StaticResource StateDot}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasDisplayDriver}" Value="True"><Setter Property="Fill" Value="{StaticResource GoodBrush}" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Style="{StaticResource StateTitle}" Text="{x:Static t:Txt.DisplayDriverTitle}" Margin="4,0,0,0" />
                         </StackPanel>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.DisplayDriverTitle}" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding DisplayDriverText}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                    <CheckBox Content="{x:Static t:Txt.AlsoRemoveAudio}" IsChecked="{Binding AlsoRemoveAudio}" Margin="0,8,0,0"
-                              Visibility="{Binding HasDisplayDriver, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DisplayDownloadNote}" TextWrapping="Wrap" Margin="0,8,0,6" />
-                    <ItemsControl ItemsSource="{Binding DownloadLinks}" Focusable="False">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource LinkButton}" Content="{Binding Label}" Margin="0,0,16,0" CommandParameter="{Binding Key}"
-                                        Command="{Binding DataContext.OpenUrlCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding DisplayDriverText}" TextWrapping="Wrap" Margin="0,4,0,6" />
+                        <ItemsControl ItemsSource="{Binding DownloadLinks}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource LinkButton}" Content="{Binding Label}" Margin="0,0,16,0" CommandParameter="{Binding Key}"
+                                            Command="{Binding DataContext.OpenUrlCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
-            <!-- NVIDIA driver: list from NVIDIA, download, components, install (elevated, silent setup.exe) -->
-            <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding IsNvidia, Converter={StaticResource BoolToVis}}">
+            <!-- NVIDIA: the kind and the version found, then the package's components and what is done after (elevated, silent setup.exe). -->
+            <Border Style="{StaticResource Card}" Visibility="{Binding IsNvidia, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.NvidiaDriverTitle}" />
-                    <WrapPanel Margin="0,10,0,0">
-                        <ComboBox ItemsSource="{Binding DriverTypes}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedDriverType, Mode=TwoWay}"
-                                  MinWidth="120" Margin="0,0,8,6" AutomationProperties.Name="{x:Static t:Txt.NvidiaDriverTitle}" />
-                        <Button Content="{x:Static t:Txt.FindDrivers}" Command="{Binding FindCommand}" Margin="0,0,8,6" />
-                        <Button Content="{x:Static t:Txt.FindAllDrivers}" Command="{Binding FindAllCommand}" ToolTip="{x:Static t:Txt.FindAllDriversTip}" Margin="0,0,8,6" />
-                        <ComboBox ItemsSource="{Binding Releases}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedRelease, Mode=TwoWay}"
-                                  MinWidth="260" Margin="0,0,8,6" AutomationProperties.Name="{x:Static t:Txt.NvidiaDriverTitle}"
-                                  Visibility="{Binding HasReleases, Converter={StaticResource BoolToVis}}" />
-                        <Button Content="{x:Static t:Txt.DownloadDriver}" Command="{Binding DownloadCommand}" Margin="0,0,8,6"
-                                Visibility="{Binding HasReleases, Converter={StaticResource BoolToVis}}" />
-                        <Button Content="{x:Static t:Txt.UseDownloadedFile}" Command="{Binding UseFileCommand}" Margin="0,0,8,6" />
-                    </WrapPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding LookupNote}" TextWrapping="Wrap" Margin="0,2,0,0"
-                               Visibility="{Binding LookupNote, Converter={StaticResource NotEmptyToVis}}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,2,0,0"
-                               Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
-                    <StackPanel Margin="0,10,0,0" Visibility="{Binding HasPackage, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding PackageText}" TextWrapping="Wrap" />
-                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.NvidiaComponentsTitle}" Margin="0,12,0,2" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NvidiaComponentsNote}" Margin="0,0,0,8" />
-                        <ItemsControl ItemsSource="{Binding Components}" ItemTemplate="{StaticResource CheckItemBox}" ItemsPanel="{StaticResource CheckItemGrid}" Focusable="False" />
-                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.NvidiaAfterInstallTitle}" Margin="0,10,0,8" />
-                        <CheckBox Content="{x:Static t:Txt.CleanInstall}" IsChecked="{Binding CleanInstall}" Margin="0,0,0,6" />
-                        <ItemsControl ItemsSource="{Binding PostInstallTweaks}" ItemTemplate="{StaticResource CheckItemBox}" ItemsPanel="{StaticResource CheckItemGrid}" Focusable="False" />
-                        <DockPanel Margin="0,8,0,0">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.InstallDriver}" Command="{Binding InstallCommand}" VerticalAlignment="Center" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NvidiaInstallNote}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.NvidiaDriverTitle}" />
+                    <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                        <DockPanel>
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding DriverTypes}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedDriverType, Mode=TwoWay}"
+                                      Width="160" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.ColKind}" />
+                            <TextBlock Text="{x:Static t:Txt.ColKind}" VerticalAlignment="Center" />
                         </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource FieldRow}" Visibility="{Binding HasReleases, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.DownloadDriver}" Command="{Binding DownloadCommand}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Releases}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedRelease, Mode=TwoWay}"
+                                      MinWidth="260" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.ColVersion}" />
+                            <TextBlock Text="{x:Static t:Txt.ColVersion}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding LookupNote}" TextWrapping="Wrap" Margin="0,0,0,2"
+                               Visibility="{Binding LookupNote, Converter={StaticResource NotEmptyToVis}}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,0,0,2"
+                               Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
+                    <StackPanel Visibility="{Binding HasPackage, Converter={StaticResource BoolToVis}}">
+                        <Border Style="{StaticResource FieldRow}"><TextBlock Text="{Binding PackageText}" TextWrapping="Wrap" /></Border>
+                        <Border Style="{StaticResource FieldRow}" Padding="0,11,0,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static t:Txt.NvidiaComponentsTitle}" ToolTip="{x:Static t:Txt.NvidiaComponentsNote}" VerticalAlignment="Top" />
+                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Components}" ItemTemplate="{StaticResource CheckItemBox}" ItemsPanel="{StaticResource CheckItemGrid}" Focusable="False" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" Padding="0,11,0,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static t:Txt.NvidiaAfterInstallTitle}" VerticalAlignment="Top" />
+                                <StackPanel Grid.Column="1">
+                                    <CheckBox Content="{x:Static t:Txt.CleanInstall}" IsChecked="{Binding CleanInstall}" Margin="0,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding PostInstallTweaks}" ItemTemplate="{StaticResource CheckItemBox}" ItemsPanel="{StaticResource CheckItemGrid}" Focusable="False" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.InstallDriver}" Command="{Binding InstallCommand}" VerticalAlignment="Center" />
+                                <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.NvidiaInstallNote}" ToolTip="{x:Static t:Txt.NvidiaInstallNote}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                            </DockPanel>
+                        </Border>
                         <StackPanel Margin="0,10,0,0" Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVis}}">
                             <ProgressBar Maximum="100" Value="{Binding InstallPercent, Mode=OneWay}" IsIndeterminate="{Binding InstallIndeterminate}" />
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding InstallStep}" TextWrapping="Wrap" Margin="0,4,0,0" />
@@ -1125,35 +1041,60 @@
             </Border>
 
             <!-- The Tweaks › System › Updates item itself (same view model): Windows Update can replace a driver installed here. -->
-            <Border Style="{StaticResource Card}" Padding="16,2" Margin="0,0,0,10"><ContentControl Content="{Binding WindowsUpdateDrivers}" Focusable="False" /></Border>
+            <Border Style="{StaticResource Card}" Padding="16,2"><ContentControl Content="{Binding WindowsUpdateDrivers}" Focusable="False" /></Border>
 
-            <!-- Display Driver Uninstaller, through its command line; now or in Safe Mode (RunOnce + safeboot) -->
-            <Border Style="{StaticResource Card}">
+            <!-- Rare and risky, closed: remove the display driver (pnputil /uninstall /force), or clean every trace of a vendor
+                 (Display Driver Uninstaller through its command line; now or in Safe Mode, RunOnce + safeboot). -->
+            <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.RemoveDriverGroup}" Tag="{x:Static t:Txt.Advanced}" Padding="14,0,14,14">
                 <StackPanel>
-                    <DockPanel>
-                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding DduVendors}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedDduVendor, Mode=TwoWay}"
-                                  MinWidth="110" VerticalAlignment="Top" AutomationProperties.Name="{x:Static t:Txt.DduVendor}"
-                                  Visibility="{Binding DduAvailable, Converter={StaticResource BoolToVis}}" />
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.DduTitle}" />
-                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DduNote}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding DduMissing}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,8,0,0"
+                    <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RemoveDisplayDriver}" Margin="8,0,0,0" Command="{Binding RemoveDisplayCommand}" VerticalAlignment="Center" />
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding DisplayVendors}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedVendor, Mode=TwoWay}"
+                                      MinWidth="110" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.ColProvider}"
+                                      Visibility="{Binding HasDisplayDriver, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Text="{x:Static t:Txt.DisplayDriverTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource FieldRow}" Visibility="{Binding HasDisplayDriver, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding AlsoRemoveAudio}" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.AlsoRemoveAudio}" />
+                            <TextBlock Text="{x:Static t:Txt.AlsoRemoveAudio}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.DduNote}">
+                        <DockPanel>
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding DduVendors}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedDduVendor, Mode=TwoWay}"
+                                      MinWidth="110" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.DduVendor}"
+                                      Visibility="{Binding DduAvailable, Converter={StaticResource BoolToVis}}" />
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="{x:Static t:Txt.DduTitle}" />
+                                <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.DduNote}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding DduMissing}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,8"
                                Visibility="{Binding DduMissing, Converter={StaticResource NotEmptyToVis}}" />
                     <StackPanel Visibility="{Binding DduAvailable, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.DduOptionsTitle}" Margin="0,12,0,8" />
-                        <ItemsControl ItemsSource="{Binding DduOptions}" ItemTemplate="{StaticResource CheckItemBox}" ItemsPanel="{StaticResource CheckItemGrid}" Focusable="False" />
-                        <DockPanel Margin="0,8,0,0">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="{x:Static t:Txt.DduRunNow}" Command="{Binding DduNowCommand}" />
-                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.DduRunSafeMode}" Command="{Binding DduSafeModeCommand}" Margin="8,0,0,0" />
-                            </StackPanel>
-                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DduSafeModeNote}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
-                        </DockPanel>
+                        <Border Style="{StaticResource FieldRow}" Padding="0,11,0,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static t:Txt.DduOptionsTitle}" VerticalAlignment="Top" />
+                                <ItemsControl Grid.Column="1" ItemsSource="{Binding DduOptions}" ItemTemplate="{StaticResource CheckItemBox}" ItemsPanel="{StaticResource CheckItemGrid}" Focusable="False" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="{x:Static t:Txt.DduRunNow}" Command="{Binding DduNowCommand}" />
+                                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.DduRunSafeMode}" Command="{Binding DduSafeModeCommand}" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.DduSafeModeNote}" ToolTip="{x:Static t:Txt.DduSafeModeNote}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                            </DockPanel>
+                        </Border>
                     </StackPanel>
                 </StackPanel>
-            </Border>
+            </Expander>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

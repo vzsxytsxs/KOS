@@ -44,7 +44,7 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
     /// <summary>The sidebar entry this page shows under (itself, or the first of its tabs): the row marked and the title in the window's header.</summary>
     public PageViewModel NavPage => PageTabs?.Tabs[0].Page ?? this;
     /// <summary>The bar at the window's foot while changes wait to be applied (the page sets its Count); null = the page applies at once.</summary>
-    public PendingBar? PendingBar { get => _pending; private set => Set(ref _pending, value); }
+    public PendingBar? PendingBar { get => _pending; protected set => Set(ref _pending, value); }
     /// <summary>Gives the page its pending bar, with the app's words (or the page's own for the count and for Apply).</summary>
     protected PendingBar UsePending(Func<Task> apply, Action discard, Func<int, string>? text = null, string? applyText = null) =>
         PendingBar = new PendingBar(text ?? Txt.ChangesNotApplied, Txt.Discard, applyText ?? Txt.Apply, apply, discard);
