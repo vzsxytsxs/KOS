@@ -179,8 +179,8 @@ public static partial class Txt
     public static string GvOpenOrClose => L("Open or close", "Abrir ou fechar");
     public static string GvPanelInCaptures => L("Screenshots and clips can show the panel", "Capturas de tela e clipes podem mostrar o painel");
     public static string GvWhatItShows => L("What it shows", "O que ele mostra");
-    public static string GvProcessColumns => L("Process columns", "Colunas de processos");
-    public static string GvThreadColumns => L("Thread columns", "Colunas de threads");
+    public static string GvColumns => L("Columns", "Colunas");
+    public static string GvMoreHint => L("GPU priority, efficiency mode, boost, Windows settings", "Prioridade da GPU, modo de eficiência, boost, configurações do Windows");
     public static string GvRefreshIntervals => L("Refresh intervals", "Intervalos de atualização");
     public static string GvRefreshHelp => L("How often the engine looks for new programs. Lower reacts faster and uses a little more CPU.", "Com que frequência o engine procura programas novos. Menor reage mais rápido e usa um pouco mais de CPU.");
     public static string GvStart => L("Start", "Iniciar");

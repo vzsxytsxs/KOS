@@ -35,6 +35,11 @@ public sealed class ViewsBaselineTests
         ["binding:PhaseHint"] = "Txt.GcPhaseHintOn and Txt.GcPhaseHintOff, each under its phase's card",
         ["text:GvWhileOn"] = "the tab is named What it changes (Txt.GvTabChanges)",
         ["text:GvEngineStopped"] = "the engine's state is in the status bar, which says Txt.GvEngineStoppedBanner when it is stopped",
+        // Processes: the column check boxes left Settings for a Columns button on each table (Menus.OpenColumns).
+        ["binding:ProcessColumnOptions"] = "the Columns button of the process table: MainWindow.OnColumns passes Config.ProcessColumnOptions",
+        ["binding:ThreadColumnOptions"] = "the Columns button of the thread table: ThreadsView.OnColumns passes Config.ThreadColumnOptions",
+        ["text:GvProcessColumns"] = "the button on the process table says Columns (Txt.GvColumns)",
+        ["text:GvThreadColumns"] = "the button on the thread table says Columns (Txt.GvColumns)",
     };
 
     internal static string Root()

@@ -205,7 +205,7 @@ public sealed class NavTests
         Assert.Single(Regex.Matches(xaml, @"ItemsSource=""\{Binding Nav\.Sections\}"" SelectedItem=""\{Binding Nav\.Section, Mode=TwoWay\}"""));
     }
 
-    static void OnSta(Action body)
+    internal static void OnSta(Action body)
     {
         Exception? error = null;
         var thread = new Thread(() => { try { body(); } catch (Exception e) { error = e; } });
