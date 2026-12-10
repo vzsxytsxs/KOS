@@ -722,6 +722,10 @@ public static partial class Txt
     public static string WuHidden => L("Hidden", "Oculta");
     public static string WuSubtitle => L("Check, install and hide Windows updates one by one while Windows Update stays off.", "Verifique, instale e oculte as atualizações do Windows uma a uma enquanto o Windows Update fica desligado.");
     public static string WuSearching => L("Searching Windows Update… This can take a few minutes the first time.", "Buscando no Windows Update… Da primeira vez pode levar alguns minutos.");
+    public static string WuNotSearched => L("Updates were not searched yet.", "As atualizações ainda não foram buscadas.");
+    public static string WuColUpdate => L("Update", "Atualização");
+    public static string WuToInstall(int count, long bytes) => (count == 1 ? L("1 update to install", "1 atualização para instalar") : L($"{count} updates to install", $"{count} atualizações para instalar"))
+        + (bytes > 0 ? ", " + Size(bytes) : "") + ".";
     public static string WuNoneOffered => L("No updates are offered for this PC.", "Nenhuma atualização é oferecida para este PC.");
     public static string WuOffered(int offered, int hidden) => L($"{offered} update(s) offered{(hidden > 0 ? $", {hidden} hidden" : "")}. Check the ones to install or hide.", $"{offered} atualização(ões) oferecida(s){(hidden > 0 ? $", {hidden} oculta(s)" : "")}. Marque as que quer instalar ou ocultar.");
     public static string WuInstalled(int installed, int total) => L($"{installed} of {total} installed.", $"{installed} de {total} instaladas.");
