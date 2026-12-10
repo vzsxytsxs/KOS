@@ -25,7 +25,7 @@ public static partial class Txt
     public static string SetupInstalled(string? version) => string.IsNullOrWhiteSpace(version) ? L("Installed", "Instalado") : L($"Installed · {version}", $"Instalado · {version}");
     public static string SetupAppsSelected(int n) => n == 1 ? L("1 app selected", "1 aplicativo selecionado") : L($"{n} apps selected", $"{n} aplicativos selecionados");
     public static string SetupUpdatesSelected(int n) => n == 1 ? L("1 update selected", "1 atualização selecionada") : L($"{n} updates selected", $"{n} atualizações selecionadas");
-    public static string SetupSignatureNote => L("Each installer's signature is checked before it opens.", "A assinatura de cada instalador é conferida antes de ele abrir.");
+    public static string SetupSignatureNote => L("An installer opens only with a valid signature; one its developer doesn't sign waits for your click on Run.", "Um instalador só abre com assinatura válida; o que o desenvolvedor não assina espera o seu clique em Executar.");
     public static string SetupActiveCount(int n) => n == 0 ? "" : n == 1 ? L("1 in progress", "1 em andamento") : L($"{n} in progress", $"{n} em andamento");
     public static string SetupNoDownloads => L("Nothing downloaded yet. Pick apps in the Apps tab.", "Nada baixado ainda. Escolha aplicativos na aba Aplicativos.");
     public static string SetupFolder(string folder, string portable) => L($"Installers are downloaded to {folder} and deleted after installing; portable programs go to {portable}.", $"Os instaladores são baixados em {folder} e excluídos depois de instalar; programas portáteis vão para {portable}.");

@@ -74,8 +74,16 @@ public sealed class DriversPageViewModel : PageViewModel
     public DriverRowViewModel? Selected { get => _selected; set => Set(ref _selected, value); }
     public string CountText => Txt.DriversCount(_rows.Count, _all.Count);
     public bool IsEmpty => !_loading && _loadError is null && _all.Count == 0;
-    public bool UninstallFromDevices { get => _uninstall; set => Set(ref _uninstall, value); }
-    public bool ForceDelete { get => _force; set => Set(ref _force, value); }
+    public bool UninstallFromDevices { get => _uninstall; set { if (Set(ref _uninstall, value)) Options(); } }
+    public bool ForceDelete { get => _force; set { if (Set(ref _force, value)) Options(); } }
+    // The two boxes are under the list and Delete checked is in the bar: the bar says which are on.
+    void Options() => PendingBar!.Note = (_uninstall, _force) switch
+    {
+        (true, true) => $"{Txt.DriversBarUninstall} {Txt.DriversBarForce}",
+        (true, false) => Txt.DriversBarUninstall,
+        (false, true) => Txt.DriversBarForce,
+        _ => null,
+    };
     public bool IsLoading { get => _loading; private set { if (Set(ref _loading, value)) CommandManager.InvalidateRequerySuggested(); } }
     public string? LoadError { get => _loadError; private set => Set(ref _loadError, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }

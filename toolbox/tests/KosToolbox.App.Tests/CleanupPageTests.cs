@@ -143,6 +143,16 @@ public sealed class CleanupPageTests
         page.Programs[2].IsChecked = true;
         Assert.Equal((2, Txt.AppsChecked(2)), (bar.Count, bar.Text));
         Assert.True(bar.ApplyCommand.CanExecute(null));
+
+        // a leftovers review is open: nothing else starts (from the bar or from the drawer) until it is finished or closed
+        page.Leftovers = new LeftoversViewModel(new ProgramTrace { Name = "One" }, false, [], () => { });
+        Assert.False(bar.ApplyCommand.CanExecute(null));
+        Assert.False(page.UninstallCommand.CanExecute(null));
+        Assert.False(page.ForceRemoveCommand.CanExecute(null));
+        page.Leftovers = null;
+        Assert.True(bar.ApplyCommand.CanExecute(null));
+        Assert.True(page.UninstallCommand.CanExecute(null));
+        Assert.True(page.ForceRemoveCommand.CanExecute(null));
         Assert.NotEqual(Txt.AppsChecked(1), Txt.AppsChecked(2));
         Assert.Same(page.Programs[1], page.SelectedProgram);
 
@@ -171,6 +181,15 @@ public sealed class CleanupPageTests
         var page = new DriversPageViewModel();
         var bar = page.PendingBar!;
         Assert.Equal((Txt.UncheckAll, Txt.DeleteChecked), (bar.DiscardText, bar.ApplyText));
+        Assert.Null(bar.Note);                                    // the bar says which of the two options under the list are on
+        page.ForceDelete = true;
+        Assert.Equal(Txt.DriversBarForce, bar.Note);
+        page.UninstallFromDevices = true;
+        Assert.Equal($"{Txt.DriversBarUninstall} {Txt.DriversBarForce}", bar.Note);
+        page.ForceDelete = false;
+        Assert.Equal(Txt.DriversBarUninstall, bar.Note);
+        page.UninstallFromDevices = false;
+        Assert.Null(bar.Note);
         page.Show([Package("alpha"), Package("beta"), Package("gamma")]);
         Assert.False(bar.IsVisible);
         Assert.Equal("alpha", page.Rows[0].ToString());

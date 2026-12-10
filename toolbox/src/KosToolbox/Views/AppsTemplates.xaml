@@ -164,7 +164,7 @@
                 </Border>
             </DockPanel>
 
-            <!-- Leftovers to review: covers the list and the buttons until "Delete checked" or "Close". -->
+            <!-- Leftovers to review: covers the list until "Delete checked" or "Close"; meanwhile the page's commands (the bar's and the drawer's) can't run. -->
             <Border Grid.Row="1" Grid.RowSpan="2" Background="{StaticResource BgBrush}" Panel.ZIndex="2"
                     Visibility="{Binding Leftovers, Converter={StaticResource NotEmptyToVis}}">
                 <ContentControl Content="{Binding Leftovers}" Focusable="False" />

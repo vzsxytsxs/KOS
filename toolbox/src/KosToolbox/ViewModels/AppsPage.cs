@@ -101,15 +101,16 @@ public sealed class AppsPageViewModel : PageViewModel
         Kinds = new[] { new OptionItem(nameof(StoreAppKind.App), Txt.KindApps), new OptionItem(nameof(StoreAppKind.System), Txt.KindSystem),
             new OptionItem(nameof(StoreAppKind.Framework), Txt.KindFrameworks), new OptionItem("", Txt.KindAll) };
         _kind = Kinds[0];
-        UninstallCommand = new AsyncCommand(UninstallAsync, () => !_busy && _selectedProgram is not null);
-        UninstallCheckedCommand = new AsyncCommand(UninstallCheckedAsync, () => !_busy && CheckedCount > 0);
-        ForceRemoveCommand = new AsyncCommand(ForceRemoveAsync, () => !_busy && _selectedProgram is not null);
+        // While a leftovers review is open nothing else starts: it is finished (Delete checked) or closed first.
+        UninstallCommand = new AsyncCommand(UninstallAsync, () => Idle && _selectedProgram is not null);
+        UninstallCheckedCommand = new AsyncCommand(UninstallCheckedAsync, () => Idle && CheckedCount > 0);
+        ForceRemoveCommand = new AsyncCommand(ForceRemoveAsync, () => Idle && _selectedProgram is not null);
         OpenLocationCommand = new RelayCommand(OpenLocation, () => _selectedProgram?.Program.InstallLocation is { Length: > 0 } l && Directory.Exists(l));
-        RemoveAppCommand = new AsyncCommand(RemoveAppAsync, () => !_busy && _selectedApp is not null);
+        RemoveAppCommand = new AsyncCommand(RemoveAppAsync, () => Idle && _selectedApp is not null);
         SearchStoreCommand = new RelayCommand(() => Shell("ms-windows-store://search/?query=" + Uri.EscapeDataString(_search.Trim())));
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
-        TurnOnCommand = new AsyncCommand(() => SetFeatureAsync(true), () => !_busy && _selectedFeature is { Feature.IsEnabled: false });
-        TurnOffCommand = new AsyncCommand(() => SetFeatureAsync(false), () => !_busy && _selectedFeature is { Feature.IsEnabled: true });
+        TurnOnCommand = new AsyncCommand(() => SetFeatureAsync(true), () => Idle && _selectedFeature is { Feature.IsEnabled: false });
+        TurnOffCommand = new AsyncCommand(() => SetFeatureAsync(false), () => Idle && _selectedFeature is { Feature.IsEnabled: true });
     }
 
     public override bool ScrollsItself => true;
@@ -183,7 +184,8 @@ public sealed class AppsPageViewModel : PageViewModel
     public ICommand ForceRemoveCommand { get; }
     public ICommand OpenLocationCommand { get; }
     /// <summary>Leftovers to review (covers the list while open); null = closed.</summary>
-    public LeftoversViewModel? Leftovers { get => _leftovers; private set => Set(ref _leftovers, value); }
+    public LeftoversViewModel? Leftovers { get => _leftovers; internal set { if (Set(ref _leftovers, value)) CommandManager.InvalidateRequerySuggested(); } }
+    bool Idle => !_busy && _leftovers is null;
     public ICommand RemoveAppCommand { get; }
     public ICommand SearchStoreCommand { get; }
     public ICommand ClearSearchCommand { get; }

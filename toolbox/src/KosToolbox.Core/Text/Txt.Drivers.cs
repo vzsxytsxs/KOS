@@ -18,6 +18,8 @@ public static partial class Txt
     public static string DriversChecked(int n) => n == 1 ? L("1 package checked", "1 pacote marcado") : L($"{n} packages checked", $"{n} pacotes marcados");
     public static string ExportSelected => L("Export…", "Exportar…");
     public static string ForceDelete => L("Force: delete even while a device uses it (pnputil /force); that device may lose its driver after a restart", "Forçar: excluir mesmo com um dispositivo usando (pnputil /force); esse dispositivo pode perder o driver depois de reiniciar");
+    public static string DriversBarUninstall => L("Also removed from the devices that use them.", "Também removidos dos dispositivos que os usam.");
+    public static string DriversBarForce => L("Forced: deleted even while a device uses them.", "Forçado: excluídos mesmo com um dispositivo usando.");
     public static string UninstallFromDevices => L("Also remove it from devices that use it (pnputil /uninstall)", "Remover também dos dispositivos que o usam (pnputil /uninstall)");
     public static string NotInUse => L("Not in use", "Não está em uso");
     public static string NoDrivers => L("No third-party driver packages found.", "Nenhum pacote de driver de terceiros encontrado.");
