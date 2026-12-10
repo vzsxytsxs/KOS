@@ -44,6 +44,8 @@ public abstract class GameField : ObservableObject
     }
 
     public abstract void Reset();
+    /// <summary>What the field holds now, as one text: against the one taken when the page was read, it says whether Apply has something to write.</summary>
+    internal abstract string Token { get; }
 }
 
 /// <summary>A choice: its first option is the inherited value (Every game's, shown as its text) or "Don't change".</summary>
@@ -70,6 +72,7 @@ public class ChoiceField : GameField
     public object? Value => _selected.Value;
     public override bool IsOwn => _selected.Value is not null;
     public override void Reset() => Selected = Choices[0];
+    internal override string Token => Choices.TakeWhile(c => !ReferenceEquals(c, _selected)).Count().ToString();
     protected virtual void OnSelected() { }
 
     /// <summary>Screen modes compare by their text (a new object each read); the rest by value.</summary>
@@ -88,6 +91,7 @@ public sealed class LightingField : ChoiceField
     public bool HasColor => Value is Core.Peripherals.LightingEffect.Static or Core.Peripherals.LightingEffect.Breathing;
     public string Color { get => _color; set { if (Set(ref _color, value ?? "")) Touched(); } }
     protected override void OnSelected() => Raise(nameof(HasColor));
+    internal override string Token => HasColor ? $"{base.Token} {_color.Trim()}" : base.Token;
 
     /// <summary>The color as 0xRRGGBB; null when it isn't one.</summary>
     public int? ColorValue() => int.TryParse(_color.Trim().TrimStart('#'), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out var c)
@@ -108,6 +112,7 @@ public sealed class NumberField : GameField
     public string Text { get => _text; set { if (Set(ref _text, value ?? "")) Touched(); } }
     public override bool IsOwn => _text.Trim().Length > 0;
     public override void Reset() => Text = "";
+    internal override string Token => _text.Trim();
 
     /// <summary>The number (null when empty), or the problem with what was typed.</summary>
     public int? Value(out string? problem)
@@ -139,6 +144,7 @@ public sealed class SliderField : GameField
     public string ValueText => _own is { } v ? $"{v} %" : _inheritedText;
     public int? Value => _own;
     public override bool IsOwn => _own is not null;
+    internal override string Token => _own?.ToString() ?? "";
     public override void Reset()
     {
         _own = null;
@@ -147,16 +153,29 @@ public sealed class SliderField : GameField
     }
 }
 
-/// <summary>A card of fields: a device, an output device, or a tab's single group (no title).</summary>
-public sealed class FieldGroup(string? title, string? subtitle, IReadOnlyList<GameField> fields, bool isOff = false)
+/// <summary>A card of fields: a device, an output device, or a tab's single group (no title). On Every game it is one group of the
+/// page's list: a heading (its title, or its tab's), how many of its fields are set, open or closed.</summary>
+public sealed class FieldGroup : ObservableObject
 {
-    public string? Title { get; } = title;
-    public string? Subtitle { get; } = subtitle;
+    bool _open;
+
+    public FieldGroup(string? title, string? subtitle, IReadOnlyList<GameField> fields, bool isOff = false)
+    {
+        (Title, Subtitle, Fields, IsOff) = (title, subtitle, fields, isOff);
+        foreach (var f in fields) f.Changed += () => Raise(nameof(SetText));
+    }
+
+    public string? Title { get; }
+    public string? Subtitle { get; }
     public bool HasTitle => Title is not null;
-    public IReadOnlyList<GameField> Fields { get; } = fields;
+    public IReadOnlyList<GameField> Fields { get; }
     /// <summary>A device that isn't connected: dimmed, its values kept as they are.</summary>
-    public bool IsOff { get; } = isOff;
+    public bool IsOff { get; }
     public bool IsOn => !IsOff;
+    /// <summary>Every game's list: the group's name (a tab's single group takes the tab's).</summary>
+    public string Heading { get; internal set; } = "";
+    public string SetText => Txt.FieldsSet(Fields.Count(f => f.IsOwn), Fields.Count);
+    public bool IsOpen { get => _open; set => Set(ref _open, value); }
 }
 
 /// <summary>One tab of the page; on a game's page its title carries how many of its fields are the game's own.</summary>

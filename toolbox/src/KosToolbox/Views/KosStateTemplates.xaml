@@ -109,17 +109,13 @@
 
     <DataTemplate DataType="{x:Type vm:KosStatePageViewModel}">
         <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Tabs}" Tag="{Binding SelectTabCommand}" HorizontalAlignment="Left"
-                          Margin="0,0,0,10" AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
-
-            <!-- Repair Windows: sfc and DISM, one at a time -->
-            <ScrollViewer Grid.Row="1" Visibility="{Binding ShowRepair, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowRepair}"
+            <!-- Repair Windows (the verdict's button opens it, the link on top goes back): sfc and DISM, one at a time -->
+            <ScrollViewer Visibility="{Binding ShowRepair, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowRepair}"
                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.KosStateBack}" Command="{Binding SelectTabCommand}" CommandParameter="check"
+                        HorizontalAlignment="Left" Margin="0,0,0,10" AutomationProperties.Name="{x:Static t:Txt.PageKosState}" />
+                <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.TabWindowsRepair}" Margin="0,0,0,4" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.RepairIntro}" Margin="0,0,0,10" />
                 <ItemsControl ItemsSource="{Binding RepairTools}" Focusable="False" />
                 <Border Style="{StaticResource Card}" Visibility="{Binding SuggestCheck, Converter={StaticResource BoolToVis}}">
@@ -172,37 +168,44 @@
             </StackPanel>
             </ScrollViewer>
 
-            <!-- Check: one line and its (i), tiles (a section tile filters the list), filter, the groups (two columns at 1920), the apply bar -->
-            <Grid Grid.Row="1" Visibility="{Binding ShowCheck, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowCheck}">
+            <!-- Check: the verdict and its buttons, tiles (a section tile filters the list), filter, the groups (two columns at 1920).
+                 What is checked waits on the page's pending bar. -->
+            <Grid Visibility="{Binding ShowCheck, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowCheck}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <StackPanel Margin="0,0,0,10">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Margin="12,0,0,0"
-                                Command="{Binding RestartAsAdminCommand}" Visibility="{Binding ShowRestartAsAdmin, Converter={StaticResource BoolToVis}}" />
-                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.DoctorButton}" VerticalAlignment="Center" Margin="12,0,0,0"
-                                Command="{Binding DoctorCommand}" ToolTip="{x:Static t:Txt.DoctorTooltip}" />
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            
-                            <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.KosStateIntro}">
+                <Border Style="{StaticResource StateCard}" Margin="0,0,0,10">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                    Command="{Binding RestartAsAdminCommand}" Visibility="{Binding ShowRestartAsAdmin, Converter={StaticResource BoolToVis}}" />
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.DoctorButton}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                    Command="{Binding DoctorCommand}" ToolTip="{x:Static t:Txt.DoctorTooltip}" />
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.KosCheckAgain}" VerticalAlignment="Center" Margin="8,0,0,0" Command="{Binding CheckCommand}" />
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.TabWindowsRepair}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                    Command="{Binding SelectTabCommand}" CommandParameter="repair" />
+                            <Ellipse x:Name="Dot" DockPanel.Dock="Left" Style="{StaticResource StateDot}" Margin="0,0,12,0" />
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.KosStateIntro}">
                                 <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.KosStateIntro}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
                             </TextBlock>
-                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Summary}" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Summary}" />
-                        </StackPanel>
-                    </DockPanel>
-                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,8,0,0" IsIndeterminate="{Binding Applying}"
-                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
+                            <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,10,0,0" IsIndeterminate="{Binding Applying}"
+                                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Border>
 
                 <ItemsControl Grid.Row="1" Style="{StaticResource TileStrip}" ItemsSource="{Binding Tiles}" />
 
                 <DockPanel Grid.Row="2" Margin="0,0,0,8">
+                    <!-- what Apply does, in full (the bar says it short) -->
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource InfoIcon}" Margin="12,0,0,0" AutomationProperties.HelpText="{x:Static t:Txt.KosApplyNote}">
+                        <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.KosApplyNote}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                    </TextBlock>
                     <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" FontSize="12" Content="{x:Static t:Txt.KosCollapseAll}" Command="{Binding CollapseAllCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
                     <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" FontSize="12" Content="{x:Static t:Txt.KosExpandAll}" Command="{Binding ExpandAllCommand}" VerticalAlignment="Center" />
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" HorizontalAlignment="Left" />
@@ -266,21 +269,11 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,10,0,0" Background="{StaticResource ControlBrush}">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding CheckedText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.KosApplyChecked}" Command="{Binding ApplyCommand}" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.KosApplyNoteShort}" />
-                            <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.KosApplyNote}">
-                                <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.KosApplyNote}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
-                            </TextBlock>
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
             </Grid>
         </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsClean}" Value="True"><Setter TargetName="Dot" Property="Fill" Value="{StaticResource GoodBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsClean}" Value="False"><Setter TargetName="Dot" Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 </ResourceDictionary>

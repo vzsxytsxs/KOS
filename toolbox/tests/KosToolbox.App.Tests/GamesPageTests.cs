@@ -717,4 +717,115 @@ public sealed class GamesPageTests : IDisposable
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    static async Task WaitUntil(Func<bool> done)
+    {
+        for (var i = 0; i < 2000 && !done(); i++) await Task.Delay(5);
+        Assert.True(done(), "The page did not finish in 10 s.");
+    }
+
+    [Fact]
+    public async Task WhatAGameChangesWaitsOnThePendingBar_ApplySavesIt_DiscardReadsThePageAgain()
+    {
+        var (page, host) = await Open();
+        Assert.False(page.PendingBar!.IsVisible);                              // the grid: nothing waits
+        var game = await Game(page, "Counter-Strike 2");
+        Assert.False(page.PendingBar.IsVisible);
+        var fps = Field<NumberField>(game, "performance", Txt.GameFpsLabel);
+        fps.Text = "237";
+        Field<SliderField>(game, "display", Txt.GameVibranceLabel).Position = 80;
+        Assert.Equal((2, true), (page.PendingBar.Count, page.PendingBar.IsVisible));
+        fps.Text = " ";                                                        // as it was read: it waits no more
+        Assert.Equal(1, page.PendingBar.Count);
+        fps.Text = "240";
+        var light = Field<LightingField>(game, "peripherals", Txt.GameLightingLabel);
+        Pick(light, LightingEffect.Static);
+        light.Color = "#ff0000";                                               // an effect and its color are one line
+        Assert.Equal(3, page.PendingBar.Count);
+        Assert.DoesNotContain("save", host.Calls);                             // nothing is written before Apply
+
+        page.PendingBar.DiscardCommand.Execute(null);
+        await WaitUntil(() => page.PendingBar.Count == 0);
+        Assert.Equal("", Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text);
+        Assert.DoesNotContain("save", host.Calls);
+
+        Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text = "144";
+        Assert.Equal(1, page.PendingBar.Count);
+        page.PendingBar.ApplyCommand.Execute(null);
+        Assert.Equal(144, Assert.Single(host.Saved.AutoGamemode.PerGame!).FpsLimit);
+        Assert.False(page.PendingBar.IsVisible);                               // what was saved is what the page compares with now
+        Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text = "";
+        Assert.Equal(1, page.PendingBar.Count);                                // taking a saved value out is a change too
+
+        Field<NumberField>(game, "performance", Txt.GameFpsLabel).Text = "abc";
+        page.PendingBar.ApplyCommand.Execute(null);                            // a wrong entry: not saved, still waiting
+        Assert.Equal(144, Assert.Single(host.Saved.AutoGamemode.PerGame!).FpsLimit);
+        Assert.Equal(1, page.PendingBar.Count);
+        page.CloseCommand.Execute(null);
+        Assert.False(page.PendingBar.IsVisible);                               // back on the grid
+    }
+
+    [Fact]
+    public async Task EveryGameIsOneListOfGroups_TheSubjectAskedForIsTheOneOpen_AndItsChangesWaitOnTheBar()
+    {
+        var (page, host) = await Open();
+        var every = await Every(page);
+        Assert.Equal(every.Tabs.SelectMany(t => t.Groups), every.Groups);
+        Assert.Equal([Txt.TabPerformance, Txt.TabDisplay, "Mouse A"], every.Groups.Take(3).Select(g => g.Heading));   // a subject's single group takes its name
+        Assert.Equal([true, false, false], every.Groups.Take(3).Select(g => g.IsOpen));                              // the first subject is open
+        await page.OpenEveryGameAsync("peripherals");
+        every = page.Detail!;
+        Assert.All(every.Groups, g => Assert.Equal(g.Heading == "Mouse A", g.IsOpen));
+
+        var display = Tab(every, "display").Groups[0];
+        Assert.Equal(Txt.FieldsSet(0, 3), display.SetText);
+        Field<SliderField>(every, "display", Txt.GameVibranceLabel).Position = 70;
+        Assert.Equal((Txt.FieldsSet(1, 3), 1), (display.SetText, page.PendingBar!.Count));
+        display.IsOpen = true;
+        page.PendingBar.ApplyCommand.Execute(null);
+        Assert.Equal(70, host.Saved.EveryGame!.Vibrance);
+        await WaitUntil(() => page.PendingBar.Count == 0 && page.Detail!.Groups[1] != display && page.Detail.Groups[1].IsOpen);   // saved: the page is read again
+        Assert.Equal([false, true, true], page.Detail!.Groups.Take(3).Select(g => g.IsOpen));      // and the groups stay as the user had them
+        Assert.Equal(Txt.FieldsSet(1, 3), page.Detail.Groups[1].SetText);
+    }
+
+    [Fact]
+    public async Task HomeGetsTheGamesPlayedLastAndTheLastGamemodeSession_WithoutFillingTheGrid()
+    {
+        var host = new FakeHost();
+        var page = new GamesPageViewModel(host);
+        var (recent, last) = await page.HomeAsync();
+        Assert.Equal(["VALORANT", "Counter-Strike 2"], recent.Select(t => t.Name));       // newest first; a game never played isn't one to keep playing
+        Assert.Null(last);                                                                // no session recorded yet
+        Assert.Empty(page.Tiles);                                                         // Home's read is not the grid's
+        Assert.DoesNotContain("save", host.Calls);
+
+        var older = new GameSessionSummary { Start = new DateTime(2026, 12, 1, 20, 0, 0), Minutes = 30, Fps = 200 };
+        var newest = new GameSessionSummary { Start = new DateTime(2026, 12, 6, 21, 0, 0), Minutes = 72, Fps = 312, Low1 = 221 };
+        host.HistoryFile.Games["alanwake2"] = [older];
+        host.HistoryFile.Games["cs2"] = [newest];
+        host.HistoryFile.Games["notinthelibrary"] = [new GameSessionSummary { Start = new DateTime(2026, 11, 1), Minutes = 10 }];
+        (recent, last) = await page.HomeAsync(1);
+        Assert.Equal("VALORANT", Assert.Single(recent).Name);
+        Assert.Equal(Txt.HomeLastSession("Counter-Strike 2", Txt.GameHistoryLine(newest.Start, 72, 312, 221, null, null)), last);   // the library's name for the program
+
+        host.HistoryFile.Games["notinthelibrary"].Insert(0, new GameSessionSummary { Start = new DateTime(2026, 12, 8), Minutes = 5 });
+        Assert.StartsWith(Txt.HomeLastSession("notinthelibrary", ""), (await page.HomeAsync()).LastSession);                        // a program the library doesn't have: its own name
+        host.File = null;                                                                 // KOS Engine hasn't written the library yet
+        Assert.Empty((await page.HomeAsync()).Recent);
+    }
+
+    [Fact]
+    public void HomesSentenceCountsTheLinesThatNeedALook()
+    {
+        HomeSystemRow Row(string key, HomeLevel level, bool visible = true) => new(key, key, null!) { Level = level, IsVisible = visible };
+        Assert.True(Row("post", HomeLevel.Warning).NeedsALook);
+        Assert.True(Row("post", HomeLevel.Error).NeedsALook);
+        Assert.False(Row("post", HomeLevel.Error, visible: false).NeedsALook);            // a hidden line has nothing to say
+        Assert.False(Row("anticheat", HomeLevel.Normal).NeedsALook);                      // all is well: shown, not counted
+        Assert.True(Row("pending", HomeLevel.Normal).NeedsALook);                         // a restart that waits
+        Assert.True(Row("update", HomeLevel.Normal).NeedsALook);                          // a KOS update
+        Assert.NotEqual(Txt.HomeLook(0), Txt.HomeLook(1));
+        Assert.Contains("2", Txt.HomeLook(2));
+    }
 }

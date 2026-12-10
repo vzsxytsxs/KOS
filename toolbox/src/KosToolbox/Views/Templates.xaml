@@ -298,46 +298,6 @@
         <Setter Property="Margin" Value="16,12,16,4" />
     </Style>
 
-    <!-- Hardware row: name and second line, a small graph of the last minute, and the main figure. -->
-    <DataTemplate x:Key="HomeHardwareRow">
-        <Button Style="{StaticResource HomeRow}" Height="52" AutomationProperties.Name="{Binding Title}">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /><ColumnDefinition Width="Auto" MinWidth="62" /></Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock x:Name="name" Text="{Binding Title}" />
-                    <TextBlock Text="{Binding Line}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Line}" />
-                </StackPanel>
-                <v:Sparkline Grid.Column="1" Values="{Binding History}" Maximum="{Binding Max}" Height="24" ShowGrid="False" Framed="False" />
-                <TextBlock Grid.Column="2" Text="{Binding Short}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0"
-                           Typography.NumeralAlignment="Tabular" />
-            </Grid>
-        </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="name" Property="FontWeight" Value="SemiBold" /></DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
-    <!-- System row: a status dot (warning and error brushes only for those), name and second line. -->
-    <DataTemplate x:Key="HomeSystemRowTemplate">
-        <Button Style="{StaticResource HomeRow}" Height="48" AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <Ellipse x:Name="dot" Width="7" Height="7" Fill="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="name" Text="{Binding Name}" />
-                    <TextBlock Text="{Binding Sub}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Sub}" />
-                </StackPanel>
-                <TextBlock Grid.Column="2" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="12,0,0,0" />
-            </Grid>
-        </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="name" Property="FontWeight" Value="SemiBold" /></DataTrigger>
-            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Normal}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource TextBrush}" /></DataTrigger>
-            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Warning}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
-            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Error}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource ErrorBrush}" /></DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
     <!-- ===== Home inspector: hardware details ===== -->
     <ItemsPanelTemplate x:Key="SectionsStack"><StackPanel /></ItemsPanelTemplate>
     <ItemsPanelTemplate x:Key="SectionsTwoColumns"><UniformGrid Columns="2" VerticalAlignment="Top" /></ItemsPanelTemplate>
@@ -458,7 +418,6 @@
     <!-- The selected hardware row: title and chips, the last minute's graph, its figures in one line, then its details (none for network). -->
     <DataTemplate DataType="{x:Type vm:HardwareInspector}">
         <StackPanel>
-            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{x:Static t:Txt.HomeHardwareCrumb}" />
             <WrapPanel Margin="0,4,0,14">
                 <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center" />
                 <ItemsControl ItemsSource="{Binding Chips}" Focusable="False" VerticalAlignment="Center">
@@ -632,23 +591,6 @@
         </Border>
     </DataTemplate>
 
-    <!-- State of system settings and hardware checks, read when Home opens. -->
-    <DataTemplate x:Key="HomeStatusSection">
-        <Border Style="{StaticResource Card}">
-            <ItemsControl ItemsSource="{Binding SystemStatus}" Focusable="False">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,5">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap" Margin="12,0,0,0" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </Border>
-    </DataTemplate>
-
     <DataTemplate x:Key="HomeLogsSection">
         <ContentControl Content="{Binding Logs}" ContentTemplate="{StaticResource LogProblem}" Focusable="False" />
     </DataTemplate>
@@ -731,37 +673,50 @@
         </StackPanel>
     </DataTemplate>
 
-    <DataTemplate DataType="{x:Type vm:HomeSystemRow}">
-        <StackPanel>
-            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{x:Static t:Txt.HomeSystemCrumb}" />
-            <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" Margin="0,4,0,14" />
-            <ContentControl Content="{Binding Home}" Focusable="False">
-                <ContentControl.Style>
-                    <Style TargetType="ContentControl">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Key}" Value="update"><Setter Property="ContentTemplate" Value="{StaticResource HomeUpdateSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="kos"><Setter Property="ContentTemplate" Value="{StaticResource HomeKosSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="bootguard"><Setter Property="ContentTemplate" Value="{StaticResource HomeBootGuardSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="post"><Setter Property="ContentTemplate" Value="{StaticResource HomePostSetupSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="pending"><Setter Property="ContentTemplate" Value="{StaticResource HomePendingSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="status"><Setter Property="ContentTemplate" Value="{StaticResource HomeStatusSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="logs"><Setter Property="ContentTemplate" Value="{StaticResource HomeLogsSection}" /></DataTrigger>
-                            <DataTrigger Binding="{Binding Key}" Value="anticheat"><Setter Property="ContentTemplate" Value="{StaticResource HomeAntiCheatSection}" /></DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </ContentControl.Style>
-            </ContentControl>
-        </StackPanel>
+    <!-- A line of Home's state card: dot, what it is about, what it says now; a click opens its section under it (the sections above,
+         whose DataContext is HomeViewModel; built when the line first opens). -->
+    <DataTemplate x:Key="HomeStateRow">
+        <Expander IsExpanded="{Binding IsOpen, Mode=TwoWay}" AutomationProperties.Name="{Binding Name}" Content="{Binding Home}"
+                  Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+            <Expander.Style>
+                <Style TargetType="Expander" BasedOn="{StaticResource SettingItem}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Key}" Value="update"><Setter Property="ContentTemplate" Value="{StaticResource HomeUpdateSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="kos"><Setter Property="ContentTemplate" Value="{StaticResource HomeKosSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="bootguard"><Setter Property="ContentTemplate" Value="{StaticResource HomeBootGuardSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="post"><Setter Property="ContentTemplate" Value="{StaticResource HomePostSetupSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="pending"><Setter Property="ContentTemplate" Value="{StaticResource HomePendingSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="logs"><Setter Property="ContentTemplate" Value="{StaticResource HomeLogsSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="anticheat"><Setter Property="ContentTemplate" Value="{StaticResource HomeAntiCheatSection}" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Expander.Style>
+            <Expander.Header>
+                <DockPanel>
+                    <Ellipse x:Name="dot" DockPanel.Dock="Left" Style="{StaticResource StateDot}" Margin="4,0,12,0" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="12,0,4,0" />
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Sub}" ToolTip="{Binding Sub}" VerticalAlignment="Center" />
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Normal}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource TextBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Warning}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource WarningBrush}" /></DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:HomeLevel.Error}"><Setter TargetName="dot" Property="Fill" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- Home: the list (360 px) and the inspector, each scrolling on its own; MainWindow gives Home the full height. -->
-    <!-- A hardware tile of Home: name, big value, one line and its sparkline; selected = its details in the card below. -->
-    <DataTemplate x:Key="HomeHardwareTile">
-        <Button Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
-                AutomationProperties.Name="{Binding Title}" FocusVisualStyle="{StaticResource FocusVisual}" Cursor="Hand">
-            <Button.Template>
+    <!-- A live tile of Home: name, big value, one line and its sparkline. -->
+    <Style x:Key="HomeTileButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="tile" Style="{StaticResource Tile}">
+                    <Border x:Name="tile" Style="{StaticResource Tile}" BorderBrush="{TemplateBinding BorderBrush}">
                         <Grid>
                             <v:Sparkline Values="{Binding History}" Maximum="{Binding Max}" Width="60" Height="18" ShowGrid="False" Framed="False"
                                          HorizontalAlignment="Right" VerticalAlignment="Top" />
@@ -774,15 +729,98 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
-                        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
-            </Button.Template>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- On Home > Hardware a tile chooses the device shown below (its border says which)... -->
+    <DataTemplate x:Key="HomeHardwareTile">
+        <Button Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                AutomationProperties.Name="{Binding Title}">
+            <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource HomeTileButton}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
         </Button>
     </DataTemplate>
+    <!-- ...and on Overview it opens Home > Hardware on that device. -->
+    <DataTemplate x:Key="HomeLiveTile">
+        <Button Style="{StaticResource HomeTileButton}" Command="{Binding DataContext.OpenHardwareCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" />
+    </DataTemplate>
 
-    <!-- Home: the hardware as tiles on top; below, the system's state and the selected tile's (or row's) details, side by side when there is room. -->
+    <!-- Home > Overview: what needs a look first, the live tiles, then gamemode's last session and the games played last. -->
     <DataTemplate DataType="{x:Type vm:HomeViewModel}">
+        <StackPanel>
+            <StackPanel.Resources>
+                <CollectionViewSource x:Key="HomeHardware" Source="{Binding Hardware}" />
+                <CollectionViewSource x:Key="HomeResources" Source="{Binding Resources}" />
+            </StackPanel.Resources>
+            <Border Style="{StaticResource StateCard}" Padding="0,14,0,4">
+                <StackPanel>
+                    <DockPanel Margin="18,0,18,12">
+                        <Ellipse x:Name="look" DockPanel.Dock="Left" Style="{StaticResource StateDot}" Fill="{StaticResource WarningBrush}" Margin="0,0,12,0" />
+                        <TextBlock Style="{StaticResource StateTitle}" Text="{Binding StateTitle}" />
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding SystemRows}" ItemTemplate="{StaticResource HomeStateRow}" Focusable="False" />
+                </StackPanel>
+            </Border>
+            <ItemsControl Style="{StaticResource TileStrip}" ItemTemplate="{StaticResource HomeLiveTile}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="150" Spacing="10" MaxColumns="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemsSource>
+                    <CompositeCollection>
+                        <CollectionContainer Collection="{Binding Source={StaticResource HomeHardware}}" />
+                        <CollectionContainer Collection="{Binding Source={StaticResource HomeResources}}" />
+                    </CompositeCollection>
+                </ItemsControl.ItemsSource>
+            </ItemsControl>
+            <ItemsControl Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="420" MaxColumns="2" FirstColumnShare="0.42" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <Border Style="{StaticResource Card}" Margin="0">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.HomeGamemode}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding LastSession}" TextWrapping="Wrap" Margin="0,8,0,8" />
+                        <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.HomeGamemodeLink}" Command="{Binding OpenEveryGameCommand}" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0" Visibility="{Binding HasRecentGames, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" FontSize="12" Content="{x:Static t:Txt.HomeAllGames}" Command="{Binding OpenGamesCommand}" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.HomeKeepPlaying}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding RecentGames}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <!-- the grid's own tile, made smaller when five don't fit -->
+                                    <Button Command="{Binding DataContext.OpenGameCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding Name}" Cursor="Hand" Margin="0,0,8,0" FocusVisualStyle="{StaticResource FocusVisual}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><ContentPresenter Content="{Binding}" /></Viewbox>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </ItemsControl>
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding LookCount}" Value="0"><Setter TargetName="look" Property="Fill" Value="{StaticResource GoodBrush}" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Home > Hardware (the DataContext is Home's own view model): the tiles choose; below, the chosen device's graph, figures and
+         details, then the state of the system's settings, closed until asked for. -->
+    <DataTemplate x:Key="HomeHardwarePage">
         <StackPanel>
             <StackPanel.Resources>
                 <CollectionViewSource x:Key="HomeHardware" Source="{Binding Hardware}" />
@@ -797,19 +835,26 @@
                     </CompositeCollection>
                 </ItemsControl.ItemsSource>
             </ItemsControl>
-            <ItemsControl Focusable="False">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" MaxColumns="2" FirstColumnShare="0.3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <Border Style="{StaticResource Card}" Margin="0" Padding="0,8,0,8">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.HomeSystemHeader}" Margin="16,2,16,6" />
-                        <ItemsControl ItemsSource="{Binding SystemRows}" ItemTemplate="{StaticResource HomeSystemRowTemplate}" Focusable="False" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}" Margin="0" Padding="20,16">
-                    <ContentControl Content="{Binding Inspector}" Focusable="False" w:Motion.Transition="{Binding Inspector}" />
-                </Border>
-            </ItemsControl>
+            <Border Style="{StaticResource Card}" Margin="0" Padding="20,16">
+                <ContentControl Content="{Binding Inspector}" Focusable="False" w:Motion.Transition="{Binding Inspector}" />
+            </Border>
+            <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.HomeSystemStatus}" Tag="{Binding StatusText}" Margin="0,12,0,0">
+                <ItemsControl ItemsSource="{Binding SystemStatus}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap" Margin="12,0,0,0" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Expander>
         </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:HomeHardwareViewModel}">
+        <ContentControl Content="{Binding Home}" ContentTemplate="{StaticResource HomeHardwarePage}" Focusable="False" />
     </DataTemplate>
 
     <!-- ===== Settings ===== -->

@@ -108,6 +108,7 @@ public sealed class GamesPageViewModel : PageViewModel
     int _sort;
     GameTile? _selected;
     GameSettingsPage? _detail;
+    readonly PendingBar _bar;
     string? _status, _everyText;
 
     /// <summary>Where the real host reads the library: KOS Engine's cache (the ui-shot probe can read the launchers instead).</summary>
@@ -115,6 +116,24 @@ public sealed class GamesPageViewModel : PageViewModel
     public static Func<GameHistoryFile> HistorySource { get; set; } = () => GameHistory.Load();
     /// <summary>Opens Games › Every game on a tab (the GPU and Peripherals pages' "In gamemode" links); set by the main window.</summary>
     public static Action<string>? OpenEveryGame { get; set; }
+
+    /// <summary>Home's cards: the games played last (covers read as the grid's are) and the last gamemode session's line. Two small files
+    /// are read (the engine's library and the history): no launcher is scanned, and the grid is not filled.</summary>
+    internal async Task<(IReadOnlyList<GameTile> Recent, string? LastSession)> HomeAsync(int count = 5)
+    {
+        var (library, history) = await Task.Run(() =>
+        {
+            try { return (_host.Library(), _host.History()); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return ((GameLibraryFile?)null, new GameHistoryFile()); }
+        });
+        var games = library?.Games ?? [];
+        var recent = games.Where(g => g.LastPlayed is not null).OrderByDescending(g => g.LastPlayed).Take(count).Select(g => new GameTile(g, g.Program)).ToList();
+        foreach (var t in recent) _ = LoadImage(t);
+        var last = history.Games.SelectMany(g => g.Value.Select(s => (Program: g.Key, Session: s))).OrderByDescending(x => x.Session.Start).FirstOrDefault();
+        if (last.Session is not { } s) return (recent, null);
+        var name = games.FirstOrDefault(g => GameHistory.For(history, g.Program is { } p ? g.Programs.Append(p) : g.Programs).Contains(s))?.Name ?? last.Program;
+        return (recent, Txt.HomeLastSession(name, Txt.GameHistoryLine(s.Start, s.Minutes, s.Fps, s.Low1, s.CpuTemp, s.GpuTemp)));
+    }
 
     public GamesPageViewModel() : this(new GamesHost()) { }
 
@@ -124,6 +143,7 @@ public sealed class GamesPageViewModel : PageViewModel
         AddCommand = new RelayCommand(Add);
         ReloadCommand = new RelayCommand(() => { _host.WakeEngine(); Toasts.Show(Txt.GamesRefresh + "…", ToastKind.Info); });
         CloseCommand = new RelayCommand(() => { Detail = null; Selected = null; });
+        _bar = UsePending(() => { Detail?.Save(); return Task.CompletedTask; }, () => { if (Detail is { } d) MainViewModel.Fire(d.LoadAsync()); });
         EveryGameCommand = new AsyncCommand(() => OpenAsync(null));
     }
 
@@ -160,12 +180,18 @@ public sealed class GamesPageViewModel : PageViewModel
         get => _detail;
         internal set
         {
+            var before = _detail;
             if (!Set(ref _detail, value)) return;
+            if (before is not null) before.PendingChanged -= Pending;
+            if (value is not null) value.PendingChanged += Pending;
+            Pending();
             Raise(nameof(HasDetail)); Raise(nameof(ShowsGrid));
             if (value is null && _selected is not null) { _selected = null; Raise(nameof(Selected)); }
         }
     }
     public bool HasDetail => _detail is not null;
+    /// <summary>The open page's changed fields wait on the pending bar: Apply saves them (as Save did), Discard reads the page again.</summary>
+    void Pending() => _bar.Count = _detail?.PendingCount ?? 0;
     public bool ShowsGrid => _detail is null;
 
     /// <summary>Opens a game's page (or Every game's with null), on a tab when one is named.</summary>
