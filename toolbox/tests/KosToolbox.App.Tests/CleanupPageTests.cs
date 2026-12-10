@@ -149,7 +149,16 @@ public sealed class CleanupPageTests
         Assert.False(bar.ApplyCommand.CanExecute(null));
         Assert.False(page.UninstallCommand.CanExecute(null));
         Assert.False(page.ForceRemoveCommand.CanExecute(null));
+        Assert.False(page.UninstallCheckedCommand.CanExecute(null));
+        page.SelectedApp = new StoreAppRowViewModel(new StoreApp("Full", "Family", "App", "Maker", "1.0", StoreAppKind.App, null, null));
+        Assert.False(page.RemoveAppCommand.CanExecute(null));
+        // the two of a Windows feature are read from the source: selecting a feature here would ask Windows about it
+        foreach (var command in new[] { "UninstallCommand", "UninstallCheckedCommand", "ForceRemoveCommand", "RemoveAppCommand", "TurnOnCommand", "TurnOffCommand" })
+            Assert.Matches(command + @" = new AsyncCommand\([^;]*, \(\) => Idle && ", AntiCheatViewModelTests.Source("ViewModels", "AppsPage.cs"));
         page.Leftovers = null;
+        Assert.True(page.UninstallCheckedCommand.CanExecute(null));
+        Assert.True(page.RemoveAppCommand.CanExecute(null));
+        page.SelectedApp = null;
         Assert.True(bar.ApplyCommand.CanExecute(null));
         Assert.True(page.UninstallCommand.CanExecute(null));
         Assert.True(page.ForceRemoveCommand.CanExecute(null));
