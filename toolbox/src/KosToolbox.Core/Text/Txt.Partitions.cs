@@ -6,8 +6,6 @@ public static partial class Txt
     public static string PagePartitions => L("Partitions", "Partições");
     public static string PagePartitionsSubtitle => L("Disks and partitions through Windows' own storage API: create, delete, format, shrink, extend, letter, label, MBR/GPT and EFI partition; install Windows to a partition or prepare a USB stick. Every change shows its plan first and asks you to type the disk to confirm.", "Discos e partições pela API de armazenamento do próprio Windows: criar, excluir, formatar, diminuir, estender, letra, rótulo, MBR/GPT e partição EFI; instalar o Windows numa partição ou preparar um pendrive. Cada mudança mostra antes o plano e pede para digitar o disco para confirmar.");
     public static string PartsDisks => L("Disks", "Discos");
-    public static string PartsPartitions => L("Partitions", "Partições");
-    public static string PartsChange => L("Change", "Mudar");
     public static string PartsInstall => L("Install Windows", "Instalar o Windows");
     public static string PartsReading => L("Reading the disks…", "Lendo os discos…");
     public static string PartsApplying => L("Applying the change…", "Aplicando a mudança…");
@@ -20,7 +18,6 @@ public static partial class Txt
     public static string PartsImageFilter => L("Windows image (*.wim;*.esd)|*.wim;*.esd", "Imagem do Windows (*.wim;*.esd)|*.wim;*.esd");
     public static string PartsAdvanced => L("Advanced mode: allow changes on the disk Windows runs from", "Modo avançado: permitir mudanças no disco de onde o Windows roda");
     public static string PartsAdvancedTooltip => L("Without it, the disk Windows runs from is never changed. Even with it, the partitions Windows runs from can't be deleted, formatted or cleared.", "Sem ele, o disco de onde o Windows roda nunca é mudado. Mesmo com ele, as partições de onde o Windows roda não podem ser excluídas, formatadas nem limpas.");
-    public static string PartsOperation => L("Operation", "Operação");
     public static string PartsSizeGb => L("Size (GB, empty = all free space)", "Tamanho (GB, vazio = todo o espaço livre)");
     public static string PartsNewSizeGb => L("New size (GB)", "Novo tamanho (GB)");
     public static string PartsFileSystem => L("File system", "Sistema de arquivos");
@@ -48,6 +45,21 @@ public static partial class Txt
         ("Initialize", L("Initialize the disk", "Inicializar o disco")), ("ConvertStyle", L("Convert the empty disk (MBR ↔ GPT)", "Converter o disco vazio (MBR ↔ GPT)")), ("Clear", L("Clear the disk (every partition)", "Limpar o disco (todas as partições)")),
     ];
 
+    /// <summary>The same operations as <see cref="PartsOps"/>, in the same order: the button beside what the operation acts on (a partition, the free space, the disk).</summary>
+    public static (string Key, string Label)[] PartsOpsShort =>
+    [
+        ("Create", L("Create a partition", "Criar uma partição")), ("CreateEsp", L("Create an EFI partition", "Criar uma partição EFI")), ("Delete", L("Delete", "Excluir")), ("Format", L("Format", "Formatar")),
+        ("Resize", L("Shrink or extend", "Diminuir ou estender")), ("SetLetter", L("Change the letter", "Mudar a letra")), ("SetLabel", L("Rename", "Renomear")),
+        ("Initialize", L("Initialize", "Inicializar")), ("ConvertStyle", L("Convert (MBR ↔ GPT)", "Converter (MBR ↔ GPT)")), ("Clear", L("Clear the disk", "Limpar o disco")),
+    ];
+    public static string PartsFreeSpace => L("Free space", "Espaço livre");
+    public static string PartsLargestFree(string size) => L($"Largest free block of the disk: {size}", $"Maior bloco livre do disco: {size}");
+    public static string PartsCreateWhere => L("Windows chooses which free block of the disk the new partition goes in: it may not be the one clicked on the map. With no size typed, it is the largest one.", "O Windows escolhe em qual bloco livre do disco a nova partição fica: pode não ser o que foi clicado no mapa. Sem tamanho digitado, é o maior.");
+    public static string PartsPickHint => L("Click a partition or the free space to see what can be done to it.", "Clique numa partição ou no espaço livre para ver o que dá para fazer.");
+    public static string PartsMap => L("Map of the disk", "Mapa do disco");
+
+    public static string InstallFrom => L("From install.wim, install.esd or an ISO", "De um install.wim, install.esd ou uma ISO");
+    public static string InstallTargetIs(string partition) => L($"Windows goes to the selected partition: {partition}", $"O Windows vai para a partição selecionada: {partition}");
     public static string InstallTo => L("Install to", "Instalar em");
     public static string InstallToPartition => L("A partition (DISM + boot files)", "Uma partição (DISM + arquivos de boot)");
     public static string InstallToUsb => L("A USB stick", "Um pendrive");
@@ -56,7 +68,6 @@ public static partial class Txt
     public static string InstallIndex => L("Edition (index)", "Edição (índice)");
     public static string InstallBoot => L("Boot partition", "Partição de boot");
     public static string InstallBrowse => L("Browse…", "Procurar…");
-    public static string InstallTarget => L("Windows goes to the selected partition.", "O Windows vai para a partição selecionada.");
     public static string InstallRestart => L("Restart now", "Reiniciar agora");
     public static string PartsStorageOff => L("Windows' storage API lists no disk while the Storage Spaces driver (spaceport) is turned off, and KOS turns it off. Turn it on and restart to manage disks here (Services › Storage can turn it off again).", "A API de armazenamento do Windows não lista nenhum disco enquanto o driver de Espaços de Armazenamento (spaceport) está desligado, e o KOS o desliga. Ligue-o e reinicie para gerenciar discos aqui (Serviços › Armazenamento pode desligá-lo de novo).");
     public static string PartsStorageTurnOn => L("Turn on the Storage Spaces driver", "Ligar o driver de Espaços de Armazenamento");
