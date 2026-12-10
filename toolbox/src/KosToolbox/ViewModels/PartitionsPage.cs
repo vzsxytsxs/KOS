@@ -223,7 +223,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
     public OpChoice Operation
     {
         get => _op;
-        set { FormOpen = true; if (!Set(ref _op, value)) return; Raise(nameof(ShowSize)); Raise(nameof(ShowFileSystem)); Raise(nameof(ShowLabel)); Raise(nameof(ShowLetter)); Raise(nameof(ShowStyle)); Raise(nameof(SizeCaption)); ClearPlan(); }
+        set { FormOpen = true; if (!Set(ref _op, value)) return; Raise(nameof(ShowSize)); Raise(nameof(ShowFileSystem)); Raise(nameof(ShowLabel)); Raise(nameof(ShowLetter)); Raise(nameof(ShowStyle)); Raise(nameof(ShowWhere)); Raise(nameof(SizeCaption)); ClearPlan(); }
     }
     PartitionOpKind Kind => Enum.Parse<PartitionOpKind>(_op.Key);
     public bool ShowSize => Kind is PartitionOpKind.Create or PartitionOpKind.Resize;
@@ -232,6 +232,8 @@ public sealed class PartitionsPageViewModel : PageViewModel
     public bool ShowLabel => Kind is PartitionOpKind.Create or PartitionOpKind.Format or PartitionOpKind.SetLabel;
     public bool ShowLetter => Kind is PartitionOpKind.Create or PartitionOpKind.SetLetter or PartitionOpKind.CreateEsp;
     public bool ShowStyle => Kind is PartitionOpKind.Initialize or PartitionOpKind.ConvertStyle;
+    /// <summary>The operation makes a partition in free space: Windows picks the free block, not the click on the map (the form says so).</summary>
+    public bool ShowWhere => Kind is PartitionOpKind.Create or PartitionOpKind.CreateEsp;
 
     public string Size { get => _size; set { if (Set(ref _size, value)) ClearPlan(); } }
     public string? FileSystem { get => _fileSystem; set { if (Set(ref _fileSystem, value)) ClearPlan(); } }

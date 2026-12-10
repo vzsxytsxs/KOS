@@ -315,8 +315,16 @@ public sealed class PartitionsPageTests
 
         page.SelectedPart = page.Map[0];
         Assert.False(page.FormOpen);
+        var told = new List<string>();
+        page.PropertyChanged += (_, e) => told.Add(e.PropertyName!);
+        Assert.False(page.ShowWhere); // Format acts on the partition chosen
         Pick(page, page.PartActions, "Create");
         Assert.True(page.FormOpen);
+        Assert.True(page.ShowWhere);  // Create goes where Windows puts it: the form says so
+        Assert.Contains(nameof(page.ShowWhere), told);
+        Pick(page, page.PartActions, "CreateEsp");
+        Assert.True(page.ShowWhere);
+        Pick(page, page.PartActions, "Create");
         page.SelectedPart = page.Map[2];
         Assert.False(page.FormOpen);
         Pick(page, page.PartActions, "Create"); // the operation that already was the chosen one
@@ -552,7 +560,11 @@ public sealed class PartitionsPageTests
         Field("Text=\"{Binding Index, UpdateSourceTrigger=PropertyChanged}\"", "ToPartition");
         Field("ItemsSource=\"{Binding Partitions}\" SelectedItem=\"{Binding BootPartition}\"", "ToPartition");
         Field("Text=\"{Binding InstallTargetText}\"", "ToPartition");
-        Assert.Contains("<TextBlock Style=\"{StaticResource CardTitle}\" Text=\"{Binding Operation.Label}\"", xaml);
+        Assert.Contains("Style=\"{StaticResource CardTitle}\" Text=\"{Binding Operation.Label}\"", Assert.Single(Elements(xaml, "TextBlock", "{Binding Operation.Label}")));
+        // A new partition's form says that Windows picks the free block (the map only shows where free space is).
+        var where = Assert.Single(Elements(xaml, "ContentControl", "Content=\"{x:Static t:Txt.PartsCreateWhere}\""));
+        Assert.Contains("ContentTemplate=\"{StaticResource NoteIcon}\"", where);
+        Assert.Contains("Visibility=\"{Binding ShowWhere, Converter={StaticResource BoolToVis}}\"", where);
 
         // What is in sight follows the selection: the chosen piece's line with its operations, or the hint; the card itself only with a disk.
         Assert.Single(Elements(xaml, "DockPanel", "Visibility=\"{Binding HasSelection, Converter={StaticResource BoolToVis}}\""));

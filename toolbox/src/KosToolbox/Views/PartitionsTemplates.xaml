@@ -174,7 +174,12 @@
             <!-- The chosen operation: its fields, Show plan, then the plan and the typed confirmation. One operation at a time. -->
             <Border Style="{StaticResource Card}" Visibility="{Binding FormOpen, Converter={StaticResource BoolToVis}}">
                 <StackPanel Grid.IsSharedSizeScope="True">
-                    <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Operation.Label}" Margin="0,0,0,10" />
+                    <DockPanel Margin="0,0,0,10" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource CardTitle}" Text="{Binding Operation.Label}" VerticalAlignment="Center" />
+                        <!-- The map shows where the free space is, but Windows chooses where a new partition goes. -->
+                        <ContentControl DockPanel.Dock="Left" Content="{x:Static t:Txt.PartsCreateWhere}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0"
+                                        Visibility="{Binding ShowWhere, Converter={StaticResource BoolToVis}}" />
+                    </DockPanel>
                     <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.PartsResizeHint}" Visibility="{Binding ShowSize, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

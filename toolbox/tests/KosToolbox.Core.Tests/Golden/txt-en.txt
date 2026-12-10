@@ -6202,6 +6202,7 @@ PartsBitLockerUnread = "Couldn't read whether this disk's volumes use BitLocker:
 PartsChanged = "Done: the disks were read again."
 PartsConfirmationMismatch(String) = "The typed confirmation doesn't match \"[p0]\"."
 PartsConfirmationMismatch(String)[expected=null] = "The typed confirmation doesn't match \"\"."
+PartsCreateWhere = "Windows chooses which free block of the disk the new partition goes in: it may not be the one clicked on the map. With no size typed, it is the largest one."
 PartsDiskTitle(Int32,String) = "Disk 7001 · [p1]"
 PartsDiskTitle(Int32,String)[n=0] = "Disk 0 · [p1]"
 PartsDiskTitle(Int32,String)[n=1] = "Disk 1 · [p1]"

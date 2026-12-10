@@ -54,6 +54,7 @@ public static partial class Txt
     ];
     public static string PartsFreeSpace => L("Free space", "Espaço livre");
     public static string PartsLargestFree(string size) => L($"Largest free block of the disk: {size}", $"Maior bloco livre do disco: {size}");
+    public static string PartsCreateWhere => L("Windows chooses which free block of the disk the new partition goes in: it may not be the one clicked on the map. With no size typed, it is the largest one.", "O Windows escolhe em qual bloco livre do disco a nova partição fica: pode não ser o que foi clicado no mapa. Sem tamanho digitado, é o maior.");
     public static string PartsPickHint => L("Click a partition or the free space to see what can be done to it.", "Clique numa partição ou no espaço livre para ver o que dá para fazer.");
     public static string PartsMap => L("Map of the disk", "Mapa do disco");
 
