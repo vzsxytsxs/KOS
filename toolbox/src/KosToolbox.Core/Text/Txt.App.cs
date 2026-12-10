@@ -312,7 +312,7 @@ public static partial class Txt
         "Editor de planos: as mudanças ficam pendentes até Aplicar. Uma configuração aberta tem um valor personalizado, o padrão do Windows e a opção de mostrá-la nas opções de energia do Windows. Configurações que o Windows não descreve são só leitura.");
     public static string PowerFilterAll(int n) => L($"All {n}", $"Todas {n}");
     public static string PowerFilterChanged(int n) => L($"Changed {n}", $"Mudadas {n}");
-    public static string PowerFixFirst => L("A value is not valid: correct it or discard it first.", "Um valor não é válido: corrija ou descarte primeiro.");
+    public static string FixValueFirst => L("A value is not valid: correct it or discard it first.", "Um valor não é válido: corrija ou descarte primeiro.");
     public static string PowerNoMatches => L("No setting matches the filter.", "Nenhuma configuração corresponde ao filtro.");
     public static string PowerEnterNumber => L("Enter a whole number (decimal, or hexadecimal starting with 0x).", "Digite um número inteiro (decimal, ou hexadecimal começando com 0x).");
     public static string PlanNotConfirmed => L("Windows didn't confirm the plan change.", "O Windows não confirmou a troca de plano.");

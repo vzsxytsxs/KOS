@@ -136,7 +136,19 @@
 
         <!-- Notifications (toasts): at the bottom, over the content. -->
         <ItemsControl Grid.Column="1" Panel.ZIndex="10" ItemsSource="{x:Static vm:Toasts.Items}" Focusable="False" ItemTemplate="{StaticResource Toast}"
-                      HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,34" />
+                      HorizontalAlignment="Center" VerticalAlignment="Bottom">
+            <!-- Above the pending bar while it shows: its text and buttons stay readable. -->
+            <ItemsControl.Style>
+                <Style TargetType="ItemsControl">
+                    <Setter Property="Margin" Value="0,0,0,34" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Current.PendingBar.IsVisible}" Value="True">
+                            <Setter Property="Margin" Value="0,0,0,74" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ItemsControl.Style>
+        </ItemsControl>
 
         <!-- The sheet: the page's title, the page, and at its foot the page's pending bar while something waits to be applied. -->
         <Border Grid.Column="1" Style="{StaticResource Sheet}" Margin="0,8,8,8">

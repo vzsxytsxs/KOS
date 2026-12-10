@@ -206,13 +206,10 @@ public static partial class Txt
     public static string NvReferenceMode => L("Override to reference mode", "Substituir pelo modo de referência");
     public static string NvColorNote => L("Changes apply right away. Color format, range, depth, scaling and HDR are kept by the driver/Windows; brightness, contrast, gamma, vibrance and hue set here are re-applied when the toolbox opens.", "As mudanças valem na hora. Formato de cor, faixa, profundidade, dimensionamento e HDR são mantidos pelo driver/Windows; brilho, contraste, gama, vibração e matiz definidos aqui são reaplicados quando o Toolbox abre.");
     public static string UiPendingApply => L("Pending (press Apply)", "Pendente (pressione Aplicar)");
-    public static string NetRecommendedValueTip => L("KOS recommended value — click to use it", "Valor recomendado pelo KOS — clique para usar");
     public static string NetShowUnlistedTip => L("Show settings this driver doesn't list (⚠): known keywords that aren't in its list or in the registry. With this on, Recommended adds them too.", "Mostrar ajustes que este driver não lista (⚠): palavras-chave conhecidas que não estão na lista dele nem no registro. Com isto ligado, Recomendados também as adiciona.");
     public static string NetRestartAdapterTip => L("Restart the adapter (the connection drops for a few seconds)", "Reiniciar o adaptador (a conexão cai por alguns segundos)");
-    public static string NetRecommendedTip => L("Mark every KOS recommended value (they stay pending until Apply). Keywords this driver doesn't have are added only when the ⚠ button (show settings this driver doesn't list) is on.", "Marcar todos os valores recomendados pelo KOS (ficam pendentes até Aplicar). As palavras-chave que este driver não tem só são adicionadas quando o botão ⚠ (mostrar ajustes que este driver não lista) está ligado.");
+    public static string NetRecommendedTip => L("Mark every KOS recommended value (they stay pending until Apply). Keywords this driver doesn't have are added only when \"Show settings this driver doesn't list\" is on.", "Marcar todos os valores recomendados pelo KOS (ficam pendentes até Aplicar). As palavras-chave que este driver não tem só são adicionadas quando \"Mostrar configurações que este driver não lista\" está ligado.");
     public static string NetRecommendedValues => L("Recommended values", "Valores recomendados");
-    public static string NetDiscardPending => L("Discard pending changes", "Descartar mudanças pendentes");
-    public static string NetNdisDriver => L("NDIS DRIVER", "DRIVER NDIS");
     public static string NetManufacturer => L("Manufacturer", "Fabricante");
     public static string NetHardwareId => L("Hardware ID", "ID de hardware");
     public static string NetDriverVersion => L("Driver Version", "Versão do driver");
@@ -661,8 +658,6 @@ public static partial class Txt
     // ---------- Network page ----------
     public static string NetNotAdded => L("Not added", "Não adicionado");
     public static string NetUnlistedTip(string keyword) => L($"{keyword} isn't listed by this driver. The value is written to the registry; the driver only uses it if it supports it.", $"{keyword} não é listado por este driver. O valor é gravado no registro; o driver só o usa se tiver suporte.");
-    public static string NetRecommendedOn => L("★ On", "★ Ligado");
-    public static string NetRecommendedOff => L("★ Off", "★ Desligado");
     public static string NetDnsOtherServers(string servers) => L($"Other servers set on the adapter: {servers}. ", $"Outros servidores definidos no adaptador: {servers}. ");
     public static string NetDnsInUse(string servers) => L($"In use: {servers}", $"Em uso: {servers}");
     public static string NetDnsNoneInUse => L("No DNS server in use", "Nenhum servidor DNS em uso");
@@ -670,7 +665,7 @@ public static partial class Txt
     public static string NetDnsSet(string adapter, string provider, bool encrypted) => L($"{adapter}: DNS set to {provider}{(encrypted ? ", encrypted with DNS over HTTPS" : "")}.", $"{adapter}: DNS definido como {provider}{(encrypted ? ", criptografado com DNS sobre HTTPS" : "")}.");
     public static string NetDohNoFallback => L("Encrypted DNS has no fallback: if the provider can't be reached over HTTPS, names don't resolve until encryption is turned off.", "O DNS criptografado não tem alternativa: se o provedor não puder ser alcançado por HTTPS, os nomes não são resolvidos até a criptografia ser desligada.");
     public static string NetDriverProvider(string provider) => L($"Driver provider: {provider}", $"Fornecedor do driver: {provider}");
-    public static string NetUnlistedHidden(int hidden, string toggle) => L($"{hidden} known setting(s) this driver doesn't list are hidden. Turn on \"{toggle}\" (⚠ button) to see them; Recommended then adds them too.", $"{hidden} ajuste(s) conhecido(s) que este driver não lista estão ocultos. Ligue \"{toggle}\" (botão ⚠) para vê-los; Recomendados então também os adiciona.");
+    public static string NetUnlistedHidden(int hidden, string toggle) => L($"{hidden} known setting(s) this driver doesn't list are hidden. Turn on \"{toggle}\" to see them; Recommended then adds them too.", $"{hidden} ajuste(s) conhecido(s) que este driver não lista estão ocultos. Ligue \"{toggle}\" para vê-los; Recomendados então também os adiciona.");
     public static string NetUnlistedLegend(int n) => L($"⚠ = not listed by this driver by default ({n}). The value goes straight to the registry; the driver only uses it if it supports it.", $"⚠ = não listado por este driver por padrão ({n}). O valor vai direto para o registro; o driver só o usa se tiver suporte.");
     public static string NetAllRecommended => L("Everything is already at the recommended values.", "Tudo já está nos valores recomendados.");
     public static string NetRecommendedMarked(int count) => L($"{count} recommended value(s) marked. Review them and press Apply.", $"{count} valor(es) recomendado(s) marcado(s). Revise e pressione Aplicar.");

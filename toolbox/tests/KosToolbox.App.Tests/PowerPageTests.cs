@@ -980,7 +980,7 @@ public sealed class PowerPageTests : IDisposable
         await Settle(rig.Page);
         Assert.Empty(rig.Svc.Writes);                             // nothing written, not even the valid edit
         Assert.Equal(1, bar.Count);
-        Assert.Contains(Toasted(), x => x.Message == Txt.PowerFixFirst && x.Kind == ToastKind.Warning);
+        Assert.Contains(Toasted(), x => x.Message == Txt.FixValueFirst && x.Kind == ToastKind.Warning);
 
         bar.DiscardCommand.Execute(null);
         Assert.Equal(0, bar.Count);

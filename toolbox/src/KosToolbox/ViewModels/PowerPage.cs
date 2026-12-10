@@ -246,7 +246,7 @@ public sealed class PowerPageViewModel : PageViewModel
         _bar = UsePending(() =>
         {
             if (ApplyCommand.CanExecute(null)) return ApplyAsync();
-            if (AllSettings.Any(s => s.HasError)) Toasts.Show(Txt.PowerFixFirst, ToastKind.Warning);
+            if (AllSettings.Any(s => s.HasError)) Toasts.Show(Txt.FixValueFirst, ToastKind.Warning);
             return Task.CompletedTask;
         }, () => { if (!_busy) Discard(); }, Txt.PowerPending);
     }

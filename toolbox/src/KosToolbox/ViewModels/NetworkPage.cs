@@ -57,7 +57,13 @@ public sealed class NetPropertyViewModel : ObservableObject
     /// <summary>Value recommended by the KOS Network Tweaker (registry), if any.</summary>
     public string? Recommended { get; }
     public bool HasRecommended => Recommended is not null;
-    public string RecommendedLabel => Recommended is null ? "" : "★ " + Describe(Recommended);
+    /// <summary>"KOS recommends X" while the value shown is another one; null otherwise.</summary>
+    public string? Suggestion => HasRecommended && !IsRecommended ? Txt.NetKosRecommends(Describe(Recommended)) : null;
+    /// <summary>The row opened (a click on its line): the keyword, the range, why it is marked and its commands.</summary>
+    public bool IsOpen { get => _isOpen; set => Set(ref _isOpen, value); }
+    bool _isOpen;
+    /// <summary>What the page says about every row of the section (interrupt moderation's trade-off); shown in the opened row.</summary>
+    public string? Note { get; init; }
     public bool IsRecommended => Recommended is not null && (_pending ? _pendingValue : Property.Current ?? (Property.Unlisted ? null : Property.Default)) == Recommended;
 
     public string Describe(string? value) => value is null ? Txt.ResetToDefault : Options.FirstOrDefault(o => o.Key == value)?.Label ?? value;
@@ -109,7 +115,7 @@ public sealed class NetPropertyViewModel : ObservableObject
 
     void Unstage()
     {
-        if (!_pending) { Raise(nameof(IsRecommended)); return; }
+        if (!_pending) { Raise(nameof(IsRecommended)); Raise(nameof(Suggestion)); return; }
         _pending = false;
         _pendingValue = null;
         RaiseState();
@@ -118,7 +124,7 @@ public sealed class NetPropertyViewModel : ObservableObject
     void RaiseState()
     {
         Raise(nameof(IsModified));
-        Raise(nameof(IsRecommended));
+        Raise(nameof(IsRecommended)); Raise(nameof(Suggestion));
         _changed();
     }
 
@@ -163,7 +169,9 @@ public sealed class NetGlobalViewModel : ObservableObject
     public IReadOnlyList<OptionItem> Options { get; }
     public string? Recommended { get; }
     public bool HasRecommended => Recommended is not null;
-    public string RecommendedLabel => Recommended is null ? "" : "★ " + Pretty(Recommended);
+    public string? Suggestion => HasRecommended && !IsRecommended ? Txt.NetKosRecommends(Pretty(Recommended!)) : null;
+    public bool IsOpen { get => _isOpen; set => Set(ref _isOpen, value); }
+    bool _isOpen;
     public bool IsRecommended => Recommended is not null && (_pending ?? Global.Value) == Recommended;
     public bool IsModified => _pending is not null;
     public string? PendingValue => _pending;
@@ -199,7 +207,7 @@ public sealed class NetGlobalViewModel : ObservableObject
     {
         _pending = value == Global.Value ? null : value;
         Raise(nameof(IsModified));
-        Raise(nameof(IsRecommended));
+        Raise(nameof(IsRecommended)); Raise(nameof(Suggestion));
         _changed();
     }
 
@@ -223,7 +231,9 @@ public sealed class NetBindingViewModel(NetBinding binding, bool? recommended, A
     public string ComponentId => Binding.ComponentId;
     public bool? Recommended { get; } = recommended;
     public bool HasRecommended => Recommended is not null;
-    public string RecommendedLabel => Recommended is null ? "" : Recommended.Value ? Txt.NetRecommendedOn : Txt.NetRecommendedOff;
+    public string? Suggestion => Recommended is { } r && r != IsEnabled ? Txt.NetKosRecommends(r ? Txt.On : Txt.Off) : null;
+    public bool IsOpen { get => _isOpen; set => Set(ref _isOpen, value); }
+    bool _isOpen;
     public bool IsModified => _pending is not null;
     public bool? PendingValue => _pending;
     public bool IsEnabled
@@ -234,11 +244,12 @@ public sealed class NetBindingViewModel(NetBinding binding, bool? recommended, A
             _pending = value == Binding.Enabled ? null : value;
             Raise();
             Raise(nameof(IsModified));
+            Raise(nameof(Suggestion));
             changed();
         }
     }
     public void SetValue(bool value) => IsEnabled = value;
-    public void Discard() { _pending = null; Raise(nameof(IsEnabled)); Raise(nameof(IsModified)); changed(); }
+    public void Discard() { _pending = null; Raise(nameof(IsEnabled)); Raise(nameof(IsModified)); Raise(nameof(Suggestion)); changed(); }
 }
 
 /// <summary>
@@ -246,6 +257,16 @@ public sealed class NetBindingViewModel(NetBinding binding, bool? recommended, A
 /// does not list), interrupt moderation, RSS, global TCP/UDP parameters and bindings. Next to each value, the
 /// value recommended by the KOS Network Tweaker. Nothing is written before Apply; the adapter restarts for changes to take effect.
 /// </summary>
+/// <summary>An adapter's card at the top of the page: its name and whether it is connected.</summary>
+public sealed class NetAdapterTab(string key, string name, string status) : ObservableObject
+{
+    bool _isSelected;
+    public string Key { get; } = key;
+    public string Name { get; } = name;
+    public string Status { get; } = status;
+    public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
+}
+
 public sealed class NetworkPageViewModel : PageViewModel
 {
     List<NetAdapter> _adapters = new();
@@ -254,7 +275,9 @@ public sealed class NetworkPageViewModel : PageViewModel
     List<NetPropertyViewModel> _all = new();
     List<NetGlobalViewModel> _globals = new();
     List<NetBindingViewModel> _bindings = new();
-    IReadOnlyList<GpuTab> _tabs = Array.Empty<GpuTab>();
+    IReadOnlyList<NetAdapterTab> _tabs = Array.Empty<NetAdapterTab>();
+    readonly PendingBar _bar;
+    bool _detailsOpen;
     string? _message, _loadError;
     bool _isError, _busy, _showVirtual, _showUnlisted, _advancedOpen = true, _interruptOpen = true, _rssOpen = true, _globalsOpen = true, _bindingsOpen = true;
 
@@ -266,18 +289,13 @@ public sealed class NetworkPageViewModel : PageViewModel
         RecommendedCommand = new RelayCommand(StageRecommended, () => !_busy && _adapter is not null);
         RestartCommand = new AsyncCommand(RestartAsync, () => !_busy && _adapter is not null);
         SelectTabCommand = new RelayCommand(p => SelectAdapter((string)p!));
-        ToggleCommand = new RelayCommand(p =>
+        // The bar's Apply is always there: the page's own guard (busy, a wrong entry) runs inside it, and a wrong entry says why.
+        _bar = UsePending(() =>
         {
-            switch ((string)p!)
-            {
-                case "advanced": AdvancedOpen = !AdvancedOpen; break;
-                case "interrupt": InterruptOpen = !InterruptOpen; break;
-                case "rss": RssOpen = !RssOpen; break;
-                case "globals": GlobalsOpen = !GlobalsOpen; break;
-                case "bindings": BindingsOpen = !BindingsOpen; break;
-                case "dns": DnsOpen = !DnsOpen; break;
-            }
-        });
+            if (ApplyCommand.CanExecute(null)) return ApplyAsync();
+            if (HasErrors) Toasts.Show(Txt.FixValueFirst, ToastKind.Warning);
+            return Task.CompletedTask;
+        }, () => { if (!_busy) Discard(); }, Txt.NicPending);
         DnsChoices = NetDns.Providers.Select(p => new OptionItem(p.Key, p.Name)).ToArray();
         SelectDnsCommand = new AsyncCommand(p => ApplyDnsAsync((string)p!, _dns is { } d && (d.V4Encrypted || d.V6Encrypted)), _ => !_busy && _dns is not null);
         ToggleDnsEncryptionCommand = new AsyncCommand(() => ApplyDnsAsync(NetDns.Match(_dns!)!.Key, !DnsEncrypted), () => !_busy && _dns is { } d && NetDns.Match(d) is { Key: not NetDns.Automatic });
@@ -344,9 +362,10 @@ public sealed class NetworkPageViewModel : PageViewModel
     public ICommand RecommendedCommand { get; }
     public ICommand RestartCommand { get; }
     public ICommand SelectTabCommand { get; }
-    public ICommand ToggleCommand { get; }
 
-    public IReadOnlyList<GpuTab> Tabs { get => _tabs; private set => Set(ref _tabs, value); }
+    public IReadOnlyList<NetAdapterTab> Tabs { get => _tabs; private set => Set(ref _tabs, value); }
+    /// <summary>The chosen adapter's maker, hardware ID, driver and registry key, shown on request.</summary>
+    public bool DetailsOpen { get => _detailsOpen; set => Set(ref _detailsOpen, value); }
     public bool HasAdapters => _adapters.Count > 0;
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
@@ -375,18 +394,22 @@ public sealed class NetworkPageViewModel : PageViewModel
     };
 
     // ---------- sections ----------
-    public IReadOnlyList<NetPropertyViewModel> AdvancedLeft => Half(Section(NetTweaks.SectionAdvanced), 0);
-    public IReadOnlyList<NetPropertyViewModel> AdvancedRight => Half(Section(NetTweaks.SectionAdvanced), 1);
+    public IReadOnlyList<NetPropertyViewModel> AdvancedRows => Section(NetTweaks.SectionAdvanced);
     public IReadOnlyList<NetPropertyViewModel> InterruptRows => Section(NetTweaks.SectionInterrupt);
     public IReadOnlyList<NetPropertyViewModel> RssRows => Section(NetTweaks.SectionRss);
-    public IReadOnlyList<NetGlobalViewModel> GlobalsLeft => Half(_globals, 0);
-    public IReadOnlyList<NetGlobalViewModel> GlobalsRight => Half(_globals, 1);
-    public IReadOnlyList<NetBindingViewModel> BindingsLeft => Half(_bindings, 0);
-    public IReadOnlyList<NetBindingViewModel> BindingsRight => Half(_bindings, 1);
+    public IReadOnlyList<NetGlobalViewModel> GlobalRows => _globals;
+    public IReadOnlyList<NetBindingViewModel> BindingRows => _bindings;
+    // On the right of each group's header: how many of its rows are not at the KOS recommended value, or how many it has.
+    internal static string Header(IReadOnlyCollection<string?> suggestions) =>
+        suggestions.Count(s => s is not null) is > 0 and var n ? Txt.NetNotRecommended(n) : Txt.SettingsCount(suggestions.Count);
+    public string AdvancedText => Header(AdvancedRows.Select(r => r.Suggestion).ToList());
+    public string InterruptText => Header(InterruptRows.Select(r => r.Suggestion).ToList());
+    public string RssText => Header(RssRows.Select(r => r.Suggestion).ToList());
+    public string GlobalsText => Txt.NetSystemWide + " · " + Header(_globals.Select(r => r.Suggestion).ToList());
+    public string BindingsText => Header(_bindings.Select(r => r.Suggestion).ToList());
     public bool HasInterrupt => InterruptRows.Count > 0;
     public bool HasRss => RssRows.Count > 0;
     public bool HasBindings => _bindings.Count > 0 || _slowLoading;
-    public string InterruptNote => NetTweaks.InterruptNote;
 
     public bool AdvancedOpen { get => _advancedOpen; set => Set(ref _advancedOpen, value); }
     public bool InterruptOpen { get => _interruptOpen; set => Set(ref _interruptOpen, value); }
@@ -406,12 +429,6 @@ public sealed class NetworkPageViewModel : PageViewModel
     List<NetPropertyViewModel> Section(string section) => _all
         .Where(p => NetTweaks.SectionOf(p.Keyword) == section && (_showUnlisted || !IsMissing(p) || p.IsPending))
         .OrderBy(p => p.IsUnlisted ? p.Property.Current is null ? 2 : 1 : 0).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-    static IReadOnlyList<T> Half<T>(IReadOnlyList<T> list, int half)
-    {
-        var mid = (list.Count + 1) / 2;
-        return half == 0 ? list.Take(mid).ToList() : list.Skip(mid).ToList();
-    }
-
     int PendingCount => _all.Count(p => p.IsModified) + _globals.Count(g => g.IsModified) + _bindings.Count(b => b.IsModified);
     bool HasErrors => _all.Any(p => p.HasError) || _globals.Any(g => g.HasError);
     public string PendingText => Txt.NicPending(PendingCount);
@@ -434,7 +451,7 @@ public sealed class NetworkPageViewModel : PageViewModel
             LoadError = Txt.NetworkReadFailed(ex.Message);
         }
         var keep = _adapter?.InstanceId;
-        Tabs = _adapters.Select((a, i) => new GpuTab(a.InstanceId, a.Physical ? $"NIC {i + 1}" : $"Virtual {i + 1}", "")).ToList();
+        Tabs = _adapters.Select(a => new NetAdapterTab(a.InstanceId, a.Name, a.Status)).ToList();
         _adapter = _adapters.FirstOrDefault(a => a.InstanceId == keep) ?? _adapters.FirstOrDefault();
         foreach (var t in _tabs) t.IsSelected = t.Key == _adapter?.InstanceId;
         Raise(nameof(HasAdapters));
@@ -460,7 +477,7 @@ public sealed class NetworkPageViewModel : PageViewModel
             var (info, props) = await Task.Run(() => (NetAdapters.Info(a), NetAdapters.Properties(a)));
             if (_adapter != a) return;
             _info = info;
-            _all = props.Select(p => new NetPropertyViewModel(p, NetAdapters.Fit(p, NetTweaks.Recommended(p.Keyword, vendor)), Changed)).ToList();
+            ShowProperties(props, vendor);
             await LoadDnsAsync(a);
         }
         catch (Exception ex)
@@ -478,12 +495,23 @@ public sealed class NetworkPageViewModel : PageViewModel
         {
             var (globals, bindings) = await NetGlobals.ReadAllAsync(a.InstanceId);
             if (_adapter != a) return;
-            _globals = globals.Select(g => new NetGlobalViewModel(g, NetTweaks.GlobalRecommended.GetValueOrDefault(g.Key), Changed)).ToList();
-            _bindings = bindings.Select(b => new NetBindingViewModel(b, NetTweaks.BindingRecommended.TryGetValue(b.ComponentId, out var r) ? r : null, Changed)).ToList();
+            ShowGlobals(globals, bindings);
         }
         catch (Exception ex) { Log.Warn($"Reading TCP/UDP settings and bindings failed: {ex.Message}"); }
         finally { if (_adapter == a) SlowLoading = false; }
         RaiseAll();
+    }
+
+    /// <summary>The adapter's properties as rows, each with what KOS recommends for this vendor (a test gives synthetic ones).</summary>
+    internal void ShowProperties(IEnumerable<NetProperty> props, string vendor) =>
+        _all = props.Select(p => new NetPropertyViewModel(p, NetAdapters.Fit(p, NetTweaks.Recommended(p.Keyword, vendor)), Changed)
+            { Note = NetTweaks.SectionOf(p.Keyword) == NetTweaks.SectionInterrupt ? NetTweaks.InterruptNote : null }).ToList();
+
+    /// <summary>The TCP/UDP settings and the adapter's bindings as rows.</summary>
+    internal void ShowGlobals(IEnumerable<NetGlobal> globals, IEnumerable<NetBinding> bindings)
+    {
+        _globals = globals.Select(g => new NetGlobalViewModel(g, NetTweaks.GlobalRecommended.GetValueOrDefault(g.Key), Changed)).ToList();
+        _bindings = bindings.Select(b => new NetBindingViewModel(b, NetTweaks.BindingRecommended.TryGetValue(b.ComponentId, out var r) ? r : null, Changed)).ToList();
     }
 
     bool _slowLoading;
@@ -496,9 +524,8 @@ public sealed class NetworkPageViewModel : PageViewModel
     void RaiseAll()
     {
         foreach (var n in new[] { nameof(AdapterName), nameof(AdapterStatus), nameof(Manufacturer), nameof(HardwareId), nameof(DriverVersion), nameof(DriverFile),
-            nameof(RegistryKey), nameof(VendorLabel), nameof(AdvancedLeft), nameof(AdvancedRight), nameof(InterruptRows), nameof(RssRows), nameof(GlobalsLeft),
-            nameof(GlobalsRight), nameof(BindingsLeft), nameof(BindingsRight), nameof(HasInterrupt), nameof(HasRss), nameof(HasBindings), nameof(InterruptNote),
-            nameof(UnlistedNote) })
+            nameof(RegistryKey), nameof(VendorLabel), nameof(AdvancedRows), nameof(InterruptRows), nameof(RssRows), nameof(GlobalRows),
+            nameof(BindingRows), nameof(HasInterrupt), nameof(HasRss), nameof(HasBindings), nameof(UnlistedNote) })
             Raise(n);
         Changed();
     }
@@ -507,6 +534,10 @@ public sealed class NetworkPageViewModel : PageViewModel
     {
         Raise(nameof(PendingText));
         Raise(nameof(HasPending));
+        foreach (var n in new[] { nameof(AdvancedText), nameof(InterruptText), nameof(RssText), nameof(GlobalsText), nameof(BindingsText) }) Raise(n);
+        _bar.Count = PendingCount;
+        // Only the adapter's own properties restart it; TCP/UDP settings and bindings don't.
+        _bar.Note = _all.Any(p => p.IsModified) ? Txt.NetApplyNote : null;
         CommandManager.InvalidateRequerySuggested();
     }
 
