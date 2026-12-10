@@ -19,10 +19,18 @@ public sealed partial class ConfigViewModel
         nameof(GameCoresOptions), nameof(SysCleanDelay), nameof(SysPurgeStandby), nameof(SysPurgeStandbyMb), nameof(SysPurgeFreeMb), nameof(SysRestrain),
         nameof(SysKeepAwake), nameof(SysDwmMmcss), nameof(SysDirector), nameof(SysHeavyThreads), nameof(SysMoveBackground),
         nameof(SysNormalizePriorities), nameof(SysAvoidInterrupts), nameof(SysWifi), nameof(SysAudio), nameof(SysRtssOsd), nameof(SysRtssFrameLimit), nameof(SysRtssKeepRunning), nameof(RtssOsdOptions), nameof(OsdPreview), nameof(RtssStatus), nameof(SysRtssLimiterMode), nameof(SelectedOsdLayout), nameof(SysRtssOsdColor), nameof(RtssGameRows),
-        nameof(TimerMode), nameof(TimerResolution), nameof(TimerOn), nameof(TimerNote) };
+        nameof(TimerMode), nameof(TimerResolution), nameof(TimerOn), nameof(TimerNote), nameof(TimerSummary),
+        nameof(GmCpuOn), nameof(GmMemoryOn), nameof(GmWindowsOn), nameof(GmDisplayOn) };
     GamemodeSystemSettings Sys => _config.Active.System;
 
     void SetSystem(Action<GamemodeSystemSettings> set, string done) => Mutate(c => set(c.Active.System), done);
+
+    // The line of each group on What it changes: how many of the group's switches are on.
+    public string GmCpuOn => OnOf(SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain);
+    public string GmMemoryOn => OnOf(SysCleanMemory, SysPurgeStandby);
+    public string GmWindowsOn => OnOf(SysStopUpdate, SysStopSearch, SysPowerPlan);
+    public string GmDisplayOn => OnOf(SysDwmMmcss, SysTransparency, SysKeepAwake, SysAudio, SysWifi);
+    internal static string OnOf(params bool[] on) => Txt.GvOnOf(on.Count(b => b), on.Length);
 
     public IReadOnlyList<KosToolbox.Core.Power.PowerPlan> PowerPlanOptions
     {

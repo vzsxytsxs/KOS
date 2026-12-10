@@ -52,6 +52,22 @@ public sealed class ViewsBaselineTests
         ["text:GcKindGame"] = "a change's chip said it; its row says it in the Status column (Txt.GcGame)",
         ["text:GcKindNever"] = "a change's chip said it; its row says it in the Status column (Txt.GcNeverAGame)",
         ["text:GvRemoveFormat"] = "the X of a change's chip is Use the built-in list in the row's drawer and menu (Txt.GcUseBuiltIn)",
+        // Stage D1: a row of What it changes is one line; its click opens the long text, which says all the short one said.
+        ["text:GmCStatesShort"] = "the row is one line; its click opens Txt.GmCStatesHelp, which says it in full",
+        ["text:GvGameCoresShort"] = "the row is one line; its click opens Txt.GvGameCoresHelp, which says it in full",
+        ["text:GmEfficiencyShort"] = "the row is one line; its click opens Txt.GmEfficiencyHelp, which says it in full",
+        ["text:GmRestrainShort"] = "the row is one line; its click opens Txt.GmRestrainHelp, which says it in full",
+        ["text:GmUpdateShort"] = "the row is one line; its click opens Txt.GmUpdateHelp, which says it in full",
+        ["text:GmSearchShort"] = "the row is one line; its click opens Txt.GmSearchHelp, which says it in full",
+        ["text:GvPlanShort"] = "the row is one line; its click opens Txt.GvPlanHelp, which says it in full",
+        ["text:GmCleanShort"] = "the row is one line; its click opens Txt.GmCleanHelp, which says it in full",
+        ["text:GvPurgeShort"] = "the row is one line; its click opens Txt.GvPurgeHelp, which says it in full",
+        ["text:GmDwmShort"] = "the row is one line; its click opens Txt.GmDwmHelp, which says it in full",
+        ["text:GmTransparencyShort"] = "the row is one line; its click opens Txt.GmTransparencyHelp, which says it in full",
+        ["text:GmAwakeShort"] = "the row is one line; its click opens Txt.GmAwakeHelp, which says it in full",
+        ["text:GmAudioShort"] = "the row is one line; its click opens Txt.GmAudioHelp, which says it in full",
+        ["text:GmWifiShort"] = "the row is one line; its click opens Txt.GmWifiHelp, which says it in full",
+        ["text:GvTimerHeader"] = "the timer is a group like the others, titled by Txt.EngStTimer",
     };
 
     internal static string Root()

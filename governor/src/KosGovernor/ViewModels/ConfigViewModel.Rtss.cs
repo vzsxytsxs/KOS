@@ -137,7 +137,17 @@ public sealed partial class ConfigViewModel
     };
 
     public IReadOnlyList<IntOption> TimerResolutionOptions => new[] { 5000, 5040, 5070, 5100, 5200, 5500, 6000, 7500, 10000 }
-        .Union(new[] { _config.Timer.Resolution }).Order().Select(v => new IntOption($"{v / 10000.0:0.0###} ms", v)).ToList();
+        .Union(new[] { _config.Timer.Resolution }).Order().Select(v => new IntOption(Ms(v), v)).ToList();
+    static string Ms(int resolution) => $"{resolution / 10000.0:0.0###} ms";
+
+    /// <summary>The timer group's line: the resolution and when the engine asks for it, or that it is left to Windows.</summary>
+    public string TimerSummary => TimerLine(_config.Timer.Mode, _config.Timer.Resolution);
+    internal static string TimerLine(TimerMode mode, int resolution) => mode switch
+    {
+        Core.TimerMode.Off => Txt.GcTimerOff,
+        Core.TimerMode.Gamemode => $"{Ms(resolution)} · {Txt.GcWhileGamemode}",
+        _ => $"{Ms(resolution)} · {Txt.GcAlways}",
+    };
 
     public TimerMode TimerMode
     {

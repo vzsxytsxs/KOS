@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:KosGovernor.Views"
+        xmlns:vm="clr-namespace:KosGovernor.ViewModels"
         xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf"
         xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
         Title="KOS Governor" Icon="/Assets/kos-governor.ico"
@@ -117,7 +118,7 @@
             <Setter Property="Background" Value="{StaticResource CardBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="{StaticResource CardRadius}" />
             <Setter Property="Padding" Value="14,12" />
         </Style>
         <Style x:Key="GmColumn" TargetType="TextBlock">
@@ -125,11 +126,11 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
         </Style>
-        <!-- A row of what gamemode changes (and of the director's settings): a switch with its name and one line, controls on the right. -->
-        <Style x:Key="ActionRow" TargetType="DockPanel"><Setter Property="MinHeight" Value="46" /></Style>
-        <Style x:Key="ActionLine" TargetType="Border"><Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" /><Setter Property="BorderThickness" Value="0,0,0,1" /></Style>
-        <Style x:Key="ActionName" TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
-        <Style x:Key="ActionDesc" TargetType="TextBlock"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+        <!-- A row of what gamemode changes (and of the director's settings): one line with its name, its controls and its switch at the right;
+             a click on the line opens what it does (the row's Content, a text). The shared SettingItem, with the text's look. -->
+        <DataTemplate x:Key="RowHelp"><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" /></DataTemplate>
+        <Style x:Key="GmRow" TargetType="Expander" BasedOn="{StaticResource SettingItem}"><Setter Property="ContentTemplate" Value="{StaticResource RowHelp}" /></Style>
+        <Style x:Key="GmName" TargetType="TextBlock"><Setter Property="FontSize" Value="13.5" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
     </Window.Resources>
 
     <DockPanel>
@@ -501,7 +502,10 @@
                                                         </Style>
                                                     </TextBlock.Style>
                                                 </TextBlock>
-                                                <TextBlock Text="{x:Static t:Txt.GmDirectorName}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{x:Static t:Txt.GmDirectorHelp}" />
+                                                <StackPanel VerticalAlignment="Center" ToolTip="{x:Static t:Txt.GmDirectorHelp}">
+                                                    <TextBlock Text="{x:Static t:Txt.GmDirectorName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{x:Static t:Txt.GmDirectorShort}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
                                             </DockPanel>
                                         </Border>
                                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
@@ -509,234 +513,182 @@
                                                 <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True"
                                                            ToolTipService.ShowsToolTipOnKeyboardFocus="True" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvSystemHelp}" ToolTip="{x:Static t:Txt.GvSystemHelp}" />
                                             </StackPanel>
-                                            <!-- the settings grouped by what they do: CPU, Windows, memory, display/audio/network; two columns of cards when maximized -->
-                                            <ItemsControl Focusable="False">
-                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="520" MaxColumns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,6,14,4">
-                                                <StackPanel>
-                                                <TextBlock Text="CPU" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmCStatesHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysCStates}" AutomationProperties.HelpText="{x:Static t:Txt.GmCStatesHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmCStatesName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmCStatesShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GvGameCoresHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <Grid DockPanel.Dock="Right"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding GameCoresOptions}" DisplayMemberPath="Label" SelectedValuePath="Spec" SelectedValue="{Binding SysGameCoresSpec}" IsEnabled="{Binding SysGameCores}" AutomationProperties.Name="{x:Static t:Txt.GvGameCores}" />
+                                        <!-- The settings grouped by what they do, each group with how many are on; the first one open. A row is one line: a click opens what it does. -->
+                                        <Expander Style="{StaticResource GroupCard}" Header="CPU" Tag="{Binding GmCpuOn}" Padding="0,0,0,4" Margin="0,0,0,10" IsExpanded="True">
+                                            <StackPanel>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmCStatesHelp}" AutomationProperties.Name="{x:Static t:Txt.GmCStatesName}" AutomationProperties.HelpText="{x:Static t:Txt.GmCStatesHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysCStates}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmCStatesName}" AutomationProperties.HelpText="{x:Static t:Txt.GmCStatesHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmCStatesName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GvGameCoresHelp}" AutomationProperties.Name="{x:Static t:Txt.GvGameCores}" AutomationProperties.HelpText="{x:Static t:Txt.GvGameCoresHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysGameCores}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GvGameCores}" AutomationProperties.HelpText="{x:Static t:Txt.GvGameCoresHelp}" />
+                                                            <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding GameCoresOptions}" DisplayMemberPath="Label" SelectedValuePath="Spec" SelectedValue="{Binding SysGameCoresSpec}" IsEnabled="{Binding SysGameCores}" AutomationProperties.Name="{x:Static t:Txt.GvGameCores}" />
                                                             <TextBlock Text="{x:Static t:Txt.GvChooseCores}" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="{Binding SysGameCoresSpec, Converter={StaticResource VisibleIf}, ConverterParameter=null}" />
-                                                        </Grid>
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysGameCores}" AutomationProperties.HelpText="{x:Static t:Txt.GvGameCoresHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GvGameCores}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GvGameCoresShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmEfficiencyHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysBackgroundEfficiency}" AutomationProperties.HelpText="{x:Static t:Txt.GmEfficiencyHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmEfficiencyName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmEfficiencyShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmRestrainHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysRestrain}" AutomationProperties.HelpText="{x:Static t:Txt.GmRestrainHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmRestrainName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmRestrainShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                </StackPanel>
-                                            </Border>
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,6,14,4">
-                                                <StackPanel>
-                                                <TextBlock Text="Windows" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmUpdateHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysStopUpdate}" AutomationProperties.HelpText="{x:Static t:Txt.GmUpdateHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmUpdateName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmUpdateShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmSearchHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysStopSearch}" AutomationProperties.HelpText="{x:Static t:Txt.GmSearchHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmSearchName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmSearchShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GvPlanHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <Grid DockPanel.Dock="Right"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding PowerPlanOptions}" DisplayMemberPath="Name" SelectedValuePath="Id" SelectedValue="{Binding SysPowerPlanId}" IsEnabled="{Binding SysPowerPlan}" AutomationProperties.Name="{x:Static t:Txt.PowerPlan}" />
-                                                            <TextBlock Text="{x:Static t:Txt.GvChoosePlan}" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="{Binding SysPowerPlanId, Converter={StaticResource VisibleIf}, ConverterParameter=null}" />
-                                                        </Grid>
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysPowerPlan}" AutomationProperties.HelpText="{x:Static t:Txt.GvPlanHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.PowerPlan}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GvPlanShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                </StackPanel>
-                                            </Border>
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,6,14,4">
-                                                <StackPanel>
-                                                <TextBlock Text="{x:Static t:Txt.GcMemory}" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmCleanHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <Grid DockPanel.Dock="Right"><ComboBox Style="{StaticResource CompactCombo}" Width="110" ItemsSource="{Binding CleanDelayOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SysCleanDelay}" IsEnabled="{Binding SysCleanMemory}" ToolTip="{x:Static t:Txt.GvCleanDelayTip}" AutomationProperties.Name="{x:Static t:Txt.GvCleanDelayName}" /></Grid>
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysCleanMemory}" AutomationProperties.HelpText="{x:Static t:Txt.GmCleanHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmCleanName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmCleanShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GvPurgeHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding SysPurgeStandby}">
+                                                            </Grid>
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GvGameCores}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmEfficiencyHelp}" AutomationProperties.Name="{x:Static t:Txt.GmEfficiencyName}" AutomationProperties.HelpText="{x:Static t:Txt.GmEfficiencyHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysBackgroundEfficiency}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmEfficiencyName}" AutomationProperties.HelpText="{x:Static t:Txt.GmEfficiencyHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmEfficiencyName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmRestrainHelp}" AutomationProperties.Name="{x:Static t:Txt.GmRestrainName}" AutomationProperties.HelpText="{x:Static t:Txt.GmRestrainHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysRestrain}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmRestrainName}" AutomationProperties.HelpText="{x:Static t:Txt.GmRestrainHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmRestrainName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                            </StackPanel>
+                                        </Expander>
+                                        <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.GcMemory}" Tag="{Binding GmMemoryOn}" Padding="0,0,0,4" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmCleanHelp}" AutomationProperties.Name="{x:Static t:Txt.GmCleanName}" AutomationProperties.HelpText="{x:Static t:Txt.GmCleanHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysCleanMemory}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmCleanName}" AutomationProperties.HelpText="{x:Static t:Txt.GmCleanHelp}" />
+                                                            <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"><ComboBox Style="{StaticResource CompactCombo}" Width="110" ItemsSource="{Binding CleanDelayOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SysCleanDelay}" IsEnabled="{Binding SysCleanMemory}" ToolTip="{x:Static t:Txt.GvCleanDelayTip}" AutomationProperties.Name="{x:Static t:Txt.GvCleanDelayName}" /></Grid>
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmCleanName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GvPurgeHelp}" AutomationProperties.Name="{x:Static t:Txt.GvPurgeName}" AutomationProperties.HelpText="{x:Static t:Txt.GvPurgeHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysPurgeStandby}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GvPurgeName}" AutomationProperties.HelpText="{x:Static t:Txt.GvPurgeHelp}" />
+                                                            <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Orientation="Horizontal" IsEnabled="{Binding SysPurgeStandby}">
                                                             <ComboBox Style="{StaticResource CompactCombo}" Width="96" ItemsSource="{Binding MemoryMbOptions}" SelectedItem="{Binding SysPurgeStandbyMb}" ItemStringFormat="{}{0:N0} MB" ToolTip="{x:Static t:Txt.GvStandbyOver}" AutomationProperties.Name="{x:Static t:Txt.GvStandbyOver}" />
                                                             <ComboBox Style="{StaticResource CompactCombo}" Width="96" Margin="4,0,0,0" ItemsSource="{Binding MemoryMbOptions}" SelectedItem="{Binding SysPurgeFreeMb}" ItemStringFormat="{}{0:N0} MB" ToolTip="{x:Static t:Txt.GvAndFreeUnder}" AutomationProperties.Name="{x:Static t:Txt.GvFreeUnder}" />
-                                                        </StackPanel>
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysPurgeStandby}" AutomationProperties.HelpText="{x:Static t:Txt.GvPurgeHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GvPurgeName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GvPurgeShort}" />
                                                             </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                </StackPanel>
-                                            </Border>
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,6,14,4">
-                                                <StackPanel>
-                                                <TextBlock Text="{x:Static t:Txt.GvDisplayAudioNetwork}" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,2" />
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmDwmHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysDwmMmcss}" AutomationProperties.HelpText="{x:Static t:Txt.GmDwmHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmDwmName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmDwmShort}" />
-                                                                <TextBlock Text="{Binding DwmMmcssProblem}" Style="{StaticResource ActionDesc}" TextWrapping="Wrap" TextTrimming="None" Foreground="{StaticResource WarningBrush}" Visibility="{Binding DwmMmcssProblem, Converter={StaticResource VisibleIf}, ConverterParameter=text}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmTransparencyHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysTransparency}" AutomationProperties.HelpText="{x:Static t:Txt.GmTransparencyHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmTransparencyName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmTransparencyShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmAwakeHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysKeepAwake}" AutomationProperties.HelpText="{x:Static t:Txt.GmAwakeHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmAwakeName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmAwakeShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmAudioHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysAudio}" AutomationProperties.HelpText="{x:Static t:Txt.GmAudioHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmAudioName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmAudioShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmWifiHelp}">
-                                                    <StackPanel>
-                                                    <DockPanel Style="{StaticResource ActionRow}">
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysWifi}" AutomationProperties.HelpText="{x:Static t:Txt.GmWifiHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmWifiName}" />
-                                                                <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmWifiShort}" />
-                                                            </StackPanel>
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                </StackPanel>
-                                            </Border>
-                                            </ItemsControl>
-                                        <!-- Timer resolution -->
-                                        <Border Style="{StaticResource GmCard}" Margin="0,10,0,0" HorizontalAlignment="Left" MinWidth="360">
-                                            <StackPanel>
-                                                <TextBlock Style="{StaticResource PanelLabel}" Text="{x:Static t:Txt.GvTimerHeader}" />
-                                                <!-- The resolution, big; dimmed (disabled) while the mode is Off. -->
-                                                <ComboBox ItemsSource="{Binding TimerResolutionOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TimerResolution}"
-                                                          IsEnabled="{Binding TimerOn}" HorizontalAlignment="Left" MinWidth="150" MinHeight="40" FontSize="22" FontWeight="SemiBold"
-                                                          AutomationProperties.Name="{x:Static t:Txt.EngStTimer}">
-                                                    <ComboBox.ItemContainerStyle>
-                                                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
-                                                            <Setter Property="FontSize" Value="12" />
-                                                            <Setter Property="FontWeight" Value="Normal" />
-                                                        </Style>
-                                                    </ComboBox.ItemContainerStyle>
-                                                </ComboBox>
-                                                <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding TimerModeOptions}" SelectedValuePath="Value" SelectedValue="{Binding TimerMode}"
-                                                         Margin="0,10,0,0" AutomationProperties.Name="{x:Static t:Txt.GvWhen}"
-                                                         ToolTip="{x:Static t:Txt.GvTimerTip}" />
-                                                <TextBlock Text="{Binding TimerNote}" Foreground="{StaticResource WarningBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0"
-                                                           Visibility="{Binding TimerNote, Converter={StaticResource VisibleIf}, ConverterParameter=text}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GvPurgeName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
                                             </StackPanel>
-                                        </Border>
+                                        </Expander>
+                                        <Expander Style="{StaticResource GroupCard}" Header="Windows" Tag="{Binding GmWindowsOn}" Padding="0,0,0,4" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmUpdateHelp}" AutomationProperties.Name="{x:Static t:Txt.GmUpdateName}" AutomationProperties.HelpText="{x:Static t:Txt.GmUpdateHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysStopUpdate}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmUpdateName}" AutomationProperties.HelpText="{x:Static t:Txt.GmUpdateHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmUpdateName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmSearchHelp}" AutomationProperties.Name="{x:Static t:Txt.GmSearchName}" AutomationProperties.HelpText="{x:Static t:Txt.GmSearchHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysStopSearch}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmSearchName}" AutomationProperties.HelpText="{x:Static t:Txt.GmSearchHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmSearchName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GvPlanHelp}" AutomationProperties.Name="{x:Static t:Txt.PowerPlan}" AutomationProperties.HelpText="{x:Static t:Txt.GvPlanHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysPowerPlan}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.PowerPlan}" AutomationProperties.HelpText="{x:Static t:Txt.GvPlanHelp}" />
+                                                            <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding PowerPlanOptions}" DisplayMemberPath="Name" SelectedValuePath="Id" SelectedValue="{Binding SysPowerPlanId}" IsEnabled="{Binding SysPowerPlan}" AutomationProperties.Name="{x:Static t:Txt.PowerPlan}" />
+                                                            <TextBlock Text="{x:Static t:Txt.GvChoosePlan}" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="{Binding SysPowerPlanId, Converter={StaticResource VisibleIf}, ConverterParameter=null}" />
+                                                            </Grid>
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.PowerPlan}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                            </StackPanel>
+                                        </Expander>
+                                        <Expander Header="{x:Static t:Txt.GvDisplayAudioNetwork}" Tag="{Binding GmDisplayOn}" Padding="0,0,0,4" Margin="0,0,0,10">
+                                            <Expander.Style>
+                                                <!-- Open from the start when a setting in it has a warning to show. -->
+                                                <Style TargetType="Expander" BasedOn="{StaticResource GroupCard}">
+                                                    <Setter Property="IsExpanded" Value="True" />
+                                                    <Style.Triggers><DataTrigger Binding="{Binding DwmMmcssProblem}" Value="{x:Null}"><Setter Property="IsExpanded" Value="False" /></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </Expander.Style>
+                                            <StackPanel>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmDwmHelp}" AutomationProperties.Name="{x:Static t:Txt.GmDwmName}" AutomationProperties.HelpText="{x:Static t:Txt.GmDwmHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysDwmMmcss}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmDwmName}" AutomationProperties.HelpText="{x:Static t:Txt.GmDwmHelp}" />
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmDwmName}" />
+                                                                <TextBlock Text="{Binding DwmMmcssProblem}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,6" Visibility="{Binding DwmMmcssProblem, Converter={StaticResource VisibleIf}, ConverterParameter=text}" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmTransparencyHelp}" AutomationProperties.Name="{x:Static t:Txt.GmTransparencyName}" AutomationProperties.HelpText="{x:Static t:Txt.GmTransparencyHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysTransparency}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmTransparencyName}" AutomationProperties.HelpText="{x:Static t:Txt.GmTransparencyHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmTransparencyName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmAwakeHelp}" AutomationProperties.Name="{x:Static t:Txt.GmAwakeName}" AutomationProperties.HelpText="{x:Static t:Txt.GmAwakeHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysKeepAwake}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmAwakeName}" AutomationProperties.HelpText="{x:Static t:Txt.GmAwakeHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmAwakeName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmAudioHelp}" AutomationProperties.Name="{x:Static t:Txt.GmAudioName}" AutomationProperties.HelpText="{x:Static t:Txt.GmAudioHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysAudio}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmAudioName}" AutomationProperties.HelpText="{x:Static t:Txt.GmAudioHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmAudioName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmWifiHelp}" AutomationProperties.Name="{x:Static t:Txt.GmWifiName}" AutomationProperties.HelpText="{x:Static t:Txt.GmWifiHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysWifi}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmWifiName}" AutomationProperties.HelpText="{x:Static t:Txt.GmWifiHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmWifiName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                            </StackPanel>
+                                        </Expander>
+                                        <!-- Timer resolution (all profiles) -->
+                                        <Expander Header="{x:Static t:Txt.EngStTimer}" Tag="{Binding TimerSummary}" Padding="14,0,14,10" Margin="0,0,0,10">
+                                            <Expander.Style>
+                                                <Style TargetType="Expander" BasedOn="{StaticResource GroupCard}">
+                                                    <Setter Property="IsExpanded" Value="True" />
+                                                    <Style.Triggers><DataTrigger Binding="{Binding TimerNote}" Value="{x:Null}"><Setter Property="IsExpanded" Value="False" /></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </Expander.Style>
+                                            <StackPanel>
+                                                <Border Style="{StaticResource FieldRow}">
+                                                    <DockPanel>
+                                                        <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding TimerResolutionOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TimerResolution}" IsEnabled="{Binding TimerOn}" MinWidth="150" AutomationProperties.Name="{x:Static t:Txt.EngStTimer}" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvResolution}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                </Border>
+                                                <Border Style="{StaticResource FieldRow}">
+                                                    <DockPanel>
+                                                        <ListBox DockPanel.Dock="Right" Style="{StaticResource SegmentList}" ItemsSource="{Binding TimerModeOptions}" SelectedValuePath="Value" SelectedValue="{Binding TimerMode}" AutomationProperties.Name="{x:Static t:Txt.GvWhen}" ToolTip="{x:Static t:Txt.GvTimerTip}" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvWhen}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                </Border>
+                                                <TextBlock Text="{Binding TimerNote}" Foreground="{StaticResource WarningBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding TimerNote, Converter={StaticResource VisibleIf}, ConverterParameter=text}" />
+                                            </StackPanel>
+                                        </Expander>
                                         <!-- What gamemode changes for comfort (peripherals, light, equalizer, screen) and per game lives in KOS Toolbox › Games. -->
-                                        <Border Style="{StaticResource GmCard}" Margin="0,10,0,0">
+                                        <Border Style="{StaticResource GmCard}">
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvOpenGames}" Command="{Binding OpenGamesCommand}"
                                                         VerticalAlignment="Center" ToolTip="{x:Static t:Txt.GvOpenGamesTip}" />
@@ -1116,29 +1068,69 @@
                                 <!-- Director › Settings: the director's options, of the active profile (applied while gamemode is on). -->
                                 <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=DirectorSettings}" VerticalScrollBarVisibility="Auto">
                                     <StackPanel Margin="22,6,22,20" MaxWidth="760" HorizontalAlignment="Left">
-                                        <Border Style="{StaticResource GmCard}" Padding="14,4,14,4">
-                                            <Border Style="{StaticResource ActionLine}" ToolTip="{x:Static t:Txt.GmDirectorHelp}">
-                                                <StackPanel>
-                                                <DockPanel Style="{StaticResource ActionRow}">
-                                                    <Grid DockPanel.Dock="Right"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding HeavyThreadOptions}" SelectedItem="{Binding SysHeavyThreads}" ItemStringFormat="{x:Static t:Txt.GvBusiestThreads}" IsEnabled="{Binding SysDirector}" AutomationProperties.Name="{x:Static t:Txt.GmHeavyName}" ToolTip="{x:Static t:Txt.GmHeavyHelp}" /></Grid>
-                                                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysDirector}" AutomationProperties.HelpText="{x:Static t:Txt.GmDirectorHelp}">
-                                                        <StackPanel>
-                                                            <TextBlock Style="{StaticResource ActionName}" Text="{x:Static t:Txt.GmDirectorName}" />
-                                                            <TextBlock Style="{StaticResource ActionDesc}" Text="{x:Static t:Txt.GmDirectorShort}" />
-                                                        </StackPanel>
-                                                    </CheckBox>
-                                                </DockPanel>
-                                                <Border Margin="46,2,0,8" Padding="12,8" Background="{StaticResource ControlBrush}" CornerRadius="6" IsEnabled="{Binding SysDirector}"
-                                                        Visibility="{Binding SysDirector, Converter={StaticResource BoolToVis}}">
-                                                    <StackPanel>
-                                                        <CheckBox IsChecked="{Binding SysMoveBackground}" Margin="0,2" Content="{x:Static t:Txt.GmMoveName}" ToolTip="{x:Static t:Txt.GmMoveHelp}" />
-                                                        <CheckBox IsChecked="{Binding SysNormalizePriorities}" Margin="0,2" Content="{x:Static t:Txt.GmNormalizeName}" ToolTip="{x:Static t:Txt.GmNormalizeHelp}" />
-                                                        <CheckBox IsChecked="{Binding SysAvoidInterrupts}" Margin="0,2" Content="{x:Static t:Txt.GmInterruptsName}" ToolTip="{x:Static t:Txt.GmInterruptsHelp}" />
-                                                    </StackPanel>
-                                                </Border>
-                                                </StackPanel>
-                                            </Border>
+                                        <!-- The director and its three options, each a row: a click on the line opens what it does. The three need the director on. -->
+                                        <Border Style="{StaticResource Card}" Padding="0,2,0,4" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <Expander Style="{StaticResource GmRow}" BorderThickness="0" Content="{x:Static t:Txt.GmDirectorHelp}" AutomationProperties.Name="{x:Static t:Txt.GmDirectorName}" AutomationProperties.HelpText="{x:Static t:Txt.GmDirectorHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysDirector}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmDirectorName}" AutomationProperties.HelpText="{x:Static t:Txt.GmDirectorHelp}" />
+                                                            <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding HeavyThreadOptions}" SelectedItem="{Binding SysHeavyThreads}" ItemStringFormat="{x:Static t:Txt.GvBusiestThreads}" IsEnabled="{Binding SysDirector}" AutomationProperties.Name="{x:Static t:Txt.GmHeavyName}" ToolTip="{x:Static t:Txt.GmHeavyHelp}" /></Grid>
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmDirectorName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmMoveHelp}" AutomationProperties.Name="{x:Static t:Txt.GmMoveName}" AutomationProperties.HelpText="{x:Static t:Txt.GmMoveHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysMoveBackground}" IsEnabled="{Binding SysDirector}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmMoveName}" AutomationProperties.HelpText="{x:Static t:Txt.GmMoveHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmMoveName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmNormalizeHelp}" AutomationProperties.Name="{x:Static t:Txt.GmNormalizeName}" AutomationProperties.HelpText="{x:Static t:Txt.GmNormalizeHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysNormalizePriorities}" IsEnabled="{Binding SysDirector}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmNormalizeName}" AutomationProperties.HelpText="{x:Static t:Txt.GmNormalizeHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmNormalizeName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmInterruptsHelp}" AutomationProperties.Name="{x:Static t:Txt.GmInterruptsName}" AutomationProperties.HelpText="{x:Static t:Txt.GmInterruptsHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysAvoidInterrupts}" IsEnabled="{Binding SysDirector}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmInterruptsName}" AutomationProperties.HelpText="{x:Static t:Txt.GmInterruptsHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmInterruptsName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
+                                            </StackPanel>
                                         </Border>
+                                        <!-- The rules it follows, for the Now tab to make sense; the numbers are the engine's own. -->
+                                        <Border Style="{StaticResource Card}" Padding="14,10,14,4" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <TextBlock Text="{x:Static t:Txt.GvDirHow}" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                                <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Left" Width="230" Text="{x:Static t:Txt.GvDirHowOwn}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvDirHowOwnText}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </Border>
+                                                <Border Style="{StaticResource FieldRow}">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Left" Width="230" Text="{x:Static t:Txt.GvDirHowWide}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                                        <TextBlock Text="{x:Static vm:DirectorViewModel.HowWide}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </Border>
+                                                <Border Style="{StaticResource FieldRow}">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Left" Width="230" Text="{x:Static t:Txt.GvDirHowAlone}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvDirHowAloneText}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Text="{x:Static t:Txt.GcDirIdleSummary}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </ScrollViewer>
 
