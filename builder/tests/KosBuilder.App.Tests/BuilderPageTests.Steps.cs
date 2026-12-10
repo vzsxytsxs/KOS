@@ -166,11 +166,13 @@ public partial class BuilderPageTests
 
         page.UtilmanSegments.ChooseCommand.Execute("on"); // choosing is not building: the High-risk question comes with Build
         Assert.Equal("on", page.SelectedUtilman.Value);
+        Assert.Equal(["on"], page.UtilmanSegments.Items.Where(i => i.IsSelected).Select(i => i.Key));
         page.SelectedUtilman = page.UtilmanChoices[0];
         Assert.Equal(["off"], page.UtilmanSegments.Items.Where(i => i.IsSelected).Select(i => i.Key));
 
         page.AntiCheatSegments.ChooseCommand.Execute("off");
         Assert.Equal("off", page.SelectedAntiCheat.Value);
+        Assert.Equal(["off"], page.AntiCheatSegments.Items.Where(i => i.IsSelected).Select(i => i.Key));
     }
 
     // ---------- the view, read as source ----------
