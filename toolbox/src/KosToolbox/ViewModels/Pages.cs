@@ -81,15 +81,20 @@ public sealed class GroupViewModel : ObservableObject
 
 public sealed record TabViewModel(string Title, IReadOnlyList<GroupViewModel> Groups);
 
-/// <summary>A filter of the Tweaks page, over what its rows already read (nothing new is checked): its name with how many rows of the
-/// tab it shows.</summary>
-public sealed class CatalogFilter(string key, Func<int, string> text, Func<ICatalogItem, bool> shows) : ObservableObject
+/// <summary>A chip of a page's filter row: its name with how many rows it shows.</summary>
+public class CountChip(string key, Func<int, string> text) : ObservableObject
 {
     int _count;
     public string Key { get; } = key;
-    public Func<ICatalogItem, bool> Shows { get; } = shows;
     public int Count { get => _count; set { if (Set(ref _count, value)) Raise(nameof(Text)); } }
     public string Text => text(_count);
+}
+
+/// <summary>A filter of the Tweaks page, over what its rows already read (nothing new is checked): its name with how many rows of the
+/// tab it shows.</summary>
+public sealed class CatalogFilter(string key, Func<int, string> text, Func<ICatalogItem, bool> shows) : CountChip(key, text)
+{
+    public Func<ICatalogItem, bool> Shows { get; } = shows;
 
     internal static bool NotKos(ICatalogItem i) => i is TweakViewModel { NotKosValue: true };
     internal static bool Restart(ICatalogItem i) => i is TweakViewModel { RebootPending: true };

@@ -308,8 +308,11 @@ public static partial class Txt
     public static string ShowAdvancedSettings => L("Show advanced settings", "Mostrar configurações avançadas");
     public static string PlanIsActive => L("This plan is active. Saved changes take effect right away.", "Este plano está ativo. Mudanças salvas valem na hora.");
     public static string PlanNotActive => L("You're editing a plan that isn't active. Changes are saved to it; Activate makes it the active plan.", "Este plano não está ativo. As mudanças são salvas nele; Ativar o torna o plano ativo.");
-    public static string PowerEditorNote => L("Plan editor: changes stay pending until Apply. The ⋯ button of a setting has a custom value, the Windows default and showing it in Windows power options. Settings Windows doesn't describe are read-only.",
-        "Editor de planos: as mudanças ficam pendentes até Aplicar. O botão ⋯ de uma configuração tem um valor personalizado, o padrão do Windows e a opção de mostrá-la nas opções de energia do Windows. Configurações que o Windows não descreve são só leitura.");
+    public static string PowerEditorNote => L("Plan editor: changes stay pending until Apply. An opened setting has a custom value, the Windows default and showing it in Windows power options. Settings Windows doesn't describe are read-only.",
+        "Editor de planos: as mudanças ficam pendentes até Aplicar. Uma configuração aberta tem um valor personalizado, o padrão do Windows e a opção de mostrá-la nas opções de energia do Windows. Configurações que o Windows não descreve são só leitura.");
+    public static string PowerFilterAll(int n) => L($"All {n}", $"Todas {n}");
+    public static string PowerFilterChanged(int n) => L($"Changed {n}", $"Mudadas {n}");
+    public static string PowerFixFirst => L("A value is not valid: correct it or discard it first.", "Um valor não é válido: corrija ou descarte primeiro.");
     public static string PowerNoMatches => L("No setting matches the filter.", "Nenhuma configuração corresponde ao filtro.");
     public static string PowerEnterNumber => L("Enter a whole number (decimal, or hexadecimal starting with 0x).", "Digite um número inteiro (decimal, ou hexadecimal começando com 0x).");
     public static string PlanNotConfirmed => L("Windows didn't confirm the plan change.", "O Windows não confirmou a troca de plano.");
