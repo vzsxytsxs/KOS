@@ -29,7 +29,7 @@ public sealed class RulesPageTests
         Assert.DoesNotContain("RuleRowTemplate\"", Regex.Replace(ViewsBaselineTests.Sources(".xaml"), "GamemodeRuleRowTemplate", ""));   // the other row is gone
 
         // The titles sit on the row's own columns.
-        var header = ProcessesPageTests.Between(Rules, "<!-- Same columns as GamemodeRuleRowTemplate. -->", "<ItemsControl ");
+        var header = ProcessesPageTests.Between(Rules, "<!-- Same columns as GamemodeRuleRowTemplate", "<TextBlock DockPanel.Dock=\"Top\"");
         Assert.Equal(new[] { "*", "1.4*", "110" }, Columns(header));
         Assert.Equal(Columns(header), Columns(Row));
         Assert.Contains("<TextBlock Text=\"{x:Static t:Txt.FwColProgram}\" Style=\"{StaticResource GmColumn}\"", header);
@@ -44,8 +44,23 @@ public sealed class RulesPageTests
         Assert.Equal(1, Count(Rules, "Command=\"{Binding AddRuleCommand}\""));
         Assert.Equal(1, Count(Rules, "Command=\"{Binding AddFromOpenCommand}\""));
         Assert.Equal(1, Count(Rules, "Text=\"{Binding RuleSearch, UpdateSourceTrigger=PropertyChanged}\""));
-        Assert.Contains("Text=\"{x:Static t:Txt.GvNoRules}\"", Rules);
         Assert.Contains("Visibility=\"{Binding RuleRows, Converter={StaticResource VisibleIf}, ConverterParameter=empty}\"", Rules);
+        // The line of an empty list is under the titles, as on the Programs tab.
+        var titles = Rules.IndexOf("Txt.GvWhatChanges}", StringComparison.Ordinal);
+        var empty = Rules.IndexOf("<TextBlock DockPanel.Dock=\"Top\" Text=\"{x:Static t:Txt.GvNoRules}\"", StringComparison.Ordinal);
+        Assert.True(titles > 0 && empty > titles && empty < Rules.IndexOf("<ItemsControl ", StringComparison.Ordinal));
+
+        // The titles end where the rows end: the list keeps its scroll bar's place (10) whether it shows or not, 4 and 10 beside it.
+        Assert.Contains("Height=\"28\" Margin=\"14,0,24,0\">", header);
+        Assert.Contains("Focusable=\"False\" Margin=\"14,0,4,0\"", Rules);
+        Assert.Contains("<ScrollViewer Focusable=\"False\" VerticalScrollBarVisibility=\"Visible\" Padding=\"0,0,10,0\"><ItemsPresenter /></ScrollViewer>", Rules);
+    }
+
+    [Fact]
+    public void The_side_bar_says_the_app_s_name_on_top()
+    {
+        var bar = ProcessesPageTests.Between(Xaml, "<!-- ===== Sidebar:", "<!-- The profile and gamemode. -->");
+        Assert.Contains("<TextBlock DockPanel.Dock=\"Top\" Text=\"KOS Governor\" FontFamily=\"{StaticResource DisplayFont}\" FontSize=\"14\" FontWeight=\"SemiBold\"", bar);
     }
 
     [Fact]

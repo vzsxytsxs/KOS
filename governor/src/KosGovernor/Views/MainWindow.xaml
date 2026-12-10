@@ -203,6 +203,8 @@
 
             <!-- ===== Sidebar: the sections; the profile and gamemode at the foot ===== -->
             <DockPanel Margin="8,8,8,10">
+                <!-- The app's name on top, as in the Toolbox's side bar. -->
+                <TextBlock DockPanel.Dock="Top" Text="KOS Governor" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="SemiBold" Margin="10,6,10,12" />
                 <!-- The profile and gamemode. -->
                 <StackPanel DockPanel.Dock="Bottom">
                     <Button x:Name="ProfileButton" Style="{StaticResource Small}" Click="OnProfileMenu" MinHeight="30" Padding="10,0"
@@ -450,10 +452,8 @@
                                         </StackPanel>
                                         <TextBox Width="220" HorizontalAlignment="Right" MinHeight="26" Tag="{x:Static t:Txt.GvSearch}" Text="{Binding RuleSearch, UpdateSourceTrigger=PropertyChanged}" />
                                     </Grid>
-                                    <TextBlock DockPanel.Dock="Top" Text="{x:Static t:Txt.GvNoRules}" Foreground="{StaticResource TextSecondaryBrush}" Margin="22,10"
-                                               Visibility="{Binding RuleRows, Converter={StaticResource VisibleIf}, ConverterParameter=empty}" />
-                                    <!-- Same columns as GamemodeRuleRowTemplate. -->
-                                    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Height="28" Margin="14,0">
+                                    <!-- Same columns as GamemodeRuleRowTemplate; the right margin is the list's (4, and its scroll bar's 10 and 10). -->
+                                    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Height="28" Margin="14,0,24,0">
                                         <Grid VerticalAlignment="Center">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -464,12 +464,14 @@
                                             <TextBlock Grid.Column="1" Text="{x:Static t:Txt.GvWhatChanges}" Style="{StaticResource GmColumn}" />
                                         </Grid>
                                     </Border>
+                                    <TextBlock DockPanel.Dock="Top" Text="{x:Static t:Txt.GvNoRules}" Foreground="{StaticResource TextSecondaryBrush}" Margin="22,10"
+                                               Visibility="{Binding RuleRows, Converter={StaticResource VisibleIf}, ConverterParameter=empty}" />
                                     <!-- The Programs tab's rows; a profile can hold hundreds of rules, so only the rows in sight are built. -->
                                     <ItemsControl ItemsSource="{Binding RuleRows}" ItemTemplate="{StaticResource GamemodeRuleRowTemplate}" Focusable="False" Margin="14,0,4,0"
                                                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.Template>
-                                            <ControlTemplate TargetType="ItemsControl"><ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" Padding="0,0,10,0"><ItemsPresenter /></ScrollViewer></ControlTemplate>
+                                            <ControlTemplate TargetType="ItemsControl"><ScrollViewer Focusable="False" VerticalScrollBarVisibility="Visible" Padding="0,0,10,0"><ItemsPresenter /></ScrollViewer></ControlTemplate>
                                         </ItemsControl.Template>
                                     </ItemsControl>
                                 </DockPanel>
