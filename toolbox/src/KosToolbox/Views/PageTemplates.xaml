@@ -1589,7 +1589,7 @@
                             <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.AbResults}" Margin="0,0,0,8" />
                             <Grid Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ab0" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab1" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab2" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab3" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab4" />
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab1" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab2" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab3" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab4" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbMetric}" Margin="0,0,24,0" />
                                 <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbBefore}" Margin="0,0,24,0" />
@@ -1602,9 +1602,9 @@
                                     <DataTemplate>
                                         <Grid Margin="0,3">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="ab0" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab1" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab2" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab3" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab4" />
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab1" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab2" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab3" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab4" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Metric}" Margin="0,0,24,0" />
+                                            <TextBlock Text="{Binding Metric}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Metric}" Margin="0,0,24,0" />
                                             <TextBlock Grid.Column="1" Text="{Binding Before}" Margin="0,0,24,0" />
                                             <TextBlock Grid.Column="2" Text="{Binding After}" Margin="0,0,24,0" />
                                             <TextBlock Grid.Column="3" Text="{Binding Change}" Margin="0,0,24,0" />

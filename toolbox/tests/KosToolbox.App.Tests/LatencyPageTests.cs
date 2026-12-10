@@ -1448,15 +1448,18 @@ public sealed class LatencyPageTests : IDisposable
     }
 
     [Fact]
-    public void TheAbResultsColumnsAreAsWideAsTheirWidestText_HeaderAndRowsTogether()
+    public void TheAbResultsFiguresAndVerdictAreNeverCut_OnlyTheMetricsNameGivesWay()
     {
         // star columns cut the verdict ("Nenhuma diferença mensurável") in a normal window in Portuguese
         var xaml = AntiCheatViewModelTests.Source("Views", "PageTemplates.xaml");
         var card = xaml[xaml.IndexOf("Txt.AbResults}", StringComparison.Ordinal)..xaml.IndexOf("{Binding Evidence}", StringComparison.Ordinal)];
-        Assert.Contains("<StackPanel Grid.IsSharedSizeScope=\"True\">\r\n                            <TextBlock Style=\"{StaticResource CardTitle}\" Text=\"{x:Static t:Txt.AbResults}\"", xaml);
-        for (var i = 0; i < 5; i++) Assert.Equal(2, Count(card, $"<ColumnDefinition Width=\"Auto\" SharedSizeGroup=\"ab{i}\" />")); // the header's and the rows'
-        Assert.DoesNotContain("*\"", card);
-        Assert.DoesNotContain("TextTrimming", card);
+        Assert.Matches("<StackPanel Grid.IsSharedSizeScope=\"True\">\\s*<TextBlock Style=\"\\{StaticResource CardTitle\\}\" Text=\"\\{x:Static t:Txt.AbResults\\}\"", xaml);
+        // the four columns of figures are as wide as their widest text, header and rows together; the name takes what is left
+        for (var i = 1; i < 5; i++) Assert.Equal(2, Count(card, $"<ColumnDefinition Width=\"Auto\" SharedSizeGroup=\"ab{i}\" />"));
+        Assert.Equal(2, Count(card, "<ColumnDefinition Width=\"*\" /><ColumnDefinition Width=\"Auto\" SharedSizeGroup=\"ab1\" />"));
+        Assert.Equal(2, Count(card, "*\""));
+        Assert.Contains("<TextBlock Text=\"{Binding Metric}\" TextTrimming=\"CharacterEllipsis\" ToolTip=\"{Binding Metric}\" Margin=\"0,0,24,0\" />", card);
+        Assert.Equal(1, Count(card, "TextTrimming"));
     }
 
     sealed class FakeAbTweaks : IAbTweaks
