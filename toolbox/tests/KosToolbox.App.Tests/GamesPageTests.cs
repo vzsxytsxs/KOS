@@ -832,6 +832,7 @@ public sealed class GamesPageTests : IDisposable
     [Fact]
     public async Task ASearchThatHidesEveryGameSaysSo_AnEmptyLibraryKeepsItsOwnWords()
     {
+        Assert.False(new GamesPageViewModel(new FakeHost()).NoMatches);   // no game read yet: not "nothing matches"
         var (page, _) = await Open();
         Assert.False(page.NoMatches);
         var raised = new List<string?>();
