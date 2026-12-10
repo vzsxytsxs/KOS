@@ -55,9 +55,12 @@ public sealed class OnReleaseTests
             OnRelease.SetCommand(list, chosen);
             list.SelectedIndex = 1;                                                       // set by the view model (a read): the list has no focus
             Assert.Equal(0, chosen.Runs);
-            Assert.True(OnRelease.IsChoice(focusWithin: true, list, list));               // the focus in it and the change its own
-            Assert.False(OnRelease.IsChoice(focusWithin: false, list, list));
-            Assert.False(OnRelease.IsChoice(focusWithin: true, new ComboBox(), list));    // a list inside one of its items changed: not this list's choice
+            // What the handler asks, with the event it gets (a test has no keyboard focus to give: it says so).
+            SelectionChangedEventArgs From(object source) => new(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent, Array.Empty<object>(), new object[] { "b" }) { Source = source };
+            Assert.True(OnRelease.IsChoice(list, From(list), focusWithin: true));          // the focus in it and the change its own
+            Assert.False(OnRelease.IsChoice(list, From(list), focusWithin: false));
+            Assert.False(OnRelease.IsChoice(list, From(list)));                            // asked as the handler does: the list has no focus here
+            Assert.False(OnRelease.IsChoice(list, From(new ComboBox()), focusWithin: true)); // a list inside one of its items changed: not this list's choice
         }
         finally { source.Dispose(); }
     });

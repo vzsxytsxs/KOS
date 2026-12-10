@@ -33,7 +33,7 @@ public static partial class Txt
     public static string GpuVram => "VRAM";
     public static string GpuPcie => L("PCIe link", "Link PCIe");
     public static string GpuPState => L("Dynamic P-state", "P-state dinâmico");
-    public static string GpuFanSpeed => L("Fan speed", "Velocidade da ventoinha");
+    public static string GpuFanSpeed => L("Fan speed", "Ventoinha");
     public static string GpuThermalSlowdown => L("Thermal slowdown", "Redução térmica");
     public static string GpuHotspot => L("Hotspot temperature", "Temperatura do hotspot");
     public static string GpuMemoryJunction => L("Memory junction", "Junção da memória");
@@ -59,8 +59,8 @@ public static partial class Txt
     // ---------- tuning ----------
     public static string GpuTuningNote => L("Overclocking can make games, apps or the driver crash, and a wrong fan speed can overheat the card. Changes reset when the driver or Windows restarts; \"Apply at sign-in\" writes them again at every sign-in, and opening the toolbox applies the chosen profile. Changing these values needs administrator rights.", "O overclock pode travar jogos, aplicativos ou o driver, e uma velocidade de ventoinha errada pode superaquecer a placa. As mudanças voltam ao padrão quando o driver ou o Windows reinicia; \"Aplicar no login\" as grava de novo a cada login, e abrir o Toolbox aplica o perfil escolhido. Mudar estes valores exige direitos de administrador.");
     public static string GpuPowerLimit => L("Power limit (W)", "Limite de energia (W)");
-    public static string GpuCoreOffset => L("Core clock offset (MHz)", "Offset do clock do núcleo (MHz)");
-    public static string GpuMemOffset => L("Memory clock offset (MHz)", "Offset do clock da memória (MHz)");
+    public static string GpuCoreOffset => L("Core clock offset (MHz)", "Offset do núcleo (MHz)");
+    public static string GpuMemOffset => L("Memory clock offset (MHz)", "Offset da memória (MHz)");
     public static string GpuFan => L("Fan speed (%)", "Velocidade da ventoinha (%)");
     public static string GpuThermalLimit => L("Temperature target (°C)", "Alvo de temperatura (°C)");
     public static string GpuVfCurve => L("V/F curve", "Curva V/F");

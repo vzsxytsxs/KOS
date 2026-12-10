@@ -24,7 +24,7 @@
          What is changed all the time in one card (volume, default, format), a row each; exclusive mode and the enhancements in a closed group
          whose header says how they stand. -->
     <DataTemplate x:Key="AudioDeviceCards">
-        <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+        <StackPanel>
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <!-- Volume (the slider's limits come before its value, so nothing is ever coerced and written back) and mute. -->
