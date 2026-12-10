@@ -50,20 +50,32 @@ public abstract class PageViewModel(string key, string title, string glyph, stri
     public object? Drawer { get => _drawer; set => Set(ref _drawer, value); }
 }
 
-public sealed class GroupViewModel(string title, IReadOnlyList<ICatalogItem> items) : ObservableObject
+public sealed class GroupViewModel : ObservableObject
 {
     bool _isExpanded = true;
+
+    public GroupViewModel(string title, IReadOnlyList<ICatalogItem> items)
+    {
+        Title = Txt.CatalogHeading(title);
+        Items = _shown = items;
+        // The header follows its own rows, on every page that shows a group (Tweaks, GPU, Services, Power). Weakly: the search
+        // results build new groups over the same rows at each query, and a row must not keep every one of them alive.
+        foreach (var t in items.OfType<TweakViewModel>())
+            System.ComponentModel.PropertyChangedEventManager.AddHandler(t, RowChanged, nameof(TweakViewModel.NotKosValue));
+    }
+
+    void RowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Raise(nameof(CountText));
+
     /// <summary>The catalog group's English key, shown in the language (Txt.CatalogHeading); pages group and order by the key.</summary>
-    public string Title { get; } = Txt.CatalogHeading(title);
-    public IReadOnlyList<ICatalogItem> Items { get; } = items;
-    IReadOnlyList<ICatalogItem> _shown = items;
+    public string Title { get; }
+    public IReadOnlyList<ICatalogItem> Items { get; }
+    IReadOnlyList<ICatalogItem> _shown;
     /// <summary>The rows a filter of the page leaves (all of them without one); a group with none is not drawn.</summary>
     public IReadOnlyList<ICatalogItem> Shown { get => _shown; private set { if (Set(ref _shown, value)) Raise(nameof(IsVisible)); } }
     public bool IsVisible => _shown.Count > 0;
     internal void Show(Func<ICatalogItem, bool> filter) => Shown = Items.Where(filter).ToList();
     /// <summary>On the right of the group's card header: "6 settings", or how many of them are not at the KOS value.</summary>
     public string CountText => Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count);
-    internal void Changed() => Raise(nameof(CountText));
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 
@@ -110,15 +122,14 @@ public sealed class CatalogPageViewModel : PageViewModel
         ];
         _filter = Filters[0];
         ShowFilters = !singleTab && HasKosDefaults;
-        // the counts follow the rows as they are read and changed; the rows shown change only with the filter or the tab
-        foreach (var tab in Tabs)
-            foreach (var g in tab.Groups)
-                foreach (var t in g.Items.OfType<TweakViewModel>())
+        // The counts follow the rows as they are read and changed; the rows shown change only with the filter or the tab.
+        // Only the page that shows the filters listens (it is built once; the search results are built at each query).
+        if (ShowFilters)
+            foreach (var tab in Tabs)
+                foreach (var t in tab.Groups.SelectMany(g => g.Items).OfType<TweakViewModel>())
                     t.PropertyChanged += (_, e) =>
                     {
-                        if (e.PropertyName is not (nameof(TweakViewModel.NotKosValue) or nameof(TweakViewModel.RebootPending))) return;
-                        g.Changed();
-                        if (ReferenceEquals(tab, _selectedTab)) Count();
+                        if ((e.PropertyName is nameof(TweakViewModel.NotKosValue) or nameof(TweakViewModel.RebootPending)) && ReferenceEquals(tab, _selectedTab)) Count();
                     };
         Count();
     }

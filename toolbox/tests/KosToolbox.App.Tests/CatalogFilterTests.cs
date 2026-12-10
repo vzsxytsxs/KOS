@@ -79,6 +79,22 @@ public sealed class CatalogFilterTests : IDisposable
     }
 
     [Fact]
+    public async Task AGroupsHeaderFollowsItsOwnRows_OnAnyPageThatShowsAGroup()
+    {
+        // GPU, Services and Power show groups without the catalog page: the group itself listens to its rows
+        var row = Row("a", "Performance", "Timers", Tweak.On);
+        var group = new GroupViewModel("Timers", [row, Row("b", "Performance", "Timers", null)]);
+        var told = 0;
+        group.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(GroupViewModel.CountText)) told++; };
+        Assert.Equal(Txt.SettingsCount(2), group.CountText);
+
+        await row.RefreshAsync();                                                  // reads "off"; its KOS value is "on"
+
+        Assert.NotEqual(0, told);                                                  // told at least once (a read raises it more than once)
+        Assert.Equal(Txt.SettingsNotKos(1), group.CountText);
+    }
+
+    [Fact]
     public void APageWithoutKosDefaultsOrOfOneTabHasNoFilters()
     {
         Assert.False(new CatalogPageViewModel("x", "X", "i", "", [Row("a", "Performance", "Timers", null)]).ShowFilters);
