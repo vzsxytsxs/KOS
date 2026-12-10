@@ -1293,6 +1293,8 @@
         <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
         <!-- Without this, filtering the list moves the selection to the first visible row. -->
         <Setter Property="IsSynchronizedWithCurrentItem" Value="False" />
+        <!-- A click selects its row: the rows can move under a pressed mouse (a drawer that opens narrows the sheet). -->
+        <Setter Property="w:ListClick.NoDrag" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBox">
