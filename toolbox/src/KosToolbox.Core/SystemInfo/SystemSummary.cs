@@ -3,7 +3,10 @@ using Microsoft.Win32;
 
 namespace KosToolbox.Core.SystemInfo;
 
-public sealed record InfoRow(string Label, string Value);
+public sealed record InfoRow(string Label, string Value)
+{
+    public override string ToString() => $"{Label}: {Value}"; // what UI Automation reads for the row
+}
 
 /// <summary>KOS and system data read from the registry (read-only).</summary>
 public static class SystemSummary

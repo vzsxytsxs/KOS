@@ -18,6 +18,8 @@ public abstract class GameField : ObservableObject
         ResetCommand = new RelayCommand(Reset);
     }
 
+    public override string ToString() => Label; // what UI Automation reads for the field
+
     public string Label { get; }
     /// <summary>A game's page (false: Every game).</summary>
     public bool IsGame { get; }
