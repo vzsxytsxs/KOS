@@ -2,60 +2,65 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
+                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf"
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
     <!-- ===================== Latency › Frames (PresentMon capture, saved captures, comparison) ===================== -->
     <!-- Shown by the Latency page's Frames tab (a ContentControl in PageTemplates.xaml). Uses Theme.xaml, Templates.xaml and GpuTemplates.xaml (GpuSwitch). -->
 
-    <Style x:Key="FramesColumnHead" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
-        <Setter Property="FontSize" Value="11" />
-    </Style>
-
+    <!-- A saved capture in the list: its box (for the comparison), its name, and when it was taken with its average. A selected row opens the
+         window's drawer (CaptureDrawer below) with the program, the 1 % low and what can be done with the capture. -->
     <DataTemplate DataType="{x:Type vm:CaptureRowViewModel}">
-        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,5">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="28" />
-                    <ColumnDefinition Width="*" MinWidth="180" />
-                    <ColumnDefinition Width="130" />
-                    <ColumnDefinition Width="120" />
-                    <ColumnDefinition Width="90" />
-                    <ColumnDefinition Width="90" />
-                    <ColumnDefinition Width="Auto" SharedSizeGroup="FramesActions" />
-                </Grid.ColumnDefinitions>
-                <CheckBox IsChecked="{Binding IsPicked}" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.FramesCompareTip}" AutomationProperties.Name="{Binding Name}" />
-                <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Margin="0,0,12,0"
-                           Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
-                <TextBox Grid.Column="1" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,12,0" MaxLength="120"
-                         Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Static t:Txt.FramesRename}">
-                    <TextBox.InputBindings>
-                        <KeyBinding Key="Return" Command="{Binding DataContext.RenameCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                    </TextBox.InputBindings>
-                </TextBox>
-                <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{Binding Program}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                <TextBlock Grid.Column="3" Style="{StaticResource Secondary}" Text="{Binding Date}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="4" Text="{Binding Average}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="5" Text="{Binding Low1}" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="6" Orientation="Horizontal">
-                    <Button Content="{x:Static t:Txt.FramesLoad}" Margin="0,0,6,0" CommandParameter="{Binding}"
-                            Command="{Binding DataContext.LoadCaptureCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                    <Button Margin="0,0,6,0" CommandParameter="{Binding}" Command="{Binding DataContext.RenameCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                <Setter Property="Content" Value="{x:Static t:Txt.FramesRename}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsRenaming}" Value="True"><Setter Property="Content" Value="{x:Static t:Txt.FramesRenameDone}" /></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <Button Content="{x:Static t:Txt.FramesExport}" Margin="0,0,6,0" CommandParameter="{Binding}"
-                            Command="{Binding DataContext.ExportCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                    <Button Content="{x:Static t:Txt.FramesDelete}" CommandParameter="{Binding}"
-                            Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                </StackPanel>
+        <DockPanel>
+            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsPicked}" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="{x:Static t:Txt.FramesCompareTip}"
+                      AutomationProperties.Name="{Binding Name}" />
+            <StackPanel>
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                <TextBlock Style="{StaticResource OneLine}"><Run Text="{Binding Date, Mode=OneWay}" />, <Run Text="{Binding Average, Mode=OneWay}" /></TextBlock>
+            </StackPanel>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- The window's drawer for the selected capture: what it is, then Load, Rename, Export and Delete (Delete asks first, as before). -->
+    <DataTemplate DataType="{x:Type vm:CaptureDrawer}">
+        <StackPanel>
+            <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Row.Name}" TextWrapping="Wrap"
+                       Visibility="{Binding Row.IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
+            <TextBox Text="{Binding Row.EditName, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" MaxLength="120"
+                     Visibility="{Binding Row.IsRenaming, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Static t:Txt.FramesRename}">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Return" Command="{Binding Frames.RenameCommand}" CommandParameter="{Binding Row}" />
+                </TextBox.InputBindings>
+            </TextBox>
+            <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesProgram}" Margin="0,2,14,2" />
+                <TextBlock Grid.Column="1" Text="{Binding Row.Program}" TextWrapping="Wrap" Margin="0,2" />
+                <TextBlock Grid.Row="1" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ColDate}" Margin="0,2,14,2" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Row.Date}" Margin="0,2" />
+                <TextBlock Grid.Row="2" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesAverage}" Margin="0,2,14,2" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Row.Average}" Margin="0,2" />
+                <TextBlock Grid.Row="3" Style="{StaticResource Secondary}" Text="1 % low" Margin="0,2,14,2" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Row.Low1}" Margin="0,2" />
             </Grid>
-        </Border>
+            <WrapPanel Margin="0,12,0,-6">
+                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.FramesLoad}" MinWidth="92" Margin="0,0,8,6"
+                        Command="{Binding Frames.LoadCaptureCommand}" CommandParameter="{Binding Row}" />
+                <Button Margin="0,0,8,6" Command="{Binding Frames.RenameCommand}" CommandParameter="{Binding Row}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Setter Property="Content" Value="{x:Static t:Txt.FramesRename}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Row.IsRenaming}" Value="True"><Setter Property="Content" Value="{x:Static t:Txt.FramesRenameDone}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="{x:Static t:Txt.FramesExport}" Margin="0,0,8,6" Command="{Binding Frames.ExportCommand}" CommandParameter="{Binding Row}" />
+                <Button Content="{x:Static t:Txt.FramesDelete}" Margin="0,0,8,6" Command="{Binding Frames.DeleteCommand}" CommandParameter="{Binding Row}" />
+            </WrapPanel>
+        </StackPanel>
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type vm:CompareRowViewModel}">
@@ -87,33 +92,40 @@
 
     <DataTemplate DataType="{x:Type vm:FramesViewModel}">
         <StackPanel>
-            <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding NeedsAdmin, Converter={StaticResource BoolToVis}}">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesNeedsAdmin}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap" />
-                    <Button Grid.Column="1" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Command="{Binding RestartAsAdminCommand}" />
-                </Grid>
+            <!-- Needs administrator: says what to do. -->
+            <Border Style="{StaticResource StateCard}" Margin="0,0,0,10" Visibility="{Binding NeedsAdmin, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.RestartAsAdmin}" VerticalAlignment="Center" Margin="12,0,0,0" Command="{Binding RestartAsAdminCommand}" />
+                    <Ellipse DockPanel.Dock="Left" Style="{StaticResource StateDot}" Fill="{StaticResource WarningBrush}" Margin="0,0,12,0" />
+                    <TextBlock Text="{x:Static t:Txt.FramesNeedsAdmin}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
             </Border>
+            <!-- The line of controls (how the test works is behind its (i)), then what the last capture or load said. -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"
-                               Text="{x:Static t:Txt.FramesIntro}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding MissingNote}" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0"
-                               Visibility="{Binding MissingNote, Converter={StaticResource NotEmptyToVis}}" />
-                    <WrapPanel Margin="0,12,0,0">
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesProgram}" VerticalAlignment="Center" Margin="0,0,6,6" />
-                        <TextBox Text="{Binding Program, UpdateSourceTrigger=PropertyChanged}" Tag="game.exe" MinWidth="180" Margin="0,0,6,6" VerticalAlignment="Center"
-                                 AutomationProperties.Name="{x:Static t:Txt.FramesProgram}" ToolTip="{x:Static t:Txt.FramesProgramTip}" />
+                    <WrapPanel Margin="0,0,0,-6">
+                        <!-- a label never ends a row with its control on the next one -->
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesProgram}" VerticalAlignment="Center" Margin="0,0,6,6" />
+                            <TextBox Text="{Binding Program, UpdateSourceTrigger=PropertyChanged}" Tag="game.exe" MinWidth="180" Margin="0,0,6,6" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{x:Static t:Txt.FramesProgram}" ToolTip="{x:Static t:Txt.FramesProgramTip}" />
+                        </StackPanel>
                         <ComboBox ItemsSource="{Binding Programs}" SelectedItem="{Binding PickedProgram}" MinWidth="200" Margin="0,0,6,6"
                                   AutomationProperties.Name="{x:Static t:Txt.FramesOpenPrograms}" ToolTip="{x:Static t:Txt.FramesOpenProgramsTip}" />
-                        <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding RefreshProgramsCommand}" Margin="0,0,16,6" ToolTip="{x:Static t:Txt.FramesRefreshProgramsTip}" AutomationProperties.Name="{x:Static t:Txt.FramesRefreshPrograms}" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesDuration}" VerticalAlignment="Center" Margin="0,0,6,6" />
-                        <ComboBox ItemsSource="{Binding Durations}" SelectedItem="{Binding Duration}" DisplayMemberPath="Label" MinWidth="90" Margin="0,0,16,6" AutomationProperties.Name="{x:Static t:Txt.FramesDuration}" />
+                        <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding RefreshProgramsCommand}" Margin="0,0,16,6" ToolTip="{x:Static t:Txt.FramesRefreshProgramsTip}"
+                                AutomationProperties.Name="{x:Static t:Txt.FramesRefreshPrograms}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesDuration}" VerticalAlignment="Center" Margin="0,0,6,6" />
+                            <ComboBox ItemsSource="{Binding Durations}" SelectedItem="{Binding Duration}" DisplayMemberPath="Label" MinWidth="90" Margin="0,0,16,6" AutomationProperties.Name="{x:Static t:Txt.FramesDuration}" />
+                        </StackPanel>
                         <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.FramesCapture}" Command="{Binding CaptureCommand}" MinWidth="90" Margin="0,0,8,6" />
-                        <Button Content="{x:Static t:Txt.FramesSave}" Command="{Binding SaveCaptureCommand}" Margin="0,0,0,6"
+                        <Button Content="{x:Static t:Txt.FramesSave}" Command="{Binding SaveCaptureCommand}" Margin="0,0,8,6"
                                 Visibility="{Binding CanSave, Converter={StaticResource BoolToVis}}" />
+                        <ContentControl Content="{x:Static t:Txt.FramesIntro}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Center" Margin="0,0,0,6" />
                     </WrapPanel>
-                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}">
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding MissingNote}" Foreground="{StaticResource WarningBrush}" Margin="0,10,0,0"
+                               Visibility="{Binding MissingNote, Converter={StaticResource NotEmptyToVis}}" />
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
                                 <Style.Triggers>
@@ -125,50 +137,64 @@
                 </StackPanel>
             </Border>
 
-            <!-- Saved captures -->
-            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
-                <StackPanel Grid.IsSharedSizeScope="True">
-                    <DockPanel Margin="0,0,0,8">
-                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.FramesCaptures}" VerticalAlignment="Center" />
-                        <WrapPanel HorizontalAlignment="Right">
-                            <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.FramesAutoSave}" IsChecked="{Binding AutoSave}" ToolTip="{x:Static t:Txt.FramesAutoSaveTip}"
-                                      VerticalAlignment="Center" Margin="0,0,16,0" />
-                            <Button Content="{x:Static t:Txt.FramesImport}" Command="{Binding ImportCommand}" ToolTip="{x:Static t:Txt.FramesImportTip}" Margin="0,0,8,0" />
-                            <Button Content="{x:Static t:Txt.OpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,0" />
-                            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.FramesCompare}" Command="{Binding CompareCommand}" ToolTip="{x:Static t:Txt.FramesCompareTip}" MinWidth="90" />
-                        </WrapPanel>
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesNoCaptures}" TextWrapping="Wrap"
-                               Visibility="{Binding HasCaptures, Converter={StaticResource InverseBoolToVis}}" />
-                    <Grid Margin="0,0,0,4" Visibility="{Binding HasCaptures, Converter={StaticResource BoolToVis}}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="28" />
-                            <ColumnDefinition Width="*" MinWidth="180" />
-                            <ColumnDefinition Width="130" />
-                            <ColumnDefinition Width="120" />
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="FramesActions" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="1" Style="{StaticResource FramesColumnHead}" Text="{x:Static t:Txt.ColName}" />
-                        <TextBlock Grid.Column="2" Style="{StaticResource FramesColumnHead}" Text="{x:Static t:Txt.FramesProgram}" />
-                        <TextBlock Grid.Column="3" Style="{StaticResource FramesColumnHead}" Text="{x:Static t:Txt.ColDate}" />
-                        <TextBlock Grid.Column="4" Style="{StaticResource FramesColumnHead}" Text="{x:Static t:Txt.FramesAverage}" />
-                        <TextBlock Grid.Column="5" Style="{StaticResource FramesColumnHead}" Text="1 % low" />
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding Captures}" Focusable="False" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding CapturesNote}" TextWrapping="Wrap" Margin="0,6,0,0"
-                               Visibility="{Binding CapturesNote, Converter={StaticResource NotEmptyToVis}}" />
+            <!-- One capture (the fresh one or a loaded one) at the left, the saved captures in a 300 px column at the right. With no capture shown
+                 the saved ones take the whole width (the trigger at the end). -->
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,10,0" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
+                    <!-- four in a row beside the captures in a normal window, two with the drawer open -->
+                    <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False" Margin="0,0,0,10">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="150" Spacing="10" MaxColumns="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <ComboBox ItemsSource="{Binding Graphs}" SelectedItem="{Binding Graph}" DisplayMemberPath="Label" MinWidth="220" HorizontalAlignment="Left" Margin="0,0,0,8"
+                                      AutomationProperties.Name="{x:Static t:Txt.FramesGraphLabel}" />
+                            <v:DataPlot Series="{Binding Series}" StyleKind="{Binding PlotStyle}" XTitle="{Binding XTitle}" YTitle="{Binding YTitle}" Height="280" />
+                        </StackPanel>
+                    </Border>
+                    <!-- Every figure of the capture (percentiles, present mode, tearing...), closed until asked for -->
+                    <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.Details}" Padding="14,0,14,14" Margin="0,0,0,10">
+                        <StackPanel Margin="0,10,0,0">
+                            <ItemsControl ItemsSource="{Binding Results}" Grid.IsSharedSizeScope="True" Focusable="False">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="400" MaxColumns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesLowsNote}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
-            </Border>
 
-            <!-- Comparison of 2 to 4 saved captures -->
+                <!-- Saved captures -->
+                <Border x:Name="captures" Grid.Column="1" Width="300" Style="{StaticResource Card}" Margin="0,0,0,10" VerticalAlignment="Top">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.FramesCompare}" Command="{Binding CompareCommand}" ToolTip="{x:Static t:Txt.FramesCompareTip}" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.FramesCaptures}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.FramesNoCaptures}" ToolTip="{x:Static t:Txt.FramesNoCaptures}"
+                                   Visibility="{Binding HasCaptures, Converter={StaticResource InverseBoolToVis}}" />
+                        <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding Captures}" SelectedItem="{Binding SelectedCapture, Mode=TwoWay}" MaxHeight="420" Margin="-10,0"
+                                 AutomationProperties.Name="{x:Static t:Txt.FramesCaptures}" Visibility="{Binding HasCaptures, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Style="{StaticResource OneLine}" Text="{Binding CapturesNote}" ToolTip="{Binding CapturesNote}" Margin="0,6,0,0"
+                                   Visibility="{Binding CapturesNote, Converter={StaticResource NotEmptyToVis}}" />
+                        <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.FramesAutoSave}" IsChecked="{Binding AutoSave}" ToolTip="{x:Static t:Txt.FramesAutoSaveTip}"
+                                  HorizontalAlignment="Left" Margin="0,12,0,0" />
+                        <WrapPanel Margin="0,10,0,-6">
+                            <Button Content="{x:Static t:Txt.FramesImport}" Command="{Binding ImportCommand}" ToolTip="{x:Static t:Txt.FramesImportTip}" Margin="0,0,8,6" />
+                            <Button Content="{x:Static t:Txt.OpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,6" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Comparison of 2 to 4 saved captures, under the rest, the whole width -->
             <StackPanel Visibility="{Binding IsComparing, Converter={StaticResource BoolToVis}}">
                 <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.FramesCloseCompare}" Command="{Binding CloseCompareCommand}" />
                             <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.FramesComparison}" VerticalAlignment="Center" />
+                            <ContentControl Content="{x:Static t:Txt.FramesLowsNote}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Center" HorizontalAlignment="Left" />
                         </DockPanel>
                         <!-- 210 + 4 × 175 px: fits the narrowest page without a scroller of its own (which would catch the wheel) -->
                         <DockPanel Margin="0,0,0,4">
@@ -181,7 +207,6 @@
                             </ItemsControl>
                         </DockPanel>
                         <ItemsControl ItemsSource="{Binding CompareRows}" Focusable="False" />
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesLowsNote}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="0,0,0,10">
@@ -195,25 +220,13 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
-
-            <!-- One capture: the fresh one or a loaded one -->
-            <StackPanel Visibility="{Binding IsComparing, Converter={StaticResource InverseBoolToVis}}">
-                <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <ItemsControl ItemsSource="{Binding Results}" Grid.IsSharedSizeScope="True" Focusable="False">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" VerticalAlignment="Top" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        </ItemsControl>
-                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FramesLowsNote}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <ComboBox ItemsSource="{Binding Graphs}" SelectedItem="{Binding Graph}" DisplayMemberPath="Label" MinWidth="220" HorizontalAlignment="Left" Margin="0,0,0,8"
-                                  AutomationProperties.Name="{x:Static t:Txt.FramesGraphLabel}" />
-                        <v:DataPlot Series="{Binding Series}" StyleKind="{Binding PlotStyle}" XTitle="{Binding XTitle}" YTitle="{Binding YTitle}" Height="280" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
         </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding HasResults}" Value="False">
+                <Setter TargetName="captures" Property="Grid.Column" Value="0" />
+                <Setter TargetName="captures" Property="Grid.ColumnSpan" Value="2" />
+                <Setter TargetName="captures" Property="Width" Value="Auto" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 </ResourceDictionary>

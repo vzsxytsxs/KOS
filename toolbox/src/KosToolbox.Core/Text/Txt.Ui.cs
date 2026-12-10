@@ -470,6 +470,7 @@ public static partial class Txt
     public static string FramesFrameTime => L("Frame time", "Tempo de quadro");
     public static string FramesFrameTimeValue(double medianMs, double maxMs) => L($"median {medianMs:0.00} ms · worst {maxMs:0.0} ms", $"mediana {medianMs:0.00} ms · pior {maxMs:0.0} ms");
     public static string FramesSpikes => L("Spikes", "Picos");
+    public static string FramesSpikesOver(double ms) => L($"over {ms:0.0} ms", $"acima de {ms:0.0} ms");
     public static string FramesSpikesValue(int spikes) => L($"{spikes:N0} frame(s) over twice the median", $"{spikes:N0} quadro(s) acima do dobro da mediana");
     public static string FramesWorstAverage => L("Worst 1 % / 0.1 % average", "Média dos piores 1 % / 0.1 %");
     public static string FramesPercentile99 => L("99th / 99.9th percentile", "Percentil 99 / 99.9");

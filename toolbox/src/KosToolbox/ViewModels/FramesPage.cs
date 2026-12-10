@@ -57,6 +57,20 @@ public sealed partial class FramesViewModel : ObservableObject
     public string? Status { get => _status; private set => Set(ref _status, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
     public IReadOnlyList<InfoRow> Results { get => _results; private set => Set(ref _results, value); }
+    /// <summary>The numbers that decide, big: average, the two lows (each with its frame time) and the spikes (with the frame time that counts as one); the rest is in <see cref="Results"/>.</summary>
+    public IReadOnlyList<SummaryTile> Tiles { get => _tiles; private set => Set(ref _tiles, value); }
+    IReadOnlyList<SummaryTile> _tiles = Array.Empty<SummaryTile>();
+    internal static IReadOnlyList<SummaryTile> TilesOf(FrameReport r)
+    {
+        static string Ms(double fps) => fps > 0 ? $"{1000 / fps:0.0} ms" : "";
+        return new SummaryTile[]
+        {
+            new(Txt.FramesAverage, $"{r.AverageFps:0.0} FPS", Ms(r.AverageFps), ToolTip: Txt.FramesAverageValue(r.AverageFps, r.Frames, r.Seconds)),
+            new("1 % low", $"{r.Low1Fps:0.0} FPS", Ms(r.Low1Fps)),
+            new("0.1 % low", $"{r.Low01Fps:0.0} FPS", Ms(r.Low01Fps)),
+            new(Txt.FramesSpikes, r.Spikes.ToString("N0"), Txt.FramesSpikesOver(2 * r.MedianMs), r.Spikes > 0, Txt.FramesSpikesValue(r.Spikes)),
+        };
+    }
     public IReadOnlyList<IReadOnlyList<Point>>? Series { get => _series; private set => Set(ref _series, value); }
     public bool HasResults => _results.Count > 0;
 
@@ -103,6 +117,7 @@ public sealed partial class FramesViewModel : ObservableObject
     public void Show(FrameReport r)
     {
         Results = Format(r);
+        Tiles = TilesOf(r);
         Raise(nameof(HasResults));
         (_shown, _shownTimes) = (r.FrameTimesMs, FrameStats.Cumulative(r.FrameTimesMs));
         Plot();

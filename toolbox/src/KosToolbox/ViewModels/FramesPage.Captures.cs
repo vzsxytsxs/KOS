@@ -28,6 +28,7 @@ public sealed class CaptureRowViewModel(SavedCapture capture) : ObservableObject
     public bool IsRenaming { get => _isRenaming; set => Set(ref _isRenaming, value); }
     public string EditName { get => _editName; set => Set(ref _editName, value ?? ""); }
     public void Renamed() => Raise(nameof(Name));
+    public override string ToString() => Name; // what UI Automation reads for the row
 }
 
 public sealed record CompareCellViewModel(string Text, string Diff, bool Worse);
@@ -60,6 +61,7 @@ public sealed partial class FramesViewModel
             new(Txt.FramesGraphPercentiles, FrameGraph.Percentiles), new(Txt.FramesGraphHistogram, FrameGraph.Histogram),
         };
         (_graph, _compareGraph) = (Graphs[0], CompareGraphs[0]);
+        Captures.CollectionChanged += (_, _) => { if (_selected is not null && !Captures.Contains(_selected)) SelectedCapture = null; };
         SaveCaptureCommand = new RelayCommand(SaveUnsaved, () => _unsaved is not null);
         LoadCaptureCommand = new RelayCommand(p => { if (p is CaptureRowViewModel r) Load(r.Capture); });
         RenameCommand = new RelayCommand(p => { if (p is CaptureRowViewModel r) Rename(r); });
@@ -73,6 +75,9 @@ public sealed partial class FramesViewModel
 
     public ObservableCollection<CaptureRowViewModel> Captures { get; } = new();
     public bool HasCaptures => Captures.Count > 0;
+    /// <summary>The capture whose row is selected: the page opens the window's drawer for it. A capture that left the list is no longer selected.</summary>
+    public CaptureRowViewModel? SelectedCapture { get => _selected; set => Set(ref _selected, value); }
+    CaptureRowViewModel? _selected;
     /// <summary>Damaged files left out, and how many are ticked for the comparison.</summary>
     public string? CapturesNote { get => _capturesNote; private set => Set(ref _capturesNote, value); }
     public bool CanSave => _unsaved is not null;

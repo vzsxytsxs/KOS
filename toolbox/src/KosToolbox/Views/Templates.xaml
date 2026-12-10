@@ -225,6 +225,12 @@
             </Button.Template>
         </Button>
     </DataTemplate>
+    <!-- How a test works: the paragraph that lay open on each Latency tab, behind an (i) at the end of the tab's controls. The content is the text. -->
+    <DataTemplate x:Key="NoteIcon">
+        <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.Name="{x:Static t:Txt.HowItWorks}" AutomationProperties.HelpText="{Binding}" Margin="2,1,0,0">
+            <TextBlock.ToolTip><ToolTip MaxWidth="520"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+        </TextBlock>
+    </DataTemplate>
     <!-- A strip of tiles: as many per row as fit at 170 px. -->
     <Style x:Key="TileStrip" TargetType="ItemsControl">
         <Setter Property="Focusable" Value="False" />
