@@ -1,0 +1,46 @@
+using System.Collections;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace KosToolbox.Wpf;
+
+/// <summary>
+/// What a filtered list says when the search or the filter hides every row. <c>Text</c> on a list of the <c>DataList</c> mold is that
+/// sentence; it shows only while the list has rows to filter and none passes, so a list that is still being read, or that has
+/// nothing to list, stays with the page's own words for that. A page that hands the list its rows already filtered says so itself
+/// with <c>When</c>. A list of another mold shows its own line while <c>Showing</c>.
+/// </summary>
+public static class NoMatch
+{
+    public static readonly DependencyProperty TextProperty = DependencyProperty.RegisterAttached("Text", typeof(string), typeof(NoMatch),
+        new PropertyMetadata(null, (d, e) =>
+        {
+            if (d is not ItemsControl list || e.OldValue is not null) return;   // the handler lives and dies with the list's own Items
+            ((INotifyCollectionChanged)list.Items).CollectionChanged += (_, _) => Update(list);
+            Update(list);
+        }));
+
+    public static string? GetText(DependencyObject d) => (string?)d.GetValue(TextProperty);
+    public static void SetText(DependencyObject d, string? value) => d.SetValue(TextProperty, value);
+
+    static readonly DependencyPropertyKey ShowingKey = DependencyProperty.RegisterAttachedReadOnly("Showing", typeof(bool), typeof(NoMatch), new PropertyMetadata(false));
+    public static readonly DependencyProperty ShowingProperty = ShowingKey.DependencyProperty;
+    public static bool GetShowing(DependencyObject d) => (bool)d.GetValue(ShowingProperty);
+
+    /// <summary>For a list whose rows come already filtered: the page's own "there are rows, none passes".</summary>
+    public static readonly DependencyProperty WhenProperty = DependencyProperty.RegisterAttached("When", typeof(bool), typeof(NoMatch),
+        new PropertyMetadata(false, (d, _) => { if (d is ItemsControl list) Update(list); }));
+    public static bool GetWhen(DependencyObject d) => (bool)d.GetValue(WhenProperty);
+    public static void SetWhen(DependencyObject d, bool value) => d.SetValue(WhenProperty, value);
+
+    static void Update(ItemsControl list) => list.SetValue(ShowingKey, list.Items.IsEmpty && (GetWhen(list) || HasRows(list.ItemsSource)));
+
+    /// <summary>Whether what the list is made from has any row, shown or not.</summary>
+    internal static bool HasRows(IEnumerable? source)
+    {
+        if (source is ICollectionView view) source = view.SourceCollection;
+        return source switch { null => false, ICollection c => c.Count > 0, _ => source.GetEnumerator().MoveNext() };
+    }
+}

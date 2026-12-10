@@ -426,7 +426,9 @@
                                         </WrapPanel>
                                     </StackPanel>
                                 </ContentControl>
-                                <ListView x:Name="List" Style="{StaticResource GridList}" ItemsSource="{Binding View}" SelectionMode="Extended"
+                                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.NothingMatches}" TextWrapping="Wrap" Margin="22,10"
+                                           Visibility="{Binding (w:NoMatch.Showing), ElementName=List, Converter={StaticResource BoolToVis}}" />
+                                <ListView x:Name="List" w:NoMatch.Text="{x:Static t:Txt.NothingMatches}" Style="{StaticResource GridList}" ItemsSource="{Binding View}" SelectionMode="Extended"
                                           BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
                                           ContextMenuOpening="OnMenu" MouseDoubleClick="OnDoubleClick" SelectionChanged="OnSelectionChanged">
                                     <ListView.ContextMenu>

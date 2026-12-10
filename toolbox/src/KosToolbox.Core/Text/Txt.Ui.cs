@@ -697,7 +697,7 @@ public static partial class Txt
         frameworks ? $"{size} para baixar, mais os frameworks abaixo que o aplicativo pede e este PC ainda não tem." : $"{size} para baixar.");
     public static string StoreUnreachable(string message) => L($"The Store couldn't be reached: {message}", $"Não foi possível acessar a Store: {message}");
     public static string StoreSearching(string query) => L($"Searching the Store for \"{query}\"…", $"Buscando \"{query}\" na Store…");
-    public static string StoreNothingFound(string query) => L($"No free app found for \"{query}\".", $"Nenhum aplicativo gratuito encontrado para \"{query}\".");
+    public static string StoreNothingFound(string query) => L($"No free app found for \"{query}\". Try another name.", $"Nenhum aplicativo gratuito encontrado para \"{query}\". Tente outro nome.");
     public static string StorePickApp => L("Pick the app to see its packages.", "Escolha o aplicativo para ver os pacotes dele.");
     public static string StoreInstalledReport(string title, int frameworks) => L($"{title} is installed{(frameworks > 0 ? $" with {frameworks} framework(s) it needed" : "")}; it's in the Start menu.", $"{title} está instalado{(frameworks > 0 ? $" com {frameworks} framework(s) de que precisava" : "")}; ele está no menu Iniciar.");
     public static string StoreInstalledToast(string title) => L($"{title} installed.", $"{title} instalado.");

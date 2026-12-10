@@ -10,7 +10,7 @@ public static partial class Txt
 
     public static string PageEqualizer => L("Equalizer", "Equalizador");
     public static string PageEqualizerSubtitle => L("A parametric or graphic equalizer for each playback device and microphone, with a profile for gamemode.", "Um equalizador paramétrico ou gráfico para cada dispositivo de reprodução e microfone, com um perfil para o Gamemode.");
-    public static string EqNone => L("No audio device found.", "Nenhum dispositivo de áudio encontrado.");
+    public static string EqNone => L("No audio device found. Connect one, or turn one on in Windows' sound settings.", "Nenhum dispositivo de áudio encontrado. Conecte um, ou ative um nas configurações de som do Windows.");
     public static string EqNotConnected => L("Not connected", "Desconectado");
     // Hearing the microphone through the equalizer.
     public static string EqMonitorTitle => L("Hear this microphone", "Ouvir este microfone");

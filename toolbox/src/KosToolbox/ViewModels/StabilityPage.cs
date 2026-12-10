@@ -22,7 +22,7 @@ public sealed class StabilityPageViewModel : PageViewModel
 {
     IReadOnlyList<StabilityRow> _events = Array.Empty<StabilityRow>(); IReadOnlyList<StabilityGroup> _history = Array.Empty<StabilityGroup>(); IReadOnlyList<SummaryTile> _tiles = Array.Empty<SummaryTile>();
     IReadOnlyList<StabilityRow> _dumps = Array.Empty<StabilityRow>();
-    string _summary = "", _dumpsNote = "";
+    string _summary = Txt.Reading, _dumpsNote = "";   // the first read of the System log takes a moment
     IReadOnlyList<SessionChoice> _sessions = Array.Empty<SessionChoice>();
     SessionChoice? _session;
 
