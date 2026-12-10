@@ -807,8 +807,8 @@
                     </CompositeCollection>
                 </ItemsControl.ItemsSource>
             </ItemsControl>
-            <ItemsControl Focusable="False">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="420" MaxColumns="2" FirstColumnShare="0.42" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <!-- The panel itself, not a list of two cards: a list names each item by its class for a screen reader. -->
+            <w:AutoColumns MinColumnWidth="420" MaxColumns="2" FirstColumnShare="0.42" Spacing="12">
                 <Border Style="{StaticResource Card}" Margin="0">
                     <StackPanel>
                         <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.HomeGamemode}" />
@@ -840,7 +840,7 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
-            </ItemsControl>
+            </w:AutoColumns>
         </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding LookCount}" Value="0"><Setter TargetName="look" Property="Fill" Value="{StaticResource GoodBrush}" /></DataTrigger>

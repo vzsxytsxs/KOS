@@ -13,6 +13,7 @@ public sealed partial class ConfigViewModel
     {
         public string Name { get; } = name;
         public string Help { get; } = help;
+        public override string ToString() => Name;   // what UI Automation reads for the row
         public bool IsShown
         {
             get => owner.P.Items.Contains(id);

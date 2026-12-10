@@ -60,6 +60,7 @@ public sealed class KosAreaGroup(KosStatePageViewModel page, KosArea area, IRead
     public KosArea Area { get; } = area;
     public IReadOnlyList<KosItemRow> Rows { get; } = rows;
     public string Title => Txt.KosAreaName(Area);
+    public override string ToString() => Title;   // what UI Automation reads for it
     public string Count => Rows.Count.ToString("N0");
     public bool IsExpanded { get => _expanded; set => Set(ref _expanded, value); }
 
