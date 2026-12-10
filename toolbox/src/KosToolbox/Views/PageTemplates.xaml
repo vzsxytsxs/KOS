@@ -1497,7 +1497,7 @@
                                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PingDurationLabel}" VerticalAlignment="Center" Margin="0,0,6,6" />
                                 <ComboBox ItemsSource="{Binding Durations}" SelectedItem="{Binding Duration}" DisplayMemberPath="Label" MinWidth="80" Margin="0,0,16,6"
                                           AutomationProperties.Name="{x:Static t:Txt.PingDurationLabel}" IsEnabled="{Binding IsIdle}" />
-                                <Button Style="{StaticResource PrimaryButton}" Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" MinWidth="90" Margin="0,0,0,6" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" MinWidth="90" Margin="0,0,8,6" />
                                 <ContentControl Content="{x:Static t:Txt.PingNote}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Center" Margin="0,0,0,6" />
                             </WrapPanel>
                             <TextBlock Text="{Binding HostError}" Foreground="{StaticResource ErrorBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
@@ -1570,7 +1570,7 @@
                                 <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.AbStart}" Command="{Binding StartCommand}" Margin="0,0,8,6" />
                                 <Button Content="{x:Static t:Txt.AbCancel}" Command="{Binding CancelCommand}" Margin="0,0,8,6" />
                                 <Button Content="{x:Static t:Txt.AbRestore}" Command="{Binding RestoreCommand}" Margin="0,0,8,6" />
-                                <Button Content="{x:Static t:Txt.AbCopy}" Command="{Binding CopyCommand}" Margin="0,0,0,6" />
+                                <Button Content="{x:Static t:Txt.AbCopy}" Command="{Binding CopyCommand}" Margin="0,0,8,6" />
                                 <ContentControl Content="{x:Static t:Txt.AbNote}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Center" Margin="0,0,0,6" />
                             </WrapPanel>
                             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}">
@@ -1585,16 +1585,16 @@
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
-                        <StackPanel>
+                        <StackPanel Grid.IsSharedSizeScope="True">
                             <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.AbResults}" Margin="0,0,0,8" />
                             <Grid Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="2*" /><ColumnDefinition Width="2*" /><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ab0" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab1" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab2" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab3" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab4" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbMetric}" />
-                                <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbBefore}" />
-                                <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbAfter}" />
-                                <TextBlock Grid.Column="3" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbChange}" />
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbMetric}" Margin="0,0,24,0" />
+                                <TextBlock Grid.Column="1" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbBefore}" Margin="0,0,24,0" />
+                                <TextBlock Grid.Column="2" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbAfter}" Margin="0,0,24,0" />
+                                <TextBlock Grid.Column="3" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbChange}" Margin="0,0,24,0" />
                                 <TextBlock Grid.Column="4" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AbVerdictHeader}" />
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
@@ -1602,12 +1602,12 @@
                                     <DataTemplate>
                                         <Grid Margin="0,3">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="2*" /><ColumnDefinition Width="2*" /><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="2*" />
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="ab0" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab1" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab2" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab3" /><ColumnDefinition Width="Auto" SharedSizeGroup="ab4" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Metric}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Before}" />
-                                            <TextBlock Grid.Column="2" Text="{Binding After}" />
-                                            <TextBlock Grid.Column="3" Text="{Binding Change}" />
+                                            <TextBlock Text="{Binding Metric}" Margin="0,0,24,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Before}" Margin="0,0,24,0" />
+                                            <TextBlock Grid.Column="2" Text="{Binding After}" Margin="0,0,24,0" />
+                                            <TextBlock Grid.Column="3" Text="{Binding Change}" Margin="0,0,24,0" />
                                             <TextBlock Grid.Column="4" Text="{Binding Verdict}">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
@@ -1641,7 +1641,7 @@
                                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.TimerCountLabel}" VerticalAlignment="Center" Margin="0,0,6,6" />
                                 <ComboBox ItemsSource="{Binding Counts}" SelectedItem="{Binding Count}" DisplayMemberPath="Label" MinWidth="150" Margin="0,0,16,6"
                                           AutomationProperties.Name="{x:Static t:Txt.TimerCountLabel}" />
-                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.TimerRun}" Command="{Binding RunCommand}" MinWidth="90" Margin="0,0,0,6" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.TimerRun}" Command="{Binding RunCommand}" MinWidth="90" Margin="0,0,8,6" />
                                 <ContentControl Content="{x:Static t:Txt.TimerNote}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Center" Margin="0,0,0,6" />
                             </WrapPanel>
                         </StackPanel>

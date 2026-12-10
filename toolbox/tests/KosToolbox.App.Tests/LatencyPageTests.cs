@@ -1447,6 +1447,18 @@ public sealed class LatencyPageTests : IDisposable
         Assert.Contains("<TextBlock Grid.Column=\"1\" FontSize=\"12\" Text=\"{Binding Value}\" TextTrimming=\"CharacterEllipsis\" ToolTip=\"{Binding Value}\">", xaml);
     }
 
+    [Fact]
+    public void TheAbResultsColumnsAreAsWideAsTheirWidestText_HeaderAndRowsTogether()
+    {
+        // star columns cut the verdict ("Nenhuma diferença mensurável") in a normal window in Portuguese
+        var xaml = AntiCheatViewModelTests.Source("Views", "PageTemplates.xaml");
+        var card = xaml[xaml.IndexOf("Txt.AbResults}", StringComparison.Ordinal)..xaml.IndexOf("{Binding Evidence}", StringComparison.Ordinal)];
+        Assert.Contains("<StackPanel Grid.IsSharedSizeScope=\"True\">\r\n                            <TextBlock Style=\"{StaticResource CardTitle}\" Text=\"{x:Static t:Txt.AbResults}\"", xaml);
+        for (var i = 0; i < 5; i++) Assert.Equal(2, Count(card, $"<ColumnDefinition Width=\"Auto\" SharedSizeGroup=\"ab{i}\" />")); // the header's and the rows'
+        Assert.DoesNotContain("*\"", card);
+        Assert.DoesNotContain("TextTrimming", card);
+    }
+
     sealed class FakeAbTweaks : IAbTweaks
     {
         public AbApplied Applies { get; set; } = AbApplied.Applied;
