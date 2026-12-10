@@ -174,4 +174,130 @@ public sealed class GamemodePageTests
         Assert.Contains("Text=\"{x:Static t:Txt.GvDirHowAloneText}\"", card);
         Assert.Contains("Text=\"{x:Static t:Txt.GcDirIdleSummary}\"", DirectorSettings);     // when the director works at all
     }
+    static string Overlay => Page("Rtss", "<!-- Gamemode › Options:");
+    static string Options => Page("GmOptions", "<!-- Director › Now:");
+
+    [Fact]
+    public void The_overlay_opens_with_no_text_and_its_first_card_is_one_row()
+    {
+        // Keep RTSS running is a row like What it changes': the click opens what it does. Whether RTSS is running stays on the line.
+        var row = Assert.Single(Rows(Overlay));
+        Assert.Equal("SysRtssKeepRunning GvKeepRtss GvKeepRtssHelp", $"{row.Bind} {row.Name} {row.Help}");
+        Assert.Contains("<TextBlock Text=\"{Binding RtssStatus}\" />", row.Header);
+        // What RTSS is and when the tab applies: behind the (i) beside the name, for the mouse and for the keyboard.
+        Assert.Matches(@"Txt\.GvKeepRtss\}"" />\s*<TextBlock Text=""&#xE946;""[^>]*Focusable=""True""[^>]*ToolTipService\.ShowsToolTipOnKeyboardFocus=""True""[^>]*AutomationProperties\.HelpText=""\{x:Static t:Txt\.GvRtssHelp\}""><TextBlock\.ToolTip><ToolTip MaxWidth=""460""><TextBlock Text=""\{x:Static t:Txt\.GvRtssHelp\}""", row.Header);
+        Assert.Empty(Regex.Matches(Overlay, @"Txt\.\w+Short\}"));                              // no explanation open on the tab
+        // The overlay's switch is one line; what it does is its tooltip.
+        Assert.Contains("IsChecked=\"{Binding SysRtssOsd}\" HorizontalAlignment=\"Left\" Content=\"{x:Static t:Txt.GvOsdName}\" ToolTip=\"{x:Static t:Txt.GvOsdHelp}\" AutomationProperties.HelpText=\"{x:Static t:Txt.GvOsdHelp}\" />", Overlay);
+        Assert.DoesNotContain("CornerRadius=\"6\" Padding=\"14", Overlay);                     // the three cards are the Governor's card
+        Assert.Equal(3, Regex.Matches(Overlay, @"<Border Style=""\{StaticResource GmCard\}""").Count);
+        Assert.Matches(@"<StackPanel DockPanel\.Dock=""Left"" Margin=""0,0,18,0"">\s*<TextBlock Text=""\{x:Static t:Txt\.GvPreview\}""", Overlay);   // the preview at the left
+    }
+
+    [Fact]
+    public void What_the_overlay_shows_is_a_chip_per_item()
+    {
+        // The ten items were check boxes in three columns: chips, on the same list and the same property, off with the overlay off.
+        var list = ProcessesPageTests.Between(Overlay, "ItemsSource=\"{Binding RtssOsdOptions}\"", "</ItemsControl>");
+        Assert.StartsWith("ItemsSource=\"{Binding RtssOsdOptions}\" Margin=\"0,12,0,0\" IsEnabled=\"{Binding SysRtssOsd}\" Focusable=\"False\">", list);
+        Assert.Contains("<ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>", list);
+        Assert.Contains("<DataTemplate><ToggleButton Style=\"{StaticResource Chip}\" Content=\"{Binding Key}\" IsChecked=\"{Binding IsVisible}\" Margin=\"0,0,6,6\" /></DataTemplate>", list);
+        Assert.Single(Regex.Matches(Overlay, @"\{Binding IsVisible\}"));
+        Assert.Single(Regex.Matches(Overlay, @"\{Binding RtssOsdOptions\}"));
+    }
+
+    [Fact]
+    public void The_limiter_s_modes_are_segments_and_what_each_does_is_its_tooltip()
+    {
+        var list = ProcessesPageTests.Between(Overlay, "<ListBox Style=\"{StaticResource SegmentList}\" ItemsSource=\"{Binding LimiterModeOptions}\"", "</ListBox>");
+        Assert.Contains("ItemsSource=\"{Binding LimiterModeOptions}\" SelectedValuePath=\"Value\" SelectedValue=\"{Binding SysRtssLimiterMode}\"", list);
+        Assert.Contains("AutomationProperties.Name=\"{x:Static t:Txt.GvRtssLimiterMode}\"", list);
+        Assert.Matches(@"<Style TargetType=""ListBoxItem"" BasedOn=""\{StaticResource SegmentItem\}"">\s*<Setter Property=""ToolTip"" Value=""\{Binding Description\}"" />\s*"
+            + @"<Setter Property=""AutomationProperties\.Name"" Value=""\{Binding Label\}"" />\s*<Setter Property=""AutomationProperties\.HelpText"" Value=""\{Binding Description\}"" />\s*</Style>", list);
+        Assert.Single(Regex.Matches(Overlay, @"\{Binding LimiterModeOptions\}"));
+
+        // The list's own look is the shared segment, which shows a choice's Label (the line under each name is the tooltip now).
+        var styles = File.ReadAllText(Path.Combine(ViewsBaselineTests.Root(), "src", "KosGovernor", "Themes", "Styles.xaml"));
+        var item = ProcessesPageTests.Between(styles, "<Style x:Key=\"SegmentItem\" TargetType=\"ListBoxItem\">", "<Style x:Key=\"SegmentList\"");
+        Assert.Contains("Text=\"{Binding Label}\"", item);
+        Assert.Contains("w:Motion.ShowWhen=\"{TemplateBinding IsSelected}\"", item);
+        Assert.Contains("<Setter Property=\"FocusVisualStyle\" Value=\"{StaticResource FocusVisual}\" />", item);
+        var segments = ProcessesPageTests.Between(styles, "<Style x:Key=\"SegmentList\" TargetType=\"ListBox\">", "<Style.Triggers>");
+        Assert.Contains("<Setter Property=\"ItemContainerStyle\" Value=\"{StaticResource SegmentItem}\" />", segments);
+
+        // Every mode has the text its tooltip shows.
+        var options = ProcessesPageTests.Between(ProcessesPageTests.Model("ConfigViewModel.Rtss.cs"), "LimiterModeOptions { get; } = new LimiterOption[]", "};");
+        Assert.Equal(5, Regex.Matches(options, @"new\(").Count);
+        Assert.Equal(5, Regex.Matches(options, @"RtssLimiterMode\.\w+, Txt\.GcLimiter\w+Help\)").Count);
+    }
+
+    [Fact]
+    public void The_per_game_limits_stay_on_the_overlay()
+    {
+        // The mockup draws a link to Games; the table and the game page's limit are two values (the decision record), so it stays.
+        foreach (var bound in new[] { "ItemsSource=\"{Binding RtssGameRows}\"", "{Binding NewGameExe", "{Binding NewGameFps", "Command=\"{Binding AddGameLimitCommand}\"", "Txt.GvPerGameHelp}" })
+            Assert.Contains(bound, Overlay);
+    }
+
+    [Fact]
+    public void Options_is_three_cards()
+    {
+        var cards = Options.Split("<Border Style=\"{StaticResource GmCard}\"").Skip(1).ToList();
+        Assert.Equal(new[] { "GmGroupTurningOn", "GroupShortcuts", "PanelProfile" },
+            cards.Select(c => Regex.Match(c, @"<TextBlock Style=""\{StaticResource SectionLabel\}""[^>]*Text=""\{x:Static t:Txt\.(\w+)\}""").Groups[1].Value));
+
+        // Turning on: the switch, how long after the last game, and this profile's programs; the last two need the first.
+        var on = cards[0];
+        Assert.Matches(@"ToolTip=""\{x:Static t:Txt\.GmAutoHelp\}"">\s*<DockPanel>\s*<CheckBox DockPanel\.Dock=""Right"" Style=""\{StaticResource Switch\}"" IsChecked=""\{Binding AutoGamemode\}""[^>]*"
+            + @"AutomationProperties\.Name=""\{x:Static t:Txt\.GmAutoName\}"" AutomationProperties\.HelpText=""\{x:Static t:Txt\.GmAutoHelp\}"" />\s*<TextBlock Text=""\{x:Static t:Txt\.GmAutoName\}""", on);
+        Assert.Matches(@"<TextBlock Text=""\{Binding Value, ElementName=OffDelaySlider, StringFormat=\{x:Static t:Txt\.GvOffDelayFormat\}\}""[^>]*IsEnabled=""\{Binding AutoGamemode\}"" />\s*"
+            + @"<Slider x:Name=""OffDelaySlider"" Minimum=""0"" Maximum=""120"" TickFrequency=""5"" SmallChange=""5"" LargeChange=""15"" IsSnapToTickEnabled=""True"" "
+            + @"Value=""\{Binding AutoOffDelay, Delay=400\}"" IsEnabled=""\{Binding AutoGamemode\}"" AutomationProperties\.Name=""\{x:Static t:Txt\.GvOffDelayName\}"" />", on);
+        Assert.Matches(@"<CheckBox DockPanel\.Dock=""Right"" Style=""\{StaticResource Switch\}"" IsChecked=""\{Binding AutoOpensPrograms\}"" IsEnabled=""\{Binding AutoGamemode\}""[^>]*"
+            + @"AutomationProperties\.Name=""\{x:Static t:Txt\.GvAutoOpensPrograms\}"" />\s*<TextBlock Text=""\{x:Static t:Txt\.GvAutoOpensPrograms\}""", on);
+        Assert.Equal(2, Regex.Matches(on, "<CheckBox ").Count);
+
+        // Shortcuts: each key's row says whose it is, the key, and has its two buttons.
+        var keys = cards[1].Split("<Border Style=\"{StaticResource FieldRow}\"").Skip(1).ToList();
+        Assert.Equal(2, keys.Count);
+        foreach (var (row, name, key, change, reset) in new[]
+                 {
+                     (keys[0], "PanelGamemode", "HotkeyText", "ChangeHotkeyCommand", "ResetHotkeyCommand"),
+                     (keys[1], "EngKillswitch", "KillswitchHotkeyText", "ChangeKillswitchHotkeyCommand", "ResetKillswitchHotkeyCommand"),
+                 })
+        {
+            Assert.Contains($"Content=\"{{x:Static t:Txt.GvReset}}\" Margin=\"6,0,0,0\" Command=\"{{Binding {reset}}}\"", row);
+            Assert.Contains($"Content=\"{{x:Static t:Txt.GvChange}}\" Command=\"{{Binding {change}}}\"", row);
+            Assert.Matches($@"<Run Text=""\{{x:Static t:Txt\.{name}\}}""[^>]*/>\s*<Run Text=""\{{Binding {key}, Mode=OneWay\}}""", row);
+            Assert.Equal(2, Regex.Matches(row, "Command=").Count);
+        }
+        Assert.StartsWith(" ToolTip=\"{x:Static t:Txt.GvKillswitchTip}\">", keys[1]);
+
+        // Profile: which one the tabs are showing, and what is a profile's.
+        Assert.Matches(@"<TextBlock Text=""\{Binding ProfileName\}""[^>]*/>\s*<TextBlock Text=""\{x:Static t:Txt\.GvProfileNote\}""", cards[2]);
+        Assert.DoesNotContain("Command=", cards[2]);
+    }
+
+    [Fact]
+    public void The_profile_note_names_the_tabs_and_what_the_config_holds_per_profile()
+    {
+        foreach (var portuguese in new[] { false, true })
+            using (UiLanguage.Use(portuguese))
+            {
+                var parts = Txt.GvProfileNote.Split(". ");
+                Assert.Equal(2, parts.Length);
+                Assert.StartsWith($"{Txt.GcSecRules}, {Txt.GvTabChanges}, {Txt.TabPrograms} {(portuguese ? "e" : "and")} {Txt.GvTabOverlay} ", parts[0]);
+                Assert.StartsWith($"{Txt.GcSecMasks}, ", parts[1]);
+            }
+        // What the note says is a profile's is in the profile; what it says is for every profile is not.
+        foreach (var name in new[] { "Rules", "System", "OnEnable", "OnDisable" }) Assert.NotNull(typeof(Profile).GetProperty(name));
+        foreach (var name in new[] { "RtssOsd", "RtssFrameLimit", "RtssGameLimits" }) Assert.NotNull(typeof(GamemodeSystemSettings).GetProperty(name));
+        foreach (var name in new[] { "Masks", "Timer", "AutoGamemode", "Hotkey", "KillswitchHotkey" })
+        {
+            Assert.NotNull(typeof(GovernorConfig).GetProperty(name));
+            Assert.Null(typeof(Profile).GetProperty(name));
+            Assert.Null(typeof(GamemodeSystemSettings).GetProperty(name));
+        }
+        Assert.NotNull(typeof(AutoGamemodeSettings).GetProperty("Games"));
+    }
 }

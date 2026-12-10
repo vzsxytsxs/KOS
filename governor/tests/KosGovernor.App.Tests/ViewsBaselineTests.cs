@@ -68,6 +68,11 @@ public sealed class ViewsBaselineTests
         ["text:GmAudioShort"] = "the row is one line; its click opens Txt.GmAudioHelp, which says it in full",
         ["text:GmWifiShort"] = "the row is one line; its click opens Txt.GmWifiHelp, which says it in full",
         ["text:GvTimerHeader"] = "the timer is a group like the others, titled by Txt.EngStTimer",
+        ["text:GvRtssShort"] = "Overlay opens with no text; Txt.GvRtssHelp, behind the (i) of its first row, says it in full",
+        ["text:GvKeepRtssShort"] = "the row is one line; its click opens Txt.GvKeepRtssHelp, and Txt.GvRtssHelp says KOS never installs RTSS",
+        ["text:GvOsdShort"] = "the switch is one line; its tooltip, Txt.GvOsdHelp, says it in full",
+        ["text:GvHotkey"] = "the key's row is in the card Shortcuts and says whose key it is: Txt.PanelGamemode",
+        ["text:GvTurningOnHeader"] = "Options is three cards; the first is titled by Txt.GmGroupTurningOn",
     };
 
     internal static string Root()

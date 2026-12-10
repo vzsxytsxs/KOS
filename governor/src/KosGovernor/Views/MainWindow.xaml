@@ -772,30 +772,31 @@
 
                                 <!-- Gamemode › Overlay: RTSS. Status on top (keep it running), then the on-screen display with a preview and the frame limit side by side when maximized. -->
                                 <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=Rtss}" VerticalScrollBarVisibility="Auto">
-                                    <StackPanel Margin="14,12">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{x:Static t:Txt.GvRtssShort}" />
-                                            <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvRtssHelp}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvRtssHelp}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
-                                        </StackPanel>
-                                        <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,10,0,12">
-                                            <DockPanel>
-                                                <Border DockPanel.Dock="Right" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="10,3" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding RtssStatus}" />
-                                                </Border>
-                                                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysRtssKeepRunning}" HorizontalAlignment="Left" AutomationProperties.HelpText="{x:Static t:Txt.GvKeepRtssHelp}" ToolTip="{x:Static t:Txt.GvKeepRtssHelp}">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{x:Static t:Txt.GvKeepRtss}" />
-                                                        <TextBlock Text="{x:Static t:Txt.GvKeepRtssShort}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
-                                                    </StackPanel>
-                                                </CheckBox>
-                                            </DockPanel>
+                                    <StackPanel Margin="22,6,22,20">
+                                        <!-- RTSS: whether it is running, and Keep it running. The (i) says what RTSS is and when the tab applies; a click on the line, what the switch does. -->
+                                        <Border Style="{StaticResource GmCard}" Padding="0,2" Margin="0,0,0,10">
+                                            <Expander Style="{StaticResource GmRow}" BorderThickness="0" Content="{x:Static t:Txt.GvKeepRtssHelp}" AutomationProperties.Name="{x:Static t:Txt.GvKeepRtss}" AutomationProperties.HelpText="{x:Static t:Txt.GvKeepRtssHelp}">
+                                                <Expander.Header>
+                                                    <DockPanel>
+                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysRtssKeepRunning}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                                  AutomationProperties.Name="{x:Static t:Txt.GvKeepRtss}" AutomationProperties.HelpText="{x:Static t:Txt.GvKeepRtssHelp}" />
+                                                        <Border DockPanel.Dock="Right" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="10,3" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                            <TextBlock Text="{Binding RtssStatus}" />
+                                                        </Border>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GvKeepRtss}" />
+                                                            <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvRtssHelp}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvRtssHelp}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Expander.Header>
+                                            </Expander>
                                         </Border>
                                         <ItemsControl Focusable="False">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" MaxColumns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                             <!-- On-screen display, with a preview of the chosen items (made-up values) -->
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                                            <Border Style="{StaticResource GmCard}">
                                                 <DockPanel>
-                                                    <StackPanel DockPanel.Dock="Right" Margin="18,0,0,0">
+                                                    <StackPanel DockPanel.Dock="Left" Margin="0,0,18,0">
                                                         <TextBlock Text="{x:Static t:Txt.GvPreview}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6" />
                                                         <Border Background="#000000" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10" Width="230" MinHeight="90">
                                                             <ItemsControl ItemsSource="{Binding OsdPreview}" Focusable="False">
@@ -804,13 +805,8 @@
                                                         </Border>
                                                     </StackPanel>
                                                     <StackPanel>
-                                                        <TextBlock Text="{x:Static t:Txt.GvOsd}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8" />
-                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysRtssOsd}" HorizontalAlignment="Left" ToolTip="{x:Static t:Txt.GvOsdHelp}" AutomationProperties.HelpText="{x:Static t:Txt.GvOsdHelp}">
-                                                            <StackPanel>
-                                                                <TextBlock Text="{x:Static t:Txt.GvOsdName}" />
-                                                                <TextBlock Text="{x:Static t:Txt.GvOsdShort}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
-                                                            </StackPanel>
-                                                        </CheckBox>
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvOsd}" />
+                                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SysRtssOsd}" HorizontalAlignment="Left" Content="{x:Static t:Txt.GvOsdName}" ToolTip="{x:Static t:Txt.GvOsdHelp}" AutomationProperties.HelpText="{x:Static t:Txt.GvOsdHelp}" />
                                                         <DockPanel Margin="0,12,0,0" IsEnabled="{Binding SysRtssOsd}">
                                                             <TextBlock Text="Layout" VerticalAlignment="Center" Width="90" />
                                                             <TextBlock DockPanel.Dock="Right" Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,1,8,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvLayoutHelp}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvLayoutHelp}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
@@ -820,18 +816,19 @@
                                                             <TextBlock Text="{x:Static t:Txt.GvLabelColor}" VerticalAlignment="Center" Width="90" />
                                                             <ComboBox ItemsSource="{Binding OsdColors}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SysRtssOsdColor}" MaxWidth="260" HorizontalAlignment="Left" MinWidth="200" AutomationProperties.Name="{x:Static t:Txt.GvOsdLabelColorName}" />
                                                         </DockPanel>
-                                                        <ItemsControl ItemsSource="{Binding RtssOsdOptions}" Margin="0,12,0,0" IsEnabled="{Binding SysRtssOsd}">
-                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                            <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Key}" IsChecked="{Binding IsVisible}" Margin="0,0,0,8" /></DataTemplate></ItemsControl.ItemTemplate>
+                                                        <!-- What the overlay shows: a chip per item, on or off. -->
+                                                        <ItemsControl ItemsSource="{Binding RtssOsdOptions}" Margin="0,12,0,0" IsEnabled="{Binding SysRtssOsd}" Focusable="False">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate><DataTemplate><ToggleButton Style="{StaticResource Chip}" Content="{Binding Key}" IsChecked="{Binding IsVisible}" Margin="0,0,6,6" /></DataTemplate></ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>
                                             <!-- Frame limit: the limit, the limiter's modes side by side, the per-game table -->
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                                            <Border Style="{StaticResource GmCard}">
                                                 <StackPanel>
                                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                                        <TextBlock Text="{x:Static t:Txt.GvFrameLimit}" FontSize="14" FontWeight="SemiBold" />
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.GvFrameLimit}" />
                                                         <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvFrameLimitHelp}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvFrameLimitHelp}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
                                                     </StackPanel>
                                                     <StackPanel Orientation="Horizontal">
@@ -839,34 +836,18 @@
                                                         <TextBox Text="{Binding SysRtssFrameLimit}" Width="90" MinHeight="26" Tag="{x:Static t:Txt.GvRtssOwn}" AutomationProperties.Name="{x:Static t:Txt.GvRtssFrameLimit}" />
                                                         <TextBlock Text="FPS" VerticalAlignment="Center" Margin="8,0,0,0" />
                                                     </StackPanel>
-                                                    <ListBox ItemsSource="{Binding LimiterModeOptions}" SelectedValuePath="Value" SelectedValue="{Binding SysRtssLimiterMode}" Margin="0,12,0,14"
-                                                             Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{x:Static t:Txt.GvRtssLimiterMode}">
-                                                        <ListBox.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="170" Spacing="8" MaxColumns="5" /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                                                        <ListBox.ItemContainerStyle>
-                                                            <Style TargetType="ListBoxItem">
-                                                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                                                <Setter Property="Template">
-                                                                    <Setter.Value>
-                                                                        <ControlTemplate TargetType="ListBoxItem">
-                                                                            <Border x:Name="b" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Cursor="Hand" AutomationProperties.Name="{Binding Label}">
-                                                                                <StackPanel>
-                                                                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
-                                                                                    <TextBlock Text="{Binding Description}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
-                                                                                </StackPanel>
-                                                                            </Border>
-                                                                            <ControlTemplate.Triggers>
-                                                                                <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource TextBrush}" /></Trigger>
-                                                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
-                                                                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" /></Trigger>
-                                                                            </ControlTemplate.Triggers>
-                                                                        </ControlTemplate>
-                                                                    </Setter.Value>
-                                                                </Setter>
-                                                            </Style>
-                                                        </ListBox.ItemContainerStyle>
-                                                    </ListBox>
+                                                    <ListBox Style="{StaticResource SegmentList}" ItemsSource="{Binding LimiterModeOptions}" SelectedValuePath="Value" SelectedValue="{Binding SysRtssLimiterMode}" Margin="0,12,0,14"
+                                                         AutomationProperties.Name="{x:Static t:Txt.GvRtssLimiterMode}">
+                                                    <ListBox.ItemContainerStyle>
+                                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource SegmentItem}">
+                                                            <Setter Property="ToolTip" Value="{Binding Description}" />
+                                                            <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                                                            <Setter Property="AutomationProperties.HelpText" Value="{Binding Description}" />
+                                                        </Style>
+                                                    </ListBox.ItemContainerStyle>
+                                                </ListBox>
                                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                                        <TextBlock Text="{x:Static t:Txt.GvPerGame}" FontSize="14" FontWeight="SemiBold" />
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.GvPerGame}" />
                                                         <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvPerGameHelp}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvPerGameHelp}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
                                                     </StackPanel>
                                                     <Grid Margin="0,0,0,4">
@@ -904,37 +885,64 @@
                                 <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=GmOptions}" VerticalScrollBarVisibility="Auto">
                                     <StackPanel Margin="22,6,22,20" MaxWidth="640" HorizontalAlignment="Left">
                                         <!-- Automatic gamemode: turns on when a game from the list is open and turns off after the last one closes. -->
-                                        <Border Style="{StaticResource GmCard}">
+                                        <Border Style="{StaticResource GmCard}" Padding="14,12,14,2" Margin="0,0,0,10">
                                             <StackPanel>
-                                                <TextBlock Style="{StaticResource PanelLabel}" Text="{x:Static t:Txt.GvTurningOnHeader}" />
-                                                <CheckBox Content="{x:Static t:Txt.GmAutoName}" IsChecked="{Binding AutoGamemode}"
-                                                          ToolTip="{x:Static t:Txt.GmAutoHelp}" />
-                                                <TextBlock Text="{Binding Value, ElementName=OffDelaySlider, StringFormat={x:Static t:Txt.GvOffDelayFormat}}" Margin="0,10,0,4"
-                                                           Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" IsEnabled="{Binding AutoGamemode}" />
-                                                <Slider x:Name="OffDelaySlider" Minimum="0" Maximum="120" TickFrequency="5" SmallChange="5" LargeChange="15" IsSnapToTickEnabled="True"
-                                                        Value="{Binding AutoOffDelay, Delay=400}" IsEnabled="{Binding AutoGamemode}" AutomationProperties.Name="{x:Static t:Txt.GvOffDelayName}" />
-                                                <CheckBox IsChecked="{Binding AutoOpensPrograms}" Margin="0,10,0,0" IsEnabled="{Binding AutoGamemode}">
-                                                    <TextBlock Text="{x:Static t:Txt.GvAutoOpensPrograms}" TextWrapping="Wrap" />
-                                                </CheckBox>
-                                                <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
+                                                <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.GmGroupTurningOn}" />
+                                                <Border Style="{StaticResource FieldRow}" BorderThickness="0" ToolTip="{x:Static t:Txt.GmAutoHelp}">
+                                                    <DockPanel>
+                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding AutoGamemode}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                                  AutomationProperties.Name="{x:Static t:Txt.GmAutoName}" AutomationProperties.HelpText="{x:Static t:Txt.GmAutoHelp}" />
+                                                        <TextBlock Text="{x:Static t:Txt.GmAutoName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </Border>
+                                                <Border Style="{StaticResource FieldRow}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Value, ElementName=OffDelaySlider, StringFormat={x:Static t:Txt.GvOffDelayFormat}}" Margin="0,0,0,4"
+                                                                   Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" IsEnabled="{Binding AutoGamemode}" />
+                                                        <Slider x:Name="OffDelaySlider" Minimum="0" Maximum="120" TickFrequency="5" SmallChange="5" LargeChange="15" IsSnapToTickEnabled="True" Value="{Binding AutoOffDelay, Delay=400}" IsEnabled="{Binding AutoGamemode}" AutomationProperties.Name="{x:Static t:Txt.GvOffDelayName}" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Style="{StaticResource FieldRow}">
+                                                    <DockPanel>
+                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding AutoOpensPrograms}" IsEnabled="{Binding AutoGamemode}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                                  AutomationProperties.Name="{x:Static t:Txt.GvAutoOpensPrograms}" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvAutoOpensPrograms}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                        <!-- The two keys: gamemode's, and KOS Engine's network killswitch (KOS Firewall says whether it cuts the local network too). -->
+                                        <Border Style="{StaticResource GmCard}" Padding="14,12,14,2" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.GroupShortcuts}" />
+                                                <Border Style="{StaticResource FieldRow}" BorderThickness="0">
                                                     <DockPanel>
                                                         <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvReset}" Margin="6,0,0,0" Command="{Binding ResetHotkeyCommand}" />
                                                         <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeHotkeyCommand}" />
                                                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
-                                                            <Run Text="{x:Static t:Txt.GvHotkey}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            <Run Text="{x:Static t:Txt.PanelGamemode}" Foreground="{StaticResource TextSecondaryBrush}" />
                                                             <Run Text="{Binding HotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
                                                         </TextBlock>
                                                     </DockPanel>
                                                 </Border>
-                                                <!-- KOS Engine's network killswitch: its own hotkey; KOS Firewall says whether it cuts the local network too. -->
-                                                <DockPanel Margin="0,8,0,0" ToolTip="{x:Static t:Txt.GvKillswitchTip}">
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvReset}" Margin="6,0,0,0" Command="{Binding ResetKillswitchHotkeyCommand}" />
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeKillswitchHotkeyCommand}" />
-                                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
-                                                        <Run Text="{x:Static t:Txt.EngKillswitch}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                        <Run Text="{Binding KillswitchHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
-                                                    </TextBlock>
-                                                </DockPanel>
+                                                <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.GvKillswitchTip}">
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvReset}" Margin="6,0,0,0" Command="{Binding ResetKillswitchHotkeyCommand}" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeKillswitchHotkeyCommand}" />
+                                                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
+                                                            <Run Text="{x:Static t:Txt.EngKillswitch}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            <Run Text="{Binding KillswitchHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                        </TextBlock>
+                                                    </DockPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                        <!-- Which profile these tabs are showing (it is chosen at the foot of the sidebar), and what is a profile's. -->
+                                        <Border Style="{StaticResource GmCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource SectionLabel}" Margin="0,0,0,6" Text="{x:Static t:Txt.PanelProfile}" />
+                                                <TextBlock Text="{Binding ProfileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{x:Static t:Txt.GvProfileNote}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>

@@ -317,6 +317,31 @@
         </Setter>
     </Style>
 
+    <!-- One segment of a SegmentList; a list that adds to it (a tooltip per choice) bases its ItemContainerStyle on this. -->
+    <Style x:Key="SegmentItem" TargetType="ListBoxItem">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Grid MinHeight="26" Background="Transparent">
+                        <Border CornerRadius="4" Background="{StaticResource HoverBrush}" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
+                        <Border CornerRadius="4" Background="{StaticResource TextBrush}" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsSelected}" />
+                        <TextBlock x:Name="t" Text="{Binding Label}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Margin="6,3"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}" /></Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="t" Property="Foreground" Value="{StaticResource OnLightBrush}" />
+                            <Setter TargetName="t" Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <!-- A ListBox drawn as segments in one row (SelectedValue is the choice); long labels wrap. -->
     <Style x:Key="SegmentList" TargetType="ListBox">
         <Setter Property="ItemsPanel">
@@ -331,34 +356,7 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-        <Setter Property="ItemContainerStyle">
-            <Setter.Value>
-                <Style TargetType="ListBoxItem">
-                    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
-                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                    <Setter Property="Cursor" Value="Hand" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ListBoxItem">
-                                <Grid MinHeight="26" Background="Transparent">
-                                    <Border CornerRadius="4" Background="{StaticResource HoverBrush}" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
-                                    <Border CornerRadius="4" Background="{StaticResource TextBrush}" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsSelected}" />
-                                    <TextBlock x:Name="t" Text="{Binding Label}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Margin="6,3"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Grid>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}" /></Trigger>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="t" Property="Foreground" Value="{StaticResource OnLightBrush}" />
-                                        <Setter TargetName="t" Property="FontWeight" Value="SemiBold" />
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="ItemContainerStyle" Value="{StaticResource SegmentItem}" />
         <Style.Triggers>
             <!-- Too narrow for each word of the labels in one row: one segment per row instead. -->
             <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource NarrowerThan}, ConverterParameter=300}" Value="True">
