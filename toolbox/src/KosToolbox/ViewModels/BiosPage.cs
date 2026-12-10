@@ -76,6 +76,8 @@ public sealed class BiosSettingRow : ObservableObject
     public ICommand UseRecommendedCommand { get; }
     /// <summary>What the Recommended button marks: a recommendation that is not optional and not in effect yet.</summary>
     internal bool WantsRecommended => Recommendation is { Optional: false } && !IsRecommended;
+    /// <summary>What the page's sentence counts: the BIOS itself (not a pending change) is off a recommendation that is not optional.</summary>
+    internal bool IsOffRecommended => Recommendation is { Optional: false } r && !NvramScript.SameValue(Question, Question.Current, r.Value);
 
     public void UseRecommended()
     {
@@ -172,6 +174,7 @@ public sealed class BiosPageViewModel : PageViewModel
     List<BiosDiffRow> _diffRows = new();
     ListCollectionView _diffView = new(new List<BiosDiffRow>());
     string? _compareError;
+    readonly PendingBar _bar;
 
     public BiosPageViewModel() : base("bios", Txt.PageBios, "", Txt.PageBiosSubtitle)
     {
@@ -193,6 +196,15 @@ public sealed class BiosPageViewModel : PageViewModel
         CheckAllCommand = new RelayCommand(() => Check(true), () => !_busy && _diffRows.Any(r => r.Restorable));
         UncheckAllCommand = new RelayCommand(() => Check(false), () => !_busy && _checkedCount > 0);
         RestoreCommand = new AsyncCommand(RestoreAsync, () => !_busy && _checkedCount > 0);
+        Chips = [new("all", Txt.CatalogFilterAll), new("notrecommended", Txt.BiosChipNotRecommended), new("notdefault", Txt.BiosChipNotDefault), new("pending", Txt.BiosChipPending)];
+        // The bar's Apply is always there: the page's own guard (busy, a wrong value) runs inside it, and a wrong value says why.
+        _bar = UsePending(() =>
+        {
+            if (ApplyCommand.CanExecute(null)) { ApplyCommand.Execute(null); return Task.CompletedTask; }
+            if (_errorCount > 0) Toasts.Show(Txt.FixValueFirst, ToastKind.Warning);
+            return Task.CompletedTask;
+        }, () => { if (!_busy) Discard(); }, _ => Txt.BiosPending(_pendingCount, _errorCount));
+        _bar.Note = Txt.BiosApplyNote;
     }
 
     // Drawn chip: the icon font has no suitable one.
@@ -234,7 +246,27 @@ public sealed class BiosPageViewModel : PageViewModel
     public string? Problem => !_loaded ? null : _scewin is null ? Txt.ScewinMissing(ToolDiscovery.Root) : _sourceProblem
         ?? (_script is { Questions.Count: < FewSettings } s ? Txt.BiosFewSettings(s.Questions.Count) : null);
     public string? EmptyText => !_loaded ? null : _loadError ?? (_script is null ? Txt.BiosNotRead : _view.Count == 0 ? Txt.BiosNoMatches : null);
-    public string CountText => _script is null ? "" : Txt.BiosCount(_view.Count, _rows.Count);
+    /// <summary>The card's sentence: nothing read, how many settings the BIOS has off the recommended value (the optional ones left out,
+    /// as the button leaves them; a pending change is not in effect yet), or that every one is in effect.</summary>
+    public string Headline => !_loaded ? "" : _script is null ? Txt.BiosNotReadTitle : _rows.Count(r => r.IsOffRecommended) is var n and > 0 ? Txt.BiosNotAtRecommended(n)
+        : _rows.Any(r => r.HasRecommended) ? Txt.BiosAllRecommended : Txt.BiosCount(_rows.Count, _rows.Count);
+    /// <summary>The dot before it: "warn", "good", or "none" (nothing read, or no list for this processor).</summary>
+    public string HeadlineState => _script is null ? "none" : _rows.Any(r => r.IsOffRecommended) ? "warn" : _rows.Any(r => r.HasRecommended) ? "good" : "none";
+    /// <summary>The filters, one at a time, each with how many settings it shows.</summary>
+    public IReadOnlyList<CountChip> Chips { get; }
+    public CountChip SelectedChip
+    {
+        get => Chips[_onlyPending ? 3 : _onlyNotDefault ? 2 : _onlyNotRecommended ? 1 : 0];
+        set
+        {
+            if (value is null || value == SelectedChip) return;
+            _onlyNotRecommended = value.Key == "notrecommended";
+            _onlyNotDefault = value.Key == "notdefault";
+            _onlyPending = value.Key == "pending";
+            foreach (var p in new[] { nameof(OnlyNotRecommended), nameof(OnlyNotDefault), nameof(OnlyPending), nameof(SelectedChip) }) Raise(p);
+            RefreshView();
+        }
+    }
     public bool HasPending => _pendingCount > 0 || _errorCount > 0;
     public string PendingText => Txt.BiosPending(_pendingCount, _errorCount);
 
@@ -243,9 +275,9 @@ public sealed class BiosPageViewModel : PageViewModel
         get => _search;
         set { if (Set(ref _search, value ?? "")) RefreshView(); }
     }
-    public bool OnlyNotDefault { get => _onlyNotDefault; set { if (Set(ref _onlyNotDefault, value)) RefreshView(); } }
-    public bool OnlyPending { get => _onlyPending; set { if (Set(ref _onlyPending, value)) RefreshView(); } }
-    public bool OnlyNotRecommended { get => _onlyNotRecommended; set { if (Set(ref _onlyNotRecommended, value)) RefreshView(); } }
+    public bool OnlyNotDefault { get => _onlyNotDefault; set { if (Set(ref _onlyNotDefault, value)) { Raise(nameof(SelectedChip)); RefreshView(); } } }
+    public bool OnlyPending { get => _onlyPending; set { if (Set(ref _onlyPending, value)) { Raise(nameof(SelectedChip)); RefreshView(); } } }
+    public bool OnlyNotRecommended { get => _onlyNotRecommended; set { if (Set(ref _onlyNotRecommended, value)) { Raise(nameof(SelectedChip)); RefreshView(); } } }
 
     /// <summary>"Recommended for Intel: 87 settings found in this BIOS, 12 differ (3 optional)."; null before the first read.</summary>
     public string? RecommendedText
@@ -321,14 +353,10 @@ public sealed class BiosPageViewModel : PageViewModel
         if (script is null || readAt != _readAt || _script is null)
         {
             var discarded = _pendingCount;
-            _script = script;
-            _readAt = readAt;
-            _rows = script?.Questions.Select(q => new BiosSettingRow(this, q, recommended.GetValueOrDefault(q.Key))).ToList() ?? new();
-            View = new ListCollectionView(_rows) { Filter = Matches };
-            UpdatePending();
+            Show(script, readAt, cpu, recommended);
             if (announceDiscard && discarded > 0) Toasts.Show(Txt.PendingDiscarded(discarded), ToastKind.Info);
         }
-        foreach (var p in new[] { nameof(HasScewin), nameof(StatusText), nameof(Problem), nameof(EmptyText), nameof(CountText), nameof(RecommendedText) }) Raise(p);
+        foreach (var p in new[] { nameof(HasScewin), nameof(StatusText), nameof(Problem), nameof(EmptyText), nameof(RecommendedText), nameof(Headline), nameof(HeadlineState) }) Raise(p);
 
         var keep = _selectedBackup?.Name;
         Backups.Clear();
@@ -337,6 +365,18 @@ public sealed class BiosPageViewModel : PageViewModel
         _selectedBackup = null;
         SelectedBackup = Backups.FirstOrDefault(b => b.Name == keep) ?? Backups.FirstOrDefault();
         CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Shows this read (a load ends here; a test starts here with a made-up one).</summary>
+    internal void Show(NvramScript? script, DateTime? readAt, BiosCpu? cpu, IReadOnlyDictionary<string, BiosRecommendation> recommended)
+    {
+        _loaded = true;
+        _cpu = cpu;
+        _script = script;
+        _readAt = readAt;
+        _rows = script?.Questions.Select(q => new BiosSettingRow(this, q, recommended.GetValueOrDefault(q.Key))).ToList() ?? new();
+        View = new ListCollectionView(_rows) { Filter = Matches };
+        UpdatePending();
     }
 
     bool Matches(object o)
@@ -353,7 +393,6 @@ public sealed class BiosPageViewModel : PageViewModel
     {
         _view.Refresh();
         Raise(nameof(EmptyText));
-        Raise(nameof(CountText));
     }
 
     internal void UpdatePending()
@@ -363,6 +402,14 @@ public sealed class BiosPageViewModel : PageViewModel
         Raise(nameof(HasPending));
         Raise(nameof(PendingText));
         Raise(nameof(RecommendedText));
+        Raise(nameof(Headline));
+        Raise(nameof(HeadlineState));
+        Chips[0].Count = _rows.Count;
+        Chips[1].Count = _rows.Count(r => r.HasRecommended && !r.IsRecommended);
+        Chips[2].Count = _rows.Count(r => r.IsNotDefault);
+        Chips[3].Count = _pendingCount;
+        _bar.Count = 0;                                 // the text holds two numbers: it is read again even when their sum is the same
+        _bar.Count = _pendingCount + _errorCount;
         CommandManager.InvalidateRequerySuggested();
     }
 
