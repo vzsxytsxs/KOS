@@ -221,6 +221,15 @@ public sealed class ProcessesPageTests
         Assert.Equal(new[] { other }, Menus.Owners([other]));
     }
 
+    [Fact]
+    public void A_row_is_named_by_what_it_shows()
+    {
+        // UI Automation names a list's row by its ToString: a class's own is its type name ("KosGovernor.ViewModels.ProcessRow", read in the real window).
+        Assert.Equal("svchost.exe", new ProcessRow(new KosGovernor.Core.ProcessEntry(100, 0, "svchost.exe", 1, 8, 0, 0, 0, []), _ => { }).ToString());
+        Assert.Equal("game.exe", new RuleRow { Title = "game.exe", Summary = "CPU High" }.ToString());
+        Assert.Equal("Volume", new ConfigViewModel.PanelPartOption(null!, "volume", "Volume", "help").ToString());   // the owner is only asked for the switch's state
+    }
+
     static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)

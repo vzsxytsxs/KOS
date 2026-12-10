@@ -10,6 +10,7 @@ public sealed record SummaryTile(string Key, string Value, string Detail, bool W
 {
     public ICommand? Command { get; init; }
     public object? Parameter { get; init; }
+    public override string ToString() => $"{Key}: {Value}"; // what UI Automation reads for the tile
     public bool Muted { get; init; }
     public bool IsSelected { get; init; }
 }

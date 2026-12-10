@@ -7,6 +7,7 @@ namespace KosToolbox.Core.SystemInfo;
 /// <summary>A warning or error from runonce.log, with the explanation of the KOS code.</summary>
 public sealed record PostSetupIssue(string Time, string Event, bool IsError, string Detail, int? NativeExit, int? KosCode, string Explanation)
 {
+    public override string ToString() => Detail; // what UI Automation reads for the line
     public string Meta => string.Join(" · ", new[] { Event, KosCode is { } c ? Txt.PsKosCode(c) : null, Time.Length > 0 ? Time : null }.Where(s => s is not null));
 }
 

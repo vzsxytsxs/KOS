@@ -36,6 +36,7 @@ public sealed class ProcessRow : ObservableObject
     public int Pid { get; }
     public long CreateTime { get; }
     public string Name { get; }
+    public override string ToString() => Name;   // what UI Automation reads for the row
     public ProcessRow? Parent { get; }
     public HostedService? Service { get; }
     public bool IsService => Service is not null;
