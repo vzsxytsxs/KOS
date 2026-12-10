@@ -6,19 +6,25 @@
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
     <!-- ===================== Install and Debloat ===================== -->
+    <!-- An app of the Install grid: checked here, installed from the bar at the bottom. One that can't be downloaded yet is dimmed and has no box. -->
     <DataTemplate DataType="{x:Type vm:SetupAppViewModel}">
-        <Border Style="{StaticResource Card}" Width="340" Margin="0,0,8,8" Padding="12,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="{Binding Name}"
-                          IsEnabled="{Binding CanSelect}" />
-                <Image Grid.Column="1" Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="{Binding Description}">
+        <Border Width="238" Margin="0,0,8,8" Padding="12,10" ToolTip="{Binding Description}">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsUnavailable}" Value="True"><Setter Property="Opacity" Value="0.45" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="8,0,0,0" AutomationProperties.Name="{Binding Name}"
+                          Visibility="{Binding CanSelect, Converter={StaticResource BoolToVis}}" />
+                <!-- What a box can't do: a Store app goes to its tab, a portable already downloaded opens. -->
+                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding TileAction}" VerticalAlignment="Center" Margin="8,0,0,0"
+                        AutomationProperties.HelpText="{Binding Name}" Visibility="{Binding HasAction, Converter={StaticResource BoolToVis}}"
+                        Command="{Binding DataContext.InstallCommand, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=2}}" CommandParameter="{Binding}" />
+                <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+                <StackPanel VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource CardTitle}" FontSize="13.5" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     <TextBlock FontSize="12" Text="{Binding Status}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0" ToolTip="{Binding Status}">
                         <TextBlock.Style>
@@ -32,9 +38,7 @@
                         </TextBlock.Style>
                     </TextBlock>
                 </StackPanel>
-                <Button Grid.Column="3" Content="{Binding ActionText}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
-                        Command="{Binding DataContext.InstallCommand, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=2}}" CommandParameter="{Binding}" />
-            </Grid>
+            </DockPanel>
         </Border>
     </DataTemplate>
 
@@ -197,34 +201,30 @@
 
     <DataTemplate DataType="{x:Type vm:SetupPageViewModel}">
         <StackPanel>
-            <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Tabs}" Tag="{Binding SelectTabCommand}" HorizontalAlignment="Left"
-                          Margin="0,0,0,12" AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
+            <DockPanel Margin="0,0,0,12">
+                <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" VerticalAlignment="Center"
+                                  Visibility="{Binding ShowApps, Converter={StaticResource BoolToVis}}" />
+                <ListBox Style="{StaticResource TabList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab, Mode=TwoWay}" VerticalAlignment="Center"
+                         AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
+            </DockPanel>
 
             <StackPanel Visibility="{Binding ShowApps, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowApps}">
-                <DockPanel LastChildFill="False" Margin="0,0,0,12">
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" VerticalAlignment="Center" />
-                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.SetupInstallSelected}" Margin="8,0,0,0" Command="{Binding InstallSelectedCommand}" />
-                    <Button Content="{x:Static t:Txt.SetupClearSelection}" Margin="8,0,0,0" Command="{Binding ClearSelectionCommand}" />
-                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding SelectedText}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                </DockPanel>
                 <ItemsControl ItemsSource="{Binding Categories}" Focusable="False" />
             </StackPanel>
 
             <!-- Updates: catalog programs with a newer version -->
             <StackPanel Visibility="{Binding ShowUpdates, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowUpdates}">
                 <StackPanel DataContext="{Binding Updates}">
-                    <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,10"
-                               Text="{x:Static t:Txt.SetupUpdatesIntro}" />
-                    <DockPanel LastChildFill="False" Margin="0,0,0,10">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.SetupUpdateSelected}" Command="{Binding UpdateCommand}" />
-                        <Button Content="{x:Static t:Txt.UpdateCheckAgain}" Margin="8,0,0,0" Command="{Binding CheckCommand}" />
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.UpdateCheckAgain}" Margin="12,0,0,0" Command="{Binding CheckCommand}" />
+                        <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.SetupUpdatesIntro}" ToolTip="{x:Static t:Txt.SetupUpdatesIntro}" VerticalAlignment="Center" />
                     </DockPanel>
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
                     <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Style="{StaticResource Card}" Width="340" Margin="0,0,8,8" Padding="12,10">
+                                <Border Style="{StaticResource Card}" Width="238" Margin="0,0,8,8" Padding="12,10">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                         <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="{Binding Name}" />
@@ -316,8 +316,8 @@
                     <Button Content="{x:Static t:Txt.SetupClearFinished}" Margin="8,0,0,0" Command="{Binding ClearFinishedCommand}" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding ActiveText}" Margin="10,0,0,0" VerticalAlignment="Center" />
                 </DockPanel>
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding FolderText}" Margin="0,0,0,2" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Aria2Text}" Margin="0,0,0,10" />
+                <TextBlock Style="{StaticResource OneLine}" Text="{Binding FolderText}" ToolTip="{Binding FolderText}" Margin="0,0,0,2" />
+                <TextBlock Style="{StaticResource OneLine}" Text="{Binding Aria2Text}" ToolTip="{Binding Aria2Text}" Margin="0,0,0,10" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.SetupNoDownloads}" Margin="0,6,0,0"
                            Visibility="{Binding HasDownloads, Converter={StaticResource InverseBoolToVis}}" />
                 <ItemsControl ItemsSource="{Binding Downloads}" Focusable="False" />

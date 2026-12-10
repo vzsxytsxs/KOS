@@ -96,6 +96,14 @@ public class CountChip(string key, Func<int, string> text) : ObservableObject
     public override string ToString() => Text;
 }
 
+/// <summary>A tab that says how many things are in it ("Updates 2"); with none, its name alone. The tab mold shows Title.</summary>
+public sealed class CountTab : CountChip
+{
+    public CountTab(string key, string title) : base(key, n => n > 0 ? $"{title} {n}" : title) =>
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Text)) Raise(nameof(Title)); };
+    public string Title => Text;
+}
+
 /// <summary>A filter of the Tweaks page, over what its rows already read (nothing new is checked): its name with how many rows of the
 /// tab it shows.</summary>
 public sealed class CatalogFilter(string key, Func<int, string> text, Func<ICatalogItem, bool> shows) : CountChip(key, text)
