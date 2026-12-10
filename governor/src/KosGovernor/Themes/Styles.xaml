@@ -9,13 +9,6 @@
         <Setter Property="Padding" Value="11,2" />
         <Setter Property="FontSize" Value="12" />
     </Style>
-    <Style x:Key="Tiny" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="MinHeight" Value="22" />
-        <Setter Property="Padding" Value="8,0" />
-        <Setter Property="FontSize" Value="11.5" />
-        <Setter Property="Margin" Value="4,0,0,0" />
-    </Style>
-
     <!-- ===== Tabs (Rules, Masks, Gamemode...) ===== -->
     <!-- A drawer's column titles (NOW, PRIORITY, WINDOWS SETTINGS). -->
     <Style x:Key="PanelLabel" TargetType="TextBlock">
@@ -376,26 +369,7 @@
         <Setter Property="Margin" Value="10,0,0,0" />
     </Style>
 
-    <!-- Chip button with a dashed border (+ Add game). -->
-    <Style x:Key="DashedChip" TargetType="Button">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Grid Height="26" Background="Transparent">
-                        <Rectangle RadiusX="7" RadiusY="7" Stroke="{StaticResource BorderStrongBrush}" StrokeDashArray="4 3" SnapsToDevicePixels="True" />
-                        <Border CornerRadius="{StaticResource ChipRadius}" Margin="1" Background="{StaticResource HoverBrush}" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
-                        <ContentPresenter Margin="10,0" VerticalAlignment="Center" />
-                    </Grid>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- Gamemode rule row: program, what changes as chips, Edit and a "···" menu (service rule, thread rule, delete).
+    <!-- A rule's row (Rules › Programs and Gamemode › Programs): program, what changes as chips, Edit and a "···" menu (service rule, thread rule, delete).
          "Start:" rows show their path as text. Same columns as the header row of the Gamemode section. -->
     <DataTemplate x:Key="GamemodeRuleRowTemplate">
         <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" MinHeight="42" Padding="0,5">
@@ -436,27 +410,5 @@
                 </StackPanel>
             </Grid>
         </Border>
-    </DataTemplate>
-
-    <!-- Rule row (Rules tab). -->
-    <DataTemplate x:Key="RuleRowTemplate">
-        <Grid Margin="0,1" Background="Transparent">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Margin="{Binding Indent}" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Title}" MinWidth="200" TextTrimming="CharacterEllipsis" FontWeight="{Binding Weight}" />
-                <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TextSecondaryBrush}" Margin="24,0,0,0" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Style="{StaticResource Tiny}" Content="+S" ToolTip="{x:Static t:Txt.GvAddServiceRuleTip}"
-                        Command="{Binding AddServiceCommand}" Visibility="{Binding IsProcess, Converter={StaticResource BoolToVis}}" />
-                <Button Style="{StaticResource Tiny}" Content="+T" ToolTip="{x:Static t:Txt.GvAddThreadRuleTip}"
-                        Command="{Binding AddThreadCommand}" Visibility="{Binding IsProcess, Converter={StaticResource BoolToVis}}" />
-                <Button Style="{StaticResource Tiny}" Content="{x:Static t:Txt.GvEdit}" Command="{Binding EditCommand}" />
-                <Button Style="{StaticResource Tiny}" Content="{x:Static t:Txt.GcDelete}" Command="{Binding DeleteCommand}" />
-            </StackPanel>
-        </Grid>
     </DataTemplate>
 </ResourceDictionary>

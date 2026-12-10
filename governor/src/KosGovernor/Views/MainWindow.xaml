@@ -234,7 +234,7 @@
                         </Grid.Style>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Nav.Section.Title}" FontSize="20" FontWeight="SemiBold" />
-                            <TextBlock Text="{x:Static t:Txt.GvClickProcess}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="14,3,0,0">
+                            <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,4,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvClickProcess}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvClickProcess}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -446,22 +446,39 @@
                                         <StackPanel Orientation="Horizontal">
                                             <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvAddProcessRuleButton}" Command="{Binding AddRuleCommand}" />
                                             <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvAddFromOpenPrograms}" Margin="6,0,0,0" Command="{Binding AddFromOpenCommand}" />
-                                            <TextBlock Text="{x:Static t:Txt.GvRulesHint}" Foreground="{StaticResource TextSecondaryBrush}"
-                                                       VerticalAlignment="Center" Margin="14,0,0,0" />
+                                            <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvRulesHint}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvRulesHint}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
                                         </StackPanel>
                                         <TextBox Width="220" HorizontalAlignment="Right" MinHeight="26" Tag="{x:Static t:Txt.GvSearch}" Text="{Binding RuleSearch, UpdateSourceTrigger=PropertyChanged}" />
                                     </Grid>
                                     <TextBlock DockPanel.Dock="Top" Text="{x:Static t:Txt.GvNoRules}" Foreground="{StaticResource TextSecondaryBrush}" Margin="22,10"
                                                Visibility="{Binding RuleRows, Converter={StaticResource VisibleIf}, ConverterParameter=empty}" />
-                                    <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding RuleRows}" ItemTemplate="{StaticResource RuleRowTemplate}" Margin="4,0" />
+                                    <!-- Same columns as GamemodeRuleRowTemplate. -->
+                                    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Height="28" Margin="14,0">
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="1.4*" />
+                                                <ColumnDefinition Width="110" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{x:Static t:Txt.FwColProgram}" Style="{StaticResource GmColumn}" Margin="12,0,0,0" />
+                                            <TextBlock Grid.Column="1" Text="{x:Static t:Txt.GvWhatChanges}" Style="{StaticResource GmColumn}" />
+                                        </Grid>
+                                    </Border>
+                                    <!-- The Programs tab's rows; a profile can hold hundreds of rules, so only the rows in sight are built. -->
+                                    <ItemsControl ItemsSource="{Binding RuleRows}" ItemTemplate="{StaticResource GamemodeRuleRowTemplate}" Focusable="False" Margin="14,0,4,0"
+                                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.Template>
+                                            <ControlTemplate TargetType="ItemsControl"><ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" Padding="0,0,10,0"><ItemsPresenter /></ScrollViewer></ControlTemplate>
+                                        </ItemsControl.Template>
+                                    </ItemsControl>
                                 </DockPanel>
 
                                 <!-- Rules › CPU masks -->
                                 <DockPanel Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=Masks}">
                                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,8">
                                         <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvAddMask}" Command="{Binding AddMaskCommand}" />
-                                        <TextBlock Text="{x:Static t:Txt.GvMasksHint}" Foreground="{StaticResource TextSecondaryBrush}"
-                                                   VerticalAlignment="Center" Margin="14,0,0,0" />
+                                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvMasksHint}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvMasksHint}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
                                     </StackPanel>
                                     <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding MaskRows}" Margin="4,0">
                                         <ListBox.ItemTemplate>
@@ -475,8 +492,8 @@
                                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Cpus, StringFormat={x:Static t:Txt.GvProcessorsFormat}}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                                        <Button Style="{StaticResource Tiny}" Content="{x:Static t:Txt.GvEdit}" Command="{Binding EditCommand}" />
-                                                        <Button Style="{StaticResource Tiny}" Content="{x:Static t:Txt.GcDelete}" Command="{Binding DeleteCommand}" />
+                                                        <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvEdit}" Command="{Binding EditCommand}" />
+                                                        <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GcDelete}" Margin="4,0,0,0" Command="{Binding DeleteCommand}" />
                                                     </StackPanel>
                                                 </Grid>
                                             </DataTemplate>

@@ -13,7 +13,7 @@
             <CheckBox IsChecked="{Binding Gpu, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasFullPath}" HorizontalAlignment="Center" />
         </DataTemplate>
         <DataTemplate x:Key="RemoveCell">
-            <Button Style="{StaticResource Tiny}" MinHeight="19" Content="{x:Static t:Txt.Remove}" Click="OnRemove" ToolTip="{x:Static t:Txt.GvGsRemoveTip}" HorizontalAlignment="Center" />
+            <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.Remove}" Click="OnRemove" ToolTip="{x:Static t:Txt.GvGsRemoveTip}" HorizontalAlignment="Center" />
         </DataTemplate>
     </UserControl.Resources>
     <DockPanel>

@@ -37,9 +37,12 @@ public sealed class ReplayPanelSettingsTests
     [InlineData("Settings", "GvShotKeysHint", 1, 0)]
     [InlineData("Director", "GvDirectorIntro", 2, 0)]      // beside the title of each of the page's two states
     [InlineData("AddRules", "GvAddRulesHelp", 1, 0)]
+    [InlineData("Window", "GvClickProcess", 1, 0)]         // the three hints that were open beside a title or a button
+    [InlineData("Window", "GvRulesHint", 1, 0)]
+    [InlineData("Window", "GvMasksHint", 1, 0)]
     public void A_paragraph_is_behind_an_i_and_nowhere_else(string where, string text, int infos, int asHelp)
     {
-        var view = where switch { "Replay" => Replay, "Panel" => Panel, "Settings" => Settings, "Director" => DirectorNow, _ => ProcessesPageTests.View("AddRulesDialog.xaml") };
+        var view = where switch { "Replay" => Replay, "Panel" => Panel, "Settings" => Settings, "Director" => DirectorNow, "Window" => Xaml, _ => ProcessesPageTests.View("AddRulesDialog.xaml") };
         Assert.Equal(infos, Infos(view, text));
         // An (i) names the text twice (tooltip and help text); a switch may read it as its help. It is never a text of the page.
         Assert.Equal(infos * 2 + asHelp, Count(view, $"Txt.{text}}}"));

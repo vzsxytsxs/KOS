@@ -42,7 +42,7 @@ public static partial class Txt
     public static string GvViews => L("Views", "Visualizações");
     public static string GvTabChanges => L("What it changes", "O que muda");
     public static string GvTabOverlay => "Overlay";
-    public static string GvClickProcess => L("Click a process to open its details below.", "Clique num processo para abrir os detalhes abaixo.");
+    public static string GvClickProcess => L("Click a process to open its details.", "Clique num processo para abrir os detalhes.");
     public static string GvSearchProcess => L("Search name, PID or service", "Pesquisar nome, PID ou serviço");
     public static string GvCloseDetails => L("Close the details", "Fechar os detalhes");
     public static string GvOpenFileLocation => L("Open file location", "Abrir local do arquivo");
