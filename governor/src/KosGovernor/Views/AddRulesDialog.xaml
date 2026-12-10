@@ -5,15 +5,14 @@
     <!-- Rules from open programs: a form in the main window's drawer (it was a dialog), with the same list to tick. -->
         <StackPanel x:Name="Root">
             <StackPanel>
-                <DockPanel>
+                <DockPanel Margin="0,0,0,12">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Click="OnCancel" Margin="6,0,0,0" Width="28" MinHeight="28" Padding="0" VerticalAlignment="Top"
                     ToolTip="{x:Static t:Txt.Cancel}" AutomationProperties.Name="{x:Static t:Txt.Cancel}">
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="11" />
                     </Button>
+                    <TextBlock DockPanel.Dock="Right" Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="8,2,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvAddRulesHelp}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvAddRulesHelp}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
                     <TextBlock FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Text="{x:Static t:Txt.GvAddRulesTitle}" />
                 </DockPanel>
-                <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,6,0,12"
-                           Text="{x:Static t:Txt.GvAddRulesHelp}" />
                 <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,6">
                     <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="Programs">

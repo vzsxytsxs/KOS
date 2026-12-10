@@ -950,14 +950,13 @@
 
                                 <!-- Director › Now: what KOS Engine's thread director does with the game, live (DirectorViewModel, from the engine's read-only channel). -->
                                 <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=Director}" VerticalScrollBarVisibility="Auto">
-                                    <StackPanel Margin="14,12" DataContext="{Binding DataContext.Director, RelativeSource={RelativeSource AncestorType=Window}}">
-                                        <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Text="{x:Static t:Txt.GvDirectorIntro}" Margin="0,0,0,10" />
+                                    <StackPanel Margin="22,6,22,20" DataContext="{Binding DataContext.Director, RelativeSource={RelativeSource AncestorType=Window}}">
                                         <!-- no game: what it will do -->
-                                        <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="16,14" Visibility="{Binding Waiting, Converter={StaticResource BoolToVis}}">
+                                        <Border Style="{StaticResource GmCard}" Padding="16,14" Visibility="{Binding Waiting, Converter={StaticResource BoolToVis}}">
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.GvOpenGamemode}" Command="{Binding OpenGamemodeCommand}" VerticalAlignment="Center" Padding="12,4" />
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+                                                    <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" /><TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="8,2,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvDirectorIntro}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvDirectorIntro}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock></StackPanel>
                                                     <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                                 </StackPanel>
                                             </DockPanel>
@@ -967,20 +966,20 @@
                                         </ItemsControl>
                                         <StackPanel Visibility="{Binding Active, Converter={StaticResource BoolToVis}}">
                                             <!-- banner: the game, and how close it is to widening or narrowing -->
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="16,14" Margin="0,0,0,12">
+                                            <Border Style="{StaticResource GmCard}" Padding="16,14" Margin="0,0,0,12">
                                                 <DockPanel>
                                                     <StackPanel DockPanel.Dock="Right" Width="280" Margin="16,0,0,0" VerticalAlignment="Center">
                                                         <ProgressBar Minimum="0" Maximum="1" Value="{Binding Load, Mode=OneWay}" Height="6" AutomationProperties.Name="{x:Static t:Txt.GvGameLoad}" />
                                                         <TextBlock Text="{Binding WidenText}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                                                     </StackPanel>
                                                     <StackPanel>
-                                                        <TextBlock FontSize="16" FontWeight="SemiBold"><Run Text="{Binding Title, Mode=OneWay}" />  <Run Text="{Binding Subtitle, Mode=OneWay}" FontSize="12" FontWeight="Normal" Foreground="{StaticResource TextSecondaryBrush}" /></TextBlock>
+                                                        <StackPanel Orientation="Horizontal"><TextBlock FontSize="16" FontWeight="SemiBold"><Run Text="{Binding Title, Mode=OneWay}" />  <Run Text="{Binding Subtitle, Mode=OneWay}" FontSize="12" FontWeight="Normal" Foreground="{StaticResource TextSecondaryBrush}" /></TextBlock><TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="8,2,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvDirectorIntro}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvDirectorIntro}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock></StackPanel>
                                                         <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>
                                             <!-- the map of the processors -->
-                                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12" Margin="0,0,0,12">
+                                            <Border Style="{StaticResource GmCard}" Margin="0,0,0,12">
                                                 <StackPanel>
                                                     <DockPanel Margin="0,0,0,10">
                                                         <TextBlock DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Text="{x:Static t:Txt.GvCoreLegend}" />
@@ -1015,7 +1014,7 @@
                                             <ItemsControl Focusable="False">
                                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="520" MaxColumns="2" FirstColumnShare="0.58" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 <!-- the game's threads: use, switches, decision and why -->
-                                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                                                <Border Style="{StaticResource GmCard}">
                                                     <StackPanel Grid.IsSharedSizeScope="True">
                                                         <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{x:Static t:Txt.GvSmoothed}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" /><TextBlock Text="{x:Static t:Txt.GvGameThreads}" FontSize="14" FontWeight="SemiBold" /></DockPanel>
                                                         <Grid Margin="0,0,0,4">
@@ -1042,7 +1041,7 @@
                                                     </StackPanel>
                                                 </Border>
                                                 <StackPanel>
-                                                    <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12" Margin="0,0,0,12">
+                                                    <Border Style="{StaticResource GmCard}" Margin="0,0,0,12">
                                                         <StackPanel>
                                                             <TextBlock Text="{x:Static t:Txt.GvLastDecisions}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8" />
                                                             <ItemsControl ItemsSource="{Binding History}" Focusable="False">
@@ -1056,7 +1055,7 @@
                                                             </ItemsControl>
                                                         </StackPanel>
                                                     </Border>
-                                                    <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                                                    <Border Style="{StaticResource GmCard}">
                                                         <StackPanel>
                                                             <TextBlock Text="{x:Static t:Txt.GcDirOtherTile}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8" />
                                                             <Grid>
@@ -1144,234 +1143,334 @@
 
                                 <!-- Instant replay: KosReplay.exe keeps the last seconds in memory; a hotkey saves them as an MP4. -->
                                 <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=Replay}" VerticalScrollBarVisibility="Auto">
-                                    <Grid Margin="14,12">
+                                    <Grid Margin="22,6,22,20">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" MaxWidth="460" />
-                                            <ColumnDefinition Width="28" />
-                                            <ColumnDefinition Width="*" MaxWidth="460" />
+                                            <ColumnDefinition Width="*" MaxWidth="480" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" MaxWidth="480" />
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                                        <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,14">
-                                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ReplayOn}" Content="{x:Static t:Txt.GameReplayLabel}" AutomationProperties.Name="{x:Static t:Txt.GameReplayLabel}" />
-                                            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
-                                                       Text="{x:Static t:Txt.GvReplayIntro}" />
-                                            <TextBlock Text="{Binding ReplayEncoderText}" Style="{StaticResource Secondary}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        <!-- The switch; what the replay is, behind its (i). Which encoder records, or why none can, is a state: it stays in sight. -->
+                                        <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
+                                            <StackPanel Orientation="Horizontal">
+                                                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ReplayOn}" Content="{x:Static t:Txt.GameReplayLabel}" AutomationProperties.Name="{x:Static t:Txt.GameReplayLabel}" AutomationProperties.HelpText="{x:Static t:Txt.GvReplayIntro}" />
+                                                <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvReplayIntro}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvReplayIntro}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ReplayEncoderText}" Style="{StaticResource Secondary}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
 
                                         <StackPanel Grid.Row="1" IsEnabled="{Binding ReplayAvailable}">
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvWhenItRecords}" />
-                                            <RadioButton Content="{x:Static t:Txt.GcWhileGamemode}" IsChecked="{Binding ReplayWhenGamemode}" GroupName="ReplayWhen" Margin="0,0,0,6" />
-                                            <RadioButton Content="{x:Static t:Txt.GvAllTheTime}" IsChecked="{Binding ReplayWhenAlways}" GroupName="ReplayWhen" />
-                                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"
-                                                       Text="{x:Static t:Txt.GvReplayLeaveOut}" />
-
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvPicture}" Margin="0,22,0,10" />
-                                            <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                                <TextBlock Text="{x:Static t:Txt.GvResolution}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
-                                                <ComboBox Grid.Column="1" ItemsSource="{Binding ReplayResolutions}" SelectedItem="{Binding ReplayResolution}" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="{x:Static t:Txt.GvReplayResolution}" />
-                                                <TextBlock Grid.Row="1" Text="{x:Static t:Txt.GvFrameRate}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
-                                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ReplayFrameRates}" SelectedItem="{Binding ReplayFps}" ItemStringFormat="{}{0} FPS" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="{x:Static t:Txt.GvReplayFrameRate}" />
-                                                <TextBlock Grid.Row="2" Text="Codec" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
-                                                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ReplayCodecs}" SelectedItem="{Binding ReplayCodec}" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="{x:Static t:Txt.GvReplayCodec}" />
-                                                <TextBlock Grid.Row="3" Text="{x:Static t:Txt.GvQuality}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
-                                                    <ComboBox ItemsSource="{Binding ReplayQualities}" SelectedItem="{Binding ReplayQuality}" Width="140" AutomationProperties.Name="{x:Static t:Txt.GvReplayQuality}" />
-                                                    <TextBox Text="{Binding ReplayKbps, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="26" Margin="8,0,4,0" IsEnabled="{Binding ReplayCustomBitrate}"
-                                                             Visibility="{Binding ReplayCustomBitrate, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Static t:Txt.GvReplayBitrate}" />
-                                                    <TextBlock Text="Mbit/s" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Visibility="{Binding ReplayCustomBitrate, Converter={StaticResource BoolToVis}}" />
+                                            <Border Style="{StaticResource GmCard}" Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.GvWhenItRecords}" />
+                                                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvReplayLeaveOut}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvReplayLeaveOut}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                                    </StackPanel>
+                                                    <RadioButton Content="{x:Static t:Txt.GcWhileGamemode}" IsChecked="{Binding ReplayWhenGamemode}" GroupName="ReplayWhen" Margin="0,0,0,6" />
+                                                    <RadioButton Content="{x:Static t:Txt.GvAllTheTime}" IsChecked="{Binding ReplayWhenAlways}" GroupName="ReplayWhen" />
                                                 </StackPanel>
-                                            </Grid>
-                                            <TextBlock Text="{Binding ReplayBitrateText}" Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,6,0,0" />
-                                            <TextBlock Text="{Binding ReplaySecondsText}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,14,0,0" />
-                                            <Slider Minimum="15" Maximum="300" TickFrequency="15" IsSnapToTickEnabled="True" SmallChange="15" LargeChange="60" Width="300" HorizontalAlignment="Left"
-                                                    Value="{Binding ReplaySeconds, Delay=400}" Margin="0,2,0,0" AutomationProperties.Name="{x:Static t:Txt.GvClipLength}" />
-                                            <CheckBox Margin="0,12,0,0" IsChecked="{Binding ReplayOnlyGame}">
-                                                <TextBlock TextWrapping="Wrap" MaxWidth="400" Text="{x:Static t:Txt.GvGameWindowOnly}" />
-                                            </CheckBox>
+                                            </Border>
+                                            <Border Style="{StaticResource GmCard}">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvPicture}" />
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                                        <TextBlock Text="{x:Static t:Txt.GvResolution}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
+                                                        <ComboBox Grid.Column="1" ItemsSource="{Binding ReplayResolutions}" SelectedItem="{Binding ReplayResolution}" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="{x:Static t:Txt.GvReplayResolution}" />
+                                                        <TextBlock Grid.Row="1" Text="{x:Static t:Txt.GvFrameRate}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
+                                                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ReplayFrameRates}" SelectedItem="{Binding ReplayFps}" ItemStringFormat="{}{0} FPS" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="{x:Static t:Txt.GvReplayFrameRate}" />
+                                                        <TextBlock Grid.Row="2" Text="Codec" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,8" />
+                                                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ReplayCodecs}" SelectedItem="{Binding ReplayCodec}" Width="140" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.Name="{x:Static t:Txt.GvReplayCodec}" />
+                                                        <TextBlock Grid.Row="3" Text="{x:Static t:Txt.GvQuality}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+                                                            <ComboBox ItemsSource="{Binding ReplayQualities}" SelectedItem="{Binding ReplayQuality}" Width="140" AutomationProperties.Name="{x:Static t:Txt.GvReplayQuality}" />
+                                                            <TextBox Text="{Binding ReplayKbps, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="26" Margin="8,0,4,0" IsEnabled="{Binding ReplayCustomBitrate}"
+                                                                     Visibility="{Binding ReplayCustomBitrate, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Static t:Txt.GvReplayBitrate}" />
+                                                            <TextBlock Text="Mbit/s" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Visibility="{Binding ReplayCustomBitrate, Converter={StaticResource BoolToVis}}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding ReplayBitrateText}" Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,6,0,0" />
+                                                    <TextBlock Text="{Binding ReplaySecondsText}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,14,0,0" />
+                                                    <Slider Minimum="15" Maximum="300" TickFrequency="15" IsSnapToTickEnabled="True" SmallChange="15" LargeChange="60" Width="300" HorizontalAlignment="Left"
+                                                            Value="{Binding ReplaySeconds, Delay=400}" Margin="0,2,0,0" AutomationProperties.Name="{x:Static t:Txt.GvClipLength}" />
+                                                    <DockPanel Margin="0,14,0,0">
+                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding ReplayOnlyGame}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GvGameWindowOnly}" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvGameWindowOnly}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
                                         </StackPanel>
 
                                         <StackPanel Grid.Row="1" Grid.Column="2" IsEnabled="{Binding ReplayAvailable}">
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvSound}" />
-                                            <RadioButton Content="{x:Static t:Txt.GvWholeSound}" IsChecked="{Binding ReplayAudioSystem}" GroupName="ReplayAudio" Margin="0,0,0,6" />
-                                            <RadioButton Content="{x:Static t:Txt.GvOnlyThesePrograms}" IsChecked="{Binding ReplayAudioApps}" GroupName="ReplayAudio" Margin="0,0,0,6" />
-                                            <RadioButton Content="{x:Static t:Txt.GvNoProgramSound}" IsChecked="{Binding ReplayAudioNone}" GroupName="ReplayAudio" />
-                                            <TextBlock Text="{Binding ReplayAppsText}" Margin="26,8,0,4" TextWrapping="Wrap" />
-                                            <DockPanel Margin="26,0,0,0">
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvClear}" Margin="6,0,0,0" Command="{Binding ClearReplayAppsCommand}" />
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvAdd}" Margin="6,0,0,0" Command="{Binding AddReplayAppCommand}" />
-                                                <ComboBox Style="{StaticResource EditableCombo}" IsEditable="True" ItemsSource="{Binding ReplaySoundApps}" Text="{Binding ReplayNewApp, UpdateSourceTrigger=PropertyChanged}"
-                                                          Tag="game.exe" AutomationProperties.Name="{x:Static t:Txt.GvSoundProgramName}" />
-                                            </DockPanel>
-                                            <TextBlock Text="{x:Static t:Txt.EngRsMicrophone}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,16,0,4" />
-                                            <ComboBox ItemsSource="{Binding ReplayMics}" SelectedItem="{Binding ReplayMic}" DisplayMemberPath="Name" Width="300" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.GvReplayMic}" />
-                                            <TextBlock Text="{Binding ReplayOutVolume, StringFormat={x:Static t:Txt.GvOutVolumeFormat}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,14,0,0" />
-                                            <Slider Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Width="300" HorizontalAlignment="Left" Value="{Binding ReplayOutVolume, Delay=400}" AutomationProperties.Name="{x:Static t:Txt.GvOutVolumeName}" />
-                                            <TextBlock Text="{Binding ReplayMicVolume, StringFormat={x:Static t:Txt.GvMicVolumeFormat}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" />
-                                            <Slider Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Width="300" HorizontalAlignment="Left" Value="{Binding ReplayMicVolume, Delay=400}"
-                                                    IsEnabled="{Binding ReplayMicOn}" AutomationProperties.Name="{x:Static t:Txt.GvMicVolumeName}" />
-                                            <CheckBox Margin="0,10,0,0" IsChecked="{Binding ReplaySeparateTracks}" Content="{x:Static t:Txt.GvSeparateTracks}" />
-
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvClips}" Margin="0,22,0,10" />
-                                            <DockPanel>
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvDefault}" Margin="6,0,0,0" Command="{Binding DefaultReplayFolderCommand}" />
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChoose}" Command="{Binding ChooseReplayFolderCommand}" />
-                                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding ReplayFolderText}">
-                                                    <Run Text="{x:Static t:Txt.GvSavedTo}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                    <Run Text="{Binding ReplayFolderText, Mode=OneWay}" />
-                                                </TextBlock>
-                                            </DockPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                                <TextBlock Text="{x:Static t:Txt.GvKeepAtMost}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBox Text="{Binding ReplayLimitGb, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="26" AutomationProperties.Name="{x:Static t:Txt.GvClipLimitName}" />
-                                                <TextBlock Text="{x:Static t:Txt.GvClipLimitUnit}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                            </StackPanel>
-                                            <DockPanel Margin="0,14,0,0">
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeReplaySaveHotkeyCommand}" />
-                                                <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
-                                                    <Run Text="{x:Static t:Txt.PanelSaveClip}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                    <Run Text="{Binding ReplaySaveHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
-                                                </TextBlock>
-                                            </DockPanel>
-                                            <DockPanel Margin="0,6,0,0">
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeReplayToggleHotkeyCommand}" />
-                                                <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
-                                                    <Run Text="{x:Static t:Txt.GvReplayOnOff}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                    <Run Text="{Binding ReplayToggleHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
-                                                </TextBlock>
-                                            </DockPanel>
+                                            <Border Style="{StaticResource GmCard}" Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvSound}" />
+                                                    <RadioButton Content="{x:Static t:Txt.GvWholeSound}" IsChecked="{Binding ReplayAudioSystem}" GroupName="ReplayAudio" Margin="0,0,0,6" />
+                                                    <RadioButton Content="{x:Static t:Txt.GvOnlyThesePrograms}" IsChecked="{Binding ReplayAudioApps}" GroupName="ReplayAudio" Margin="0,0,0,6" />
+                                                    <RadioButton Content="{x:Static t:Txt.GvNoProgramSound}" IsChecked="{Binding ReplayAudioNone}" GroupName="ReplayAudio" />
+                                                    <TextBlock Text="{Binding ReplayAppsText}" Margin="26,8,0,4" TextWrapping="Wrap" />
+                                                    <DockPanel Margin="26,0,0,0">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvClear}" Margin="6,0,0,0" Command="{Binding ClearReplayAppsCommand}" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvAdd}" Margin="6,0,0,0" Command="{Binding AddReplayAppCommand}" />
+                                                        <ComboBox Style="{StaticResource EditableCombo}" IsEditable="True" ItemsSource="{Binding ReplaySoundApps}" Text="{Binding ReplayNewApp, UpdateSourceTrigger=PropertyChanged}"
+                                                                  Tag="game.exe" AutomationProperties.Name="{x:Static t:Txt.GvSoundProgramName}" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{x:Static t:Txt.EngRsMicrophone}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,16,0,4" />
+                                                    <ComboBox ItemsSource="{Binding ReplayMics}" SelectedItem="{Binding ReplayMic}" DisplayMemberPath="Name" Width="300" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.GvReplayMic}" />
+                                                    <TextBlock Text="{Binding ReplayOutVolume, StringFormat={x:Static t:Txt.GvOutVolumeFormat}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,14,0,0" />
+                                                    <Slider Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Width="300" HorizontalAlignment="Left" Value="{Binding ReplayOutVolume, Delay=400}" AutomationProperties.Name="{x:Static t:Txt.GvOutVolumeName}" />
+                                                    <TextBlock Text="{Binding ReplayMicVolume, StringFormat={x:Static t:Txt.GvMicVolumeFormat}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" />
+                                                    <Slider Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Width="300" HorizontalAlignment="Left" Value="{Binding ReplayMicVolume, Delay=400}"
+                                                            IsEnabled="{Binding ReplayMicOn}" AutomationProperties.Name="{x:Static t:Txt.GvMicVolumeName}" />
+                                                    <DockPanel Margin="0,14,0,0">
+                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding ReplaySeparateTracks}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GvSeparateTracks}" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvSeparateTracks}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource GmCard}">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvClips}" />
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvDefault}" Margin="6,0,0,0" Command="{Binding DefaultReplayFolderCommand}" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChoose}" Command="{Binding ChooseReplayFolderCommand}" />
+                                                        <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding ReplayFolderText}">
+                                                            <Run Text="{x:Static t:Txt.GvSavedTo}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            <Run Text="{Binding ReplayFolderText, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </DockPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                        <TextBlock Text="{x:Static t:Txt.GvKeepAtMost}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBox Text="{Binding ReplayLimitGb, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="26" AutomationProperties.Name="{x:Static t:Txt.GvClipLimitName}" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvClipLimitUnit}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                    </StackPanel>
+                                                    <DockPanel Margin="0,14,0,0">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeReplaySaveHotkeyCommand}" />
+                                                        <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
+                                                            <Run Text="{x:Static t:Txt.PanelSaveClip}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            <Run Text="{Binding ReplaySaveHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                        </TextBlock>
+                                                    </DockPanel>
+                                                    <DockPanel Margin="0,6,0,0">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeReplayToggleHotkeyCommand}" />
+                                                        <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
+                                                            <Run Text="{x:Static t:Txt.GvReplayOnOff}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            <Run Text="{Binding ReplayToggleHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                        </TextBlock>
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
                                         </StackPanel>
                                     </Grid>
                                 </ScrollViewer>
 
                                 <!-- Quick panel -->
                                 <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=Panel}" VerticalScrollBarVisibility="Auto">
-                                    <StackPanel Margin="14,12" MaxWidth="560" HorizontalAlignment="Left">
-                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PanelOn}" Content="{x:Static t:Txt.PanelNoticeTitle}" AutomationProperties.Name="{x:Static t:Txt.PanelNoticeTitle}" />
-                                        <TextBlock Style="{StaticResource Secondary}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
-                                                   Text="{x:Static t:Txt.GvPanelIntro}" />
-                                        <DockPanel Margin="0,14,0,0">
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangePanelHotkeyCommand}" />
-                                            <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <StackPanel Margin="22,6,22,20" MaxWidth="900" HorizontalAlignment="Left">
+                                        <!-- The switch and the panel's key; what the panel is, behind the (i). -->
+                                        <DockPanel Margin="0,0,0,12">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangePanelHotkeyCommand}" VerticalAlignment="Center" />
+                                            <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,10,0">
                                                 <Run Text="{x:Static t:Txt.GvOpenOrClose}" Foreground="{StaticResource TextSecondaryBrush}" />
                                                 <Run Text="{Binding PanelHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
                                             </TextBlock>
+                                            <StackPanel Orientation="Horizontal">
+                                                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PanelOn}" Content="{x:Static t:Txt.PanelNoticeTitle}" AutomationProperties.Name="{x:Static t:Txt.PanelNoticeTitle}" AutomationProperties.HelpText="{x:Static t:Txt.GvPanelIntro}" />
+                                                <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvPanelIntro}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvPanelIntro}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                            </StackPanel>
                                         </DockPanel>
-                                        <CheckBox IsChecked="{Binding PanelInCaptures}" Content="{x:Static t:Txt.GvPanelInCaptures}" Margin="0,12,0,0" />
-                                        <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvWhatItShows}" Margin="0,18,0,6" />
-                                        <ItemsControl ItemsSource="{Binding PanelParts}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <CheckBox IsChecked="{Binding IsShown}" Margin="0,0,0,8" AutomationProperties.Name="{Binding Name}">
-                                                        <TextBlock>
-                                                            <Run Text="{Binding Name, Mode=OneWay}" />
-                                                            <Run Text="{Binding Help, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" />
-                                                        </TextBlock>
-                                                    </CheckBox>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="320" /></Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <!-- What it shows: a switch per part. What a part is, is its tooltip; the preview beside shows it too. -->
+                                                <Border Style="{StaticResource GmCard}" Padding="14,12,14,2" Margin="0,0,0,10">
+                                                    <StackPanel>
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.GvWhatItShows}" />
+                                                        <ItemsControl ItemsSource="{Binding PanelParts}" Focusable="False">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border ToolTip="{Binding Help}">
+                                                                        <Border.Style>
+                                                                            <Style TargetType="Border" BasedOn="{StaticResource FieldRow}">
+                                                                                <Style.Triggers><DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}"><Setter Property="BorderThickness" Value="0" /></DataTrigger></Style.Triggers>
+                                                                            </Style>
+                                                                        </Border.Style>
+                                                                        <DockPanel>
+                                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding IsShown}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Help}" />
+                                                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                        </DockPanel>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Style="{StaticResource GmCard}" Padding="14,0">
+                                                    <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding PanelInCaptures}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GvPanelInCaptures}" />
+                                                            <TextBlock Text="{x:Static t:Txt.GvPanelInCaptures}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                        </DockPanel>
+                                                    </Border>
+                                                </Border>
+                                            </StackPanel>
+                                            <!-- The panel's rows for the chosen parts, with made-up values: the engine's own function builds them (ConfigViewModel.PanelSample). -->
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{x:Static t:Txt.GvPreview}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6" />
+                                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="12,6" MinHeight="44">
+                                                    <ItemsControl ItemsSource="{Binding PanelPreview}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.GvPreview}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <DockPanel MinHeight="30">
+                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
                                     </StackPanel>
                                 </ScrollViewer>
 
                                 <!-- Settings -->
                                 <ScrollViewer Visibility="{Binding Nav.Page, Converter={StaticResource IsPage}, ConverterParameter=Settings}" VerticalScrollBarVisibility="Auto">
-                                    <Grid Margin="14,12">
-                                        <StackPanel MaxWidth="420" HorizontalAlignment="Left">
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvRefreshIntervals}" />
-                                            <TextBlock Text="{Binding Value, ElementName=GuiSlider, StringFormat={x:Static t:Txt.GvGuiIntervalFormat}}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                            <Slider x:Name="GuiSlider" Minimum="100" Maximum="2000" TickFrequency="100" SmallChange="100" LargeChange="500" Width="260" HorizontalAlignment="Left"
-                                                    Value="{Binding GuiInterval, Delay=400}" Margin="0,2,0,10" />
-                                            <TextBlock Text="{Binding Value, ElementName=EngineSlider, StringFormat={x:Static t:Txt.GvEngineIntervalFormat}}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                            <Slider x:Name="EngineSlider" Minimum="500" Maximum="10000" TickFrequency="500" SmallChange="500" LargeChange="1000" Width="260" HorizontalAlignment="Left"
-                                                    Value="{Binding EngineInterval, Delay=400}" Margin="0,2,0,4" />
-                                            <TextBlock Text="{x:Static t:Txt.GvRefreshHelp}" Style="{StaticResource Secondary}" FontSize="11.5" />
-
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="Engine" Margin="0,22,0,10" />
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock VerticalAlignment="Center" Margin="0,0,12,0">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Text" Value="{x:Static t:Txt.GvEngineStoppedSettings}" />
-                                                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding DataContext.EngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                                    <Setter Property="Text" Value="{x:Static t:Txt.GvEngineInTray}" />
-                                                                    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                                <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvStart}" Command="{Binding StartEngineCommand}" />
-                                                <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvStop}" Margin="6,0,0,0" Command="{Binding StopEngineCommand}" />
-                                            </StackPanel>
-                                            <CheckBox Content="{x:Static t:Txt.GvStartWithWindows}" Margin="0,14,0,0" IsChecked="{Binding StartWithWindows}"
-                                                      IsEnabled="{Binding CanStartWithWindows}" />
-                                            <TextBlock Text="{Binding SignInProblem}" Style="{StaticResource Secondary}" Foreground="{StaticResource WarningBrush}" Margin="26,6,0,0"
-                                                       Visibility="{Binding SignInProblem, Converter={StaticResource VisibleIf}, ConverterParameter=text}" />
-                                            <CheckBox Margin="0,10,0,0" IsChecked="{Binding SessionReport}">
-                                                <TextBlock TextWrapping="Wrap" MaxWidth="390"
-                                                           Text="{x:Static t:Txt.GvRecordSession}" />
-                                            </CheckBox>
-                                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,14,0,0"
-                                                       Text="{x:Static t:Txt.GvCloseHint}" />
-
-                                            <!-- The UI language, the same value as KOS Toolbox's Settings › Language. -->
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.PrefLanguage}" Margin="0,22,0,10" />
-                                            <ComboBox Width="220" HorizontalAlignment="Left" SelectedIndex="{Binding LanguageIndex}" AutomationProperties.Name="{x:Static t:Txt.PrefLanguage}">
-                                                <ComboBoxItem Content="{x:Static t:Txt.LanguageEnglish}" />
-                                                <ComboBoxItem Content="{x:Static t:Txt.LanguagePortuguese}" />
-                                            </ComboBox>
-                                            <TextBlock Text="{x:Static t:Txt.PrefLanguageDetail}" Style="{StaticResource Secondary}" FontSize="11.5" TextWrapping="Wrap" MaxWidth="390" Margin="0,6,0,0" />
-
-                                            <!-- KOS Engine's screenshots: freeze, select, draw, copy or save. -->
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.PhoneShotTitle}" Margin="0,22,0,10" />
-                                            <CheckBox IsChecked="{Binding ScreenshotsOn}"
-                                                      ToolTip="{x:Static t:Txt.GvShotsTip}">
-                                                <TextBlock TextWrapping="Wrap" MaxWidth="390" Text="{x:Static t:Txt.GvShotsName}" />
-                                            </CheckBox>
-                                            <StackPanel IsEnabled="{Binding ScreenshotsOn}" Margin="0,10,0,0">
-                                                <DockPanel>
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeRegionHotkeyCommand}" />
-                                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
-                                                        <Run Text="{x:Static t:Txt.GvRegion}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                        <Run Text="{Binding RegionHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
-                                                    </TextBlock>
-                                                </DockPanel>
-                                                <DockPanel Margin="0,6,0,0">
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvReset}" Margin="6,0,0,0" Command="{Binding ResetScreenshotHotkeysCommand}"
-                                                            ToolTip="{x:Static t:Txt.GvShotKeysResetTip}" />
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeFullHotkeyCommand}" />
-                                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
-                                                        <Run Text="{x:Static t:Txt.GvWholeScreen}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                        <Run Text="{Binding FullHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
-                                                    </TextBlock>
-                                                </DockPanel>
-                                                <DockPanel Margin="0,10,0,0">
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvDefault}" Margin="6,0,0,0" Command="{Binding DefaultScreenshotFolderCommand}" />
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChoose}" Command="{Binding ChooseScreenshotFolderCommand}" />
-                                                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding ScreenshotFolderText}">
-                                                        <Run Text="{x:Static t:Txt.GvSavedTo}" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                        <Run Text="{Binding ScreenshotFolderText, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                </DockPanel>
-                                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                                    <TextBlock Text="{x:Static t:Txt.GvFormat}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                    <ComboBox ItemsSource="{Binding ScreenshotFormats}" SelectedItem="{Binding ScreenshotFormat}" MinWidth="80" AutomationProperties.Name="{x:Static t:Txt.GvShotFormat}" />
+                                    <Grid Margin="22,6,22,20">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MaxWidth="480" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" MaxWidth="480" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <!-- KOS Engine: whether it runs (a state: in sight), Start and Stop, and its two switches. What closing the window does is behind the (i). -->
+                                            <Border Style="{StaticResource GmCard}" Padding="14,12,14,2" Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="Engine" />
+                                                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvCloseHint}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvCloseHint}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                                    </StackPanel>
+                                                    <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                                                        <DockPanel>
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvStop}" Margin="6,0,0,0" Command="{Binding StopEngineCommand}" />
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvStart}" Command="{Binding StartEngineCommand}" />
+                                                            <TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Text" Value="{x:Static t:Txt.GvEngineStoppedSettings}" />
+                                                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding DataContext.EngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                                <Setter Property="Text" Value="{x:Static t:Txt.GvEngineInTray}" />
+                                                                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <Border Style="{StaticResource FieldRow}">
+                                                        <StackPanel>
+                                                            <DockPanel>
+                                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding StartWithWindows}" IsEnabled="{Binding CanStartWithWindows}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GvStartWithWindows}" />
+                                                                <TextBlock Text="{x:Static t:Txt.GvStartWithWindows}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                            </DockPanel>
+                                                            <TextBlock Text="{Binding SignInProblem}" Style="{StaticResource Secondary}" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                                       Visibility="{Binding SignInProblem, Converter={StaticResource VisibleIf}, ConverterParameter=text}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <Border Style="{StaticResource FieldRow}">
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SessionReport}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GvRecordSession}" />
+                                                            <TextBlock Text="{x:Static t:Txt.GvRecordSession}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                        </DockPanel>
+                                                    </Border>
                                                 </StackPanel>
-                                            </StackPanel>
-                                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"
-                                                       Text="{x:Static t:Txt.GvShotKeysHint}" />
-
-                                            <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvProfileFile}" Margin="0,22,0,10" />
-                                            <StackPanel Orientation="Horizontal">
-                                                <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GcImport}" Command="{Binding ImportCommand}" />
-                                                <Button Style="{StaticResource Small}" Content="{x:Static t:Txt.GvExport}" Margin="6,0,0,0" Command="{Binding ExportCommand}" />
-                                            </StackPanel>
-                                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"
-                                                       Text="{x:Static t:Txt.GvProfileFileHint}" />
+                                            </Border>
+                                            <Border Style="{StaticResource GmCard}" Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.GvRefreshIntervals}" />
+                                                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvRefreshHelp}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvRefreshHelp}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Value, ElementName=GuiSlider, StringFormat={x:Static t:Txt.GvGuiIntervalFormat}}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    <Slider x:Name="GuiSlider" Minimum="100" Maximum="2000" TickFrequency="100" SmallChange="100" LargeChange="500" Width="260" HorizontalAlignment="Left"
+                                                            Value="{Binding GuiInterval, Delay=400}" Margin="0,2,0,10" />
+                                                    <TextBlock Text="{Binding Value, ElementName=EngineSlider, StringFormat={x:Static t:Txt.GvEngineIntervalFormat}}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    <Slider x:Name="EngineSlider" Minimum="500" Maximum="10000" TickFrequency="500" SmallChange="500" LargeChange="1000" Width="260" HorizontalAlignment="Left"
+                                                            Value="{Binding EngineInterval, Delay=400}" Margin="0,2,0,4" />
+                                                </StackPanel>
+                                            </Border>
+                                            <!-- The UI language, the same value as KOS Toolbox's Settings › Language. -->
+                                            <Border Style="{StaticResource GmCard}" Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.PrefLanguage}" />
+                                                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.PrefLanguageDetail}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.PrefLanguageDetail}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                                    </StackPanel>
+                                                    <ComboBox Width="220" HorizontalAlignment="Left" SelectedIndex="{Binding LanguageIndex}" AutomationProperties.Name="{x:Static t:Txt.PrefLanguage}">
+                                                        <ComboBoxItem Content="{x:Static t:Txt.LanguageEnglish}" />
+                                                        <ComboBoxItem Content="{x:Static t:Txt.LanguagePortuguese}" />
+                                                    </ComboBox>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource GmCard}">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SectionLabel}" Text="{x:Static t:Txt.GvProfileFile}" />
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvExport}" Margin="6,0,0,0" Command="{Binding ExportCommand}" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GcImport}" Command="{Binding ImportCommand}" />
+                                                        <TextBlock Style="{StaticResource Secondary}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" Text="{x:Static t:Txt.GvProfileFileHint}" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                        <!-- KOS Engine's screenshots: freeze, select, draw, copy or save. The keys inside the screenshot are behind the (i). -->
+                                        <StackPanel Grid.Column="2">
+                                            <Border Style="{StaticResource GmCard}">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.PhoneShotTitle}" />
+                                                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.GvShotKeysHint}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GvShotKeysHint}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                                    </StackPanel>
+                                                    <DockPanel ToolTip="{x:Static t:Txt.GvShotsTip}">
+                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding ScreenshotsOn}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GvShotsName}" />
+                                                        <TextBlock Text="{x:Static t:Txt.GvShotsName}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                    <StackPanel IsEnabled="{Binding ScreenshotsOn}" Margin="0,10,0,0">
+                                                        <DockPanel>
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeRegionHotkeyCommand}" />
+                                                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
+                                                                <Run Text="{x:Static t:Txt.GvRegion}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                                <Run Text="{Binding RegionHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                            </TextBlock>
+                                                        </DockPanel>
+                                                        <DockPanel Margin="0,6,0,0">
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvReset}" Margin="6,0,0,0" Command="{Binding ResetScreenshotHotkeysCommand}"
+                                                                    ToolTip="{x:Static t:Txt.GvShotKeysResetTip}" />
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChange}" Command="{Binding ChangeFullHotkeyCommand}" />
+                                                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0">
+                                                                <Run Text="{x:Static t:Txt.GvWholeScreen}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                                <Run Text="{Binding FullHotkeyText, Mode=OneWay}" FontWeight="SemiBold" />
+                                                            </TextBlock>
+                                                        </DockPanel>
+                                                        <DockPanel Margin="0,10,0,0">
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvDefault}" Margin="6,0,0,0" Command="{Binding DefaultScreenshotFolderCommand}" />
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="{x:Static t:Txt.GvChoose}" Command="{Binding ChooseScreenshotFolderCommand}" />
+                                                            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding ScreenshotFolderText}">
+                                                                <Run Text="{x:Static t:Txt.GvSavedTo}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                                <Run Text="{Binding ScreenshotFolderText, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                        </DockPanel>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                            <TextBlock Text="{x:Static t:Txt.GvFormat}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                            <ComboBox ItemsSource="{Binding ScreenshotFormats}" SelectedItem="{Binding ScreenshotFormat}" MinWidth="80" AutomationProperties.Name="{x:Static t:Txt.GvShotFormat}" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
                                         </StackPanel>
                                     </Grid>
                                 </ScrollViewer>

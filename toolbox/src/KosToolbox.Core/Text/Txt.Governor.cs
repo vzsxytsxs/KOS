@@ -60,6 +60,7 @@ public static partial class Txt
         "Threads de trabalho e de pool, threads que giram numa espera, threads que o jogo fixou, threads com regra e threads que não podem ser lidas ou mudadas.");
     public static string GvProfileNote => L($"{GcSecRules}, {GvTabChanges}, {TabPrograms} and {GvTabOverlay} belong to the profile. {GcSecMasks}, the timer resolution, the game list, the shortcuts and turning on when a game starts are the same for every profile.",
         $"{GcSecRules}, {GvTabChanges}, {TabPrograms} e {GvTabOverlay} pertencem ao perfil. {GcSecMasks}, a resolução do timer, a lista de jogos, os atalhos e ligar quando um jogo abre valem para todos os perfis.");
+    public static string GvSampleSpeakers => L("Speakers", "Alto-falantes");
     public static string GvOpenDirector => L("Open Director", "Abrir o Diretor");
     public static string GvPriorityHeader => L("PRIORITY", "PRIORIDADE");
     public static string GvCpuPriority => L("CPU priority", "Prioridade da CPU");
