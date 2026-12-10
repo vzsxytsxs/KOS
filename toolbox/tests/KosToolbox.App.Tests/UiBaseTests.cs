@@ -58,6 +58,14 @@ public sealed class UiBaseTests : IDisposable
     internal static IEnumerable<string> KeysOf(string xaml) => Regex.Matches(xaml, "x:Key=\"([^\"{]+)\"").Select(m => m.Groups[1].Value);
 
     [Fact]
+    public void TheDataListSelectsTheRowThatWasClicked()
+    {
+        // Every table of the apps is a DataList: the rule is on the mold, not on each page.
+        var list = Regex.Match(BaseXaml, @"<Style x:Key=""DataList"" TargetType=""ListBox"">[\s\S]*?<Setter Property=""Template"">").Value;
+        Assert.Contains(@"<Setter Property=""w:ListClick.NoDrag"" Value=""True"" />", list);
+    }
+
+    [Fact]
     public void NoAppDefinesAgainAKeyTheSharedBaseOwns()
     {
         var owned = KeysOf(BaseXaml).ToHashSet();
