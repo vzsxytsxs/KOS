@@ -54,7 +54,7 @@
                             AutomationProperties.Name="{Binding}" ToolTip="{Binding}" Cursor="Hand" Margin="0,0,8,6" FocusVisualStyle="{StaticResource FocusVisual}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Ellipse x:Name="dot" Width="22" Height="22" Fill="{Binding}" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1" />
+                                <Rectangle x:Name="dot" Width="22" Height="22" RadiusX="6" RadiusY="6" Fill="{Binding}" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1" />
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="dot" Property="Stroke" Value="{StaticResource TextBrush}" /><Setter TargetName="dot" Property="StrokeThickness" Value="2" /></Trigger>
                                 </ControlTemplate.Triggers>

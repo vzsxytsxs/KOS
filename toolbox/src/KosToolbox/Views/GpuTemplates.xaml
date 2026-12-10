@@ -275,7 +275,7 @@
                                               AutomationProperties.Name="{x:Static t:Txt.GpuThermalSlowdown}" />
                                     <StackPanel>
                                         <TextBlock Text="{x:Static t:Txt.GpuThermalSlowdown}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Style="{StaticResource OneLine}" Foreground="{StaticResource WarningBrush}" Text="{x:Static t:Txt.GpuThermalSlowdownWarning}" ToolTip="{x:Static t:Txt.GpuThermalSlowdownWarning}" Margin="0,2,0,0" />
+                                        <TextBlock Style="{StaticResource Secondary}" Foreground="{StaticResource WarningBrush}" Text="{x:Static t:Txt.GpuThermalSlowdownWarning}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </DockPanel>
                                 <TextBlock Style="{StaticResource GpuHint}" Text="{Binding SlowdownProblem}" Visibility="{Binding SlowdownProblem, Converter={StaticResource NotEmptyToVis}}" />
@@ -357,8 +357,8 @@
                                         </Grid>
                                     </Border>
                                     <Grid Margin="0,12,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="62" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <StackPanel Margin="0,20,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="62" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,20,8,0">
                                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FanSpeedPercent}" Height="34" Padding="0,8,0,0" />
                                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FanTempC}" Height="34" Padding="0,8,0,0" Margin="0,4,0,0" />
                                         </StackPanel>
