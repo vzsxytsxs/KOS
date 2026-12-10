@@ -346,6 +346,8 @@ public static partial class Txt
     public static string FilterServices => L("Filter services", "Filtrar serviços");
     public static string RestoreChecked => L("Restore checked", "Restaurar marcados");
     public static string CsvFilter => L("CSV files (*.csv)|*.csv", "Arquivos CSV (*.csv)|*.csv");
+    public static string ServicesChecked(int count) => count == 1 ? L("1 service checked.", "1 serviço marcado.") : L($"{count} services checked.", $"{count} serviços marcados.");
+    public static string RestoreBarNote => L("A safety snapshot (PreRestore) is saved first. Takes effect after a restart.", "Um snapshot de segurança (PreRestore) é salvo antes. Vale depois de reiniciar.");
     public static string RestoreNote => L("Only checked services are restored. A safety snapshot (PreRestore) is saved first. Changes take effect after a restart.", "Só os serviços marcados são restaurados. Um snapshot de segurança (PreRestore) é salvo antes. As mudanças valem depois de reiniciar.");
     public static string NotInSnapshot => L("Not in the snapshot, so there's nothing to restore.", "Não está no snapshot, então não há nada para restaurar.");
     public static string NewSnapshotTitle => L("Create snapshot", "Criar snapshot");

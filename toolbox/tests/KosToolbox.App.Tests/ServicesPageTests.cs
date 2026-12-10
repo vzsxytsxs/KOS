@@ -480,6 +480,60 @@ public sealed class ServicesPageTests : IDisposable
         Assert.Single(rig.Store.Calls, c => c.StartsWith("Restore"));
     }
 
+    // ---------- Phase 18: the window's bar ----------
+
+    [Fact]
+    public async Task TheWindowsBarCountsTheCheckedServicesOnTheSnapshotsTabOnly_RestoresThem_AndDiscardUnchecksEveryOne()
+    {
+        var rig = await Shown();
+        var bar = rig.Page.PendingBar!;
+        Assert.Equal(Txt.RestoreChecked, bar.ApplyText);
+        Assert.Equal(Txt.RestoreBarNote, bar.Note);
+        Rows(rig.Page).Single(r => r.Name == "SvcB").IsChecked = true;
+        Rows(rig.Page).Single(r => r.Name == "wuauserv").IsChecked = true;
+        Assert.False(bar.IsVisible);                               // the page opens on Options: the bar is not over that list
+
+        rig.Page.SelectTabCommand.Execute("snapshots");
+        Assert.Equal(2, bar.Count);
+        Assert.Equal(Txt.ServicesChecked(2), bar.Text);
+        rig.Page.SelectTabCommand.Execute("options");
+        Assert.False(bar.IsVisible);
+        rig.Page.SelectTabCommand.Execute("snapshots");
+
+        rig.Page.FilterText = "svcb";                              // Discard unchecks the rows the filter hides too
+        bar.DiscardCommand.Execute(null);
+        Assert.Equal(0, bar.Count);
+        rig.Page.FilterText = "";
+        Assert.DoesNotContain(Rows(rig.Page), r => r.IsChecked);
+
+        Rows(rig.Page).Single(r => r.Name == "SvcB").IsChecked = true;
+        Assert.Equal(1, bar.Count);
+        bar.ApplyCommand.Execute(null);
+        await Settle(rig.Page);
+        Assert.Equal(["Restore Snap1: SvcB"], rig.Store.Calls.Where(c => c.StartsWith("Restore")).ToList());
+    }
+
+    [Fact]
+    public async Task WhileARestoreRunsTheBarStartsNoSecondOneAndUnchecksNothing()
+    {
+        var rig = await Shown();
+        rig.Page.SelectTabCommand.Execute("snapshots");
+        Rows(rig.Page).Single(r => r.Name == "SvcB").IsChecked = true;
+        rig.Store.RestoreGate = new ManualResetEventSlim(false);
+        var bar = rig.Page.PendingBar!;
+        bar.ApplyCommand.Execute(null);
+        try
+        {
+            await WaitUntil(() => rig.Store.Calls.Any(c => c.StartsWith("Restore")));
+            bar.ApplyCommand.Execute(null);
+            bar.DiscardCommand.Execute(null);
+            Assert.Equal(1, bar.Count);
+        }
+        finally { rig.Store.RestoreGate.Set(); }
+        await Settle(rig.Page);
+        Assert.Single(rig.Store.Calls, c => c.StartsWith("Restore"));
+    }
+
     // ---------- new snapshot ----------
 
     [Fact]

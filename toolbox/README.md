@@ -244,7 +244,7 @@ Same format as the script (SchemaVersion 1) and in the same folder: `%ProgramDat
 | Restore | only the checked services. Saves `PreRestore.<date>` first, restores Start, DelayedAutoStart and StartOverride, continues if a service fails, rereads the Registry service by service and shows the summary in a notification (those that failed, with the reason, in an error notification). Never says it restored everything if something failed. Removed services are not recreated. |
 | Organize | *Move to Backups* for old files left in the script's folder (never overwrites). |
 
-The page explains the difference: the snapshot stores only the startup type of services; it is not a system image or a restore point (it does not save files, drivers, apps or other settings).
+On the screen: *Open folder* and *Create snapshot* at the top right of the Snapshots tab, the saved snapshots in a card on the left, what differs from the current state in a card on the right. The checked services wait on the window's bar (*N services checked*, *Discard* unchecks every one, *Restore checked*), which shows only on this tab. One line at the foot says what a snapshot is (whole in its tooltip): it stores only the startup type of services; it is not a system image or a restore point (it does not save files, drivers, apps or other settings).
 
 **Clear EventLogs.ps1** was also converted to C# (`ClearEventLog` for each log under `Services\EventLog`).
 
