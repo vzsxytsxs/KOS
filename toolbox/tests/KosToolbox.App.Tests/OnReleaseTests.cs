@@ -74,4 +74,17 @@ public sealed class OnReleaseTests
         // the forms that only make sense whole keep one button each, named by what it does
         Assert.Contains("Content=\"{x:Static t:Txt.PeripheralModeSet}\" Command=\"{Binding ApplyModeCommand}\"", xaml);
     }
+
+    [Fact]
+    public void ThePeripheralsPageListsTheTiles_TheHeadTheTabs_AndEveryCardShowsOnItsTabOnly()
+    {
+        var xaml = AntiCheatViewModelTests.Source("Views", "PeripheralTemplates.xaml");
+        Assert.Contains("Style=\"{StaticResource DeviceList}\" ItemsSource=\"{Binding Tiles}\" SelectedItem=\"{Binding SelectedDevice, Mode=TwoWay}\"", xaml);
+        Assert.Contains("Style=\"{StaticResource TabList}\" ItemsSource=\"{Binding Tabs}\" SelectedItem=\"{Binding SelectedTab, Mode=TwoWay}\"", xaml);
+        foreach (var (shows, times) in new[] { ("ShowsPerformance", 1), ("ShowsLighting", 1), ("ShowsKeys", 1), ("ShowsCorsair", 1), ("ShowsShark", 1), ("ShowsPower", 1),
+                     ("ShowsGamemode", 1), ("ShowsTest", 1), ("ShowsDetails", 3) })
+            Assert.Equal(times, xaml.Split($"Visibility=\"{{Binding {shows}, Converter={{StaticResource BoolToVis}}}}\"").Length - 1);
+        // no card of the device's page is shown by what the device has alone: that would put it on every tab
+        Assert.DoesNotContain("<Border Style=\"{StaticResource Card}\" Margin=\"0,0,8,8\" Visibility=\"{Binding Has", xaml);
+    }
 }

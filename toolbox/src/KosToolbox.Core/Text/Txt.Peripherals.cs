@@ -9,7 +9,6 @@ public static partial class Txt
 {
     public static string PagePeripherals => L("Peripherals", "Periféricos");
     public static string PagePeripheralsSubtitle => L("Mice, keyboards and other HID devices, over plain HID without vendor software.", "Mouses, teclados e outros dispositivos HID, por HID puro, sem software do fabricante.");
-    public static string PeripheralsNotSupportedHeader => L("NOT SUPPORTED", "SEM SUPORTE");
     public static string PeripheralNotSupported => L("Not supported", "Sem suporte");
     public static string PeripheralNotSupportedNote => L("The toolbox has no driver for this device yet, so it shows only what Windows reports about it; nothing is sent to the device. Copy device report puts its HID collections on the clipboard for a support request.", "O Toolbox ainda não tem driver para este dispositivo, então mostra só o que o Windows informa sobre ele; nada é enviado ao dispositivo. Copiar relatório do dispositivo coloca as coleções HID dele na área de transferência para um pedido de suporte.");
     public static string PeripheralsNone => L("No HID device found.", "Nenhum dispositivo HID encontrado.");
@@ -31,7 +30,13 @@ public static partial class Txt
     public static string PeripheralKindLabel => L("Kind (guessed)", "Tipo (estimado)");
     public static string Bluetooth => "Bluetooth";
 
-    public static string PeripheralsSupportedHeader => L("DEVICES", "DISPOSITIVOS");
+    public static string PeripheralsOthers(int n) => n == 1 ? L("1 other without support", "1 outro sem suporte") : L($"{n} others without support", $"{n} outros sem suporte");
+    public static string PeripheralKeysTab => L("Keys", "Teclas");
+    public static string PeripheralTestTab => L("Test", "Teste");
+    public static string PeripheralTestNote => L("The stick, trigger and report rate test is in Latency.", "O teste de analógicos, gatilhos e taxa de relatórios fica em Latência.");
+    public static string PeripheralSound => L("Sound", "Som");
+    public static string PeripheralSoundNote => L("Volume, format and the equalizer are in Audio.", "Volume, formato e o equalizador ficam em Áudio.");
+    public static string PeripheralOpenAudio => L("Open Audio", "Abrir Áudio");
     public static string PeripheralUntested => L("Untested model", "Modelo não testado");
     public static string PeripheralUntestedNote => L("This model hasn't been checked on hardware yet. Every change is read back from the device, but check it behaves as expected.", "Este modelo ainda não foi verificado no hardware. Cada mudança é lida de volta do dispositivo, mas confira se ele se comporta como esperado.");
     public static string PeripheralBatteryOnlyNote => L("The toolbox reads this device's battery only; it has no settings here.", "O Toolbox só lê a bateria deste dispositivo; ele não tem configurações aqui.");

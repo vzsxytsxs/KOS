@@ -123,7 +123,64 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         DockBatteryOffCommand = new AsyncCommand(() => SaveDockBattery(false));
         _gamemode = Gamemode();
         _dockBattery = IsDock && Config()?.DockBattery == true;
+        BuildTabs();
     }
+
+    // ---------- the tabs over the cards: what the device has, Details last ----------
+    readonly TabViewModel _tabMain = new(Txt.PeripheralPerformance, []), _tabBattery = new(Txt.PeripheralBatteryLabel, []), _tabLighting = new(Txt.PeripheralLighting, []),
+        _tabKeys = new(Txt.PeripheralKeysTab, []), _tabTest = new(Txt.PeripheralTestTab, []), _tabDetails = new(Txt.Details, []);
+    IReadOnlyList<TabViewModel> _tabs = [];
+    TabViewModel? _tab;
+    public IReadOnlyList<TabViewModel> Tabs => _tabs;
+    /// <summary>The first tab until one is chosen (Details before the first read: it is all there is); a chosen tab the device no longer has falls back to it.</summary>
+    TabViewModel Tab => _tab is not null && _tabs.Contains(_tab) ? _tab : _tabs[0];
+    /// <summary>The list's chosen tab. The list lets go of its item (null) while it takes new tabs: that is not a choice.</summary>
+    public TabViewModel? SelectedTab
+    {
+        get => Tab;
+        set { if (value is not null && !ReferenceEquals(value, Tab)) { _tab = value; RaiseTab(); } }
+    }
+    /// <summary>The chosen tab by its title: the page hands it to the row a new read of the list builds for the same device.</summary>
+    internal string? TabTitle
+    {
+        get => _tab?.Title;
+        set { _tab = new[] { _tabMain, _tabBattery, _tabLighting, _tabKeys, _tabTest, _tabDetails }.FirstOrDefault(t => t.Title == value); RaiseTab(); }
+    }
+    bool OnMain => ReferenceEquals(Tab, _tabMain) || ReferenceEquals(Tab, _tabBattery);
+    public bool ShowsPerformance => HasPerformance && OnMain;
+    public bool ShowsCorsair => HasCorsair && OnMain;
+    public bool ShowsShark => HasShark && OnMain;
+    public bool ShowsPower => HasPower && OnMain;
+    public bool ShowsLighting => ReferenceEquals(Tab, _tabLighting);
+    public bool ShowsKeys => ReferenceEquals(Tab, _tabKeys);
+    public bool ShowsTest => ReferenceEquals(Tab, _tabTest);
+    public bool ShowsDetails => ReferenceEquals(Tab, _tabDetails);
+    /// <summary>The gamemode profile is under every tab of settings.</summary>
+    public bool ShowsGamemode => CanGamemode && !ShowsDetails && !ShowsTest;
+    void RaiseTab()
+    {
+        foreach (var n in new[] { nameof(SelectedTab), nameof(ShowsPerformance), nameof(ShowsCorsair), nameof(ShowsShark), nameof(ShowsPower), nameof(ShowsLighting),
+                     nameof(ShowsKeys), nameof(ShowsTest), nameof(ShowsDetails), nameof(ShowsGamemode) }) Raise(n);
+    }
+    /// <summary>After each read: the first tab is Performance (the device's own settings and its power with it) or Battery when that is all it has; a keyboard's light comes before it.</summary>
+    void BuildTabs()
+    {
+        var main = HasPerformance || HasCorsair || HasShark ? _tabMain : HasPower ? _tabBattery : null;
+        var light = HasLightingCard ? _tabLighting : null;
+        var tabs = (Kind == PeripheralKind.Keyboard ? new[] { light, main } : new[] { main, light })
+            .Append(HasSwitches ? _tabKeys : null).Append(Kind == PeripheralKind.Controller ? _tabTest : null).Append(_tabDetails).OfType<TabViewModel>().ToList();
+        if (!tabs.SequenceEqual(_tabs))
+        {
+            _tabs = tabs;
+            Raise(nameof(Tabs));
+        }
+        RaiseTab();
+    }
+    /// <summary>A headset's sound is the Audio page's; a controller's test is Latency's.</summary>
+    public static Action? OpenAudio { get; set; }
+    public bool IsHeadset => Kind == PeripheralKind.Headset;
+    public ICommand OpenAudioCommand { get; } = new RelayCommand(() => OpenAudio?.Invoke());
+    public ICommand OpenLatencyCommand { get; } = new RelayCommand(() => SlowPageViewModel.OpenLatency?.Invoke());
 
     // ---------- the picture: a drawing per model family, its light in the color and brightness the controls show ----------
     /// <summary>Which picture: Dock, Mouse, Headset, Keyboard, Controller or Other.</summary>
@@ -166,6 +223,11 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
     public bool IsUntested => Driver is { Tested: false };
     public bool IsBatteryOnly => Driver is { BatteryOnly: true };
     public PeripheralKind Kind => Driver?.Kind ?? Device.Kind;
+    public override string ToString() => Name; // UI Automation names the tile with this
+    /// <summary>The tile's second line: how it is connected and its battery (VID:PID when neither is known: it tells two alike apart).</summary>
+    public string TileSub => string.Join(" · ", new[] { ConnectionText, BatteryText }.Where(s => !string.IsNullOrEmpty(s))) is { Length: > 0 } t ? t : Txt.HidIds(Device.VendorId, Device.ProductId);
+    /// <summary>The state said over the cards; "not supported" and "untested" are in Details (and the picture's tag).</summary>
+    public string? HeadNote => Driver is null || Note == Txt.PeripheralUntestedNote ? null : Note;
     /// <summary>Connection, VID:PID and the battery, for the list.</summary>
     public string Sub => string.Join(" · ", new[] { ConnectionText, Txt.HidIds(Device.VendorId, Device.ProductId), BatteryText }.Where(s => !string.IsNullOrEmpty(s)));
     string? ConnectionText => (Driver?.Connection ?? (Device.Bluetooth ? PeripheralConnection.Bluetooth : null)) is { } c ? Txt.PeripheralConnectionName(c) : null;
@@ -328,6 +390,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         foreach (var f in _fields) _shown[f.Key] = f.Value.Get();
         foreach (var (set, value) in edits) set(value);
         Raise(string.Empty); // every derived property
+        BuildTabs();
     }
 
     /// <summary>A light bar color set here while the controller has a gamemode light bar: gamemode off now puts this one back.</summary>

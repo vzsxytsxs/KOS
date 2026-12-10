@@ -17,6 +17,7 @@ public sealed class BiosChoice(string value, string label)
 {
     public string Value { get; } = value;
     public string Label { get; } = label;
+    public override string ToString() => Label; // UI Automation names a list's item by this
 }
 
 /// <summary>A BIOS setting in the list: the value read, the pending edit and what the row shows.</summary>
@@ -141,6 +142,7 @@ public sealed class BiosDiffRow(BiosPageViewModel page, BiosDiff diff) : Observa
     bool _checked;
     public BiosDiff Diff { get; } = diff;
     public string Name => Diff.Name;
+    public override string ToString() => Name; // UI Automation names a list's item by this
     public string InBackup => Diff.Old is { } q ? NvramScript.Describe(q, q.Current) : Txt.BiosNotInBackup;
     public string Current => Diff.New is { } q ? NvramScript.Describe(q, q.Current) : Txt.BiosNotInBios;
     public bool Restorable => page.CanRestoreBackup && Diff.Restorable;

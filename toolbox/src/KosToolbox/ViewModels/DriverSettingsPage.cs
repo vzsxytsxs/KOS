@@ -55,6 +55,7 @@ public sealed class DrsRow : ObservableObject
 
     public DrsMeta Meta { get; }
     public string Name => Meta.Name;
+    public override string ToString() => Name; // UI Automation names a list's item by this
     public string Group => Meta.Group;
     public string Description => Meta.Description.Length > 0 ? Meta.Description : $"0x{Meta.Id:X8}";
     public string Tooltip => $"{Meta.Name} (0x{Meta.Id:X8})\n{Meta.Description}"

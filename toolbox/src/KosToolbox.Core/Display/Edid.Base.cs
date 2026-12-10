@@ -63,6 +63,7 @@ public sealed record EdidDescriptor(int Offset, DescriptorKind Kind, DetailedTim
 public sealed record ExtensionBlockInfo(int Index, int Tag, string Text)
 {
     public bool IsCta => Tag == 0x02;
+    public override string ToString() => Text; // UI Automation names a list's item by this
 }
 
 public sealed partial class Edid

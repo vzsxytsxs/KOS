@@ -117,6 +117,7 @@ public sealed class CatalogFilterTests : IDisposable
     [InlineData(typeof(NetPropertyViewModel)), InlineData(typeof(NetGlobalViewModel)), InlineData(typeof(NetBindingViewModel)), InlineData(typeof(NetAdapterTab))]
     [InlineData(typeof(PowerSettingViewModel)), InlineData(typeof(PowerGroupViewModel)), InlineData(typeof(StartupRowViewModel)), InlineData(typeof(NavListViewModel))]
     [InlineData(typeof(WuUpdateRowViewModel)), InlineData(typeof(GameTile)), InlineData(typeof(MonitorCard)), InlineData(typeof(HomeSystemRow))]
+    [InlineData(typeof(DrsRow)), InlineData(typeof(VicItem)), InlineData(typeof(BiosChoice)), InlineData(typeof(BiosDiffRow)), InlineData(typeof(PeripheralRowViewModel))]
     public void AnItemOfAListIsNamedByItsOwnText(Type item) =>
         Assert.Equal(item, item.GetMethod(nameof(ToString), Type.EmptyTypes)!.DeclaringType);
 
@@ -128,5 +129,23 @@ public sealed class CatalogFilterTests : IDisposable
         Assert.Equal("Adapter", new NetAdapterTab("k", "Adapter", "Up").ToString());
         Assert.Equal("LLTD", new NetBindingViewModel(new KosToolbox.Core.Network.NetBinding("ms_lltdio", "LLTD", true), null, () => { }).ToString());
         Assert.Equal("CPU", new MonitorCard("cpu", "CPU", "").ToString());
+    }
+
+    // A record writes its own ToString ("GpuDevice { Name = ... }"): the theory above cannot tell, the text can.
+    [Fact]
+    public void TheItemsOfTheGpuTheDisplayAndTheBiosListsAreReadByTheirNames()
+    {
+        Assert.Equal("Card", new KosToolbox.Core.Gpu.GpuDevice("Card", "bus").ToString());
+        Assert.Equal("1920x1080 @ 60 Hz", new DescriptorRow(new KosToolbox.Core.Display.EdidDescriptor(54, KosToolbox.Core.Display.DescriptorKind.Timing, null, ""), "1920x1080 @ 60 Hz").ToString());
+        var standard = new StandardRow(0, new KosToolbox.Core.Display.StandardTiming(1280, 720, 60));
+        Assert.Equal(standard.Text, standard.ToString());
+        Assert.DoesNotContain("StandardRow", standard.ToString());
+        Assert.Equal("CTA-861", new KosToolbox.Core.Display.ExtensionBlockInfo(1, 2, "CTA-861").ToString());
+        Assert.Equal("1280x720 @ 60 Hz", new TimingRow(0, "1280x720 @ 60 Hz").ToString());
+        Assert.Equal("Video", new DataBlockRow(0, "Video", "3 bytes", "").ToString());
+        var vic = new VicItem(KosToolbox.Core.Display.CtaFormats.Vics[0], () => { });
+        Assert.Equal(vic.Label, vic.ToString());
+        Assert.Equal("Enabled", new BiosChoice("01", "Enabled").ToString());
+        Assert.Equal("Before", new KosToolbox.Core.Bios.BiosBackupInfo("Before", default, null, [], null, null, false, null).ToString());
     }
 }

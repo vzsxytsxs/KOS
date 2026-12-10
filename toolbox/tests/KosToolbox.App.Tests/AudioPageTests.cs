@@ -874,7 +874,7 @@ public sealed class AudioPageTests : IDisposable
     }
 
     /// <summary>An STA thread with a message loop, so a page's awaits come back to it as they do in the window.</summary>
-    static void OnStaAsync(Func<Task> body) => LayoutSystemTests.OnSta(() =>
+    internal static void OnStaAsync(Func<Task> body) => LayoutSystemTests.OnSta(() =>
     {
         SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
         var frame = new System.Windows.Threading.DispatcherFrame();

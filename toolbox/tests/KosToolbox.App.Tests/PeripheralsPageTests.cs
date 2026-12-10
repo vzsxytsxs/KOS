@@ -48,9 +48,9 @@ public sealed class PeripheralsPageTests : IDisposable
 
     // ---------- fakes ----------
 
-    static HidDevice Device(string key, ushort pid, string product) => new(key, new[]
+    static HidDevice Device(string key, ushort pid, string product, ushort page = 0xFF00, ushort usage = 0x0001) => new(key, new[]
     {
-        new HidCollection($@"\\?\hid#vid_1234&pid_{pid:x4}&mi_00#{key}", 0x1234, pid, 0x0100, 0xFF00, 0x0001, 8, 8, 0, product, null, false),
+        new HidCollection($@"\\?\hid#vid_1234&pid_{pid:x4}&mi_00#{key}", 0x1234, pid, 0x0100, page, usage, 8, 8, 0, product, null, false),
     });
 
     /// <summary>Records every call; a setter returns the state the "device" has after it (the read-back), unless told to fail.</summary>
@@ -80,6 +80,9 @@ public sealed class PeripheralsPageTests : IDisposable
         void Record(string call) { lock (_calls) _calls.Add(call); }
 
         public override IReadOnlySet<PeripheralSetting> Writable => _writable;
+        /// <summary>The kind the driver says (null: what the device's usage says).</summary>
+        public PeripheralKind? As { get; set; }
+        public override PeripheralKind Kind => As ?? base.Kind;
         /// <summary>A Windows key lock as read (null: the device has none).</summary>
         public bool? Lock { get; set; }
         public override bool? WinLock => Lock;
@@ -559,6 +562,148 @@ public sealed class PeripheralsPageTests : IDisposable
         sabre.Back();
         Assert.Equal((SabreAction.Left, true), (sabre.Function!.Action, sabre.Unchanged));
     }
+
+    // ---------- the row: the tabs over its cards ----------
+
+    static System.Windows.Controls.ListBox ListOf(object source, string items, string selected)
+    {
+        var list = new System.Windows.Controls.ListBox { DataContext = source };
+        list.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(items));
+        list.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new System.Windows.Data.Binding(selected) { Mode = System.Windows.Data.BindingMode.TwoWay });
+        return list;
+    }
+
+    [Fact]
+    public void TheTabsAreWhatTheDeviceHas_DetailsLast_ACardShowsOnItsTab_ATabThatLeavesFallsBackToTheFirst_ARealListShowsTheChosenTab() => AudioPageTests.OnStaAsync(async () =>
+    {
+        var (row, driver) = NewRow();
+        var list = ListOf(row, nameof(row.Tabs), nameof(row.SelectedTab));
+        Assert.Equal([Txt.Details], row.Tabs.Select(t => t.Title));         // before the first read: what the enumeration gave
+        Assert.True(row.ShowsDetails);
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+
+        await row.ReadAsync();
+        Assert.Equal([Txt.PeripheralPerformance, Txt.PeripheralLighting, Txt.Details], row.Tabs.Select(t => t.Title));
+        Assert.Equal(Txt.PeripheralPerformance, row.SelectedTab!.Title);    // no tab chosen yet: the first one
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+        Assert.Equal((true, true, false, false, false), (row.ShowsPerformance, row.ShowsPower, row.ShowsLighting, row.ShowsDetails, row.ShowsTest));
+        Assert.True(row.CanGamemode);
+        Assert.True(row.ShowsGamemode);                                      // the gamemode profile is under a tab of settings
+
+        list.SelectedItem = row.Tabs[1];                                     // Lighting, chosen on the list
+        Assert.Equal((false, false, true, false, true), (row.ShowsPerformance, row.ShowsPower, row.ShowsLighting, row.ShowsDetails, row.ShowsGamemode));
+        await row.ReadAsync();                                               // a new read keeps the tab
+        Assert.Equal(Txt.PeripheralLighting, row.SelectedTab!.Title);
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+
+        list.SelectedItem = row.Tabs[2];                                     // Details: no settings, so no gamemode profile under it
+        Assert.Equal((true, false, false, false), (row.ShowsDetails, row.ShowsGamemode, row.ShowsPerformance, row.ShowsLighting));
+        list.SelectedItem = row.Tabs[1];
+
+        driver.Current = driver.Current with { Lighting = null, Brightness = null };   // the light is gone on the next read: so is its tab
+        await row.ReadAsync();
+        Assert.Equal([Txt.PeripheralPerformance, Txt.Details], row.Tabs.Select(t => t.Title));
+        Assert.Equal(Txt.PeripheralPerformance, row.SelectedTab!.Title);
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+        Assert.True(row.ShowsPerformance);
+
+        driver.Current = new PeripheralState { Battery = new PeripheralBattery(55, false) };   // a battery and nothing else: the first tab is Battery
+        await row.ReadAsync();
+        Assert.Equal([Txt.PeripheralBatteryLabel, Txt.Details], row.Tabs.Select(t => t.Title));
+        Assert.Equal((false, true), (row.ShowsPerformance, row.ShowsPower));
+        Assert.Same(row.SelectedTab, list.SelectedItem);
+    });
+
+    [Fact]
+    public async Task AKeyboardsLightComesFirst_AControllerHasATestTab_TheLinksOpenTheirPages_TheTileSaysTheBattery_TheStateIsOverTheCards()
+    {
+        var (keyboard, keys) = NewRow();
+        keys.As = PeripheralKind.Keyboard;
+        await keyboard.ReadAsync();
+        Assert.Equal([Txt.PeripheralLighting, Txt.PeripheralPerformance, Txt.Details], keyboard.Tabs.Select(t => t.Title));
+        Assert.True(keyboard.ShowsLighting);
+
+        var pad = new PeripheralRowViewModel(Device("pad", 9, "Pad", page: 0x01, usage: 0x05), null);   // no driver: its test is Latency's all the same
+        Assert.Equal([Txt.PeripheralTestTab, Txt.Details], pad.Tabs.Select(t => t.Title));
+        Assert.Equal((true, false, false), (pad.ShowsTest, pad.ShowsDetails, pad.ShowsGamemode));
+        Assert.False(pad.IsHeadset);
+
+        var (audio, latency) = (PeripheralRowViewModel.OpenAudio, SlowPageViewModel.OpenLatency);
+        var opened = new List<string>();
+        try
+        {
+            PeripheralRowViewModel.OpenAudio = () => opened.Add("audio");
+            SlowPageViewModel.OpenLatency = () => opened.Add("latency");
+            pad.OpenLatencyCommand.Execute(null);
+            keyboard.OpenAudioCommand.Execute(null);
+            Assert.Equal(["latency", "audio"], opened);
+        }
+        finally { (PeripheralRowViewModel.OpenAudio, SlowPageViewModel.OpenLatency) = (audio, latency); }
+
+        var (mouse, driver) = NewRow();
+        Assert.Equal(Txt.HidIds(0x1234, 1), mouse.TileSub);                  // nothing read yet: VID:PID tells two alike apart
+        await mouse.ReadAsync();
+        Assert.Equal(mouse.BatteryText, mouse.TileSub);
+        Assert.Null(mouse.HeadNote);
+        driver.Current = driver.Current with { Battery = new PeripheralBattery(null, null, Asleep: true) };
+        await mouse.ReadAsync();
+        Assert.Equal(Txt.PeripheralAsleepNote, mouse.HeadNote);              // a state: said over the cards
+
+        var untested = NewRow(tested: false).Row;
+        Assert.Equal((Txt.PeripheralUntestedNote, null, true), (untested.Note, untested.HeadNote, untested.IsUntested));   // the picture's tag says it
+        var other = new PeripheralRowViewModel(Device("x", 7, "Gadget"), null);
+        Assert.Equal((Txt.PeripheralNotSupportedNote, null), (other.Note, other.HeadNote));                               // Details says it
+        Assert.Equal("Gadget", other.ToString());                            // UI Automation names the tile with this
+    }
+
+    // ---------- the page: tiles on top, the devices without support once asked for ----------
+
+    [Fact]
+    public void TheTilesAreTheSupportedDevices_TheOthersOnceAskedFor_ARealListKeepsTheChosenTileShown_ANewReadKeepsTheDeviceAndItsTab() => AudioPageTests.OnStaAsync(async () =>
+    {
+        Install(new Bench().Add("u", 3, "Zeta gadget", supported: false).Add("b", 2, "Mouse B").Add("a", 1, "Mouse A"));
+        var page = new PeripheralsPageViewModel();
+        var list = ListOf(page, nameof(page.Tiles), nameof(page.SelectedDevice));
+
+        await page.RefreshAsync();
+        Assert.Equal(["Mouse A", "Mouse B"], page.Tiles.Select(r => r.Name));
+        Assert.Equal((true, false, Txt.PeripheralsOthers(1)), (page.HasOthers, page.ShowOthers, page.OthersText));
+        Assert.Same(page.Selected, list.SelectedItem);
+        var tiles = page.Tiles;
+        list.SelectedItem = page.Tiles[1];                                   // a choice on the list
+        Assert.Equal("Mouse B", page.Selected!.Name);
+        Assert.Same(tiles, page.Tiles);                                      // the same tiles stay the same list (the tile with the focus keeps it)
+
+        page.Selected.SelectedTab = page.Selected.Tabs[1];                   // Lighting
+        await page.RefreshAsync();                                           // new rows for the same devices: the same device, on the tab it was on
+        Assert.NotSame(tiles, page.Tiles);
+        Assert.Equal(("Mouse B", Txt.PeripheralLighting), (page.Selected!.Name, page.Selected.SelectedTab!.Title));
+        Assert.Same(page.Selected, list.SelectedItem);
+
+        page.OthersCommand.Execute(null);                                    // the others are tiles now
+        Assert.Equal(["Mouse A", "Mouse B", "Zeta gadget"], page.Tiles.Select(r => r.Name));
+        Assert.True(page.ShowOthers);
+        Assert.Same(page.Selected, list.SelectedItem);                       // the list took new tiles and still shows the chosen one
+        list.SelectedItem = page.Tiles[2];
+        Assert.Equal("Zeta gadget", page.Selected!.Name);
+
+        page.OthersCommand.Execute(null);                                    // hidden again: the chosen tile is leaving, so the first device is chosen
+        Assert.Equal(["Mouse A", "Mouse B"], page.Tiles.Select(r => r.Name));
+        Assert.Equal(("Mouse A", false), (page.Selected!.Name, page.ShowOthers));
+        Assert.Same(page.Selected, list.SelectedItem);
+
+        Assert.Null(page.Drawer);                                            // Lighting sync opens in the window's drawer, and closes
+        page.SyncCommand.Execute(null);
+        Assert.Same(page, Assert.IsType<PeripheralsSyncDrawer>(page.Drawer).Page);
+        page.SyncCommand.Execute(null);
+        Assert.Null(page.Drawer);
+
+        Install(new Bench().Add("u", 3, "Zeta gadget", supported: false));   // nothing with support: the others are all there is
+        await page.RefreshAsync();
+        Assert.Equal((false, true), (page.HasOthers, page.ShowOthers));
+        Assert.Equal(["Zeta gadget"], page.Tiles.Select(r => r.Name));
+        Assert.Same(page.Selected, list.SelectedItem);
+    });
 
     // ---------- the row: gamemode and the tray need administrator and write the engine's files ----------
 

@@ -55,6 +55,7 @@ public sealed record BiosBackupInfo(string Name, DateTime CapturedAt, string? Co
     bool NotBooted, string? Problem)
 {
     public string ChangedText => Txt.BiosBackupChanged(Changed);
+    public override string ToString() => Name; // UI Automation names a list's item by this
 }
 
 /// <summary>
