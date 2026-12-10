@@ -12,7 +12,7 @@ using KosToolbox.Core.Text;
 namespace KosToolbox.ViewModels;
 
 /// <summary>
-/// KOS Equalizer: the playback and recording devices (and any it's still on for that aren't connected) on the left, the selected one on the right.
+/// KOS Equalizer: the playback and recording devices (and any it's still on for that aren't connected) in a list, the selected one under it.
 /// A visit only reads: the profiles (%ProgramData%\TheKOS\Audio\equalizer.json), each device and KOS Equalizer's state on it. Each
 /// click changes one thing and reads it back; edits of the numbers are saved and played once they rest for 300 ms.
 /// </summary>
@@ -40,7 +40,7 @@ public sealed class EqualizerPageViewModel : PageViewModel
         SelectCommand = new RelayCommand(p => { if (p is EqDeviceViewModel d && d != _selected) MainViewModel.Fire(SelectAsync(d)); });
     }
 
-    /// <summary>The list and the selected device scroll on their own, side by side.</summary>
+    /// <summary>The device and its state stay on top; the selected device scrolls under them.</summary>
     public override bool ScrollsItself => true;
 
     // The header's master switch: off plays every device flat (EqConfig.SetBypass); the registration and the profiles stay.
@@ -80,8 +80,12 @@ public sealed class EqualizerPageViewModel : PageViewModel
         {
             if (!Set(ref _selected, value)) return;
             foreach (var d in _devices) d.IsSelected = ReferenceEquals(d, value);
+            Raise(nameof(SelectedDevice));
         }
     }
+    /// <summary>The list's chosen device: a choice on screen selects it as a click on the old list did (a new read keeps the same view models, so
+    /// the list needs no help to keep showing it).</summary>
+    public EqDeviceViewModel? SelectedDevice { get => _selected; set => SelectCommand.Execute(value); }
 
     /// <summary>Null when it couldn't be read: then nothing is saved (an empty one would replace it).</summary>
     internal EqConfig? Config { get; private set; }

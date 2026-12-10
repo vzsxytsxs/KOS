@@ -10,8 +10,6 @@ public static partial class Txt
     public static string AudioEqualizerTab => L("Equalizer", "Equalizador");
     public static string PageAudio => L("Audio", "Áudio");
     public static string PageAudioSubtitle => L("Playback and recording devices: default device, volume, format, exclusive mode, enhancements and an equalizer for each.", "Dispositivos de reprodução e gravação: dispositivo padrão, volume, formato, modo exclusivo, aprimoramentos e um equalizador para cada um.");
-    public static string AudioPlaybackHeader => L("PLAYBACK", "REPRODUÇÃO");
-    public static string AudioRecordingHeader => L("RECORDING", "GRAVAÇÃO");
     public static string AudioNone => L("No active audio device found.", "Nenhum dispositivo de áudio ativo encontrado.");
     public static string AudioPlaybackDevice => L("Playback device", "Dispositivo de reprodução");
     public static string AudioRecordingDevice => L("Recording device", "Dispositivo de gravação");

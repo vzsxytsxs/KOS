@@ -28,6 +28,7 @@ public static partial class Txt
     public static string ColDevice => L("Device", "Dispositivo");
     public static string ColClass => L("Class", "Classe");
     public static string ColMsi => "MSI";
+    public static string ColLimit => L("Limit", "Limite"); // KOS Governor's frame limit row
     public static string ColPriority => L("Priority", "Prioridade");
     public static string ColPolicy => L("Affinity", "Afinidade");
     public static string ColLastSeen => L("Last connected", "Última conexão");

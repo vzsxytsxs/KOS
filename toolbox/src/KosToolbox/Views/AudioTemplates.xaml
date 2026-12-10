@@ -8,50 +8,6 @@
     <!-- ===================== Audio ===================== -->
     <!-- Uses Theme.xaml, Templates.xaml and GpuTemplates.xaml (GpuSwitch, GpuSlider, GpuHint): an app merging this one
          merges those before it. -->
-    <Style x:Key="AudioCard" TargetType="Border" BasedOn="{StaticResource Card}">
-        <Setter Property="Margin" Value="0,0,0,8" />
-    </Style>
-    <Style x:Key="AudioBadge" TargetType="Border" BasedOn="{StaticResource Pill}">
-        <Setter Property="Margin" Value="0,2,6,0" />
-    </Style>
-
-    <!-- A device of the list: speaker or microphone, name, then default markers, muted and the format. -->
-    <DataTemplate x:Key="AudioDeviceRow">
-        <Button Style="{StaticResource HomeRow}" Height="52" AutomationProperties.Name="{Binding Name}">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="18" Width="22" Margin="0,0,14,0" ToolTip="{Binding FlowText}" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                    <TextBlock Text="{Binding Sub}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Sub}" />
-                </StackPanel>
-            </Grid>
-        </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="name" Property="FontWeight" Value="SemiBold" /></DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
-    <!-- One device's settings (the Audio page's detail, and the Equalizer tab's). Each control writes its change and the device is read back;
-         a switch shows what was read (OneWay), its command writes the other value. The slider writes once it rests.
-         In two parts: the header (name, default badges, read error; the Equalizer tab's) and the cards; the Equalizer tab puts its own cards between them. -->
-    <DataTemplate x:Key="AudioDeviceHeader">
-        <StackPanel>
-            <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding FlowText}" />
-            <WrapPanel Margin="0,4,0,10">
-                <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" />
-                <Border Style="{StaticResource AudioBadge}" Visibility="{Binding IsDefault, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{x:Static t:Txt.AudioDefaultBadge}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
-                </Border>
-                <Border Style="{StaticResource AudioBadge}" Visibility="{Binding IsCommunications, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{x:Static t:Txt.AudioCommunicationsBadge}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
-                </Border>
-            </WrapPanel>
-            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" Margin="0,0,0,10"
-                       Visibility="{Binding Error, Converter={StaticResource NotEmptyToVis}}" />
-        </StackPanel>
-    </DataTemplate>
-
     <!-- A device of the page's list: speaker or microphone, its name, then the default markers, muted and the format. -->
     <DataTemplate x:Key="AudioDeviceTile">
         <DockPanel>
@@ -63,7 +19,9 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- What is changed all the time in one card (volume, default, format), a row each; exclusive mode and the enhancements in a closed group
+    <!-- One device's settings (the Audio page's detail, and the Equalizer tab's last section). Each control writes its change and the device is
+         read back; a switch shows what was read (OneWay), its command writes the other value. The slider writes once it rests.
+         What is changed all the time in one card (volume, default, format), a row each; exclusive mode and the enhancements in a closed group
          whose header says how they stand. -->
     <DataTemplate x:Key="AudioDeviceCards">
         <StackPanel MaxWidth="900" HorizontalAlignment="Left">

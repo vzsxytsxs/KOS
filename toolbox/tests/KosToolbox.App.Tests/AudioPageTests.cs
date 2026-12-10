@@ -872,4 +872,77 @@ public sealed class AudioPageTests : IDisposable
             Assert.Equal(0, list.SelectedIndex);                                            // and the microphone shows as the chosen one
         });
     }
+
+    /// <summary>An STA thread with a message loop, so a page's awaits come back to it as they do in the window.</summary>
+    static void OnStaAsync(Func<Task> body) => LayoutSystemTests.OnSta(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        var task = body();
+        task.ContinueWith(_ => frame.Continue = false, TaskScheduler.FromCurrentSynchronizationContext());
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        task.GetAwaiter().GetResult();
+    });
+
+    [Fact]
+    public void TheEqualizersListOnScreenShowsTheChosenDeviceAfterEachRead_AlsoWhenItIsGone_ItsItemsSayTheirName_TheLevelersHeaderSaysHowItStands()
+    {
+        var (list, journal, status, load, admin) = (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin);
+        try
+        {
+            var devices = new FakeAudio().Devices;                                        // Speakers (the default), Headset, Microphone
+            var config = new EqConfig { Devices = [new EqDevice { EndpointId = "play-b", Name = "Headset", Leveler = true, LevelerTarget = -16 }] };
+            EqualizerPageViewModel.IsAdmin = () => true;
+            EqualizerPageViewModel.ListDevices = () => devices.ToList();
+            EqualizerPageViewModel.JournalEndpoints = () => [];
+            EqualizerPageViewModel.ReadStatus = _ => new EqStatus(EqDeviceState.Off, null, false);
+            EqualizerPageViewModel.LoadConfig = () => EqualizerPageViewModel.Copy(config);
+            OnStaAsync(async () =>
+            {
+                var page = new EqualizerPageViewModel();
+                await page.RefreshAsync();
+                // The page's list as its template binds it.
+                var box = new System.Windows.Controls.ComboBox();
+                box.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(nameof(page.Devices)) { Source = page });
+                box.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
+                    new System.Windows.Data.Binding(nameof(page.SelectedDevice)) { Source = page, Mode = System.Windows.Data.BindingMode.TwoWay });
+                Assert.Equal(["Speakers", "Headset", "Microphone"], box.Items.Cast<object>().Select(i => i.ToString())); // what UI Automation names them by
+                Assert.Equal(0, box.SelectedIndex);                                       // the default device
+
+                box.SelectedIndex = 1;                                                    // a choice on screen
+                Assert.Equal("play-b", page.Selected?.Id);
+                var headset = page.Selected!;
+                Assert.Equal($"{Txt.On} · {Txt.EqLevelerLoud}", headset.LevelerSummary);
+                Assert.Equal(Txt.Off, page.Devices[0].LevelerSummary);                    // no entry: off
+
+                var raised = 0;                                                           // the switch: the header follows it
+                headset.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(headset.LevelerSummary)) raised++; };
+                headset.LevelerOn = false;
+                Assert.Equal(1, raised);
+                Assert.Equal(Txt.Off, headset.LevelerSummary);
+                await page.SettleAsync();
+
+                config.Devices[0].LevelerTarget = -24;                                    // another read: the list is a new one, the choice stays
+                config.Devices[0].Leveler = true;
+                await page.RefreshAsync();
+                Assert.Same(headset, page.Selected);
+                Assert.Equal(1, box.SelectedIndex);
+                Assert.Equal($"{Txt.On} · {Txt.EqLevelerQuiet}", headset.LevelerSummary);
+                Assert.True(raised > 1);                                                  // the header was told to read the new profiles
+
+                devices.RemoveAt(1);                                                      // the headset is unplugged: the default device takes its place
+                await page.RefreshAsync();
+                Assert.Equal("play-a", page.Selected?.Id);
+                Assert.Equal(2, box.Items.Count);
+                Assert.Same(page.Selected, box.SelectedItem);
+                Assert.Equal(0, box.SelectedIndex);
+                await page.SettleAsync();
+            });
+        }
+        finally
+        {
+            (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin) = (list, journal, status, load, admin);
+            File.Delete(EqConfig.FilePath); // the switch saved it (under the tests' own TheKOS folder)
+        }
+    }
 }
