@@ -70,8 +70,10 @@ public sealed class SetupAppViewModel : ObservableObject
             : IsInstalled ? Txt.SetupInstalled(Names(InstalledVariants)) : Txt.SetupNotInstalled)
         : _installed is { } p ? Txt.SetupInstalled(p.Version) : Txt.SetupNotInstalled;
 
-    public string ActionText => Unavailable is not null ? Txt.SetupUnavailable : App.StoreUrl is not null ? Txt.SetupOpenStore : HasVariants ? Txt.SetupChoose
-        : IsInstalled ? Txt.SetupReinstall : App.Portable ? (_existing is not null ? Txt.Open : Txt.SetupDownload) : Txt.SetupInstall;
+    public bool IsUnavailable => Unavailable is not null;
+    /// <summary>What a box can't do: a Store app is installed on its tab, a portable already downloaded opens.</summary>
+    public bool HasAction => Unavailable is null && (App.StoreUrl is not null || _existing is not null);
+    public string TileAction => App.StoreUrl is not null ? Txt.SetupOpenStore : Txt.Open;
 
     /// <summary>
     /// Checked for "Install selected". On a program with versions, checking opens the choice dialog; if nothing is
@@ -102,7 +104,8 @@ public sealed class SetupAppViewModel : ObservableObject
     {
         Raise(nameof(IsInstalled));
         Raise(nameof(Status));
-        Raise(nameof(ActionText));
+        Raise(nameof(HasAction));
+        Raise(nameof(TileAction));
     }
 
     /// <summary>With single choice, the lower versions modify the upper ones (SpotX over Spotify): only the last one installed counts.</summary>
@@ -228,22 +231,25 @@ public sealed class DownloadViewModel(SetupAppViewModel app) : ObservableObject
 /// </summary>
 public sealed class SetupPageViewModel : PageViewModel
 {
-    const string AppsTab = "apps", UpdatesTab = "updates", StoreTab = "store";
+    const string AppsTab = "apps", UpdatesTab = "updates", StoreTab = "store", DownloadsTab = "downloads";
     static readonly SemaphoreSlim DownloadSlots = new(3), InstallerSlot = new(1);
     readonly List<SetupAppViewModel> _all;
     IReadOnlyList<SetupCategoryViewModel> _categories = Array.Empty<SetupCategoryViewModel>();
     string _search = "";
-    bool _showDownloads;
+    readonly PendingBar _appsBar, _updatesBar;
+    CountTab _tab;
 
     public SetupPageViewModel() : base("install", Txt.PageInstall, "", Txt.PageInstallSubtitle)
     {
         _all = SetupCatalog.Apps.Select(a => new SetupAppViewModel(a, this)).ToList();
-        Tabs = new[]
-        {
-            new OptionItem(AppsTab, Txt.TabSetupApps) { IsSelected = true }, new OptionItem(UpdatesTab, Txt.TabSetupUpdates),
-            new OptionItem(StoreTab, Txt.TabSetupStore),
-        };
+        Tabs = [new(AppsTab, Txt.TabSetupApps), new(UpdatesTab, Txt.TabSetupUpdates), new(StoreTab, Txt.TabSetupStore), new(DownloadsTab, Txt.TabSetupDownloads)];
+        _tab = Tabs[0];
         Updates = new SetupUpdatesViewModel(app => _all.SelectMany(a => a.Variants.Prepend(a)).FirstOrDefault(a => a.App == app), Start);
+        Updates.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SetupUpdatesViewModel.Rows)) Tabs[1].Count = Updates.Rows.Count; // known once its check ran, never asked for here
+            if (e.PropertyName is nameof(SetupUpdatesViewModel.Rows) or nameof(SetupUpdatesViewModel.CheckedCount)) _updatesBar!.Count = Updates.CheckedCount;
+        };
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
         InstallCommand = new RelayCommand(p => Install((SetupAppViewModel)p!));
         // Programs with versions are included with the versions chosen in the dialog.
@@ -256,26 +262,30 @@ public sealed class SetupPageViewModel : PageViewModel
         RemoveCommand = new RelayCommand(p => Remove(new[] { (DownloadViewModel)p! }), p => p is DownloadViewModel { IsBusy: false });
         ClearFinishedCommand = new RelayCommand(() => Remove(Downloads.Where(d => !d.IsBusy).ToList()), () => Downloads.Any(d => !d.IsBusy));
         OpenFolderCommand = new RelayCommand(OpenFolder);
-        HeaderCommand = new RelayCommand(() => { if (ShowDownloads) SelectTab(AppsTab); else ShowDownloadsView(); });
+        _appsBar = new PendingBar(Txt.SetupAppsSelected, Txt.SetupClearSelection, Txt.SetupInstallSelected,
+            () => { if (InstallSelectedCommand.CanExecute(null)) InstallSelectedCommand.Execute(null); return Task.CompletedTask; },
+            () => ClearSelectionCommand.Execute(null)) { Note = Txt.SetupSignatureNote };
+        _updatesBar = new PendingBar(Txt.SetupUpdatesSelected, Txt.SetupClearSelection, Txt.SetupUpdateSelected,
+            () => { if (Updates.UpdateCommand.CanExecute(null)) Updates.UpdateCommand.Execute(null); return Task.CompletedTask; }, Updates.ClearChecks);
+        PendingBar = _appsBar;
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
         Downloads.CollectionChanged += (_, _) => { Raise(nameof(HasDownloads)); RaiseActive(); };
         Filter();
     }
 
-    public IReadOnlyList<OptionItem> Tabs { get; }
-    public bool ShowApps => Tabs[0].IsSelected;
-    public bool ShowUpdates => Tabs[1].IsSelected;
-    public bool ShowStore => Tabs[2].IsSelected;
+    public IReadOnlyList<CountTab> Tabs { get; }
+    public CountTab SelectedTab { get => _tab; set { if (value is not null && !ReferenceEquals(value, _tab)) SelectTab(value.Key); } }
+    public bool ShowApps => _tab.Key == AppsTab;
+    public bool ShowUpdates => _tab.Key == UpdatesTab;
+    public bool ShowStore => _tab.Key == StoreTab;
+    public bool ShowDownloads => _tab.Key == DownloadsTab;
+    /// <summary>What waits on a tab: the checked apps, the checked updates. The Store tab and the downloads act at once: no bar.</summary>
+    internal PendingBar? BarFor(string key) => key == AppsTab ? _appsBar : key == UpdatesTab ? _updatesBar : null;
     public SetupUpdatesViewModel Updates { get; }
     public StoreInstallViewModel Store { get; } = new();
-    public bool ShowDownloads { get => _showDownloads; private set => Set(ref _showDownloads, value); }
-    public override ICommand? HeaderCommand { get; }
-    public override string HeaderGlyph => "\uE896";
-    public override string HeaderTooltip => Txt.TabSetupDownloads;
     public IReadOnlyList<SetupCategoryViewModel> Categories { get => _categories; private set => Set(ref _categories, value); }
     public ObservableCollection<DownloadViewModel> Downloads { get; } = new();
     public bool HasDownloads => Downloads.Count > 0;
-    public string SelectedText => Txt.SetupSelectedCount(_all.Count(a => a.IsChecked));
     public string ActiveText => Txt.SetupActiveCount(Downloads.Count(d => d.IsBusy));
     public string FolderText => Txt.SetupFolder(Downloader.Folder, Downloader.PortableFolder);
     public string Aria2Text => Txt.SetupAria2(Downloader.Aria2);
@@ -340,33 +350,29 @@ public sealed class SetupPageViewModel : PageViewModel
 
     internal void SelectTab(string key)
     {
-        foreach (var t in Tabs) t.IsSelected = t.Key == key;
-        ShowDownloads = false;
-        RaiseTabs();
-        if (key == UpdatesTab) MainViewModel.Fire(Updates.EnsureCheckedAsync());
-    }
-
-    void ShowDownloadsView()
-    {
-        foreach (var t in Tabs) t.IsSelected = false;
-        ShowDownloads = true;
-        RaiseTabs();
-    }
-
-    void RaiseTabs()
-    {
+        _tab = Tabs.First(t => t.Key == key);
+        Raise(nameof(SelectedTab));
         Raise(nameof(ShowApps));
         Raise(nameof(ShowUpdates));
         Raise(nameof(ShowStore));
+        Raise(nameof(ShowDownloads));
+        PendingBar = BarFor(key);
+        if (key == UpdatesTab) MainViewModel.Fire(Updates.EnsureCheckedAsync());
     }
 
-    void RaiseActive() => Raise(nameof(ActiveText));
+    void ShowDownloadsView() => SelectTab(DownloadsTab);
+
+    void RaiseActive()
+    {
+        Raise(nameof(ActiveText));
+        Tabs[3].Count = Downloads.Count(d => d.IsBusy);
+    }
 
     /// <summary>A program was checked: re-checks whether it is already installed (the card shows the version).</summary>
     internal void Selected(SetupAppViewModel app)
     {
         if (app.IsChecked && !app.HasVariants) app.Installed = SetupCatalog.Installed(app.App, InstalledPrograms.List()); // with versions, the dialog already checked
-        Raise(nameof(SelectedText));
+        _appsBar.Count = _all.Count(a => a.IsChecked);
         CommandManager.InvalidateRequerySuggested();
     }
 

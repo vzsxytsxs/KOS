@@ -9,8 +9,6 @@ public static partial class Txt
     public static string TabSetupUpdates => L("Updates", "Atualizações");
     public static string TabSetupStore => "Microsoft Store";
     public static string SetupInstall => L("Install", "Instalar");
-    public static string SetupReinstall => L("Reinstall", "Reinstalar");
-    public static string SetupDownload => L("Download", "Baixar");
     public static string SetupOpenStore => L("Install", "Instalar");
     public static string SetupInstallSelected => L("Install selected", "Instalar selecionados");
     public static string SetupClearSelection => L("Clear selection", "Limpar seleção");
@@ -21,12 +19,13 @@ public static partial class Txt
     public static string SetupNotInstalled => L("Not installed", "Não instalado");
     public static string SetupPortable => L("Portable (no installer)", "Portátil (sem instalador)");
     public static string SetupStoreOnly => L("Microsoft Store app (installs through Install › Microsoft Store)", "App da Microsoft Store (instala por Instalar › Microsoft Store)");
-    public static string SetupChoose => L("Install…", "Instalar…");
     public static string SetupSelect => L("Select", "Selecionar");
     public static string SetupChooseTitle(string name) => L($"Install {name}", $"Instalar {name}");
     public static string SetupSelectedVariants(string list) => L($"Selected: {list}", $"Selecionados: {list}");
     public static string SetupInstalled(string? version) => string.IsNullOrWhiteSpace(version) ? L("Installed", "Instalado") : L($"Installed · {version}", $"Instalado · {version}");
-    public static string SetupSelectedCount(int n) => n == 0 ? "" : n == 1 ? L("1 selected", "1 selecionado") : L($"{n} selected", $"{n} selecionados");
+    public static string SetupAppsSelected(int n) => n == 1 ? L("1 app selected", "1 aplicativo selecionado") : L($"{n} apps selected", $"{n} aplicativos selecionados");
+    public static string SetupUpdatesSelected(int n) => n == 1 ? L("1 update selected", "1 atualização selecionada") : L($"{n} updates selected", $"{n} atualizações selecionadas");
+    public static string SetupSignatureNote => L("An installer opens only with a valid signature; one its developer doesn't sign waits for your click on Run.", "Um instalador só abre com assinatura válida; o que o desenvolvedor não assina espera o seu clique em Executar.");
     public static string SetupActiveCount(int n) => n == 0 ? "" : n == 1 ? L("1 in progress", "1 em andamento") : L($"{n} in progress", $"{n} em andamento");
     public static string SetupNoDownloads => L("Nothing downloaded yet. Pick apps in the Apps tab.", "Nada baixado ainda. Escolha aplicativos na aba Aplicativos.");
     public static string SetupFolder(string folder, string portable) => L($"Installers are downloaded to {folder} and deleted after installing; portable programs go to {portable}.", $"Os instaladores são baixados em {folder} e excluídos depois de instalar; programas portáteis vão para {portable}.");
@@ -73,7 +72,6 @@ public static partial class Txt
     public static string DownloadHashMismatch(string name, string expected, string actual) => L($"{name}: the downloaded file does not match the SHA-256 KOS pinned (expected {expected}, got {actual}). It was deleted and nothing was run.", $"{name}: o arquivo baixado não confere com o SHA-256 que o KOS fixou (esperado {expected}, obtido {actual}). Ele foi excluído e nada foi executado.");
     public static string DownloadSizeMismatch(string name, long expected, long actual) => L($"{name}: the downloaded file is {actual:N0} bytes, not the {expected:N0} KOS pinned. It was deleted and nothing was run.", $"{name}: o arquivo baixado tem {actual:N0} bytes, não os {expected:N0} que o KOS fixou. Ele foi excluído e nada foi executado.");
     public static string DownloadWrongPublisher(string name, string expected, string? actual) => L($"{name}: the file is signed by {actual ?? "nobody"}, not by {expected}. Nothing was run.", $"{name}: o arquivo é assinado por {actual ?? "ninguém"}, não por {expected}. Nada foi executado.");
-    public static string SetupUnavailable => L("Unavailable", "Indisponível");
     // ---------- KOS updates (the signed release manifest) ----------
     public static string UpdateNotInstalledBySetup => L("This KOS wasn't installed by KOS Setup, so there is no release to compare with.", "Este KOS não foi instalado pelo KOS Setup, então não há versão para comparar.");
     public static string UpdateSourceNotHttps => L("The update source isn't https.", "A origem da atualização não é https.");

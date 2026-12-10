@@ -554,6 +554,79 @@ public sealed class DebloatPageTests : IDisposable
         Assert.False(page.HasDebloatApps);
     }
 
+    // ---------- the page as groups and lines (Phase 18) ----------
+
+    [Fact]
+    public async Task AGroupsHeaderCountsTheAppliedFunctions_NotThePresetsNorTheOnesThatOnlyRun_AndFollowsARun()
+    {
+        var disk = new Disk();
+        disk.Set("p1", DebloatState.Applied);
+        disk.Set("f1", DebloatState.Applied);
+        disk.Set("f2", DebloatState.Partial);
+        var app = NewApp(disk, App("a", "x", disk.Option("p1", preset: true), disk.Option("f1"), disk.Option("f2"), disk.Option("f3"), disk.Option("once", oneShot: true)));
+        Assert.Equal("", app.Summary);                              // nothing is claimed before the boxes are read
+
+        await app.RefreshAsync();
+        Assert.Equal(Txt.DebloatAppliedCount(1, 3), app.Summary);   // f1, of f1, f2 (partly is not applied) and f3
+
+        var raised = new List<string?>();
+        app.PropertyChanged += (_, e) => { lock (raised) raised.Add(e.PropertyName); };
+        app.Options.Single(o => o.Name == "Name f3").IsChecked = true; // a tick: the run, then everything is read again
+        await WaitUntil(() => app.Summary == Txt.DebloatAppliedCount(2, 3));
+        lock (raised) Assert.Contains(nameof(DebloatAppViewModel.Summary), raised);
+
+        var only = NewApp(disk, App("b", "x", disk.Option("once", oneShot: true), disk.Option("twice", oneShot: true)));
+        await only.RefreshAsync();
+        Assert.Equal(Txt.DebloatFunctionCount(2), only.Summary);    // nothing to read: how many there are
+        Assert.NotEqual(Txt.DebloatFunctionCount(1), Txt.DebloatFunctionCount(2));
+    }
+
+    [Fact]
+    public async Task OpeningAGroupRunsNothing_AndNoAppInstalledIsSaidOnlyAfterLooking()
+    {
+        var disk = new Disk();
+        var exe = Path.Combine(_dir, "one.exe");
+        File.WriteAllText(exe, "x");
+        var page = new DebloatPageViewModel(() => new[] { App("one", exe, disk.Option("o1")), App("two", exe, disk.Option("o2")) }, new DebloatHost(() => true, RunHere));
+        Assert.False(page.ShowNoApps);                              // still reading: not "none is installed"
+        await page.RefreshAsync();
+        Assert.False(page.ShowNoApps);
+        var reads = disk.Reads;
+        foreach (var app in page.DebloatApps) app.IsExpanded = !app.IsExpanded; // what a click on a group's header does
+        Assert.Empty(disk.Calls);
+        Assert.Equal(reads, disk.Reads);
+        Assert.Empty(Elevated());
+
+        var none = new DebloatPageViewModel(() => new[] { App("gone", null, disk.Option("g")) }, new DebloatHost(() => true, RunHere));
+        Assert.False(none.ShowNoApps);
+        await none.RefreshAsync();
+        Assert.True(none.ShowNoApps);
+    }
+
+    [Fact]
+    public void AFunctionIsALineThatOpens_OnlyItsBoxRunsIt_APresetIsAButtonWithTheBoxsState_AnAppIsAGroupWithItsCount()
+    {
+        var xaml = AntiCheatViewModelTests.Source("Views", "SetupTemplates.xaml");
+        // the line: the mold whose click opens what explains it; nothing of the function is bound to that click
+        Assert.Contains("<Expander Style=\"{StaticResource SettingItem}\" Content=\"{Binding}\" ContentTemplate=\"{StaticResource DebloatMore}\"", xaml);
+        Assert.Contains("<TextBlock Style=\"{StaticResource Secondary}\" Text=\"{Binding Description}\" TextWrapping=\"Wrap\" />", xaml);
+        // the box (a line's, a preset's) is the one thing bound to the state, which a click on it runs
+        Assert.Equal(2, xaml.Split("IsChecked=\"{Binding IsChecked}\" IsEnabled=\"{Binding CanClick}\"").Length - 1);
+        Assert.Contains("<CheckBox DockPanel.Dock=\"Left\" IsChecked=\"{Binding IsChecked}\" IsEnabled=\"{Binding CanClick}\"", xaml);
+        Assert.Contains("<CheckBox Style=\"{StaticResource PresetButton}\" Content=\"{Binding Name}\" IsChecked=\"{Binding IsChecked}\" IsEnabled=\"{Binding CanClick}\" ToolTip=\"{Binding Description}\"", xaml);
+        Assert.DoesNotContain("IsExpanded=\"{Binding IsChecked", xaml);
+        // a preset shows applied (a tick) and partly applied (a dash), as its box did
+        Assert.Contains("<Trigger Property=\"IsChecked\" Value=\"True\"><Setter TargetName=\"mark\" Property=\"Visibility\" Value=\"Visible\" /></Trigger>", xaml);
+        Assert.Contains("<Trigger Property=\"IsChecked\" Value=\"{x:Null}\">", xaml);
+        // the app: a group that says how many are applied; the first one open, as the page decides
+        Assert.Contains("<Expander Style=\"{StaticResource GroupCard}\" Header=\"{Binding Header}\" Tag=\"{Binding Summary}\" IsExpanded=\"{Binding IsExpanded, Mode=TwoWay}\"", xaml);
+        Assert.Contains("ItemsSource=\"{Binding Presets}\" ItemTemplate=\"{StaticResource DebloatPreset}\"", xaml);
+        // what ticking does is the top line's tooltip; "none installed" waits for the read
+        Assert.Contains("Text=\"{x:Static t:Txt.DebloatReadNote}\" ToolTip=\"{x:Static t:Txt.DebloatIntro}\"", xaml);
+        Assert.Contains("Visibility=\"{Binding ShowNoApps, Converter={StaticResource BoolToVis}}\"", xaml);
+        Assert.Contains("Text=\"{x:Static t:Txt.AdminBadge}\"", xaml);
+    }
+
     [Fact]
     public void TheDefaultPageIsEmptyUntilRefreshedAndNothingRunsOnConstruction()
     {

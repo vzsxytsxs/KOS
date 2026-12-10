@@ -79,7 +79,9 @@ public sealed class GroupViewModel : ObservableObject
     public bool IsVisible => _shown.Count > 0;
     internal void Show(Func<ICatalogItem, bool> filter) => Shown = Items.Where(filter).ToList();
     /// <summary>On the right of the group's card header: "6 settings", or how many of them are not at the KOS value.</summary>
-    public string CountText => Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count);
+    public string CountText => Summary ?? (Items.Count(CatalogFilter.NotKos) is > 0 and var n ? Core.Text.Txt.SettingsNotKos(n) : Core.Text.Txt.SettingsCount(Items.Count));
+    /// <summary>The header's right side for a group whose rows are not settings ("2 actions"); null = the count of settings.</summary>
+    public string? Summary { get; init; }
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 
@@ -94,6 +96,14 @@ public class CountChip(string key, Func<int, string> text) : ObservableObject
     public string Text => text(_count);
     /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
     public override string ToString() => Text;
+}
+
+/// <summary>A tab that says how many things are in it ("Updates 2"); with none, its name alone. The tab mold shows Title.</summary>
+public sealed class CountTab : CountChip
+{
+    public CountTab(string key, string title) : base(key, n => n > 0 ? $"{title} {n}" : title) =>
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Text)) Raise(nameof(Title)); };
+    public string Title => Text;
 }
 
 /// <summary>A filter of the Tweaks page, over what its rows already read (nothing new is checked): its name with how many rows of the

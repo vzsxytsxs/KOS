@@ -108,6 +108,7 @@ public static partial class Txt
 
     public static string GhostNote => L("Devices installed before but not connected now (Device Manager › Show hidden devices). Removing one deletes its entry and settings, like \"Uninstall device\"; drivers stay installed and Windows adds the device again when it's connected. Connected devices are never removed. Check all skips devices with an interrupt affinity set (marked), so they keep it if they come back.", "Dispositivos instalados antes, mas não conectados agora (Gerenciador de Dispositivos › Mostrar dispositivos ocultos). Remover um exclui a entrada e as configurações dele, como \"Desinstalar dispositivo\"; os drivers continuam instalados e o Windows adiciona o dispositivo de novo quando ele for conectado. Dispositivos conectados nunca são removidos. Marcar todos pula os dispositivos com afinidade de interrupção definida (sinalizados), para que a mantenham se voltarem.");
     public static string RemoveChecked => L("Remove checked", "Remover marcados");
+    public static string GhostChecked(int n) => n == 1 ? L("1 device checked", "1 dispositivo marcado") : L($"{n} devices checked", $"{n} dispositivos marcados");
     public static string GhostNoneChecked => L("Check the devices to remove first.", "Marque primeiro os dispositivos a remover.");
     public static string GhostAffinity => L("interrupt affinity set", "afinidade de interrupção definida");
     public static string GhostRemoved(int removed, int total) => removed == total

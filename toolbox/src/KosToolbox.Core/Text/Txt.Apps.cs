@@ -16,6 +16,10 @@ public static partial class Txt
     // ---------- programs ----------
     public static string ProgramsNote => L("The same entries as Settings › Apps (Uninstall registry keys). Uninstall runs the program's own uninstaller; when it closes, the list is read again.", "As mesmas entradas de Configurações › Aplicativos (chaves de registro Uninstall). Desinstalar executa o desinstalador do próprio programa; quando ele fecha, a lista é lida de novo.");
     public static string Uninstall => L("Uninstall", "Desinstalar");
+    public static string UninstallChecked => L("Uninstall checked", "Desinstalar marcados");
+    public static string AppsChecked(int n) => n == 1 ? L("1 program checked", "1 programa marcado") : L($"{n} programs checked", $"{n} programas marcados");
+    public static string AppsUninstallCheckedNote => L("A silent uninstall can't be stopped midway.", "Uma desinstalação silenciosa não para no meio.");
+    public static string ColFolder => L("Folder", "Pasta");
     public static string OpenLocation => L("Open install location", "Abrir local de instalação");
     public static string WaitingForUninstaller => L("Waiting for the uninstaller to finish…", "Esperando o desinstalador terminar…");
     public static string UninstallerMissing(string? command) => L($"The uninstaller wasn't found: {command}", $"O desinstalador não foi encontrado: {command}");

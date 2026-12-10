@@ -329,6 +329,9 @@ public sealed class ActionViewModel : OperationViewModel, ICatalogItem
     public string? Group => _action.Group;
     public string SearchText => $"{_action.SearchText} {Txt.CatalogHeading(Tab ?? "")} {Txt.CatalogHeading(Group ?? "")}";
     public bool RequiresReboot => _action.RequiresReboot;
+    /// <summary>On the line, before the button: what running it does to the session (restarts now, or needs a restart afterwards); null = nothing.</summary>
+    // shortcut: the one action that restarts the PC at once is named here (the catalog's shape is fixed by its golden file); a second one makes this a catalog flag
+    public string? RestartTag => _action.Id == "reboot-uefi" ? Txt.RestartsNow : _action.RequiresReboot ? Txt.NeedsRestartTag : null;
     public bool ShowAdminBadge => _action.NeedsAdmin && !Elevation.IsAdmin;
     public string? Problem => _problem;
     public bool HasProblem => _problem is not null;

@@ -43,6 +43,7 @@ public sealed class GhostRowViewModel(PnpDevice device) : ObservableObject
     public string InstanceId => Device.InstanceId;
     public bool IsChecked { get => _checked; set => Set(ref _checked, value); }
     public string SearchText => $"{Name} {Class} {InstanceId}";
+    public override string ToString() => Name; // what UI Automation reads for the row
 }
 
 /// <summary>The selected device's editor, in the window's drawer.</summary>
@@ -102,6 +103,10 @@ public sealed class DevicesPageViewModel : PageViewModel
         RestartDeviceCommand = new AsyncCommand(RestartDeviceAsync, () => !_busy && _selected is not null);
         Chips = [new("msi", Txt.DevicesChipMsi), new("all", Txt.DevicesChipAll)];
         _details = new DevicesDrawer(this);
+        // Cleanup > Ghost devices: the window's bar counts the checked devices (of all of them, filtered out or not: what Remove acts on).
+        if (ghostsOnly)
+            PendingBar = new PendingBar(Txt.GhostChecked, Txt.UncheckAll, Txt.RemoveChecked, () => RemoveCommand.CanExecute(null) ? RemoveAsync() : Task.CompletedTask,
+                () => { foreach (var r in _ghostView.SourceCollection.Cast<GhostRowViewModel>()) r.IsChecked = false; }, () => RemoveCommand.CanExecute(null));
         // The window's Esc closes the drawer: the row is then no longer the selected one, so a click on it opens the drawer again.
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Drawer) && Drawer is null) Selected = null; };
     }
@@ -212,10 +217,7 @@ public sealed class DevicesPageViewModel : PageViewModel
                 (_ghostsOnly ? new List<IrqRowViewModel>() : ReadIrqRows(),
                  _ghostsOnly ? GhostDevices.List().OrderBy(d => d.Class).ThenBy(d => d.Name).Select(d => new GhostRowViewModel(d)).ToList() : new List<GhostRowViewModel>()));
             if (!_ghostsOnly) Show(irq);
-            var view = new ListCollectionView(ghosts) { Filter = o => o is GhostRowViewModel r && Matches(r.SearchText) };
-            view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(GhostRowViewModel.Class)));
-            GhostView = view;
-            Raise(nameof(GhostCount));
+            ShowGhostRows(ghosts);
             LoadError = null;
             Selected = keep is null ? null : irq.FirstOrDefault(r => r.Device.InstanceId == keep);
         }
@@ -399,6 +401,19 @@ public sealed class DevicesPageViewModel : PageViewModel
     }
 
     // ---------- ghost devices ----------
+    /// <summary>The ghost devices of a read: new rows, none checked.</summary>
+    internal void ShowGhostRows(List<GhostRowViewModel> ghosts)
+    {
+        var view = new ListCollectionView(ghosts) { Filter = o => o is GhostRowViewModel r && Matches(r.SearchText) };
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(GhostRowViewModel.Class)));
+        GhostView = view;
+        Raise(nameof(GhostCount));
+        foreach (var r in ghosts) r.PropertyChanged += (_, _) => GhostsCounted();
+        GhostsCounted();
+    }
+
+    void GhostsCounted() { if (PendingBar is { } bar) bar.Count = _ghostView.SourceCollection.Cast<GhostRowViewModel>().Count(r => r.IsChecked); }
+
     void Check(bool value)
     {
         foreach (var r in _ghostView.Cast<GhostRowViewModel>()) r.IsChecked = value && !r.Device.HasAffinity;

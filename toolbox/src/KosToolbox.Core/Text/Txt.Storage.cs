@@ -62,6 +62,10 @@ public static partial class Txt
     public static string CleanupNote => L("Deletes files only in the locations listed for each category. Files in use are skipped and the folders themselves stay. Deleted files don't go to the Recycle Bin. KOS cleanup (Tools › Maintenance) also clears logs and old devices.", "Exclui arquivos só nos locais listados em cada categoria. Arquivos em uso são pulados e as próprias pastas ficam. Arquivos excluídos não vão para a Lixeira. A limpeza do KOS (Ferramentas › Manutenção) também limpa logs e dispositivos antigos.");
     public static string Analyze => L("Analyze", "Analisar");
     public static string CleanSelected => L("Clean selected", "Limpar selecionados");
+    public static string CleanupKindsChecked(int n) => n == 1 ? L("1 kind checked", "1 tipo marcado") : L($"{n} kinds checked", $"{n} tipos marcados");
+    public static string CleanupNoRecycleBin => L("These files don't go to the Recycle Bin.", "Esses arquivos não vão para a Lixeira.");
+    public static string CleanupCanFree(string size) => L($"{size} can be freed", $"{size} podem ser liberados");
+    public static string CleanupStateNote => L("What is checked below, measured when you click Analyze. Files in use are skipped.", "O que está marcado abaixo, medido quando você clica em Analisar. Arquivos em uso são pulados.");
     public static string Measuring => L("Measuring…", "Medindo…");
     public static string Cleaning => L("Deleting…", "Excluindo…");
     public static string AdminBadge => L("Administrator", "Administrador");

@@ -33,7 +33,7 @@
                 <ColumnDefinition Width="0.8*" />
                 <ColumnDefinition Width="0.9*" />
             </Grid.ColumnDefinitions>
-            <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.AppsCheckTip}" AutomationProperties.Name="{Binding Name}" />
+            <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" ToolTip="{x:Static t:Txt.AppsUninstallCheckedTip}" AutomationProperties.Name="{Binding Name}" />
             <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Margin="0,0,10,0" VerticalAlignment="Center" />
             <TextBlock Grid.Column="2" Text="{Binding Publisher}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
             <TextBlock Grid.Column="3" Text="{Binding Version}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
@@ -74,24 +74,26 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <DockPanel LastChildFill="False" Margin="0,0,0,10">
-                <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Tabs}" Tag="{Binding SelectTabCommand}" VerticalAlignment="Center"
-                              AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                <ComboBox ItemsSource="{Binding Kinds}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedKind, Mode=TwoWay}"
-                          Margin="10,0,0,0" MinWidth="160" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.ColKind}"
-                          Visibility="{Binding ShowStore, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.Reading}" Margin="10,0,0,0" VerticalAlignment="Center"
-                           Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
-                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding CountText}" VerticalAlignment="Center" />
+            <TextBlock Style="{StaticResource PageMessage}" />
+            <!-- The count takes its place first, on one line; what is left of it goes to a second line when the drawer narrows the page. -->
+            <DockPanel Margin="0,0,0,4">
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Secondary}" Text="{Binding CountText}" TextWrapping="NoWrap" VerticalAlignment="Top" Margin="12,8,0,0" />
+                <WrapPanel>
+                    <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Tabs}" Tag="{Binding SelectTabCommand}" VerticalAlignment="Center" Margin="0,0,10,6"
+                                  AutomationProperties.Name="{x:Static t:Txt.Tabs}" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageSearch}" Margin="0,0,10,6" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding Kinds}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedKind, Mode=TwoWay}"
+                              Margin="0,0,10,6" MinWidth="160" VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.ColKind}"
+                              Visibility="{Binding ShowStore, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.Reading}" TextWrapping="NoWrap" Margin="0,0,0,6" VerticalAlignment="Center"
+                               Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+                </WrapPanel>
             </DockPanel>
 
             <!-- Installed programs -->
-            <StackPanel Grid.Row="1" Margin="0,0,0,6" Visibility="{Binding ShowPrograms, Converter={StaticResource BoolToVis}}">
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ProgramsNote}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding ProgramsError}" Foreground="{StaticResource ErrorBrush}" Margin="0,4,0,0"
+            <StackPanel Grid.Row="1" Visibility="{Binding ShowPrograms, Converter={StaticResource BoolToVis}}">
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding ProgramsError}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,0,0,6"
                            Visibility="{Binding ProgramsError, Converter={StaticResource NotEmptyToVis}}" />
             </StackPanel>
             <DockPanel Grid.Row="2" Visibility="{Binding ShowPrograms, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowPrograms}">
@@ -117,9 +119,8 @@
             </DockPanel>
 
             <!-- Store apps -->
-            <StackPanel Grid.Row="1" Margin="0,0,0,6" Visibility="{Binding ShowStore, Converter={StaticResource BoolToVis}}">
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StoreAppsNote}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding StoreError}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
+            <StackPanel Grid.Row="1" Visibility="{Binding ShowStore, Converter={StaticResource BoolToVis}}">
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding StoreError}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,6"
                            Visibility="{Binding StoreError, Converter={StaticResource NotEmptyToVis}}" />
             </StackPanel>
             <DockPanel Grid.Row="2" Visibility="{Binding ShowStore, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowStore}">
@@ -142,16 +143,13 @@
             </DockPanel>
 
             <!-- Optional Windows features -->
-            <StackPanel Grid.Row="1" Margin="0,0,0,6" Visibility="{Binding ShowFeatures, Converter={StaticResource BoolToVis}}">
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FeaturesNote}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FeaturesNeedAdmin}" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"
+            <StackPanel Grid.Row="1" Visibility="{Binding ShowFeatures, Converter={StaticResource BoolToVis}}">
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FeaturesNeedAdmin}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,6"
                            Visibility="{Binding FeaturesNeedAdmin, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding FeaturesError}" Foreground="{StaticResource ErrorBrush}" Margin="0,4,0,0"
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding FeaturesError}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,0,0,6"
                            Visibility="{Binding FeaturesError, Converter={StaticResource NotEmptyToVis}}" />
             </StackPanel>
             <DockPanel Grid.Row="2" Visibility="{Binding ShowFeatures, Converter={StaticResource BoolToVis}}">
-                <TextBox DockPanel.Dock="Bottom" Style="{StaticResource ReadOnlyText}" Text="{Binding FeatureDetail, Mode=OneWay}" TextWrapping="Wrap" Margin="10,8,0,0"
-                         Visibility="{Binding FeatureDetail, Converter={StaticResource NotEmptyToVis}}" />
                 <Grid DockPanel.Dock="Top" Margin="10,4,20,4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="3*" />
@@ -166,39 +164,72 @@
                 </Border>
             </DockPanel>
 
-            <!-- Selection actions -->
-            <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,10,0,0">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource PageMessage}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Visibility="{Binding ShowPrograms, Converter={StaticResource BoolToVis}}">
-                        <Button Content="{x:Static t:Txt.OpenLocation}" Command="{Binding OpenLocationCommand}" />
-                        <Button Content="{x:Static t:Txt.ForceRemoval}" Margin="8,0,0,0" Command="{Binding ForceRemoveCommand}" ToolTip="{x:Static t:Txt.ForceRemovalTooltip}" />
-                        <Button Content="{Binding UninstallCheckedText}" Margin="8,0,0,0" Command="{Binding UninstallCheckedCommand}" Visibility="{Binding HasChecked, Converter={StaticResource BoolToVis}}"
-                                ToolTip="{x:Static t:Txt.AppsUninstallCheckedTip}" />
-                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.Uninstall}" MinWidth="92" Margin="8,0,0,0" Command="{Binding UninstallCommand}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Visibility="{Binding ShowFeatures, Converter={StaticResource BoolToVis}}">
-                        <Button Content="{x:Static t:Txt.TurnOff}" MinWidth="92" Command="{Binding TurnOffCommand}" />
-                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.TurnOn}" MinWidth="92" Margin="8,0,0,0" Command="{Binding TurnOnCommand}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Visibility="{Binding ShowStore, Converter={StaticResource BoolToVis}}">
-                        <CheckBox Content="{x:Static t:Txt.RemoveForAllUsers}" ToolTip="{x:Static t:Txt.RemoveForAllUsersTip}" IsChecked="{Binding RemoveForAllUsers}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                        <Button Content="{x:Static t:Txt.SearchStore}" Command="{Binding SearchStoreCommand}" />
-                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.RemoveApp}" MinWidth="92" Margin="8,0,0,0" Command="{Binding RemoveAppCommand}" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- Leftovers to review: covers the list and the buttons until "Delete checked" or "Close". -->
-            <Border Grid.Row="1" Grid.RowSpan="3" Background="{StaticResource BgBrush}" Panel.ZIndex="2"
+            <!-- Leftovers to review: covers the list until "Delete checked" or "Close"; meanwhile the page's commands (the bar's and the drawer's) can't run. -->
+            <Border Grid.Row="1" Grid.RowSpan="2" Background="{StaticResource BgBrush}" Panel.ZIndex="2"
                     Visibility="{Binding Leftovers, Converter={StaticResource NotEmptyToVis}}">
                 <ContentControl Content="{Binding Leftovers}" Focusable="False" />
             </Border>
         </Grid>
+    </DataTemplate>
+
+    <!-- The selected row, in the window's drawer: what it is, then what can be done with it. Nothing runs before a button here is clicked.
+         Uninstall checked is the window's bar (it is there with no row selected). -->
+    <DataTemplate DataType="{x:Type vm:AppsDrawer}">
+        <StackPanel DataContext="{Binding Page}">
+            <!-- a program -->
+            <StackPanel Visibility="{Binding ShowPrograms, Converter={StaticResource BoolToVis}}">
+                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding SelectedProgram.Name}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,10">
+                    <Run Text="{Binding SelectedProgram.Publisher, Mode=OneWay}" /> <Run Text="{Binding SelectedProgram.Version, Mode=OneWay}" />
+                </TextBlock>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ColSize}" Margin="0,2,14,2" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedProgram.Size}" Margin="0,2" />
+                    <TextBlock Grid.Row="1" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ColInstalled}" Margin="0,2,14,2" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedProgram.Installed}" Margin="0,2" />
+                    <TextBlock Grid.Row="2" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ColFolder}" Margin="0,2,14,2"
+                               Visibility="{Binding SelectedProgram.Folder, Converter={StaticResource NotEmptyToVis}}" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource ReadOnlyText}" Text="{Binding SelectedProgram.Folder, Mode=OneWay}" TextWrapping="Wrap" Margin="0,2"
+                             Visibility="{Binding SelectedProgram.Folder, Converter={StaticResource NotEmptyToVis}}" />
+                </Grid>
+                <WrapPanel Margin="0,12,0,-6">
+                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.Uninstall}" MinWidth="92" Margin="0,0,8,6" Command="{Binding UninstallCommand}" />
+                    <Button Content="{x:Static t:Txt.OpenLocation}" Margin="0,0,8,6" Command="{Binding OpenLocationCommand}" />
+                    <Button Content="{x:Static t:Txt.ForceRemoval}" Margin="0,0,8,6" Command="{Binding ForceRemoveCommand}" ToolTip="{x:Static t:Txt.ForceRemovalTooltip}" />
+                </WrapPanel>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ProgramsNote}" TextWrapping="Wrap" Margin="0,12,0,0" />
+            </StackPanel>
+            <!-- a Store app -->
+            <StackPanel Visibility="{Binding ShowStore, Converter={StaticResource BoolToVis}}">
+                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding SelectedApp.Name}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,4">
+                    <Run Text="{Binding SelectedApp.Publisher, Mode=OneWay}" /> <Run Text="{Binding SelectedApp.Version, Mode=OneWay}" />
+                </TextBlock>
+                <TextBox Style="{StaticResource ReadOnlyText}" Text="{Binding SelectedApp.App.FullName, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                         Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10" />
+                <CheckBox ToolTip="{x:Static t:Txt.RemoveForAllUsersTip}" IsChecked="{Binding RemoveForAllUsers}" AutomationProperties.Name="{x:Static t:Txt.RemoveForAllUsers}">
+                    <TextBlock Text="{x:Static t:Txt.RemoveForAllUsers}" TextWrapping="Wrap" />
+                </CheckBox>
+                <WrapPanel Margin="0,12,0,-6">
+                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.RemoveApp}" MinWidth="92" Margin="0,0,8,6" Command="{Binding RemoveAppCommand}" />
+                    <Button Content="{x:Static t:Txt.SearchStore}" Margin="0,0,8,6" Command="{Binding SearchStoreCommand}" />
+                </WrapPanel>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StoreAppsNote}" TextWrapping="Wrap" Margin="0,12,0,0" />
+            </StackPanel>
+            <!-- a Windows feature -->
+            <StackPanel Visibility="{Binding ShowFeatures, Converter={StaticResource BoolToVis}}">
+                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding SelectedFeature.Name}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding SelectedFeature.State}" Margin="0,4,0,8" />
+                <TextBox Style="{StaticResource ReadOnlyText}" Text="{Binding FeatureDetail, Mode=OneWay}" TextWrapping="Wrap" />
+                <WrapPanel Margin="0,12,0,-6">
+                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.TurnOn}" MinWidth="92" Margin="0,0,8,6" Command="{Binding TurnOnCommand}" />
+                    <Button Content="{x:Static t:Txt.TurnOff}" MinWidth="92" Margin="0,0,8,6" Command="{Binding TurnOffCommand}" />
+                </WrapPanel>
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.FeaturesNote}" TextWrapping="Wrap" Margin="0,12,0,0" />
+            </StackPanel>
+        </StackPanel>
     </DataTemplate>
 
     <!-- ===================== Program leftovers ===================== -->

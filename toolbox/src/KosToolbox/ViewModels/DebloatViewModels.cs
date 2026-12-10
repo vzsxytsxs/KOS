@@ -46,6 +46,7 @@ public sealed class DebloatOptionViewModel(DebloatApp app, DebloatOption option,
     }
 
     public DebloatState Read() => option.Read();
+    internal DebloatState State => _state;
 
     async Task RunOptionAsync(bool undo)
     {
@@ -140,7 +141,7 @@ public sealed class ObsProfileViewModel : OperationViewModel
 public sealed class DebloatAppViewModel : ObservableObject
 {
     bool _isExpanded;
-    string _header;
+    string _header, _summary = "";
 
     public DebloatAppViewModel(DebloatApp app, string? version, bool expanded) : this(app, version, expanded, DebloatHost.Real) { }
 
@@ -157,6 +158,8 @@ public sealed class DebloatAppViewModel : ObservableObject
     public string Icon => $"pack://application:,,,/KosToolbox;component/Assets/Setup/{App.Icon}.png";
     public string Header { get => _header; set => Set(ref _header, value); }
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
+    /// <summary>The group's header, known once the boxes were read: how many of the single functions are applied.</summary>
+    public string Summary { get => _summary; private set => Set(ref _summary, value); }
     public IReadOnlyList<DebloatOptionViewModel> Options { get; }
     public IEnumerable<DebloatOptionViewModel> Presets => Options.Where(o => o.IsPreset);
     public IEnumerable<DebloatOptionViewModel> Functions => Options.Where(o => !o.IsPreset);
@@ -173,6 +176,14 @@ public sealed class DebloatAppViewModel : ObservableObject
             try { option.Update(await Task.Run(option.Read)); }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log.Warn($"Debloat: reading {App.Id}/{option.Name} failed: {ex.Message}"); }
         }
+        Summary = Count();
+    }
+
+    /// <summary>A function that only runs (no state to read) is not counted; a partly applied one is not applied. Presets are not functions.</summary>
+    string Count()
+    {
+        var read = Functions.Where(o => o.State != DebloatState.OneShot).ToList();
+        return read.Count == 0 ? Txt.DebloatFunctionCount(Functions.Count()) : Txt.DebloatAppliedCount(read.Count(o => o.State == DebloatState.Applied), read.Count);
     }
 }
 
@@ -182,6 +193,7 @@ public sealed class DebloatPageViewModel : PageViewModel
     readonly Func<IReadOnlyList<DebloatApp>> _apps;
     readonly DebloatHost _host;
     IReadOnlyList<DebloatAppViewModel> _debloatApps = Array.Empty<DebloatAppViewModel>();
+    bool _read;
 
     public DebloatPageViewModel() : this(() => DebloatCatalog.Apps, DebloatHost.Real) { }
 
@@ -192,8 +204,10 @@ public sealed class DebloatPageViewModel : PageViewModel
         _host = host;
     }
 
-    public IReadOnlyList<DebloatAppViewModel> DebloatApps { get => _debloatApps; private set { if (Set(ref _debloatApps, value)) Raise(nameof(HasDebloatApps)); } }
+    public IReadOnlyList<DebloatAppViewModel> DebloatApps { get => _debloatApps; private set { if (Set(ref _debloatApps, value)) { Raise(nameof(HasDebloatApps)); Raise(nameof(ShowNoApps)); } } }
     public bool HasDebloatApps => _debloatApps.Count > 0;
+    /// <summary>"None of the supported apps is installed" is said after looking, not while the page is still reading.</summary>
+    public bool ShowNoApps => _read && !HasDebloatApps;
 
     public override Task RefreshAsync() => RefreshDebloaterAsync();
 
@@ -202,6 +216,8 @@ public sealed class DebloatPageViewModel : PageViewModel
     {
         var found = await Task.Run(() => _apps().Select(a => (App: a, Exe: a.Executable())).Where(x => x.Exe is not null)
             .Select(x => (x.App, Version: x.App.InstalledVersion(x.Exe!))).ToList());
+        _read = true;
+        Raise(nameof(ShowNoApps));
         if (!found.Select(f => f.App.Id).SequenceEqual(_debloatApps.Select(a => a.App.Id)))
             DebloatApps = found.Select((f, i) => new DebloatAppViewModel(f.App, f.Version, expanded: i == 0, _host)).ToList();
         else for (var i = 0; i < found.Count; i++) _debloatApps[i].Header = Txt.DebloatHeader(found[i].App.Name, found[i].Version);

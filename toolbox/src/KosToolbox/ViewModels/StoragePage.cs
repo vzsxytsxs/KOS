@@ -60,14 +60,21 @@ public sealed class StoragePageViewModel : PageViewModel
 
     public StoragePageViewModel() : base("storage", Txt.PageStorage, "", Txt.PageStorageSubtitle)
     {
-        Tabs = new[] { new OptionItem(DiskTab, Txt.TabDiskUsage) { IsSelected = true }, new OptionItem(CleanupTab, Txt.TabCleanup) };
+        Tabs = new[] { new OptionItem(CleanupTab, Txt.TabCleanup) { IsSelected = true }, new OptionItem(DiskTab, Txt.TabDiskUsage) };
         SelectTabCommand = new RelayCommand(p =>
         {
             foreach (var t in Tabs) t.IsSelected = t.Key == (string)p!;
             Raise(nameof(ShowDisk));
             Raise(nameof(ShowCleanup));
+            PendingBar = ShowCleanup ? _bar : null;
         });
         Junk = JunkCleaner.Categories.Select(c => new JunkRowViewModel(c)).ToList();
+        // The window's bar while the Cleanup half is shown: how many kinds are checked, Uncheck all and Clean selected (the button's command).
+        _bar = new PendingBar(Txt.CleanupKindsChecked, Txt.UncheckAll, Txt.CleanSelected, () => CleanCommand!.CanExecute(null) ? CleanAsync() : Task.CompletedTask,
+            () => { foreach (var r in Junk!) r.IsChecked = false; }, () => CleanCommand!.CanExecute(null)) { Note = Txt.CleanupNoRecycleBin };
+        foreach (var r in Junk) r.PropertyChanged += (_, _) => Counted();
+        Counted();
+        PendingBar = _bar;
         ScanCommand = new AsyncCommand(ScanAsync, () => !_busy && _drive is not null);
         ChooseFolderCommand = new RelayCommand(ChooseFolder, () => !_busy);
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => _cts is not null);
@@ -131,8 +138,13 @@ public sealed class StoragePageViewModel : PageViewModel
 
     public override bool ScrollsItself => true;
     public IReadOnlyList<OptionItem> Tabs { get; }
-    public bool ShowDisk => Tabs[0].IsSelected;
-    public bool ShowCleanup => Tabs[1].IsSelected;
+    public bool ShowDisk => Tabs[1].IsSelected;
+    public bool ShowCleanup => Tabs[0].IsSelected;
+    readonly PendingBar _bar;
+    void Counted() { _bar.Count = Junk.Count(r => r.IsChecked); Raise(nameof(FreeText)); }
+    /// <summary>The state card's line: what the checked kinds measured add up to; before any measurement, that nothing was measured.</summary>
+    public string FreeText => Junk.Any(r => r.Measure is not null)
+        ? Txt.CleanupCanFree(Txt.Size(Junk.Where(r => r.IsChecked && r.Measure is not null).Sum(r => r.Measure!.Bytes))) : Txt.SizeNotMeasured;
     public ICommand SelectTabCommand { get; }
     public ICommand ScanCommand { get; }
     public ICommand ChooseFolderCommand { get; }
