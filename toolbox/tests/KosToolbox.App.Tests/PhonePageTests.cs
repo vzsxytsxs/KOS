@@ -76,7 +76,7 @@ public sealed class PhonePageTests : IDisposable
 
         page.TerminalToggleCommand.Execute(null);
         await WaitUntil(() => page.TerminalOn);
-        Assert.Equal(Txt.On, page.TerminalState); // what the closed group says at its right
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState); // what the closed group says at its right: on, and what is inside warns
         Assert.Contains("no PIN", page.TerminalStatus);
 
         page.SetPinCommand.Execute("12345"); // too short: refused before the service
@@ -85,11 +85,21 @@ public sealed class PhonePageTests : IDisposable
         page.SetPinCommand.Execute("482916");
         await WaitUntil(() => svc.State.TerminalPin is not null);
         Assert.DoesNotContain("482916", svc.State.TerminalPin);
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState); // a PIN, but no phone is allowed yet
 
         page.Devices[0].TerminalCommand.Execute(null);
         await WaitUntil(() => page.Devices[0].Terminal);
         Assert.Equal("On for 1 phone.", page.TerminalStatus);
+        Assert.Equal(Txt.On, page.TerminalState);
+        var pin = svc.State.TerminalPin;
+        svc.State.TerminalPin = null; // a phone is allowed, but the PIN is gone
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState);
+        svc.State.TerminalPin = pin;
+        Assert.Equal(Txt.On, page.TerminalState);
         Assert.Equal(["terminal True", "pin", "allow dev1 True"], svc.Calls);
+        svc.Account = "term-uac-off"; // this account can't have a terminal without administrator rights
+        Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState);
     }
 
     [Fact]
@@ -397,6 +407,26 @@ public sealed class PhonePageTests : IDisposable
         await WaitUntil(() => Toasted().Count > toasts && !ReferenceEquals(page.Devices[0], row));
         Assert.False(page.Devices[0].Terminal);
         Assert.Equal(["on", "power True", "shot True", "clip True", "terminal True", "allow dev1 True"], svc.Calls);
+    }
+
+    [Fact]
+    public async Task The_closed_groups_are_told_when_their_count_and_their_state_change()
+    {
+        var svc = new FakeService();
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        var told = new List<string>();
+        page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };
+        bool Told(string name) { lock (told) return told.Contains(name); }
+
+        page.EditName = "Notepad";
+        page.EditPath = @"C:\Windows\notepad.exe";
+        page.SaveDeckCommand.Execute(null);
+        await WaitUntil(() => page.Deck.Count == 1 && Told(nameof(page.DeckCount))); // a header that only reads the getter once would stay at "0 of 24"
+
+        lock (told) told.Clear();
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => page.TerminalOn && Told(nameof(page.TerminalState)));
     }
 
     [Fact]

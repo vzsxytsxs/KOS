@@ -96,6 +96,8 @@ public static partial class Txt
         : !on ? L("Off.", "Desligado.") : !pin ? L("On, but no PIN is set yet: no phone can open it.", "Ligado, mas nenhum PIN foi definido ainda: nenhum celular pode abri-lo.")
         : allowed == 0 ? L("On, but no phone is allowed yet.", "Ligado, mas nenhum celular foi permitido ainda.")
         : L($"On for {allowed} phone{(allowed == 1 ? "" : "s")}.", $"Ligado para {allowed} celular{(allowed == 1 ? "" : "es")}.");
+    /// <summary>On the closed Terminal group's line while it is on and <see cref="TermStatus"/> says why no phone can open it.</summary>
+    public static string TermStateBlocked => L("On, but no phone can open it", "Ligado, mas nenhum celular pode abrir");
     public static string TermAllowed(string name, bool allowed) => allowed ? L($"{name} can open the terminal (with the PIN).", $"{name} pode abrir o terminal (com o PIN).") : L($"{name} can no longer open the terminal.", $"{name} não pode mais abrir o terminal.");
     public static string TermPinProblem(int min, int max) => L($"The PIN must be {min} to {max} digits.", $"O PIN deve ter de {min} a {max} dígitos.");
     public static string TermUacOff => L("UAC is off on this PC: your account is a full administrator's, so a terminal can't run without administrator rights. The phone can't open it while UAC is off.", "O UAC está desligado neste PC: a sua conta é de administrador completo, então um terminal não pode rodar sem direitos de administrador. O celular não pode abri-lo enquanto o UAC estiver desligado.");

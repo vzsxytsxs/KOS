@@ -33,7 +33,7 @@ public sealed class BootGuardViewModel : ObservableObject
         CopyRecoveryCommand = new RelayCommand(() =>
         {
             try { System.Windows.Clipboard.SetText(RecoveryCommand); Toasts.Show(Txt.BootGuardRecoveryCopied, ToastKind.Success); }
-            catch (System.Runtime.InteropServices.ExternalException) { /* the clipboard is held by another program: the command is on the row */ }
+            catch (System.Runtime.InteropServices.ExternalException) { Toasts.Show(Txt.ClipboardBusy, ToastKind.Warning); } // held by another program: the command is on the row
         });
     }
 

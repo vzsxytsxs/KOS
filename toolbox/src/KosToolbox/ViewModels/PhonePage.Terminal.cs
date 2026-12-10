@@ -17,8 +17,10 @@ public sealed partial class PhonePageViewModel
 
     public bool TerminalOn => _state.TerminalEnabled;
     public string TerminalToggleText => TerminalOn ? Txt.TermTurnOff : Txt.TermTurnOn;
-    /// <summary>On the closed group's line.</summary>
-    public string TerminalState => TerminalOn ? Txt.On : Txt.Off;
+    /// <summary>On the closed group's line: off, on, or on with nothing able to open it (no PIN, no phone allowed, this account refused),
+    /// so what <see cref="TerminalStatus"/> warns about inside the group is not out of sight.</summary>
+    public string TerminalState => !TerminalOn ? Txt.Off
+        : _state.TerminalPin is not null && _state.Devices.Any(d => d.Terminal) && _svc.TerminalAccountProblem() is null ? Txt.On : Txt.TermStateBlocked;
     public string TerminalStatus => Txt.TermStatus(TerminalOn, _state.TerminalPin is not null, _state.Devices.Count(d => d.Terminal), _svc.TerminalAccountProblem());
     public IReadOnlyList<string> History { get => _history; private set { Set(ref _history, value); Raise(nameof(HistoryIsEmpty)); } }
     public bool HistoryIsEmpty => _history.Count == 0;
