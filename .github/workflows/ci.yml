@@ -69,6 +69,10 @@ jobs:
       - name: Test governor
         run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor
 
+      # The Governor's WPF app: its navigation and drawers (no system state), and its views checked from their source.
+      - name: Test governor app
+        run: dotnet test governor/tests/KosGovernor.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor-app
+
       # KOS Builder: its Core (L1 with a fake engine, L2 with the real preflight.ps1 on temp folders; it only reads) and its view models.
       - name: Test builder
         run: dotnet test builder/tests/KosBuilder.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/builder

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the WPF app (KosGovernor.csproj): the Core tests don't compile it. Nothing here shows a window, reads the saved
+       configuration or changes the system: the classes tested hold no system state, and the views are checked from their source. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="coverlet.collector" Version="6.0.2" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\KosGovernor\KosGovernor.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The shared WPF building blocks (view-model base classes, window helpers) are in scope everywhere in the app. -->
+    <Using Include="KosToolbox.Wpf" />
+  </ItemGroup>
+</Project>
