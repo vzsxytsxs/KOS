@@ -31,13 +31,14 @@ public sealed class CleanupPageViewModel : PageViewModel
         };
         _current = _pages["apps"];
         SelectTabCommand = new RelayCommand(p => SelectTab((string)p!));
-        _current.PropertyChanged += Mirror;
+        foreach (var page in _pages.Values) page.PropertyChanged += Mirror;
         Sync();
         // The window closes the drawer on this page (Esc, its X): the tab that opened it is told.
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Drawer) && Drawer is null && _current.Drawer is not null) _current.Drawer = null; };
     }
 
-    // The window shows the bar and the drawer of the page it displays, which is this one: they are the open tab's.
+    // The window shows the bar and the drawer of the page it displays, which is this one: they are the open tab's (whichever tab
+    // changes, what is copied is the open one's).
     void Mirror(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName is nameof(PendingBar) or nameof(Drawer)) Sync(); }
     void Sync() { PendingBar = _current.PendingBar; Drawer = _current.Drawer; }
 
@@ -53,9 +54,7 @@ public sealed class CleanupPageViewModel : PageViewModel
         if (!_pages.TryGetValue(key, out var page) || page == _current) return;
         foreach (var t in Tabs) t.IsSelected = t.Key == key;
         _current.OnShown(false);
-        _current.PropertyChanged -= Mirror;
         Current = page;
-        page.PropertyChanged += Mirror;
         Sync();
         page.OnShown(true);
         MainViewModel.Fire(page.RefreshAsync()); // real state on every visit, as the pages used to do

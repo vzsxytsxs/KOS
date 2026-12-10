@@ -52,8 +52,10 @@ public sealed class CleanupPageTests
         Assert.Equal(1, storage.Reads);                           // real state on every visit
         Assert.Same(bar, page.PendingBar);
         Assert.Equal("elsewhere", page.Drawer);
-        apps.Drawer = "late";                                     // the tab that was left is no longer listened to
+        apps.Drawer = "late";                                     // a change in the tab that was left shows nothing
         Assert.Equal("elsewhere", page.Drawer);
+        storage.Drawer = "another row";                           // a change in the tab now open is followed
+        Assert.Equal("another row", page.Drawer);
         page.Drawer = null;
         Assert.Null(storage.Drawer);
         Assert.Equal("late", apps.Drawer);                        // and is not told about another tab's drawer
@@ -212,6 +214,8 @@ public sealed class CleanupPageTests
         Assert.NotEqual(Txt.GhostChecked(1), Txt.GhostChecked(2));
         page.SearchText = "dock";                                 // Remove acts on every checked device, shown or not
         Assert.Equal(2, bar.Count);
+        rows[2].IsChecked = true;                                 // a box ticked while the other two are filtered out
+        Assert.Equal(3, bar.Count);
         page.SearchText = "";
 
         bar.DiscardCommand.Execute(null);
