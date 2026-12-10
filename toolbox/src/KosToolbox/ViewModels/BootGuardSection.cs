@@ -30,6 +30,11 @@ public sealed class BootGuardViewModel : ObservableObject
         var now = Math.Clamp(settings.BootGuardConfirmSeconds, GuardState.MinConfirm, GuardState.MaxConfirm);
         _confirm = Choices.FirstOrDefault(c => c.Value == now) ?? new Choice<int>(Txt.BootGuardConfirmChoice(now), now);
         DismissCommand = new RelayCommand(Dismiss);
+        CopyRecoveryCommand = new RelayCommand(() =>
+        {
+            try { System.Windows.Clipboard.SetText(RecoveryCommand); Toasts.Show(Txt.BootGuardRecoveryCopied, ToastKind.Success); }
+            catch (System.Runtime.InteropServices.ExternalException) { /* the clipboard is held by another program: the command is on the row */ }
+        });
     }
 
     public IReadOnlyList<Choice<int>> Choices { get; }
@@ -47,6 +52,7 @@ public sealed class BootGuardViewModel : ObservableObject
 
     public string Status { get => _status; private set => Set(ref _status, value); }
     public string RecoveryCommand => Txt.BootGuardRecoveryCommand;
+    public ICommand CopyRecoveryCommand { get; }
 
     /// <summary>The last undo, only while this user hasn't dismissed it.</summary>
     public bool ShowUndone => _last is not null && (_settings.BootGuardSeenAt is not { } seen || _last.At > seen);

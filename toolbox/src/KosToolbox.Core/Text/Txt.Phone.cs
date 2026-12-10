@@ -50,6 +50,8 @@ public static partial class Txt
     public static string DeckTitle => "Stream Deck";
     public static string DeckHelp => L("Buttons for the phone. Tap opens the program as you, without administrator rights, or closes it politely when it runs; hold ends it. The phone only sees the name and icon: the program and its arguments stay on this PC.", "Botões para o celular. Tocar abre o programa como você, sem direitos de administrador, ou o fecha educadamente quando está rodando; segurar o encerra. O celular só vê o nome e o ícone: o programa e os argumentos ficam neste PC.");
     public static string DeckEmpty => L("No buttons yet.", "Nenhum botão ainda.");
+    public static string DeckCount(int count, int max) => L($"{count} of {max} buttons", $"{count} de {max} botões");
+    public static string PhoneCan => L("What a phone can do", "O que um celular pode fazer");
     public static string DeckName => L("Name", "Nome");
     public static string DeckProgram => L("Program", "Programa");
     public static string DeckArguments => L("Arguments (optional)", "Argumentos (opcional)");

@@ -466,8 +466,8 @@ public sealed class LogStatusViewModel : ObservableObject
     }
 }
 
-/// <summary>Binary preference of the toolbox itself, shown with the same segmented control as the tweaks.</summary>
-public sealed class PreferenceViewModel
+/// <summary>Binary preference of the toolbox itself: a switch when it is on or off, the segmented control when its two choices have names (the language).</summary>
+public sealed class PreferenceViewModel : ObservableObject
 {
     public PreferenceViewModel(string name, string description, Func<bool> get, Action<bool> set, string? offLabel = null, string? onLabel = null)
     {
@@ -480,6 +480,8 @@ public sealed class PreferenceViewModel
             AppSettings.Current.Save();
             Sync(get());
         });
+        IsSwitch = offLabel is null && onLabel is null;
+        ToggleCommand = new RelayCommand(() => SelectCommand.Execute(IsOn ? Tweak.Off : Tweak.On));
         Sync(get());
     }
 
@@ -487,8 +489,12 @@ public sealed class PreferenceViewModel
     public string Description { get; }
     public IReadOnlyList<OptionItem> Options { get; }
     public ICommand SelectCommand { get; }
+    public bool IsSwitch { get; }
+    /// <summary>What was read back after the last change: the switch shows this, never its own click.</summary>
+    public bool IsOn => Options[1].IsSelected;
+    public ICommand ToggleCommand { get; }
 
-    void Sync(bool on) { Options[0].IsSelected = !on; Options[1].IsSelected = on; }
+    void Sync(bool on) { Options[0].IsSelected = !on; Options[1].IsSelected = on; Raise(nameof(IsOn)); }
 }
 
 /// <summary>A change in Settings › Change history: what changed, the option before and after, the values in the tooltip, and Undo.</summary>
@@ -556,6 +562,10 @@ public sealed class SettingsViewModel : PageViewModel
 
     /// <summary>Opens the first-boot assistant again (it opens by itself only once).</summary>
     public ICommand OpenFirstBootCommand { get; }
+
+    /// <summary>The Logs and saved states row: where each folder is, as the tooltip of its button.</summary>
+    public string UserLogsTip => string.Format(Txt.LogsUserFormat, Logs.UserDirectory);
+    public string ElevatedLogsTip => string.Format(Txt.LogsElevatedFormat, Logs.ElevatedDirectory);
 
     public const string GitHubUrl = "https://github.com/vzsxytsxs";
     /// <summary>KOS updates: the status line and <i>Check now</i> (the switch is the first preference).</summary>
@@ -625,4 +635,17 @@ public sealed class SettingsViewModel : PageViewModel
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { /* UAC cancelled: stays as it is */ }
     }
+}
+
+/// <summary>Settings › History: the change history with Undo, as a tab of Settings over the same view model.</summary>
+public sealed class SettingsHistoryViewModel(SettingsViewModel settings) : PageViewModel("history", Txt.PageHistory, "", Txt.HistoryDetail)
+{
+    public SettingsViewModel Settings => settings;
+    public override Task RefreshAsync() => settings.RefreshAsync();
+}
+
+/// <summary>Settings › About: the version, the KOS rows and the link, as a tab of Settings over the same view model.</summary>
+public sealed class SettingsAboutViewModel(SettingsViewModel settings) : PageViewModel("about", Txt.SectionAbout, "", "")
+{
+    public SettingsViewModel Settings => settings;
 }

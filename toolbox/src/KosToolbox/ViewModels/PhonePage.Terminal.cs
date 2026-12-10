@@ -17,6 +17,8 @@ public sealed partial class PhonePageViewModel
 
     public bool TerminalOn => _state.TerminalEnabled;
     public string TerminalToggleText => TerminalOn ? Txt.TermTurnOff : Txt.TermTurnOn;
+    /// <summary>On the closed group's line.</summary>
+    public string TerminalState => TerminalOn ? Txt.On : Txt.Off;
     public string TerminalStatus => Txt.TermStatus(TerminalOn, _state.TerminalPin is not null, _state.Devices.Count(d => d.Terminal), _svc.TerminalAccountProblem());
     public IReadOnlyList<string> History { get => _history; private set { Set(ref _history, value); Raise(nameof(HistoryIsEmpty)); } }
     public bool HistoryIsEmpty => _history.Count == 0;
@@ -29,7 +31,7 @@ public sealed partial class PhonePageViewModel
 
     void ShowTerminal()
     {
-        foreach (var name in new[] { nameof(TerminalOn), nameof(TerminalToggleText), nameof(TerminalStatus) }) Raise(name);
+        foreach (var name in new[] { nameof(TerminalOn), nameof(TerminalToggleText), nameof(TerminalState), nameof(TerminalStatus) }) Raise(name);
     }
 
     async Task ToggleTerminalAsync() => await Change(() => _svc.SetTerminal(!TerminalOn), () => TerminalOn ? Txt.TermTurnedOn : Txt.TermTurnedOff);

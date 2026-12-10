@@ -91,7 +91,7 @@ public sealed class MainViewModel : ObservableObject
     internal static readonly string[] FootPages = ["settings"];
     /// <summary>Entries that hold more than one page, as tabs: the entry's own page first. A page that had its own sidebar row
     /// (KOS state, Phone) keeps its key, so "--page kos-state" and every link to it open the tab.</summary>
-    internal static readonly string[][] Tabbed = [["home", "home-hardware", "kos-state"], ["settings", "phone"]];
+    internal static readonly string[][] Tabbed = [["home", "home-hardware", "kos-state"], ["settings", "phone", "history", "about"]];
 
     static string CategoryTitle(string key) => key switch
     {
@@ -160,6 +160,7 @@ public sealed class MainViewModel : ObservableObject
         PeripheralRowViewModel.OpenAudio = () => SelectedPage = audio;
         var games = new GamesPageViewModel();
         GamesPageViewModel.OpenEveryGame = tab => { SelectedPage = games; Fire(games.OpenEveryGameAsync(tab)); };
+        var settings = new SettingsViewModel();
         var home = new HomeViewModel { GamesSource = () => games.HomeAsync(), OpenGames = () => SelectedPage = games };
         var hardware = new HomeHardwareViewModel(home); // Home's second tab: the devices' details, over Home's own sampler
         home.OpenHardware = () => SelectedPage = hardware;
@@ -191,7 +192,9 @@ public sealed class MainViewModel : ObservableObject
             latency, // DPC/ISR per driver, mouse report rate and Sleep(1) precision
             new SlowPageViewModel(diagnostics), // what's frozen, slow or full now, recent hangs and when the sign-in programs started
             stability, // crashes, driver resets and hardware errors from the System log
-            new SettingsViewModel(),
+            settings,
+            new SettingsHistoryViewModel(settings), // tabs of Settings, after Phone
+            new SettingsAboutViewModel(settings),
         ], select, AppSettings.Current, _navCollapsed);
         _selected = _current = Pages[0]; // always opens on Home (system dashboard)
         NavGroups[0].Show(_selected);
