@@ -26,7 +26,7 @@ internal sealed class GamemodePeripheralHost(
     readonly Action<GamemodePeripheralState?> _saveState = saveState ?? GamemodePeripheral.SaveState;
     readonly Action<GamemodePeripheral> _saveConfig = saveConfig ?? (c => c.Save());
 
-    // Warnings the user must see (the engine's tray balloon): a device whose settings from before gamemode can't all go back. One each per
+    // Warnings the user must see (the engine's notice): a device whose settings from before gamemode can't all go back. One each per
     // engine run (the log has every time); held until the tray is up, since the engine's start recovery runs before it.
     static readonly object WarnLock = new();
     static readonly HashSet<string> Warned = new();
@@ -395,7 +395,7 @@ internal sealed class GamemodePeripheralHost(
 /// Device batteries for the tray: on its own background thread (a wireless read can take seconds), every 5 minutes, every minute while a
 /// device is asleep or the dock shows the battery. Getters only, except the dock: with <see cref="GamemodePeripheral.DockBattery"/> on, a
 /// Razer charging dock gets the Razer mouse's battery as its live color (red to green, breathing while charging; nothing stored).
-/// A balloon at or under 15 %, not charging, at most once an hour per device.
+/// A notice at or under 15 %, not charging, at most once an hour per device.
 /// </summary>
 internal sealed class PeripheralBatteryMonitor
 {
@@ -403,7 +403,7 @@ internal sealed class PeripheralBatteryMonitor
     static readonly TimeSpan Normal = TimeSpan.FromMinutes(5), Asleep = TimeSpan.FromMinutes(1), Cooldown = TimeSpan.FromHours(1);
     readonly Dictionary<string, PeripheralDriver> _drivers = new();
     readonly Dictionary<string, DateTime> _warned = new();
-    readonly Action<string, string, Func<bool>> _balloon; // title, text, whether it is still low (a notice held over a full-screen game)
+    readonly Action<string, string, Func<bool>> _notice; // title, text, whether it is still low (a notice held over a full-screen game)
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _low = new(); // by device: at or under the threshold, not charging, at the last read
     readonly Action _changed;
     readonly Dictionary<string, TrayDevice> _shown = new();
@@ -414,7 +414,7 @@ internal sealed class PeripheralBatteryMonitor
     /// <summary>A config change (the toolbox saved): scan now rather than at the next interval.</summary>
     public void Poke() => _poke.Set();
 
-    public PeripheralBatteryMonitor(Action<string, string, Func<bool>> balloon, Action changed) => (_balloon, _changed) = (balloon, changed);
+    public PeripheralBatteryMonitor(Action<string, string, Func<bool>> notice, Action changed) => (_notice, _changed) = (notice, changed);
 
     /// <summary>The tray tooltip's line ("Viper Ultimate 72 %"), empty when nothing reports a battery.</summary>
     public static volatile string Line = "";
@@ -471,7 +471,7 @@ internal sealed class PeripheralBatteryMonitor
             catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or IOException or TimeoutException or InvalidOperationException) { continue; }
             if (b is null) continue;
             var id = (uint)device.VendorId << 16 | device.ProductId;
-            var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon (the tooltip line and the low-battery balloon stay)
+            var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon (the tooltip line and the low-battery notice stay)
             if (hide) _shown.Remove(device.Key);
             var name = Short(driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice);
             if (b.Asleep) { asleep = true; continue; }
@@ -484,7 +484,7 @@ internal sealed class PeripheralBatteryMonitor
             {
                 _warned[device.Key] = DateTime.UtcNow;
                 var key = device.Key;
-                _balloon(KosToolbox.Core.Text.Txt.EngLowBatteryTitle, KosToolbox.Core.Text.Txt.EngLowBattery(name, p), () => _low.TryGetValue(key, out var low) && low);
+                _notice(KosToolbox.Core.Text.Txt.EngLowBatteryTitle, KosToolbox.Core.Text.Txt.EngLowBattery(name, p), () => _low.TryGetValue(key, out var low) && low);
             }
         }
         Line = string.Join(", ", parts);
