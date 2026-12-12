@@ -118,6 +118,48 @@ public sealed class EqFindTests
     }
 
     [Fact]
+    public void AListThatFailsSaysWhy_AddsNothing_AndTheNextClickAsksAgain()
+    {
+        var (list, journal, status, load, admin, handler) = (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus,
+            EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin, EqDeviceViewModel.Handler);
+        var answer = (Func<HttpResponseMessage>)(() => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        var fake = new Fake(_ => answer());
+        try
+        {
+            EqDeviceViewModel.ForgetModels();
+            EqualizerPageViewModel.IsAdmin = () => true;
+            EqualizerPageViewModel.ListDevices = () => [new(Play, "Headphones", AudioFlow.Playback, true, true, 0.5f, false, F16, true, true, false)];
+            EqualizerPageViewModel.JournalEndpoints = () => [];
+            EqualizerPageViewModel.ReadStatus = _ => new EqStatus(EqDeviceState.Off, null, false);
+            EqualizerPageViewModel.LoadConfig = () => new EqConfig();
+            EqDeviceViewModel.Handler = () => fake;
+            AudioPageTests.OnStaAsync(async () =>
+            {
+                var page = new EqualizerPageViewModel();
+                await page.RefreshAsync();
+                var d = page.Devices.Single();
+                await d.FindAsync();                                          // the server fails
+                Assert.Contains("503", d.FindStatus);
+                Assert.False(d.IsFetching);                                   // the buttons are back
+                Assert.Empty(d.FindResults);
+                answer = () => Text("- [Not the pinned list](./a/b/c)\n");   // an answer that isn't the pinned list
+                await d.FindAsync();
+                Assert.Contains("isn't the one", d.FindStatus);
+                Assert.Equal(2, fake.Asked.Count);                            // nothing kept from a refused answer: the next click asks again
+                Assert.Empty(page.Config!.Devices.SelectMany(x => x.Profiles));
+                await page.SettleAsync();
+            });
+        }
+        finally
+        {
+            (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin, EqDeviceViewModel.Handler) =
+                (list, journal, status, load, admin, handler);
+            EqDeviceViewModel.ForgetModels();
+            File.Delete(EqConfig.FilePath);
+        }
+    }
+
+    [Fact]
     public void TheHeadphonesRowSaysWhatLeavesThePcBeforeTheClick_AndImportACorrectionFileIsTheSameImport()
     {
         var xaml = AntiCheatViewModelTests.Source("Views", "EqualizerTemplates.xaml");
