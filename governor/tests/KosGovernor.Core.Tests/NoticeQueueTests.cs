@@ -140,6 +140,22 @@ public class NoticeQueueTests
         Assert.Empty(q.Shown);
     }
 
+    [Fact]
+    public void AWaitingNoticeMeetsTheFullScreenRuleWhenItsTurnComes()
+    {
+        var q = new NoticeQueue();
+        q.Add(Warn("a"), 0, false);
+        q.Add(Warn("b"), 0, false);
+        q.Add(Warn("c"), 0, false);
+        q.Add(new Notice("Gamemode on", "x", false, StillValid: () => true), 0, false); // waits behind three
+        q.Add(Info("no check"), 0, false);
+        q.Add(Warn("Hotkey busy"), 0, false);
+        Assert.True(q.Expire(NoticePopup.WarningMs, fullscreen: true)); // a game went full screen meanwhile
+        Assert.Equal(new[] { "Hotkey busy" }, Titles(q));                // a warning still shows
+        Assert.Equal(new[] { "Gamemode on" }, q.Held.Select(n => n.Title)); // the info with a check is held, the other dropped
+        Assert.Empty(q.Waiting);
+    }
+
     [Theory]
     [InlineData(1040, null, null, 1040)]
     [InlineData(1040, 840, null, 840)]    // an open firewall question in the column

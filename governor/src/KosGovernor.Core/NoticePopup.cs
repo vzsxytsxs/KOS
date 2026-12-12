@@ -50,7 +50,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     /// <summary>Closes the notices with this title, shown or held (tray thread).</summary>
     public void End(string title)
     {
-        if (_queue.End(title, Now)) Sync();
+        if (_queue.End(title, Now, Skip(QueryState()))) Sync();
         Arm();
     }
 
@@ -212,7 +212,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         switch (msg)
         {
             case 0x0113 when hwnd == _clock: // WM_TIMER
-                if (w == TimerExpire && _queue.Expire(Now)) Sync();
+                if (w == TimerExpire && _queue.Expire(Now, Skip(QueryState()))) Sync();
                 if (w == TimerWatch)
                 {
                     if (_queue.Held.Count > 0 && !Skip(QueryState()) && _queue.Release(Now)) Sync();
@@ -240,7 +240,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
             case 0x0021: // WM_MOUSEACTIVATE: clicks don't activate it
                 return (IntPtr)3; // MA_NOACTIVATE
             case 0x0202: // WM_LBUTTONUP: a click closes it, and runs its action if it has one
-                if (EntryOf(hwnd) is { } clicked && _queue.Clicked(clicked.Id, Now) is { } entry)
+                if (EntryOf(hwnd) is { } clicked && _queue.Clicked(clicked.Id, Now, Skip(QueryState())) is { } entry)
                 {
                     Sync();
                     Arm();

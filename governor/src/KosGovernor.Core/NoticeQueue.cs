@@ -72,31 +72,37 @@ internal sealed class NoticeQueue
     }
 
     /// <summary>Closes (and forgets, if held) every notice with this title: "Gamemode on" when gamemode turns off.</summary>
-    public bool End(string title, long nowMs)
+    public bool End(string title, long nowMs, bool fullscreen = false)
     {
         _held.RemoveAll(h => h.Title == title);
         _waiting.RemoveAll(w => w.Title == title);
-        return Fill(_shown.RemoveAll(e => e.Notice.Title == title) > 0, nowMs);
+        return Fill(_shown.RemoveAll(e => e.Notice.Title == title) > 0, nowMs, fullscreen);
     }
 
     /// <summary>The ones whose time is up go (the waiting take their places); true when any went.</summary>
-    public bool Expire(long nowMs) => Fill(_shown.RemoveAll(e => e.Until <= nowMs) > 0, nowMs);
+    public bool Expire(long nowMs, bool fullscreen = false) => Fill(_shown.RemoveAll(e => e.Until <= nowMs) > 0, nowMs, fullscreen);
 
     /// <summary>A click: the notice goes and is returned (its action runs then).</summary>
-    public Entry? Clicked(int id, long nowMs)
+    public Entry? Clicked(int id, long nowMs, bool fullscreen = false)
     {
         var e = _shown.Find(x => x.Id == id);
-        if (e is not null) Fill(_shown.Remove(e), nowMs);
+        if (e is not null) Fill(_shown.Remove(e), nowMs, fullscreen);
         return e;
     }
 
-    /// <summary>Places freed: the waiting ones show, oldest first, their time starting now.</summary>
-    bool Fill(bool freed, long nowMs)
+    /// <summary>Places freed: the waiting ones show, oldest first, their time starting now; one that waits for a game now in exclusive
+    /// full screen is held (or dropped) as if it had just come.</summary>
+    bool Fill(bool freed, long nowMs, bool fullscreen)
     {
         while (freed && _shown.Count < MaxShown && _waiting.Count > 0)
         {
             var n = _waiting[0];
             _waiting.RemoveAt(0);
+            if (fullscreen && n.WaitsForGame)
+            {
+                if (n.StillValid is not null && !_held.Exists(h => h.Same(n))) _held.Add(n);
+                continue;
+            }
             _shown.Add(new Entry(++_nextId, n, nowMs + Duration(n.Warning)));
         }
         return freed;

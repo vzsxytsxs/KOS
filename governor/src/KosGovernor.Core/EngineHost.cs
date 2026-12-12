@@ -563,6 +563,7 @@ internal sealed class Tray : IDisposable
             (_killswitch, _killswitchOn) = (null, false);
             KillswitchIcon(false);
             Log.Info("Killswitch off: the network is back.");
+            EndNotice(Txt.EngKillswitchOnTitle); // the opposite one goes: an amber "on" mustn't outlive the cut
             Notice(new Notice(Txt.EngKillswitchOffTitle, Txt.EngNetworkBack, false, StillValid: () => !_killswitchOn));
             Notify(NimModify);
             return;
@@ -584,6 +585,7 @@ internal sealed class Tray : IDisposable
         (_killswitchOn, _killswitchLan) = (true, lan);
         KillswitchIcon(true);
         Log.Info($"Killswitch on: {(lan ? "every connection, the local network too," : "the internet")} cut.");
+        EndNotice(Txt.EngKillswitchOffTitle);
         Notice(new Notice(Txt.EngKillswitchOnTitle, Txt.EngKillswitchOn(lan, hotkey), true, StillValid: () => _killswitchOn, HoldOverGame: true));
         Notify(NimModify);
     }
