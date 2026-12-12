@@ -16,6 +16,8 @@ public sealed class CheckRow(PreflightCheck check)
     public CheckStatus Status => check.Status;
     public bool IsFail => check.Status == CheckStatus.Fail;
     public bool IsWarn => check.Status == CheckStatus.Warn;
+    /// <summary>Nothing to look at (passed, or skipped): listed only under "Show all".</summary>
+    public bool IsQuiet => !IsFail && !IsWarn;
     /// <summary>Segoe Fluent Icons: check mark, warning, error badge, or a dash for a skipped check.</summary>
     public string Glyph => check.Status switch { CheckStatus.Ok => "", CheckStatus.Warn => "", CheckStatus.Fail => "", _ => "" };
 }
@@ -48,8 +50,26 @@ public sealed class StageRow(StageState stage) : ObservableObject
     }
 }
 
-/// <summary>KOS Builder's page: the paths of a build, the preflight checks the engine runs on them, and the build with its stages.</summary>
-public sealed class BuilderPageViewModel : PageViewModel
+/// <summary>A choice of the build as the shared segments (their items and a command that gets the key); the page's Selected* property stays the source.</summary>
+public sealed class ChoiceSegments
+{
+    public ChoiceSegments(IReadOnlyList<BuilderPageViewModel.Choice> choices, BuilderPageViewModel.Choice chosen, Action<BuilderPageViewModel.Choice> choose)
+    {
+        Items = choices.Select(c => new OptionItem(c.Value, c.Label)).ToList();
+        ChooseCommand = new RelayCommand(key => choose(choices.First(c => c.Value == (string)key!)));
+        Show(chosen);
+    }
+
+    public IReadOnlyList<OptionItem> Items { get; }
+    public ICommand ChooseCommand { get; }
+    public void Show(BuilderPageViewModel.Choice chosen) { foreach (var i in Items) i.IsSelected = i.Key == chosen.Value; }
+}
+
+/// <summary>
+/// KOS Builder's page: the paths of a build, the preflight checks the engine runs on them, and the build with its stages. The app's
+/// first page: its window's side bar has this page (Build) and the toolbox's Partitions page.
+/// </summary>
+public sealed class BuilderPageViewModel : PageViewModel, IAppNav
 {
     readonly Engine? _engine;
     readonly IScriptRunner _runner;
@@ -73,7 +93,47 @@ public sealed class BuilderPageViewModel : PageViewModel
         RunPreflightCommand = new AsyncCommand(RunPreflightAsync, () => _engine is not null && !_running && !_building);
         StartTestBuildCommand = new AsyncCommand(() => BuildAsync(resume: false), () => CanStart);
         ResumeCommand = new AsyncCommand(() => BuildAsync(resume: true), () => CanResume);
+
+        Entries = [new("build", Txt.BuilderBuild, "\uE90F", this), new("partitions", Txt.PagePartitions, "\uEDA2", Partitions)];
+        _selected = Entries[0];
+        Steps = new[] { Txt.BuilderFromIso, Txt.BuilderPreflight, Txt.BuilderOptions, Txt.BuilderBuild }.Select((t, i) => new StepItem($"{i + 1}. {t}")).ToList();
+        ToggleIsoCommand = new RelayCommand(() => IsoOpen = !IsoOpen);
+        ToggleChecksCommand = new RelayCommand(() => ShowAllChecks = !ShowAllChecks);
+        Checks.CollectionChanged += (_, _) => { Raise(nameof(ChecksLine)); Raise(nameof(HasQuietChecks)); };
+        Stages.CollectionChanged += (_, _) => MarkSteps();
+        PropertyChanged += (_, e) => { if (e.PropertyName is nameof(Running) or nameof(Building) or nameof(Report)) MarkSteps(); };
+        MarkSteps();
     }
+
+    // The window's side bar: this page, and the toolbox's Partitions page (read as its entry opens, as a page of the toolbox is).
+    AppNavEntry _selected;
+    public IReadOnlyList<AppNavEntry> Entries { get; }
+    public AppNavEntry Selected { get => _selected; set { if (value is not null) Set(ref _selected, value); } }
+
+    /// <summary>The four steps in order, on top of the page.</summary>
+    public IReadOnlyList<StepItem> Steps { get; }
+    /// <summary>
+    /// The step in hand, from what the page already knows: 0 the Windows ISO (nothing checked yet), 1 the checks (running, or one
+    /// failed), 2 the options (the checks passed: choose and build), 3 the build (running, or its stages are listed).
+    /// </summary>
+    public int Step => _building ? 3 : Report is { Failed: false } ? 2 : _running || Report is not null ? 1 : Stages.Count > 0 ? 3 : 0;
+    void MarkSteps() => StepItem.Mark(Steps, Step);
+
+    // The Windows ISO card shows the three paths; "Change" opens their fields and the two ways to get a base folder.
+    bool _isoOpen;
+    public bool IsoOpen { get => _isoOpen; set { if (Set(ref _isoOpen, value)) Raise(nameof(IsoLinkText)); } }
+    public string IsoLinkText => _isoOpen ? Txt.Close : Txt.BuilderChange;
+    public ICommand ToggleIsoCommand { get; }
+
+    // The checks list only what needs a look (a warning, a failure) until "Show all".
+    bool _showAllChecks;
+    public bool ShowAllChecks { get => _showAllChecks; set { if (Set(ref _showAllChecks, value)) Raise(nameof(ChecksLinkText)); } }
+    public string ChecksLinkText => _showAllChecks ? Txt.BuilderShowLess : Txt.BuilderShowAll;
+    public bool HasQuietChecks => Checks.Any(c => c.IsQuiet);
+    /// <summary>"12 passed, 1 to look at"; null before the checks ran.</summary>
+    public string? ChecksLine => Checks.Count == 0 ? null
+        : Txt.BuilderChecksLine(Checks.Count(c => c.Status == CheckStatus.Ok), Checks.Count(c => !c.IsQuiet), Checks.Count(c => c.Status == CheckStatus.Skip));
+    public ICommand ToggleChecksCommand { get; }
 
     // A base folder from an ISO file the user has.
     string _isoFile = "", _baseDestination = "";
@@ -117,9 +177,13 @@ public sealed class BuilderPageViewModel : PageViewModel
         [new("default", Txt.BuilderAntiCheatDefault), new("on", Txt.BuilderAntiCheatOn), new("off", Txt.BuilderAntiCheatOff)];
     public IReadOnlyList<Choice> UtilmanChoices { get; } = [new("off", Txt.BuilderUtilmanOff), new("on", Txt.BuilderUtilmanOn)];
     Choice? _profile, _antiCheat, _utilman;
-    public Choice SelectedUtilman { get => _utilman ??= UtilmanChoices[0]; set => Set(ref _utilman, value); }
-    public Choice SelectedProfile { get => _profile ??= ProfileChoices[0]; set => Set(ref _profile, value); }
-    public Choice SelectedAntiCheat { get => _antiCheat ??= AntiCheatChoices[0]; set => Set(ref _antiCheat, value); }
+    public Choice SelectedUtilman { get => _utilman ??= UtilmanChoices[0]; set { if (Set(ref _utilman, value)) _utilmanSegments?.Show(value); } }
+    public Choice SelectedProfile { get => _profile ??= ProfileChoices[0]; set { if (Set(ref _profile, value)) _profileSegments?.Show(value); } }
+    public Choice SelectedAntiCheat { get => _antiCheat ??= AntiCheatChoices[0]; set { if (Set(ref _antiCheat, value)) _antiCheatSegments?.Show(value); } }
+    ChoiceSegments? _profileSegments, _antiCheatSegments, _utilmanSegments;
+    public ChoiceSegments ProfileSegments => _profileSegments ??= new(ProfileChoices, SelectedProfile, c => SelectedProfile = c);
+    public ChoiceSegments AntiCheatSegments => _antiCheatSegments ??= new(AntiCheatChoices, SelectedAntiCheat, c => SelectedAntiCheat = c);
+    public ChoiceSegments UtilmanSegments => _utilmanSegments ??= new(UtilmanChoices, SelectedUtilman, c => SelectedUtilman = c);
     // A base folder from Microsoft's catalogs (decision 0010).
     public sealed record ReleaseChoice(MediaRelease Release, string Label);
     public IReadOnlyList<ReleaseChoice> Releases { get; } = [new(MediaRelease.Latest, Txt.BuilderReleaseLatest), new(MediaRelease.Release25H2, Txt.BuilderRelease25H2)];
@@ -178,10 +242,8 @@ public sealed class BuilderPageViewModel : PageViewModel
     public PreflightReport? Report { get; private set; }
     public ICommand RunPreflightCommand { get; }
 
-    /// <summary>The toolbox's partitioner and Windows install (DISM apply, USB stick), for the image just built; it reads the disks only when asked.</summary>
+    /// <summary>The toolbox's partitioner and Windows install (DISM apply, USB stick), for the image just built: the side bar's second entry, which reads the disks as it opens.</summary>
     public PartitionsPageViewModel Partitions { get; } = new();
-    ICommand? _readDisks;
-    public ICommand ReadDisksCommand => _readDisks ??= new AsyncCommand(() => Partitions.RefreshAsync());
     public ICommand StartTestBuildCommand { get; }
     public ICommand ResumeCommand { get; }
 

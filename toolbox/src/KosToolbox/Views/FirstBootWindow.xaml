@@ -8,6 +8,33 @@
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource UiFont}" FontSize="13" UseLayoutRounding="True">
     <Window.Resources>
+        <!-- A choice as a tile: a radio button (same group, same property) drawn as a card; the chosen one has its border in the text's colour. -->
+        <Style x:Key="ChoiceTile" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="b" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="{StaticResource CardRadius}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" /></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource TextBrush}" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MiniBar" TargetType="Border">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Background" Value="{StaticResource PressedBrush}" />
+        </Style>
         <!-- One template per page type. A page another phase adds brings its own DataTemplate. -->
         <DataTemplate DataType="{x:Type vm:WelcomePage}">
             <StackPanel>
@@ -47,10 +74,13 @@
         <DataTemplate DataType="{x:Type vm:BrowserPage}">
             <StackPanel>
                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                <ItemsControl ItemsSource="{Binding Items}" Focusable="False" Margin="0,0,-12,0">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" VerticalAlignment="Top" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <RadioButton GroupName="Browser" Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,0,0,10" />
+                            <RadioButton Style="{StaticResource ChoiceTile}" GroupName="Browser" IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Label}">
+                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" />
+                            </RadioButton>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -72,10 +102,38 @@
         <DataTemplate DataType="{x:Type vm:StartLayoutPage}">
             <StackPanel>
                 <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                <ItemsControl ItemsSource="{Binding Items}" Focusable="False" Margin="0,0,-12,0">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" VerticalAlignment="Top" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <RadioButton GroupName="StartLayout" Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,0,0,10" />
+                            <RadioButton Style="{StaticResource ChoiceTile}" GroupName="StartLayout" IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Label}">
+                                <StackPanel>
+                                    <!-- A small drawing of the menu's shape (not its content): compact, wide, or with its quick buttons on top. -->
+                                    <Border x:Name="mini" Width="96" Height="88" CornerRadius="8" Background="{StaticResource FloatBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                                            BorderThickness="1" Padding="8" Margin="0,4,0,12" HorizontalAlignment="Center">
+                                        <StackPanel>
+                                            <StackPanel x:Name="quick" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,0,6">
+                                                <Ellipse Width="11" Height="11" Fill="{StaticResource PressedBrush}" Margin="0,0,5,0" />
+                                                <Ellipse Width="11" Height="11" Fill="{StaticResource PressedBrush}" Margin="0,0,5,0" />
+                                                <Ellipse Width="11" Height="11" Fill="{StaticResource PressedBrush}" Margin="0,0,5,0" />
+                                                <Ellipse Width="11" Height="11" Fill="{StaticResource PressedBrush}" />
+                                            </StackPanel>
+                                            <Border Style="{StaticResource MiniBar}" Margin="0,0,14,5" />
+                                            <Border Style="{StaticResource MiniBar}" Margin="0,0,24,5" />
+                                            <Border Style="{StaticResource MiniBar}" Margin="0,0,34,5" />
+                                            <Border Style="{StaticResource MiniBar}" Margin="0,0,44,0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Id}" Value="B1"><Setter TargetName="mini" Property="Width" Value="152" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Id}" Value="B3">
+                                    <Setter TargetName="mini" Property="Width" Value="112" />
+                                    <Setter TargetName="quick" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -143,6 +201,8 @@
                         Visibility="{Binding IsFinished, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
         </Grid>
+        <!-- How much is left: the pages of choices and the summary, as a line of steps. -->
+        <ItemsControl DockPanel.Dock="Top" Style="{StaticResource StepLine}" ItemsSource="{Binding Steps}" Margin="0,0,0,18" />
         <TextBlock DockPanel.Dock="Top" Text="{Binding Current.Heading}" Style="{StaticResource PageTitle}" Margin="0,0,0,18" />
         <ContentControl Content="{Binding Current}" Focusable="False" />
     </DockPanel>

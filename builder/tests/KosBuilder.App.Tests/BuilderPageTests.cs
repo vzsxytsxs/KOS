@@ -7,7 +7,7 @@ using KosToolbox.Core.Text;
 
 namespace KosBuilder.App.Tests;
 
-public class BuilderPageTests
+public partial class BuilderPageTests
 {
     sealed class FakeRunner(string? json) : IScriptRunner
     {

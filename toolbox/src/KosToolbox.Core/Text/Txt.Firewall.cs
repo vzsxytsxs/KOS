@@ -11,7 +11,6 @@ public static partial class Txt
 
     // Header
     public static string FwNeedsAdmin => L("KOS Firewall's filters and settings need administrator.", "Os filtros e as configurações do KOS Firewall precisam de administrador.");
-    public static string FwKosSwitch => "KOS Firewall";
     public static string FwPopupsSwitch => L("Ask about new programs", "Perguntar sobre programas novos");
     public static string FwPopupsTip => L("KOS Engine asks Allow or Block when a program without a rule is blocked.", "O KOS Engine pergunta Permitir ou Bloquear quando um programa sem regra é bloqueado.");
     public static string FwMasterOn => L("KOS Firewall on", "KOS Firewall ligado");
@@ -69,7 +68,7 @@ public static partial class Txt
     public static string FwBlock => L("Block", "Bloquear");
     public static string FwNone => L("None", "Nenhuma");
     public static string FwRemove => L("Remove rule", "Remover regra");
-    public static string FwEnabledTip => L("Rule on (unchecked: kept, not applied)", "Regra ligada (desmarcada: mantida, não aplicada)");
+    public static string FwEnabledTip => L("Rule on (off: kept, not applied)", "Regra ligada (desligada: mantida, não aplicada)");
     public static string FwOut => L("Out", "Saída");
     public static string FwIn => L("In", "Entrada");
     public static string FwBoth => L("In and out", "Entrada e saída");
@@ -95,12 +94,13 @@ public static partial class Txt
     public static string FwColProgram => L("Program", "Programa");
     public static string FwColAction => L("Action", "Ação");
     public static string FwColDir => L("Dir", "Dir.");
-    public static string FwColPath => L("Path", "Caminho");
+    public static string FwColMatches => L("What it matches", "A que se aplica");
+    public static string FwColTime => L("Time", "Hora");
+    public static string FwColRemote => L("Remote", "Remoto");
     public static string FwDetailPath => L("Path", "Caminho");
     public static string FwDetailAdded => L("Added", "Adicionado");
     public static string FwDetailRule => L("Rule", "Regra");
     public static string FwOpenFolder => L("Open folder", "Abrir pasta");
-    public static string FwPickRow => L("Click a program to see its details.", "Clique em um programa para ver os detalhes.");
     public static string FwStateShort => L("Windows Firewall", "Firewall do Windows");
     public static string FwAddedText(DateTime local) => L(local.ToString("MMM d, yyyy"), local.ToString("dd/MM/yyyy"));
     public static string FwRuleState(bool allow, string direction, bool enabled) => L($"{(allow ? "Allowed" : "Blocked")} · {direction}{(enabled ? "" : " · off")}", $"{(allow ? "Permitido" : "Bloqueado")} · {direction}{(enabled ? "" : " · desligada")}");
@@ -122,7 +122,6 @@ public static partial class Txt
     public static string FwAddressesExample => L("Any (e.g. 1.1.1.1, 10.0.0.0/8, fe80::/10)", "Qualquer (ex.: 1.1.1.1, 10.0.0.0/8, fe80::/10)");
     public static string FwAddRule => L("Add rule", "Adicionar regra");
     public static string FwNewRule => L("New rule", "Nova regra");
-    public static string FwCustomRules => L("Custom rules", "Regras personalizadas");
     public static string FwRuleNeedsName => L("Give the rule a name.", "Dê um nome à regra.");
     public static string FwCustomEmpty => L("No custom rules yet.", "Nenhuma regra personalizada ainda.");
     public static string FwPresets => L("Presets", "Predefinições");

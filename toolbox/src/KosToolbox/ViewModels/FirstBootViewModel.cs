@@ -234,6 +234,8 @@ public sealed class FirstBootViewModel : ObservableObject
         choices.AddRange(ExtraPages.Select(f => f(s)));
         Summary = new SummaryPage(() => choices.SelectMany(p => p.Summary).ToList());
         Pages = [.. choices, Summary, _progress, new DonePage(_progress)];
+        // The line of steps: the pages of choices after the welcome, and the summary. None is in hand on the welcome page.
+        Steps = Pages.Skip(1).TakeWhile(p => p is not ProgressPage).Select(p => new StepItem(p.Heading)).ToList();
         BackCommand = new RelayCommand(() => Go(_index - 1), () => CanGoBack);
         NextCommand = new AsyncCommand(NextAsync, () => CanGoNext);
         CancelCommand = new RelayCommand(Cancel, () => _busy && _cts is { IsCancellationRequested: false });
@@ -266,6 +268,8 @@ public sealed class FirstBootViewModel : ObservableObject
     public string OpenToolboxText => Txt.FirstBootOpenToolbox;
     public string CloseText => Txt.FirstBootClose;
     public IReadOnlyList<FirstBootPage> Pages { get; }
+    /// <summary>How much is left, on top of every page: behind, in hand, ahead (all behind once Apply ran).</summary>
+    public IReadOnlyList<StepItem> Steps { get; }
     public SummaryPage Summary { get; }
     public FirstBootPage Current => Pages[_index];
     public int Index => _index;
@@ -284,6 +288,7 @@ public sealed class FirstBootViewModel : ObservableObject
     {
         _index = Math.Clamp(index, 0, Pages.Count - 1);
         if (Current == Summary) Summary.Refresh();
+        StepItem.Mark(Steps, _index - 1);
         Raise(nameof(Current)); Raise(nameof(Index)); Raise(nameof(CanGoBack)); Raise(nameof(CanGoNext)); Raise(nameof(NextText)); Raise(nameof(ShowNavigation)); Raise(nameof(IsFinished));
         CommandManager.InvalidateRequerySuggested();
     }

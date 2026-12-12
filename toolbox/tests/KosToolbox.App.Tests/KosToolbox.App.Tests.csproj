@@ -13,6 +13,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\KosToolbox\KosToolbox.csproj" />
+    <!-- KOS Firewall's page (a view model of that app): its side bar entries and its drawer. -->
+    <ProjectReference Include="..\..\src\KosFirewall\KosFirewall.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The shared WPF building blocks (view-model base classes, window helpers) are in scope everywhere in the app. -->
