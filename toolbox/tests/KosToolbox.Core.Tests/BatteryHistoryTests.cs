@@ -122,6 +122,22 @@ public sealed class BatteryHistoryTests
     }
 
     [Fact]
+    public void A_damaged_file_loads_what_is_left_and_takes_new_points()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(BatteryHistory.FilePath)!);
+            File.WriteAllText(BatteryHistory.FilePath, """{"Devices":null}""");
+            Assert.True(BatteryHistory.Load().Add(Mouse, P(0, 50)));
+            File.WriteAllText(BatteryHistory.FilePath, """{"Devices":[null,{"Id":1,"Points":null},{"Id":2,"Points":[{"t":1797069600,"p":40}]}]}""");
+            var h = BatteryHistory.Load();
+            Assert.Equal(new BatteryPoint(T0, 40, false), Points(h, 2).Single());
+            Assert.True(h.Add(1, P(1, 50)));
+        }
+        finally { BatteryHistory.Clear(); }
+    }
+
+    [Fact]
     public void The_chart_breaks_the_line_where_readings_are_more_than_an_hour_apart()
     {
         var points = new List<BatteryPoint> { P(0, 90), P(35, 89), P(95, 88), P(156, 87), P(186, 86) };

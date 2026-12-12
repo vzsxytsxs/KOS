@@ -43,8 +43,12 @@ public sealed class BatteryHistory
 
     public static string FilePath => Path.Combine(GovernorFanCurve.Directory, "battery-history.json");
 
-    public static BatteryHistory Load() =>
-        File.Exists(FilePath) && GovernorFanCurve.Problem(FilePath) is null ? JsonFile.Load(FilePath, BatteryHistoryJson.Default.BatteryHistory) : new();
+    public static BatteryHistory Load()
+    {
+        var h = File.Exists(FilePath) && GovernorFanCurve.Problem(FilePath) is null ? JsonFile.Load(FilePath, BatteryHistoryJson.Default.BatteryHistory) : new();
+        h.Devices = h.Devices?.Where(d => d is { Points: not null }).ToList() ?? new(); // a damaged file: what is left of it
+        return h;
+    }
 
     /// <summary>Engine only (already elevated).</summary>
     public void Save()

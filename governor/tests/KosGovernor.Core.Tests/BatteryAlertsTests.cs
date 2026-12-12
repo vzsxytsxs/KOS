@@ -87,7 +87,7 @@ public sealed class BatteryAlertsTests
     {
         Assert.Equal(Kind.None, At(10, hidden: true));
         Assert.Equal(Kind.None, At(9));
-        Assert.Equal(Kind.None, At(99, charging: true, full: true, hidden: true));
+        Assert.Equal(Kind.None, At(90, charging: true, full: true, hidden: true));
         Assert.Equal(Kind.None, At(100, charging: true, full: true, hidden: true));
         Assert.Equal(Kind.None, At(100, charging: true, full: true));
     }
@@ -112,8 +112,19 @@ public sealed class BatteryAlertsTests
         Assert.Equal(Kind.None, At(100, charging: false, full: true));
         Assert.Equal(Kind.None, At(96, full: true));
         Assert.Equal(Kind.None, At(100, charging: true, full: true));
-        Assert.Equal(Kind.None, At(95, full: true)); // a real discharge
+        Assert.Equal(Kind.None, At(60, full: true)); // a real discharge, then a new charge
+        Assert.Equal(Kind.None, At(70, charging: true, full: true));
         Assert.Equal(Kind.Full, At(100, charging: true, full: true));
+    }
+
+    [Fact]
+    public void A_level_bouncing_back_to_100_at_rest_is_not_a_charge()
+    {
+        Assert.Equal(Kind.None, At(100, full: true));
+        Assert.Equal(Kind.None, At(95, full: true)); // a coarse level, one step down
+        Assert.Equal(Kind.None, At(100, full: true)); // and back up, never charging
+        Assert.Equal(Kind.None, At(97, charging: true, full: true)); // plugged in just over 95: not counted either
+        Assert.Equal(Kind.None, At(100, charging: true, full: true));
     }
 
     [Fact]

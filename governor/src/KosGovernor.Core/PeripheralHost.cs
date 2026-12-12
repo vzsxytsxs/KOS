@@ -406,6 +406,7 @@ internal sealed class PeripheralBatteryMonitor
     readonly BatteryAlerts _alerts = new();
     // The last point of each device's history: the file is read only when a new point is due
     readonly Dictionary<uint, BatteryPoint> _recorded = new();
+    GamemodePeripheral _options = new();
     readonly Action<string, string, bool> _balloon;
     readonly Action _changed;
     readonly Dictionary<string, TrayDevice> _shown = new();
@@ -454,9 +455,10 @@ internal sealed class PeripheralBatteryMonitor
     {
         var present = HidDevices.List();
         foreach (var gone in _drivers.Keys.Except(present.Select(d => d.Key)).ToList()) { _drivers.Remove(gone); _shown.Remove(gone); }
-        GamemodePeripheral options;
-        try { options = GamemodePeripheral.Load() ?? new(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { options = new(); }
+        // A file that can't be read now (the toolbox writing it) keeps the last options: a warned device isn't re-armed, a hidden one stays hidden
+        try { _options = GamemodePeripheral.Load() ?? new(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        var options = _options;
         IReadOnlyCollection<uint> hidden = options.TrayHidden ?? new List<uint>();
         var parts = new List<string>();
         var asleep = false;
@@ -507,7 +509,7 @@ internal sealed class PeripheralBatteryMonitor
             if (history.Add(id, point)) history.Save();
             _recorded[id] = history.Devices.FirstOrDefault(d => d.Id == id)?.Points[^1] ?? point;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Saving the battery history failed: {ex.Message}"); }
+        catch (Exception ex) { Log.Warn($"Saving the battery history failed: {ex.Message}"); } // the history never costs the tray its batteries
     }
 
     static TrayGlyph Glyph(PeripheralKind kind) => kind switch
