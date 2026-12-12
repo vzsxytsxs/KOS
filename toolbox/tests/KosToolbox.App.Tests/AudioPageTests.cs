@@ -58,11 +58,17 @@ public sealed class AudioPageTests : IDisposable
             lock (_gate) { var i = Devices.FindIndex(d => d.Id == id); if (i >= 0) Devices[i] = f(Devices[i]); }
         }
 
+        /// <summary>Set: the next list read takes what is there now, then waits for it (a slow read that ends after a newer one).</summary>
+        public ManualResetEventSlim? ListGate { get; set; }
+
         public List<AudioDevice> List()
         {
             Log("list");
             if (ListError is not null) throw ListError;
-            lock (_gate) return Devices.ToList();
+            List<AudioDevice> seen;
+            lock (_gate) seen = Devices.ToList();
+            if (ListGate is { } wait) { ListGate = null; wait.Wait(TimeSpan.FromSeconds(10)); }
+            return seen;
         }
 
         public AudioDevice? Read(string id)
@@ -837,6 +843,28 @@ public sealed class AudioPageTests : IDisposable
         Assert.True(page.IsEmpty);
         page.SelectedTab = page.Tabs[0];
         Assert.False(page.IsEmpty);
+    }
+
+    [Fact]
+    public async Task AnOlderReadOfTheDevicesNeverEndsOverANewerOne()
+    {
+        var svc = new FakeAudio();
+        var page = new AudioPageViewModel(svc);
+        await page.RefreshAsync();
+        using var slow = new ManualResetEventSlim(false);
+        svc.ForgetCalls();
+        svc.ListGate = slow;
+        page.SelectedTab = page.Tabs[1];                                  // the tab change reads the devices: this read sees the microphone, then waits
+        await WaitUntil(() => svc.Calls.Contains("list"));
+        svc.Devices.RemoveAll(d => d.Flow == AudioFlow.Recording);        // the microphone goes away meanwhile
+        var newer = page.RefreshAsync();                                  // a newer read
+        await Task.WhenAny(newer, Task.Delay(500));                       // free to, it would end first, before the older one
+        slow.Set();
+        await newer;
+        await Task.Delay(300);                                            // time for the older read to end, if it ended last
+        Assert.Empty(page.Recording);                                     // what the newest read saw, not the older one
+        Assert.Same(page.Tabs[0], page.SelectedTab);                      // the tab's last device went away: back to playback
+        Assert.Equal("play-a", page.Selected?.Id);
     }
 
     [Fact]
