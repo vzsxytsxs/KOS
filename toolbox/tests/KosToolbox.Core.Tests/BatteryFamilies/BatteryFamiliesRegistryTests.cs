@@ -2,6 +2,7 @@ using KosToolbox.Core.Peripherals;
 using KosToolbox.Core.Peripherals.AttackShark;
 using KosToolbox.Core.Peripherals.Batteries;
 using KosToolbox.Core.Peripherals.Corsair;
+using KosToolbox.Core.Peripherals.Hid;
 using KosToolbox.Core.Peripherals.Logitech;
 using KosToolbox.Core.Peripherals.Odm;
 using KosToolbox.Core.Peripherals.Razer;
@@ -62,6 +63,16 @@ public class BatteryFamiliesRegistryTests
         "0B05:1A68", "0B05:1A72", "0B05:1A85", "0B05:1A94", // ROG: the receiver-channel row (col02 / col03) and the plain one
         "1532:0565", // BlackShark V2 HyperSpeed: FF14, else FF00
     };
+
+    [Fact]
+    public void PulsarDongles5402And5403_GetNoReport8Probe_The8kDongleKeepsIt()
+    {
+        PeripheralDriver.Opener = (_, _) => throw new InvalidOperationException("claiming never opens a device");
+        HidDevice Dongle(ushort pid) => BatteryHarness.Device(BatteryHarness.Col(0x3710, pid, "mi_01", 0xFF02, 0x0002, 17, 17, 0));
+        Assert.Null(PeripheralRegistry.Claim(Dongle(0x5402)));
+        Assert.Null(PeripheralRegistry.Claim(Dongle(0x5403)));
+        Assert.IsType<OdmBatteryDriver>(PeripheralRegistry.Claim(Dongle(0x5406)));
+    }
 
     [Fact]
     public void TodaysDevices_KeepTheirDrivers()
