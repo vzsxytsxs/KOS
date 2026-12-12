@@ -48,9 +48,12 @@ public static class VendorBatteryCodec
     public static int? HyperXPercent(ReadOnlySpan<byte> r) => r[4] <= 100 ? r[4] : null;
 }
 
-/// <summary>A query: report id and payload to write, a reply filter and its decoder. One entry per product family.</summary>
+/// <summary>
+/// A query: report id and payload to write, a reply filter and its decoder. One entry per product family. <paramref name="Tested"/>:
+/// checked on hardware upstream (the <see cref="BatteryFamilies"/> entries, which the page shows without the "untested" label).
+/// </summary>
 public sealed record VendorBatteryModel(ushort VendorId, ushort[] ProductIds, string Name, PeripheralKind Kind,
-    Func<HidCollection, bool> Accept, Func<IHidTransport, PeripheralBattery?> Read);
+    Func<HidCollection, bool> Accept, Func<IHidTransport, PeripheralBattery?> Read, bool Tested = false);
 
 /// <summary>
 /// Read-only battery queries for headsets and mice of SteelSeries, Corsair and HyperX. Each writes one request (a query, never a
@@ -61,7 +64,7 @@ public sealed class VendorBatteryDriver : PeripheralDriver
     readonly VendorBatteryModel _model;
     readonly HidCollection _collection;
 
-    VendorBatteryDriver(HidDevice device, VendorBatteryModel model, HidCollection collection) : base(device, "Battery query", model.Name, tested: false)
+    VendorBatteryDriver(HidDevice device, VendorBatteryModel model, HidCollection collection) : base(device, "Battery query", model.Name, model.Tested)
     {
         _model = model;
         _collection = collection;
@@ -72,9 +75,19 @@ public sealed class VendorBatteryDriver : PeripheralDriver
     public override PeripheralState Read() => new() { Name = _model.Name, Battery = ReadBattery() };
     public override PeripheralBattery? ReadBattery() => With(_collection, true, _model.Read);
 
-    public static VendorBatteryDriver? Claim(HidDevice d) =>
-        Models.FirstOrDefault(m => m.VendorId == d.VendorId && m.ProductIds.Contains(d.ProductId)) is { } m
-        && d.Collections.FirstOrDefault(m.Accept) is { } c ? new VendorBatteryDriver(d, m, c) : null;
+    public static VendorBatteryDriver? Claim(HidDevice d) => Claim(d, Models);
+
+    /// <summary>The phase-19 families (exact VID and PID, then the collection their source reads); before VIA, which claims any raw-HID board.</summary>
+    public static VendorBatteryDriver? ClaimFamily(HidDevice d) => Claim(d, BatteryFamilies.All);
+
+    /// <summary>The first model of <paramref name="models"/> with this VID and PID whose collection the device has (several share a receiver id).</summary>
+    static VendorBatteryDriver? Claim(HidDevice d, IEnumerable<VendorBatteryModel> models)
+    {
+        foreach (var m in models)
+            if (m.VendorId == d.VendorId && m.ProductIds.Contains(d.ProductId) && d.Collections.FirstOrDefault(m.Accept) is { } c)
+                return new VendorBatteryDriver(d, m, c);
+        return null;
+    }
 
     /// <summary>Writes the query, then reads until <paramref name="accept"/> takes a reply or the time runs out.</summary>
     static byte[]? Query(IHidTransport t, byte reportId, byte[] payload, int timeoutMs, Func<byte[], bool>? accept = null)
