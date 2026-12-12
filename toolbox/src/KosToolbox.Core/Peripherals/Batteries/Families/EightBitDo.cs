@@ -27,6 +27,6 @@ public static class EightBitDoBattery
     public static readonly VendorBatteryModel[] Models =
     {
         new(0x2DC8, new ushort[] { 0x2028 }, "8BitDo Retro 87 Keyboard", PeripheralKind.Keyboard, Accept,
-            t => BatteryIo.Ask(t, RequestId, Request(), 300, r => IsAnswer(r)) is { } r ? Decode(r) : null, Tested: true),
+            t => BatteryIo.Ask(t, RequestId, Request(), 300, r => IsAnswer(r)) is { } r ? Decode(r) : null),
     };
 }

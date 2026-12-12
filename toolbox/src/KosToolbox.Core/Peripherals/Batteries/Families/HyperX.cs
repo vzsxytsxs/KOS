@@ -142,7 +142,7 @@ public static class HyperXBattery
     }
 
     static VendorBatteryModel Model(ushort vid, string name, PeripheralKind kind, Func<HidCollection, bool> accept,
-        Func<IHidTransport, PeripheralBattery?> read, params ushort[] pids) => new(vid, pids, name, kind, accept, read, Tested: true);
+        Func<IHidTransport, PeripheralBattery?> read, params ushort[] pids) => new(vid, pids, name, kind, accept, read);
 
     static bool Vendor(HidCollection c) => c.UsagePage >= 0xFF00;
 

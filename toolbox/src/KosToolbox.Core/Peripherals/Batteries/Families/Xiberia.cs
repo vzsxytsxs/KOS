@@ -32,9 +32,9 @@ public static class XiberiaBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x36F9, new ushort[] { 0xF008 }, "XIBERIA T7", PeripheralKind.Headset, Accept, Read, Tested: true),
-        new(0x36F9, new ushort[] { 0xF002 }, "XIBERIA K06S", PeripheralKind.Headset, Accept, Read, Tested: true),
-        new(0x36F9, new ushort[] { 0xF016 }, "XIBERIA K03S", PeripheralKind.Headset, Accept, Read, Tested: true),
-        new(0x36F9, new ushort[] { 0xF001 }, "XIBERIA T10", PeripheralKind.Headset, Accept, Read, Tested: true),
+        new(0x36F9, new ushort[] { 0xF008 }, "XIBERIA T7", PeripheralKind.Headset, Accept, Read),
+        new(0x36F9, new ushort[] { 0xF002 }, "XIBERIA K06S", PeripheralKind.Headset, Accept, Read),
+        new(0x36F9, new ushort[] { 0xF016 }, "XIBERIA K03S", PeripheralKind.Headset, Accept, Read),
+        new(0x36F9, new ushort[] { 0xF001 }, "XIBERIA T10", PeripheralKind.Headset, Accept, Read),
     };
 }

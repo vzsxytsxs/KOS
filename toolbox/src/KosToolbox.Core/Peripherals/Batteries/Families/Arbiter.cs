@@ -38,7 +38,7 @@ public static class ArbiterBattery
     static bool Accept(HidCollection c) => c.UsagePage == 0xFFFF && c.FeatureLength == Feature64Codec.PayloadLength + 1;
 
     static VendorBatteryModel Mouse(ushort pid, string name, bool receiver) =>
-        new(0x373E, new[] { pid }, name, PeripheralKind.Mouse, Accept, t => Read(t, receiver), Tested: true);
+        new(0x373E, new[] { pid }, name, PeripheralKind.Mouse, Accept, t => Read(t, receiver));
 
     public static readonly VendorBatteryModel[] Models =
     {

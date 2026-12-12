@@ -51,6 +51,6 @@ public static class LogitechG735Battery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x046D, new ushort[] { 0x0AD8 }, "Logitech G735", PeripheralKind.Headset, Accept, Read, Tested: true),
+        new(0x046D, new ushort[] { 0x0AD8 }, "Logitech G735", PeripheralKind.Headset, Accept, Read),
     };
 }

@@ -37,7 +37,7 @@ public static class MchoseKeyboardBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3837, new ushort[] { 0x3033 }, "MCHOSE wireless keyboard", PeripheralKind.Keyboard, Accept, Read, Tested: true),
-        new(0x3837, new ushort[] { 0x300D }, "MCHOSE Mix 87-III", PeripheralKind.Keyboard, Accept, Read, Tested: true),
+        new(0x3837, new ushort[] { 0x3033 }, "MCHOSE wireless keyboard", PeripheralKind.Keyboard, Accept, Read),
+        new(0x3837, new ushort[] { 0x300D }, "MCHOSE Mix 87-III", PeripheralKind.Keyboard, Accept, Read),
     };
 }

@@ -24,8 +24,8 @@ public static class RoccatKoneProAirBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x1E7D, new ushort[] { 0x2C8E }, "ROCCAT Kone Pro Air", PeripheralKind.Mouse, c => c.UsagePage == 0xFF00 && Frames(c), t => Read(t, false), Tested: true),
+        new(0x1E7D, new ushort[] { 0x2C8E }, "ROCCAT Kone Pro Air", PeripheralKind.Mouse, c => c.UsagePage == 0xFF00 && Frames(c), t => Read(t, false)),
         new(0x1E7D, new ushort[] { 0x2C92 }, "ROCCAT Kone Pro Air", PeripheralKind.Mouse, c => c.Interface == 1 && c.UsagePage == 0xFF13 && Frames(c),
-            t => Read(t, true), Tested: true),
+            t => Read(t, true)),
     };
 }

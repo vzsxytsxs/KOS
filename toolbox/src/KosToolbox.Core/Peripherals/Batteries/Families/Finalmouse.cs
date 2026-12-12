@@ -61,6 +61,6 @@ public static class FinalmouseBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x361D, new ushort[] { 0x0300, 0x0301 }, "Finalmouse Starlight X", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x361D, new ushort[] { 0x0300, 0x0301 }, "Finalmouse Starlight X", PeripheralKind.Mouse, Accept, Read),
     };
 }

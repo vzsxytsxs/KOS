@@ -37,9 +37,9 @@ public static class BlkBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x291D, new ushort[] { 0x385D }, "MCHOSE V9 PRO", PeripheralKind.Headset, c => c.UsagePage == 0xFF90 && Lengths(c), ReadStrict, Tested: true),
-        new(0x3837, new ushort[] { 0x600A }, "MCHOSE V9 Turbo+", PeripheralKind.Headset, c => c.UsagePage is 0xFF90 or 0xFF82 && Lengths(c), ReadLenient, Tested: true),
-        new(0x3837, new ushort[] { 0x6009 }, "MCHOSE V9 Turbo Headset", PeripheralKind.Headset, c => c.UsagePage is 0xFF90 or 0xFF82 && Lengths(c), ReadLenient, Tested: true),
-        new(0x3837, new ushort[] { 0x600D }, "MCHOSE V9 Turbo", PeripheralKind.Headset, c => c.UsagePage is 0xFF90 or 0xFF82 && Lengths(c), ReadLenient, Tested: true),
+        new(0x291D, new ushort[] { 0x385D }, "MCHOSE V9 PRO", PeripheralKind.Headset, c => c.UsagePage == 0xFF90 && Lengths(c), ReadStrict),
+        new(0x3837, new ushort[] { 0x600A }, "MCHOSE V9 Turbo+", PeripheralKind.Headset, c => c.UsagePage is 0xFF90 or 0xFF82 && Lengths(c), ReadLenient),
+        new(0x3837, new ushort[] { 0x6009 }, "MCHOSE V9 Turbo Headset", PeripheralKind.Headset, c => c.UsagePage is 0xFF90 or 0xFF82 && Lengths(c), ReadLenient),
+        new(0x3837, new ushort[] { 0x600D }, "MCHOSE V9 Turbo", PeripheralKind.Headset, c => c.UsagePage is 0xFF90 or 0xFF82 && Lengths(c), ReadLenient),
     };
 }

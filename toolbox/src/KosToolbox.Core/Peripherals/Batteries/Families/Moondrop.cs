@@ -34,6 +34,6 @@ public static class MoondropBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x35D8, new ushort[] { 0x0133 }, "MOONDROP GM01 Pro", PeripheralKind.Headset, Accept, Read, Tested: true),
+        new(0x35D8, new ushort[] { 0x0133 }, "MOONDROP GM01 Pro", PeripheralKind.Headset, Accept, Read),
     };
 }

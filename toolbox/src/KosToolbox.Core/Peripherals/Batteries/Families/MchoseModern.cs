@@ -49,8 +49,8 @@ public static class MchoseModernBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3837, new ushort[] { 0x1014, 0x4028 }, "MCHOSE K7 V2 Ultra+", PeripheralKind.Mouse, Mouse, t => Read(t, false), Tested: true),
-        new(0x3837, new ushort[] { 0x1018, 0x1016, 0x102C, 0x102D }, "MCHOSE wireless mouse", PeripheralKind.Mouse, Mouse, t => Read(t, false), Tested: true),
-        new(0x3837, new ushort[] { 0x1015 }, "MCHOSE K87 V3", PeripheralKind.Keyboard, Keyboard, t => Read(t, true), Tested: true),
+        new(0x3837, new ushort[] { 0x1014, 0x4028 }, "MCHOSE K7 V2 Ultra+", PeripheralKind.Mouse, Mouse, t => Read(t, false)),
+        new(0x3837, new ushort[] { 0x1018, 0x1016, 0x102C, 0x102D }, "MCHOSE wireless mouse", PeripheralKind.Mouse, Mouse, t => Read(t, false)),
+        new(0x3837, new ushort[] { 0x1015 }, "MCHOSE K87 V3", PeripheralKind.Keyboard, Keyboard, t => Read(t, true)),
     };
 }

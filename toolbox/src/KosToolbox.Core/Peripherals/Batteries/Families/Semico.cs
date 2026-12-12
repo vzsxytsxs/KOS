@@ -29,8 +29,8 @@ public static class SemicoBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x1A2C, new ushort[] { 0x8FFF }, "Attack Shark X98 / AJAZZ AK820 Max Plus", PeripheralKind.Keyboard, Accept, Read, Tested: true),
-        new(0x1A2C, new ushort[] { 0xA034 }, "Attack Shark X98", PeripheralKind.Keyboard, Accept, Read, Tested: true),
-        new(0x1A2C, new ushort[] { 0xA036 }, "AJAZZ AK820 Max Plus", PeripheralKind.Keyboard, Accept, Read, Tested: true),
+        new(0x1A2C, new ushort[] { 0x8FFF }, "Attack Shark X98 / AJAZZ AK820 Max Plus", PeripheralKind.Keyboard, Accept, Read),
+        new(0x1A2C, new ushort[] { 0xA034 }, "Attack Shark X98", PeripheralKind.Keyboard, Accept, Read),
+        new(0x1A2C, new ushort[] { 0xA036 }, "AJAZZ AK820 Max Plus", PeripheralKind.Keyboard, Accept, Read),
     };
 }

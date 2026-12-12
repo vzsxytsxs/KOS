@@ -97,13 +97,13 @@ public static class SteelSeriesBattery
     static bool Ffc0(HidCollection c) => c.UsagePage == 0xFFC0 && c.Usage == 0x0001 && c.OutputLength >= 2 && c.InputLength >= 17;
 
     static VendorBatteryModel Headset(ushort[] pids, string name, Func<HidCollection, bool> accept, Func<IHidTransport, PeripheralBattery?> read) =>
-        new(0x1038, pids, name, PeripheralKind.Headset, accept, read, Tested: true);
+        new(0x1038, pids, name, PeripheralKind.Headset, accept, read);
 
     static VendorBatteryModel NovaModel(string name, NovaLayout layout, params ushort[] pids) =>
         Headset(pids, name, Ffc0, t => BatteryIo.Ask(t, 0, new byte[] { 0xB0 }, 1000) is { Length: >= 8 } r ? Nova(r, layout) : null);
 
     static VendorBatteryModel AeroxModel(string name, bool gen2, params ushort[] pids) =>
-        new(0x1038, pids, name, PeripheralKind.Mouse, c => Iface(c, 3), t => Aerox(t, pids.Length > 1 ? pids[1] : (ushort)0, gen2), Tested: true);
+        new(0x1038, pids, name, PeripheralKind.Mouse, c => Iface(c, 3), t => Aerox(t, pids.Length > 1 ? pids[1] : (ushort)0, gen2));
 
     public static readonly VendorBatteryModel[] Models =
     {
@@ -130,8 +130,8 @@ public static class SteelSeriesBattery
         AeroxModel("SteelSeries Prime Mini Wireless", false, 0x1848, 0x184A),
         AeroxModel("SteelSeries Aerox 5 Wireless Diablo IV Edition", false, 0x1860),
         new(0x1038, new ushort[] { 0x172B, 0x1726 }, "SteelSeries Rival 650 Wireless", PeripheralKind.Mouse, c => Iface(c, 0),
-            t => BatteryIo.Ask(t, 0, new byte[] { 0xAA, 0x01 }, 300) is { Length: >= 4 } r ? VendorBatteryCodec.SteelSeriesRival(r.AsSpan(1)) : null, Tested: true),
+            t => BatteryIo.Ask(t, 0, new byte[] { 0xAA, 0x01 }, 300) is { Length: >= 4 } r ? VendorBatteryCodec.SteelSeriesRival(r.AsSpan(1)) : null),
         new(0x1038, new ushort[] { 0x1880 }, "SteelSeries Rival Pro", PeripheralKind.Mouse, c => Iface(c, 2),
-            t => BatteryIo.Ask(t, 0, new byte[] { 0x92 }, 500, r => r.Length >= 4 && r[1] == 0x92 && r[2] == 0x00) is { } r ? RivalPro(r) : null, Tested: true),
+            t => BatteryIo.Ask(t, 0, new byte[] { 0x92 }, 500, r => r.Length >= 4 && r[1] == 0x92 && r[2] == 0x00) is { } r ? RivalPro(r) : null),
     };
 }

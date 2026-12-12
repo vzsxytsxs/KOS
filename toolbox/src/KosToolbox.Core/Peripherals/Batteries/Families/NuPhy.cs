@@ -25,9 +25,8 @@ public static class NuPhyBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x19F5, new ushort[] { 0xA011 }, "NuPhy WH80", PeripheralKind.Keyboard, c => c.Interface == 1 && Layout(c), Read, Tested: true),
+        new(0x19F5, new ushort[] { 0xA011 }, "NuPhy WH80", PeripheralKind.Keyboard, c => c.Interface == 1 && Layout(c), Read),
         // Named with interface 3 in nuphy.cpp; the source reaches it with its NuPhy autodetect layout (no feature report).
-        new(0x19F5, new ushort[] { 0x2620 }, "NuPhy Kick75", PeripheralKind.Keyboard, c => c.Interface == 3 && Layout(c) && c.FeatureLength == 0, Read,
-            Tested: true),
+        new(0x19F5, new ushort[] { 0x2620 }, "NuPhy Kick75", PeripheralKind.Keyboard, c => c.Interface == 3 && Layout(c) && c.FeatureLength == 0, Read),
     };
 }

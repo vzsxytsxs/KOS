@@ -43,6 +43,6 @@ public static class AtkMercuryBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x373B, new ushort[] { 0x107C }, "ATK Mercury I / M1", PeripheralKind.Headset, Accept, Read, Tested: true),
+        new(0x373B, new ushort[] { 0x107C }, "ATK Mercury I / M1", PeripheralKind.Headset, Accept, Read),
     };
 }

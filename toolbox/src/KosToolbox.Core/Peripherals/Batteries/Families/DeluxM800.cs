@@ -46,7 +46,7 @@ public static class DeluxM800Battery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x248A, new ushort[] { 0x5B2F, 0x5B2E }, "Ninjutso Sora", PeripheralKind.Mouse, c => Status(c) && IsSora(c), Read, Tested: true),
-        new(0x248A, new ushort[] { 0x5B2F, 0x5B2E }, "Delux M800 Pro", PeripheralKind.Mouse, c => Status(c) && !IsSora(c), Read, Tested: true),
+        new(0x248A, new ushort[] { 0x5B2F, 0x5B2E }, "Ninjutso Sora", PeripheralKind.Mouse, c => Status(c) && IsSora(c), Read),
+        new(0x248A, new ushort[] { 0x5B2F, 0x5B2E }, "Delux M800 Pro", PeripheralKind.Mouse, c => Status(c) && !IsSora(c), Read),
     };
 }

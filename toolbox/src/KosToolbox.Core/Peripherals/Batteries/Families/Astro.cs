@@ -26,7 +26,7 @@ public static class AstroBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x046D, new ushort[] { 0x0B0B }, "ASTRO A50 X", PeripheralKind.Headset, Accept, Read, Tested: true),
-        new(0x046D, new ushort[] { 0x0B1C }, "ASTRO A50 Gen 5", PeripheralKind.Headset, Accept, Read, Tested: true),
+        new(0x046D, new ushort[] { 0x0B0B }, "ASTRO A50 X", PeripheralKind.Headset, Accept, Read),
+        new(0x046D, new ushort[] { 0x0B1C }, "ASTRO A50 Gen 5", PeripheralKind.Headset, Accept, Read),
     };
 }

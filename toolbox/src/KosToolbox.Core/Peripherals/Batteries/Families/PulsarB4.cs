@@ -20,7 +20,7 @@ public static class PulsarB4Battery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3710, new ushort[] { 0x5405 }, "Pulsar wireless mouse", PeripheralKind.Mouse, Accept, Read, Tested: true),
-        new(0x3710, new ushort[] { 0x7401 }, "Pulsar ZYWOO The Chosen X", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x3710, new ushort[] { 0x5405 }, "Pulsar wireless mouse", PeripheralKind.Mouse, Accept, Read),
+        new(0x3710, new ushort[] { 0x7401 }, "Pulsar ZYWOO The Chosen X", PeripheralKind.Mouse, Accept, Read),
     };
 }

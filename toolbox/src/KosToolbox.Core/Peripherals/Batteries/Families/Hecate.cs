@@ -29,7 +29,7 @@ public static class HecateBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x35BB, new ushort[] { 0xA00B }, "HECATE G5 Max", PeripheralKind.Headset, Accept, Reader(Receiver), Tested: true),
-        new(0x35BB, new ushort[] { 0xA211 }, "HECATE G5 Max", PeripheralKind.Headset, Accept, Reader(Cable), Tested: true),
+        new(0x35BB, new ushort[] { 0xA00B }, "HECATE G5 Max", PeripheralKind.Headset, Accept, Reader(Receiver)),
+        new(0x35BB, new ushort[] { 0xA211 }, "HECATE G5 Max", PeripheralKind.Headset, Accept, Reader(Cable)),
     };
 }

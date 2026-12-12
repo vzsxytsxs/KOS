@@ -26,6 +26,6 @@ public static class AjazzAj200Battery
     public static readonly VendorBatteryModel[] Models =
     {
         new(0x363C, new ushort[] { 0xED00, 0xED05, 0xED08, 0xED0A, 0xED0C, 0xED1C, 0xED1E, 0xED26, 0xFC08, 0xFC0A, 0xFC0C, 0xFC1C, 0xFC1E, 0xFC26 },
-            "AJAZZ AJ200", PeripheralKind.Mouse, Accept, Read, Tested: true),
+            "AJAZZ AJ200", PeripheralKind.Mouse, Accept, Read),
     };
 }

@@ -36,6 +36,6 @@ public static class PlayStationLinkBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x054C, new ushort[] { 0x0ECC }, "PlayStation PULSE Explore", PeripheralKind.Headset, Accept, Read, Tested: true),
+        new(0x054C, new ushort[] { 0x0ECC }, "PlayStation PULSE Explore", PeripheralKind.Headset, Accept, Read),
     };
 }

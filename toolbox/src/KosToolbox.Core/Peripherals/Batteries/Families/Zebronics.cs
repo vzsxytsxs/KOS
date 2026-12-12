@@ -18,6 +18,6 @@ public static class ZebronicsBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3554, new ushort[] { 0xFC0A }, "Zebronics wireless mouse", PeripheralKind.Mouse, Accept, t => Decode(t.GetFeature(ReportId)), Tested: true),
+        new(0x3554, new ushort[] { 0xFC0A }, "Zebronics wireless mouse", PeripheralKind.Mouse, Accept, t => Decode(t.GetFeature(ReportId))),
     };
 }

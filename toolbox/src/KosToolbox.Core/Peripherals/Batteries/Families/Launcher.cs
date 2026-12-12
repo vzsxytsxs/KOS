@@ -58,9 +58,9 @@ public static class LauncherBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x1915, new ushort[] { 0x0723 }, "Darmoshark M3S Pro", PeripheralKind.Mouse, c => Channel(c) && c.Interface == 3, t => Read(t, Receiver, false), Tested: true),
-        new(0x1915, new ushort[] { 0x072D }, "Darmoshark M3 PRO", PeripheralKind.Mouse, Channel, t => Read(t, Cable, true), Tested: true),
-        new(0x1915, new ushort[] { 0x0725, 0x0734 }, "Darmoshark M3 PRO", PeripheralKind.Mouse, Channel, t => Read(t, Receiver, true), Tested: true),
-        new(0x1915, new ushort[] { 0x0727 }, "WAIZOWL OGM Wireless", PeripheralKind.Mouse, c => Channel(c) && c.Interface == 3, t => Read(t, Receiver, false), Tested: true),
+        new(0x1915, new ushort[] { 0x0723 }, "Darmoshark M3S Pro", PeripheralKind.Mouse, c => Channel(c) && c.Interface == 3, t => Read(t, Receiver, false)),
+        new(0x1915, new ushort[] { 0x072D }, "Darmoshark M3 PRO", PeripheralKind.Mouse, Channel, t => Read(t, Cable, true)),
+        new(0x1915, new ushort[] { 0x0725, 0x0734 }, "Darmoshark M3 PRO", PeripheralKind.Mouse, Channel, t => Read(t, Receiver, true)),
+        new(0x1915, new ushort[] { 0x0727 }, "WAIZOWL OGM Wireless", PeripheralKind.Mouse, c => Channel(c) && c.Interface == 3, t => Read(t, Receiver, false)),
     };
 }

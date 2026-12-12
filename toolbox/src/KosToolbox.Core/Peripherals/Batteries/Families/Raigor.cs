@@ -27,7 +27,7 @@ public static class RaigorBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x1EA7, new ushort[] { 0x0066, 0x0064 }, "Fantech Raigor wireless mouse", PeripheralKind.Mouse, Accept, Read, Tested: true),
-        new(0x32C2, new ushort[] { 0x0064 }, "2.4G wireless mouse", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x1EA7, new ushort[] { 0x0066, 0x0064 }, "Fantech Raigor wireless mouse", PeripheralKind.Mouse, Accept, Read),
+        new(0x32C2, new ushort[] { 0x0064 }, "2.4G wireless mouse", PeripheralKind.Mouse, Accept, Read),
     };
 }

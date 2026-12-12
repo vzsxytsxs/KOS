@@ -26,6 +26,6 @@ public static class SonixFefcBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x0C45, new ushort[] { 0xFEFC }, "AJAZZ / AULA wireless keyboard", PeripheralKind.Keyboard, Accept, Read, Tested: true),
+        new(0x0C45, new ushort[] { 0xFEFC }, "AJAZZ / AULA wireless keyboard", PeripheralKind.Keyboard, Accept, Read),
     };
 }

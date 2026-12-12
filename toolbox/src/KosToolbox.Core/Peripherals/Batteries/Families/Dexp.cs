@@ -28,6 +28,6 @@ public static class DexpBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x32C2, new ushort[] { 0x0027 }, "DEXP GS Flare", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x32C2, new ushort[] { 0x0027 }, "DEXP GS Flare", PeripheralKind.Mouse, Accept, Read),
     };
 }

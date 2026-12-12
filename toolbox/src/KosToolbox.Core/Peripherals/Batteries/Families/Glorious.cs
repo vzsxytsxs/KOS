@@ -31,7 +31,7 @@ public static class GloriousBattery
     static bool Feature65(HidCollection c) => c.FeatureLength == Feature64Codec.PayloadLength + 1;
 
     static VendorBatteryModel Mouse(ushort vid, int delayMs, string name, ushort[] receivers, params ushort[] cables) => new(vid,
-        receivers.Concat(cables).ToArray(), name, PeripheralKind.Mouse, Feature65, t => Reader(delayMs, cables.Contains(t.Collection.ProductId))(t), Tested: true);
+        receivers.Concat(cables).ToArray(), name, PeripheralKind.Mouse, Feature65, t => Reader(delayMs, cables.Contains(t.Collection.ProductId))(t));
 
     static VendorBatteryModel GWolves(string name, ushort receiver, ushort cable) => Mouse(0x33E4, 100, name, new[] { receiver }, cable);
 
@@ -41,7 +41,7 @@ public static class GloriousBattery
         Mouse(0x258A, 50, "Glorious Model D 2 PRO", new ushort[] { 0x2034, 0x2036 }, 0x201A),
         Mouse(0x3770, 200, "Hitscan Hyperlight", new ushort[] { 0x0300, 0xF101, 0xF301 }),
         new(0x36A7, new ushort[] { 0xA874 }, "WLMouse YING", PeripheralKind.Mouse,
-            c => c.UsagePage == 0xFFFF && c.Usage == 0 && Feature65(c), Reader(100, false), Tested: true),
+            c => c.UsagePage == 0xFFFF && c.Usage == 0 && Feature65(c), Reader(100, false)),
         GWolves("G-Wolves HTM Plus", 0x3817, 0x3808),
         GWolves("G-Wolves HSK Pro 2.0", 0x6817, 0x6808),
         GWolves("G-Wolves HTXU", 0x5617, 0x5608),

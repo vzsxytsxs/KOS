@@ -61,9 +61,9 @@ public static class DareuTogranBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x260D, new ushort[] { 0x1148 }, "DAREU A980 Pro", PeripheralKind.Mouse, Accept, t => Slot(t, 0), Tested: true),
-        new(0x260D, new ushort[] { 0x0046 }, "DAREU EK75 Pro", PeripheralKind.Keyboard, Accept, t => Slot(t, 0), Tested: true),
-        new(0x260D, new ushort[] { 0x0042 }, "DAREU EK75 Pro", PeripheralKind.Keyboard, Accept, Receiver, Tested: true),
-        new(0x260D, new ushort[] { 0x1131 }, "DAREU wireless mouse", PeripheralKind.Mouse, Accept, Receiver, Tested: true),
+        new(0x260D, new ushort[] { 0x1148 }, "DAREU A980 Pro", PeripheralKind.Mouse, Accept, t => Slot(t, 0)),
+        new(0x260D, new ushort[] { 0x0046 }, "DAREU EK75 Pro", PeripheralKind.Keyboard, Accept, t => Slot(t, 0)),
+        new(0x260D, new ushort[] { 0x0042 }, "DAREU EK75 Pro", PeripheralKind.Keyboard, Accept, Receiver),
+        new(0x260D, new ushort[] { 0x1131 }, "DAREU wireless mouse", PeripheralKind.Mouse, Accept, Receiver),
     };
 }

@@ -22,8 +22,8 @@ public static class CompxBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x046A, new ushort[] { 0x0330 }, "Cherry XTRFY wireless mouse", PeripheralKind.Mouse, Channel, t => Read(t, 500, false), Tested: true),
+        new(0x046A, new ushort[] { 0x0330 }, "Cherry XTRFY wireless mouse", PeripheralKind.Mouse, Channel, t => Read(t, 500, false)),
         new(0x260D, new ushort[] { 0x1196, 0x1154 }, "DAREU A950 Wing", PeripheralKind.Mouse, c => Channel(c) && c.Interface == 1,
-            t => Read(t, 1000, true), Tested: true),
+            t => Read(t, 1000, true)),
     };
 }

@@ -73,8 +73,8 @@ public static class SonyInzoneBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x054C, new ushort[] { 0x0FA8 }, "Sony INZONE H9 II", PeripheralKind.Headset, Accept, t => Read(t, buds: false), Tested: true),
-        new(0x054C, new ushort[] { 0x0EBF }, "Sony INZONE H5", PeripheralKind.Headset, Accept, t => Read(t, buds: false), Tested: true),
-        new(0x054C, new ushort[] { 0x0EC2 }, "Sony INZONE Buds", PeripheralKind.Headset, Accept, t => Read(t, buds: true), Tested: true),
+        new(0x054C, new ushort[] { 0x0FA8 }, "Sony INZONE H9 II", PeripheralKind.Headset, Accept, t => Read(t, buds: false)),
+        new(0x054C, new ushort[] { 0x0EBF }, "Sony INZONE H5", PeripheralKind.Headset, Accept, t => Read(t, buds: false)),
+        new(0x054C, new ushort[] { 0x0EC2 }, "Sony INZONE Buds", PeripheralKind.Headset, Accept, t => Read(t, buds: true)),
     };
 }

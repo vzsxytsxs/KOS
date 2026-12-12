@@ -36,6 +36,6 @@ public static class HoltekBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x373B, new ushort[] { 0x1178 }, "ATK 8K Nano mouse", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x373B, new ushort[] { 0x1178 }, "ATK 8K Nano mouse", PeripheralKind.Mouse, Accept, Read),
     };
 }

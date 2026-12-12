@@ -35,12 +35,12 @@ public class BatteryFamiliesRegistryTests
     }
 
     [Fact]
-    public void EveryFamilyModel_IsMarkedTested_AndHasAName()
+    public void EveryFamilyModel_IsMarkedUntested_AndHasAName()
     {
         Assert.NotEmpty(BatteryFamilies.All);
         Assert.All(BatteryFamilies.All, m =>
         {
-            Assert.True(m.Tested);
+            Assert.False(m.Tested); // no KOS hardware test or capture proves them yet: the page shows "Untested model"
             Assert.False(string.IsNullOrWhiteSpace(m.Name));
             Assert.NotEmpty(m.ProductIds);
         });

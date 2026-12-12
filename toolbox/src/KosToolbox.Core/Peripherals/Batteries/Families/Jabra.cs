@@ -54,7 +54,7 @@ public static class JabraBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x0B0E, new ushort[] { 0x2E51 }, "Jabra Link 390 headset", PeripheralKind.Headset, Accept, Read, Tested: true),
-        new(0x0B0E, new ushort[] { 0x2548 }, "Jabra Evolve3 75", PeripheralKind.Headset, Accept, Read, Tested: true),
+        new(0x0B0E, new ushort[] { 0x2E51 }, "Jabra Link 390 headset", PeripheralKind.Headset, Accept, Read),
+        new(0x0B0E, new ushort[] { 0x2548 }, "Jabra Evolve3 75", PeripheralKind.Headset, Accept, Read),
     };
 }

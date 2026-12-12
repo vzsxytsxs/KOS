@@ -69,6 +69,6 @@ public static class CorsairBragiBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x1B1C, new ushort[] { 0x2B00, 0x2B22, 0x1BDC, 0x1BA6 }, "Corsair wireless device", PeripheralKind.Other, Accept, Read, Tested: true),
+        new(0x1B1C, new ushort[] { 0x2B00, 0x2B22, 0x1BDC, 0x1BA6 }, "Corsair wireless device", PeripheralKind.Other, Accept, Read),
     };
 }

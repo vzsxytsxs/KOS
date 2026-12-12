@@ -23,8 +23,8 @@ public static class CoolerMasterBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x2516, new ushort[] { 0x0169 }, "Cooler Master MM712", PeripheralKind.Mouse, Accept, Read, Tested: true),
-        new(0x2516, new ushort[] { 0x0167 }, "Cooler Master MM731", PeripheralKind.Mouse, Accept, Read, Tested: true),
-        new(0x2516, new ushort[] { 0x01B7 }, "Cooler Master MM712 / MM731", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x2516, new ushort[] { 0x0169 }, "Cooler Master MM712", PeripheralKind.Mouse, Accept, Read),
+        new(0x2516, new ushort[] { 0x0167 }, "Cooler Master MM731", PeripheralKind.Mouse, Accept, Read),
+        new(0x2516, new ushort[] { 0x01B7 }, "Cooler Master MM712 / MM731", PeripheralKind.Mouse, Accept, Read),
     };
 }

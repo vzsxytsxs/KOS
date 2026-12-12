@@ -46,8 +46,8 @@ public static class RazerAvneraBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x1532, new ushort[] { 0x0528 }, "Razer BlackShark V2 Pro (2020)", PeripheralKind.Headset, On(3), Read, Tested: true),
-        new(0x1532, new ushort[] { 0x0536 }, "Razer Barracuda X (2021)", PeripheralKind.Headset, On(3), Read, Tested: true),
-        new(0x1532, new ushort[] { 0x051C }, "Razer Nari", PeripheralKind.Headset, On(5), Read, Tested: true),
+        new(0x1532, new ushort[] { 0x0528 }, "Razer BlackShark V2 Pro (2020)", PeripheralKind.Headset, On(3), Read),
+        new(0x1532, new ushort[] { 0x0536 }, "Razer Barracuda X (2021)", PeripheralKind.Headset, On(3), Read),
+        new(0x1532, new ushort[] { 0x051C }, "Razer Nari", PeripheralKind.Headset, On(5), Read),
     };
 }

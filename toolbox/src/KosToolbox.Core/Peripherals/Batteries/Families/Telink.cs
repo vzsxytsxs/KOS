@@ -48,7 +48,7 @@ public static class TelinkBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x248A, new ushort[] { 0xFF4C }, "Machenike L7", PeripheralKind.Mouse, c => L7(c, 1), t => ReadStatus(t, r => MachenikeAnswers(r, false)), Tested: true),
-        new(0x248A, new ushort[] { 0xFF4E }, "Machenike L7", PeripheralKind.Mouse, c => L7(c, 2), t => ReadStatus(t, r => MachenikeAnswers(r, true)), Tested: true),
+        new(0x248A, new ushort[] { 0xFF4C }, "Machenike L7", PeripheralKind.Mouse, c => L7(c, 1), t => ReadStatus(t, r => MachenikeAnswers(r, false))),
+        new(0x248A, new ushort[] { 0xFF4E }, "Machenike L7", PeripheralKind.Mouse, c => L7(c, 2), t => ReadStatus(t, r => MachenikeAnswers(r, true))),
     };
 }

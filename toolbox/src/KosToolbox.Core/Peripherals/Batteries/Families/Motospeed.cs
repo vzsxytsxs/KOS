@@ -26,6 +26,6 @@ public static class MotospeedBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x0BDA, new ushort[] { 0xFFE0, 0xFFF2 }, "Motospeed X6", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x0BDA, new ushort[] { 0xFFE0, 0xFFF2 }, "Motospeed X6", PeripheralKind.Mouse, Accept, Read),
     };
 }

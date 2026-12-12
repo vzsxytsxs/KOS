@@ -33,6 +33,6 @@ public static class NiceboyBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x248A, new ushort[] { 0xFA02 }, "Niceboy MW400", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x248A, new ushort[] { 0xFA02 }, "Niceboy MW400", PeripheralKind.Mouse, Accept, Read),
     };
 }

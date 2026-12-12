@@ -52,6 +52,6 @@ public static class EndgameBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3367, new ushort[] { 0x1970 }, "Endgame Gear 4k wireless mouse", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x3367, new ushort[] { 0x1970 }, "Endgame Gear 4k wireless mouse", PeripheralKind.Mouse, Accept, Read),
     };
 }

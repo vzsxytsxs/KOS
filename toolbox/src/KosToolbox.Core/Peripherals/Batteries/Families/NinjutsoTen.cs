@@ -37,6 +37,6 @@ public static class NinjutsoTenBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x093A, new ushort[] { 0xEB01, 0xE020 }, "Ninjutso Ten", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x093A, new ushort[] { 0xEB01, 0xE020 }, "Ninjutso Ten", PeripheralKind.Mouse, Accept, Read),
     };
 }

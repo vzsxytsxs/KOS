@@ -21,6 +21,6 @@ public static class Ml903Battery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x369B, new ushort[] { 0x0024 }, "Thunderobot ML903", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x369B, new ushort[] { 0x0024 }, "Thunderobot ML903", PeripheralKind.Mouse, Accept, Read),
     };
 }

@@ -58,8 +58,8 @@ public static class PulsarSonixBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3710, new ushort[] { 0x3402 }, "Pulsar X2 V3", PeripheralKind.Mouse, Cable, t => Read(t, true), Tested: true),
-        new(0x3710, new ushort[] { 0x3406 }, "Pulsar X2 V3 eS", PeripheralKind.Mouse, Cable, t => Read(t, true), Tested: true),
-        new(0x3710, new ushort[] { 0x5404 }, "Pulsar Feinmann FO1", PeripheralKind.Mouse, Feinmann, t => Read(t, false), Tested: true),
+        new(0x3710, new ushort[] { 0x3402 }, "Pulsar X2 V3", PeripheralKind.Mouse, Cable, t => Read(t, true)),
+        new(0x3710, new ushort[] { 0x3406 }, "Pulsar X2 V3 eS", PeripheralKind.Mouse, Cable, t => Read(t, true)),
+        new(0x3710, new ushort[] { 0x5404 }, "Pulsar Feinmann FO1", PeripheralKind.Mouse, Feinmann, t => Read(t, false)),
     };
 }

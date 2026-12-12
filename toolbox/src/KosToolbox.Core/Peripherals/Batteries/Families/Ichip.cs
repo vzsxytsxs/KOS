@@ -26,6 +26,6 @@ public static class IchipBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x056D, new ushort[] { 0xC077 }, "I-CHIP wireless keyboard", PeripheralKind.Keyboard, Accept, Read, Tested: true),
+        new(0x056D, new ushort[] { 0xC077 }, "I-CHIP wireless keyboard", PeripheralKind.Keyboard, Accept, Read),
     };
 }

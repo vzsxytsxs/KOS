@@ -64,10 +64,10 @@ public static class JblBattery
     }
 
     static VendorBatteryModel V1(ushort pid, string name, Func<HidCollection, bool> accept) =>
-        new(0x0ECB, new[] { pid }, name, PeripheralKind.Headset, c => c.FeatureLength >= 2 && accept(c), Hidv1, Tested: true);
+        new(0x0ECB, new[] { pid }, name, PeripheralKind.Headset, c => c.FeatureLength >= 2 && accept(c), Hidv1);
 
     static VendorBatteryModel V3(string name, params ushort[] pids) => new(0x0ECB, pids, name, PeripheralKind.Headset,
-        c => c.UsagePage == 0xFF12 && c.FeatureLength >= 11 && c.InputLength >= 16, Hidv3, Tested: true);
+        c => c.UsagePage == 0xFF12 && c.FeatureLength >= 11 && c.InputLength >= 16, Hidv3);
 
     public static readonly VendorBatteryModel[] Models =
     {

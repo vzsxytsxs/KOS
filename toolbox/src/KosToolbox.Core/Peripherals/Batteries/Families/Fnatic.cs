@@ -25,6 +25,6 @@ public static class FnaticBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x2F0E, new ushort[] { 0x0203 }, "FNATIC BOLT", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x2F0E, new ushort[] { 0x0203 }, "FNATIC BOLT", PeripheralKind.Mouse, Accept, Read),
     };
 }
