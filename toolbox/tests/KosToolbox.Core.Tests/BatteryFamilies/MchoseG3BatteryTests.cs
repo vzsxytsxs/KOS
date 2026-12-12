@@ -36,10 +36,14 @@ public class MchoseG3BatteryTests
     [Fact]
     public void Aj139_SkipsPushes_AndSendsTheFirstVariant()
     {
-        var (battery, sent, _) = Read(Mouse(0xA8A5, 0x2255), "AJAZZ wireless mouse", _ => new[] { Push, Reply(42, 0) });
+        var (battery, sent, _) = Read(Mouse(0xA8A5, 0x2266), "AJAZZ wireless mouse", _ => new[] { Push, Reply(42, 0) });
         Assert.Equal(new PeripheralBattery(42, false), battery);
         Assert.Equal(Hex("00 55 30 A5 2E 2E", 65), Assert.Single(sent));
     }
+
+    [Fact]
+    public void A8A5_2255_IsOut_NoBatteryFamilyClaimsIt() =>
+        Assert.IsNotType<VendorBatteryDriver>(PeripheralRegistry.Claim(Mouse(0xA8A5, 0x2255)));
 
     [Fact]
     public void Aj139_TriesTheSecondVariant()

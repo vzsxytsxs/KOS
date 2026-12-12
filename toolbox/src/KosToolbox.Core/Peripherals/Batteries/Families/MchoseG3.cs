@@ -38,7 +38,8 @@ public static class MchoseG3Battery
     public static readonly VendorBatteryModel[] Models =
     {
         new(0x3837, new ushort[] { 0x4245, 0x418C }, "MCHOSE G3 V2", PeripheralKind.Mouse, Accept, ReadG3),
-        new(0xA8A5, new ushort[] { 0x2255, 0x2266 }, "AJAZZ wireless mouse", PeripheralKind.Mouse, Accept, ReadAjazz),
+        // A8A5:2255 is not claimed: the VGN client claims the same receiver id too, and the source's order between them is ambiguous.
+        new(0xA8A5, new ushort[] { 0x2266 }, "AJAZZ wireless mouse", PeripheralKind.Mouse, Accept, ReadAjazz),
         new(0xA8A4, new ushort[] { 0x2255 }, "AJAZZ wireless mouse", PeripheralKind.Mouse, Accept, ReadAjazz),
     };
 }
