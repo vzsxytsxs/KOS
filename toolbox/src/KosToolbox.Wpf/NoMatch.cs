@@ -17,10 +17,16 @@ public static class NoMatch
     public static readonly DependencyProperty TextProperty = DependencyProperty.RegisterAttached("Text", typeof(string), typeof(NoMatch),
         new PropertyMetadata(null, (d, e) =>
         {
-            if (d is not ItemsControl list || e.OldValue is not null) return;   // the handler lives and dies with the list's own Items
-            ((INotifyCollectionChanged)list.Items).CollectionChanged += (_, _) => Update(list);
+            if (d is not ItemsControl list) return;
+            if (!(bool)list.GetValue(WatchedProperty)) // once per list, whatever Text becomes later; the handler lives and dies with the list's own Items
+            {
+                list.SetValue(WatchedProperty, true);
+                ((INotifyCollectionChanged)list.Items).CollectionChanged += (_, _) => Update(list);
+            }
             Update(list);
         }));
+
+    static readonly DependencyProperty WatchedProperty = DependencyProperty.RegisterAttached("Watched", typeof(bool), typeof(NoMatch), new PropertyMetadata(false));
 
     public static string? GetText(DependencyObject d) => (string?)d.GetValue(TextProperty);
     public static void SetText(DependencyObject d, string? value) => d.SetValue(TextProperty, value);
@@ -41,6 +47,10 @@ public static class NoMatch
     internal static bool HasRows(IEnumerable? source)
     {
         if (source is ICollectionView view) source = view.SourceCollection;
-        return source switch { null => false, ICollection c => c.Count > 0, _ => source.GetEnumerator().MoveNext() };
+        if (source is null) return false;
+        if (source is ICollection c) return c.Count > 0;
+        var e = source.GetEnumerator();
+        try { return e.MoveNext(); }
+        finally { (e as IDisposable)?.Dispose(); }
     }
 }
