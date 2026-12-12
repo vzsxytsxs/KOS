@@ -19,5 +19,9 @@ public static class BatteryFamilies
         KysonaBattery.Models, GloriousBattery.Models, EweadnBattery.Models, FinalmouseBattery.Models, FnaticBattery.Models, FractalBattery.Models,
         HecateBattery.Models, XiberiaBattery.Models, IchipBattery.Models, HyperXBattery.Models, JabraBattery.Models, JblBattery.Models,
         KeychronBattery.Models,
+        LamzuBattery.Models, LogitechG321Battery.Models, LogitechG735Battery.Models, TelinkBattery.Models, MaonoBattery.Models,
+        MchoseHubBattery.Models, MchoseA5Battery.Models, MchoseG3Battery.Models, MchoseHeadsetBattery.Models, BlkBattery.Models,
+        MchoseKeyboardBattery.Models, MchoseModernBattery.Models, MotospeedBattery.Models, DeluxM800Battery.Models, MoondropBattery.Models,
+        MsiBattery.Models, Ml903Battery.Models, NiceboyBattery.Models, NinjutsoTenBattery.Models,
     }.SelectMany(m => m).ToArray();
 }

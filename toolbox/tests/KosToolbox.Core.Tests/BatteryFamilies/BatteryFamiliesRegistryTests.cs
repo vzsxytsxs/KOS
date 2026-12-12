@@ -55,7 +55,10 @@ public class BatteryFamiliesRegistryTests
     }
 
     /// <summary>The VID:PIDs that more than one family model lists, each disambiguated by collection or product string in its family test.</summary>
-    static readonly string[] SharedIds = Array.Empty<string>();
+    static readonly string[] SharedIds =
+    {
+        "248A:5B2E", "248A:5B2F", // Ninjutso Sora and Delux M800 Pro, by product string
+    };
 
     [Fact]
     public void TodaysDevices_KeepTheirDrivers()
