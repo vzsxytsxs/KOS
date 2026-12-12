@@ -63,6 +63,7 @@ public sealed class VendorBatteryDriver : PeripheralDriver
 {
     readonly VendorBatteryModel _model;
     readonly HidCollection _collection;
+    bool _warned;
 
     VendorBatteryDriver(HidDevice device, VendorBatteryModel model, HidCollection collection) : base(device, "Battery query", model.Name, model.Tested)
     {
@@ -73,7 +74,20 @@ public sealed class VendorBatteryDriver : PeripheralDriver
     public override bool BatteryOnly => true;
     public override PeripheralKind Kind => _model.Kind;
     public override PeripheralState Read() => new() { Name = _model.Name, Battery = ReadBattery() };
-    public override PeripheralBattery? ReadBattery() => With(_collection, true, _model.Read);
+    /// <summary>
+    /// The model's read. A reply shorter than the decoder expects or a collection too small for the request gives no reading (logged
+    /// once per device) instead of an exception the engine's scan doesn't catch, so the other devices are still read.
+    /// </summary>
+    public override PeripheralBattery? ReadBattery()
+    {
+        try { return With(_collection, true, _model.Read); }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)
+        {
+            if (!_warned) Persistence.Log.Warn($"{_model.Name} ({Device.VendorId:X4}:{Device.ProductId:X4}): battery reply not understood, no reading: {ex.Message}");
+            _warned = true;
+            return null;
+        }
+    }
 
     public static VendorBatteryDriver? Claim(HidDevice d) => Claim(d, Models);
 
@@ -81,7 +95,7 @@ public sealed class VendorBatteryDriver : PeripheralDriver
     public static VendorBatteryDriver? ClaimFamily(HidDevice d) => Claim(d, BatteryFamilies.All);
 
     /// <summary>The first model of <paramref name="models"/> with this VID and PID whose collection the device has (several share a receiver id).</summary>
-    static VendorBatteryDriver? Claim(HidDevice d, IEnumerable<VendorBatteryModel> models)
+    internal static VendorBatteryDriver? Claim(HidDevice d, IEnumerable<VendorBatteryModel> models)
     {
         foreach (var m in models)
             if (m.VendorId == d.VendorId && m.ProductIds.Contains(d.ProductId) && d.Collections.FirstOrDefault(m.Accept) is { } c)
