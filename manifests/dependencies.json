@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "description": "Third-party programs the KOS image ships. None of them is in Git. Every path is relative to image/. Each entry has the official page (url), the license with the sentence that allows redistribution (redistributionTerms, checked on the date given) and download: the official file (https), its size and SHA-256, and which of its files go where. scripts/restore-dependencies.ps1 -Download fetches and checks them (fails closed); \"manual\" entries are never downloaded automatically (their terms forbid it). What left the image in Phase 9 (decisions in THIRD-PARTY.md): the first-boot assistant and the Toolbox download it from the vendor through manifests/downloads.json, or the user gets it from the official page.",
+  "description": "Third-party programs the KOS image ships. None of them is in Git. Every path is relative to image/. Each entry has the official page (url), the license with the sentence that allows redistribution (redistributionTerms, checked on the date given) and download: the official file (https), its size and SHA-256, and which of its files go where. scripts/restore-dependencies.ps1 -Download fetches and checks them (fails closed); \"manual\" entries are never downloaded automatically (their terms forbid it, or the vendor no longer offers the pinned version: download.manual then says how to place the file); their files are checked against the same size and SHA-256. What left the image in Phase 9 (decisions in THIRD-PARTY.md): the first-boot assistant and the Toolbox download it from the vendor through manifests/downloads.json, or the user gets it from the official page.",
   "firstParty": [
     {
       "path": "src/Windows/co.pow",
@@ -133,36 +133,26 @@
     {
       "id": "powerrun",
       "name": "PowerRun (32-bit build, as before)",
-      "version": "1.7",
+      "version": "1.6.0.0",
       "vendor": "Sordum",
       "license": "Sordum freeware license (EULA)",
       "licenseUrl": "https://www.sordum.org/eula/",
       "redistribution": "allowed",
       "redistributionTerms": "\"You may make copies of the SOFTWARE as you wish; give exact copies of the original SOFTWARE to anyone; and distribute the SOFTWARE in its unmodified form via electronic means.\"",
-      "checked": "2026-12-04",
-      "url": "https://www.sordum.org/9416/powerrun-v1-7-run-with-highest-privileges/",
+      "checked": "2026-12-12",
+      "url": "https://www.sordum.org/9416/powerrun-v1-9-run-with-highest-privileges/",
       "inGit": false,
-      "why": "RunOnce, boot.bat and the support scripts run commands as TrustedInstaller with it.",
+      "why": "RunOnce, boot.bat, the support scripts, KOS Setup and KOS Toolbox run commands as TrustedInstaller with it, on its command line. The vendor restricted the command line in 1.7 (in 1.9 it is allowed only by hand, in the File menu of each PC) and offers only its newest release, under a fixed name: the image keeps 1.6.0.0, the version it always had. Never downloaded: place a PowerRun.exe 1.6.0.0 you already have with -Source; the size and the SHA-256 below decide whether it is that file.",
       "download": {
-        "url": "https://www.sordum.org/files/download/power-run/PowerRun.zip",
-        "size": 1259376,
-        "sha256": "2423e41ee0c3eda756628389449552232dfe23a4bf2e2f36e2a1095dcb9f5dae",
-        "archive": "zip",
-        "entries": {
-          "PowerRun/PowerRun.exe": "src/Windows/PowerRun.exe",
-          "PowerRun/Version_Info.txt": "src/ProgramData/TheKOS/bin/3/PowerRun/Version_Info.txt"
-        }
+        "archive": "manual",
+        "page": "https://www.sordum.org/9416/powerrun-v1-9-run-with-highest-privileges/",
+        "manual": "the vendor offers only its newest release, which refuses command lines: place the PowerRun.exe 1.6.0.0 you already have as src/Windows/PowerRun.exe of a folder laid out like image/ and run with -Source <that folder> (the SHA-256 decides)"
       },
       "files": [
         {
           "path": "src/Windows/PowerRun.exe",
-          "size": 920112,
-          "sha256": "4b2f1f74f33706ff4f1103495134670ff9fac88cb672bf2524d02f8405f14fb5"
-        },
-        {
-          "path": "src/ProgramData/TheKOS/bin/3/PowerRun/Version_Info.txt",
-          "size": 3474,
-          "sha256": "3787a710ce477959b50879aaa034a4a8437ac6ae921e28f08c5e7ad171e62564"
+          "size": 783016,
+          "sha256": "4c82fbafef9bab484a2fbe23e4ec8aac06e8e296d6c9e496f4a589f97fd4ab71"
         }
       ]
     },
