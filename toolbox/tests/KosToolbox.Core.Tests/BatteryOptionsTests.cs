@@ -31,6 +31,8 @@ public sealed class BatteryOptionsTests
         var old = JsonSerializer.Deserialize("""{"Devices":[],"TrayHidden":[1]}""", KosJson.Default.GamemodePeripheral)!;
         Assert.Equal(15, old.WarnLevel(1));
         Assert.False(old.BatteryFullNotice);
+        Assert.True(old.KeepBatteryHistory); // the history records unless turned off
+        Assert.False(JsonSerializer.Deserialize("""{"KeepBatteryHistory":false}""", KosJson.Default.GamemodePeripheral)!.KeepBatteryHistory);
         var o = new GamemodePeripheral { BatteryWarn = 20, BatteryFullNotice = true };
         o.BatteryWarnDevices[0x1532_007E] = 30;
         var back = JsonSerializer.Deserialize(JsonSerializer.Serialize(o, KosJson.Default.GamemodePeripheral), KosJson.Default.GamemodePeripheral)!;

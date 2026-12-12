@@ -25,6 +25,8 @@ public sealed class GamemodePeripheral
     public Dictionary<uint, int> BatteryWarnDevices { get; set; } = new();
     /// <summary>A notice when a device's battery reaches 100 %, once per charge.</summary>
     public bool BatteryFullNotice { get; set; }
+    /// <summary>KOS Engine keeps the device battery history (<see cref="BatteryHistory"/>, on this PC only); off: nothing new is recorded.</summary>
+    public bool KeepBatteryHistory { get; set; } = true;
 
     /// <summary>The warning level the engine uses for a device: its own or the general one; 0 = off, anything else held to 5 to 40.</summary>
     public int WarnLevel(uint id)

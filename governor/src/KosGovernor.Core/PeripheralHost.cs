@@ -396,13 +396,16 @@ internal sealed class GamemodePeripheralHost(
 /// device is asleep or the dock shows the battery. Getters only, except the dock: with <see cref="GamemodePeripheral.DockBattery"/> on, a
 /// Razer charging dock gets the Razer mouse's battery as its live color (red to green, breathing while charging; nothing stored).
 /// Notices (<see cref="BatteryAlerts"/>): low battery at the device's warning level, once until it charges or climbs back; full charge if
-/// asked. Plugging in a HID device or the PC waking reads at once (<see cref="Poke"/>, from the tray window).
+/// asked. Plugging in a HID device or the PC waking reads at once (<see cref="Poke"/>, from the tray window). Each reading with a
+/// percent goes to the <see cref="BatteryHistory"/> when a point is due, unless <see cref="GamemodePeripheral.KeepBatteryHistory"/> is off.
 /// </summary>
 internal sealed class PeripheralBatteryMonitor
 {
     static readonly TimeSpan Normal = TimeSpan.FromMinutes(5), Asleep = TimeSpan.FromMinutes(1);
     readonly Dictionary<string, PeripheralDriver> _drivers = new();
     readonly BatteryAlerts _alerts = new();
+    // The last point of each device's history: the file is read only when a new point is due
+    readonly Dictionary<uint, BatteryPoint> _recorded = new();
     readonly Action<string, string, bool> _balloon;
     readonly Action _changed;
     readonly Dictionary<string, TrayDevice> _shown = new();
@@ -483,6 +486,7 @@ internal sealed class PeripheralBatteryMonitor
             }
             if (b.Asleep) { asleep = true; continue; }
             if (b.Percent is not { } p) continue;
+            if (options.KeepBatteryHistory) Record(id, new BatteryPoint(readAt, p, b.Charging == true));
             if (driver is RazerDriver) mouse = b;
             if (!hide) _shown[device.Key] = new TrayDevice(device.Key, id, driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice, Glyph(driver.Kind), p, b.Charging == true);
             parts.Add($"{name} {p} %{(b.Charging == true ? "+" : "")}");
@@ -491,6 +495,19 @@ internal sealed class PeripheralBatteryMonitor
         var devices = _shown.Values.OrderBy(d => d.Key, StringComparer.Ordinal).ToList();
         if (!devices.SequenceEqual(Devices)) { Devices = devices; _changed(); }
         return ShowOnDock(dock, mouse) || asleep;
+    }
+
+    /// <summary>A reading into the battery history when a point is due; the file is read each time, so a history the toolbox deleted stays deleted.</summary>
+    void Record(uint id, BatteryPoint point)
+    {
+        if (_recorded.TryGetValue(id, out var last) && !BatteryHistory.Due(last, point)) return;
+        try
+        {
+            var history = BatteryHistory.Load();
+            if (history.Add(id, point)) history.Save();
+            _recorded[id] = history.Devices.FirstOrDefault(d => d.Id == id)?.Points[^1] ?? point;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Saving the battery history failed: {ex.Message}"); }
     }
 
     static TrayGlyph Glyph(PeripheralKind kind) => kind switch
