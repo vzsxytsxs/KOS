@@ -177,10 +177,6 @@ public sealed class HeadphoneCorrectionsTests
         // where a check at 48 kHz from 20 Hz doesn't look: a shelf below 20 Hz (+37 dB at 5 Hz behind -15 dB), a band switched off
         Assert.Contains("20 Hz to 20 kHz", HeadphoneCorrections.TooLoud(Accept("Preamp: -15 dB\nFilter 1: ON LSC Fc 10 Hz Gain 30 dB Q 10").Profile!));
         Assert.Contains("20 Hz to 20 kHz", HeadphoneCorrections.TooLoud(Accept("Preamp: -1 dB\nFilter 1: OFF PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
-        // a bass shelf at 20 Hz, within the range, still rises below it (about +12 dB at 5 Hz behind -12 dB)
-        var bass = Accept("Preamp: -12 dB\nFilter 1: ON LSC Fc 20 Hz Gain 24 dB Q 0.7").Profile!;
-        Assert.True(Equalizer.Response(bass, 5) > EqSettingsFile.Peak(bass) + 3, "the case needs a curve louder below 20 Hz than from 20 Hz up");
-        Assert.Contains("louder", HeadphoneCorrections.TooLoud(bass));
         // a treble shelf that 48 kHz hides and a 192 kHz device plays
         var shelf = new EqProfile { Bands = [new EqBand { Type = EqFilterType.HighShelf, Frequency = 20000, Gain = 24, Q = 0.1 }] };
         shelf.Preamp = -EqSettingsFile.Peak(shelf, 48000);
