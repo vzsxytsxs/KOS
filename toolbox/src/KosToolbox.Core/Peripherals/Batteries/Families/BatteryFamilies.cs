@@ -27,5 +27,7 @@ public static class BatteryFamilies
         RaigorBattery.Models, RazerMediaTekBattery.Models, RazerAvneraBattery.Models, RoccatKoneProAirBattery.Models,
         RoccatKoneXpAirBattery.Models, RogBattery.Models, RoyalKludgeBattery.Models, ScyroxBattery.Models, SemicoBattery.Models,
         SinowealthBattery.Models,
+        SonixBattery.Models, SonyInzoneBattery.Models, NordicStatusBattery.Models, SteelSeriesBattery.Models, VgnBattery.Models,
+        WlMouseBattery.Models, ZebronicsBattery.Models, ZenithBattery.Models, ZowieBattery.Models, EightBitDoBattery.Models,
     }.SelectMany(m => m).ToArray();
 }

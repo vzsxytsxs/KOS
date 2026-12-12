@@ -51,7 +51,8 @@ public class BatteryFamiliesRegistryTests
         // Receivers several brands share: only the listed ones, and each family test shows its model refusing the other's collection.
         var shared = BatteryFamilies.All.SelectMany(m => m.ProductIds.Select(p => (m.VendorId, p, m.Name)))
             .GroupBy(x => (x.VendorId, x.p)).Where(g => g.Count() > 1).Select(g => $"{g.Key.VendorId:X4}:{g.Key.p:X4}").OrderBy(s => s).ToList();
-        Assert.Equal(SharedIds.OrderBy(s => s), shared);
+        Assert.Empty(shared.Except(SharedIds)); // shared but not listed
+        Assert.Empty(SharedIds.Except(shared)); // listed but no longer shared
     }
 
     /// <summary>The VID:PIDs that more than one family model lists, each disambiguated by collection or product string in its family test.</summary>
