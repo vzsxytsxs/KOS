@@ -89,7 +89,8 @@ public static class EngineHost
         panelState = panel;
         panel.Sync();
         engine.ConfigChanged += panel.Sync;
-        var batteries = new PeripheralBatteryMonitor((title, text) => tray.Balloon(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
+        var batteries = new PeripheralBatteryMonitor(tray.Balloon, tray.Refresh); // peripherals: tray batteries
+        tray.Rescan = batteries.Poke; // a HID device plugged in, the PC woke
         batteries.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
         using var phone = new PhoneApiRunner(engine);
@@ -312,7 +313,13 @@ internal sealed class Tray : IDisposable
     const uint WmLButtonUp = 0x202, WmLButtonDblClk = 0x203, WmRButtonUp = 0x205, WmTimer = 0x113;
     /// <summary>WM_SETTINGCHANGE, WM_THEMECHANGED, WM_DWMCOLORIZATIONCOLORCHANGED, WM_DISPLAYCHANGE.</summary>
     static readonly uint[] ShellChanges = { 0x1A, 0x31A, 0x320, 0x7E };
-    static readonly IntPtr TimerShellSoon = 3, TimerShellLater = 4;
+    static readonly IntPtr TimerShellSoon = 3, TimerShellLater = 4, TimerRescan = 5;
+    /// <summary>WM_DEVICECHANGE with DBT_DEVICEARRIVAL (registered for HID interfaces), WM_POWERBROADCAST with PBT_APMRESUMEAUTOMATIC (sent to every top-level window).</summary>
+    const uint WmDeviceChange = 0x219, DbtDeviceArrival = 0x8000, WmPowerBroadcast = 0x218, PbtResumeAutomatic = 0x12;
+    static readonly Guid HidInterface = new("4d1e55b2-f16f-11cf-88cb-001111000030"); // GUID_DEVINTERFACE_HID
+    IntPtr _hidNotify;
+    /// <summary>A HID device was plugged in or the PC woke: the battery monitor reads again (set before <see cref="Run"/>).</summary>
+    public Action? Rescan;
     const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NifMessage = 1, NifIcon = 2, NifTip = 4, NifInfo = 0x10, NiifInfo = 1, NiifWarning = 2;
     const uint MfString = 0, MfChecked = 8, MfPopup = 0x10, MfSeparator = 0x800;
     const int CmdOpen = 1, CmdGamemode = 2, CmdExit = 3, CmdToolbox = 4, CmdStatus = 5, CmdFirewall = 6, CmdEqualizer = 7, CmdKillswitch = 8, CmdProfile = 100;
@@ -350,6 +357,8 @@ internal sealed class Tray : IDisposable
         ChangeWindowMessageFilterEx(_hwnd, _taskbarCreated, 1, IntPtr.Zero);
         // Color, theme and display changes: the transparent taskbar is put back after Explorer redoes its own look.
         foreach (var m in ShellChanges) ChangeWindowMessageFilterEx(_hwnd, m, 1, IntPtr.Zero);
+        var hid = new DevBroadcastInterface { Size = Marshal.SizeOf<DevBroadcastInterface>(), DeviceType = 5, ClassGuid = HidInterface }; // DBT_DEVTYP_DEVICEINTERFACE
+        _hidNotify = RegisterDeviceNotification(_hwnd, ref hid, 0); // DEVICE_NOTIFY_WINDOW_HANDLE; zero: no re-read on plug-in, the interval still reads
         DarkMenus(_hwnd);
         var size = GetSystemMetrics(49); // SM_CXSMICON, already at the monitor's scale
         _icon = LoadImage(hInstance, (IntPtr)32512, 1, size, size, 0); // the .exe's icon (IDI_APPLICATION), at tray size
@@ -463,6 +472,15 @@ internal sealed class Tray : IDisposable
                 KillTimer(hwnd, w);
                 ShellHost.Reapply();
                 return IntPtr.Zero;
+            case WmDeviceChange when w == DbtDeviceArrival:
+            case WmPowerBroadcast when w == PbtResumeAutomatic:
+                // A receiver adds several HID collections at once, and devices come back a moment after a resume: one read for the burst
+                SetTimer(hwnd, TimerRescan, 2000, IntPtr.Zero);
+                return 1;
+            case WmTimer when w == TimerRescan:
+                KillTimer(hwnd, w);
+                Rescan?.Invoke();
+                return IntPtr.Zero;
             case WmTray:
                 var e = (uint)(l.ToInt64() & 0xFFFF);
                 if (e is WmLButtonDblClk or WmLButtonUp) _status.Show();
@@ -503,6 +521,7 @@ internal sealed class Tray : IDisposable
                 Notify(NimDelete);
                 foreach (var d in _devices.Values) { DeviceIcon(NimDelete, d.Id, IntPtr.Zero, ""); DestroyIcon(d.Icon); }
                 _devices.Clear();
+                if (_hidNotify != IntPtr.Zero) UnregisterDeviceNotification(_hidNotify);
                 if (_hotkey) UnregisterHotKey(hwnd, HotkeyGamemode);
                 if (_killHotkey) UnregisterHotKey(hwnd, HotkeyKillswitch);
                 _killswitch?.Dispose(); // the network comes back (the process ending would do it too)
@@ -772,6 +791,10 @@ internal sealed class Tray : IDisposable
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr hwnd, IntPtr id, uint ms, IntPtr proc);
     [DllImport("user32.dll")] static extern bool KillTimer(IntPtr hwnd, IntPtr id);
+    [StructLayout(LayoutKind.Sequential)]
+    struct DevBroadcastInterface { public int Size, DeviceType, Reserved; public Guid ClassGuid; public short Name; }
+    [DllImport("user32.dll", EntryPoint = "RegisterDeviceNotificationW")] static extern IntPtr RegisterDeviceNotification(IntPtr recipient, ref DevBroadcastInterface filter, int flags);
+    [DllImport("user32.dll")] static extern bool UnregisterDeviceNotification(IntPtr handle);
     [DllImport("user32.dll")] static extern void PostQuitMessage(int code);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
     [DllImport("user32.dll")] static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, uint msg, uint action, IntPtr changeInfo);

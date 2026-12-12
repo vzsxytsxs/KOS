@@ -16,8 +16,22 @@ public sealed class GamemodePeripheral
     public bool Suspended { get; set; }
     /// <summary>Not gamemode: the engine colors a Razer charging dock by the mouse battery (live only), all the time.</summary>
     public bool DockBattery { get; set; }
-    /// <summary>Devices (VID &lt;&lt; 16 | PID) whose battery gets no tray icon from KOS Governor; every other device with a battery gets one.</summary>
+    /// <summary>Devices (VID &lt;&lt; 16 | PID) whose battery gets no tray icon and no battery notice from KOS Engine (the tray tooltip line
+    /// still lists them); every other device with a battery gets both.</summary>
     public List<uint> TrayHidden { get; set; } = new();
+    /// <summary>The low-battery warning level in percent for every device without its own: 0 = off, else 5 to 40.</summary>
+    public int BatteryWarn { get; set; } = 15;
+    /// <summary>A device's own warning level (VID &lt;&lt; 16 | PID, like <see cref="TrayHidden"/>) instead of <see cref="BatteryWarn"/>: 0 = off, else 5 to 40.</summary>
+    public Dictionary<uint, int> BatteryWarnDevices { get; set; } = new();
+    /// <summary>A notice when a device's battery reaches 100 %, once per charge.</summary>
+    public bool BatteryFullNotice { get; set; }
+
+    /// <summary>The warning level the engine uses for a device: its own or the general one; 0 = off, anything else held to 5 to 40.</summary>
+    public int WarnLevel(uint id)
+    {
+        var level = BatteryWarnDevices?.TryGetValue(id, out var own) == true ? own : BatteryWarn;
+        return level <= 0 ? 0 : Math.Clamp(level, 5, 40);
+    }
 
     public static string FilePath => Path.Combine(GovernorFanCurve.Directory, "gamemode-peripheral.json");
     public static string StatePath => Path.Combine(GovernorFanCurve.Directory, "gamemode-peripheral-state.json");

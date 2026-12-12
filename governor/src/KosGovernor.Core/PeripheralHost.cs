@@ -395,25 +395,26 @@ internal sealed class GamemodePeripheralHost(
 /// Device batteries for the tray: on its own background thread (a wireless read can take seconds), every 5 minutes, every minute while a
 /// device is asleep or the dock shows the battery. Getters only, except the dock: with <see cref="GamemodePeripheral.DockBattery"/> on, a
 /// Razer charging dock gets the Razer mouse's battery as its live color (red to green, breathing while charging; nothing stored).
-/// A balloon at or under 15 %, not charging, at most once an hour per device.
+/// Notices (<see cref="BatteryAlerts"/>): low battery at the device's warning level, once until it charges or climbs back; full charge if
+/// asked. Plugging in a HID device or the PC waking reads at once (<see cref="Poke"/>, from the tray window).
 /// </summary>
 internal sealed class PeripheralBatteryMonitor
 {
-    const int Threshold = 15;
-    static readonly TimeSpan Normal = TimeSpan.FromMinutes(5), Asleep = TimeSpan.FromMinutes(1), Cooldown = TimeSpan.FromHours(1);
+    static readonly TimeSpan Normal = TimeSpan.FromMinutes(5), Asleep = TimeSpan.FromMinutes(1);
     readonly Dictionary<string, PeripheralDriver> _drivers = new();
-    readonly Dictionary<string, DateTime> _warned = new();
-    readonly Action<string, string> _balloon;
+    readonly BatteryAlerts _alerts = new();
+    readonly Action<string, string, bool> _balloon;
     readonly Action _changed;
     readonly Dictionary<string, TrayDevice> _shown = new();
     readonly ManualResetEvent _stop = new(false);
     readonly AutoResetEvent _poke = new(false);
     Thread? _thread;
 
-    /// <summary>A config change (the toolbox saved): scan now rather than at the next interval.</summary>
+    /// <summary>A config change (the toolbox saved), a HID device plugged in, the PC woke: scan now rather than at the next interval.</summary>
     public void Poke() => _poke.Set();
 
-    public PeripheralBatteryMonitor(Action<string, string> balloon, Action changed) => (_balloon, _changed) = (balloon, changed);
+    /// <param name="balloon">Title, text, warning.</param>
+    public PeripheralBatteryMonitor(Action<string, string, bool> balloon, Action changed) => (_balloon, _changed) = (balloon, changed);
 
     /// <summary>The tray tooltip's line ("Viper Ultimate 72 %"), empty when nothing reports a battery.</summary>
     public static volatile string Line = "";
@@ -450,9 +451,10 @@ internal sealed class PeripheralBatteryMonitor
     {
         var present = HidDevices.List();
         foreach (var gone in _drivers.Keys.Except(present.Select(d => d.Key)).ToList()) { _drivers.Remove(gone); _shown.Remove(gone); }
-        IReadOnlyCollection<uint> hidden;
-        try { hidden = GamemodePeripheral.Load()?.TrayHidden ?? new List<uint>(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { hidden = Array.Empty<uint>(); }
+        GamemodePeripheral options;
+        try { options = GamemodePeripheral.Load() ?? new(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { options = new(); }
+        IReadOnlyCollection<uint> hidden = options.TrayHidden ?? new List<uint>();
         var parts = new List<string>();
         var asleep = false;
         RazerDriver? dock = null;
@@ -466,23 +468,24 @@ internal sealed class PeripheralBatteryMonitor
             }
             if (driver is RazerDriver { IsDock: true } d) { dock = d; continue; }
             PeripheralBattery? b;
+            var readAt = DateTime.UtcNow;
             try { b = driver.ReadBattery(); }
             catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or IOException or TimeoutException or InvalidOperationException) { continue; }
             if (b is null) continue;
             var id = (uint)device.VendorId << 16 | device.ProductId;
-            var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon (the tooltip line and the low-battery balloon stay)
+            var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon and no notice (the tooltip line stays)
             if (hide) _shown.Remove(device.Key);
             var name = Short(driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice);
+            switch (_alerts.Check(device.Key, b, readAt, options.WarnLevel(id), options.BatteryFullNotice, hide))
+            {
+                case BatteryAlerts.Kind.Low: _balloon(KosToolbox.Core.Text.Txt.EngLowBatteryTitle, KosToolbox.Core.Text.Txt.EngLowBattery(name, b.Percent!.Value), true); break;
+                case BatteryAlerts.Kind.Full: _balloon("Battery charged", $"{name} is fully charged.", false); break; // TODO Txt (phase 19)
+            }
             if (b.Asleep) { asleep = true; continue; }
             if (b.Percent is not { } p) continue;
             if (driver is RazerDriver) mouse = b;
             if (!hide) _shown[device.Key] = new TrayDevice(device.Key, id, driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice, Glyph(driver.Kind), p, b.Charging == true);
             parts.Add($"{name} {p} %{(b.Charging == true ? "+" : "")}");
-            if (p <= Threshold && b.Charging != true && (!_warned.TryGetValue(device.Key, out var at) || DateTime.UtcNow - at > Cooldown))
-            {
-                _warned[device.Key] = DateTime.UtcNow;
-                _balloon(KosToolbox.Core.Text.Txt.EngLowBatteryTitle, KosToolbox.Core.Text.Txt.EngLowBattery(name, p));
-            }
         }
         Line = string.Join(", ", parts);
         var devices = _shown.Values.OrderBy(d => d.Key, StringComparer.Ordinal).ToList();
