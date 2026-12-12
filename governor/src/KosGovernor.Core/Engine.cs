@@ -320,7 +320,11 @@ public sealed class Engine
         if (nowMs - _watchCheckMs >= CompositorMonitor.IntervalMs) (_watchCheckMs, _compositorWatched) = (nowMs, CompositorHealth.Watched(DateTime.UtcNow));
         try
         {
-            if (_compositor.Tick(snapshot, _session, Gamemode || _compositorWatched, nowMs) is { } r && _compositorWatched) CompositorHealth.Publish(r);
+            if (_compositor.Tick(snapshot, _session, Gamemode || _compositorWatched, nowMs) is { } r && _compositorWatched)
+            {
+                r.Gamemode = Gamemode;
+                CompositorHealth.Publish(r);
+            }
             _compositorFailed = false;
         }
         catch (Exception ex)

@@ -50,6 +50,8 @@ public sealed class CompositorReading
     public bool? Mpo { get; set; }
     /// <summary>dwm.exe's memory or CPU stayed far above normal (<see cref="CompositorHealth.Leaking"/>): the restart button stands out.</summary>
     public bool Leak { get; set; }
+    /// <summary>Gamemode was on when the engine read it: the restart button is off then (<see cref="CompositorRestart.Problem"/>).</summary>
+    public bool Gamemode { get; set; }
 }
 
 /// <summary>
