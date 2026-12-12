@@ -161,11 +161,13 @@ public static partial class HeadphoneCorrections
     {
         // nothing where the check doesn't look: a band outside the audible range (a shelf or a resonance below 20 Hz) or one that arrives switched off
         if (profile.Bands.Any(b => !b.Enabled || b.Frequency is < 20 or > 20000)) return Txt.EqFindOddBand;
-        var peak = Rates.Max(rate => EqSettingsFile.Peak(profile, rate)); // the device may run at any of them
+        // the device may run at any of these rates; and a shelf at 20 Hz still rises below it, where Peak doesn't look
+        var peak = Rates.Max(rate => Math.Max(EqSettingsFile.Peak(profile, rate), Infrasonic.Max(f => Equalizer.Response(profile, f, rate))));
         return peak > MaxPeak ? Txt.EqFindTooLoud($"{peak:0.#}") : null;
     }
 
     static readonly int[] Rates = [44100, 48000, 96000, 192000];
+    static readonly double[] Infrasonic = [1, 2, 5, 10, 15];
 }
 
 /// <summary>Why Find my headphones refused an answer (the message is the user's text).</summary>
