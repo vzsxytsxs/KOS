@@ -140,12 +140,13 @@ public sealed class DevicesPageViewModel : PageViewModel
 
     public ListCollectionView IrqView { get => _irqView; private set => Set(ref _irqView, value); }
     public ListCollectionView GhostView { get => _ghostView; private set => Set(ref _ghostView, value); }
-    public bool IsLoading { get => _loading; private set { if (Set(ref _loading, value)) CommandManager.InvalidateRequerySuggested(); } }
+    public bool IsLoading { get => _loading; internal set { if (Set(ref _loading, value)) { Raise(nameof(GhostCount)); CommandManager.InvalidateRequerySuggested(); } } }
     public string? LoadError { get => _loadError; private set => Set(ref _loadError, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }
     public string CpuInfo => Txt.CpuInfo(Cpus.Count);
-    public string GhostCount => Txt.GhostCount(_ghostView.Count, _ghostView.SourceCollection.Cast<object>().Count());
+    /// <summary>How many ghost devices show; "none" is said after the read, not while it runs.</summary>
+    public string GhostCount => _loading ? "" : Txt.GhostCount(_ghostView.Count, _ghostView.SourceCollection.Cast<object>().Count());
 
     public string SearchText
     {

@@ -31,6 +31,7 @@ public static partial class Txt
     public static string RefreshTooltip => L("Read the system state again (F5)", "Ler o estado do sistema de novo (F5)");
     public static string FilterPlaceholder => L("Filter", "Filtrar");
     public static string SearchSubtitle => L("Matches by name and description on every page.", "Resultados por nome e descrição em todas as páginas.");
+    public static string NothingMatches => L("Nothing matches the search or the filter. Clear it to see everything.", "Nada corresponde à pesquisa ou ao filtro. Limpe para ver tudo.");
     public static string NoSearchResults => L("No setting or action matches the search.", "Nenhuma configuração ou ação corresponde à pesquisa.");
     public static string SearchResults(string query) => L($"Results for \"{query}\"", $"Resultados para \"{query}\"");
 
@@ -314,7 +315,7 @@ public static partial class Txt
     public static string PowerFilterAll(int n) => L($"All {n}", $"Todas {n}");
     public static string PowerFilterChanged(int n) => L($"Changed {n}", $"Mudadas {n}");
     public static string FixValueFirst => L("A value is not valid: correct it or discard it first.", "Um valor não é válido: corrija ou descarte primeiro.");
-    public static string PowerNoMatches => L("No setting matches the filter.", "Nenhuma configuração corresponde ao filtro.");
+    public static string PowerNoMatches => L("No setting matches the filter. Clear it to see every setting.", "Nenhuma configuração corresponde ao filtro. Limpe para ver todas.");
     public static string PowerEnterNumber => L("Enter a whole number (decimal, or hexadecimal starting with 0x).", "Digite um número inteiro (decimal, ou hexadecimal começando com 0x).");
     public static string PlanNotConfirmed => L("Windows didn't confirm the plan change.", "O Windows não confirmou a troca de plano.");
     public static string PlanActive(string name) => $"{name} — {Active}";
@@ -333,7 +334,7 @@ public static partial class Txt
     public static string SnapshotsExplanation => L("A service snapshot saves only the startup type of each service (Start, DelayedAutoStart, StartOverride), in the same format as the KOS ServiceBackup script. It isn't a system image or a restore point: it doesn't save files, drivers, apps or other settings, and it can't recreate deleted services. Restoring needs a restart to take effect.",
         "Um snapshot de serviços salva só o tipo de inicialização de cada serviço (Start, DelayedAutoStart, StartOverride), no mesmo formato do script ServiceBackup do KOS. Não é uma imagem do sistema nem um ponto de restauração: não salva arquivos, drivers, aplicativos ou outras configurações, e não recria serviços apagados. Restaurar precisa reiniciar para valer.");
     public static string SavedSnapshots => L("Saved snapshots", "Snapshots salvos");
-    public static string NoSnapshots => L("No snapshots yet.", "Nenhum snapshot ainda.");
+    public static string NoSnapshots => L("No snapshots yet. Create snapshot saves how the services start now.", "Nenhum snapshot ainda. Criar snapshot salva como os serviços iniciam agora.");
     public static string FullExport => L("Full export (.full.reg)", "Exportação completa (.full.reg)");
     public static string ServicesCountFormat => L("{0} services", "{0} serviços");
     public static string Differences => L("Differences", "Diferenças");
@@ -386,8 +387,8 @@ public static partial class Txt
     public static string ToolsFolderFormat => L("Programs in {0}. Listing never runs them; a program opens only when you click Open.", "Programas em {0}. Listar nunca os executa; um programa só abre quando você clica em Abrir.");
     public static string ToolsElevatedNote => L("The toolbox is running as administrator, so programs open as administrator too.", "O Toolbox está rodando como administrador, então os programas também abrem como administrador.");
     public static string ReadingToolsFolder => L("Reading the tools folder…", "Lendo a pasta de ferramentas…");
-    public static string NoProgramsMatch => L("No program matches the filter.", "Nenhum programa corresponde ao filtro.");
-    public static string NoPrograms(string folder) => L($"No programs found in {folder}.", $"Nenhum programa encontrado em {folder}.");
+    public static string NoProgramsMatch => L("No program matches the filter. Clear it to see every program.", "Nenhum programa corresponde ao filtro. Limpe para ver todos.");
+    public static string NoPrograms(string folder) => L($"No programs found in {folder}. Get tools downloads some.", $"Nenhum programa encontrado em {folder}. Obter ferramentas baixa alguns.");
     public static string ProgramsCount(int shown, int total) => shown == total ? L($"{total} programs", $"{total} programas") : L($"{shown} of {total} programs", $"{shown} de {total} programas");
     public static string ToolsScanFailed(string folder, string message) => L($"{folder} couldn't be read: {message}", $"Não foi possível ler {folder}: {message}");
     public static string OpenFailed(string message) => L($"The program couldn't be opened: {message}", $"Não foi possível abrir o programa: {message}");

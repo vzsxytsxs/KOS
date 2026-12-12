@@ -899,7 +899,8 @@
                             Visibility="{Binding HasSync, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
             </Grid>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralsNone}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.Reading}" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralsNone}" TextWrapping="Wrap" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
                        Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
             <Grid Visibility="{Binding Selected, Converter={StaticResource NotEmptyToVis}}">

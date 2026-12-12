@@ -1353,9 +1353,19 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBox">
-                    <ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}">
-                        <ItemsPresenter />
-                    </ScrollViewer>
+                    <Grid>
+                        <ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                        <!-- The search or the filter hides every row (w:NoMatch.Text on the list is the sentence). -->
+                        <TextBlock x:Name="NoMatchText" Style="{StaticResource Secondary}" Text="{TemplateBinding w:NoMatch.Text}" TextWrapping="Wrap"
+                                   Margin="10,10,10,6" VerticalAlignment="Top" Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="w:NoMatch.Showing" Value="True">
+                            <Setter TargetName="NoMatchText" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

@@ -117,6 +117,32 @@ public class FirstBootImageTests
     }
 
     [Fact]
+    public void RegisteringTheFirstBoot_KeepsTheValuesOtherModulesWroteInTheKosKey()
+    {
+        // ISO 20261212: New-Item -Force on an existing registry key recreates it empty, so 84-first-boot -Register wiped currentver, Profile and
+        // forceDisableWup that earlier RunOnce modules wrote. Run first-boot's -Register block against a test key of HKCU that holds a value.
+        var sub = @"Software\KosTests\" + Guid.NewGuid().ToString("N");
+        var key = @"HKCU:\" + sub;
+        var register = Regex.Match(Bin3("first-boot.ps1"), @"(?ms)^if \(\$Register\) \{\r?\n(.*?)^    exit 0").Groups[1].Value;
+        Assert.NotEmpty(register);
+        string RunAgainstKey(string code) => ImageLanguageTests.Run(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+            "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(
+                $"$ErrorActionPreference = 'Stop'; $kosKey = '{key}'; $runKey = '{key}-run'; $ps = 'ps'; $here = 'here'; " +
+                $"New-Item -Path $runKey -Force | Out-Null; New-Item -Path $kosKey -Force | Out-Null; Set-ItemProperty -Path $kosKey -Name currentver -Value 'kept'\n{code}\n" +
+                "(Get-ItemProperty -Path $kosKey).currentver")));
+        try
+        {
+            Assert.Equal("kept", RunAgainstKey(register).Split('\n')[^1].Trim());
+            Assert.NotNull(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sub)!.GetValue("FirstBootReady"));
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sub, throwOnMissingSubKey: false);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sub + "-run", throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
     public void AToolboxPublishedAsATestBuild_StopsTheImageBuild()
     {
         var root = Directory.CreateTempSubdirectory("kos-apps-").FullName;
