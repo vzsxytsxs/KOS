@@ -25,6 +25,10 @@ public sealed class CompositorMonitor
     bool? _mpo;
     bool _mpoRead, _noFrames;
 
+    /// <summary>Whether a dwm.exe is Windows' own (System32): a program of the user renamed dwm.exe never stands in for it. The tests let stand-ins pass.</summary>
+    internal Func<int, bool> IsCompositor { get; init; } = pid => ThreadDirector.IsWindowsCompositor(ProcessControl.ImagePath(pid));
+    (int Pid, long Create, bool Own)? _checked; // the last dwm.exe whose path was read
+
     /// <summary>The last reading; null while nobody looks and gamemode is off.</summary>
     public CompositorReading? Last { get; private set; }
 
@@ -39,7 +43,7 @@ public sealed class CompositorMonitor
         if (_dwm is not null && nowMs - _lastMs < IntervalMs) return null;
         var seconds = (nowMs - _lastMs) / 1000.0;
         _lastMs = nowMs;
-        var dwm = snapshot.FirstOrDefault(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase));
+        var dwm = snapshot.FirstOrDefault(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase) && Windows(p));
         if (dwm is null) { _dwm = null; return null; }
         var threads = dwm.Threads.ToDictionary(t => (t.Tid, t.CreateTime), t => t.CpuTime);
         double cpu = 0, busiest = 0;
@@ -67,6 +71,14 @@ public sealed class CompositorMonitor
         if (!_mpoRead) (_mpo, _mpoRead) = (MainMonitorMpo(), true);
         r.Mpo = _mpo;
         return Last = r;
+    }
+
+    bool Windows(ProcessEntry p)
+    {
+        if (_checked is { } c && c.Pid == p.Pid && c.Create == p.CreateTime) return c.Own;
+        var own = IsCompositor(p.Pid);
+        _checked = (p.Pid, p.CreateTime, own);
+        return own;
     }
 
     static double Share(long cpu100ns, double seconds) => Math.Max(0, cpu100ns / (seconds * 10_000_000));

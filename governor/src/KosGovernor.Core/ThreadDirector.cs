@@ -66,6 +66,8 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// <summary>The core kept for the compositor (<see cref="GamemodeSystemSettings.CompositorCore"/>); 0 = none.</summary>
     ulong _compositor;
     (int Pid, long Create)? _dwm;
+    /// <summary>Whether an image is Windows' own compositor (the tests let a stand-in process pass, so the host's dwm.exe is never placed).</summary>
+    internal Func<string?, bool> CompositorImage { get; init; } = IsWindowsCompositor;
     List<ulong> _cores = new();
     long _windowStart;
     bool _refusedLogged, _dirty, _widened;
@@ -347,14 +349,11 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// </summary>
     bool KeepCompositor(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, int session)
     {
-        var dwm = snapshot.FirstOrDefault(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase));
+        // Windows' own only, chosen by its path before anything is remembered: a program renamed dwm.exe listed first never hides it.
+        var dwm = snapshot.FirstOrDefault(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase)
+                                               && (_dwm == (p.Pid, p.CreateTime) || CompositorImage(ProcessControl.ImagePath(p.Pid))));
         if (dwm is null || _dwm == (dwm.Pid, dwm.CreateTime)) return false;
         _dwm = (dwm.Pid, dwm.CreateTime);
-        if (!IsWindowsCompositor(ProcessControl.ImagePath(dwm.Pid)))
-        {
-            Log.Info("Thread director: the dwm.exe of this session isn't Windows' own; left as it is.");
-            return false;
-        }
         using var h = ProcessControl.Open(dwm.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
         if (h is null || !Affinity.Same(h, dwm.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not 0
             || !Native.GetProcessAffinityMask(h, out var mask, out var system) || mask != system)

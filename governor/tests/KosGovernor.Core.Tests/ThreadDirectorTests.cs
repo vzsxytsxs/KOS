@@ -211,6 +211,50 @@ public class ThreadDirectorTests
     }
 
     [Fact]
+    public void TheCompositorIsPlacedOncePerStartAndOnlyWithoutCpuSetsOfItsOwn()
+    {
+        var topo = CpuTopology.Current;
+        Assert.True(ThreadDirector.CompositorCoreProblem(topo, topo.Cpus.Count) == CompositorRefusal.None, "this test needs a PC with 6 cores or more");
+        using var game = Sleeper();
+        using var dwm1 = Sleeper();
+        using var dwm2 = Sleeper();
+        using var dwm3 = Sleeper();
+        try
+        {
+            var director = new ThreadDirector(topo) { CompositorImage = _ => true }; // stand-ins for Windows' dwm.exe: the host's is never touched
+            var state = new GamemodeSystemState();
+            var s = new GamemodeSystemSettings { ThreadDirector = true, CompositorCore = true, MoveBackground = false, NormalizePriorities = false };
+            var g = Entry(game);
+            ProcessEntry Dwm(Process p) => Entry(p) with { Name = "dwm.exe" };
+            ulong Sets(Process p) { using var h = ProcessControl.Open(p.Id, Native.ProcessQueryLimited)!; return ProcessControl.ReadCpuSets(h, topo) ?? 99; }
+
+            director.Tick(state, s, new[] { g, Dwm(dwm1) }, g, _ => false, (_, _) => false, null, 0);
+            var kept = director.Snapshot(state).Cores.Where(c => c.Role == "Compositor").Aggregate(0UL, (m, c) => m | 1UL << c.Cpu);
+            Assert.NotEqual(0UL, kept);
+            Assert.Equal(kept, Sets(dwm1));
+            Assert.Contains(state.Placed, p => p.Pid == dwm1.Id && p.Previous == 0);
+            ThreadDirector.Restore(state);                                      // put back: no CPU sets again
+            Assert.Equal(0UL, Sets(dwm1));
+            director.Tick(state, s, new[] { g, Dwm(dwm1) }, g, _ => false, (_, _) => false, null, 1);
+            Assert.Equal(0UL, Sets(dwm1));                                      // once per start: the same dwm isn't placed again
+
+            director.Tick(state, s, new[] { g, Dwm(dwm2) }, g, _ => false, (_, _) => false, null, 2);
+            Assert.Equal(kept, Sets(dwm2));                                     // a restarted compositor is placed again
+
+            using (var h3 = ProcessControl.Open(dwm3.Id, Native.ProcessQueryLimited | Native.ProcessSetLimited)!)
+            {
+                var ids = topo.CpuSetIds(1UL << topo.Cpus[0].Index);
+                Assert.True(Native.SetProcessDefaultCpuSets(h3, ids, (uint)ids.Length));
+            }
+            director.Tick(state, s, new[] { g, Dwm(dwm3) }, g, _ => false, (_, _) => false, null, 3);
+            Assert.Equal(1UL << topo.Cpus[0].Index, Sets(dwm3));                // CPU sets of its own (a rule's): left as it is
+            Assert.DoesNotContain(state.Placed, p => p.Pid == dwm3.Id);
+            ThreadDirector.Restore(state);
+        }
+        finally { game.Kill(); dwm1.Kill(); dwm2.Kill(); dwm3.Kill(); }
+    }
+
+    [Fact]
     public void ThePlacedCompositorGetsBackWhatItHadOnlyWhileStillAsLeft()
     {
         var topo = CpuTopology.Current;

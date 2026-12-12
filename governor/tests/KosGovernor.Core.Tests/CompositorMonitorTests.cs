@@ -13,7 +13,7 @@ public class CompositorMonitorTests
     [Fact]
     public void ReadsEveryThreeSecondsOnlyWhileWanted()
     {
-        var m = new CompositorMonitor();
+        var m = new CompositorMonitor { IsCompositor = _ => true };
         Assert.Null(m.Tick([Dwm(0)], 1, wanted: false, 0));
         Assert.Null(m.Last);
         Assert.Null(m.Tick([Dwm(0)], 1, wanted: true, 1_000));              // the first one is the starting point of the CPU numbers
@@ -36,15 +36,25 @@ public class CompositorMonitorTests
     [Fact]
     public void ANewDwmOrAnotherSessionsIsNotCompared()
     {
-        var m = new CompositorMonitor();
+        var m = new CompositorMonitor { IsCompositor = _ => true };
         m.Tick([Dwm(0)], 1, true, 0);
         Assert.Null(m.Tick([Dwm(50_000_000, pid: 990)], 1, true, 3_000));                  // restarted: a starting point again
         Assert.NotNull(m.Tick([Dwm(50_000_000, pid: 990)], 1, true, 6_000));
         Assert.Null(m.Tick([Dwm(90_000_000, pid: 990, created: 2000)], 1, true, 9_000));  // the same pid, another process
         Assert.NotNull(m.Tick([Dwm(90_000_000, pid: 990, created: 2000)], 1, true, 12_000));
-        Assert.Null(new CompositorMonitor().Tick([Dwm(0, session: 2)], 1, true, 0));
-        var other = new CompositorMonitor();
+        Assert.Null(new CompositorMonitor { IsCompositor = _ => true }.Tick([Dwm(0, session: 2)], 1, true, 0));
+        var other = new CompositorMonitor { IsCompositor = _ => true };
         other.Tick([Dwm(0, session: 2), Dwm(0, pid: 781)], 1, true, 0);
         Assert.Equal(781, other.Tick([Dwm(90_000_000, session: 2), Dwm(0, pid: 781)], 1, true, 3_000)?.Pid); // session 2's dwm never counts
+    }
+
+    [Fact]
+    public void AProgramRenamedDwmIsNeverRead()
+    {
+        var m = new CompositorMonitor { IsCompositor = pid => pid != 666 }; // 666: a program of the user named dwm.exe, listed first
+        m.Tick([Dwm(0, pid: 666), Dwm(0)], 1, true, 0);
+        var r = m.Tick([Dwm(90_000_000, pid: 666), Dwm(3_000_000)], 1, true, 3_000);
+        Assert.Equal((780, 0.1), (r!.Pid, Math.Round(r.Cpu, 3)));
+        Assert.Null(new CompositorMonitor { IsCompositor = _ => false }.Tick([Dwm(0)], 1, true, 0));
     }
 }

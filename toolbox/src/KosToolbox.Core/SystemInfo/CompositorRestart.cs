@@ -42,12 +42,12 @@ public static class CompositorRestart
         Pick(dwms.Where(d => d.Pid != old.Pid && d.Started >= endedAt.AddSeconds(-1)), old.Session, system32);
 
     /// <summary>
-    /// Ends this session's dwm.exe and waits for the new one (elevated; the toolbox is). <paramref name="last"/>: the latest reading,
-    /// checked again here so a page left open can't restart it after gamemode turned on.
+    /// Ends this session's dwm.exe and waits for the new one (elevated; the toolbox is). The engine's latest reading is loaded here, not
+    /// taken from the page, so a page left open can't restart it after gamemode turned on.
     /// </summary>
-    public static Result Restart(CompositorReading? last)
+    public static Result Restart()
     {
-        if (Problem(last, DateTime.Now) is { } problem) return new(false, problem, 0, 0, TimeSpan.Zero);
+        if (Problem(CompositorHealth.Load(), DateTime.Now) is { } problem) return new(false, problem, 0, 0, TimeSpan.Zero);
         var session = Process.GetCurrentProcess().SessionId;
         var system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
         if (Pick(Running(), session, system32) is not { } old) return new(false, "This session's dwm.exe wasn't found.", 0, 0, TimeSpan.Zero); // TODO Txt (phase 19)
@@ -56,7 +56,9 @@ public static class CompositorRestart
         try
         {
             using var p = Process.GetProcessById(old.Pid);
-            if (p.SessionId != session || p.ProcessName != "dwm") return new(false, "The process changed before it could be restarted.", old.Pid, 0, TimeSpan.Zero); // TODO Txt (phase 19)
+            // the same process as picked: a dwm that ended meanwhile and a program of the user that took its pid differ in start time and path
+            if (p.SessionId != session || p.ProcessName != "dwm" || p.StartTime != old.Started
+                || !string.Equals(Execution.KosApps.ImagePath(p.Id), old.Path, StringComparison.OrdinalIgnoreCase)) return new(false, "The process changed before it could be restarted.", old.Pid, 0, TimeSpan.Zero); // TODO Txt (phase 19)
             p.Kill();
             p.WaitForExit(5000);
             endedAt = DateTime.Now;
