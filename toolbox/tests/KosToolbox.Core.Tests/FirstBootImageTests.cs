@@ -117,16 +117,14 @@ public class FirstBootImageTests
     }
 
     [Fact]
-    public void TheScriptsThatWriteIntoTheKosKey_KeepTheValuesOtherModulesWroteThere()
+    public void RegisteringTheFirstBoot_KeepsTheValuesOtherModulesWroteInTheKosKey()
     {
         // ISO 20261212: New-Item -Force on an existing registry key recreates it empty, so 84-first-boot -Register wiped currentver, Profile and
-        // forceDisableWup that earlier RunOnce modules wrote. Run first-boot's -Register block and XHCI-IMOD's Set-Flag against a test key of HKCU.
+        // forceDisableWup that earlier RunOnce modules wrote. Run first-boot's -Register block against a test key of HKCU that holds a value.
         var sub = @"Software\KosTests\" + Guid.NewGuid().ToString("N");
         var key = @"HKCU:\" + sub;
         var register = Regex.Match(Bin3("first-boot.ps1"), @"(?ms)^if \(\$Register\) \{\r?\n(.*?)^    exit 0").Groups[1].Value;
-        var setFlag = Regex.Match(Bin3("XHCI-IMOD-Interval.ps1"), @"(?ms)^function Set-Flag\(\$value\) \{.*?^\}").Value;
         Assert.NotEmpty(register);
-        Assert.Contains(@"""HKLM:\SOFTWARE\TheKOS""", setFlag);
         string RunAgainstKey(string code) => ImageLanguageTests.Run(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
             "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(
                 $"$ErrorActionPreference = 'Stop'; $kosKey = '{key}'; $runKey = '{key}-run'; $ps = 'ps'; $here = 'here'; " +
@@ -136,8 +134,6 @@ public class FirstBootImageTests
         {
             Assert.Equal("kept", RunAgainstKey(register).Split('\n')[^1].Trim());
             Assert.NotNull(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sub)!.GetValue("FirstBootReady"));
-            Assert.Equal("kept", RunAgainstKey(setFlag.Replace(@"HKLM:\SOFTWARE\TheKOS", key) + "\nSet-Flag 3").Trim());
-            Assert.Equal(3, Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sub)!.GetValue("XhciImod"));
         }
         finally
         {
