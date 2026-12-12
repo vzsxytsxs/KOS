@@ -17,7 +17,7 @@ public class FinalmouseBatteryTests
     static readonly Peripherals.Hid.HidDevice Dongle = Device(Col(0x361D, 0x0300, "mi_01", 0xFF00, 0x0001, 64, 64, 0));
 
     static (PeripheralBattery? Battery, List<byte[]> Sent, long Ms) Burst(ushort pid, params byte[][] frames) =>
-        Read(pid == 0x0300 ? Dongle : Device(Col(0x361D, pid, "mi_01", 0xFF00, 0x0001, 64, 64, 0)), "Finalmouse Starlight X",
+        Read(pid == 0x0300 ? Dongle : Device(Col(0x361D, pid, "mi_01", 0xFF00, 0x0001, 64, 64, 0)), "Finalmouse Starlight X", FinalmouseBattery.Models,
             r => r.SequenceEqual(WakeAll) ? frames : Array.Empty<byte[]>());
 
     [Fact]
@@ -62,5 +62,12 @@ public class FinalmouseBatteryTests
         Assert.Equal(new PeripheralBattery(null, null, Asleep: true), Burst(0x0300, LinkDown, Volt0).Battery);
 
     [Fact]
-    public void Silent_GivesNoLevel_WithinTheBudget() => Silent(Dongle, "Finalmouse Starlight X");
+    public void Silent_GivesNoLevel_WithinTheBudget() => Silent(Dongle, "Finalmouse Starlight X", FinalmouseBattery.Models);
+
+    [Fact]
+    public void TheDonglesAreNotClaimed_Gets96WouldWakeTheMouse()
+    {
+        Assert.DoesNotContain(BatteryFamilies.All, m => m.VendorId == 0x361D);
+        Assert.IsNotType<VendorBatteryDriver>(PeripheralRegistry.Claim(Dongle));
+    }
 }

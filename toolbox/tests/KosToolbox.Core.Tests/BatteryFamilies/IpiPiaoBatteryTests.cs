@@ -64,8 +64,9 @@ public class IpiPiaoBatteryTests
         Silent(Receiver, "IPI PIAO wireless mouse");
         Silent(Cable, "IPI PIAO wireless mouse");
         // Linked, then a silent mouse: both queries' polls still fit.
-        var (battery, _, ms) = Read(Receiver, "IPI PIAO wireless mouse", Each(r => r[5] == 0x47 ? Linked : null));
+        var (battery, sent, ms) = Read(Receiver, "IPI PIAO wireless mouse", Each(r => r[5] == 0x47 ? Linked : null));
         Assert.Null(battery);
+        Assert.Equal(2, sent.Count); // the link and the basics once each: no wake poke while the mouse doesn't answer
         Assert.InRange(ms, 0, BatteryIo.MaxSilentMs);
     }
 }

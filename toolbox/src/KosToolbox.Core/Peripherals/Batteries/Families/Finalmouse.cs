@@ -10,6 +10,9 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// at most 150 ms more for the charging frame. The percentage is the mouse's own (frame 38); the source's other path, a percentage
 /// worked out from the voltage frame (5), is an estimate and isn't used. Wire facts from Wireless Battery src/drivers/finalmouse.cpp at
 /// 1f964ae12d515db57d58ed150707927ab30bf7b9.
+/// NOT CLAIMED (decision 0060, after the security review): GET 96 is the source's "wake all" and goes out at every read, and phase 19
+/// item 6 forbids waking a sleeping device more than today (the Chimera and Rongyuan receivers are out for the same reason). The codec
+/// stays, tested, for when a capture shows what 96 does; <see cref="BatteryFamilies.All"/> doesn't list <see cref="Models"/>.
 /// </summary>
 public static class FinalmouseBattery
 {

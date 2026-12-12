@@ -36,14 +36,16 @@ public static class IpiPiaoBattery
 
     public static PeripheralBattery? DecodeBasics(byte value) => (value & 0x7F) > 100 ? null : new PeripheralBattery(value & 0x7F, (value & 0x80) != 0);
 
-    /// <summary>One query: set it once, then up to 6 reads 120 ms apart; basics pokes the link query again before the fourth read.</summary>
+    /// <summary>
+    /// One query: set it once, then up to 6 reads 120 ms apart. The source also sends the link query again before the fourth read of the
+    /// basics as a wake poke; KOS doesn't (phase 19 item 6: never wake a sleeping device more than today).
+    /// </summary>
     static (byte[]? Data, bool Asleep) Query(IHidTransport t, byte command, byte sub)
     {
         var asleep = false;
         t.SetFeature(ReportId, Request(command, sub));
         for (var attempt = 0; attempt < 6; attempt++)
         {
-            if (attempt == 3 && command == Basics) t.SetFeature(ReportId, Request(Link, 0));
             PeripheralDriver.Delay(120);
             var r = t.GetFeature(ReportId);
             asleep |= Asleep(r);

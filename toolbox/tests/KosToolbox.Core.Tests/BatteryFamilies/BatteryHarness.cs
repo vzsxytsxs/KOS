@@ -53,7 +53,11 @@ static class BatteryHarness
     /// name), reads the battery once with <paramref name="script"/> answering, and returns it with what was sent and the virtual time it took.
     /// </summary>
     public static (PeripheralBattery? Battery, List<byte[]> Sent, long Ms) Read(HidDevice device, string model, Func<byte[], IEnumerable<byte[]>> script,
-        params byte[][] pushed)
+        params byte[][] pushed) => Read(device, model, null, script, pushed);
+
+    /// <summary>As above, claimed from <paramref name="models"/> only (a family the registry doesn't list, such as Finalmouse's).</summary>
+    public static (PeripheralBattery? Battery, List<byte[]> Sent, long Ms) Read(HidDevice device, string model, IEnumerable<VendorBatteryModel>? models,
+        Func<byte[], IEnumerable<byte[]>> script, params byte[][] pushed)
     {
         var sent = new List<byte[]>();
         PeripheralDriver.Delay = ms => ScriptedHid.Clock += ms;
@@ -66,7 +70,7 @@ static class BatteryHarness
         };
         try
         {
-            var driver = Assert.IsType<VendorBatteryDriver>(PeripheralRegistry.Claim(device));
+            var driver = Assert.IsType<VendorBatteryDriver>(models is null ? PeripheralRegistry.Claim(device) : VendorBatteryDriver.Claim(device, models));
             Assert.Equal(model, driver.Model);
             var start = ScriptedHid.Clock;
             var battery = driver.ReadBattery();
@@ -76,9 +80,9 @@ static class BatteryHarness
     }
 
     /// <summary>Reads with no answer at all: no battery, and no longer than a silent device may take.</summary>
-    public static void Silent(HidDevice device, string model)
+    public static void Silent(HidDevice device, string model, IEnumerable<VendorBatteryModel>? models = null)
     {
-        var (battery, _, ms) = Read(device, model, _ => Array.Empty<byte[]>());
+        var (battery, _, ms) = Read(device, model, models, _ => Array.Empty<byte[]>());
         Assert.True(battery is null || battery.Percent is null, "a silent device gives no level");
         Assert.InRange(ms, 0, BatteryIo.MaxSilentMs);
     }

@@ -16,7 +16,7 @@ public static class BatteryFamilies
         ArbiterBattery.Models, AstroBattery.Models, AtkBitmouseBattery.Models, HoltekBattery.Models, AtkMercuryBattery.Models,
         CbmouseBattery.Models, CompxBattery.Models, CoolerMasterBattery.Models, CorsairBragiBattery.Models, CrocirisBattery.Models,
         DareuTogranBattery.Models, DarkrimBattery.Models, LauncherBattery.Models, DexpBattery.Models, EndgameBattery.Models,
-        KysonaBattery.Models, GloriousBattery.Models, EweadnBattery.Models, FinalmouseBattery.Models, FnaticBattery.Models, FractalBattery.Models,
+        KysonaBattery.Models, GloriousBattery.Models, EweadnBattery.Models, FnaticBattery.Models, FractalBattery.Models,
         HecateBattery.Models, XiberiaBattery.Models, IchipBattery.Models, HyperXBattery.Models, JabraBattery.Models, JblBattery.Models,
         KeychronBattery.Models,
         LamzuBattery.Models, LogitechG321Battery.Models, LogitechG735Battery.Models, TelinkBattery.Models, MaonoBattery.Models,
