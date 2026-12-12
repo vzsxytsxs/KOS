@@ -69,7 +69,7 @@ $allFiles = @($doc.dependencies | ForEach-Object { $_.files } | ForEach-Object {
 $badHash = @($allFiles | Where-Object { $_.sha256 -notmatch '^[0-9a-f]{64}$' })
 Check 'every manifest file has a SHA-256' ($badHash.Count -eq 0 -and $allFiles.Count -gt 0)
 # 2c: nothing enters the image without its license checked: license, its link, the clause that allows shipping it, the check date and an
-# official source (a versioned https download with its SHA-256, or a manual page for a vendor that forbids download tools)
+# official source (a versioned https download with its SHA-256, or a manual page for a vendor that forbids download tools or no longer offers the pinned version)
 $badLic = @($doc.dependencies | Where-Object {
         $d = $_.download
         -not ($_.license -and $_.licenseUrl -match '^https://' -and $_.redistribution -eq 'allowed' -and $_.redistributionTerms -and $_.checked -match '^\d{4}-\d{2}-\d{2}$' -and $d -and
