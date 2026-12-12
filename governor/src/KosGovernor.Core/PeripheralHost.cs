@@ -26,7 +26,7 @@ internal sealed class GamemodePeripheralHost(
     readonly Action<GamemodePeripheralState?> _saveState = saveState ?? GamemodePeripheral.SaveState;
     readonly Action<GamemodePeripheral> _saveConfig = saveConfig ?? (c => c.Save());
 
-    // Warnings the user must see (the engine's tray balloon): a device whose settings from before gamemode can't all go back. One each per
+    // Warnings the user must see (the engine's notice): a device whose settings from before gamemode can't all go back. One each per
     // engine run (the log has every time); held until the tray is up, since the engine's start recovery runs before it.
     static readonly object WarnLock = new();
     static readonly HashSet<string> Warned = new();
@@ -395,25 +395,31 @@ internal sealed class GamemodePeripheralHost(
 /// Device batteries for the tray: on its own background thread (a wireless read can take seconds), every 5 minutes, every minute while a
 /// device is asleep or the dock shows the battery. Getters only, except the dock: with <see cref="GamemodePeripheral.DockBattery"/> on, a
 /// Razer charging dock gets the Razer mouse's battery as its live color (red to green, breathing while charging; nothing stored).
-/// A balloon at or under 15 %, not charging, at most once an hour per device.
+/// Notices (<see cref="BatteryAlerts"/>): low battery at the device's warning level, once until it charges or climbs back; full charge if
+/// asked (an information, dropped over an exclusive full-screen game; low battery waits for the game, decision 0059). Plugging in a HID device or the PC waking reads at once (<see cref="Poke"/>, from the tray window). Each reading with a
+/// percent goes to the <see cref="BatteryHistory"/> when a point is due, unless <see cref="GamemodePeripheral.KeepBatteryHistory"/> is off.
 /// </summary>
 internal sealed class PeripheralBatteryMonitor
 {
-    const int Threshold = 15;
-    static readonly TimeSpan Normal = TimeSpan.FromMinutes(5), Asleep = TimeSpan.FromMinutes(1), Cooldown = TimeSpan.FromHours(1);
+    static readonly TimeSpan Normal = TimeSpan.FromMinutes(5), Asleep = TimeSpan.FromMinutes(1);
     readonly Dictionary<string, PeripheralDriver> _drivers = new();
-    readonly Dictionary<string, DateTime> _warned = new();
-    readonly Action<string, string> _balloon;
+    readonly BatteryAlerts _alerts = new();
+    // The last point of each device's history: the file is read only when a new point is due
+    readonly Dictionary<uint, BatteryPoint> _recorded = new();
+    GamemodePeripheral _options = new();
+    readonly Action<string, string, bool, Func<bool>?> _notice; // title, text, warning, whether it still holds (a notice held over a full-screen game)
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _low = new(); // by device: at or under its warning level, not charging, at the last read
     readonly Action _changed;
     readonly Dictionary<string, TrayDevice> _shown = new();
     readonly ManualResetEvent _stop = new(false);
     readonly AutoResetEvent _poke = new(false);
     Thread? _thread;
 
-    /// <summary>A config change (the toolbox saved): scan now rather than at the next interval.</summary>
+    /// <summary>A config change (the toolbox saved), a HID device plugged in, the PC woke: scan now rather than at the next interval.</summary>
     public void Poke() => _poke.Set();
 
-    public PeripheralBatteryMonitor(Action<string, string> balloon, Action changed) => (_balloon, _changed) = (balloon, changed);
+    /// <param name="notice">Title, text, warning, whether it still holds once a full-screen game ends (null: dropped then).</param>
+    public PeripheralBatteryMonitor(Action<string, string, bool, Func<bool>?> notice, Action changed) => (_notice, _changed) = (notice, changed);
 
     /// <summary>The tray tooltip's line ("Viper Ultimate 72 %"), empty when nothing reports a battery.</summary>
     public static volatile string Line = "";
@@ -449,10 +455,12 @@ internal sealed class PeripheralBatteryMonitor
     bool Scan()
     {
         var present = HidDevices.List();
-        foreach (var gone in _drivers.Keys.Except(present.Select(d => d.Key)).ToList()) { _drivers.Remove(gone); _shown.Remove(gone); }
-        IReadOnlyCollection<uint> hidden;
-        try { hidden = GamemodePeripheral.Load()?.TrayHidden ?? new List<uint>(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { hidden = Array.Empty<uint>(); }
+        foreach (var gone in _drivers.Keys.Except(present.Select(d => d.Key)).ToList()) { _drivers.Remove(gone); _shown.Remove(gone); _low.TryRemove(gone, out _); }
+        // A file that can't be read now (the toolbox writing it) keeps the last options: a warned device isn't re-armed, a hidden one stays hidden
+        try { _options = GamemodePeripheral.Load() ?? new(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        var options = _options;
+        IReadOnlyCollection<uint> hidden = options.TrayHidden ?? new List<uint>();
         var parts = new List<string>();
         var asleep = false;
         RazerDriver? dock = null;
@@ -466,28 +474,46 @@ internal sealed class PeripheralBatteryMonitor
             }
             if (driver is RazerDriver { IsDock: true } d) { dock = d; continue; }
             PeripheralBattery? b;
+            var readAt = DateTime.UtcNow;
             try { b = driver.ReadBattery(); }
             catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or IOException or TimeoutException or InvalidOperationException) { continue; }
             if (b is null) continue;
             var id = (uint)device.VendorId << 16 | device.ProductId;
-            var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon (the tooltip line and the low-battery balloon stay)
+            var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon and no notice (the tooltip line stays)
             if (hide) _shown.Remove(device.Key);
             var name = Short(driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice);
+            var level = options.WarnLevel(id);
+            if (!b.Asleep && b.Percent is { } now) _low[device.Key] = level > 0 && now <= level && b.Charging != true;
+            var key = device.Key;
+            switch (_alerts.Check(device.Key, b, readAt, level, options.BatteryFullNotice, hide))
+            {
+                case BatteryAlerts.Kind.Low: _notice(KosToolbox.Core.Text.Txt.EngLowBatteryTitle, KosToolbox.Core.Text.Txt.EngLowBattery(name, b.Percent!.Value), true, () => _low.TryGetValue(key, out var low) && low); break;
+                case BatteryAlerts.Kind.Full: _notice("Battery charged", $"{name} is fully charged.", false, null); break; // TODO Txt (phase 19)
+            }
             if (b.Asleep) { asleep = true; continue; }
             if (b.Percent is not { } p) continue;
+            if (options.KeepBatteryHistory) Record(id, new BatteryPoint(readAt, p, b.Charging == true));
             if (driver is RazerDriver) mouse = b;
             if (!hide) _shown[device.Key] = new TrayDevice(device.Key, id, driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice, Glyph(driver.Kind), p, b.Charging == true);
             parts.Add($"{name} {p} %{(b.Charging == true ? "+" : "")}");
-            if (p <= Threshold && b.Charging != true && (!_warned.TryGetValue(device.Key, out var at) || DateTime.UtcNow - at > Cooldown))
-            {
-                _warned[device.Key] = DateTime.UtcNow;
-                _balloon(KosToolbox.Core.Text.Txt.EngLowBatteryTitle, KosToolbox.Core.Text.Txt.EngLowBattery(name, p));
-            }
         }
         Line = string.Join(", ", parts);
         var devices = _shown.Values.OrderBy(d => d.Key, StringComparer.Ordinal).ToList();
         if (!devices.SequenceEqual(Devices)) { Devices = devices; _changed(); }
         return ShowOnDock(dock, mouse) || asleep;
+    }
+
+    /// <summary>A reading into the battery history when a point is due; the file is read each time, so a history the toolbox deleted stays deleted.</summary>
+    void Record(uint id, BatteryPoint point)
+    {
+        if (_recorded.TryGetValue(id, out var last) && !BatteryHistory.Due(last, point)) return;
+        try
+        {
+            var history = BatteryHistory.Load();
+            if (history.Add(id, point)) history.Save();
+            _recorded[id] = history.Devices.FirstOrDefault(d => d.Id == id)?.Points[^1] ?? point;
+        }
+        catch (Exception ex) { Log.Warn($"Saving the battery history failed: {ex.Message}"); } // the history never costs the tray its batteries
     }
 
     static TrayGlyph Glyph(PeripheralKind kind) => kind switch
