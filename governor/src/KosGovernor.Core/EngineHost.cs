@@ -64,20 +64,21 @@ public static class EngineHost
         PhoneApiRunner? phoneApi = null; // made below; the status window reads it
         ReplayHost? replayState = null; // likewise
         QuickPanelHost? panelState = null;
-        using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Balloon(title, text, warning: true));
+        using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Notice(title, text, warning: true));
         using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState), sample), firewall.Answer);
         shown = tray;
-        GamemodePeripheralHost.ShowWarnings((title, text) => tray.Balloon(title, text, warning: true)); // with what the start recovery held
+        GamemodePeripheralHost.ShowWarnings((title, text) => tray.Notice(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
-        using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), (title, text, warning) => tray.Balloon(title, text, warning));
+        using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), tray.Notice);
         engine.ConfigChanged += screenshots.Refresh;
-        // The engine's own notice, not a balloon: Windows' notifications are off on a KOS install. Closed when gamemode turns off.
+        // Every notice is the engine's own (NoticePopup), never a balloon: Windows' notifications are off on a KOS install. "Gamemode on" closes when gamemode turns off.
         string? gamemodeTitle = null; // the title it was shown with: the language may change before gamemode ends
-        engine.GamemodeStarted += text => tray.Notice(gamemodeTitle = Txt.PanelGamemodeOnTitle, text, warning: false);
+        // Held over an exclusive full-screen game; shown once it leaves only if gamemode is still on.
+        engine.GamemodeStarted += text => tray.Notice(new Notice(gamemodeTitle = Txt.PanelGamemodeOnTitle, text, false, StillValid: () => engine.Gamemode));
         engine.GamemodeSwitched += on => { if (!on && gamemodeTitle is { } title) tray.EndNotice(title); };
-        engine.SessionEnded += report => tray.Balloon(Txt.EngSessionTitle, Txt.EngSessionText(report.Summary),
-            report.Sections.Any(s => s.Lines.Any(l => l.Warning)));
-        var shell = new ShellHost(text => tray.Balloon(Txt.EngTaskbarStyle, text, warning: true));
+        engine.SessionEnded += report => tray.Notice(new Notice(Txt.EngSessionTitle, Txt.EngSessionText(report.Summary),
+            report.Sections.Any(s => s.Lines.Any(l => l.Warning)), Click: () => Tray.Open(ToolboxPath, "--page", "stability"), StillValid: () => true));
+        var shell = new ShellHost(text => tray.Notice(Txt.EngTaskbarStyle, text, warning: true));
         var start = new StartHost(text => tray.Notice("KOS Start", text, warning: true)); // its own notice: the way back when no Start menu opens
         // The instant replay: KosReplay.exe runs only while it is wanted (on, and gamemode on unless it records always).
         using var replay = new ReplayHost(() => engine.Config, () => engine.Gamemode, () => engine.GameSettings, () => GameWindow(engine), tray.Notice);
@@ -89,7 +90,7 @@ public static class EngineHost
         panelState = panel;
         panel.Sync();
         engine.ConfigChanged += panel.Sync;
-        var batteries = new PeripheralBatteryMonitor((title, text) => tray.Balloon(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
+        var batteries = new PeripheralBatteryMonitor((title, text) => tray.Notice(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
         batteries.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
         using var phone = new PhoneApiRunner(engine);
@@ -313,7 +314,7 @@ internal sealed class Tray : IDisposable
     /// <summary>WM_SETTINGCHANGE, WM_THEMECHANGED, WM_DWMCOLORIZATIONCOLORCHANGED, WM_DISPLAYCHANGE.</summary>
     static readonly uint[] ShellChanges = { 0x1A, 0x31A, 0x320, 0x7E };
     static readonly IntPtr TimerShellSoon = 3, TimerShellLater = 4;
-    const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NifMessage = 1, NifIcon = 2, NifTip = 4, NifInfo = 0x10, NiifInfo = 1, NiifWarning = 2;
+    const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NifMessage = 1, NifIcon = 2, NifTip = 4;
     const uint MfString = 0, MfChecked = 8, MfPopup = 0x10, MfSeparator = 0x800;
     const int CmdOpen = 1, CmdGamemode = 2, CmdExit = 3, CmdToolbox = 4, CmdStatus = 5, CmdFirewall = 6, CmdEqualizer = 7, CmdKillswitch = 8, CmdProfile = 100;
     const int HotkeyGamemode = 1, HotkeyKillswitch = 2;
@@ -325,7 +326,7 @@ internal sealed class Tray : IDisposable
     readonly StatusWindow _status;
     readonly FirewallPopup _popup;
     readonly NoticePopup _notice;
-    readonly System.Collections.Concurrent.ConcurrentQueue<(string? Title, string Text, bool Warning)> _notices = new();
+    readonly System.Collections.Concurrent.ConcurrentQueue<(Notice? Show, string? End)> _notices = new();
     readonly System.Collections.Concurrent.ConcurrentQueue<FirewallAsk> _asks = new();
     readonly DarkApps _dark = new(), _folders = new("FolderHook", "No blank between folders", "CabinetWClass"),
         _menus = new("MenuHook", "Context menu icons", "Shell_TrayWnd");
@@ -383,16 +384,19 @@ internal sealed class Tray : IDisposable
     }
 
     /// <summary>The engine's own notice (any thread): shown even where Windows' notifications are off, as on a KOS install.</summary>
-    public void Notice(string title, string text, bool warning)
+    public void Notice(string title, string text, bool warning) => Notice(new Notice(title, text, warning));
+
+    /// <summary>A notice with a click action or held over a full-screen game (any thread).</summary>
+    public void Notice(Notice n)
     {
-        _notices.Enqueue((title, text, warning));
+        _notices.Enqueue((n, null));
         PostMessage(_hwnd, WmNotice, IntPtr.Zero, IntPtr.Zero);
     }
 
-    /// <summary>Closes the notice if it is the one with this title (any thread): "Gamemode on" when gamemode turns off.</summary>
+    /// <summary>Closes the notices with this title (any thread): "Gamemode on" when gamemode turns off.</summary>
     public void EndNotice(string title)
     {
-        _notices.Enqueue((null, title, false));
+        _notices.Enqueue((null, title));
         PostMessage(_hwnd, WmNotice, IntPtr.Zero, IntPtr.Zero);
     }
 
@@ -485,8 +489,8 @@ internal sealed class Tray : IDisposable
                 return IntPtr.Zero;
             case WmNotice:
                 while (_notices.TryDequeue(out var n))
-                    if (n.Title is { } title) _notice.Show(title, n.Text, n.Warning);
-                    else if (_notice.ShownTitle == n.Text) _notice.Close();
+                    if (n.Show is { } shown) _notice.Show(shown);
+                    else _notice.End(n.End!);
                 return IntPtr.Zero;
             case WmRefresh:
                 RegisterHotkey();
@@ -535,7 +539,7 @@ internal sealed class Tray : IDisposable
         {
             Log.Warn($"The {what} hotkey couldn't be registered (another program may use it): {Native.Win32Message(Marshal.GetLastWin32Error())}");
             UiLanguage.Reload();
-            Balloon(Txt.EngHotkeyBusyTitle(HotkeyText(hk)), id == HotkeyKillswitch ? Txt.EngKillswitchHotkeyBusy : Txt.EngGamemodeHotkeyBusy, warning: true);
+            Notice(Txt.EngHotkeyBusyTitle(HotkeyText(hk)), id == HotkeyKillswitch ? Txt.EngKillswitchHotkeyBusy : Txt.EngGamemodeHotkeyBusy, warning: true);
         }
     }
 
@@ -559,7 +563,7 @@ internal sealed class Tray : IDisposable
             (_killswitch, _killswitchOn) = (null, false);
             KillswitchIcon(false);
             Log.Info("Killswitch off: the network is back.");
-            Balloon(Txt.EngKillswitchOffTitle, Txt.EngNetworkBack, warning: false);
+            Notice(new Notice(Txt.EngKillswitchOffTitle, Txt.EngNetworkBack, false, StillValid: () => !_killswitchOn));
             Notify(NimModify);
             return;
         }
@@ -574,13 +578,13 @@ internal sealed class Tray : IDisposable
         catch (Exception ex)
         {
             Log.Error("Turning the killswitch on failed", ex);
-            Balloon(Txt.EngKillswitch, Txt.EngKillswitchFailed(ex.Message), warning: true);
+            Notice(Txt.EngKillswitch, Txt.EngKillswitchFailed(ex.Message), warning: true);
             return;
         }
         (_killswitchOn, _killswitchLan) = (true, lan);
         KillswitchIcon(true);
         Log.Info($"Killswitch on: {(lan ? "every connection, the local network too," : "the internet")} cut.");
-        Balloon(Txt.EngKillswitchOnTitle, Txt.EngKillswitchOn(lan, hotkey), warning: true);
+        Notice(Txt.EngKillswitchOnTitle, Txt.EngKillswitchOn(lan, hotkey), warning: true);
         Notify(NimModify);
     }
 
@@ -599,17 +603,6 @@ internal sealed class Tray : IDisposable
         if (_killswitchIcon != IntPtr.Zero)
             DeviceIcon(NimAdd, KillswitchIconId, _killswitchIcon,
                 Txt.EngKillswitchIconTip(_killswitchLan, HotkeyText(_engine.Config.KillswitchHotkey)));
-    }
-
-    /// <summary>A Windows notification from the tray icon (any thread).</summary>
-    public void Balloon(string title, string text, bool warning)
-    {
-        var data = new NotifyIconData
-        {
-            cbSize = Marshal.SizeOf<NotifyIconData>(), hWnd = _hwnd, uID = 1, uFlags = NifInfo, szTip = "",
-            szInfo = text.Length > 255 ? text[..254] + "…" : text, szInfoTitle = title, dwInfoFlags = warning ? NiifWarning : NiifInfo,
-        };
-        Shell_NotifyIcon(NimModify, ref data);
     }
 
     void AddIcon()
@@ -701,7 +694,7 @@ internal sealed class Tray : IDisposable
 
     static void SwitchProfile(int index) => ConfigStore.SetActiveProfile(index);
 
-    static void Open(string? exe, params string[] args)
+    internal static void Open(string? exe, params string[] args)
     {
         if (exe is null) return;
         // The engine is elevated, so what it starts is too: only a file SYSTEM or Administrators own (a user could put a file

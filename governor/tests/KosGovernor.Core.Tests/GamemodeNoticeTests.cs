@@ -19,7 +19,7 @@ public class GamemodeNoticeTests
     [InlineData(1040, 100, 12, null, 928)] // in the corner above the tray
     [InlineData(1040, 100, 12, 840, 728)] // above an open firewall question, not over it
     public void TheNoticeSitsAboveTheTrayOrAboveAFirewallQuestion(int workBottom, int height, int margin, int? firewallTop, int top)
-        => Assert.Equal(top, NoticePopup.Top(workBottom, height, margin, firewallTop));
+        => Assert.Equal(top, NoticePopup.Stack(NoticePopup.Bottom(workBottom, 1500, 1860, firewallTop is { } f ? (1500, 1860, f) : null), [height], margin, 8)[0]);
 
     [Theory]
     [InlineData(3, true)] // QUNS_RUNNING_D3D_FULL_SCREEN: a topmost window could take the game out of full screen
