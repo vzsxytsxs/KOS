@@ -37,6 +37,7 @@ public sealed class HeadphoneCorrectionsTests
         var models = HeadphoneCorrections.ParseList(List);
         Assert.Equal(["Sennheiser HD 600", "Sennheiser HD 650", "Sony WH-1000XM4 (ANC on)", "AKG K371"], models.Select(m => m.Name));
         Assert.Equal(new HeadphoneModel("Sony WH-1000XM4 (ANC on)", "Rtings/over-ear/Sony WH-1000XM4 (ANC on)", "Rtings"), models[2]);
+        Assert.Equal("AKG K371", models[3].Name); // ordinal: the list comparison above is culture-aware and ignores invisible characters
         Assert.Equal("crinacle", models[3].Source); // the format characters in the name (a right-to-left override, a zero-width space) are gone
         Assert.Equal("Sennheiser HD 600 · oratory1990", models[0].ToString()); // what the list row and a screen reader say
         Assert.Empty(HeadphoneCorrections.ParseList("\0\0- [x](./..)\n- [](./a/b/c)"));
