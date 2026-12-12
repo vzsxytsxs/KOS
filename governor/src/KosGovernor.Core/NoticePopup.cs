@@ -22,6 +22,9 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     internal const uint InfoMs = 5000, WarningMs = 12000;
     /// <summary>While notices are shown or held back (full screen), how often the engine looks again (the panel, the firewall question, the game).</summary>
     const uint WatchMs = 1500;
+    internal const int MaxText = 1000;
+    /// <summary>A text from outside data (a file or device name) can't grow one window over the whole stack.</summary>
+    internal static Notice Clip(Notice n) => n.Text.Length > MaxText ? n with { Text = n.Text[..(MaxText - 1)] + "…" } : n;
 
     readonly NoticeQueue _queue = new();
     readonly Dictionary<int, (IntPtr Window, int Height)> _windows = new();
@@ -35,6 +38,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     /// <summary>Shows a notice (tray thread).</summary>
     public void Show(Notice n)
     {
+        n = Clip(n);
         // Over a game in exclusive full screen a topmost window can take it out of full screen: Windows holds its own notices back then too.
         // A warning is shown anyway (it is rare and the user needs it), unless it says it can wait (low battery, killswitch on).
         var state = QueryState();
@@ -150,7 +154,12 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     static (int Left, int Right, int Top)? Above(IntPtr window) =>
         window != IntPtr.Zero && IsWindowVisible(window) && GetWindowRect(window, out var r) ? (r.Left, r.Right, r.Top) : null;
 
-    static IntPtr Panel() => FindWindow(PanelClass, null);
+    /// <summary>The engine's own quick panel: a window of that class made by another program is ignored (it could hide every notice).</summary>
+    static IntPtr Panel()
+    {
+        var w = FindWindow(PanelClass, null);
+        return w != IntPtr.Zero && GetWindowThreadProcessId(w, out var pid) != 0 && pid == (uint)Environment.ProcessId ? w : IntPtr.Zero;
+    }
 
     /// <summary>Where the stack ends: the work area's bottom, or the top of an open firewall question or quick panel in the notices' column.</summary>
     internal static int Bottom(int workBottom, int left, int right, params (int Left, int Right, int Top)?[] obstacles) =>
@@ -290,6 +299,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
 
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string? name);
     [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);

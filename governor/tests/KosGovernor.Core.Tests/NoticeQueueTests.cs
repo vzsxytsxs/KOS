@@ -156,6 +156,15 @@ public class NoticeQueueTests
         Assert.Empty(q.Waiting);
     }
 
+    [Fact]
+    public void ALongTextIsCut()
+    {
+        var n = NoticePopup.Clip(Info("t", new string('x', 5000)));
+        Assert.Equal(NoticePopup.MaxText, n.Text.Length);
+        Assert.EndsWith("…", n.Text);
+        Assert.Same(Info("t").Text, NoticePopup.Clip(Info("t")).Text); // a short one stays as it is
+    }
+
     [Theory]
     [InlineData(1040, null, null, 1040)]
     [InlineData(1040, 840, null, 840)]    // an open firewall question in the column
