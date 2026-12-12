@@ -13,7 +13,8 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe' # never one found through PATH
 
 if ($Register) {
-    New-Item -Path $kosKey -Force | Out-Null
+    # never New-Item -Force on a key that exists: the registry provider recreates it empty (currentver, Profile, forceDisableWup were lost)
+    if (-not (Test-Path -Path $kosKey)) { New-Item -Path $kosKey | Out-Null }
     Set-ItemProperty -Path $kosKey -Name 'FirstBootReady' -Value ([DateTime]::UtcNow.Ticks.ToString())
     $script = Join-Path $here 'first-boot.ps1'
     Set-ItemProperty -Path $runKey -Name 'KOSFirstBoot' -Value "`"$ps`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`""

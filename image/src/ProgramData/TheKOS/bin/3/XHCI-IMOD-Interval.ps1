@@ -97,7 +97,7 @@ function Is-Admin() {
 }
 
 function Set-Flag($value) {
-    New-Item -Path "HKLM:\SOFTWARE\TheKOS" -Force | Out-Null
+    if (-not (Test-Path -Path "HKLM:\SOFTWARE\TheKOS")) { New-Item -Path "HKLM:\SOFTWARE\TheKOS" | Out-Null } # -Force would empty an existing key
     New-ItemProperty -Path "HKLM:\SOFTWARE\TheKOS" -Name XhciImod -Value $value -PropertyType DWord -Force | Out-Null
 }
 
