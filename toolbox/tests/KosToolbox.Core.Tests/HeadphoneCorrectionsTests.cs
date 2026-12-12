@@ -168,6 +168,8 @@ public sealed class HeadphoneCorrectionsTests
         Assert.Contains("+6", HeadphoneCorrections.TooLoud(Accept("Filter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
         Assert.Null(HeadphoneCorrections.TooLoud(Accept("Preamp: -6 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
         Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -5 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +1 dB: over the 0.5
+        Assert.Null(HeadphoneCorrections.TooLoud(Accept("Preamp: -5.6 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));    // +0.4 dB: within
+        Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -5.4 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +0.6 dB: over
     }
 
     [Fact]
