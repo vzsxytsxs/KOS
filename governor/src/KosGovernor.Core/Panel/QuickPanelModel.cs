@@ -39,29 +39,56 @@ public sealed record PanelButton(string Id, string Name);
 
 public enum PanelRowKind { Toggle, Choice, Slider, Button, Info }
 public enum PanelAction { Gamemode, Profile, FpsLimit, Volume, Mute, AppVolume, AppMute, Output, Clip, Screenshot, Deck, Gpu }
-public enum PanelKey { Up, Down, Left, Right, Enter, Home, End }
+public enum PanelKey { Up, Down, Left, Right, Enter, Home, End, Tab, BackTab }
 
 /// <summary>One line of the panel. <see cref="Level"/> is a slider's 0–100; <see cref="Id"/> the program, output or button it acts on.</summary>
 public sealed record PanelRow(string Item, PanelRowKind Kind, string Label, string Value, int Level = -1, string? Id = null, bool Enabled = true)
 {
     public bool Interactive => Kind != PanelRowKind.Info && Enabled;
+    /// <summary>Left and Right change its value (a slider or a choice); on the others they move to the tile beside it.</summary>
+    public bool Steps => Kind is PanelRowKind.Slider or PanelRowKind.Choice;
 }
 
 /// <summary>What a key or click asks the engine to do.</summary>
 public sealed record PanelCommand(PanelAction Action, int Value = 0, string? Id = null);
 
-/// <summary>Where a point is on the panel: a row (or -1) and which part of it.</summary>
-public enum PanelPart { None, Row, Previous, Next, Bar }
+/// <summary>Where a point is on the panel: a row (or -1) and which part of it. <see cref="Outside"/>: off every block (a click there closes).</summary>
+public enum PanelPart { None, Row, Previous, Next, Bar, Outside }
+
+/// <summary>A rectangle in logical pixels (96 DPI) from the monitor's top left.</summary>
+public readonly record struct PanelBox(int X, int Y, int W, int H)
+{
+    public int Right => X + W;
+    public int Bottom => Y + H;
+    public bool Contains(int x, int y) => x >= X && x < Right && y >= Y && y < Bottom;
+}
+
+/// <summary>A row's place: its block (0 Game, 1 Sound, 2 Capture), its line in the block, its tile or line.</summary>
+public sealed record PanelCell(int Row, int Block, int Line, PanelBox Box);
+/// <summary>Tiles side by side (<see cref="Lines"/> false) or a card of lines (sliders and choices), drawn as one.</summary>
+public sealed record PanelGroup(PanelBox Box, bool Lines);
+public sealed record PanelBlock(int Index, PanelBox Box, PanelBox Title, List<PanelGroup> Groups, List<PanelCell> Cells);
+/// <summary>A reading card: its name, the big number and the smaller one beside it.</summary>
+public sealed record PanelStat(string Name, string Big, string Small, PanelBox Box);
+/// <summary>The whole panel on one monitor: <see cref="Scale"/> (1 at 1080p and up) shrinks every size alike so nothing is cut.</summary>
+public sealed record PanelLayout(double Scale, PanelBox Top, List<PanelStat> Stats, List<PanelBlock> Blocks, PanelBox Keys)
+{
+    public IEnumerable<PanelCell> Cells => Blocks.SelectMany(b => b.Cells);
+    public int S(double v) => (int)Math.Round(v * Scale);
+}
 
 /// <summary>
 /// The quick panel's logic without a window (the tests drive it): its rows from the data and the chosen parts, the keys and clicks as
-/// commands, the selection, the scrolling and the layout in logical pixels (96 DPI), and whether it may open over the window in front.
+/// commands, the full-screen layout (the readings as big numbers, then the blocks Game, Sound and Capture) in logical pixels, the moves
+/// between blocks and tiles, and whether it may open over the window in front.
 /// </summary>
 public static class QuickPanelModel
 {
-    public const int Width = 360, Pad = 12, HeaderHeight = 44, RowHeight = 40, InfoHeight = 32, MaxApps = 5, MaxDeck = 6, VolumeStep = 5;
+    public const int MaxApps = 5, MaxDeck = 6, VolumeStep = 5;
     /// <summary>The frame limits Left/Right step through (0 = no limit); a limit set elsewhere steps to the nearest one.</summary>
     public static readonly int[] FpsSteps = [0, 30, 60, 75, 90, 120, 144, 165, 240, 360];
+    /// <summary>The three blocks and the parts each holds; inside a block the parts keep the user's order.</summary>
+    public static readonly string[][] Blocks = [["gamemode", "gpu", "profile", "fps-limit"], ["volume", "apps", "output"], ["clip", "screenshot", "deck"]];
 
     public static List<PanelRow> Rows(PanelData d, IReadOnlyList<string> items)
     {
@@ -114,7 +141,22 @@ public static class QuickPanelModel
         return text.Length == 0 ? Txt.PanelNoReadings : text;
     }
 
-    /// <summary>The command for a key on a row, or null (nothing to do: Up/Down move the selection instead).</summary>
+    /// <summary>The reading cards: FPS, CPU and GPU, each with what is known (the load big, the temperature beside it); none known: one card saying so.</summary>
+    public static List<(string Name, string Big, string Small)> Stats(PanelData d)
+    {
+        var list = new List<(string, string, string)>();
+        if (d.Fps >= 0) list.Add(("FPS", $"{d.Fps}", ""));
+        foreach (var (name, load, temp) in new[] { ("CPU", d.Cpu, d.CpuTemp), ("GPU", d.Gpu, d.GpuTemp) })
+        {
+            if (load < 0 && temp < 0) continue;
+            string l = load >= 0 ? $"{load} %" : "", t = temp >= 0 ? $"{temp} °C" : "";
+            list.Add(l.Length > 0 ? (name, l, t) : (name, t, ""));
+        }
+        if (list.Count == 0) list.Add((Txt.PanelNoReadings, "", ""));
+        return list;
+    }
+
+    /// <summary>The command for a key on a row, or null (nothing to do: the moves are <see cref="Move"/>'s; Left/Right on a switch or a button move too).</summary>
     public static PanelCommand? Key(PanelRow row, PanelKey key, PanelData d)
     {
         if (!row.Interactive) return null;
@@ -123,7 +165,8 @@ public static class QuickPanelModel
         if (step == 0 && !enter) return null;
         switch (row.Item)
         {
-            case "gamemode": return new(PanelAction.Gamemode, enter ? (d.Gamemode ? 0 : 1) : step > 0 ? 1 : 0);
+            // switches and buttons sit side by side: an arrow there moves (the window's), it never flips gamemode or the GPU profile
+            case "gamemode": return enter ? new(PanelAction.Gamemode, d.Gamemode ? 0 : 1) : null;
             case "profile":
                 if (enter || d.Profiles.Length < 2) return enter && d.Profiles.Length > 1 ? new(PanelAction.Profile, (d.Profile + 1) % d.Profiles.Length) : null;
                 return new(PanelAction.Profile, (d.Profile + step + d.Profiles.Length) % d.Profiles.Length);
@@ -144,7 +187,7 @@ public static class QuickPanelModel
             case "clip": return enter ? new(PanelAction.Clip) : null;
             case "screenshot": return enter ? new(PanelAction.Screenshot) : null;
             case "deck": return enter ? new(PanelAction.Deck, 0, row.Id) : null;
-            case "gpu": return new(PanelAction.Gpu, enter ? (d.GpuApplied ? 0 : 1) : step > 0 ? 1 : 0);
+            case "gpu": return enter ? new(PanelAction.Gpu, d.GpuApplied ? 0 : 1) : null;
         }
         return null;
     }
@@ -161,75 +204,183 @@ public static class QuickPanelModel
     public static int LevelAt(int x, int barLeft, int barRight) =>
         barRight <= barLeft ? 0 : (int)Math.Round(Math.Clamp((x - barLeft) * 100.0 / (barRight - barLeft), 0, 100));
 
-    /// <summary>The selection after a move: the next interactive row in that direction, else where it was (first: the first interactive one).</summary>
-    public static int Move(IReadOnlyList<PanelRow> rows, int from, PanelKey key)
+    // ---------- the layout, in the mockup's pixels (variant B, quick-panel-mockup.html) at scale 1 ----------
+    public const int Side = 40, TopPad = 28, TopHeight = 30, GapMax = 120, GapMin = 20, StatWidth = 240, StatGap = 14, StatHeight = 94, BlocksGap = 22,
+        BlockWidth = 400, BlockSpace = 18, BlockPad = 12, TitleHeight = 27, GroupGap = 8, TileGap = 8, ToggleHeight = 52, ButtonHeight = 44,
+        LineHeight = 42, BoxPad = 4, KeysHeight = 20, KeysBottom = 34, KeysGap = 24;
+    // inside a line (slider or choice): icon, name, then the bar and its percent, or the arrows around the value
+    public const int LinePad = 8, LabelLeft = 36, LabelWidth = 120, PctWidth = 44, ArrowWidth = 24;
+
+    /// <summary>
+    /// The panel laid out on a <paramref name="width"/> × <paramref name="height"/> monitor (logical pixels): the title bar, the reading cards
+    /// when "readings" is chosen, the blocks that hold a chosen part side by side (a block with none is left out), the key hints at the foot.
+    /// The space above the readings shrinks from 120 to 20 first; then everything shrinks alike, so a 1366×768 screen at 150 % still shows it all.
+    /// </summary>
+    public static PanelLayout Layout(IReadOnlyList<PanelRow> rows, PanelData d, int width, int height)
     {
-        int Find(int start, int dir)
+        // the blocks at scale 1, from their top left
+        var blocks = new List<(int Index, int Height, List<PanelGroup> Groups, List<PanelCell> Cells)>();
+        for (var b = 0; b < Blocks.Length; b++)
         {
-            for (var i = start; i >= 0 && i < rows.Count; i += dir) if (rows[i].Interactive) return i;
-            return -1;
+            var mine = Enumerable.Range(0, rows.Count).Where(i => Array.IndexOf(Blocks[b], rows[i].Item) >= 0).ToList();
+            if (mine.Count == 0) continue;
+            var (bh, groups, cells) = Pack(rows, mine, b);
+            blocks.Add((b, bh, groups, cells));
         }
-        var found = key switch
+        var stats = rows.Any(r => r.Item == "readings") ? Stats(d) : null;
+        var blocksWidth = blocks.Count * BlockWidth + Math.Max(0, blocks.Count - 1) * BlockSpace;
+        var statsWidth = stats is null ? 0 : stats.Count * StatWidth + (stats.Count - 1) * StatGap;
+        var tallest = blocks.Count == 0 ? 0 : blocks.Max(b => b.Height);
+        var below = (stats is null ? 0 : StatHeight + BlocksGap) + tallest + KeysGap + KeysHeight + KeysBottom;
+        int needW = Math.Max(blocksWidth, statsWidth) + 2 * Side, fixedH = TopPad + TopHeight + below;
+        // the gap above the readings gives way first, then the scale
+        var gap = Math.Clamp(height - fixedH, GapMin, GapMax);
+        var scale = Math.Min(1.0, Math.Min(width / (double)needW, height / (double)(fixedH + gap)));
+        // laid out at scale 1 on the screen shrunk by the scale, then every box scaled back
+        double w = width / scale, h = height / scale;
+        PanelBox Box(double x, double y, double bw, double bh) =>
+            new((int)Math.Round(x * scale), (int)Math.Round(y * scale), (int)Math.Round((x + bw) * scale) - (int)Math.Round(x * scale), (int)Math.Round((y + bh) * scale) - (int)Math.Round(y * scale));
+        var top = Box(Side, TopPad, w - 2 * Side, TopHeight);
+        var y0 = TopPad + TopHeight + gap;
+        var statBoxes = new List<PanelStat>();
+        if (stats is not null)
         {
-            PanelKey.Up => Find(from - 1, -1),
-            PanelKey.Down => Find(from + 1, 1),
-            PanelKey.Home => Find(0, 1),
-            PanelKey.End => Find(rows.Count - 1, -1),
-            _ => -1,
-        };
-        if (found >= 0) return found;
-        return from >= 0 && from < rows.Count && rows[from].Interactive ? from : Find(0, 1);
-    }
-
-    static int Height(PanelRow r) => r.Kind == PanelRowKind.Info ? InfoHeight : RowHeight;
-
-    /// <summary>The panel's height for rows <paramref name="first"/>.. that fit in <paramref name="maxHeight"/> (logical pixels), and how many fit.</summary>
-    public static (int Height, int Count) Fit(IReadOnlyList<PanelRow> rows, int first, int maxHeight)
-    {
-        int h = HeaderHeight + Pad, n = 0;
-        for (var i = first; i < rows.Count && h + Height(rows[i]) + Pad <= maxHeight; i++) { h += Height(rows[i]); n++; }
-        return (h + Pad, n);
-    }
-
-    /// <summary>The first row shown so <paramref name="selected"/> is in view (scrolling only as far as needed).</summary>
-    public static int Scroll(IReadOnlyList<PanelRow> rows, int first, int selected, int maxHeight)
-    {
-        first = Math.Clamp(first, 0, Math.Max(0, rows.Count - 1));
-        if (selected < 0) return first;
-        if (selected < first) return selected;
-        while (first < selected && Fit(rows, first, maxHeight).Count <= selected - first) first++;
-        return first;
-    }
-
-    /// <summary>The row and part at (x, y) in logical pixels, with rows from <paramref name="first"/> shown.</summary>
-    public static (int Row, PanelPart Part, int Level) Hit(IReadOnlyList<PanelRow> rows, int first, int count, int x, int y)
-    {
-        if (x < Pad || x >= Width - Pad) return (-1, PanelPart.None, -1);
-        var top = HeaderHeight + Pad;
-        for (var i = first; i < first + count && i < rows.Count; i++)
+            var x = (w - statsWidth) / 2;
+            foreach (var (name, big, small) in stats) { statBoxes.Add(new(name, big, small, Box(x, y0, StatWidth, StatHeight))); x += StatWidth + StatGap; }
+            y0 += StatHeight + BlocksGap;
+        }
+        var placed = new List<PanelBlock>();
+        var bx = (w - blocksWidth) / 2;
+        foreach (var (index, bh, groups, cells) in blocks)
         {
-            var h = Height(rows[i]);
-            if (y >= top && y < top + h)
+            PanelBox Move(PanelBox r) => Box(bx + r.X, y0 + r.Y, r.W, r.H);
+            placed.Add(new(index, Box(bx, y0, BlockWidth, bh), Box(bx + BlockPad, y0 + BlockPad, BlockWidth - 2 * BlockPad, TitleHeight),
+                groups.Select(g => g with { Box = Move(g.Box) }).ToList(), cells.Select(c => c with { Box = Move(c.Box) }).ToList()));
+            bx += BlockWidth + BlockSpace;
+        }
+        var keys = Box(Side, h - KeysBottom - KeysHeight, w - 2 * Side, KeysHeight);
+        return new(scale, top, statBoxes, placed, keys);
+    }
+
+    /// <summary>
+    /// A block's rows in the mockup's way, at scale 1 from the block's top left: neighbours of a kind share a line (switches and buttons
+    /// two across, the last one alone the whole width; Stream Deck buttons three across), sliders and choices one per line in a card.
+    /// </summary>
+    static (int Height, List<PanelGroup> Groups, List<PanelCell> Cells) Pack(IReadOnlyList<PanelRow> rows, List<int> mine, int block)
+    {
+        var groups = new List<PanelGroup>();
+        var cells = new List<PanelCell>();
+        int y = BlockPad + TitleHeight, line = 0, inner = BlockWidth - 2 * BlockPad;
+        string Kind(int i) => rows[i].Item == "deck" ? "deck" : rows[i].Steps ? "line" : rows[i].Kind == PanelRowKind.Toggle ? "toggle" : "button";
+        for (var i = 0; i < mine.Count;)
+        {
+            var kind = Kind(mine[i]);
+            var j = i;
+            while (j < mine.Count && Kind(mine[j]) == kind) j++;
+            var run = mine.GetRange(i, j - i);
+            if (groups.Count > 0) y += GroupGap;
+            if (kind == "line")
             {
-                var r = rows[i];
-                if (!r.Interactive) return (i, PanelPart.None, -1);
-                var (barLeft, barRight) = Bar();
-                return r.Kind switch
-                {
-                    PanelRowKind.Slider when x >= barLeft - 6 => (i, PanelPart.Bar, LevelAt(x, barLeft, barRight)),
-                    PanelRowKind.Choice when x >= ValueLeft && x < ValueLeft + ArrowWidth => (i, PanelPart.Previous, -1),
-                    PanelRowKind.Choice when x >= Width - Pad - ArrowWidth => (i, PanelPart.Next, -1),
-                    _ => (i, PanelPart.Row, -1),
-                };
+                var gh = 2 * BoxPad + run.Count * LineHeight;
+                groups.Add(new(new(BlockPad, y, inner, gh), true));
+                for (var k = 0; k < run.Count; k++) cells.Add(new(run[k], block, line++, new(BlockPad + BoxPad, y + BoxPad + k * LineHeight, inner - 2 * BoxPad, LineHeight)));
+                y += gh;
             }
-            top += h;
+            else
+            {
+                int across = kind == "deck" ? 3 : 2, th = kind == "toggle" ? ToggleHeight : ButtonHeight, tw = (inner - (across - 1) * TileGap) / across, top = y;
+                for (var k = 0; k < run.Count; k++)
+                {
+                    int col = k % across, row = k / across;
+                    var alone = kind != "deck" && k == run.Count - 1 && run.Count % 2 == 1; // the last of an odd run takes the whole line
+                    cells.Add(new(run[k], block, line + row, new(BlockPad + col * (tw + TileGap), top + row * (th + TileGap), alone ? inner : tw, th)));
+                }
+                var lines = (run.Count + across - 1) / across;
+                var gh = lines * th + (lines - 1) * TileGap;
+                groups.Add(new(new(BlockPad, top, inner, gh), false));
+                line += lines;
+                y += gh;
+            }
+            i = j;
         }
-        return (-1, PanelPart.None, -1);
+        return (y + BlockPad, groups, cells);
     }
 
-    /// <summary>Where a row's value starts (the label is left of it), the width of a choice's arrows, and a slider's bar.</summary>
-    public const int ValueLeft = 150, ArrowWidth = 28;
-    public static (int Left, int Right) Bar() => (ValueLeft + 8, Width - Pad - 64);
+    /// <summary>A line's slider bar (left and right edge) in the layout's pixels.</summary>
+    public static (int Left, int Right) Bar(PanelLayout l, PanelCell c) =>
+        (c.Box.X + l.S(LabelLeft + LabelWidth + 10), c.Box.Right - l.S(LinePad + PctWidth + 10));
+
+    /// <summary>A choice's two arrows around its value.</summary>
+    public static (PanelBox Previous, PanelBox Next) Arrows(PanelLayout l, PanelCell c)
+    {
+        int a = l.S(ArrowWidth), y = c.Box.Y + (c.Box.H - a) / 2;
+        return (new(c.Box.X + l.S(LabelLeft + LabelWidth + 10), y, a, a), new(c.Box.Right - l.S(LinePad) - a, y, a, a));
+    }
+
+    /// <summary>The row and part at (x, y) in logical pixels: a tile or line, a choice's arrows, a slider's bar; off every block: <see cref="PanelPart.Outside"/>.</summary>
+    public static (int Row, PanelPart Part, int Level) Hit(PanelLayout l, IReadOnlyList<PanelRow> rows, int x, int y)
+    {
+        var block = l.Blocks.FirstOrDefault(b => b.Box.Contains(x, y));
+        if (block is null) return (-1, PanelPart.Outside, -1);
+        var cell = block.Cells.FirstOrDefault(c => c.Box.Contains(x, y));
+        if (cell is null) return (-1, PanelPart.None, -1);
+        var r = rows[cell.Row];
+        if (!r.Interactive) return (cell.Row, PanelPart.None, -1);
+        if (r.Kind == PanelRowKind.Slider)
+        {
+            var (left, right) = Bar(l, cell);
+            if (x >= left - l.S(6)) return (cell.Row, PanelPart.Bar, LevelAt(x, left, right));
+        }
+        if (r.Kind == PanelRowKind.Choice)
+        {
+            var (previous, next) = Arrows(l, cell);
+            if (x >= previous.X && x < previous.Right) return (cell.Row, PanelPart.Previous, -1);
+            if (x >= next.X && x < next.Right) return (cell.Row, PanelPart.Next, -1);
+        }
+        return (cell.Row, PanelPart.Row, -1);
+    }
+
+    /// <summary>
+    /// The selection after a key (a row index; nothing usable selected: the first usable one). Tab and Shift+Tab: the next or previous block
+    /// with something usable, wrapping, at its first; Up and Down: the nearest usable tile on the next line up or down in the same block;
+    /// Left and Right: the next usable tile on the same line; Home and End: the first and last of the panel. At an edge it stays.
+    /// </summary>
+    public static int Move(PanelLayout l, IReadOnlyList<PanelRow> rows, int from, PanelKey key)
+    {
+        var cells = l.Cells.Where(c => rows[c.Row].Interactive).ToList();
+        if (cells.Count == 0) return -1;
+        var at = cells.FindIndex(c => c.Row == from);
+        if (at < 0) return cells[0].Row;
+        var here = cells[at];
+        int Center(PanelCell c) => c.Box.X + c.Box.W / 2;
+        switch (key)
+        {
+            case PanelKey.Home: return cells[0].Row;
+            case PanelKey.End: return cells[^1].Row;
+            case PanelKey.Tab or PanelKey.BackTab:
+                {
+                    var blocks = cells.Select(c => c.Block).Distinct().ToList();
+                    var b = blocks[(blocks.IndexOf(here.Block) + (key == PanelKey.Tab ? 1 : -1) + blocks.Count) % blocks.Count];
+                    return cells.First(c => c.Block == b).Row;
+                }
+            case PanelKey.Up or PanelKey.Down:
+                {
+                    var down = key == PanelKey.Down;
+                    var lines = cells.Where(c => c.Block == here.Block && (down ? c.Line > here.Line : c.Line < here.Line)).Select(c => c.Line).ToList();
+                    if (lines.Count == 0) return here.Row;
+                    var line = down ? lines.Min() : lines.Max();
+                    return cells.Where(c => c.Block == here.Block && c.Line == line).MinBy(c => Math.Abs(Center(c) - Center(here)))!.Row;
+                }
+            case PanelKey.Left or PanelKey.Right:
+                {
+                    var right = key == PanelKey.Right;
+                    var beside = cells.Where(c => c.Block == here.Block && c.Line == here.Line && (right ? c.Box.X > here.Box.X : c.Box.X < here.Box.X));
+                    var next = right ? beside.MinBy(c => c.Box.X) : beside.MaxBy(c => c.Box.X);
+                    return next?.Row ?? here.Row;
+                }
+        }
+        return here.Row;
+    }
 
     /// <summary>
     /// Whether the panel may open over the window in front: SHQueryUserNotificationState says 3 (QUNS_RUNNING_D3D_FULL_SCREEN) only for a

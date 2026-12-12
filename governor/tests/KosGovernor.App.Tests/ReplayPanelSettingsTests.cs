@@ -109,14 +109,14 @@ public sealed class ReplayPanelSettingsTests
         Assert.Contains("IsChecked=\"{Binding PanelInCaptures}\" VerticalAlignment=\"Center\" Margin=\"12,0,0,0\" AutomationProperties.Name=\"{x:Static t:Txt.GvPanelInCaptures}\" />", Panel);
         Assert.Matches(@"Command=""\{Binding ChangePanelHotkeyCommand\}""[^>]*/>\s*<TextBlock [^>]*>\s*<Run Text=""\{x:Static t:Txt\.GvOpenOrClose\}""[^>]*/>\s*<Run Text=""\{Binding PanelHotkeyText, Mode=OneWay\}""", Panel);
 
-        // The preview: the rows the view model computes, a row's label and its value.
-        var preview = ProcessesPageTests.Between(Panel, "ItemsSource=\"{Binding PanelPreview}\"", "</ItemsControl>");
-        Assert.Contains("Text=\"{Binding Value}\"", preview);
-        Assert.Contains("Text=\"{Binding Label}\"", preview);
+        // The preview: the engine's picture of its window under the switches, and for a screen reader each part with its value.
+        var preview = ProcessesPageTests.Between(Panel, "<StackPanel Grid.Row=\"1\"", "</StackPanel>");
+        Assert.Contains("<Image Source=\"{Binding PanelPicture}\" Stretch=\"Uniform\"", preview);
+        Assert.Contains("AutomationProperties.Name=\"{x:Static t:Txt.GvPreview}\" AutomationProperties.HelpText=\"{Binding PanelPreviewText}\" />", preview);
         var model = ProcessesPageTests.Model("ConfigViewModel.Panel.cs");
-        Assert.Contains("public IReadOnlyList<PanelRow> PanelPreview => PanelSample(P.Items);", model);
+        Assert.Contains("public ImageSource PanelPicture => Picture(P.Items);", model);
         // Read again after every change (a part switched off leaves the preview).
-        Assert.Contains("nameof(PanelPreview) }) Raise(n);", ProcessesPageTests.Between(model, "void RaisePanel()", "p.Refresh()"));
+        Assert.Contains("nameof(PanelPicture), nameof(PanelPreviewText) }) Raise(n);", ProcessesPageTests.Between(model, "void RaisePanel()", "p.Refresh()"));
     }
 
     [Fact]
@@ -129,7 +129,9 @@ public sealed class ReplayPanelSettingsTests
                 // Every part has something to show, in the panel's order, and nothing looks unavailable.
                 Assert.Equal(QuickPanelSettings.AllItems, all.Select(r => r.Item).Distinct());
                 Assert.All(all, r => Assert.True(r.Enabled, r.Item));
-                Assert.Equal((Txt.PanelGamemode, Txt.PanelOn), (all[0].Label, all[0].Value));
+                Assert.Equal("readings", all[0].Item);
+                var gamemode = all.Single(r => r.Item == "gamemode");
+                Assert.Equal((Txt.PanelGamemode, Txt.PanelOn), (gamemode.Label, gamemode.Value));
                 Assert.Equal("FPS 144 · CPU 31 % 58 °C · GPU 87 % 64 °C", all.Single(r => r.Item == "readings").Value);
                 Assert.Equal(Txt.GvSampleSpeakers, all.Single(r => r.Item == "output").Value);
                 Assert.Equal(2, all.Count(r => r.Item == "apps"));
@@ -139,6 +141,27 @@ public sealed class ReplayPanelSettingsTests
                 Assert.Equal(all.Where(r => r.Item is "volume" or "clip"), ConfigViewModel.PanelSample(["volume", "clip"]));
                 Assert.Equal(new[] { "clip", "gamemode" }, ConfigViewModel.PanelSample(["clip", "gamemode"]).Select(r => r.Item));
             }
+    }
+
+    [Fact]
+    public void The_preview_picture_is_the_engine_s_drawing_of_its_window()
+    {
+        // 1280×720, premultiplied: exactly what the engine's own drawing gives for the same parts (no second drawing to drift)
+        var all = ConfigViewModel.Picture(QuickPanelSettings.AllItems);
+        Assert.Equal((1280, 720, System.Windows.Media.PixelFormats.Pbgra32), (all.PixelWidth, all.PixelHeight, all.Format));
+        byte[] Pixels(System.Windows.Media.Imaging.BitmapSource b) { var px = new byte[1280 * 720 * 4]; b.CopyPixels(px, 1280 * 4, 0); return px; }
+        var mine = Pixels(all);
+        Assert.Equal(QuickPanelPaint.Picture(1280, 720, ConfigViewModel.PanelSampleData, QuickPanelSettings.AllItems, Txt.PanelGamemodeOnTitle), mine);
+        // fewer parts, another picture; none: only the dim, the title and the keys
+        Assert.NotEqual(mine, Pixels(ConfigViewModel.Picture(["volume"])));
+        Assert.DoesNotContain(Enumerable.Range(0, 1280 * 720).Select(i => mine[i * 4 + 3]), a => a == 0); // nothing left see-through: dim or drawn
+        // what a screen reader hears
+        using var english = UiLanguage.Use(false);
+        var text = ConfigViewModel.PreviewText(QuickPanelSettings.AllItems);
+        Assert.StartsWith("FPS 144 · CPU 31 % 58 °C · GPU 87 % 64 °C, Gamemode: On, ", text);
+        Assert.Equal(ConfigViewModel.PanelSample(QuickPanelSettings.AllItems).Count - 1, text.Count(ch => ch == ':')); // every part but the readings: name and value
+        Assert.Equal("Volume: 62 %", ConfigViewModel.PreviewText(["volume"]));
+        Assert.Contains("public string PanelPreviewText => PreviewText(P.Items);", ProcessesPageTests.Model("ConfigViewModel.Panel.cs"));
     }
 
     [Fact]

@@ -1,9 +1,11 @@
 using Xunit;
+using static KosGovernor.Core.NativeUi;
 
 namespace KosGovernor.Core.Tests;
 
-/// <summary>The quick panel's logic (Panel\QuickPanelModel.cs): rows, keys, clicks, selection, scrolling, the exclusive full-screen
-/// refusal, its settings, and the frame limit changed while gamemode is on.</summary>
+/// <summary>The quick panel's logic (Panel\QuickPanelModel.cs, QuickPanelPaint.cs): rows, keys, the full-screen layout in blocks, clicks,
+/// moves, what fits a small screen, the alpha over the game, the exclusive full-screen refusal, its settings, and the frame limit changed
+/// while gamemode is on.</summary>
 public sealed class QuickPanelTests
 {
     static readonly PanelData Data = new()
@@ -16,12 +18,16 @@ public sealed class QuickPanelTests
     };
 
     static List<PanelRow> All(PanelData d) => QuickPanelModel.Rows(d, QuickPanelSettings.AllItems);
+    static PanelLayout Layout(List<PanelRow> rows, PanelData? d = null, int w = 1920, int h = 1080) => QuickPanelModel.Layout(rows, d ?? Data, w, h);
+    static int R(List<PanelRow> rows, string item, string? id = null) => rows.FindIndex(r => r.Item == item && (id is null || r.Id == id));
+    static PanelCell Cell(PanelLayout l, List<PanelRow> rows, string item, string? id = null) => l.Cells.Single(c => c.Row == R(rows, item, id));
+    static (int X, int Y) Mid(PanelBox b) => (b.X + b.W / 2, b.Y + b.H / 2);
 
     [Fact]
     public void TheRowsFollowTheChosenPartsInTheirOrderWithAtMost5ProgramsAnd6Buttons()
     {
         var rows = All(Data);
-        Assert.Equal(["gamemode", "profile", "fps-limit", "volume", "apps", "output", "readings", "clip", "screenshot", "deck", "gpu"], rows.Select(r => r.Item).Distinct());
+        Assert.Equal(["readings", "gamemode", "gpu", "profile", "fps-limit", "volume", "apps", "output", "clip", "screenshot", "deck"], rows.Select(r => r.Item).Distinct());
         Assert.Equal(QuickPanelModel.MaxApps, rows.Count(r => r.Item == "apps"));
         Assert.Equal(QuickPanelModel.MaxDeck, rows.Count(r => r.Item == "deck"));
         Assert.Equal(["readings", "volume"], QuickPanelModel.Rows(Data, ["readings", "volume"]).Select(r => r.Item));
@@ -31,19 +37,114 @@ public sealed class QuickPanelTests
     }
 
     [Fact]
+    public void TheReadingsAreBigNumbersWithWhatIsKnown()
+    {
+        Assert.Equal([("FPS", "141", ""), ("CPU", "23 %", "61 °C"), ("GPU", "70 °C", "")], QuickPanelModel.Stats(Data));
+        Assert.Equal([("No readings", "", "")], QuickPanelModel.Stats(new PanelData()));
+        var l = Layout(All(Data));
+        Assert.Equal(["FPS", "CPU", "GPU"], l.Stats.Select(s => s.Name));
+        Assert.True(l.Stats.Zip(l.Stats.Skip(1)).All(p => p.First.Box.Right < p.Second.Box.X && p.First.Box.Y == p.Second.Box.Y)); // side by side
+        Assert.InRange(l.Stats[0].Box.X - (1920 - l.Stats[^1].Box.Right), -1, 1); // centered
+        Assert.Empty(Layout(QuickPanelModel.Rows(Data, ["volume"])).Stats); // not chosen: no cards
+    }
+
+    [Fact]
+    public void TheBlocksHoldTheirPartsAndNeighboursShareALine()
+    {
+        var rows = All(Data);
+        var l = Layout(rows);
+        Assert.Equal([0, 1, 2], l.Blocks.Select(b => b.Index));
+        Assert.Equal(["gamemode", "gpu", "profile", "fps-limit"], l.Blocks[0].Cells.Select(c => rows[c.Row].Item));
+        Assert.Equal(["volume", "apps", "apps", "apps", "apps", "apps", "output"], l.Blocks[1].Cells.Select(c => rows[c.Row].Item));
+        Assert.Equal(["clip", "screenshot", "deck", "deck", "deck", "deck", "deck", "deck"], l.Blocks[2].Cells.Select(c => rows[c.Row].Item));
+        Assert.True(l.Blocks.Zip(l.Blocks.Skip(1)).All(p => p.First.Box.Right < p.Second.Box.X && p.First.Box.Y == p.Second.Box.Y)); // side by side, tops aligned
+        Assert.True(l.Stats.Max(s => s.Box.Bottom) < l.Blocks.Min(b => b.Box.Y)); // the readings above
+        // two switches side by side, the same size
+        var (gm, gpu) = (Cell(l, rows, "gamemode"), Cell(l, rows, "gpu"));
+        Assert.Equal((gm.Line, gm.Box.Y, gm.Box.W), (gpu.Line, gpu.Box.Y, gpu.Box.W));
+        Assert.True(gpu.Box.X > gm.Box.Right);
+        // sliders and choices one per line, all in one card
+        var sound = l.Blocks[1];
+        Assert.Equal(Enumerable.Range(0, 7), sound.Cells.Select(c => c.Line));
+        Assert.Single(sound.Groups);
+        Assert.True(sound.Groups[0].Lines && sound.Cells.All(c => sound.Groups[0].Box.Contains(c.Box.X, c.Box.Y) && c.Box.Bottom <= sound.Groups[0].Box.Bottom));
+        // Stream Deck buttons three across
+        var deck = l.Blocks[2].Cells.Where(c => rows[c.Row].Item == "deck").ToList();
+        Assert.Equal([1, 1, 1, 2, 2, 2], deck.Select(c => c.Line));
+        Assert.True(deck[0].Box.Right < deck[1].Box.X && deck[1].Box.Right < deck[2].Box.X);
+        // a lone switch, and the last button of an odd run, take the whole line
+        var few = QuickPanelModel.Rows(Data, ["gamemode", "profile", "screenshot"]);
+        var lf = Layout(few);
+        var inner = QuickPanelModel.BlockWidth - 2 * QuickPanelModel.BlockPad;
+        Assert.Equal((inner, inner), (Cell(lf, few, "gamemode").Box.W, Cell(lf, few, "screenshot").Box.W));
+        var tiles = QuickPanelModel.Rows(Data, ["clip", "screenshot", "deck"]);
+        Assert.Equal((inner - QuickPanelModel.TileGap) / 2, Cell(Layout(tiles), tiles, "screenshot").Box.W); // an even run: halves
+        var one = QuickPanelModel.Rows(Data with { Deck = [new("d1", "Button 1")] }, ["deck"]);
+        Assert.Equal((inner - 2 * QuickPanelModel.TileGap) / 3, Layout(one).Cells.Single().Box.W); // a Stream Deck button stays a third
+    }
+
+    [Fact]
+    public void ABlockWithNothingChosenIsLeftOutAndTheUsersOrderHoldsInsideABlock()
+    {
+        var rows = QuickPanelModel.Rows(Data, ["fps-limit", "volume", "gamemode"]);
+        var l = Layout(rows);
+        Assert.Equal([0, 1], l.Blocks.Select(b => b.Index));
+        Assert.Equal(["fps-limit", "gamemode"], l.Blocks[0].Cells.Select(c => rows[c.Row].Item));
+        Assert.True(Cell(l, rows, "fps-limit").Box.Y < Cell(l, rows, "gamemode").Box.Y);
+        Assert.InRange(l.Blocks[0].Box.X - (1920 - l.Blocks[^1].Box.Right), -1, 1); // the two left centered
+        Assert.Empty(Layout(QuickPanelModel.Rows(Data, ["readings"])).Blocks);
+    }
+
+    [Fact]
     public void WhatCantBeUsedNowIsShownButSkipped()
     {
-        var rows = All(Data with { Rtss = false, Recording = false, ReplayState = "On: waits for gamemode", GpuOn = null, Profiles = ["Basic"], Volume = -1 });
+        var d = Data with { Rtss = false, Recording = false, ReplayState = "On: waits for gamemode", GpuOn = null, Profiles = ["Basic"], Volume = -1 };
+        var rows = All(d);
+        var l = Layout(rows, d);
         foreach (var item in new[] { "fps-limit", "clip", "gpu", "profile", "volume" }) Assert.False(rows.First(r => r.Item == item).Interactive, item);
         Assert.Equal("RTSS isn't installed", rows.Single(r => r.Item == "fps-limit").Value);
         Assert.Equal("On: waits for gamemode", rows.Single(r => r.Item == "clip").Value);
         Assert.False(All(Data with { FpsHeld = "Held off (anti-cheat mode)" }).Single(r => r.Item == "fps-limit").Interactive);
         Assert.False(rows.Single(r => r.Item == "readings").Interactive); // a reading is never selected
-        // Up and Down skip all of them
-        Assert.Equal(rows.FindIndex(r => r.Item == "apps"), QuickPanelModel.Move(rows, 0, PanelKey.Down));
-        Assert.Equal(0, QuickPanelModel.Move(rows, -1, PanelKey.Home));
-        Assert.Equal(rows.FindLastIndex(r => r.Item == "deck"), QuickPanelModel.Move(rows, 0, PanelKey.End));
-        Assert.Equal(0, QuickPanelModel.Move(rows, 0, PanelKey.Up)); // nothing above: it stays
+        Assert.DoesNotContain(l.Cells, c => c.Row == R(rows, "readings"));  // it is a card, not a tile
+        // the moves skip them all
+        var gamemode = R(rows, "gamemode");
+        Assert.Equal(gamemode, QuickPanelModel.Move(l, rows, -1, PanelKey.Home));
+        Assert.Equal(gamemode, QuickPanelModel.Move(l, rows, gamemode, PanelKey.Right)); // the GPU profile beside it can't be used
+        Assert.Equal(gamemode, QuickPanelModel.Move(l, rows, gamemode, PanelKey.Down));  // nor the two choices under it
+        Assert.Equal(gamemode, QuickPanelModel.Move(l, rows, gamemode, PanelKey.Up));    // nothing above: it stays
+        Assert.Equal(R(rows, "apps", "a1"), QuickPanelModel.Move(l, rows, gamemode, PanelKey.Tab)); // Sound, past the volume
+        Assert.Equal(R(rows, "screenshot"), QuickPanelModel.Move(l, rows, R(rows, "apps", "a1"), PanelKey.Tab)); // Capture, past Save clip
+        Assert.Equal(R(rows, "deck", "d6"), QuickPanelModel.Move(l, rows, gamemode, PanelKey.End));
+    }
+
+    [Fact]
+    public void TabGoesFromBlockToBlockAndTheArrowsWithinOne()
+    {
+        var rows = All(Data);
+        var l = Layout(rows);
+        int Move(string item, PanelKey key, string? id = null) => QuickPanelModel.Move(l, rows, R(rows, item, id), key);
+        Assert.Equal(R(rows, "gamemode"), QuickPanelModel.Move(l, rows, -1, PanelKey.Down)); // nothing selected: the first
+        Assert.Equal(R(rows, "volume"), Move("gamemode", PanelKey.Tab));
+        Assert.Equal(R(rows, "volume"), Move("fps-limit", PanelKey.Tab));                    // from anywhere in the block: the next block's first
+        Assert.Equal(R(rows, "clip"), Move("volume", PanelKey.Tab));
+        Assert.Equal(R(rows, "gamemode"), Move("deck", PanelKey.Tab, "d4"));                 // wraps
+        Assert.Equal(R(rows, "clip"), Move("gamemode", PanelKey.BackTab));
+        Assert.Equal(R(rows, "gpu"), Move("gamemode", PanelKey.Right));
+        Assert.Equal(R(rows, "gpu"), Move("gpu", PanelKey.Right));                           // the edge: it stays
+        Assert.Equal(R(rows, "gamemode"), Move("gpu", PanelKey.Left));
+        Assert.Equal(R(rows, "profile"), Move("gpu", PanelKey.Down));
+        Assert.Equal(R(rows, "fps-limit"), Move("profile", PanelKey.Down));
+        Assert.Equal(R(rows, "fps-limit"), Move("fps-limit", PanelKey.Down));                // the block's bottom: it stays, never into the next block
+        Assert.Equal(R(rows, "gamemode"), Move("profile", PanelKey.Up));                     // the nearest tile above (a tie: the first)
+        Assert.Equal(R(rows, "deck", "d3"), Move("screenshot", PanelKey.Down));              // the nearest of three under the right-hand tile
+        Assert.Equal(R(rows, "deck", "d1"), Move("clip", PanelKey.Down));
+        Assert.Equal(R(rows, "screenshot"), Move("deck", PanelKey.Up, "d3"));
+        Assert.Equal(R(rows, "deck", "d5"), Move("deck", PanelKey.Right, "d4"));
+        Assert.Equal(R(rows, "apps", "a1"), Move("volume", PanelKey.Down));
+        Assert.Equal(R(rows, "gamemode"), Move("deck", PanelKey.Home, "d2"));
+        Assert.Equal(R(rows, "deck", "d6"), Move("gamemode", PanelKey.End));
+        Assert.Equal(-1, QuickPanelModel.Move(Layout([]), [], -1, PanelKey.Home));          // nothing to select
     }
 
     static PanelCommand? On(string item, PanelKey key, PanelData? d = null, string? id = null)
@@ -74,6 +175,10 @@ public sealed class QuickPanelTests
         Assert.Equal(new PanelCommand(PanelAction.Deck, 0, "d3"), On("deck", PanelKey.Enter, id: "d3"));
         Assert.Equal(new PanelCommand(PanelAction.Gpu, 0), On("gpu", PanelKey.Enter)); // applied: back
         Assert.Null(On("clip", PanelKey.Enter, Data with { Recording = false })); // a row that can't be used does nothing
+        // switches and buttons sit side by side: Left and Right there move, they never switch gamemode or the GPU profile
+        foreach (var item in new[] { "gamemode", "gpu", "screenshot", "deck" })
+            foreach (var key in new[] { PanelKey.Left, PanelKey.Right }) Assert.Null(On(item, key));
+        foreach (var key in new[] { PanelKey.Tab, PanelKey.BackTab, PanelKey.Up, PanelKey.Down, PanelKey.Home, PanelKey.End }) Assert.Null(On("volume", key)); // moves only
     }
 
     [Theory]
@@ -88,40 +193,123 @@ public sealed class QuickPanelTests
     public void TheFrameLimitStepsThroughItsList(int now, int step, int next) => Assert.Equal(next, QuickPanelModel.NextFps(now, step));
 
     [Fact]
-    public void ClicksHitTheArrowsTheBarAndTheRow()
+    public void ClicksHitTheArrowsTheBarTheTileAndOffTheBlocks()
     {
         var rows = All(Data);
-        var (top, count) = (QuickPanelModel.HeaderHeight + QuickPanelModel.Pad, rows.Count);
-        int Y(int row) { var y = top; for (var i = 0; i < row; i++) y += rows[i].Kind == PanelRowKind.Info ? QuickPanelModel.InfoHeight : QuickPanelModel.RowHeight; return y + 10; }
-        var profile = rows.FindIndex(r => r.Item == "profile");
-        var volume = rows.FindIndex(r => r.Item == "volume");
-        Assert.Equal((profile, PanelPart.Previous, -1), QuickPanelModel.Hit(rows, 0, count, QuickPanelModel.ValueLeft + 5, Y(profile)));
-        Assert.Equal((profile, PanelPart.Next, -1), QuickPanelModel.Hit(rows, 0, count, QuickPanelModel.Width - QuickPanelModel.Pad - 5, Y(profile)));
-        Assert.Equal((profile, PanelPart.Row, -1), QuickPanelModel.Hit(rows, 0, count, 40, Y(profile)));
-        var (left, right) = QuickPanelModel.Bar();
-        Assert.Equal((volume, PanelPart.Bar, 50), QuickPanelModel.Hit(rows, 0, count, (left + right) / 2, Y(volume)));
-        Assert.Equal((volume, PanelPart.Bar, 0), QuickPanelModel.Hit(rows, 0, count, left - 3, Y(volume)));  // just left of the bar: 0
-        Assert.Equal((-1, PanelPart.None, -1), QuickPanelModel.Hit(rows, 0, count, 40, 5));                    // the header
-        Assert.Equal((-1, PanelPart.None, -1), QuickPanelModel.Hit(rows, 0, count, 2, Y(volume)));             // the margin
-        var readings = rows.FindIndex(r => r.Item == "readings");
-        Assert.Equal((readings, PanelPart.None, -1), QuickPanelModel.Hit(rows, 0, count, 40, Y(readings)));
-        // scrolled: the first row shown is at the top
-        Assert.Equal(volume, QuickPanelModel.Hit(rows, volume, 3, 40, top + 10).Row);
+        var l = Layout(rows);
+        var profile = Cell(l, rows, "profile");
+        var (previous, next) = QuickPanelModel.Arrows(l, profile);
+        Assert.Equal((R(rows, "profile"), PanelPart.Previous, -1), QuickPanelModel.Hit(l, rows, previous.X + 2, previous.Y + 2));
+        Assert.Equal((R(rows, "profile"), PanelPart.Next, -1), QuickPanelModel.Hit(l, rows, next.Right - 2, next.Y + 2));
+        Assert.Equal((R(rows, "profile"), PanelPart.Row, -1), QuickPanelModel.Hit(l, rows, profile.Box.X + 40, Mid(profile.Box).Y));
+        Assert.True(next.Right <= profile.Box.Right && previous.X > profile.Box.X + QuickPanelModel.LabelLeft + QuickPanelModel.LabelWidth);
+        var volume = Cell(l, rows, "volume");
+        var (left, right) = QuickPanelModel.Bar(l, volume);
+        Assert.Equal((R(rows, "volume"), PanelPart.Bar, 50), QuickPanelModel.Hit(l, rows, (left + right) / 2, Mid(volume.Box).Y));
+        Assert.Equal((R(rows, "volume"), PanelPart.Bar, 0), QuickPanelModel.Hit(l, rows, left - 3, Mid(volume.Box).Y));   // just left of the bar: 0
+        Assert.Equal((R(rows, "volume"), PanelPart.Bar, 100), QuickPanelModel.Hit(l, rows, right + 3, Mid(volume.Box).Y)); // past its end: 100
+        Assert.Equal((R(rows, "volume"), PanelPart.Row, -1), QuickPanelModel.Hit(l, rows, volume.Box.X + 40, Mid(volume.Box).Y)); // its name
+        var gpu = Cell(l, rows, "gpu");
+        Assert.Equal((R(rows, "gpu"), PanelPart.Row, -1), QuickPanelModel.Hit(l, rows, Mid(gpu.Box).X, Mid(gpu.Box).Y));
+        var (dx, dy) = Mid(Cell(l, rows, "deck", "d5").Box);
+        Assert.Equal((R(rows, "deck", "d5"), PanelPart.Row, -1), QuickPanelModel.Hit(l, rows, dx, dy));
+        // in a block but on no tile (its title): nothing; off every block (the title bar, a reading, between blocks, the foot): outside
+        var game = l.Blocks[0];
+        Assert.Equal((-1, PanelPart.None, -1), QuickPanelModel.Hit(l, rows, Mid(game.Title).X, Mid(game.Title).Y));
+        foreach (var (x, y) in new[] { Mid(l.Top), Mid(l.Stats[1].Box), (game.Box.Right + 5, game.Box.Y + 40), Mid(l.Keys), (5, 1075) })
+            Assert.Equal((-1, PanelPart.Outside, -1), QuickPanelModel.Hit(l, rows, x, y));
+        // a tile that can't be used now takes the click, but it does nothing
+        var off = Data with { Recording = false };
+        var rowsOff = All(off);
+        var lo = Layout(rowsOff, off);
+        var (cx, cy) = Mid(Cell(lo, rowsOff, "clip").Box);
+        Assert.Equal((R(rowsOff, "clip"), PanelPart.None, -1), QuickPanelModel.Hit(lo, rowsOff, cx, cy));
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, false)]
+    [InlineData(2560, 1440, false)]
+    [InlineData(1366, 768, false)] // the gap over the readings gives way, nothing shrinks
+    [InlineData(1280, 720, true)]
+    [InlineData(911, 512, true)]   // 1366×768 at 150 %
+    [InlineData(1280, 800, true)]  // 1920×1200 at 150 %
+    public void EverythingFitsTheScreenWithoutOverlapOrCut(int w, int h, bool shrinks)
+    {
+        var rows = All(Data);
+        var l = Layout(rows, Data, w, h);
+        var boxes = new[] { l.Top, l.Keys }.Concat(l.Stats.Select(s => s.Box)).Concat(l.Blocks.Select(b => b.Box)).Concat(l.Cells.Select(c => c.Box));
+        Assert.All(boxes, b => Assert.True(b.X >= 0 && b.Y >= 0 && b.Right <= w && b.Bottom <= h && b.W > 0 && b.H > 0, $"{b} on {w}x{h}"));
+        foreach (var b in l.Blocks)
+        {
+            Assert.All(b.Cells, c => Assert.True(c.Box.X >= b.Box.X && c.Box.Right <= b.Box.Right && c.Box.Y >= b.Title.Bottom && c.Box.Bottom <= b.Box.Bottom, $"{c}"));
+            var cells = b.Cells.Select(c => c.Box).ToList();
+            for (var i = 0; i < cells.Count; i++)
+                for (var j = i + 1; j < cells.Count; j++)
+                    Assert.False(cells[i].X < cells[j].Right && cells[j].X < cells[i].Right && cells[i].Y < cells[j].Bottom && cells[j].Y < cells[i].Bottom, $"{cells[i]} and {cells[j]}");
+        }
+        Assert.True(l.Top.Bottom <= l.Stats.Min(s => s.Box.Y) && l.Stats.Max(s => s.Box.Bottom) <= l.Blocks.Min(b => b.Box.Y) && l.Blocks.Max(b => b.Box.Bottom) <= l.Keys.Y);
+        // 1080p and up: the mockup's sizes and the whole gap over the readings; smaller: the gap first, then everything alike
+        if (w >= 1920) Assert.Equal((1.0, QuickPanelModel.TopPad + QuickPanelModel.TopHeight + QuickPanelModel.GapMax, QuickPanelModel.BlockWidth), (l.Scale, l.Stats[0].Box.Y, l.Blocks[0].Box.W));
+        else if (!shrinks) Assert.Equal(1.0, l.Scale);
+        else Assert.InRange(l.Scale, 0.65, 0.99);
+        // a short screen: the gap over the readings gives way before anything shrinks
+        var shortScreen = Layout(rows, Data, 1920, 700);
+        Assert.Equal(1.0, shortScreen.Scale);
+        Assert.InRange(shortScreen.Stats[0].Box.Y, QuickPanelModel.TopPad + QuickPanelModel.TopHeight + QuickPanelModel.GapMin + 1, QuickPanelModel.TopPad + QuickPanelModel.TopHeight + QuickPanelModel.GapMax - 1);
+        Assert.Equal(700 - QuickPanelModel.KeysBottom, shortScreen.Keys.Bottom);
+        Assert.InRange(l.Blocks[0].Box.W - l.S(QuickPanelModel.BlockWidth), -1, 1); // every size alike
     }
 
     [Fact]
-    public void ALongPanelScrollsSoTheSelectionStaysInView()
+    public void OverTheDimTheGameShowsTheCardsAreOpaqueAndTextReads()
     {
-        var rows = All(Data);
-        const int max = 300; // logical pixels: header, pads and 5 rows of 40
-        var (height, n) = QuickPanelModel.Fit(rows, 0, max);
-        Assert.True(height <= max);
-        Assert.True(n is > 0 and < 20);
-        var last = rows.Count - 1;
-        var first = QuickPanelModel.Scroll(rows, 0, last, max);
-        Assert.InRange(last, first, first + QuickPanelModel.Fit(rows, first, max).Count - 1);
-        Assert.Equal(2, QuickPanelModel.Scroll(rows, first, 2, max)); // back up: as far as needed
-        Assert.Equal(0, QuickPanelModel.Scroll(rows, 0, 1, max));     // already in view: no move
+        // a 4×2 surface: the top line over the game, the bottom line a card
+        uint[] px = [0, 0x00F2F2F2, 0x00101010, 0x00938C8C, 0x000B0A0A, 0, 0x00F2F2F2, 0x00262222];
+        QuickPanelPaint.Alpha(px, 4, new Rect { Right = 4, Bottom = 2 }, [new Rect { Top = 1, Right = 4, Bottom = 2 }]);
+        Assert.Equal(QuickPanelPaint.DimPixel, px[0]);  // the game, dimmed
+        Assert.Equal(0xF2F2F2F2u, px[1]);               // bright text over it: as opaque as it is bright
+        Assert.Equal(0xA6101010u, px[2]);               // faint text: never less than the dim itself
+        Assert.Equal(0xA6938C8Cu, px[3]);
+        Assert.Equal(0xFF0B0A0Au, px[4]);               // a card: opaque
+        Assert.Equal(QuickPanelPaint.DimPixel, px[5]);  // a card's rounded corner: the game
+        Assert.Equal([0xFFF2F2F2u, 0xFF262222u], px[6..]);
+        Assert.All(px, p => Assert.True(Math.Max(p & 0xFF, Math.Max((p >> 8) & 0xFF, (p >> 16) & 0xFF)) <= p >> 24)); // premultiplied
+        // only the area asked for changes
+        uint[] part = [0, 0, 0, 0];
+        QuickPanelPaint.Alpha(part, 2, new Rect { Left = 1, Right = 2, Bottom = 2 }, []);
+        Assert.Equal([0u, QuickPanelPaint.DimPixel, 0u, QuickPanelPaint.DimPixel], part);
+    }
+
+    [Fact]
+    public void ThePictureIsTheWindowsDrawing()
+    {
+        // the Governor's page shows this: the same layout and drawing at 96 DPI (GDI into memory, no window)
+        const int w = 960, h = 540;
+        var bytes = QuickPanelPaint.Picture(w, h, Data, QuickPanelSettings.AllItems, "Game");
+        Assert.Equal(w * h * 4, bytes.Length);
+        uint At(int x, int y) => BitConverter.ToUInt32(bytes, (y * w + x) * 4);
+        var l = Layout(All(Data), Data, w, h);
+        Assert.Equal(QuickPanelPaint.DimPixel, At(2, h / 2));                                   // the game's place, dimmed
+        foreach (var b in l.Blocks) Assert.Equal(0xFFu, At(Mid(b.Box).X, b.Box.Y + 3) >> 24);  // each block opaque
+        Assert.Equal(0xFFu, At(Mid(l.Stats[0].Box).X, l.Stats[0].Box.Y + 3) >> 24);            // and each reading
+        Assert.Contains(Enumerable.Range(0, w * h), i => bytes[i * 4 + 3] is > 0xA6 and < 0xFF); // text over the dim (the title, the key hints)
+    }
+
+    [Fact]
+    public void ASavedListInTheOldDefaultOrderTakesTheNewOneAndTheUsersOwnStays()
+    {
+        var c = new GovernorConfig();
+        c.Panel.Items = ["gamemode", "profile", "fps-limit", "volume", "apps", "output", "readings", "clip", "screenshot", "deck", "gpu"];
+        QuickPanelSettings.Migrate(c);
+        Assert.Equal(QuickPanelSettings.AllItems, c.Panel.Items);
+        c.Panel.Items = ["volume", "readings", "gpu"]; // what the Governor's page wrote with three parts on
+        QuickPanelSettings.Migrate(c);
+        Assert.Equal(["readings", "gpu", "volume"], c.Panel.Items);
+        QuickPanelSettings.Migrate(c);
+        Assert.Equal(["readings", "gpu", "volume"], c.Panel.Items); // again: no change
+        c.Panel.Items = ["gpu", "gamemode", "volume"]; // an order the user wrote: kept
+        QuickPanelSettings.Migrate(c);
+        Assert.Equal(["gpu", "gamemode", "volume"], c.Panel.Items);
     }
 
     [Theory]
