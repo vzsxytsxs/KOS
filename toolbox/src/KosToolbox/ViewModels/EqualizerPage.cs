@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Windows;
@@ -51,7 +52,10 @@ public sealed class EqDeviceViewModel : ObservableObject
         SuggestedCommand = new RelayCommand(Suggested, () => CanEdit && _profile is not null);
         AddBandCommand = new RelayCommand(AddBand, () => CanEdit && _profile is { Bands.Count: < 64 });
         ImportFileCommand = new AsyncCommand(ImportFileAsync, () => CanEdit);
-        ImportPasteCommand = new RelayCommand(() => Import(_pasteText, Txt.EqImportedName, pasted: true), () => CanEdit && _pasteText.Trim().Length > 0);
+        ImportPasteCommand = new RelayCommand(() => Import(EqImport.Accept(_pasteText), Txt.EqImportedName, pasted: true), () => CanEdit && _pasteText.Trim().Length > 0);
+        FindCommand = new AsyncCommand(FindAsync, () => CanEdit && !_fetching);
+        AddCorrectionCommand = new AsyncCommand(AddCorrectionAsync, () => CanEdit && !_fetching && _findPick is not null);
+        CloseFindCommand = new RelayCommand(() => IsFinding = false);
         ExportCommand = new RelayCommand(Export, () => _profile is not null);
         ListenCommand = new RelayCommand(() => ToggleMonitor(live: true), () => CanMonitor && (_monitor is null || _live));
         RecordCommand = new RelayCommand(() => ToggleMonitor(live: false), () => CanMonitor && (_monitor is null || !_live));
@@ -529,30 +533,107 @@ public sealed class EqDeviceViewModel : ObservableObject
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = Txt.EqImportDialogTitle, Filter = Txt.EqFileFilter };
         if (dialog.ShowDialog() != true) return;
         var path = dialog.FileName;
-        string text;
-        try { text = await Task.Run(() => new FileInfo(path).Length > 1 << 20 ? throw new InvalidDataException(Txt.EqImportTooBig) : File.ReadAllText(path)); }
+        byte[] bytes;
+        try { bytes = await Task.Run(() => new FileInfo(path).Length > MaxImportBytes ? throw new InvalidDataException(Txt.EqImportTooBigKb(MaxImportBytes / 1024)) : File.ReadAllBytes(path)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Toasts.Show(Txt.EqImportFailed(ex.Message), ToastKind.Error);
             return;
         }
-        Import(text, Path.GetFileNameWithoutExtension(path), pasted: false);
+        var name = Path.GetFileNameWithoutExtension(path);
+        if (name.EndsWith(" ParametricEQ", StringComparison.OrdinalIgnoreCase)) name = name[..^" ParametricEQ".Length]; // AutoEq's file: the model's name
+        Import(EqImport.Accept(bytes, MaxImportBytes), name, pasted: false);
     }
 
-    /// <summary>A new profile, made the active one; the lines it left out go to a warning.</summary>
-    void Import(string text, string name, bool pasted)
+    const int MaxImportBytes = 1 << 20;
+
+    /// <summary>A new profile, made the active one, or the reason it was refused; the lines it left out go to a warning.</summary>
+    bool Import(EqAccepted read, string name, bool pasted, Func<string, string>? done = null)
     {
-        if (!CanEdit) return;
-        var (profile, ignored) = EqImport.Parse(text);
-        if (profile.Bands.Count == 0 && profile.Preamp == 0)
+        if (!CanEdit) return false;
+        if (read.Profile is not { } profile)
         {
-            Toasts.Show(Txt.EqImportNothing, ToastKind.Error);
-            return;
+            Toasts.Show(read.Refused ?? Txt.EqImportNothing, ToastKind.Error);
+            return false;
         }
         profile.Name = UniqueName(name);
         if (pasted) PasteText = "";
-        Add(profile, Txt.EqImported(profile.Name));
-        if (ignored.Count > 0) Toasts.Show(Txt.EqImportIgnored(ignored), ToastKind.Warning);
+        Add(profile, (done ?? Txt.EqImported)(profile.Name));
+        if (read.Ignored.Count > 0) Toasts.Show(Txt.EqImportIgnored(read.Ignored), ToastKind.Warning);
+        return true;
+    }
+
+    // ---------- Find my headphones (decision 0057): the list on a click, the search on this PC, the model's file on a click ----------
+    static List<HeadphoneModel>? s_models; // shortcut: kept for this run of the Toolbox only, never written to disk; a new run asks again
+    /// <summary>How the requests go out (tests answer here instead of the network).</summary>
+    internal static Func<HttpMessageHandler> Handler = HeadphoneCorrections.NewHandler;
+    internal static void ForgetModels() => s_models = null;
+    bool _finding, _fetching;
+    string _findQuery = "";
+    string? _findStatus;
+    IReadOnlyList<HeadphoneModel> _findResults = [];
+    HeadphoneModel? _findPick;
+
+    public ICommand FindCommand { get; }
+    public ICommand AddCorrectionCommand { get; }
+    public ICommand CloseFindCommand { get; }
+    /// <summary>Headphones are a playback device's: a microphone has no Find.</summary>
+    public bool CanFind => !IsRecording;
+    public bool IsFinding { get => _finding; set => Set(ref _finding, value); }
+    public bool IsFetching { get => _fetching; private set { if (Set(ref _fetching, value)) CommandManager.InvalidateRequerySuggested(); } }
+    public string? FindStatus { get => _findStatus; private set => Set(ref _findStatus, value); }
+    public IReadOnlyList<HeadphoneModel> FindResults { get => _findResults; private set => Set(ref _findResults, value); }
+    public HeadphoneModel? FindPick { get => _findPick; set { if (Set(ref _findPick, value)) CommandManager.InvalidateRequerySuggested(); } }
+    public string FindQuery
+    {
+        get => _findQuery;
+        set { if (Set(ref _findQuery, value ?? "")) Filter(); }
+    }
+
+    void Filter()
+    {
+        if (s_models is null) return;
+        FindResults = HeadphoneCorrections.Search(s_models, _findQuery);
+        FindPick = FindResults.Count == 1 ? FindResults[0] : FindResults.Contains(_findPick!) ? _findPick : null;
+        FindStatus = _findQuery.Trim().Length == 0 ? Txt.EqFindTypeModel(s_models.Count) : FindResults.Count == 0 ? Txt.EqFindNone : null;
+    }
+
+    /// <summary>Opens the search; the first time in this run, the click downloads the list of models.</summary>
+    internal async Task FindAsync()
+    {
+        IsFinding = true;
+        if (s_models is null)
+        {
+            IsFetching = true;
+            FindStatus = Txt.EqFindLoading;
+            try
+            {
+                using var handler = Handler();
+                var bytes = await HeadphoneCorrections.FetchAsync(handler, HeadphoneCorrections.ListUrl, HeadphoneCorrections.MaxListBytes, CancellationToken.None);
+                s_models = await Task.Run(() => HeadphoneCorrections.ReadList(bytes));
+            }
+            catch (HeadphoneFetchException ex) { FindStatus = ex.Message; return; }
+            finally { IsFetching = false; }
+        }
+        Filter();
+    }
+
+    /// <summary>Downloads the chosen model's file and adds it as a profile, through the same checks as a file the user imports.</summary>
+    internal async Task AddCorrectionAsync()
+    {
+        if (_findPick is not { } model) return;
+        IsFetching = true;
+        FindStatus = Txt.EqFindAdding(model.Name);
+        try
+        {
+            using var handler = Handler();
+            var bytes = await HeadphoneCorrections.FetchAsync(handler, HeadphoneCorrections.FileUrl(model), HeadphoneCorrections.MaxFileBytes, CancellationToken.None);
+            var read = EqImport.Accept(bytes, HeadphoneCorrections.MaxFileBytes);
+            if (read.Refused is { } why) { FindStatus = why; return; }
+            if (Import(read, model.Name, pasted: false, name => Txt.EqFindAdded(name, model.Source))) { FindStatus = null; IsFinding = false; }
+        }
+        catch (HeadphoneFetchException ex) { FindStatus = ex.Message; }
+        finally { IsFetching = false; }
     }
 
     void Export()
