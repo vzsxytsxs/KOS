@@ -19,7 +19,7 @@ public class GamemodeNoticeTests
     [InlineData(1040, 100, 12, null, 928)] // in the corner above the tray
     [InlineData(1040, 100, 12, 840, 728)] // above an open firewall question, not over it
     public void TheNoticeSitsAboveTheTrayOrAboveAFirewallQuestion(int workBottom, int height, int margin, int? firewallTop, int top)
-        => Assert.Equal(top, NoticePopup.Top(workBottom, height, margin, firewallTop));
+        => Assert.Equal(top, NoticePopup.Stack(NoticePopup.Bottom(workBottom, 1500, 1860, firewallTop is { } f ? (1500, 1860, f) : null), [height], margin, 8)[0]);
 
     [Theory]
     [InlineData(3, true)] // QUNS_RUNNING_D3D_FULL_SCREEN: a topmost window could take the game out of full screen
@@ -29,10 +29,13 @@ public class GamemodeNoticeTests
     public void TheNoticeWaitsOnlyForExclusiveFullScreen(int state, bool skip) => Assert.Equal(skip, NoticePopup.Skip(state));
 
     [Theory]
-    [InlineData(false, 3, true)] // "Gamemode on" over an exclusive full-screen game: held back
-    [InlineData(true, 3, false)] // KOS Start's warning (the way back to a Start menu): shown anyway
-    [InlineData(false, 5, false)]
-    public void AWarningIsShownEvenOverFullScreen(bool warning, int state, bool held) => Assert.Equal(held, NoticePopup.Hold(warning, state));
+    [InlineData(false, false, 3, true)] // "Gamemode on" over an exclusive full-screen game: held back
+    [InlineData(true, false, 3, false)] // KOS Start's warning (the way back to a Start menu): shown anyway
+    [InlineData(true, true, 3, true)]   // low battery, killswitch on: they wait for the game (decision 0059)
+    [InlineData(false, false, 5, false)]
+    [InlineData(true, true, 5, false)]
+    public void AWarningIsShownEvenOverFullScreen(bool warning, bool canWait, int state, bool held)
+        => Assert.Equal(held, NoticePopup.Hold(new Notice("t", "x", warning, HoldOverGame: canWait), state));
 
     [Theory]
     [InlineData(true, false, true)] // KOS Start chosen, Windows' menu renamed away: only the engine starts a menu
