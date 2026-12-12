@@ -80,7 +80,16 @@ public sealed class VendorBatteryDriver : PeripheralDriver
     /// </summary>
     public override PeripheralBattery? ReadBattery()
     {
-        try { return With(_collection, true, _model.Read); }
+        try
+        {
+            IHidTransport transport;
+            // A collection Windows holds refuses a read/write open; feature reports still work on a feature-only one (the source opens
+            // its feature-report families that way). A family that needs input or output reports then fails as it would have anyway.
+            try { transport = Opener(_collection, true); }
+            catch (System.ComponentModel.Win32Exception) { transport = Opener(_collection, false); }
+            try { return _model.Read(transport); }
+            finally { (transport as IDisposable)?.Dispose(); }
+        }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)
         {
             if (!_warned) Persistence.Log.Warn($"{_model.Name} ({Device.VendorId:X4}:{Device.ProductId:X4}): battery reply not understood, no reading: {ex.Message}");

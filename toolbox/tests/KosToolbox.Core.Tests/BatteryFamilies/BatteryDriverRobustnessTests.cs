@@ -34,4 +34,22 @@ public class BatteryDriverRobustnessTests
 
     [Fact]
     public void ARequestTooLongForTheCollection_GivesNoReading() => Assert.Null(ReadWith(Model(20), _ => Array.Empty<byte[]>()));
+
+    [Fact]
+    public void AReadWriteOpenRefused_IsRetriedFeatureOnly()
+    {
+        var device = Device(Col(0x3057, 0x1002, "mi_01", 0xFF05, 0x0001, 0, 0, 64));
+        var modes = new List<bool>();
+        PeripheralDriver.Delay = ms => ScriptedHid.Clock += ms;
+        BatteryIo.Now = () => ScriptedHid.Clock;
+        PeripheralDriver.Opener = (c, readWrite) =>
+        {
+            modes.Add(readWrite);
+            if (readWrite) throw new System.ComponentModel.Win32Exception(5); // access denied, as on a collection Windows holds
+            return new ScriptedHid(c, Each(r => Hex($"0E A5 {r[2]:X2} 01 01 {(r[2] == 0x0B ? 14 : 0):X2}", 64)));
+        };
+        try { Assert.Equal(new PeripheralBattery(70, false), PeripheralRegistry.Claim(device)!.ReadBattery()); } // VAXEE: feature reports only
+        finally { BatteryIo.Now = () => Environment.TickCount64; }
+        Assert.Equal(new[] { true, false }, modes);
+    }
 }
