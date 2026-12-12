@@ -1,10 +1,11 @@
+using KosToolbox.Core.Text;
 using Microsoft.Win32;
 
 namespace KosGovernor.Core;
 
 /// <summary>
 /// The taskbar widget (shell\bar\KosBar.exe), off by default: while <c>HKCU\Software\TheKOS\Bar</c> <c>Enabled</c> = 1 the engine keeps
-/// it running as the signed-in user without administrator rights (<see cref="UserLaunch.StartUnelevated"/>), hands it the
+/// it running as the signed-in user without administrator rights (<see cref="UserLaunch.CreateUnelevated(string,string,uint,string?,ref UserLaunch.StartupInfoEx)"/>), hands it the
 /// <see cref="BarChannel"/> section once its window is up, and writes the block once a second (GPU load and temperatures only when the
 /// widget shows them, the batteries the tray already reads). It restarts it when it ends, at most as often as KOS Start's limit allows,
 /// then gives up with the reason in <see cref="State"/> until the switch is turned off and on. Turned off: its window is asked to close.
@@ -24,9 +25,10 @@ internal sealed class BarHost : IDisposable
     Thread? _thread;
     IntPtr _process; // KosBar.exe, from its start until Forget
     int _pid;
+    int _hungTicks; // a slow Explorer (logon, its restart) can make KosBar look hung once: ended at the second reading in a row
     bool _handed, _sampled;
     string? _gaveUp;
-    volatile string _state = "Off";
+    volatile string _state = Txt.Off; // the strings below: TODO Txt (phase 19, with the toolbox page of item 12)
 
     /// <param name="readings">GPU load, GPU and CPU temperature (-1 unknown), read only while the widget shows them.</param>
     /// <param name="sampling">Opens (true) or closes the sensors behind <paramref name="readings"/>.</param>
@@ -43,7 +45,7 @@ internal sealed class BarHost : IDisposable
 
     void Loop()
     {
-        var channel = new Lazy<BarChannel>(() => new BarChannel());
+        var channel = new Lazy<BarChannel>(() => new BarChannel(), LazyThreadSafetyMode.PublicationOnly); // a failed section is tried again, not cached
         do
         {
             try { Tick(channel); }
@@ -62,7 +64,7 @@ internal sealed class BarHost : IDisposable
             if (_process != IntPtr.Zero) { Close(); Log.Info("KOS Bar: turned off, its window closed."); }
             _gaveUp = null; // turned off and on: tried again
             if (_sampled) { _sampling(false); _sampled = false; }
-            _state = "Off";
+            _state = Txt.Off;
             return;
         }
         if (_gaveUp is not null) { _state = _gaveUp; return; }
@@ -72,7 +74,7 @@ internal sealed class BarHost : IDisposable
             Log.Warn($"KOS Bar: KosBar.exe ended (exit {code}).");
             Forget();
         }
-        else if (_process != IntPtr.Zero && BarChannel.Hung(_pid))
+        else if (_process != IntPtr.Zero && (_hungTicks = BarChannel.Hung(_pid) ? _hungTicks + 1 : 0) >= 2)
         {
             Log.Warn("KOS Bar: KosBar.exe stopped answering; ended so the taskbar doesn't wait on it.");
             UserLaunch.TerminateProcess(_process, 1);
@@ -95,6 +97,8 @@ internal sealed class BarHost : IDisposable
         // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files), even though it starts it unelevated.
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return GiveUp(owner);
         if (UserLaunch.ShellSession() is null) { _state = "Waiting for the desktop"; return false; } // no Explorer yet: no taskbar, no user
+        // A KosBar this engine didn't start (left by an engine that crashed) holds the one-copy lock and has no channel: asked to close first.
+        if (BarChannel.AskOthersToClose() > 0) { _state = "Starting"; return false; }
         if (!StartHost.MayStart(_starts, DateTime.UtcNow)) return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
         _starts.Add(DateTime.UtcNow);
         var startup = new UserLaunch.StartupInfoEx();
@@ -131,7 +135,7 @@ internal sealed class BarHost : IDisposable
     void Forget()
     {
         BarChannel.CloseHandle(_process);
-        (_process, _pid, _handed) = (IntPtr.Zero, 0, false);
+        (_process, _pid, _handed, _hungTicks) = (IntPtr.Zero, 0, false, 0);
     }
 
     /// <summary>The switch and the parts shown, as the toolbox wrote them.</summary>

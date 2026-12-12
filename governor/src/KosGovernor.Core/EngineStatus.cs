@@ -59,6 +59,8 @@ public sealed record EngineFacts
     public string Panel { get; init; } = Txt.Off;
     /// <summary>The quick panel is on and has its key.</summary>
     public bool PanelOn { get; init; }
+    /// <summary>The taskbar widget's state ("Off", "On", "Starting", "Waiting for the desktop", or why it gave up); its process is KosBar.exe.</summary>
+    public string Bar { get; init; } = Txt.Off;
 }
 
 public static class EngineStatus

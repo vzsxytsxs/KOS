@@ -140,6 +140,16 @@ internal sealed class BarChannel : IDisposable
     /// <summary>Asks KosBar to end (WM_CLOSE to its window); false when its window isn't there.</summary>
     internal static bool AskToClose(int pid) => Host(pid) is var w && w != IntPtr.Zero && PostMessageW(w, 0x0010, 0, IntPtr.Zero);
 
+    /// <summary>WM_CLOSE to every KosBar window there is (called only while the engine has none of its own running); how many.</summary>
+    internal static int AskOthersToClose()
+    {
+        int asked = 0;
+        var window = IntPtr.Zero;
+        while ((window = FindWindowExW(IntPtr.Zero, window, HostClass, null)) != IntPtr.Zero)
+            if (PostMessageW(window, 0x0010, 0, IntPtr.Zero)) asked++;
+        return asked;
+    }
+
     /// <summary>KosBar's window stopped answering (Windows' own 5 s test). Its window is a child of the taskbar, so a hung KosBar can hold the taskbar up.</summary>
     internal static bool Hung(int pid) => Host(pid) is var w && w != IntPtr.Zero && IsHungAppWindow(w);
 

@@ -220,7 +220,7 @@ namespace
                 else if (zone == Zone::Next) session.TrySkipNextAsync().get();
                 else session.TryTogglePlayPauseAsync().get();
             }
-            catch (...) {}
+            catch (...) {} // the player went away or refused: the next media event redraws the buttons as they are
         }).detach();
     }
 
@@ -267,14 +267,13 @@ namespace
     }
 
     /// The engine handed a read-only handle to its section: only a section mapping as such is kept. Any program of this user can post
-    /// the message, so a value that doesn't map, or the one already kept, is left alone: it may be another handle of this process.
+    /// the message, so a value that doesn't map is left alone (it may be another handle of this process), and only the first section is
+    /// taken: the engine hands it once per KosBar, and a later message could otherwise swap in, then close, a handle KosBar uses elsewhere.
     void TakeChannel(HANDLE handle)
     {
-        if (handle == g_section) return;
+        if (g_section) return;
         const auto view = static_cast<const uint8_t*>(MapViewOfFile(handle, FILE_MAP_READ, 0, 0, SectionBytes));
         if (!view) return;
-        if (g_view) UnmapViewOfFile(g_view);
-        if (g_section) CloseHandle(g_section);
         g_view = view; g_section = handle;
     }
 
@@ -325,7 +324,7 @@ namespace
             w.Taskbar = bar;
             w.Main = bar == bars[0];
             // A child of the taskbar, made by this process: Explorer runs none of our code; layered for per-pixel transparency.
-            w.Window = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE, BarClass, L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 1, 1, bar, nullptr, g_instance, nullptr);
+            w.Window = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY, BarClass, L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 1, 1, bar, nullptr, g_instance, nullptr);
             if (w.Window) g_widgets.push_back(std::move(w));
         }
     }
