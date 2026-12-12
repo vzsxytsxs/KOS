@@ -1,0 +1,144 @@
+using System.Diagnostics;
+using Microsoft.Win32;
+
+namespace KosGovernor.Core;
+
+/// <summary>
+/// The taskbar widget (shell\bar\KosBar.exe), off by default: while <c>HKCU\Software\TheKOS\Bar</c> <c>Enabled</c> = 1 the engine keeps
+/// it running as the signed-in user without administrator rights (<see cref="UserLaunch.StartUnelevated"/>), hands it the
+/// <see cref="BarChannel"/> section once its window is up, and writes the block once a second (GPU load and temperatures only when the
+/// widget shows them, the batteries the tray already reads). It restarts it when it ends, at most as often as KOS Start's limit allows,
+/// then gives up with the reason in <see cref="State"/> until the switch is turned off and on. Turned off: its window is asked to close.
+/// </summary>
+internal sealed class BarHost : IDisposable
+{
+    const string Key = @"Software\TheKOS\Bar";
+    internal const uint PartGpu = 8, PartTemperatures = 16, DefaultParts = 1 | 2 | 4 | 32; // BarCore.h's Parts
+    internal static string ExePath => Path.Combine(AppContext.BaseDirectory, "KosBar.exe");
+
+    readonly Func<(int GpuLoad, int GpuTemp, int CpuTemp)> _readings;
+    readonly Action<bool> _sampling;
+    readonly ManualResetEvent _stop = new(false);
+    readonly List<DateTime> _starts = new();
+    Thread? _thread;
+    Process? _process;
+    bool _handed, _sampled;
+    string? _gaveUp;
+    volatile string _state = "Off";
+
+    /// <param name="readings">GPU load, GPU and CPU temperature (-1 unknown), read only while the widget shows them.</param>
+    /// <param name="sampling">Opens (true) or closes the sensors behind <paramref name="readings"/>.</param>
+    public BarHost(Func<(int GpuLoad, int GpuTemp, int CpuTemp)> readings, Action<bool> sampling) => (_readings, _sampling) = (readings, sampling);
+
+    /// <summary>"Off", "On", "Starting", or why it gave up (the status window's line, later the toolbox's).</summary>
+    public string State => _state;
+
+    public void Start()
+    {
+        _thread = new Thread(Loop) { IsBackground = true, Name = "KOS Bar", Priority = System.Threading.ThreadPriority.BelowNormal };
+        _thread.Start();
+    }
+
+    void Loop()
+    {
+        var channel = new Lazy<BarChannel>(() => new BarChannel());
+        do
+        {
+            try { Tick(channel); }
+            catch (Exception ex) { Log.Warn($"KOS Bar: {ex.Message}"); }
+        } while (!_stop.WaitOne(1000));
+        Close();
+        if (_sampled) _sampling(false);
+        if (channel.IsValueCreated) channel.Value.Dispose();
+    }
+
+    void Tick(Lazy<BarChannel> channel)
+    {
+        var (enabled, parts) = Settings();
+        if (!enabled)
+        {
+            if (_process is not null) { Close(); Log.Info("KOS Bar: turned off, its window closed."); }
+            _gaveUp = null; // turned off and on: tried again
+            if (_sampled) { _sampling(false); _sampled = false; }
+            _state = "Off";
+            return;
+        }
+        if (_gaveUp is not null) { _state = _gaveUp; return; }
+        if (_process is { HasExited: true } ended)
+        {
+            Log.Warn($"KOS Bar: KosBar.exe ended (exit {ended.ExitCode}).");
+            ended.Dispose();
+            (_process, _handed) = (null, false);
+        }
+        if (_process is null && !Launch()) return;
+        if (!_handed) _handed = channel.Value.HandTo(_process!.Id);
+        _state = _handed ? "On" : "Starting";
+        var wantsReadings = (parts & (PartGpu | PartTemperatures)) != 0;
+        if (wantsReadings != _sampled) { _sampling(wantsReadings); _sampled = wantsReadings; }
+        var (gpu, gpuTemp, cpuTemp) = wantsReadings ? _readings() : (-1, -1, -1);
+        channel.Value.Write((ulong)Environment.TickCount64, gpu, gpuTemp, cpuTemp, PeripheralBatteryMonitor.Devices.Select(From).ToList());
+    }
+
+    bool Launch()
+    {
+        var exe = ExePath;
+        if (!File.Exists(exe)) return GiveUp("KosBar.exe isn't beside the engine.");
+        // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files), even though it starts it unelevated.
+        if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return GiveUp(owner);
+        if (UserLaunch.ShellSession() is null) { _state = "Waiting for the desktop"; return false; } // no Explorer yet: no taskbar, no user
+        if (!StartHost.MayStart(_starts, DateTime.UtcNow)) return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
+        _starts.Add(DateTime.UtcNow);
+        var pid = UserLaunch.StartUnelevated(exe, "");
+        _process = Process.GetProcessById(pid);
+        _handed = false;
+        Log.Info($"KOS Bar: KosBar.exe started (pid {pid}).");
+        return true;
+    }
+
+    bool GiveUp(string why)
+    {
+        _gaveUp = _state = why;
+        Log.Warn($"KOS Bar: {why}");
+        return false;
+    }
+
+    /// <summary>Its window closes (KosBar ends on WM_CLOSE); still there after 3 s, it is ended.</summary>
+    void Close()
+    {
+        if (_process is not { } p) return;
+        (_process, _handed) = (null, false);
+        try
+        {
+            if (!p.HasExited)
+            {
+                BarChannel.AskToClose(p.Id); // WM_CLOSE to its KosBar.Host window
+                if (!p.WaitForExit(3000)) p.Kill();
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { Log.Warn($"KOS Bar: closing KosBar.exe failed ({ex.Message})."); }
+        finally { p.Dispose(); }
+    }
+
+    /// <summary>The switch and the parts shown, as the toolbox wrote them.</summary>
+    static (bool Enabled, uint Parts) Settings()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(Key);
+        return (Enabled(key?.GetValue("Enabled")), Parts(key?.GetValue("Parts")));
+    }
+
+    internal static bool Enabled(object? value) => value is int i && i == 1;
+
+    internal static uint Parts(object? value) => value is int i && i is >= 0 and <= 63 ? (uint)i : DefaultParts;
+
+    /// <summary>A tray battery as the block carries it: low at the tray icon's level (15 %) unless it charges.</summary>
+    internal static BarChannel.Battery From(PeripheralBatteryMonitor.TrayDevice d) =>
+        new(d.Id, d.Percent, d.Charging, false, !d.Charging && d.Percent <= TrayLow, d.Glyph, TrayLow, d.Name);
+
+    const int TrayLow = 15;
+
+    public void Dispose()
+    {
+        _stop.Set();
+        _thread?.Join(5000);
+    }
+}

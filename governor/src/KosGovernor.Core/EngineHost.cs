@@ -91,6 +91,10 @@ public static class EngineHost
         engine.ConfigChanged += panel.Sync;
         var batteries = new PeripheralBatteryMonitor((title, text) => tray.Balloon(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
         batteries.Start();
+        // The taskbar widget (KosBar.exe), off until the toolbox turns it on: readings from its own sensors, opened only while it shows them.
+        var barReadings = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
+        using var bar = new BarHost(() => { var r = barReadings.Read(); return (r.Gpu, r.GpuTemp, r.CpuTemp); }, barReadings.Sampling);
+        bar.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
         using var phone = new PhoneApiRunner(engine);
         phoneApi = phone;

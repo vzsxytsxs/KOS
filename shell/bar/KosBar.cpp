@@ -401,16 +401,23 @@ namespace
         Box tray = trayWnd ? ChildBox(w.Taskbar, trayWnd) : Box{ bar.right, bar.top, bar.right, bar.bottom };
         if (!w.Main)
             if (const auto clock = FindWindowExW(w.Taskbar, nullptr, L"ClockButton", nullptr)) tray = ChildBox(w.Taskbar, clock);
-        // The running apps' buttons: the task list's own rectangle, which the classic taskbar stretches to the notification area.
-        // shortcut: the list's rectangle, not its last button; on the classic taskbar that leaves no room (the widget isn't shown there), upgrade with the buttons' accessibility rectangles if the item 10 round needs it.
+        // The Start button and the running apps' buttons. Windows 11's taskbar draws them in XAML but keeps ReBarWindow32 (and the hidden
+        // Start window) sized to where they are, left-aligned or centred (seen in the KOS-test VM on 26300); the classic taskbar stretches
+        // ReBarWindow32 to the notification area, which leaves no room there (the widget isn't shown).
         Box tasks{ bar.left, bar.top, bar.left, bar.bottom };
-        if (const auto rebar = FindWindowExW(w.Taskbar, nullptr, L"ReBarWindow32", nullptr))
-            if (const auto sw = FindWindowExW(rebar, nullptr, L"MSTaskSwWClass", nullptr))
-                if (const auto list = FindWindowExW(sw, nullptr, L"MSTaskListWClass", nullptr); list && IsWindowVisible(list)) tasks = ChildBox(w.Taskbar, list);
+        bool found = false;
+        auto take = [&](HWND child) {
+            const auto b = ChildBox(w.Taskbar, child);
+            if (b.Width() <= 0) return;
+            tasks = found ? Box{ std::min(tasks.Left, b.Left), bar.top, std::max(tasks.Right, b.Right), bar.bottom } : Box{ b.Left, bar.top, b.Right, bar.bottom };
+            found = true;
+        };
+        if (const auto rebar = FindWindowExW(w.Taskbar, nullptr, L"ReBarWindow32", nullptr); rebar && IsWindowVisible(rebar)) take(rebar);
+        if (const auto start = FindWindowExW(w.Taskbar, nullptr, L"Start", nullptr)) take(start);
         DWORD centredValue = 1, size = sizeof centredValue;
         RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", RRF_RT_REG_DWORD, nullptr, &centredValue, &size);
         const bool centred = centredValue != 0;
-        if (centred) tasks = { barBox.Width() / 2, bar.top, barBox.Width() / 2, bar.bottom }; // shortcut: the centred buttons' extent isn't read; they are assumed to stay clear of the sides
+        if (centred && !found) tasks = { barBox.Width() / 2, bar.top, barBox.Width() / 2, bar.bottom }; // nothing to read: the middle
         // Other programs' windows on the taskbar (another widget): not ours, not Explorer's own.
         std::vector<Box> taken;
         DWORD explorer = 0; GetWindowThreadProcessId(w.Taskbar, &explorer);

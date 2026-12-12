@@ -10,6 +10,7 @@ $expected = @(
     @{ File = 'engine\publish\win-x64\KosShell.dll'; Versioned = $false },
     @{ File = 'engine\publish\win-x64\KosStart.exe'; Versioned = $false },
     @{ File = 'engine\publish\win-x64\KosReplay.exe'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\KosBar.exe'; Versioned = $false },
     @{ File = 'governor\publish\win-x64\KosGovernor.exe'; Versioned = $true },
     @{ File = 'toolbox\publish\win-x64\KosToolbox.exe'; Versioned = $true },
     @{ File = 'firewall\publish\win-x64\KosFirewall.exe'; Versioned = $true },
