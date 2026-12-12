@@ -1092,6 +1092,7 @@
                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding ScriptsText}" Margin="0,8,0,0" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.HomeLocationWarning}" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0"
                            Visibility="{Binding ShowLocationWarning, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.AboutHeadphones}" TextWrapping="Wrap" Margin="0,8,0,0" />
                 <Border Height="8" />
                 <Button Style="{StaticResource LinkButton}" Content="github.com/vzsxytsxs" HorizontalAlignment="Left"
                         Command="{Binding OpenGitHubCommand}" AutomationProperties.Name="{x:Static t:Txt.OpenGitHub}" />
