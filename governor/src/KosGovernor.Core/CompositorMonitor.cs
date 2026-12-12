@@ -32,8 +32,11 @@ public sealed class CompositorMonitor
     /// <summary>The last reading; null while nobody looks and gamemode is off.</summary>
     public CompositorReading? Last { get; private set; }
 
-    /// <summary>Takes a reading when due and wanted; returns it (null when nothing new). Not wanted: forgets everything, costs nothing.</summary>
-    public CompositorReading? Tick(IReadOnlyList<ProcessEntry> snapshot, int session, bool wanted, long nowMs)
+    /// <summary>
+    /// Takes a reading when due and wanted; returns it (null when nothing new). Not wanted: forgets everything, costs nothing.
+    /// <paramref name="gamemode"/> goes into the reading: the restart button is refused while it says gamemode is on.
+    /// </summary>
+    public CompositorReading? Tick(IReadOnlyList<ProcessEntry> snapshot, int session, bool wanted, long nowMs, bool gamemode = false)
     {
         if (!wanted)
         {
@@ -43,7 +46,9 @@ public sealed class CompositorMonitor
         if (_dwm is not null && nowMs - _lastMs < IntervalMs) return null;
         var seconds = (nowMs - _lastMs) / 1000.0;
         _lastMs = nowMs;
-        var dwm = snapshot.FirstOrDefault(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase) && Windows(p));
+        // exactly one: a second System32\dwm.exe the user started in this session makes it impossible to tell which is Windows'
+        var found = snapshot.Where(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase) && Windows(p)).Take(2).ToList();
+        var dwm = found.Count == 1 ? found[0] : null;
         if (dwm is null) { _dwm = null; return null; }
         var threads = dwm.Threads.ToDictionary(t => (t.Tid, t.CreateTime), t => t.CpuTime);
         double cpu = 0, busiest = 0;
@@ -66,7 +71,7 @@ public sealed class CompositorMonitor
         CompositorHealth.Settle(r, _previousJudged);
         _previousJudged = judged;
         _busySeconds = cpu >= CompositorHealth.LeakCpu ? _busySeconds + seconds : 0;
-        (r.At, r.Pid, r.PrivateBytes) = (DateTime.Now, dwm.Pid, dwm.PrivateBytes);
+        (r.At, r.Pid, r.PrivateBytes, r.Gamemode) = (DateTime.Now, dwm.Pid, dwm.PrivateBytes, gamemode);
         r.Leak = CompositorHealth.Leaking(dwm.PrivateBytes, _busySeconds);
         if (!_mpoRead) (_mpo, _mpoRead) = (MainMonitorMpo(), true);
         r.Mpo = _mpo;

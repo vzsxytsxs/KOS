@@ -26,7 +26,8 @@ public class CompositorMonitorTests
         Assert.True((DateTime.Now - r.At).Duration() < TimeSpan.FromSeconds(5));
         Assert.Same(r, m.Last);
         Assert.Null(m.Tick([Dwm(3_000_000)], 1, wanted: true, 6_000));      // 2 s later: not due
-        Assert.NotNull(m.Tick([Dwm(3_000_000)], 1, wanted: true, 7_000));
+        Assert.False(r.Gamemode);
+        Assert.True(m.Tick([Dwm(3_000_000)], 1, wanted: true, 7_000, gamemode: true)!.Gamemode); // what refuses the restart during a game
 
         Assert.Null(m.Tick([Dwm(3_000_000)], 1, wanted: false, 8_000));     // nobody looks and gamemode is off: forgotten
         Assert.Null(m.Last);
@@ -56,5 +57,8 @@ public class CompositorMonitorTests
         var r = m.Tick([Dwm(90_000_000, pid: 666), Dwm(3_000_000)], 1, true, 3_000);
         Assert.Equal((780, 0.1), (r!.Pid, Math.Round(r.Cpu, 3)));
         Assert.Null(new CompositorMonitor { IsCompositor = _ => false }.Tick([Dwm(0)], 1, true, 0));
+        var two = new CompositorMonitor { IsCompositor = _ => true };                       // a second System32 dwm.exe in the session: neither is read
+        two.Tick([Dwm(0, pid: 666), Dwm(0)], 1, true, 0);
+        Assert.Null(two.Tick([Dwm(90_000_000, pid: 666), Dwm(3_000_000)], 1, true, 3_000));
     }
 }

@@ -350,9 +350,12 @@ public sealed class ThreadDirector(CpuTopology topo)
     bool KeepCompositor(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, int session)
     {
         // Windows' own only, chosen by its path before anything is remembered: a program renamed dwm.exe listed first never hides it.
-        var dwm = snapshot.FirstOrDefault(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase)
-                                               && (_dwm == (p.Pid, p.CreateTime) || CompositorImage(ProcessControl.ImagePath(p.Pid))));
-        if (dwm is null || _dwm == (dwm.Pid, dwm.CreateTime)) return false;
+        // Exactly one, as the restart picks: a second System32\dwm.exe the user started in this session is never guessed between.
+        var found = snapshot.Where(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase)
+                                        && (_dwm == (p.Pid, p.CreateTime) || CompositorImage(ProcessControl.ImagePath(p.Pid)))).Take(2).ToList();
+        if (found.Count != 1) return false;
+        var dwm = found[0];
+        if (_dwm == (dwm.Pid, dwm.CreateTime)) return false;
         _dwm = (dwm.Pid, dwm.CreateTime);
         using var h = ProcessControl.Open(dwm.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
         if (h is null || !Affinity.Same(h, dwm.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not 0
