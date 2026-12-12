@@ -46,7 +46,7 @@ public static class CbmouseBattery
             var resendAt = Math.Min(BatteryIo.Now() + 250, end);
             for (var again = false; !again && BatteryIo.Now() < resendAt;)
             {
-                if (t.Read((int)Math.Min(resendAt - BatteryIo.Now(), 100)) is not { Length: >= 33 } r || r[1] is 0xD1 or 0xD2) continue;
+                if (t.Read((int)Math.Clamp(resendAt - BatteryIo.Now(), 1, 100)) is not { Length: >= 33 } r || r[1] is 0xD1 or 0xD2) continue;
                 if (r[1] != Sc580Info) { again = true; continue; }
                 switch (r[2])
                 {

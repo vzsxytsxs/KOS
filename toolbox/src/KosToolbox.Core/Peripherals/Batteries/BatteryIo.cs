@@ -9,7 +9,11 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// </summary>
 public static class BatteryIo
 {
-    /// <summary>The longest a silent device may hold the read of the others, in ms (today's longest battery read).</summary>
+    /// <summary>
+    /// The longest a silent device may hold the read of the others through its input and output reports, in ms (today's longest battery
+    /// read). Feature reports (HidD_Set/GetFeature) are synchronous and have no timeout of KOS's: a device that stalls them holds the
+    /// battery thread, never the engine (as before phase 19).
+    /// </summary>
     public const int MaxSilentMs = 1500;
 
     /// <summary>The clock the waits run on, in ms; tests swap it for a virtual one.</summary>

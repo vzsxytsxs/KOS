@@ -36,7 +36,7 @@ public static class FinalmouseBattery
         var deadline = BatteryIo.Now() + BurstMs;
         while (!(percent is not null && charging is not null) && BatteryIo.Now() < deadline)
         {
-            var report = t.Read((int)Math.Min(deadline - BatteryIo.Now(), 100));
+            var report = t.Read((int)Math.Clamp(deadline - BatteryIo.Now(), 1, 100));
             if (report is null || Frame(report) is not { } frame) continue;
             var body = frame.Payload;
             switch (frame.Command)
