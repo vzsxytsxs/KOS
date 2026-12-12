@@ -158,9 +158,11 @@ internal sealed class BarChannel : IDisposable
     internal static bool Hung(int pid)
     {
         var w = Host(pid);
-        return w != IntPtr.Zero && SendMessageTimeoutW(w, 0, 0, IntPtr.Zero, 0x0002 | 0x0001, 1000, out _) == IntPtr.Zero // WM_NULL, SMTO_ABORTIFHUNG | SMTO_BLOCK
-            && Marshal.GetLastWin32Error() is 1460 or 0; // ERROR_TIMEOUT (0: aborted as hung); a window that just closed isn't hung
+        return w != IntPtr.Zero && NotAnswering(SendMessageTimeoutW(w, 0, 0, IntPtr.Zero, 0x0002 | 0x0001, 1000, out _), Marshal.GetLastWin32Error()); // WM_NULL, SMTO_ABORTIFHUNG | SMTO_BLOCK
     }
+
+    /// <summary>SendMessageTimeout's answer: failed with ERROR_TIMEOUT (1460) or no error (aborted as hung). A window that just closed (1400) isn't hung.</summary>
+    internal static bool NotAnswering(IntPtr result, int error) => result == IntPtr.Zero && error is 1460 or 0;
 
     public void Dispose()
     {

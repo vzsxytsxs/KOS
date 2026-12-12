@@ -21,12 +21,10 @@ internal sealed class BarHost : IDisposable
     readonly Func<(int GpuLoad, int GpuTemp, int CpuTemp)> _readings;
     readonly Action<bool> _sampling;
     readonly ManualResetEvent _stop = new(false);
-    readonly List<DateTime> _starts = new();
+    readonly BarRestarts _restarts = new();
     Thread? _thread;
     IntPtr _process; // KosBar.exe, from its start until Forget
     int _pid;
-    DateTime _notBefore; // after KosBar ended: the next start waits (Backoff)
-    int _hungTicks; // a slow Explorer (logon, its restart) can make KosBar look hung once: ended at the second reading in a row
     bool _handed, _sampled;
     string? _gaveUp;
     volatile string _state = Txt.Off; // the strings below: TODO Txt (phase 19, with the toolbox page of item 12)
@@ -63,8 +61,8 @@ internal sealed class BarHost : IDisposable
         if (!enabled)
         {
             if (_process != IntPtr.Zero) { Close(); Log.Info("KOS Bar: turned off, its window closed."); }
-            (_gaveUp, _notBefore) = (null, default); // turned off and on: tried again at once, with a fresh count of starts
-            _starts.Clear();
+            _gaveUp = null;
+            _restarts.Off();
             if (_sampled) { _sampling(false); _sampled = false; }
             _state = Txt.Off;
             return;
@@ -75,15 +73,15 @@ internal sealed class BarHost : IDisposable
             UserLaunch.GetExitCodeProcess(_process, out var code);
             Log.Warn($"KOS Bar: KosBar.exe ended (exit {code}).");
             Forget();
-            _notBefore = DateTime.UtcNow + Backoff(_starts.Count);
+            _restarts.Ended(DateTime.UtcNow);
         }
-        else if (_process != IntPtr.Zero && (_hungTicks = BarChannel.Hung(_pid) ? _hungTicks + 1 : 0) >= 2)
+        else if (_process != IntPtr.Zero && _restarts.Hung(BarChannel.Hung(_pid)))
         {
             Log.Warn("KOS Bar: KosBar.exe stopped answering; ended so the taskbar doesn't wait on it.");
             UserLaunch.TerminateProcess(_process, 1);
             UserLaunch.WaitForSingleObject(_process, 2000); // gone before the next one starts (it allows one copy)
             Forget();
-            _notBefore = DateTime.UtcNow + Backoff(_starts.Count);
+            _restarts.Ended(DateTime.UtcNow);
         }
         if (_process == IntPtr.Zero && !Launch()) return;
         if (!_handed && (_handed = channel.Value.HandTo(_process, _pid))) Log.Info("KOS Bar: its readings channel handed to KosBar.exe.");
@@ -103,9 +101,11 @@ internal sealed class BarHost : IDisposable
         if (UserLaunch.ShellSession() is null) { _state = "Waiting for the desktop"; return false; } // no Explorer yet: no taskbar, no user
         // A KosBar this engine didn't start (left by an engine that crashed) holds the one-copy lock and has no channel: asked to close first.
         if (BarChannel.AskOthersToClose() is > 0 and var others) { Log.Info($"KOS Bar: asked {others} KosBar window(s) it didn't start to close."); _state = "Starting"; return false; }
-        if (DateTime.UtcNow < _notBefore) { _state = "Starting"; return false; }
-        if (!StartHost.MayStart(_starts, DateTime.UtcNow)) return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
-        _starts.Add(DateTime.UtcNow);
+        switch (_restarts.Start(DateTime.UtcNow))
+        {
+            case BarRestarts.Next.Wait: _state = "Starting"; return false;
+            case BarRestarts.Next.GiveUp: return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
+        }
         var startup = new UserLaunch.StartupInfoEx();
         var (process, thread, pid) = UserLaunch.CreateUnelevated(exe, $"\"{exe}\"", 0, Path.GetDirectoryName(exe), ref startup);
         BarChannel.CloseHandle(thread);
@@ -140,7 +140,7 @@ internal sealed class BarHost : IDisposable
     void Forget()
     {
         BarChannel.CloseHandle(_process);
-        (_process, _pid, _handed, _hungTicks) = (IntPtr.Zero, 0, false, 0);
+        (_process, _pid, _handed) = (IntPtr.Zero, 0, false);
     }
 
     /// <summary>The switch and the parts shown, as the toolbox wrote them.</summary>
@@ -150,8 +150,6 @@ internal sealed class BarHost : IDisposable
         return (Enabled(key?.GetValue("Enabled")), Parts(key?.GetValue("Parts")));
     }
 
-    /// <summary>The wait before starting KosBar again after it ended, growing with the starts in KOS Start's window: 2 s, 4 s, then at most 32 s.</summary>
-    internal static TimeSpan Backoff(int recentStarts) => TimeSpan.FromSeconds(1 << Math.Clamp(recentStarts, 0, 5));
 
     internal static bool Enabled(object? value) => value is int i && i == 1;
 
@@ -167,5 +165,42 @@ internal sealed class BarHost : IDisposable
     {
         _stop.Set();
         _thread?.Join(5000);
+    }
+}
+
+/// <summary>
+/// When KosBar starts again (pure; BarHost acts on it): after it ended, a growing wait (<see cref="Backoff"/>); at most KOS Start's
+/// limit of starts (3 in 10 minutes), then give up; ended as hung only at the second "not answering" in a row (a slow Explorer, at logon
+/// or while it restarts, can make it miss one); turned off: all forgotten, so off and on starts it at once.
+/// </summary>
+internal sealed class BarRestarts
+{
+    internal enum Next { Now, Wait, GiveUp }
+
+    readonly List<DateTime> _starts = new();
+    DateTime _notBefore;
+    int _hung;
+
+    /// <summary>The wait before starting KosBar again after it ended, growing with the starts in KOS Start's window: 2 s, 4 s, then at most 32 s.</summary>
+    internal static TimeSpan Backoff(int recentStarts) => TimeSpan.FromSeconds(1 << Math.Clamp(recentStarts, 0, 5));
+
+    public Next Start(DateTime now)
+    {
+        if (now < _notBefore) return Next.Wait;
+        if (!StartHost.MayStart(_starts, now)) return Next.GiveUp;
+        _starts.Add(now);
+        _hung = 0;
+        return Next.Now;
+    }
+
+    public void Ended(DateTime now) => (_notBefore, _hung) = (now + Backoff(_starts.Count), 0);
+
+    /// <summary>One reading of whether KosBar answered; true when it should be ended now.</summary>
+    public bool Hung(bool notAnswering) => (_hung = notAnswering ? _hung + 1 : 0) >= 2;
+
+    public void Off()
+    {
+        _starts.Clear();
+        (_notBefore, _hung) = (default, 0);
     }
 }

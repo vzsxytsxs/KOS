@@ -167,7 +167,46 @@ public sealed class BarTests
     [Fact]
     public void KosBarIsStartedAgainAfterAGrowingWait()
     {
-        Assert.Equal(new[] { 1, 2, 4, 8, 16, 32, 32, 32 }, new[] { -1, 1, 2, 3, 4, 5, 6, 99 }.Select(n => (int)BarHost.Backoff(n).TotalSeconds));
+        Assert.Equal(new[] { 1, 2, 4, 8, 16, 32, 32, 32 }, new[] { -1, 1, 2, 3, 4, 5, 6, 99 }.Select(n => (int)BarRestarts.Backoff(n).TotalSeconds));
+        var r = new BarRestarts();
+        var t = new DateTime(2026, 12, 12, 4, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(BarRestarts.Next.Now, r.Start(t));
+        r.Ended(t.AddSeconds(5));
+        Assert.Equal(BarRestarts.Next.Wait, r.Start(t.AddSeconds(6)));     // 2 s after the first end
+        Assert.Equal(BarRestarts.Next.Now, r.Start(t.AddSeconds(7)));
+        r.Ended(t.AddSeconds(8));
+        Assert.Equal(BarRestarts.Next.Wait, r.Start(t.AddSeconds(11)));    // 4 s after the second
+        Assert.Equal(BarRestarts.Next.Now, r.Start(t.AddSeconds(12)));
+    }
+
+    [Fact]
+    public void KosBarIsGivenUpAfterThreeStartsUntilTurnedOffAndOn()
+    {
+        var r = new BarRestarts();
+        var t = new DateTime(2026, 12, 12, 4, 0, 0, DateTimeKind.Utc);
+        for (var i = 0; i < 3; i++) { Assert.Equal(BarRestarts.Next.Now, r.Start(t)); r.Ended(t); t = t.AddMinutes(1); }
+        Assert.Equal(BarRestarts.Next.GiveUp, r.Start(t));
+        Assert.Equal(BarRestarts.Next.Now, r.Start(t.AddMinutes(8)));  // the first start left KOS Start's 10-minute window
+        r.Ended(t.AddMinutes(8));
+        r.Off();                                                        // turned off and on: at once, a fresh count (seen missing in the VM)
+        for (var i = 0; i < 3; i++) Assert.Equal(BarRestarts.Next.Now, r.Start(t.AddMinutes(8)));
+        Assert.Equal(BarRestarts.Next.GiveUp, r.Start(t.AddMinutes(8)));
+    }
+
+    [Fact]
+    public void KosBarIsEndedAsHungOnlyAtTheSecondMissInARow()
+    {
+        var r = new BarRestarts();
+        Assert.False(r.Hung(true));
+        Assert.False(r.Hung(false));
+        Assert.False(r.Hung(true));
+        Assert.True(r.Hung(true));
+        r.Start(DateTime.UtcNow);                                       // a new KosBar starts with a clean count
+        Assert.False(r.Hung(true));
+        Assert.True(BarChannel.NotAnswering(IntPtr.Zero, 1460));        // timed out
+        Assert.True(BarChannel.NotAnswering(IntPtr.Zero, 0));           // aborted: Windows already counts it hung
+        Assert.False(BarChannel.NotAnswering(IntPtr.Zero, 1400));       // its window just closed
+        Assert.False(BarChannel.NotAnswering(1, 0));                    // answered
     }
 
     [Fact]

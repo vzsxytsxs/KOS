@@ -93,6 +93,7 @@ public static class EngineStatus
                 f.LibraryGames > 0, EngineTask.Library),
             new(Txt.GameReplayLabel, f.ReplayRecording ? f.Replay + Txt.EngStReplayOwnProcess : f.Replay, f.ReplayRecording),
             new(Txt.PanelNoticeTitle, f.PanelOn ? Txt.EngStPanelOn : f.Panel, f.PanelOn),
+            new("Taskbar widget", f.Bar, f.Bar == "On"), // TODO Txt (phase 19, with item 12's page); its process is KosBar.exe
             Line(Txt.EngStTray, Txt.EngStOpen, true, EngineTask.Tray),
         };
         // What no task accounts for: the runtime, the configuration in memory, threads waiting.
