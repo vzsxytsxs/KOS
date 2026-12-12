@@ -30,6 +30,6 @@ public static class LogitechG321Battery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x046D, new ushort[] { 0x0B39 }, "Logitech G321 LIGHTSPEED", PeripheralKind.Headset, Accept, Read),
+        new(0x046D, new ushort[] { 0x0B39 }, "Logitech G321 LIGHTSPEED", PeripheralKind.Headset, Accept, Read, Tested: true),
     };
 }

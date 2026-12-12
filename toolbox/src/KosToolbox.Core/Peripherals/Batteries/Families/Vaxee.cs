@@ -33,8 +33,8 @@ public static class VaxeeBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3057, new ushort[] { 0x1002 }, "VAXEE wireless mouse", PeripheralKind.Mouse, Accept, Read),
-        new(0x3057, new ushort[] { 0x2002 }, "VAXEE 8K Wireless", PeripheralKind.Mouse, Accept, Read),
-        new(0x3057, new ushort[] { 0x1011 }, "ZYGEN NP-01S V2 Wireless", PeripheralKind.Mouse, Accept, Read),
+        new(0x3057, new ushort[] { 0x1002 }, "VAXEE wireless mouse", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x3057, new ushort[] { 0x2002 }, "VAXEE 8K Wireless", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x3057, new ushort[] { 0x1011 }, "ZYGEN NP-01S V2 Wireless", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

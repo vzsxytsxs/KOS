@@ -40,7 +40,7 @@ public static class WlMouseBattery
 
     static bool Accept(HidCollection c) => c.UsagePage == 0xFFFF && c.FeatureLength >= Feature64Codec.PayloadLength + 1;
 
-    static VendorBatteryModel M(string name, params ushort[] pids) => new(0x36A7, pids, name, PeripheralKind.Mouse, Accept, Read);
+    static VendorBatteryModel M(string name, params ushort[] pids) => new(0x36A7, pids, name, PeripheralKind.Mouse, Accept, Read, Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {

@@ -40,6 +40,6 @@ public static class CrocirisBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x36F9, new ushort[] { 0xAA20 }, "CROCIRIS X7", PeripheralKind.Mouse, Accept, Read),
+        new(0x36F9, new ushort[] { 0xAA20 }, "CROCIRIS X7", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

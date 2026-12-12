@@ -30,7 +30,7 @@ public static class MsiBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x0DB0, new ushort[] { 0x9E22 }, "MSI VERSA 300 ELITE WIRELESS", PeripheralKind.Mouse, c => Accept(c, 0xFF0D, 0x00B0), Read),
-        new(0x0DB0, new ushort[] { 0x0D3C, 0x0D3B }, "MSI Clutch GM31 Lightweight Wireless", PeripheralKind.Mouse, c => Accept(c, 0xFF00, 0x0001), Read),
+        new(0x0DB0, new ushort[] { 0x9E22 }, "MSI VERSA 300 ELITE WIRELESS", PeripheralKind.Mouse, c => Accept(c, 0xFF0D, 0x00B0), Read, Tested: true),
+        new(0x0DB0, new ushort[] { 0x0D3C, 0x0D3B }, "MSI Clutch GM31 Lightweight Wireless", PeripheralKind.Mouse, c => Accept(c, 0xFF00, 0x0001), Read, Tested: true),
     };
 }

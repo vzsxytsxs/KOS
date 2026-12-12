@@ -46,7 +46,7 @@ public static class NordicStatusBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x1915, new ushort[] { 0xAC11, 0xAC12, 0xAC13 }, "Sprime PM1", PeripheralKind.Mouse, Accept, t => Read(t, cable: true)),
-        new(0x1915, new ushort[] { 0xAC1C, 0xAD8C }, "Sprime PM1", PeripheralKind.Mouse, Accept, t => Read(t, cable: false)),
+        new(0x1915, new ushort[] { 0xAC11, 0xAC12, 0xAC13 }, "Sprime PM1", PeripheralKind.Mouse, Accept, t => Read(t, cable: true), Tested: true),
+        new(0x1915, new ushort[] { 0xAC1C, 0xAD8C }, "Sprime PM1", PeripheralKind.Mouse, Accept, t => Read(t, cable: false), Tested: true),
     };
 }

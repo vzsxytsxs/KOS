@@ -40,7 +40,7 @@ public static class FractalBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x36BC, new ushort[] { 0x0001 }, "Fractal Design Scape", PeripheralKind.Headset, Accept, Reader(cable: false)),
-        new(0x36BC, new ushort[] { 0x2001 }, "Fractal Design Scape", PeripheralKind.Headset, Accept, Reader(cable: true)),
+        new(0x36BC, new ushort[] { 0x0001 }, "Fractal Design Scape", PeripheralKind.Headset, Accept, Reader(cable: false), Tested: true),
+        new(0x36BC, new ushort[] { 0x2001 }, "Fractal Design Scape", PeripheralKind.Headset, Accept, Reader(cable: true), Tested: true),
     };
 }

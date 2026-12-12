@@ -34,7 +34,7 @@ public static class LamzuBattery
 
     static bool Accept(HidCollection c) => c.FeatureLength == Feature64Codec.PayloadLength + 1;
 
-    static VendorBatteryModel Model(ushort vid, string name, params ushort[] pids) => new(vid, pids, name, PeripheralKind.Mouse, Accept, Read);
+    static VendorBatteryModel Model(ushort vid, string name, params ushort[] pids) => new(vid, pids, name, PeripheralKind.Mouse, Accept, Read, Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {

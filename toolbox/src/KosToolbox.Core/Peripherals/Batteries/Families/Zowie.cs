@@ -28,6 +28,6 @@ public static class ZowieBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x04A5, new ushort[] { 0x8006, Cable }, "ZOWIE EC-CW", PeripheralKind.Mouse, Accept, Read),
+        new(0x04A5, new ushort[] { 0x8006, Cable }, "ZOWIE EC-CW", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

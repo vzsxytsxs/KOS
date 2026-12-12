@@ -74,7 +74,7 @@ public static class MchoseHubBattery
 
     static bool A5Ultra(HidCollection c) => Status01(c) && c.Product?.Trim().ToLowerInvariant() is "a5 ultra" or "mchose a5 ultra";
 
-    static VendorBatteryModel Model(ushort vid, ushort pid, string name) => new(vid, new[] { pid }, name, PeripheralKind.Mouse, Status01, Read);
+    static VendorBatteryModel Model(ushort vid, ushort pid, string name) => new(vid, new[] { pid }, name, PeripheralKind.Mouse, Status01, Read, Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {
@@ -84,6 +84,6 @@ public static class MchoseHubBattery
         Model(0x3837, 0x1001, "MCHOSE K7 Ultra"),
         Model(0x3837, 0x100A, "MCHOSE wireless mouse"),
         Model(0x3837, 0x1012, "MCHOSE wireless mouse"),
-        new(0x0BDA, new ushort[] { 0x4762 }, "MCHOSE A5 Ultra", PeripheralKind.Mouse, A5Ultra, Read),
+        new(0x0BDA, new ushort[] { 0x4762 }, "MCHOSE A5 Ultra", PeripheralKind.Mouse, A5Ultra, Read, Tested: true),
     };
 }

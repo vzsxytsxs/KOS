@@ -24,7 +24,7 @@ public static class KysonaBattery
     static bool BatteryChannel(HidCollection c) => c.UsagePage == 0xFF02 && c.Usage == 0x0002 && c.OutputLength >= 17 && c.InputLength >= 17;
 
     static VendorBatteryModel Mouse(ushort vid, string name, Func<HidCollection, bool> accept, params ushort[] pids) =>
-        new(vid, pids, name, PeripheralKind.Mouse, accept, Read);
+        new(vid, pids, name, PeripheralKind.Mouse, accept, Read, Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {

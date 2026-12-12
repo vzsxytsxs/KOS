@@ -7,7 +7,8 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// A1 [cmd] [target] .. with no checksum. Each command is set, then read back after 150, 250 and 350 ms while the status [1] says busy
 /// (03). Status 01 = OK; 08 or 11 = the mouse is unreachable (sleeping or too far). B4 = battery, level at [16], no charging flag. Once a
 /// command fails, every later answer carries that status until the probe 0F 0F is sent, so when B4 fails the probe goes out (then 0F 01
-/// if 0F 0F isn't answered OK) and B4 once more, as the source does; the 0E identify is not sent (the name is fixed). Wire facts from Wireless
+/// if 0F 0F isn't answered OK) and B4 once more, as the source does (the probe only clears the dongle's last-command status; it writes no
+/// configuration, which is what phase 19 item 5 keeps out); the 0E identify is not sent (the name is fixed). Wire facts from Wireless
 /// Battery src/drivers/endgame.cpp and tests/endgame_driver_test.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>
 public static class EndgameBattery
@@ -52,6 +53,6 @@ public static class EndgameBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3367, new ushort[] { 0x1970 }, "Endgame Gear 4k wireless mouse", PeripheralKind.Mouse, Accept, Read),
+        new(0x3367, new ushort[] { 0x1970 }, "Endgame Gear 4k wireless mouse", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

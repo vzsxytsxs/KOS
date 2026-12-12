@@ -33,6 +33,6 @@ public static class SinowealthBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x258A, new ushort[] { 0x002F }, "Sinowealth wireless mouse", PeripheralKind.Mouse, Accept, Read),
+        new(0x258A, new ushort[] { 0x002F }, "Sinowealth wireless mouse", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

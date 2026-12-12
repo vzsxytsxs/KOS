@@ -58,7 +58,7 @@ public static class EweadnBattery
     static bool Accept(HidCollection c) => c.UsagePage == 0xFF00 && c.Usage == 0x0001 && c.FeatureLength == 64;
 
     static VendorBatteryModel Mouse(string name, bool linkCheck, bool rk, params ushort[] pids) =>
-        new(0x372E, pids, name, PeripheralKind.Mouse, Accept, Reader(linkCheck, rk));
+        new(0x372E, pids, name, PeripheralKind.Mouse, Accept, Reader(linkCheck, rk), Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {

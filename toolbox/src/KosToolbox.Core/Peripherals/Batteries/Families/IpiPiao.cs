@@ -68,7 +68,7 @@ public static class IpiPiaoBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x372E, new ushort[] { 0x1014 }, "IPI PIAO wireless mouse", PeripheralKind.Mouse, Accept, t => Read(t, true)),
-        new(0x372E, new ushort[] { 0x1015, 0x1028, 0x1056 }, "IPI PIAO wireless mouse", PeripheralKind.Mouse, Accept, t => Read(t, false)),
+        new(0x372E, new ushort[] { 0x1014 }, "IPI PIAO wireless mouse", PeripheralKind.Mouse, Accept, t => Read(t, true), Tested: true),
+        new(0x372E, new ushort[] { 0x1015, 0x1028, 0x1056 }, "IPI PIAO wireless mouse", PeripheralKind.Mouse, Accept, t => Read(t, false), Tested: true),
     };
 }

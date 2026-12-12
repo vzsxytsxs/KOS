@@ -39,6 +39,6 @@ public static class ScyroxBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x395A, new ushort[] { 0x0006 }, "Scyrox V12M", PeripheralKind.Mouse, Accept, Read),
+        new(0x395A, new ushort[] { 0x0006 }, "Scyrox V12M", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

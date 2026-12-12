@@ -60,8 +60,9 @@ public static class RazerMediaTekBattery
     public static readonly VendorBatteryModel[] Models =
     {
         // FF14 is the HyperSpeed dongle's control collection; FF00 only where the firmware has no FF14.
-        new(0x1532, new ushort[] { 0x0565 }, "Razer BlackShark V2 HyperSpeed", PeripheralKind.Headset, c => Control(c, 0xFF14), t => Read(t, false)),
-        new(0x1532, new ushort[] { 0x0565 }, "Razer BlackShark V2 HyperSpeed", PeripheralKind.Headset, c => Control(c, 0xFF00), t => Read(t, false)),
-        new(0x1532, new ushort[] { 0x0574 }, "Razer Barracuda X Chroma", PeripheralKind.Headset, c => c.Interface == 3 && Control(c, 0xFF14), t => Read(t, true)),
+        new(0x1532, new ushort[] { 0x0565 }, "Razer BlackShark V2 HyperSpeed", PeripheralKind.Headset, c => Control(c, 0xFF14), t => Read(t, false), Tested: true),
+        new(0x1532, new ushort[] { 0x0565 }, "Razer BlackShark V2 HyperSpeed", PeripheralKind.Headset, c => Control(c, 0xFF00), t => Read(t, false), Tested: true),
+        new(0x1532, new ushort[] { 0x0574 }, "Razer Barracuda X Chroma", PeripheralKind.Headset, c => c.Interface == 3 && Control(c, 0xFF14), t => Read(t, true),
+            Tested: true),
     };
 }

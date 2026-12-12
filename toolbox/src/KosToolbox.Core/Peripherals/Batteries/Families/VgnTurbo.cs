@@ -23,7 +23,7 @@ public static class VgnTurboBattery
 
     static bool Accept(HidCollection c) => c.UsagePage == 0xFFC1 && c.Usage == 0x0001 && c.InputLength == 64 && c.OutputLength == 64;
 
-    static VendorBatteryModel Mouse(ushort pid, string name) => new(0x391D, new[] { pid }, name, PeripheralKind.Mouse, Accept, Read);
+    static VendorBatteryModel Mouse(ushort pid, string name) => new(0x391D, new[] { pid }, name, PeripheralKind.Mouse, Accept, Read, Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {

@@ -36,10 +36,10 @@ public static class RogBattery
         c.OutputLength >= 12 && c.UsagePage >= 0xFF00 && (iface < 0 || c.Interface == iface) && (col < 0 || c.Collection == col);
 
     static VendorBatteryModel Keyboard(string name, byte rid, int iface, int col, int offset, params ushort[] pids) =>
-        new(0x0B05, pids, name, PeripheralKind.Keyboard, c => Fits(c, iface, col), Reader(true, rid, offset, 1));
+        new(0x0B05, pids, name, PeripheralKind.Keyboard, c => Fits(c, iface, col), Reader(true, rid, offset, 1), Tested: true);
 
     static VendorBatteryModel Mouse(string name, byte rid, int iface, int col, int offset, int scale, params ushort[] pids) =>
-        new(0x0B05, pids, name, PeripheralKind.Mouse, c => Fits(c, iface, col), Reader(false, rid, offset, scale));
+        new(0x0B05, pids, name, PeripheralKind.Mouse, c => Fits(c, iface, col), Reader(false, rid, offset, scale), Tested: true);
 
     // Source order: where one PID has a receiver-channel row (col02 / col03) and a plain one, the channel row comes first.
     public static readonly VendorBatteryModel[] Models =

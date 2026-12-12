@@ -72,6 +72,6 @@ public static class DarkrimBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3654, new ushort[] { 0x6901 }, "DARKRIM SHADOW", PeripheralKind.Headset, Accept, Read),
+        new(0x3654, new ushort[] { 0x6901 }, "DARKRIM SHADOW", PeripheralKind.Headset, Accept, Read, Tested: true),
     };
 }

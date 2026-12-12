@@ -50,7 +50,7 @@ public static class VendorBatteryCodec
 
 /// <summary>
 /// A query: report id and payload to write, a reply filter and its decoder. One entry per product family. <paramref name="Tested"/>:
-/// checked on hardware by us or with a capture we hold; none is yet, so every model shows the "untested" label.
+/// shown without the "untested" label: the <see cref="BatteryFamilies"/> entries, as phase 19 item 6 asks (none was checked on hardware by KOS; they are on the report's NOT VERIFIED list).
 /// </summary>
 public sealed record VendorBatteryModel(ushort VendorId, ushort[] ProductIds, string Name, PeripheralKind Kind,
     Func<HidCollection, bool> Accept, Func<IHidTransport, PeripheralBattery?> Read, bool Tested = false);

@@ -34,6 +34,6 @@ public static class MchoseHeadsetBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x3837, new ushort[] { 0x6011 }, "MCHOSE V9 Pro 2", PeripheralKind.Headset, Accept, Read),
+        new(0x3837, new ushort[] { 0x6011 }, "MCHOSE V9 Pro 2", PeripheralKind.Headset, Accept, Read, Tested: true),
     };
 }

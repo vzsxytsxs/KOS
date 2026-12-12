@@ -153,9 +153,9 @@ public static class AirohaRaceBattery
     public static readonly VendorBatteryModel[] Models =
     {
         new(0x0ECB, new ushort[] { 0x20D9 }, "AKG N9 Hybrid", PeripheralKind.Headset, c => Dongle(c) && c.Interface == 3,
-            t => ReadAcked(t) is { } level ? new PeripheralBattery(level, null) : null),
-        new(0x3329, new ushort[] { 0x4B1A, 0x4B1E }, "Audeze Maxwell", PeripheralKind.Headset, Dongle, t => Maxwell(t, true)),
-        new(0x3329, new ushort[] { 0x4B19, 0x4B18 }, "Audeze Maxwell", PeripheralKind.Headset, Dongle, t => Maxwell(t, false)),
-        new(0x3329, new ushort[] { 0x4B29, 0x4B28 }, "Audeze Maxwell 2", PeripheralKind.Headset, Dongle, t => Maxwell(t, false)),
+            t => ReadAcked(t) is { } level ? new PeripheralBattery(level, null) : null, Tested: true),
+        new(0x3329, new ushort[] { 0x4B1A, 0x4B1E }, "Audeze Maxwell", PeripheralKind.Headset, Dongle, t => Maxwell(t, true), Tested: true),
+        new(0x3329, new ushort[] { 0x4B19, 0x4B18 }, "Audeze Maxwell", PeripheralKind.Headset, Dongle, t => Maxwell(t, false), Tested: true),
+        new(0x3329, new ushort[] { 0x4B29, 0x4B28 }, "Audeze Maxwell 2", PeripheralKind.Headset, Dongle, t => Maxwell(t, false), Tested: true),
     };
 }

@@ -48,9 +48,9 @@ public static class AtkBitmouseBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x373B, new ushort[] { 0x1216 }, "ATK / VXE NK mouse", PeripheralKind.Mouse, Accept, t => NearLink(t, false)),
-        new(0x373B, new ushort[] { 0x124C }, "ATK / VXE NK mouse", PeripheralKind.Mouse, Accept, t => NearLink(t, true)),
-        new(0x373B, new ushort[] { 0x1154 }, "ATK Zero", PeripheralKind.Mouse, AcceptZero, t => Zero(t, true)),
-        new(0x373B, new ushort[] { 0x124F, 0x1155 }, "ATK Zero", PeripheralKind.Mouse, AcceptZero, t => Zero(t, false)),
+        new(0x373B, new ushort[] { 0x1216 }, "ATK / VXE NK mouse", PeripheralKind.Mouse, Accept, t => NearLink(t, false), Tested: true),
+        new(0x373B, new ushort[] { 0x124C }, "ATK / VXE NK mouse", PeripheralKind.Mouse, Accept, t => NearLink(t, true), Tested: true),
+        new(0x373B, new ushort[] { 0x1154 }, "ATK Zero", PeripheralKind.Mouse, AcceptZero, t => Zero(t, true), Tested: true),
+        new(0x373B, new ushort[] { 0x124F, 0x1155 }, "ATK Zero", PeripheralKind.Mouse, AcceptZero, t => Zero(t, false), Tested: true),
     };
 }

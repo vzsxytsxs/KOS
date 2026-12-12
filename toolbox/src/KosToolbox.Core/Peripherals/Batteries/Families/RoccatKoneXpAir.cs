@@ -25,6 +25,6 @@ public static class RoccatKoneXpAirBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x1E7D, new ushort[] { 0x2CB2 }, "ROCCAT Kone XP Air", PeripheralKind.Mouse, Accept, Read),
+        new(0x1E7D, new ushort[] { 0x2CB2 }, "ROCCAT Kone XP Air", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

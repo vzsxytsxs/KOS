@@ -20,6 +20,6 @@ public static class ZenithBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x260D, new ushort[] { 0x1114, 0x1143 }, "Zenith Pro", PeripheralKind.Mouse, Accept, Read),
+        new(0x260D, new ushort[] { 0x1114, 0x1143 }, "Zenith Pro", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

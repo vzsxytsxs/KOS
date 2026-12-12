@@ -41,8 +41,8 @@ public static class MchoseA5Battery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x2023, new ushort[] { 0xF013, 0xF015 }, "MCHOSE A5 Pro / Pro Max", PeripheralKind.Mouse, Accept, Read),
-        new(0x2023, new ushort[] { 0xF017 }, "MCHOSE A5 Pro", PeripheralKind.Mouse, Accept, Read),
-        new(0x2023, new ushort[] { 0xF018, 0xF019 }, "MCHOSE A5 Pro Max", PeripheralKind.Mouse, Accept, Read),
+        new(0x2023, new ushort[] { 0xF013, 0xF015 }, "MCHOSE A5 Pro / Pro Max", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x2023, new ushort[] { 0xF017 }, "MCHOSE A5 Pro", PeripheralKind.Mouse, Accept, Read, Tested: true),
+        new(0x2023, new ushort[] { 0xF018, 0xF019 }, "MCHOSE A5 Pro Max", PeripheralKind.Mouse, Accept, Read, Tested: true),
     };
 }

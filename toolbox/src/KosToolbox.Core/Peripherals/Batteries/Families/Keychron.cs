@@ -81,7 +81,7 @@ public static class KeychronBattery
     static bool Bm25Channel(HidCollection c) => c.UsagePage == 0xFFC1 && c.Usage == 0x0001 && c.OutputLength == 64 && c.InputLength == 64;
 
     static VendorBatteryModel Mouse(string name, Func<HidCollection, bool> accept, Func<IHidTransport, PeripheralBattery?> read, params ushort[] pids) =>
-        new(VendorId, pids, name, PeripheralKind.Mouse, accept, read);
+        new(VendorId, pids, name, PeripheralKind.Mouse, accept, read, Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {

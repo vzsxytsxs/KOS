@@ -93,7 +93,7 @@ public static class VgnBattery
 
     static VendorBatteryModel M(ushort vid, Family f, string name, params ushort[] pids) =>
         new(vid, pids, name, f is Family.Tjx or Family.BeiyingDongle ? PeripheralKind.Keyboard : PeripheralKind.Mouse,
-            c => Accept(f, c), t => Read(t, f));
+            c => Accept(f, c), t => Read(t, f), Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {

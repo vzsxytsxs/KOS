@@ -86,14 +86,14 @@ public static class EvisionBattery
     public static readonly VendorBatteryModel[] Models =
     {
         new(0x320F, new ushort[] { 0x50C3 }, "AJAZZ AK992", PeripheralKind.Keyboard,
-            c => Channel(c) && c.Interface == 1 && c.FeatureLength == 0, t => ReadSequenced(t, 600)),
-        new(0x38EE, new ushort[] { 0x000C }, "Akko V9 Dash Pro", PeripheralKind.Mouse, Channel, t => ReadChecksummed(t, true)),
-        new(0x38EE, new ushort[] { 0x000F }, "Akko Dash V9 Ultra", PeripheralKind.Mouse, Channel, t => ReadChecksummed(t, true)),
-        new(0x046A, new ushort[] { 0x00EA, 0x00E3 }, "CHERRY MX 3.0S Wireless", PeripheralKind.Keyboard, Channel, t => ReadChecksummed(t, false)),
+            c => Channel(c) && c.Interface == 1 && c.FeatureLength == 0, t => ReadSequenced(t, 600), Tested: true),
+        new(0x38EE, new ushort[] { 0x000C }, "Akko V9 Dash Pro", PeripheralKind.Mouse, Channel, t => ReadChecksummed(t, true), Tested: true),
+        new(0x38EE, new ushort[] { 0x000F }, "Akko Dash V9 Ultra", PeripheralKind.Mouse, Channel, t => ReadChecksummed(t, true), Tested: true),
+        new(0x046A, new ushort[] { 0x00EA, 0x00E3 }, "CHERRY MX 3.0S Wireless", PeripheralKind.Keyboard, Channel, t => ReadChecksummed(t, false), Tested: true),
         new(0x046A, new ushort[] { 0x01B7, 0x01B2 }, "CHERRY MX-LP 2.1 Compact Wireless", PeripheralKind.Keyboard, Channel,
-            t => ReadChecksummed(t, false)),
-        new(0x373B, new ushort[] { 0x1012 }, "ATK Z87", PeripheralKind.Keyboard, Product("ATK Z87 Dongle"), t => ReadSequenced(t, 1000, sleepType: true)),
+            t => ReadChecksummed(t, false), Tested: true),
+        new(0x373B, new ushort[] { 0x1012 }, "ATK Z87", PeripheralKind.Keyboard, Product("ATK Z87 Dongle"), t => ReadSequenced(t, 1000, sleepType: true), Tested: true),
         new(0x373B, new ushort[] { 0x305F }, "ATK V100", PeripheralKind.Keyboard, Product("ATK V100 2.4G Dongle"),
-            t => ReadSequenced(t, 1000, sleepType: true)),
+            t => ReadSequenced(t, 1000, sleepType: true), Tested: true),
     };
 }

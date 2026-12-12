@@ -65,7 +65,7 @@ public static class CbmouseBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x088D, new ushort[] { 0x062E }, "AULA SC580", PeripheralKind.Mouse, Accept, ReadSc580),
-        new(0x089D, new ushort[] { 0x062F }, "AULA SC580", PeripheralKind.Mouse, Accept, ReadSc580),
+        new(0x088D, new ushort[] { 0x062E }, "AULA SC580", PeripheralKind.Mouse, Accept, ReadSc580, Tested: true),
+        new(0x089D, new ushort[] { 0x062F }, "AULA SC580", PeripheralKind.Mouse, Accept, ReadSc580, Tested: true),
     };
 }

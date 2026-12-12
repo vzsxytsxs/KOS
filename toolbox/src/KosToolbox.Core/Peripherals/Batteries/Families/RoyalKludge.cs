@@ -37,7 +37,7 @@ public static class RoyalKludgeBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x2E3C, new ushort[] { 0x00A6, 0x00E6 }, "Royal Kludge MG6 Pro", PeripheralKind.Mouse, Page(0xFF00), t => Read(t, false)),
-        new(0x2E3C, new ushort[] { 0x00A5, 0x00E5 }, "Royal Kludge MG6 Pro", PeripheralKind.Mouse, Page(0xFFF2), t => Read(t, true)),
+        new(0x2E3C, new ushort[] { 0x00A6, 0x00E6 }, "Royal Kludge MG6 Pro", PeripheralKind.Mouse, Page(0xFF00), t => Read(t, false), Tested: true),
+        new(0x2E3C, new ushort[] { 0x00A5, 0x00E5 }, "Royal Kludge MG6 Pro", PeripheralKind.Mouse, Page(0xFFF2), t => Read(t, true), Tested: true),
     };
 }

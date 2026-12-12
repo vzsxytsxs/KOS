@@ -51,6 +51,6 @@ public static class MaonoBattery
 
     public static readonly VendorBatteryModel[] Models =
     {
-        new(0x352F, new ushort[] { 0x040E }, "MAONO PD200W", PeripheralKind.Other, Accept, Read),
+        new(0x352F, new ushort[] { 0x040E }, "MAONO PD200W", PeripheralKind.Other, Accept, Read, Tested: true),
     };
 }

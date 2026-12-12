@@ -79,7 +79,7 @@ public static class SonixBattery
         new(vid, new[] { pid }, name, PeripheralKind.Keyboard,
             c => (iface < 0 || c.Interface == iface) && c.UsagePage == 0xFF60 && c.Usage == 0x0061
                  && c.OutputLength == PayloadLength + 1 && c.InputLength == PayloadLength + 1,
-            t => Read(t, deviceInfo: vid == 0x0C45));
+            t => Read(t, deviceInfo: vid == 0x0C45), Tested: true);
 
     public static readonly VendorBatteryModel[] Models =
     {
