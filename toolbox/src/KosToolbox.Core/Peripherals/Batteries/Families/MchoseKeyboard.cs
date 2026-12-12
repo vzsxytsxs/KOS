@@ -4,7 +4,7 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
 /// MCHOSE keyboards on the GLW receiver (3837:3033) and the Mix 87-III: report 0 (65/65) on 0001:0000 or FF31:0074. Request: flag 55,
-/// command 05 (func-config read), 00, checksum, size 38 (56), offset 00 00, 00; the checksum is the low byte of size + offset + payload
+/// command 05 (func-config read), 00, checksum, size 38 (56), offset 00 00, 00; checksum = (size + offset + payload bytes) & 0xFF
 /// (a read has none) = 38. Reply (id 0 at [0]): [1] AA, [2] 05, [4] checksum, [5] size (≥ 33), [6..7] offset 0, payload from [9]; the
 /// checksum covers [5..9+size). Payload byte 32 ([41]): level bits 0–6, charging bit 7. Two asks of 500 ms, 150 ms apart. Wire facts from
 /// Wireless Battery src/drivers/mchose_keyboard.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.

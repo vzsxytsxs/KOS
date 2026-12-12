@@ -28,7 +28,7 @@ public static class RogBattery
     {
         if (BatteryIo.Ask(t, rid, Request(keyboard), 500, r => NoAnswer(r) || Answers(r, keyboard)) is not { } r) return null;
         var battery = NoAnswer(r) ? null : keyboard ? DecodeKeyboard(r, offset) : DecodeMouse(r, offset, scale);
-        // A receiver channel (rid ≠ 0) gives the same "no answer" when nothing is paired, so only a direct one is shown asleep.
+        // A receiver channel (rid ≠ 0) answers "none" also with no device paired; only a direct link is reported asleep.
         return battery ?? (rid == 0 ? new PeripheralBattery(null, null, Asleep: true) : null);
     };
 

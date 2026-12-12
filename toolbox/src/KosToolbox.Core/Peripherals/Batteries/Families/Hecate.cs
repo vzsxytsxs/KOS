@@ -3,7 +3,7 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// HECATE G5 Max headset on its 2.4 GHz receiver (35BB:A00B) or USB cable (35BB:A211): FF02:0002, 64-byte reports. Request D0 35 BB 01
+/// HECATE G5 Max, receiver 35BB:A00B, cable 35BB:A211: FF02:0002, 64-byte reports. Request D0 35 BB 01
 /// (receiver) or E0 35 BB 01 (cable); reply within 800 ms: same id, 35 BB, 0A (receiver) or 07 (cable), 00 01, [6] percent 1–100, [7]
 /// charging. Wire facts from Wireless Battery src/drivers/hecate_mojhon.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>

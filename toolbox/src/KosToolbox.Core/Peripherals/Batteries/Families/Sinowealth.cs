@@ -5,7 +5,7 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// <summary>
 /// Sinowealth 2.4 GHz receivers (Redragon M690 Pro protocol): feature report 05 on a feature-only FF00:0001 collection of interface 1
 /// (8-byte report, no input or output reports; that shape is what tells it from other receivers on the same id). Request 05 cmd, then
-/// get feature 05 = 05 cmd .. . Link cmd 80: [2] = 1 when the mouse is linked. Battery cmd 90: [2] = 11, [3] percent. No charging bit.
+/// get feature 05 = 05 cmd .. . Link cmd 80: [2] = 1 linked. Battery cmd 90: [2] = 11, [3] percent. No charging bit.
 /// Wire facts from Wireless Battery src/drivers/sinowealth_receiver.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>
 public static class SinowealthBattery

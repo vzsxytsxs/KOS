@@ -13,7 +13,7 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// is read on the same handle, so only its level is asked.</item>
 /// <item>Cloud Alpha Wireless: 21 BB 03 → [3] = 1 offline; 21 BB 0C → [3] = 1 charging; 21 BB 0B → [3] percent; 1 s.</item>
 /// <item>Cloud Alpha 2 Wireless, Pulsefire Haste 2 family, Saga Pro: 52 01 → 53 01 [2] link; 50 02 → 51 02 [2] percent, [3] 1 charging (2
-/// full on the charger, mice only); 1 s. A mouse's dongle answers FF .. while it wakes the mouse: the query is repeated, up to 4 times.</item>
+/// = charged and still on power, mice only); 1 s. FF .. from a mouse dongle = not ready yet; asked again, 4 tries at most.</item>
 /// <item>Pulsefire Haste (original) and Dart: unnumbered 51 (report id 0), reply 51 ..; Haste [5] percent 1–100, [6] 1 or 2 charging (800
 /// ms); Dart only 51 00 00 03 [5] percent, [6] 1 charging (1 s).</item>
 /// <item>Cloud III S Wireless / Cloud Stinger 3 Wireless (64/64): 0C 02 03 01 00 cmd → [5] cmd, [6] value (FF invalid): 02 → 2 linked, 06 →
@@ -38,7 +38,7 @@ public static class HyperXBattery
     public static bool Cloud3SReply(ReadOnlySpan<byte> r, byte command) => r.Length >= 7 && r[0] == 0x0C && r[5] == command && r[6] != 0xFF;
     public static bool UnnumberedReply(ReadOnlySpan<byte> r) => r.Length >= 7 && r[1] == 0x51;
 
-    /// <summary>Haste 2 / Saga Pro / Alpha 2 battery reply 51 02: [2] percent, [3] 1 charging (<paramref name="mouse"/>: 2 = full on the charger, also charging).</summary>
+    /// <summary>Haste 2 / Saga Pro / Alpha 2 battery reply 51 02: [2] percent, [3] 1 charging (<paramref name="mouse"/>: 2 = charged on power, counted as charging).</summary>
     public static PeripheralBattery? NgenuityBattery(ReadOnlySpan<byte> r, bool mouse) =>
         r[2] <= 100 ? new PeripheralBattery(r[2], r[3] == 1 || mouse && r[3] == 2) : null;
 

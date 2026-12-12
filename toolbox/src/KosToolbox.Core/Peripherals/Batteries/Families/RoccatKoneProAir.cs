@@ -3,7 +3,7 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// ROCCAT Kone Pro Air on its 2.4 GHz dongle (FF00) and on its cable (FF13, interface 1): unnumbered 64-byte reports. Request 90 0A, reply
+/// ROCCAT Kone Pro Air, dongle (FF00) or cable (FF13, interface 1): unnumbered 64-byte reports. Request 90 0A, reply
 /// 90 0A 04 00 00 level (KOS offsets: [1..3], level [6], 1–100); 90 0A 03 = the mouse is asleep. On the cable it is charging. Wire facts
 /// from Wireless Battery src/drivers/roccat.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>

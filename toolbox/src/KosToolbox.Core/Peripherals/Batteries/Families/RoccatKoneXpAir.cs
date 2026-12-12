@@ -5,7 +5,7 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// <summary>
 /// ROCCAT Kone XP Air on its cable: feature report 06 on FF03:FF00 of interface 2, 30 bytes. Request 06 target command op length = 06 00 44
 /// 07 00 (battery read, target 0 = the mouse on its cable), get feature 06 after 90 ms. Reply 06 target 44 status: status 08 = OK, [6] = 0 on
-/// the cable or charging, 1 over 2.4 GHz, [7] = percent (rounded to 10 by the firmware). Wire facts from Wireless Battery src/drivers/roccat.cpp
+/// the cable or charging, 1 over 2.4 GHz, [7] = percent (in steps of 10). Wire facts from Wireless Battery src/drivers/roccat.cpp
 /// and roccat_xp_air_protocol.h at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>
 public static class RoccatKoneXpAirBattery

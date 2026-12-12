@@ -106,13 +106,17 @@ public static class AirohaRaceBattery
     public static int? FindResult(ReadOnlySpan<byte> r)
     {
         if (r.Length < 9 || r[0] != InId) return null;
-        for (var i = 3; i + 6 <= r.Length;)
+        var at = 3; // RACE bytes start after id, count and 80
+        while (at + 6 <= r.Length)
         {
-            if (r[i] != Head) { i++; continue; }
-            var length = r[i + 2] | r[i + 3] << 8;
-            if (length < 2 || i + 4 + length > r.Length) break;
-            if (r[i + 1] == Result && (r[i + 4] | r[i + 5] << 8) == BatteryId && length >= 5 && r[i + 6] == 0 && r[i + 8] <= 100) return r[i + 8];
-            i += 4 + length;
+            if (r[at] != Head) { at++; continue; }
+            var end = at + 4 + System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(r.Slice(at + 2, 2));
+            if (end < at + 6 || end > r.Length) return null; // a frame shorter than its id, or cut off
+            // body: id (2, LE), status, then the result bytes; the level is the body's fifth byte
+            var body = r[(at + 4)..end];
+            var isBattery = r[at + 1] == Result && body.Length >= 5 && System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(body) == BatteryId;
+            if (isBattery && body[2] == 0 && body[4] <= 100) return body[4];
+            at = end;
         }
         return null;
     }

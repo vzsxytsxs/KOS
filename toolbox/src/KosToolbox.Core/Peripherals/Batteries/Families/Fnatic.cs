@@ -3,9 +3,9 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// FNATIC BOLT on its 2.4 GHz receiver (2F0E:0203): interface 1, 00FF:0001, unnumbered 65-byte reports. Request 0C (report id 0); reply
-/// within 1200 ms, 65 bytes with the id: [1] 0C, [2] percent. No charging flag. The cable (2F0E:0204) is never asked: its reply can say
-/// 100 % all along. Wire facts from Wireless Battery src/drivers/fnatic_eweadn_x23.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
+/// FNATIC BOLT, receiver 2F0E:0203: interface 1, 00FF:0001, unnumbered 65-byte reports. Request 0C (report id 0); reply
+/// within 1200 ms, 65 bytes with the id: [1] 0C, [2] percent. No charging flag. The cable (2F0E:0204) is never asked: on the cable it may report
+/// 100 % throughout. Wire facts from Wireless Battery src/drivers/fnatic_eweadn_x23.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>
 public static class FnaticBattery
 {

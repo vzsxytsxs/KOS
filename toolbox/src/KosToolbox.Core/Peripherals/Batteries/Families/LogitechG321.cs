@@ -5,7 +5,7 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// <summary>
 /// Logitech G321 LIGHTSPEED headset over its receiver: feature report 24 "2B 00" (a read the receiver relays to the headset) on interface
 /// 3, FF00:0212; the headset answers with input report 27 2B 00 0B, six address bytes, four version bytes, then the percent at [14].
-/// No charging flag; no answer within 800 ms means the headset is off or out of range. Wire facts from Wireless Battery
+/// No charging flag; silence for 800 ms = no reading. Wire facts from Wireless Battery
 /// src/drivers/logitech_centurion.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>
 public static class LogitechG321Battery

@@ -3,9 +3,9 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// Fractal Design Scape headset, on its 2.4 GHz dongle (36BC:0001) or its USB cable (36BC:2001): output report 02 on FF00:0001 (64 bytes),
+/// Fractal Design Scape: dongle 36BC:0001, cable 36BC:2001; output report 02 on FF00:0001 (64 bytes),
 /// 02 type 21 = GET_DEVICE_STATE of type 11 (dongle) or F1 (headset, relayed by the dongle over the air). Reply input report 02 type 21,
-/// at least 24 bytes: dongle [4] = 1 when the headset is linked; headset [15] percent, [23] = 1 on the USB cable (read as charging).
+/// at least 24 bytes: dongle [4] = 1 linked (else 0); headset [15] percent, [23] = 1 on the USB cable (read as charging).
 /// The dongle is asked first, then the headset; up to 1 s each, both within <see cref="BatteryIo.MaxSilentMs"/>. Wire facts from Wireless
 /// Battery src/drivers/fractal.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>
@@ -31,7 +31,7 @@ public static class FractalBattery
         if (!cable)
         {
             if (Ask(Dongle) is not { } dongle) return null;
-            if (!Linked(dongle)) return new PeripheralBattery(null, null, Asleep: true); // headset off, out of range or on its stand
+            if (!Linked(dongle)) return new PeripheralBattery(null, null, Asleep: true); // dongle reports no link: treated as asleep
         }
         return Ask(Headset) is { } r ? DecodeHeadset(r) : null;
     };

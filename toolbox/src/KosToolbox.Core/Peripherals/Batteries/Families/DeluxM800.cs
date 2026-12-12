@@ -3,7 +3,7 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// Delux M800 Pro and the original Ninjutso Sora (same receiver; its product string contains "sora"): feature report 0C on FF00:0001
+/// Two mice on one receiver id, Delux M800 Pro and first-generation Ninjutso Sora (the Sora's product string contains "sora"): feature report 0C on FF00:0001
 /// (≥ 33 bytes). Request 0C 01 20 00 &lt;sequence&gt; (the receiver wants a new sequence number each time), 20 ms, get 0C. Reply [0] 0C,
 /// [2] 20, [6] link, [18] level, [19] state (0 on battery, 1 charging, 2 full). A receiver whose first reply has link 0 is asked once more.
 /// Full gives 100 % charging; otherwise only a level above 0 is a reading. Wire facts from Wireless Battery src/drivers/misc_mice.cpp

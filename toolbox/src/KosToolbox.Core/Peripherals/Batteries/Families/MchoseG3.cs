@@ -5,8 +5,8 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// <summary>
 /// The "55 30 A5" battery frame on FF01:0010 (65/65, report id 0): MCHOSE G3 V2 sends 55 30 A5 0B 2E 01 01 01 and listens 1000 ms;
 /// AJAZZ AJ139 tries 55 30 A5 2E 2E (700 ms), then 55 30 A5 0B 2E 01 01 (800 ms). Reply (id 0 at [0]): [1] AA, [2] 30, [9] level,
-/// [10] charging; other AA pushes (AA FA, AA ED) are skipped. G3 V2: level 1–100, charging = 1. AJ139: level ≤ 100, charging ≠ 0, and 0
-/// from the dongle means the mouse is off. Shared with the VGN Yongjiaxin rows. Wire facts from Wireless Battery
+/// [10] charging; other AA pushes (AA FA, AA ED) are skipped. G3 V2: level 1–100, charging = 1. AJ139: level ≤ 100, charging ≠ 0, and a
+/// level of 0 from a receiver = no mouse linked. Shared with the VGN Yongjiaxin rows. Wire facts from Wireless Battery
 /// src/drivers/mchose_g3.cpp and misc_mice.cpp (PollAjazzAj139) at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>
 public static class MchoseG3Battery

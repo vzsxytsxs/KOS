@@ -31,7 +31,7 @@ public static class ScyroxBattery
     static PeripheralBattery? Read(IHidTransport t)
     {
         var r = BatteryIo.Ask(t, ReportId, Request(), 1500, x => Ends(x) || IsActive(x));
-        t.FlushQueue(); // the rest of the profile stream
+        t.FlushQueue(); // drop the remaining profile reports
         return r is null ? null : Decode(r);
     }
 

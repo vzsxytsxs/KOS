@@ -5,8 +5,8 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// <summary>
 /// Sonix-based Pulsar mice (X2 V3 and X2 V3 eS on their cables, the Feinmann FO1 8K dongle): feature report 0 on FFFF:0001 of interface 3,
 /// a 64-byte packet 00 category register sub .. sum lo, sum hi (16-bit sum of packet bytes 0..61). Battery read = 08 81 01; set it, then get
-/// feature 0 until the reply echoes it at [2..4] with status [1] = 01 (02 = pending). Level at [7] (FF = none); 0 from a dongle = mouse off or
-/// out of range. The cables are on power. Wire facts from Wireless Battery src/drivers/pulsar.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
+/// feature 0 until the reply echoes it at [2..4] with status [1] = 01 (02 = pending). Level at [7] (FF = none); a 0 through a dongle = no mouse
+/// linked. The cables are on power. Wire facts from Wireless Battery src/drivers/pulsar.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>
 public static class PulsarSonixBattery
 {

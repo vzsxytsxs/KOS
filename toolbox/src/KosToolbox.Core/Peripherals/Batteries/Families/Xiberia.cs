@@ -3,7 +3,7 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// XIBERIA T7, K06S, K03S and T10 headset receivers (VID 36F9): report 55 on FF90:0001, 64-byte input and output reports (the source also
+/// XIBERIA T7, K06S, K03S and T10 headset receivers (VID 36F9): report 55 on FF90:0001, in/out reports of 64 bytes (the source also
 /// tries FF82, where a K06S refused the write). Battery query 55 65 00 00: reply 55 65 00 [3] percent 1–100 (0 is the request read back).
 /// If that gives nothing, status read 55 10 01: reply 55 10 01 .. [4] link (1 = on 2.4 GHz; 0 offline, 2 wired) .. [7] percent in bits
 /// 0–6. 500 ms each; replies are exactly 64 bytes. No charging flag. Wire facts from Wireless Battery src/drivers/headset_chips.cpp and

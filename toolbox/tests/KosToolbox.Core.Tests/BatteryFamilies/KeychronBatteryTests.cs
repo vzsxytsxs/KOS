@@ -67,7 +67,7 @@ public class KeychronBatteryTests
         Assert.Null(KeychronBattery.DecodePower(0, strict: true));
         Assert.True(KeychronBattery.MouseInSlot(Bm25Slot, strict: true));
         Assert.True(KeychronBattery.MouseInSlot(M6sSlot, strict: true));
-        Assert.False(KeychronBattery.MouseInSlot(F("B6 03 00 34 34 99 D0 01"), strict: true)); // neither a BM25 nor an M6
+        Assert.False(KeychronBattery.MouseInSlot(F("B6 03 00 34 34 99 D0 01"), strict: true)); // slot pid is not a BM25 / M6 one
         Assert.False(KeychronBattery.MouseInSlot(F("B6 03 00 34 34 62 D0 00"), strict: true)); // offline
         Assert.False(KeychronBattery.MouseInSlot(F("B5 03 00 34 34 60 12 01"), strict: false)); // a Q6 Ultra 8K keyboard
     }
@@ -81,7 +81,7 @@ public class KeychronBatteryTests
         Assert.Equal(new PeripheralBattery(66, false), Read(Ffc1(0xD029), "Keychron mouse", Answer(M6OnLinkKm, Power("B3", "42"))).Battery);
         Assert.Equal(new PeripheralBattery(72, true), Read(Ffc1(0xD05A), "Keychron mouse", Answer(Slot0Connected, Power("B3", "C8"))).Battery);
         (battery, sent, _) = Read(Ffc1(0xD05A), "Keychron mouse", Answer(Slot0Off, Power("B3", "32")));
-        Assert.Null(battery); // mouse off: base info not asked
+        Assert.Null(battery); // no mouse: B3 06 is not sent
         Assert.Equal(AskSlots, Assert.Single(sent));
     }
 

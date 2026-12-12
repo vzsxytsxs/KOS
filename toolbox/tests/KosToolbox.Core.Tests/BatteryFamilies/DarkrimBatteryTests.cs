@@ -45,12 +45,18 @@ public class DarkrimBatteryTests
         foreach (var value in new byte[] { 0, 100, 0x80, 0xE4 })
             Assert.Equal(new PeripheralBattery(value & 0x7F, (value & 0x80) != 0), DarkrimBattery.Decode(Frame(5, value), 5));
         Assert.Null(DarkrimBattery.Decode(Frame(5, 101), 5));
-        // tests/darkrim_driver_test.cpp: wrong magic, sequence, command, type, index, count, length, TLV and CRC bytes are rejected.
-        foreach (var index in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13 })
+        // The faults tests/darkrim_driver_test.cpp rejects, one per copy of a good frame: the byte changed, the bits flipped, and whether
+        // the CRC is made right again (so only the field itself is wrong).
+        (int At, byte Flip, bool Resealed)[] faults =
+        {
+            (0, 1, true), (1, 1, true), (2, 1, true), (3, 1, true), (4, 1, true), (5, 1, true), (6, 2, true),
+            (7, 1, false), (8, 1, false), (9, 1, true), (10, 1, true), (12, 1, false), (13, 1, false),
+        };
+        foreach (var (at, flip, resealed) in faults)
         {
             var bad = Frame(5, 40);
-            bad[index] ^= (byte)(index == 6 ? 2 : 1);
-            if (index < 7 || index == 9 || index == 10) Seal(bad);
+            bad[at] ^= flip;
+            if (resealed) Seal(bad);
             Assert.Null(DarkrimBattery.Decode(bad, 5));
         }
         Assert.Null(DarkrimBattery.Decode(new byte[8], 5));

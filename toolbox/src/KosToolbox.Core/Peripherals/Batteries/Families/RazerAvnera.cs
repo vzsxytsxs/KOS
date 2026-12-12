@@ -24,7 +24,7 @@ public static class RazerAvneraBattery
     public static PeripheralBattery? Decode(ReadOnlySpan<byte> r) =>
         !IsFresh(r) ? null
         : (r[12] << 8 | r[13]) == 0 ? new PeripheralBattery(null, null, Asleep: true)
-        : r[11] == 0x09 ? new PeripheralBattery(null, true) // a receiver can jump to 80 % as soon as charging starts
+        : r[11] == 0x09 ? new PeripheralBattery(null, true) // while charging the receiver's level is not trusted (it may read 80 % at once)
         : r[11] == 0x06 ? new PeripheralBattery(100, true)
         : r[14] <= 100 ? new PeripheralBattery(r[14], false)
         : null;

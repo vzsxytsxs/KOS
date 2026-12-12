@@ -50,7 +50,7 @@ public static class EweadnBattery
         if (linkCheck)
         {
             if (Ask(t, Link, 0x00, rk) is not { } linked) return null;
-            if (linked != 1) return new PeripheralBattery(null, null, Asleep: true); // receiver says the mouse is off or out of range
+            if (linked != 1) return new PeripheralBattery(null, null, Asleep: true); // link byte 0: no mouse behind the receiver now
         }
         return Ask(t, Battery, BatterySub, rk) is { } data ? Decode(data) : null;
     };

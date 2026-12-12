@@ -3,7 +3,7 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// VAXEE receivers and the ZYGEN NP-01S V2 cable: feature report 0E on FF05:0001 (64 bytes). Request 0E A5 cmd 01 01 (01 = read; 02 would
+/// VAXEE receivers; ZYGEN NP-01S V2 cable: feature report 0E on FF05:0001 (64 bytes). Request 0E A5 cmd 01 01 (01 = read; 02 would
 /// be a write and is never sent), reply 0E A5 cmd .. 01 value. Battery cmd 0B: value 0–20, ×5 %; charging cmd 10: value ≠ 0. Wire facts
 /// from Wireless Battery src/drivers/vaxee.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>

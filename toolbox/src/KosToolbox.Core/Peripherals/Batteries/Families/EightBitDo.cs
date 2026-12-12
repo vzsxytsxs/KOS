@@ -3,9 +3,9 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// 8BitDo Retro 87 Mechanical Keyboard X on its USB cable (2DC8:2028): the status request 8BitDo's software sends, output report 81 on
+/// Keyboard 2DC8:2028 (8BitDo Retro 87 Mechanical Keyboard X, cable): the vendor software's status request, output report 81 on
 /// FFA0:0001 (64 bytes): 81 04 0A; reply input report 02: 02 04 03 0A 06 .. [10] percent (0–100). 02 04 C0 means "not available";
-/// the receiver also streams 02 04 03 09 .. on its own, which is skipped. 300 ms wait. On the cable the keyboard charges until 100 %.
+/// unrequested 02 04 03 09 .. frames come in too and are ignored. 300 ms wait. On the cable the keyboard charges until 100 %.
 /// The receiver (2DC8:202E) shares its id with the Ultimate 3-mode controller and is told apart only by the device's other collections,
 /// so it isn't listed. Wire facts from Wireless Battery src/drivers/eightbitdo.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>

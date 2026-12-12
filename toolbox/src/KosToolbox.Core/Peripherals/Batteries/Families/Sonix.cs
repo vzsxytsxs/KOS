@@ -3,9 +3,9 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// SONiX keyboards on their 2.4 GHz dongle: unnumbered 33-byte reports on FF60:0061 (the interface the dongle's row names). Request
+/// SONiX-based keyboard receivers: unnumbered 33-byte reports on FF60:0061 (the interface the dongle's row names). Request
 /// 20 01 00 .. with [31] = byte sum of [0..30] (0x21); reply echoes 20 01 00 and carries the level at payload [3] (KOS [4]): 1–100 is the
-/// level, 0 or above 100 means the keyboard is off, out of range or not in 2.4 GHz mode. The 0C45 dongles that answer no level are asked
+/// level, 0 or > 100 = no reading (keyboard asleep, or not in wireless mode). The 0C45 dongles that answer no level are asked
 /// with AJAZZ's GET_DEVICE_INFO instead: AA 10 18 addr_lo addr_hi 00 last (addr 0 then 24, last 0 then 1), reply 55 10 18 addr_lo
 /// addr_hi with 24 data bytes at payload [8]; in the 48 joined bytes [16] work mode (≤ 3), [17] level, [18] charging. Every request is a
 /// read; one deadline of 1.5 s covers the retry and both info packets. Wire facts from Wireless Battery src/drivers/sonix.cpp at
@@ -60,7 +60,7 @@ public static class SonixBattery
             return left > 0 ? BatteryIo.Ask(t, 0, payload, left, accept) : null;
         }
         byte? level = null;
-        for (var attempt = 0; attempt < 2 && level is null; attempt++) // the first request after idle can go unanswered
+        for (var attempt = 0; attempt < 2 && level is null; attempt++) // one retry: an idle dongle may drop the first request
             level = Ask(LevelRequest(), r => Level(r) is not null) is { } r ? Level(r) : null;
         if (deviceInfo && level is null or 0)
         {

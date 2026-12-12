@@ -4,7 +4,7 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// MCHOSE mice of the M HUB "inverted" protocol on FF01:0001 (feature ≥ 65 bytes): every byte after the report id is sent and answered
+/// MCHOSE mice of the M HUB "inverted" protocol on FF01:0001 (feature ≥ 65 bytes): the request and reply bytes past the id travel
 /// XOR FF. Request: status command 06 → [1] F9, padding FF; report 12 first, then 11 (the A5 Ultra only on 11); 120 ms between set and
 /// get, 100 ms between attempts, sent again for every attempt. Reply [1] F9, payload p = [2..12] XOR FF: p0–1 paired vendor id, p2–3
 /// model, p8 flags, p9 level, p10 charging. An all-zero payload is the receiver saying its mouse is asleep. The paired vendor id must be

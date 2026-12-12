@@ -9,7 +9,7 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// report), then get feature 51 every 40 ms, up to 5 times, until 51 06: [2] 01 ok, [4..5] vendor 3434 (LE), [11] percent, [12] 01
 /// charging.</item>
 /// <item>Launcher "8k" on FFC1:0001 (numbered 64-byte reports): output report B5 03 lists the receiver's slots (at [3], [8], [13]: vid LE,
-/// pid LE, status), then B3 06 returns the mouse's base info, [20] bit 7 charging, bits 0–6 percent; 600 ms each. Ultra-Link 8K, Link-KM
+/// pid LE, status), then B3 06 = base info of the mouse, [20] bit 7 charging, bits 0–6 percent; 600 ms each. Ultra-Link 8K, Link-KM
 /// and TurboLink receivers need a slot with a device (not the Q6 Ultra 8K keyboard, 1260) and a percent 1–100; on Link-KM (D026) the
 /// replies must be B6 / B4 and the slot a BM25 (D062) or M6 (D064) with status 1, and a power byte 0 is no reading. On a cable no slots
 /// are asked.</item>

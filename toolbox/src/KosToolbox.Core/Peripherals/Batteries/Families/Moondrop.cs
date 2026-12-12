@@ -3,7 +3,7 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// MOONDROP GM01 Pro over its 2.4 GHz dongle (WalkPlay, 000C:0001 with out ≥ 4 and in ≥ 10): report 4B, [1] 80 = read (01 would write
+/// MOONDROP GM01 Pro, WalkPlay dongle ( 000C:0001 with out ≥ 4 and in ≥ 10): report 4B, [1] 80 = read (01 would write
 /// and is never sent), [2] command, [3] payload length. Link 31: reply 4B 80 31 01 &lt;link&gt;, 0 = the headset left the dongle (cable or
 /// off). Battery 27: reply 4B 80 27 06 00 00 00 00 &lt;link&gt; &lt;level&gt;, link ≠ 0. No charging flag. 400 ms each. Wire facts from Wireless
 /// Battery src/drivers/moondrop.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.

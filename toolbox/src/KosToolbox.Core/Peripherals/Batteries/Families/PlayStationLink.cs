@@ -3,8 +3,8 @@ using KosToolbox.Core.Peripherals.Hid;
 namespace KosToolbox.Core.Peripherals.Batteries;
 
 /// <summary>
-/// PULSE Explore earbuds on the PlayStation Link USB adapter: three feature reads on FF01:0020 (64-byte reports), nothing set. 82: [1] = 01
-/// while a device is connected. A0: the device's name in ASCII from [1]; only "PULSE Explore" is read (the PULSE Elite's layout is unknown).
+/// PULSE Explore earbuds through Sony's PlayStation Link adapter: three feature reads on FF01:0020 (64-byte reports), nothing set. 82: [1] = 01
+/// with earbuds linked. A0: the device's name in ASCII from [1]; only "PULSE Explore" is read (the PULSE Elite's layout is unknown).
 /// B0: [55] holds both earbud levels on 0–15, low nibble left, high nibble right; percent = (n × 100 + 7) / 15, the lower bud shown.
 /// Wire facts from Wireless Battery src/drivers/playstation_link.cpp at 1f964ae12d515db57d58ed150707927ab30bf7b9.
 /// </summary>

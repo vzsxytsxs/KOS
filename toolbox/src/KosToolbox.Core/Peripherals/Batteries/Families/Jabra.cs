@@ -5,7 +5,7 @@ namespace KosToolbox.Core.Peripherals.Batteries;
 /// <summary>
 /// Jabra headsets over Jabra's GN protocol, on the vendor collection FF00:0005 (64-byte report 05): request 05 dst 00 seq 46 class op,
 /// reply 05 00 dst seq (C0 | len) class op payload.. (len counts from [1]); class FE = NAK with the reason in [6]. Battery = class 12 op 02,
-/// payload [flags][level]: flags bit 0 charging, level 0–100. Addresses: 04 = the headset behind a Link dongle, 08 = a headset on its own
+/// payload [flags][level]: flags bit 0 charging, level 0–100. Addresses: 04 = the headset behind a Link dongle, 08 = a headset plugged in directly
 /// cable. A collection whose product string names a "Link" is asked at 04 first, the others at 08 first; a NAK at 04 from a dongle (or
 /// reason F3, peer offline) means the headset is off. 700 ms per address. Wire facts from Wireless Battery src/drivers/jabra.cpp at
 /// 1f964ae12d515db57d58ed150707927ab30bf7b9; the two products the source names as verified (it asks every Jabra product).
