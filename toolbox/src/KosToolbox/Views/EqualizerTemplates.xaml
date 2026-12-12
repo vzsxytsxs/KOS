@@ -178,6 +178,34 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Find my headphones (decision 0057): what leaves the PC is said before the click; the list comes on the click, the search runs here,
+                     the chosen model's file comes on Add and goes through the same checks as Import a correction file beside it. -->
+                <Border Style="{StaticResource Card}" IsEnabled="{Binding IsEditable}" Visibility="{Binding CanFind, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Right">
+                                <Button Content="{x:Static t:Txt.EqFind}" Command="{Binding FindCommand}" Margin="0,0,8,0" />
+                                <Button Content="{x:Static t:Txt.EqImportCorrection}" Command="{Binding ImportFileCommand}" ToolTip="{x:Static t:Txt.EqImportCorrectionTip}"
+                                        AutomationProperties.HelpText="{x:Static t:Txt.EqImportCorrectionTip}" />
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.EqFindTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.EqFindNote}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <StackPanel Margin="0,10,0,0" Visibility="{Binding IsFinding, Converter={StaticResource BoolToVis}}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="{x:Static t:Txt.Close}" Command="{Binding CloseFindCommand}" Margin="8,0,0,0" />
+                                <TextBox Text="{Binding FindQuery, UpdateSourceTrigger=PropertyChanged, Delay=150}" AutomationProperties.Name="{x:Static t:Txt.EqFindSearch}" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding FindStatus}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Visibility="{Binding FindStatus, Converter={StaticResource NotEmptyToVis}}" />
+                            <ListBox x:Name="FindList" Style="{StaticResource DataList}" ItemsSource="{Binding FindResults}" SelectedItem="{Binding FindPick, Mode=TwoWay}"
+                                     SelectionMode="Single" MaxHeight="220" Margin="0,8,0,0" AutomationProperties.Name="{x:Static t:Txt.EqFindResults}"
+                                     Visibility="{Binding HasItems, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="{x:Static t:Txt.EqFindAdd}" Command="{Binding AddCorrectionCommand}" HorizontalAlignment="Right" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
                 <!-- Editor: the active profile's name, its type and its bands, applied live (saved and played once the edits rest). -->
                 <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.EqEditorTitle}" Tag="{Binding ActiveItem.Label}" Padding="14,0,14,14" Margin="0,0,0,12"
                           Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}">

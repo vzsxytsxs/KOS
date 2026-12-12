@@ -143,7 +143,42 @@ public static partial class Txt
     public static string EqFileFilter => L("Equalizer text (*.txt)|*.txt|All files (*.*)|*.*", "Texto de equalizador (*.txt)|*.txt|Todos os arquivos (*.*)|*.*");
     public static string EqImportDialogTitle => L("Import an equalizer profile", "Importar um perfil de equalizador");
     public static string EqExportDialogTitle => L("Export the profile", "Exportar o perfil");
-    public static string EqImportTooBig => L("The file is larger than 1 MB: not an equalizer profile.", "O arquivo tem mais de 1 MB: não é um perfil de equalizador.");
+    public static string EqImportTooBigKb(int kb) => L($"The file is larger than {kb} KB: not an equalizer profile.", $"O arquivo tem mais de {kb} KB: não é um perfil de equalizador.");
+    public static string EqImportNotText => L("Not a text file: nothing was imported.", "Não é um arquivo de texto: nada foi importado.");
+    public static string EqImportOutOfRange(string problem) => L($"Not imported: {problem}", $"Não importado: {problem}");
+    public static string EqImportCorrection => L("Import a correction file…", "Importar um arquivo de correção…");
+    public static string EqImportCorrectionTip => L("A model's ParametricEQ.txt from the AutoEq project's site, or any Equalizer APO text: it becomes a profile.",
+        "O ParametricEQ.txt de um modelo, do site do projeto AutoEq, ou qualquer texto do Equalizer APO: vira um perfil.");
+    public static string EqFindTitle => L("Headphones", "Fones de ouvido");
+    public static string EqFind => L("Find my headphones", "Encontrar meus fones");
+    public static string EqFindNote => L("A ready-made correction for your model, from the AutoEq project, saved as a profile you can edit and delete. Only when you click: the list of models (about 0.5 MB), then the chosen model's file, from raw.githubusercontent.com over HTTPS. The second address names the chosen model, and GitHub sees this PC's IP address as any site does; nothing else is sent, and the search runs on this PC.",
+        "Uma correção pronta para o seu modelo, do projeto AutoEq, salva como um perfil que dá para editar e apagar. Só ao clicar: a lista de modelos (cerca de 0,5 MB) e depois o arquivo do modelo escolhido, de raw.githubusercontent.com por HTTPS. O segundo endereço traz o nome do modelo escolhido, e o GitHub vê o IP deste PC como qualquer site; nada mais é enviado, e a busca roda neste PC.");
+    public static string EqFindSearch => L("Model", "Modelo");
+    public static string EqFindTimedOut(int seconds) => L($"no complete answer in {seconds} s", $"sem resposta completa em {seconds} s");
+    public static string EqFindListChanged => L("Refused: the list of models isn't the one this Toolbox knows (its content changed). Use Import a correction file.",
+        "Recusado: a lista de modelos não é a que este Toolbox conhece (o conteúdo mudou). Use Importar um arquivo de correção.");
+    public static string EqFindOddBand => L("Not added: this correction has a band outside 20 Hz to 20 kHz, or one switched off, which a downloaded correction may not have.",
+        "Não adicionado: esta correção tem uma banda fora de 20 Hz a 20 kHz, ou uma desligada, o que uma correção baixada não pode ter.");
+    public static string EqFindTooLoud(string peak) => L($"Not added: this correction would make the sound louder (up to +{peak} dB with its preamp). A downloaded correction may only lower it.",
+        $"Não adicionado: esta correção deixaria o som mais alto (até +{peak} dB com o preamp). Uma correção baixada só pode baixá-lo.");
+    public static string EqFindResults => L("Models found", "Modelos encontrados");
+    public static string EqFindAdd => L("Add this correction", "Adicionar esta correção");
+    public static string EqFindLoading => L("Downloading the list of models…", "Baixando a lista de modelos…");
+    public static string EqFindTypeModel(int count) => L($"{count:N0} models. Type your headphones' brand and model.", $"{count:N0} modelos. Digite a marca e o modelo dos fones.");
+    public static string EqFindNone => L("No model has every word of the search. Try fewer words, or Import a correction file.", "Nenhum modelo tem todas as palavras da busca. Tente menos palavras, ou Importar um arquivo de correção.");
+    public static string EqFindAdding(string model) => L($"Downloading the correction for {model}…", $"Baixando a correção de {model}…");
+    public static string EqFindAdded(string profile, string source) => L($"Added {profile}: an AutoEq result, measured by {source}.", $"{profile} adicionado: um resultado do AutoEq, medido por {source}.");
+    public static string EqFindWrongHost(string host) => L($"Refused: only raw.githubusercontent.com is asked, not {host}.", $"Recusado: só raw.githubusercontent.com é consultado, não {host}.");
+    public static string EqFindNoAnswer(string host, string error) => L($"{host} didn't answer ({error}). Check the connection, or use Import a correction file.", $"{host} não respondeu ({error}). Verifique a conexão, ou use Importar um arquivo de correção.");
+    public static string EqFindRedirect(string host) => L($"Refused: the answer sent the request elsewhere ({host}); KOS doesn't follow it.", $"Recusado: a resposta mandou o pedido para outro lugar ({host}); o KOS não segue.");
+    public static string EqFindGone => L("That file isn't there any more (the project may have moved it). Search the list again in a new run of KOS Toolbox, or use Import a correction file.",
+        "Esse arquivo não está mais lá (o projeto pode ter mudado de lugar). Busque de novo numa nova execução do KOS Toolbox, ou use Importar um arquivo de correção.");
+    public static string EqFindStatus(int code) => L($"The server answered {code}: nothing was downloaded.", $"O servidor respondeu {code}: nada foi baixado.");
+    public static string EqFindNotText(string type) => L($"Refused: the answer isn't text ({type}).", $"Recusado: a resposta não é texto ({type}).");
+    public static string EqFindTooBig(int kb) => L($"Refused: the answer is larger than {kb} KB.", $"Recusado: a resposta tem mais de {kb} KB.");
+    public static string EqFindListEmpty => L("The list has no model KOS can read (its format may have changed). Use Import a correction file.", "A lista não tem nenhum modelo que o KOS consiga ler (o formato pode ter mudado). Use Importar um arquivo de correção.");
+    public static string AboutHeadphones => L("Find my headphones (Audio › Equalizer) uses the AutoEq project's results (github.com/jaakkopasanen/AutoEq, its code under the MIT license); each correction comes from the measurements of the source the Toolbox names when it adds it.",
+        "Encontrar meus fones (Áudio › Equalizador) usa os resultados do projeto AutoEq (github.com/jaakkopasanen/AutoEq, código sob a licença MIT); cada correção vem das medições da fonte que o Toolbox informa ao adicioná-la.");
     public static string EqImportNothing => L("Nothing to import: no Preamp, Filter or GraphicEQ line was understood.", "Nada para importar: nenhuma linha Preamp, Filter ou GraphicEQ foi entendida.");
     public static string EqImported(string profile) => L($"Imported {profile}.", $"{profile} importado.");
     public static string EqImportFailed(string error) => L($"Importing failed: {error}", $"Falha ao importar: {error}");
