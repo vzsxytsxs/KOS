@@ -125,6 +125,8 @@ internal static class Native
     public struct ModuleInfo { public IntPtr BaseOfDll; public uint SizeOfImage; public IntPtr EntryPoint; }
 
     // ---------- system ----------
+    /// <summary>Logical processors in every group with 0xFFFF (ALL_PROCESSOR_GROUPS).</summary>
+    [DllImport("kernel32.dll")] public static extern uint GetActiveProcessorCount(ushort group);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetSystemCpuSetInformation(IntPtr info, int length, out int returned, IntPtr process, uint flags);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);

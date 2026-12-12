@@ -53,6 +53,9 @@ public sealed class GamemodeSystemSettings
     public bool NormalizePriorities { get; set; } = true;
     /// <summary>Thread director: a short interrupt trace (once a minute outside gamemode) keeps the busiest threads off the processors with the most DPC/ISR work.</summary>
     public bool AvoidInterrupts { get; set; } = true;
+    /// <summary>Thread director: one physical core outside the game's is kept for the desktop compositor (dwm.exe), which goes on it while the game is directed.
+    /// Off by default and not recommended: it takes a core from the game and every other program (see <see cref="Core.ThreadDirector.CompositorCore"/>).</summary>
+    public bool CompositorCore { get; set; }
     /// <summary>The governor's readings (GPU, CPU, memory) on RivaTuner Statistics Server's on-screen display, with RTSS's own FPS. Needs RTSS running.</summary>
     public bool RtssOsd { get; set; }
     /// <summary>RTSS's global frame limit while gamemode is on, in frames per second (0 = RTSS's own setting stays). Put back on disable if still as set.</summary>

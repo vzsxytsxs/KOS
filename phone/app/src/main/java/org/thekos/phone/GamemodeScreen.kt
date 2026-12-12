@@ -86,7 +86,7 @@ private fun Director(s: PcState) {
     }
 }
 
-/** One logical processor: the game's, a thread's own (raised, with its load), avoided (dashed), kept free, or another program's. */
+/** One logical processor: the game's, a thread's own (raised, with its load), avoided (dashed), kept free, kept for the desktop compositor, or another program's. */
 @Composable
 private fun Core(c: DirectorCore, modifier: Modifier) {
     val shape = RoundedCornerShape(12.dp)
@@ -107,6 +107,7 @@ private fun Core(c: DirectorCore, modifier: Modifier) {
             "Game" -> T(stringResource(R.string.core_game), maxLines = 1)
             "Avoided" -> T(stringResource(R.string.core_avoided), color = Kos.Muted, maxLines = 1)
             "Free" -> T(stringResource(R.string.core_free), color = Kos.Muted, maxLines = 1)
+            "Compositor" -> T(stringResource(R.string.core_compositor), color = Kos.Muted, maxLines = 1)
             else -> T(stringResource(R.string.core_other), color = Kos.Muted, maxLines = 1)
         }
     }

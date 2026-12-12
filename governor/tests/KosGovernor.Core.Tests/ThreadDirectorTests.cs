@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using KosGovernor.Core;
 using Xunit;
@@ -107,6 +108,135 @@ public class ThreadDirectorTests
     [InlineData(0.9, null, false)]    // first sample: unknown
     public void SpinnersAreBusyThreadsThatBarelySwitch(double busy, double? switches, bool spinner) =>
         Assert.Equal(spinner, ThreadDirector.IsSpinner(busy, switches));
+
+    // ---- the core kept for the compositor (Phase 19 item 3) ----
+    // One CCD of 8 cores without SMT; 2 P-cores and 8 E-cores.
+    static readonly CpuTopology Plain8 = new(Enumerable.Range(0, 8).Select(i => new LogicalCpu(i, (uint)(256 + i), i, 0)));
+    static readonly CpuTopology SmallHybrid = new(Enumerable.Range(0, 10).Select(i => new LogicalCpu(i, (uint)(256 + i), i, i < 2 ? 1 : 0)));
+
+    [Fact]
+    public void TheCompositorCoreFollowsTheTopology()
+    {
+        // two CCDs (X3D): the last core of the CCD without the V-Cache, outside the game's
+        Assert.Equal(0xC000UL, ThreadDirector.CompositorCore(X3d, 0x00FF, ThreadDirector.Reserve(X3d, 0x00FF, 2, null)));
+        // hybrid: the last P-core, taken out of the game's
+        Assert.Equal(0x20UL, ThreadDirector.CompositorCore(Hybrid, 0x3F, ThreadDirector.Reserve(Hybrid, 0x3F, 2, null)));
+        // one CCD: the last core not given to a busy thread
+        Assert.Equal(0x80UL, ThreadDirector.CompositorCore(Plain8, 0xFF, ThreadDirector.Reserve(Plain8, 0xFF, 2, null)));
+        Assert.Equal(0x20UL, ThreadDirector.CompositorCore(Plain8, 0xFF, new[] { 0x80UL, 0x40UL }));
+        Assert.Equal(0x20UL, ThreadDirector.CompositorCore(Plain6, 0x3F, ThreadDirector.Reserve(Plain6, 0x3F, 2, null)));
+        // a game on CPU sets of its own: the last core outside them
+        Assert.Equal(0x80UL, ThreadDirector.CompositorCore(Plain8, 0x0F, ThreadDirector.Reserve(Plain8, 0x0F, 2, null)));
+        // the game would keep fewer than three cores: none kept
+        Assert.Equal(0UL, ThreadDirector.CompositorCore(SmallHybrid, 0x3, new List<ulong>()));
+        Assert.Equal(0UL, ThreadDirector.CompositorCore(Plain8, 0x0F, ThreadDirector.Reserve(Plain8, 0x0F, 2, null)) & 0x0F);
+    }
+
+    [Fact]
+    public void TheCompositorCoreNeedsSixCoresAndAtMost64Processors()
+    {
+        Assert.Equal(CompositorRefusal.TooFewCores, ThreadDirector.CompositorCoreProblem(Plain, 4));
+        Assert.Equal(CompositorRefusal.TooFewCores, ThreadDirector.CompositorCoreProblem(new CpuTopology(Enumerable.Range(0, 10).Select(i => new LogicalCpu(i, (uint)(256 + i), i / 2, 0))), 10));
+        Assert.Equal(CompositorRefusal.None, ThreadDirector.CompositorCoreProblem(Plain6, 6));
+        Assert.Equal(CompositorRefusal.None, ThreadDirector.CompositorCoreProblem(X3d, 16));
+        Assert.Equal(CompositorRefusal.TooManyProcessors, ThreadDirector.CompositorCoreProblem(X3d, 65));
+    }
+
+    [Fact]
+    public void TheBusyThreadsAndOtherProgramsStayOffTheCompositorCore()
+    {
+        foreach (var (topo, game) in new[] { (X3d, 0x00FFUL), (Hybrid, 0x3FUL), (Plain8, 0xFFUL), (Plain6, 0x3FUL) })
+        {
+            var comp = ThreadDirector.CompositorCore(topo, game, ThreadDirector.Reserve(topo, game, 4, null));
+            Assert.NotEqual(0UL, comp);
+            var busy = ThreadDirector.Reserve(topo, game & ~comp, 4, null);
+            Assert.All(busy, c => Assert.Equal(0UL, c & comp));
+            Assert.True(topo.Cores.Count(c => c.All(l => ((game & ~comp & ~busy.Aggregate(0UL, (m, x) => m | x)) >> l.Index & 1) == 1)) >= 2); // two cores still for the rest of the game
+        }
+    }
+
+    [Fact]
+    public void TheCompositorCoreStaysKeptForTheGameWideOrNotAndForOtherPrograms()
+    {
+        // X3D: the game on CCD 0 minus two busy cores; wide = every core but those and the compositor's
+        Assert.Equal(0x00CFUL, ThreadDirector.GameMask(0xFFFF, 0x00FF, 0x0030, 0xC000));
+        Assert.Equal(0x3FCFUL, ThreadDirector.GameMask(0xFFFF, 0xFFFF, 0x0030, 0xC000));
+        // one CCD: the compositor's core inside the game's is taken out too
+        Assert.Equal(0x79UL, ThreadDirector.GameMask(0xFF, 0xFF, 0x06, 0x80));
+        // other programs: the other CCD without the compositor's core; on one CCD off the busy and the compositor's cores
+        Assert.Equal(0x3F00UL, ThreadDirector.OthersMask(0xFFFF, 0x00FF, 0x0030, 0xC000));
+        Assert.Equal(0x79UL, ThreadDirector.OthersMask(0xFF, 0xFF, 0x06, 0x80));
+        Assert.Equal(0xFC0UL, ThreadDirector.OthersMask(0xFFF, 0x1F, 0x6, 0x20)); // hybrid: the E-cores
+    }
+
+    [Fact]
+    public void OnlyWindowsOwnCompositorIsPlaced()
+    {
+        Assert.True(ThreadDirector.IsWindowsCompositor(Path.Combine(Environment.SystemDirectory, "dwm.exe")));
+        Assert.True(ThreadDirector.IsWindowsCompositor(Path.Combine(Environment.SystemDirectory, "DWM.EXE")));
+        Assert.False(ThreadDirector.IsWindowsCompositor(@"C:\Users\Public\dwm.exe"));
+        Assert.False(ThreadDirector.IsWindowsCompositor(Path.Combine(Environment.SystemDirectory, "dwm.exe.bak")));
+        Assert.False(ThreadDirector.IsWindowsCompositor(null));
+    }
+
+    static Process Sleeper() => Process.Start(new ProcessStartInfo("ping.exe", "-n 120 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+    static ProcessEntry Entry(Process p) => KosGovernor.Core.Snapshot.Take().Single(e => e.Pid == p.Id);
+
+    [Fact]
+    public void NowShowsTheCompositorCoreAndAFakeCompositorIsLeftAlone()
+    {
+        using var game = Sleeper();
+        using var fake = Sleeper();
+        try
+        {
+            var director = new ThreadDirector(X3d);
+            var state = new GamemodeSystemState();
+            var s = new GamemodeSystemSettings { ThreadDirector = true, CompositorCore = true, MoveBackground = false, NormalizePriorities = false };
+            var g = Entry(game);
+            var dwm = Entry(fake) with { Name = "dwm.exe" }; // same session, not System32\dwm.exe
+            director.Tick(state, s, new[] { g, dwm }, g, _ => false, (_, _) => false, null, 0);
+            var now = director.Snapshot(state);
+            Assert.Equal(new[] { 14, 15 }, now.Cores.Where(c => c.Role == "Compositor").Select(c => c.Cpu));
+            Assert.DoesNotContain(now.Cores, c => c.Role == "Game" && c.Cpu >= 8);
+            Assert.DoesNotContain(state.Placed, p => p.Pid == fake.Id);
+            using var h = ProcessControl.Open(fake.Id, Native.ProcessQueryLimited);
+            Assert.Equal(0UL, ProcessControl.ReadCpuSets(h!, CpuTopology.Current));
+            // off: no core kept
+            var off = new ThreadDirector(X3d);
+            off.Tick(new GamemodeSystemState(), new GamemodeSystemSettings { ThreadDirector = true, MoveBackground = false, NormalizePriorities = false },
+                new[] { g }, g, _ => false, (_, _) => false, null, 0);
+            Assert.DoesNotContain(off.Snapshot(null).Cores, c => c.Role == "Compositor");
+        }
+        finally { game.Kill(); fake.Kill(); }
+    }
+
+    [Fact]
+    public void ThePlacedCompositorGetsBackWhatItHadOnlyWhileStillAsLeft()
+    {
+        var topo = CpuTopology.Current;
+        var first = 1UL << topo.Cpus[0].Index;
+        var last = 1UL << topo.Cpus[^1].Index;
+        using var p = Sleeper();
+        try
+        {
+            var e = Entry(p);
+            using var h = ProcessControl.Open(p.Id, Native.ProcessQueryLimited | Native.ProcessSetLimited)!;
+            void Set(ulong mask) { var ids = topo.CpuSetIds(mask); Assert.True(Native.SetProcessDefaultCpuSets(h, ids, (uint)ids.Length)); }
+            // as the director left it: back to no CPU sets
+            Set(last);
+            var state = new GamemodeSystemState();
+            state.Placed.Add(new PlacedProcess { Pid = p.Id, Create = e.CreateTime, Mask = last, Previous = 0 });
+            ThreadDirector.Restore(state);
+            Assert.Equal(0UL, ProcessControl.ReadCpuSets(h, topo));
+            Assert.Empty(state.Placed);
+            // changed since by something else: left as it is
+            Set(first | last);
+            state.Placed.Add(new PlacedProcess { Pid = p.Id, Create = e.CreateTime, Mask = last, Previous = 0 });
+            ThreadDirector.Restore(state);
+            Assert.Equal(first | last, ProcessControl.ReadCpuSets(h, topo));
+        }
+        finally { p.Kill(); }
+    }
 
     [Fact]
     public void TheGameWidensAfterTenBusySecondsAndNarrowsAfterThirtyCalmOnes()
