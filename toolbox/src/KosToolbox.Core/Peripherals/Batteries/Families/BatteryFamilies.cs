@@ -23,5 +23,9 @@ public static class BatteryFamilies
         MchoseHubBattery.Models, MchoseA5Battery.Models, MchoseG3Battery.Models, MchoseHeadsetBattery.Models, BlkBattery.Models,
         MchoseKeyboardBattery.Models, MchoseModernBattery.Models, MotospeedBattery.Models, DeluxM800Battery.Models, MoondropBattery.Models,
         MsiBattery.Models, Ml903Battery.Models, NiceboyBattery.Models, NinjutsoTenBattery.Models,
+        NuPhyBattery.Models, IpiPiaoBattery.Models, PlayStationLinkBattery.Models, PulsarSonixBattery.Models, PulsarB4Battery.Models,
+        RaigorBattery.Models, RazerMediaTekBattery.Models, RazerAvneraBattery.Models, RoccatKoneProAirBattery.Models,
+        RoccatKoneXpAirBattery.Models, RogBattery.Models, RoyalKludgeBattery.Models, ScyroxBattery.Models, SemicoBattery.Models,
+        SinowealthBattery.Models,
     }.SelectMany(m => m).ToArray();
 }

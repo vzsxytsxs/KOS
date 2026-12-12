@@ -58,6 +58,8 @@ public class BatteryFamiliesRegistryTests
     static readonly string[] SharedIds =
     {
         "248A:5B2E", "248A:5B2F", // Ninjutso Sora and Delux M800 Pro, by product string
+        "0B05:1A68", "0B05:1A72", "0B05:1A85", "0B05:1A94", // ROG: the receiver-channel row (col02 / col03) and the plain one
+        "1532:0565", // BlackShark V2 HyperSpeed: FF14, else FF00
     };
 
     [Fact]
