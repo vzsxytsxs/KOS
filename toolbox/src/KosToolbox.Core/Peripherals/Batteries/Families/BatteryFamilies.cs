@@ -12,5 +12,9 @@ public static class BatteryFamilies
     public static readonly IReadOnlyList<VendorBatteryModel> All = new[]
     {
         VaxeeBattery.Models,
+        EvisionBattery.Models, AjazzAj200Battery.Models, SonixFefcBattery.Models, VgnTurboBattery.Models, AirohaRaceBattery.Models,
+        ArbiterBattery.Models, AstroBattery.Models, AtkBitmouseBattery.Models, HoltekBattery.Models, AtkMercuryBattery.Models,
+        CbmouseBattery.Models, CompxBattery.Models, CoolerMasterBattery.Models, CorsairBragiBattery.Models, CrocirisBattery.Models,
+        DareuTogranBattery.Models, DarkrimBattery.Models, LauncherBattery.Models, DexpBattery.Models, EndgameBattery.Models,
     }.SelectMany(m => m).ToArray();
 }
