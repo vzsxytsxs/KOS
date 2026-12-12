@@ -178,7 +178,7 @@ public sealed class HeadphoneCorrectionsTests
         Assert.Contains("20 Hz to 20 kHz", HeadphoneCorrections.TooLoud(Accept("Preamp: -15 dB\nFilter 1: ON LSC Fc 10 Hz Gain 30 dB Q 10").Profile!));
         Assert.Contains("20 Hz to 20 kHz", HeadphoneCorrections.TooLoud(Accept("Preamp: -1 dB\nFilter 1: OFF PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
         // a treble shelf that 48 kHz hides and a 192 kHz device plays
-        var shelf = new EqProfile { Bands = [new EqBand { Type = EqFilterType.HighShelf, Frequency = 20000, Gain = 12, Q = 0.7 }] };
+        var shelf = new EqProfile { Bands = [new EqBand { Type = EqFilterType.HighShelf, Frequency = 20000, Gain = 24, Q = 0.1 }] };
         shelf.Preamp = -EqSettingsFile.Peak(shelf, 48000);
         Assert.True(EqSettingsFile.Peak(shelf, 192000) > HeadphoneCorrections.MaxPeak, "the case needs a curve louder at 192 kHz");
         Assert.Contains("louder", HeadphoneCorrections.TooLoud(shelf));
