@@ -140,7 +140,7 @@ public sealed class DevicesPageViewModel : PageViewModel
 
     public ListCollectionView IrqView { get => _irqView; private set => Set(ref _irqView, value); }
     public ListCollectionView GhostView { get => _ghostView; private set => Set(ref _ghostView, value); }
-    public bool IsLoading { get => _loading; private set { if (Set(ref _loading, value)) { Raise(nameof(GhostCount)); CommandManager.InvalidateRequerySuggested(); } } }
+    public bool IsLoading { get => _loading; internal set { if (Set(ref _loading, value)) { Raise(nameof(GhostCount)); CommandManager.InvalidateRequerySuggested(); } } }
     public string? LoadError { get => _loadError; private set => Set(ref _loadError, value); }
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }

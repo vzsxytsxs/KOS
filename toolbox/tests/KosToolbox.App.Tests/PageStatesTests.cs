@@ -77,6 +77,28 @@ public class PageStatesTests
     }
 
     [Fact]
+    public void TheListMoldShowsTheSentenceOnScreen_OnlyWhileNoRowPasses() => LayoutSystemTests.OnSta(() =>
+    {
+        var theme = (System.Windows.ResourceDictionary)System.Windows.Application.LoadComponent(new Uri("/KosToolbox.Wpf;component/Themes/Base.xaml", UriKind.Relative));
+        var view = new ListCollectionView(new List<string> { "alpha", "beta" });
+        var list = new ListBox { Style = (System.Windows.Style)theme["DataList"], ItemsSource = view };
+        NoMatch.SetText(list, Txt.NothingMatches);
+        var host = new Border { Child = list };
+        host.Resources.MergedDictionaries.Add(theme);
+        void Lay() { host.Measure(new System.Windows.Size(600, 300)); host.Arrange(new System.Windows.Rect(0, 0, 600, 300)); host.UpdateLayout(); }
+        Lay();
+        var sentence = (TextBlock)list.Template.FindName("NoMatchText", list);
+        Assert.Equal(Txt.NothingMatches, sentence.Text);
+        Assert.Equal(System.Windows.Visibility.Collapsed, sentence.Visibility);   // rows pass: no sentence
+        view.Filter = _ => false;
+        Lay();
+        Assert.Equal(System.Windows.Visibility.Visible, sentence.Visibility);     // every row hidden: the sentence, drawn by the mold
+        view.Filter = null;
+        Lay();
+        Assert.Equal(System.Windows.Visibility.Collapsed, sentence.Visibility);
+    });
+
+    [Fact]
     public void CleanupApps_NothingMatchesIsSaidForTheTabThatShows_NotBeforeItsRowsAreRead()
     {
         static InstalledProgram Program(string name) => new("HKCU-" + name, name, "Maker", "1.0", 2048, null, null, "u.exe", null, "HKCU", null);
@@ -104,9 +126,16 @@ public class PageStatesTests
         Assert.Equal(Txt.GhostCount(0, 0), page.GhostCount);
         page.ShowGhostRows([new(new PnpDevice("USB-1", "old mouse", "Mouse", false))]);
         Assert.Equal(Txt.GhostCount(1, 1), page.GhostCount);
-        // While a read runs the count is not said (it would say "none" before knowing).
-        Assert.Contains("public string GhostCount => _loading ? \"\" : Txt.GhostCount(", AntiCheatViewModelTests.Source("ViewModels", "DevicesPage.cs"));
-        Assert.Contains("if (Set(ref _loading, value)) { Raise(nameof(GhostCount));", AntiCheatViewModelTests.Source("ViewModels", "DevicesPage.cs"));
+        // While a read runs the count is not said (it would say "none" before knowing), and the line is told when the read starts and ends.
+        var raised = new List<string?>();
+        page.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        page.IsLoading = true;
+        Assert.Equal("", page.GhostCount);
+        Assert.Contains(nameof(DevicesPageViewModel.GhostCount), raised);
+        raised.Clear();
+        page.IsLoading = false;
+        Assert.Equal(Txt.GhostCount(1, 1), page.GhostCount);
+        Assert.Contains(nameof(DevicesPageViewModel.GhostCount), raised);
     }
 
     [Fact]
