@@ -16,5 +16,8 @@ public static class BatteryFamilies
         ArbiterBattery.Models, AstroBattery.Models, AtkBitmouseBattery.Models, HoltekBattery.Models, AtkMercuryBattery.Models,
         CbmouseBattery.Models, CompxBattery.Models, CoolerMasterBattery.Models, CorsairBragiBattery.Models, CrocirisBattery.Models,
         DareuTogranBattery.Models, DarkrimBattery.Models, LauncherBattery.Models, DexpBattery.Models, EndgameBattery.Models,
+        KysonaBattery.Models, GloriousBattery.Models, EweadnBattery.Models, FinalmouseBattery.Models, FnaticBattery.Models, FractalBattery.Models,
+        HecateBattery.Models, XiberiaBattery.Models, IchipBattery.Models, HyperXBattery.Models, JabraBattery.Models, JblBattery.Models,
+        KeychronBattery.Models,
     }.SelectMany(m => m).ToArray();
 }
