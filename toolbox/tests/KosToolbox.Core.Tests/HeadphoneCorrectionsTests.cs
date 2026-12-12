@@ -118,7 +118,7 @@ public sealed class HeadphoneCorrectionsTests
         Assert.Contains("application/octet-stream", await Refused(new Fake(_ => Text(Valid, "application/octet-stream")))); // not text
         Assert.Contains("isn't text", await Refused(new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) })));
         Assert.Contains("1 KB", await Refused(new Fake(_ => Text(new string('x', 1025)))));          // announced too big
-        var unannounced = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new MemoryStream(new byte[5000])) { Headers = { ContentType = new("text/plain") } } });
+        var unannounced = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new MemoryStream(new byte[5000])) { Headers = { ContentType = new("text/plain"), ContentLength = null } } });
         Assert.Contains("1 KB", await Refused(unannounced)); // no length given: the read stops past the limit
         Assert.Equal(1024, (await Fetch(new Fake(_ => Text(new string('x', 1024))))).Length); // exactly the limit is read
         Assert.Contains("didn't answer", await Refused(new Fake(_ => throw new HttpRequestException("no route"))));
