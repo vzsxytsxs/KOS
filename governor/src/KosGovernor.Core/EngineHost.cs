@@ -90,7 +90,7 @@ public static class EngineHost
         panelState = panel;
         panel.Sync();
         engine.ConfigChanged += panel.Sync;
-        var batteries = new PeripheralBatteryMonitor((title, text) => tray.Notice(title, text, warning: true), tray.Refresh); // peripherals: tray batteries
+        var batteries = new PeripheralBatteryMonitor((title, text, stillLow) => tray.Notice(new Notice(title, text, true, StillValid: stillLow, HoldOverGame: true)), tray.Refresh); // peripherals: tray batteries
         batteries.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
         using var phone = new PhoneApiRunner(engine);
@@ -584,7 +584,7 @@ internal sealed class Tray : IDisposable
         (_killswitchOn, _killswitchLan) = (true, lan);
         KillswitchIcon(true);
         Log.Info($"Killswitch on: {(lan ? "every connection, the local network too," : "the internet")} cut.");
-        Notice(Txt.EngKillswitchOnTitle, Txt.EngKillswitchOn(lan, hotkey), warning: true);
+        Notice(new Notice(Txt.EngKillswitchOnTitle, Txt.EngKillswitchOn(lan, hotkey), true, StillValid: () => _killswitchOn, HoldOverGame: true));
         Notify(NimModify);
     }
 

@@ -11,15 +11,25 @@ public class NoticeQueueTests
     static string[] Titles(NoticeQueue q) => q.Shown.Select(e => e.Notice.Title).ToArray();
 
     [Fact]
-    public void TheNewestIsAtTheBottom_AtMostThreeShown()
+    public void TheNewestIsAtTheBottom_AtMostThreeShown_TheRestWaitTheirTurn()
     {
         var q = new NoticeQueue();
         Assert.True(q.Add(Info("a"), 0, false));
         q.Add(Info("b"), 10, false);
         q.Add(Warn("c"), 20, false);
         Assert.Equal(new[] { "a", "b", "c" }, Titles(q)); // oldest first: the top of the stack
-        q.Add(Info("d"), 30, false);
-        Assert.Equal(new[] { "b", "c", "d" }, Titles(q)); // a fourth: the oldest goes
+        Assert.False(q.Add(Info("d"), 30, false)); // a fourth waits: nothing is lost
+        Assert.False(q.Add(Info("d"), 40, false)); // equal to a waiting one: still one
+        q.Add(Warn("e"), 50, false);
+        Assert.Equal(new[] { "a", "b", "c" }, Titles(q));
+        Assert.Equal(new[] { "d", "e" }, q.Waiting.Select(n => n.Title));
+        Assert.True(q.Expire(NoticePopup.InfoMs)); // a goes: d takes its place, with its whole time from now
+        Assert.Equal(new[] { "b", "c", "d" }, Titles(q));
+        Assert.Equal(2 * NoticePopup.InfoMs, q.Shown[2].Until);
+        q.Clicked(q.Shown[1].Id, 6000);           // a click frees a place too
+        Assert.Equal(new[] { "b", "d", "e" }, Titles(q));
+        Assert.Equal(6000 + NoticePopup.WarningMs, q.Shown[2].Until);
+        Assert.Empty(q.Waiting);
         // On screen the last one sits right above the bottom, the others above it.
         Assert.Equal(new[] { 708, 808, 908 }, NoticePopup.Stack(1000, [92, 92, 80], 12, 8));
     }
@@ -63,12 +73,12 @@ public class NoticeQueueTests
         var opened = 0;
         q.Add(new Notice("Session", "report", false, Click: () => opened++), 0, false);
         q.Add(Info("other"), 0, false);
-        var clicked = q.Clicked(q.Shown[0].Id);
+        var clicked = q.Clicked(q.Shown[0].Id, 0);
         Assert.NotNull(clicked);
         clicked!.Notice.Click!();
         Assert.Equal(1, opened);
         Assert.Equal(new[] { "other" }, Titles(q));
-        Assert.Null(q.Clicked(999));
+        Assert.Null(q.Clicked(999, 0));
     }
 
     [Fact]
@@ -78,13 +88,24 @@ public class NoticeQueueTests
         q.Add(Info("Gamemode on"), 0, false);
         q.Add(Warn("Battery"), 0, false);
         q.Add(Info("Gamemode on", "another profile"), 0, false);
-        Assert.True(q.End("Gamemode on"));
+        Assert.True(q.End("Gamemode on", 0));
         Assert.Equal(new[] { "Battery" }, Titles(q));
-        Assert.False(q.End("Gamemode on"));
+        Assert.False(q.End("Gamemode on", 0));
+        // Waiting too: it never shows; the place it would free goes to the next one.
+        q.Add(Info("x"), 0, false);
+        q.Add(Info("y"), 0, false);
+        q.Add(Info("Gamemode on"), 0, false);
+        q.Add(Info("z"), 0, false);
+        Assert.Equal(new[] { "Gamemode on", "z" }, q.Waiting.Select(n => n.Title));
+        Assert.False(q.End("Gamemode on", 0));                // nothing shown changed, but it no longer waits
+        Assert.Equal(new[] { "z" }, q.Waiting.Select(n => n.Title));
+        Assert.True(q.End("x", 0));
+        Assert.Equal(new[] { "Battery", "y", "z" }, Titles(q));
+        q.Clear();
         // Held too: it doesn't come back after the game leaves full screen.
         q.Add(new Notice("Gamemode on", "x", false, StillValid: () => true), 0, true);
         Assert.Single(q.Held);
-        q.End("Gamemode on");
+        q.End("Gamemode on", 0);
         Assert.Empty(q.Held);
         Assert.False(q.Release(0));
     }
@@ -98,12 +119,16 @@ public class NoticeQueueTests
         Assert.False(q.Add(Info("no check"), 0, true)); // nothing says it's still worth it: dropped
         Assert.False(q.Add(new Notice("Replay", "x", false, StillValid: () => false), 0, true));
         Assert.False(q.Add(new Notice("Broken", "x", false, StillValid: () => throw new InvalidOperationException()), 0, true));
-        Assert.True(q.Add(Warn("Battery low"), 0, true)); // a warning is shown anyway
-        Assert.Equal(new[] { "Battery low" }, Titles(q));
-        Assert.Equal(3, q.Held.Count);
+        Assert.True(q.Add(Warn("Hotkey busy"), 0, true)); // a warning is shown anyway
+        var low = true;
+        Assert.False(q.Add(new Notice("Battery low", "x", true, StillValid: () => low, HoldOverGame: true), 0, true)); // unless it can wait
+        Assert.False(q.Add(new Notice("Killswitch on", "x", true, StillValid: () => false, HoldOverGame: true), 0, true)); // turned off since
+        Assert.Equal(new[] { "Hotkey busy" }, Titles(q));
+        Assert.Equal(5, q.Held.Count);
         Assert.True(q.Release(500));
-        Assert.Equal(new[] { "Battery low", "Gamemode on" }, Titles(q));
+        Assert.Equal(new[] { "Hotkey busy", "Gamemode on", "Battery low" }, Titles(q));
         Assert.Equal(500 + NoticePopup.InfoMs, q.Shown[1].Until); // its time starts when it shows
+        Assert.Equal(500 + NoticePopup.WarningMs, q.Shown[2].Until);
         Assert.Empty(q.Held);
         // Held twice: one copy; no longer valid: dropped.
         q.Clear();

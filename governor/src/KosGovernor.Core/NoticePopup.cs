@@ -7,8 +7,9 @@ namespace KosGovernor.Core;
 /// The engine's own notices in the corner above the tray: every notice of the engine shows here, none through Windows' notifications
 /// (they are off on a KOS install, so a tray balloon shows to nobody there). Plain Windows API on the tray's thread, like
 /// <see cref="FirewallPopup"/>: never takes the focus, left out of screenshots and the replay, stacked up to three (<see cref="NoticeQueue"/>:
-/// the newest at the bottom, each going at its own time or on a click), above an open firewall question rather than over it, and never
-/// over the open quick panel (above it when there is room, else hidden until it closes).
+/// the newest at the bottom, more waiting their turn, each going at its own time or on a click), above an open firewall question rather
+/// than over it, and never over the open quick panel (above it when there is room, else hidden until it closes; their time still runs).
+/// While any is shown or held a slow timer follows the panel and the firewall question opening and closing.
 /// </summary>
 internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
 {
@@ -19,7 +20,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     static readonly IntPtr TimerExpire = 1, TimerWatch = 2;
     /// <summary>How long a notice stays: a warning is read, an information only glanced at.</summary>
     internal const uint InfoMs = 5000, WarningMs = 12000;
-    /// <summary>While notices are held back (full screen) or hidden (the quick panel), how often the engine looks again.</summary>
+    /// <summary>While notices are shown or held back (full screen), how often the engine looks again (the panel, the firewall question, the game).</summary>
     const uint WatchMs = 1500;
 
     readonly NoticeQueue _queue = new();
@@ -27,7 +28,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     WndProc? _proc;
     bool _registered;
     IntPtr _clock; // a message-only window for the timers, also when no notice is shown
-    bool _hiddenForPanel;
+    string _layout = ""; // what was placed last: the watch timer moves the windows only when it changes
 
     static long Now => Environment.TickCount64;
 
@@ -35,9 +36,10 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     public void Show(Notice n)
     {
         // Over a game in exclusive full screen a topmost window can take it out of full screen: Windows holds its own notices back then too.
-        // A warning is shown anyway: it is rare and the user needs it.
-        var fullscreen = Skip(QueryState());
-        if (Hold(n.Warning, fullscreen ? 3 : 0))
+        // A warning is shown anyway (it is rare and the user needs it), unless it says it can wait (low battery, killswitch on).
+        var state = QueryState();
+        var fullscreen = Skip(state);
+        if (Hold(n, state))
             Log.Info($"Notice {(n.StillValid is null ? "not shown" : "held until the game leaves full screen")} (a game is in exclusive full screen): {n.Title}: {n.Text}");
         if (_queue.Add(n, Now, fullscreen)) Sync();
         Arm();
@@ -48,7 +50,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     /// <summary>Closes the notices with this title, shown or held (tray thread).</summary>
     public void End(string title)
     {
-        if (_queue.End(title)) Sync();
+        if (_queue.End(title, Now)) Sync();
         Arm();
     }
 
@@ -61,8 +63,8 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         _clock = IntPtr.Zero;
     }
 
-    /// <summary>Held back over an exclusive full-screen game, unless it is a warning.</summary>
-    internal static bool Hold(bool warning, int state) => !warning && Skip(state);
+    /// <summary>Held back over an exclusive full-screen game, unless it is a warning that can't wait.</summary>
+    internal static bool Hold(Notice n, int state) => n.WaitsForGame && Skip(state);
 
     /// <summary>SHQueryUserNotificationState: 3 = QUNS_RUNNING_D3D_FULL_SCREEN.</summary>
     internal static bool Skip(int state) => state == 3;
@@ -118,10 +120,10 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     }
 
     /// <summary>Stacked from the corner above the tray (or above the firewall question, or the quick panel) upwards, the newest lowest.</summary>
-    void Place()
+    void Place(bool force = true)
     {
         var shown = _queue.Shown.Where(e => _windows.ContainsKey(e.Id)).ToList();
-        if (shown.Count == 0) { _hiddenForPanel = false; return; }
+        if (shown.Count == 0) { _layout = ""; return; }
         var dpi = (int)GetDpiForWindow(_windows[shown[0].Id].Window);
         var work = new Rect();
         SystemParametersInfo(0x30, 0, ref work, 0); // SPI_GETWORKAREA
@@ -131,11 +133,14 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         var bottom = Bottom(work.Bottom, left, left + w, Above(firewallWindow()), Above(Panel()));
         var tops = Stack(bottom, heights, margin, spacing);
         // No room above the open quick panel: hidden (their time still runs) until it closes, never over it.
-        _hiddenForPanel = tops[0] < work.Top;
+        var hidden = tops[0] < work.Top;
+        var layout = $"{hidden}|{left}|{string.Join(",", shown.Select(e => e.Id))}|{string.Join(",", tops)}";
+        if (!force && layout == _layout) return;
+        _layout = layout;
         for (var i = 0; i < shown.Count; i++)
         {
             var hwnd = _windows[shown[i].Id].Window;
-            if (_hiddenForPanel) { ShowWindow(hwnd, 0); continue; }
+            if (hidden) { ShowWindow(hwnd, 0); continue; }
             SetWindowPos(hwnd, (IntPtr)(-1), left, tops[i], w, heights[i], 0x0010); // HWND_TOPMOST; NOACTIVATE
             InvalidateRect(hwnd, IntPtr.Zero, false);
             ShowWindow(hwnd, 4); // SW_SHOWNOACTIVATE
@@ -164,7 +169,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         return tops;
     }
 
-    /// <summary>One timer for the next notice to go, and a slower one while some are held (full screen) or hidden (the quick panel).</summary>
+    /// <summary>One timer for the next notice to go, and a slower one while some are shown or held (full screen).</summary>
     void Arm()
     {
         if (_clock == IntPtr.Zero)
@@ -175,7 +180,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         }
         if (_queue.NextExpiry is { } next) SetTimer(_clock, TimerExpire, (uint)Math.Clamp(next - Now, 10, uint.MaxValue), IntPtr.Zero);
         else KillTimer(_clock, TimerExpire);
-        if (_queue.Held.Count > 0 || _hiddenForPanel) SetTimer(_clock, TimerWatch, WatchMs, IntPtr.Zero);
+        if (_queue.Held.Count > 0 || _queue.Shown.Count > 0) SetTimer(_clock, TimerWatch, WatchMs, IntPtr.Zero);
         else KillTimer(_clock, TimerWatch);
     }
 
@@ -211,7 +216,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
                 if (w == TimerWatch)
                 {
                     if (_queue.Held.Count > 0 && !Skip(QueryState()) && _queue.Release(Now)) Sync();
-                    else if (_hiddenForPanel) Place();
+                    else Place(force: false);
                 }
                 Arm();
                 return IntPtr.Zero;
@@ -235,7 +240,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
             case 0x0021: // WM_MOUSEACTIVATE: clicks don't activate it
                 return (IntPtr)3; // MA_NOACTIVATE
             case 0x0202: // WM_LBUTTONUP: a click closes it, and runs its action if it has one
-                if (EntryOf(hwnd) is { } clicked && _queue.Clicked(clicked.Id) is { } entry)
+                if (EntryOf(hwnd) is { } clicked && _queue.Clicked(clicked.Id, Now) is { } entry)
                 {
                     Sync();
                     Arm();
