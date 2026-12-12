@@ -31,3 +31,10 @@ if not exist "%OUT%\replay" mkdir "%OUT%\replay"
 if not exist "%OUT%\replaycore" mkdir "%OUT%\replaycore"
 cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0replay\KosReplay.cpp" "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplay.exe" /Fo"%OUT%\replay\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /DELAYLOAD:d3d11.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:mmdevapi.dll windowsapp.lib d3d11.lib dxgi.lib mfplat.lib mfuuid.lib mfreadwrite.lib mmdevapi.lib ole32.lib user32.lib shell32.lib propsys.lib delayimp.lib || exit /b 1
 cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplayCore.dll" /Fo"%OUT%\replaycore\\" /guard:cf /link /guard:cf || exit /b 1
+rem KOS Bar (bar\): the taskbar widget, off by default (now playing, readings, batteries), a layered child of the taskbar; the engine starts it
+rem and hands it a read-only section. KosBarCore.dll: its block parsing, placement and settings for the xUnit tests. No network library is linked.
+rem The manifest declares Windows 10: without it Windows never creates a layered child window.
+if not exist "%OUT%\bar" mkdir "%OUT%\bar"
+if not exist "%OUT%\barcore" mkdir "%OUT%\barcore"
+cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
+cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" /guard:cf /link /guard:cf advapi32.lib || exit /b 1

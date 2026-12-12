@@ -117,6 +117,17 @@ public class EngineStatusTests
     }
 
     [Fact]
+    public void TheTaskbarWidgetsStateIsALine()
+    {
+        var sample = new TaskMeter.Sample(0, 0, new TaskMeter.Usage[Enum.GetValues<EngineTask>().Length]);
+        var gaveUp = EngineStatus.Build(new EngineFacts { Bar = "KosBar.exe kept closing; turn the widget off and on to try again." }, sample)
+            .Lines.Single(l => l.Name == "Taskbar widget");
+        Assert.Equal(("KosBar.exe kept closing; turn the widget off and on to try again.", false), (gaveUp.State, gaveUp.Active));
+        Assert.True(EngineStatus.Build(new EngineFacts { Bar = "On" }, sample).Lines.Single(l => l.Name == "Taskbar widget").Active);
+        Assert.Equal("Off", EngineStatus.Build(new EngineFacts(), sample).Lines.Single(l => l.Name == "Taskbar widget").State);
+    }
+
+    [Fact]
     public void Formats()
     {
         Assert.Equal("0 %", EngineStatus.Cpu(0));
