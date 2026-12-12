@@ -567,6 +567,7 @@ public sealed class EqDeviceViewModel : ObservableObject
     static List<HeadphoneModel>? s_models; // shortcut: kept for this run of the Toolbox only, never written to disk; a new run asks again
     /// <summary>How the requests go out (tests answer here instead of the network).</summary>
     internal static Func<HttpMessageHandler> Handler = HeadphoneCorrections.NewHandler;
+    internal static string ListHash = HeadphoneCorrections.ListSha256;
     internal static void ForgetModels() => s_models = null;
     bool _finding, _fetching;
     string _findQuery = "";
@@ -610,7 +611,7 @@ public sealed class EqDeviceViewModel : ObservableObject
             {
                 using var handler = Handler();
                 var bytes = await HeadphoneCorrections.FetchAsync(handler, HeadphoneCorrections.ListUrl, HeadphoneCorrections.MaxListBytes, CancellationToken.None);
-                s_models = await Task.Run(() => HeadphoneCorrections.ReadList(bytes));
+                s_models = await Task.Run(() => HeadphoneCorrections.ReadList(bytes, ListHash));
             }
             catch (HeadphoneFetchException ex) { FindStatus = ex.Message; return; }
             finally { IsFetching = false; }
@@ -630,6 +631,7 @@ public sealed class EqDeviceViewModel : ObservableObject
             var bytes = await HeadphoneCorrections.FetchAsync(handler, HeadphoneCorrections.FileUrl(model), HeadphoneCorrections.MaxFileBytes, CancellationToken.None);
             var read = EqImport.Accept(bytes, HeadphoneCorrections.MaxFileBytes);
             if (read.Refused is { } why) { FindStatus = why; return; }
+            if (HeadphoneCorrections.TooLoud(read.Profile!) is { } loud) { FindStatus = loud; return; }
             if (Import(read, model.Name, pasted: false, name => Txt.EqFindAdded(name, model.Source))) { FindStatus = null; IsFinding = false; }
         }
         catch (HeadphoneFetchException ex) { FindStatus = ex.Message; }

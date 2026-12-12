@@ -151,9 +151,14 @@ public static partial class Txt
         "O ParametricEQ.txt de um modelo, do site do projeto AutoEq, ou qualquer texto do Equalizer APO: vira um perfil.");
     public static string EqFindTitle => L("Headphones", "Fones de ouvido");
     public static string EqFind => L("Find my headphones", "Encontrar meus fones");
-    public static string EqFindNote => L("A ready-made correction for your model, from the AutoEq project, saved as a profile you can edit and delete. Only when you click: the list of models (about 0.5 MB), then the chosen model's file, from raw.githubusercontent.com over HTTPS. Nothing about this PC or you is sent; the search runs on this PC.",
-        "Uma correção pronta para o seu modelo, do projeto AutoEq, salva como um perfil que dá para editar e apagar. Só ao clicar: a lista de modelos (cerca de 0,5 MB) e depois o arquivo do modelo escolhido, de raw.githubusercontent.com por HTTPS. Nada sobre este PC nem sobre quem o usa é enviado; a busca roda neste PC.");
+    public static string EqFindNote => L("A ready-made correction for your model, from the AutoEq project, saved as a profile you can edit and delete. Only when you click: the list of models (about 0.5 MB), then the chosen model's file, from raw.githubusercontent.com over HTTPS. The second address names the chosen model, and GitHub sees this PC's IP address as any site does; nothing else is sent, and the search runs on this PC.",
+        "Uma correção pronta para o seu modelo, do projeto AutoEq, salva como um perfil que dá para editar e apagar. Só ao clicar: a lista de modelos (cerca de 0,5 MB) e depois o arquivo do modelo escolhido, de raw.githubusercontent.com por HTTPS. O segundo endereço traz o nome do modelo escolhido, e o GitHub vê o IP deste PC como qualquer site; nada mais é enviado, e a busca roda neste PC.");
     public static string EqFindSearch => L("Model", "Modelo");
+    public static string EqFindTimedOut(int seconds) => L($"no complete answer in {seconds} s", $"sem resposta completa em {seconds} s");
+    public static string EqFindListChanged => L("Refused: the list of models isn't the one this Toolbox knows (its content changed). Use Import a correction file.",
+        "Recusado: a lista de modelos não é a que este Toolbox conhece (o conteúdo mudou). Use Importar um arquivo de correção.");
+    public static string EqFindTooLoud(string peak) => L($"Not added: this correction would make the sound louder (up to +{peak} dB with its preamp). A downloaded correction may only lower it.",
+        $"Não adicionado: esta correção deixaria o som mais alto (até +{peak} dB com o preamp). Uma correção baixada só pode baixá-lo.");
     public static string EqFindResults => L("Models found", "Modelos encontrados");
     public static string EqFindAdd => L("Add this correction", "Adicionar esta correção");
     public static string EqFindLoading => L("Downloading the list of models…", "Baixando a lista de modelos…");

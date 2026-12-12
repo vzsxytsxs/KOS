@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using KosToolbox.Core.Text;
@@ -27,6 +28,15 @@ public static partial class HeadphoneCorrections
     /// <summary>One recommended result per model (about 0.5 MB).</summary>
     public static readonly Uri ListUrl = new(Results + "README.md");
     public const int MaxListBytes = 4 << 20, MaxFileBytes = 64 << 10, MaxResults = 50;
+    /// <summary>The list at <see cref="Commit"/>, byte for byte (485,942 bytes): anything else is refused, whoever answers.</summary>
+    public const string ListSha256 = "3efd4a0876bc9422eea633970ca08cfd3eb222c5f7d85ca1706826b593455ffd";
+    /// <summary>
+    /// A model's file can't be pinned one by one (6032 of them), so a downloaded correction may not make anything louder: its curve,
+    /// preamp included, peaks at most this many dB (the project's own files are at or below 0 dB). A file the user imports keeps the
+    /// equalizer's own limit.
+    /// </summary>
+    public const double MaxPeak = 0.5;
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     // "- [Sennheiser HD 600](./oratory1990/over-ear/Sennheiser%20HD%20600) by oratory1990" (crinacle and Rtings end with "on <rig>").
     [GeneratedRegex(@"^\s*-\s*\[(?<name>[^\]\r\n]{1,120})\]\(\./(?<path>[^()\s]+(?:\([^()\s]*\)[^()\s]*)*)\)")]
@@ -41,7 +51,7 @@ public static partial class HeadphoneCorrections
         {
             var m = Line().Match(raw);
             if (!m.Success) continue;
-            var name = Clean(m.Groups["name"].Value);
+            var name = Clean(new string(m.Groups["name"].Value.Where(c => !char.IsControl(c)).ToArray()));
             var segments = m.Groups["path"].Value.Split('/');
             if (name.Length == 0 || segments.Length != 3) continue;
             var parts = new string[3];
@@ -86,22 +96,29 @@ public static partial class HeadphoneCorrections
     /// Reads one answer of the fixed host: https only, that host only, no redirect followed, status 200, a text type, at most
     /// <paramref name="max"/> bytes (read stops past it). A refusal throws <see cref="HeadphoneFetchException"/> with the reason.
     /// </summary>
-    public static async Task<byte[]> FetchAsync(HttpMessageHandler handler, Uri url, int max, CancellationToken cancel)
+    public static async Task<byte[]> FetchAsync(HttpMessageHandler handler, Uri url, int max, CancellationToken cancel, TimeSpan? timeout = null)
     {
         if (url.Scheme != Uri.UriSchemeHttps || !string.Equals(url.Host, Host, StringComparison.OrdinalIgnoreCase) || !url.IsDefaultPort)
             throw new HeadphoneFetchException(Txt.EqFindWrongHost(url.Host));
-        using var http = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
+        // one limit for the whole answer, body included (HttpClient's own timeout stops at the headers)
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(timeout ?? Timeout);
+        try { return await ReadAsync(handler, url, max, limit.Token); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancel.IsCancellationRequested)
+        {
+            throw new HeadphoneFetchException(Txt.EqFindNoAnswer(Host, ex is OperationCanceledException ? Txt.EqFindTimedOut((int)(timeout ?? Timeout).TotalSeconds) : ex.Message));
+        }
+    }
+
+    static async Task<byte[]> ReadAsync(HttpMessageHandler handler, Uri url, int max, CancellationToken cancel)
+    {
+        using var http = new HttpClient(handler, disposeHandler: false) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd("KOS-Toolbox");
-        HttpResponseMessage response;
-        try { response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel); }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancel.IsCancellationRequested)
+        using (var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel))
         {
-            throw new HeadphoneFetchException(Txt.EqFindNoAnswer(Host, ex.Message));
-        }
-        using (response)
-        {
-            if ((int)response.StatusCode is >= 300 and < 400) throw new HeadphoneFetchException(Txt.EqFindRedirect(response.Headers.Location?.Host ?? "?"));
+            if ((int)response.StatusCode is >= 300 and < 400)
+                throw new HeadphoneFetchException(Txt.EqFindRedirect(response.Headers.Location is { IsAbsoluteUri: true } to ? to.Host : response.Headers.Location?.OriginalString ?? "?"));
             if (response.StatusCode == HttpStatusCode.NotFound) throw new HeadphoneFetchException(Txt.EqFindGone);
             if (response.StatusCode != HttpStatusCode.OK) throw new HeadphoneFetchException(Txt.EqFindStatus((int)response.StatusCode));
             var type = response.Content.Headers.ContentType?.MediaType;
@@ -124,8 +141,10 @@ public static partial class HeadphoneCorrections
     public static HttpMessageHandler NewHandler() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(15) };
 
     /// <summary>The list, read from its bytes (strict UTF-8; a list with no model is refused).</summary>
-    public static List<HeadphoneModel> ReadList(byte[] bytes)
+    public static List<HeadphoneModel> ReadList(byte[] bytes, string sha256 = ListSha256)
     {
+        if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), sha256, StringComparison.OrdinalIgnoreCase)) throw new HeadphoneFetchException(Txt.EqFindListChanged);
+        if (bytes.Contains((byte)0)) throw new HeadphoneFetchException(Txt.EqImportNotText);
         string text;
         try { text = new UTF8Encoding(false, true).GetString(bytes); }
         catch (DecoderFallbackException) { throw new HeadphoneFetchException(Txt.EqImportNotText); }
@@ -133,6 +152,10 @@ public static partial class HeadphoneCorrections
         if (models.Count == 0) throw new HeadphoneFetchException(Txt.EqFindListEmpty);
         return models;
     }
+
+    /// <summary>Null when a downloaded correction may be added; otherwise why not (it would make something louder: <see cref="MaxPeak"/>).</summary>
+    public static string? TooLoud(EqProfile profile) =>
+        EqSettingsFile.Peak(profile) is var peak && peak > MaxPeak ? Txt.EqFindTooLoud($"{peak:0.#}") : null;
 }
 
 /// <summary>Why Find my headphones refused an answer (the message is the user's text).</summary>

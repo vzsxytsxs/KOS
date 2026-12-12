@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using KosToolbox.Core.Audio;
 using Xunit;
@@ -31,6 +32,9 @@ public sealed class HeadphoneCorrectionsTests
         "- [Slash](./a/b/c%2Fd) by x\n" +
         "not a line\n";
 
+    static string Hash(byte[] b) => Convert.ToHexString(SHA256.HashData(b));
+    static string Read(byte[] b) => Assert.Throws<HeadphoneFetchException>(() => HeadphoneCorrections.ReadList(b, Hash(b))).Message;
+
     [Fact]
     public void TheListGivesEachModelOnceWithItsSource_AndSkipsWhatCouldLeaveItsFolder()
     {
@@ -41,8 +45,14 @@ public sealed class HeadphoneCorrectionsTests
         Assert.Equal("crinacle", models[3].Source); // the format characters in the name (a right-to-left override, a zero-width space) are gone
         Assert.Equal("Sennheiser HD 600 · oratory1990", models[0].ToString()); // what the list row and a screen reader say
         Assert.Empty(HeadphoneCorrections.ParseList("\0\0- [x](./..)\n- [](./a/b/c)"));
-        Assert.Throws<HeadphoneFetchException>(() => HeadphoneCorrections.ReadList(Encoding.UTF8.GetBytes("# nothing here\n")));
-        Assert.Throws<HeadphoneFetchException>(() => HeadphoneCorrections.ReadList([0xFF, 0xFE, 0x00, 0x41])); // not UTF-8
+        Assert.Equal("A B", HeadphoneCorrections.ParseList("- [A\u001b\t B\u0007](./x/y/z)")[0].Name); // control characters out of a name
+        Assert.Contains("format may have changed", Read(Encoding.UTF8.GetBytes("# nothing here\n")));
+        Assert.Contains("Not a text file", Read([0xFF, 0xFE, 0x41]));                                    // not UTF-8
+        Assert.Contains("Not a text file", Read(Encoding.UTF8.GetBytes(List + "\0")));                  // a NUL
+        var list = Encoding.UTF8.GetBytes(List);
+        Assert.Equal(4, HeadphoneCorrections.ReadList(list, Hash(list)).Count);
+        Assert.Contains("isn't the one", Assert.Throws<HeadphoneFetchException>(() => HeadphoneCorrections.ReadList(list)).Message); // not the pinned list
+        Assert.Matches("^[0-9a-f]{64}$", HeadphoneCorrections.ListSha256);
     }
 
     [Fact]
@@ -123,6 +133,41 @@ public sealed class HeadphoneCorrectionsTests
         Assert.Contains("1 KB", await Refused(unannounced)); // no length given: the read stops past the limit
         Assert.Equal(1024, (await Fetch(new Fake(_ => Text(new string('x', 1024))))).Length); // exactly the limit is read
         Assert.Contains("didn't answer", await Refused(new Fake(_ => throw new HttpRequestException("no route"))));
+        // a relative redirect says where it pointed; a body that breaks or never ends is "no answer", never an unexpected error
+        Assert.Contains("/elsewhere.txt", await Refused(new Fake(_ => new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri("/elsewhere.txt", UriKind.Relative) } })));
+        Assert.Contains("didn't answer", await Refused(new Fake(_ => Body(new Broken()))));
+        var slow = await Assert.ThrowsAsync<HeadphoneFetchException>(() => HeadphoneCorrections.FetchAsync(new Fake(_ => Body(new Endless())), new Uri("https://raw.githubusercontent.com/x/y.txt"), 1024, CancellationToken.None, TimeSpan.FromMilliseconds(300)));
+        Assert.Contains("no complete answer", slow.Message);
+    }
+
+    static HttpResponseMessage Body(Stream body) => new(HttpStatusCode.OK) { Content = new StreamContent(body) { Headers = { ContentType = new("text/plain"), ContentLength = null } } };
+
+    /// <summary>A body that breaks after the headers (a reset connection).</summary>
+    sealed class Broken : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel = default) => throw new IOException("connection reset");
+    }
+
+    /// <summary>A body that sends one byte, then nothing, forever.</summary>
+    sealed class Endless : MemoryStream
+    {
+        bool _sent;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel = default)
+        {
+            if (!_sent) { _sent = true; buffer.Span[0] = (byte)'x'; return 1; }
+            await Task.Delay(Timeout.Infinite, cancel);
+            return 0;
+        }
+    }
+
+    [Fact]
+    public void ADownloadedCorrectionMayOnlyLower()
+    {
+        Assert.Null(HeadphoneCorrections.TooLoud(Accept(Valid).Profile!));                                     // the project's shape: a preamp below the boosts
+        Assert.Contains("louder", HeadphoneCorrections.TooLoud(Accept("Filter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
+        Assert.Contains("+6", HeadphoneCorrections.TooLoud(Accept("Filter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
+        Assert.Null(HeadphoneCorrections.TooLoud(Accept("Preamp: -6 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
+        Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -5 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +1 dB: over the 0.5
     }
 
     [Fact]

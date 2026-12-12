@@ -58,6 +58,7 @@ public sealed class EqFindTests
             EqualizerPageViewModel.ReadStatus = _ => new EqStatus(EqDeviceState.Off, null, false);
             EqualizerPageViewModel.LoadConfig = () => new EqConfig();
             EqDeviceViewModel.Handler = () => fake;
+            EqDeviceViewModel.ListHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(List))); // the fake list is the pinned one
             AudioPageTests.OnStaAsync(async () =>
             {
                 var page = new EqualizerPageViewModel();
@@ -95,6 +96,9 @@ public sealed class EqFindTests
                 file = "Filter 1: ON PK Fc 1000 Hz Gain 40 dB Q 1";          // out of the limits
                 await d.AddCorrectionAsync();
                 Assert.StartsWith("Not imported:", d.FindStatus);
+                file = "Filter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1";           // within the limits, but louder: a download may only lower
+                await d.AddCorrectionAsync();
+                Assert.Contains("louder", d.FindStatus);
                 fileAnswer = () => new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://evil.example/x") } };
                 await d.AddCorrectionAsync();
                 Assert.Contains("evil.example", d.FindStatus);
@@ -108,6 +112,7 @@ public sealed class EqFindTests
             (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin, EqDeviceViewModel.Handler) =
                 (list, journal, status, load, admin, handler);
             EqDeviceViewModel.ForgetModels();
+            EqDeviceViewModel.ListHash = HeadphoneCorrections.ListSha256;
             File.Delete(EqConfig.FilePath);
         }
     }
