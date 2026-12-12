@@ -12,11 +12,14 @@ public class CompositorRestartTests
         new(pid, path, session, T0.AddSeconds(startedSecondsAfterT0));
 
     [Fact]
-    public void RefusedWhileGamemodeIsOnOrBeforeAnyReading()
+    public void RefusedWhileGamemodeIsOnOrWithoutARecentReading()
     {
-        Assert.NotNull(CompositorRestart.Problem(null));
-        Assert.NotNull(CompositorRestart.Problem(new CompositorReading { Gamemode = true }));
-        Assert.Null(CompositorRestart.Problem(new CompositorReading { Gamemode = false, Leak = true }));
+        Assert.NotNull(CompositorRestart.Problem(null, T0));
+        Assert.NotNull(CompositorRestart.Problem(new CompositorReading { At = T0, Gamemode = true }, T0.AddSeconds(3)));
+        Assert.Null(CompositorRestart.Problem(new CompositorReading { At = T0, Gamemode = false, Leak = true }, T0.AddSeconds(3)));
+        Assert.Null(CompositorRestart.Problem(new CompositorReading { At = T0 }, T0.AddSeconds(10)));
+        Assert.NotNull(CompositorRestart.Problem(new CompositorReading { At = T0 }, T0.AddSeconds(11)));  // the engine stopped: gamemode unknown
+        Assert.NotNull(CompositorRestart.Problem(new CompositorReading { At = T0 }, T0.AddSeconds(-11))); // a reading from the future (clock moved)
     }
 
     [Fact]

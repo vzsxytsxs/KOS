@@ -17,9 +17,15 @@ public static class CompositorRestart
 
     public sealed record Result(bool Done, string? Problem, int OldPid, int NewPid, TimeSpan Took);
 
-    /// <summary>Why the button is off now, or null. The last reading says whether gamemode is on (none yet: the page reads first).</summary>
-    public static string? Problem(CompositorReading? last) =>
-        last is null ? "No reading of the compositor yet." // TODO Txt (phase 19)
+    /// <summary>A reading older than this (the engine reads every 3 s while the page is open) can't say gamemode is off now.</summary>
+    public static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Why the button is off now, or null. The last reading says whether gamemode is on: none yet, or one older than <see cref="FreshFor"/>
+    /// (the engine stopped, or the page just opened on an old file), refuses too.
+    /// </summary>
+    public static string? Problem(CompositorReading? last, DateTime now) =>
+        last is null || (now - last.At).Duration() > FreshFor ? "No recent reading of the compositor." // TODO Txt (phase 19)
         : last.Gamemode ? "Off while gamemode is on: restarting the compositor can take a game out of full screen." // TODO Txt (phase 19)
         : null;
 
@@ -41,7 +47,7 @@ public static class CompositorRestart
     /// </summary>
     public static Result Restart(CompositorReading? last)
     {
-        if (Problem(last) is { } problem) return new(false, problem, 0, 0, TimeSpan.Zero);
+        if (Problem(last, DateTime.Now) is { } problem) return new(false, problem, 0, 0, TimeSpan.Zero);
         var session = Process.GetCurrentProcess().SessionId;
         var system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
         if (Pick(Running(), session, system32) is not { } old) return new(false, "This session's dwm.exe wasn't found.", 0, 0, TimeSpan.Zero); // TODO Txt (phase 19)
