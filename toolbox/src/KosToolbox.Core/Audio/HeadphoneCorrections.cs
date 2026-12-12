@@ -118,7 +118,10 @@ public static partial class HeadphoneCorrections
         using (var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel))
         {
             if ((int)response.StatusCode is >= 300 and < 400)
-                throw new HeadphoneFetchException(Txt.EqFindRedirect(response.Headers.Location is { IsAbsoluteUri: true } to ? to.Host : response.Headers.Location?.OriginalString ?? "?"));
+            {
+                var where = response.Headers.Location is { IsAbsoluteUri: true } to ? to.Host : response.Headers.Location?.OriginalString ?? "?";
+                throw new HeadphoneFetchException(Txt.EqFindRedirect(where.Length > 200 ? where[..200] + "…" : where)); // the server's text, kept short
+            }
             if (response.StatusCode == HttpStatusCode.NotFound) throw new HeadphoneFetchException(Txt.EqFindGone);
             if (response.StatusCode != HttpStatusCode.OK) throw new HeadphoneFetchException(Txt.EqFindStatus((int)response.StatusCode));
             var type = response.Content.Headers.ContentType?.MediaType;
@@ -154,8 +157,15 @@ public static partial class HeadphoneCorrections
     }
 
     /// <summary>Null when a downloaded correction may be added; otherwise why not (it would make something louder: <see cref="MaxPeak"/>).</summary>
-    public static string? TooLoud(EqProfile profile) =>
-        EqSettingsFile.Peak(profile) is var peak && peak > MaxPeak ? Txt.EqFindTooLoud($"{peak:0.#}") : null;
+    public static string? TooLoud(EqProfile profile)
+    {
+        // nothing where the check doesn't look: a band outside the audible range (a shelf or a resonance below 20 Hz) or one that arrives switched off
+        if (profile.Bands.Any(b => !b.Enabled || b.Frequency is < 20 or > 20000)) return Txt.EqFindOddBand;
+        var peak = Rates.Max(rate => EqSettingsFile.Peak(profile, rate)); // the device may run at any of them
+        return peak > MaxPeak ? Txt.EqFindTooLoud($"{peak:0.#}") : null;
+    }
+
+    static readonly int[] Rates = [44100, 48000, 96000, 192000];
 }
 
 /// <summary>Why Find my headphones refused an answer (the message is the user's text).</summary>

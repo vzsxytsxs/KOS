@@ -2691,6 +2691,7 @@ EqFindNone = "No model has every word of the search. Try fewer words, or Import 
 EqFindNotText(String) = "Refused: the answer isn't text ([p0])."
 EqFindNotText(String)[type=null] = "Refused: the answer isn't text ()."
 EqFindNote = "A ready-made correction for your model, from the AutoEq project, saved as a profile you can edit and delete. Only when you click: the list of models (about 0.5 MB), then the chosen model's file, from raw.githubusercontent.com over HTTPS. The second address names the chosen model, and GitHub sees this PC's IP address as any site does; nothing else is sent, and the search runs on this PC."
+EqFindOddBand = "Not added: this correction has a band outside 20 Hz to 20 kHz, or one switched off, which a downloaded correction may not have."
 EqFindRedirect(String) = "Refused: the answer sent the request elsewhere ([p0]); KOS doesn't follow it."
 EqFindRedirect(String)[host=null] = "Refused: the answer sent the request elsewhere (); KOS doesn't follow it."
 EqFindResults = "Models found"

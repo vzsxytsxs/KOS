@@ -134,6 +134,10 @@ public sealed class HeadphoneCorrectionsTests
         Assert.Equal(1024, (await Fetch(new Fake(_ => Text(new string('x', 1024))))).Length); // exactly the limit is read
         Assert.Contains("didn't answer", await Refused(new Fake(_ => throw new HttpRequestException("no route"))));
         // a relative redirect says where it pointed; a body that breaks or never ends is "no answer", never an unexpected error
+        var far = "/" + new string('a', 400);
+        var cut = await Refused(new Fake(_ => new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri(far, UriKind.Relative) } }));
+        Assert.DoesNotContain(far, cut);                                          // the server's text is kept short
+        Assert.Contains("…", cut);
         Assert.Contains("/elsewhere.txt", await Refused(new Fake(_ => new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri("/elsewhere.txt", UriKind.Relative) } })));
         Assert.Contains("didn't answer", await Refused(new Fake(_ => Body(new Broken()))));
         var slow = await Assert.ThrowsAsync<HeadphoneFetchException>(() => HeadphoneCorrections.FetchAsync(new Fake(_ => Body(new Endless())), new Uri("https://raw.githubusercontent.com/x/y.txt"), 1024, CancellationToken.None, TimeSpan.FromMilliseconds(300)));
@@ -170,6 +174,14 @@ public sealed class HeadphoneCorrectionsTests
         Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -5 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +1 dB: over the 0.5
         Assert.Null(HeadphoneCorrections.TooLoud(Accept("Preamp: -5.6 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));    // +0.4 dB: within
         Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -5.4 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +0.6 dB: over
+        // where a check at 48 kHz from 20 Hz doesn't look: a shelf below 20 Hz (+37 dB at 5 Hz behind -15 dB), a band switched off
+        Assert.Contains("20 Hz to 20 kHz", HeadphoneCorrections.TooLoud(Accept("Preamp: -15 dB\nFilter 1: ON LSC Fc 10 Hz Gain 30 dB Q 10").Profile!));
+        Assert.Contains("20 Hz to 20 kHz", HeadphoneCorrections.TooLoud(Accept("Preamp: -1 dB\nFilter 1: OFF PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
+        // a treble shelf that 48 kHz hides and a 192 kHz device plays
+        var shelf = new EqProfile { Bands = [new EqBand { Type = EqFilterType.HighShelf, Frequency = 20000, Gain = 12, Q = 0.7 }] };
+        shelf.Preamp = -EqSettingsFile.Peak(shelf, 48000);
+        Assert.True(EqSettingsFile.Peak(shelf, 192000) > HeadphoneCorrections.MaxPeak, "the case needs a curve louder at 192 kHz");
+        Assert.Contains("louder", HeadphoneCorrections.TooLoud(shelf));
     }
 
     [Fact]

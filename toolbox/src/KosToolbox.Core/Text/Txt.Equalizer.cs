@@ -157,6 +157,8 @@ public static partial class Txt
     public static string EqFindTimedOut(int seconds) => L($"no complete answer in {seconds} s", $"sem resposta completa em {seconds} s");
     public static string EqFindListChanged => L("Refused: the list of models isn't the one this Toolbox knows (its content changed). Use Import a correction file.",
         "Recusado: a lista de modelos não é a que este Toolbox conhece (o conteúdo mudou). Use Importar um arquivo de correção.");
+    public static string EqFindOddBand => L("Not added: this correction has a band outside 20 Hz to 20 kHz, or one switched off, which a downloaded correction may not have.",
+        "Não adicionado: esta correção tem uma banda fora de 20 Hz a 20 kHz, ou uma desligada, o que uma correção baixada não pode ter.");
     public static string EqFindTooLoud(string peak) => L($"Not added: this correction would make the sound louder (up to +{peak} dB with its preamp). A downloaded correction may only lower it.",
         $"Não adicionado: esta correção deixaria o som mais alto (até +{peak} dB com o preamp). Uma correção baixada só pode baixá-lo.");
     public static string EqFindResults => L("Models found", "Modelos encontrados");
