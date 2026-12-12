@@ -24,7 +24,7 @@ public sealed class HeadphoneCorrectionsTests
         "- [Sennheiser HD 600](./oratory1990/over-ear/Sennheiser%20HD%20600) by oratory1990\n" +
         "- [Sennheiser HD 650](./oratory1990/over-ear/Sennheiser%20HD%20650) by oratory1990\n" +
         "- [Sony WH-1000XM4 (ANC on)](./Rtings/over-ear/Sony%20WH-1000XM4%20(ANC%20on)) by Rtings on HMS II.3\n" +
-        "- [AKG K371​](./crinacle/GRAS%2043AG-7%20over-ear/AKG%20K371) by crinacle on GRAS 43AG-7\n" +
+        "- [AKG\u202e K371\u200b](./crinacle/GRAS%2043AG-7%20over-ear/AKG%20K371) by crinacle on GRAS 43AG-7\n" +
         "- [Duplicate](./oratory1990/over-ear/Sennheiser%20HD%20600) by oratory1990\n" +
         "- [Escape](./oratory1990/over-ear/..) by x\n" +
         "- [Deep](./a/b/c/d) by x\n" +
@@ -37,7 +37,7 @@ public sealed class HeadphoneCorrectionsTests
         var models = HeadphoneCorrections.ParseList(List);
         Assert.Equal(["Sennheiser HD 600", "Sennheiser HD 650", "Sony WH-1000XM4 (ANC on)", "AKG K371"], models.Select(m => m.Name));
         Assert.Equal(new HeadphoneModel("Sony WH-1000XM4 (ANC on)", "Rtings/over-ear/Sony WH-1000XM4 (ANC on)", "Rtings"), models[2]);
-        Assert.Equal("crinacle", models[3].Source); // the zero-width space at the name's end is gone
+        Assert.Equal("crinacle", models[3].Source); // the format characters in the name (a right-to-left override, a zero-width space) are gone
         Assert.Equal("Sennheiser HD 600 · oratory1990", models[0].ToString()); // what the list row and a screen reader say
         Assert.Empty(HeadphoneCorrections.ParseList("\0\0- [x](./..)\n- [](./a/b/c)"));
         Assert.Throws<HeadphoneFetchException>(() => HeadphoneCorrections.ReadList(Encoding.UTF8.GetBytes("# nothing here\n")));
