@@ -165,6 +165,12 @@ public sealed class BarTests
     }
 
     [Fact]
+    public void KosBarIsStartedAgainAfterAGrowingWait()
+    {
+        Assert.Equal(new[] { 1, 2, 4, 8, 16, 32, 32, 32 }, new[] { -1, 1, 2, 3, 4, 5, 6, 99 }.Select(n => (int)BarHost.Backoff(n).TotalSeconds));
+    }
+
+    [Fact]
     public void ATrayBatteryIsLowAtTheTrayLevelUnlessItCharges()
     {
         var low = BarHost.From(new PeripheralBatteryMonitor.TrayDevice("k", 7, "Mouse", TrayGlyph.Mouse, 15, false));

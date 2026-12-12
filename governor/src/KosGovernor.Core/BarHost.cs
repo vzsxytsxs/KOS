@@ -25,6 +25,7 @@ internal sealed class BarHost : IDisposable
     Thread? _thread;
     IntPtr _process; // KosBar.exe, from its start until Forget
     int _pid;
+    DateTime _notBefore; // after KosBar ended: the next start waits (Backoff)
     int _hungTicks; // a slow Explorer (logon, its restart) can make KosBar look hung once: ended at the second reading in a row
     bool _handed, _sampled;
     string? _gaveUp;
@@ -62,7 +63,7 @@ internal sealed class BarHost : IDisposable
         if (!enabled)
         {
             if (_process != IntPtr.Zero) { Close(); Log.Info("KOS Bar: turned off, its window closed."); }
-            _gaveUp = null; // turned off and on: tried again
+            (_gaveUp, _notBefore) = (null, default); // turned off and on: tried again at once
             if (_sampled) { _sampling(false); _sampled = false; }
             _state = Txt.Off;
             return;
@@ -73,6 +74,7 @@ internal sealed class BarHost : IDisposable
             UserLaunch.GetExitCodeProcess(_process, out var code);
             Log.Warn($"KOS Bar: KosBar.exe ended (exit {code}).");
             Forget();
+            _notBefore = DateTime.UtcNow + Backoff(_starts.Count);
         }
         else if (_process != IntPtr.Zero && (_hungTicks = BarChannel.Hung(_pid) ? _hungTicks + 1 : 0) >= 2)
         {
@@ -80,9 +82,10 @@ internal sealed class BarHost : IDisposable
             UserLaunch.TerminateProcess(_process, 1);
             UserLaunch.WaitForSingleObject(_process, 2000); // gone before the next one starts (it allows one copy)
             Forget();
+            _notBefore = DateTime.UtcNow + Backoff(_starts.Count);
         }
         if (_process == IntPtr.Zero && !Launch()) return;
-        if (!_handed) _handed = channel.Value.HandTo(_process, _pid);
+        if (!_handed && (_handed = channel.Value.HandTo(_process, _pid))) Log.Info("KOS Bar: its readings channel handed to KosBar.exe.");
         _state = _handed ? "On" : "Starting";
         var wantsReadings = (parts & (PartGpu | PartTemperatures)) != 0;
         if (wantsReadings != _sampled) { _sampling(wantsReadings); _sampled = wantsReadings; }
@@ -98,7 +101,8 @@ internal sealed class BarHost : IDisposable
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return GiveUp(owner);
         if (UserLaunch.ShellSession() is null) { _state = "Waiting for the desktop"; return false; } // no Explorer yet: no taskbar, no user
         // A KosBar this engine didn't start (left by an engine that crashed) holds the one-copy lock and has no channel: asked to close first.
-        if (BarChannel.AskOthersToClose() > 0) { _state = "Starting"; return false; }
+        if (BarChannel.AskOthersToClose() is > 0 and var others) { Log.Info($"KOS Bar: asked {others} KosBar window(s) it didn't start to close."); _state = "Starting"; return false; }
+        if (DateTime.UtcNow < _notBefore) { _state = "Starting"; return false; }
         if (!StartHost.MayStart(_starts, DateTime.UtcNow)) return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
         _starts.Add(DateTime.UtcNow);
         var startup = new UserLaunch.StartupInfoEx();
@@ -144,6 +148,9 @@ internal sealed class BarHost : IDisposable
         using var key = Registry.CurrentUser.OpenSubKey(Key);
         return (Enabled(key?.GetValue("Enabled")), Parts(key?.GetValue("Parts")));
     }
+
+    /// <summary>The wait before starting KosBar again after it ended, growing with the starts in KOS Start's window: 2 s, 4 s, then at most 32 s.</summary>
+    internal static TimeSpan Backoff(int recentStarts) => TimeSpan.FromSeconds(1 << Math.Clamp(recentStarts, 0, 5));
 
     internal static bool Enabled(object? value) => value is int i && i == 1;
 
