@@ -31,6 +31,7 @@ public sealed class BarTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarParse(byte[] data, int length, char[] output, int outLength);
     [DllImport(D)] static extern int KosBarPlaceX(int[] bar, int[] tray, int[] tasks, int[] taken, int takenCount, int width, int where, int centred, int gap);
     [DllImport(D)] static extern void KosBarSettings(long parts, long allMonitors, long where, long backdrop, int[] output);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPackagedAppId(string? id);
 
     static (bool Ok, string Text) Parse(byte[] block, int? length = null)
     {
@@ -175,17 +176,39 @@ public sealed class BarTests
         Assert.Equal(new byte[] { 1, 2, 3, 4, 0 }, new[] { TrayGlyph.Mouse, TrayGlyph.Headset, TrayGlyph.Keyboard, TrayGlyph.Controller, TrayGlyph.Other }.Select(BarChannel.Glyph));
     }
 
+    [Theory] // a media session's app id, opened through shell:AppsFolder on a click: a packaged app's id only
+    [InlineData("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", true)]
+    [InlineData("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", true)]
+    [InlineData("Spotify.exe", false)]
+    [InlineData("!App", false)]
+    [InlineData("Pkg_x!", false)]
+    [InlineData("Pkg_x!A!B", false)]
+    [InlineData("Pkg_x!..", false)]
+    [InlineData(@"..\..\Windows\System32\cmd.exe!x", false)]
+    [InlineData("C:/Temp/x!y", false)]
+    [InlineData("Pkg_x!App x", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void OnlyAPackagedAppIdIsOpened(string? id, bool opened) => Assert.Equal(opened ? 1 : 0, KosBarPackagedAppId(id));
+
+    [Fact]
+    public void LongAppIdsAreNotOpened()
+    {
+        Assert.Equal(1, KosBarPackagedAppId("P_x!" + new string('a', 252)));
+        Assert.Equal(0, KosBarPackagedAppId("P_x!" + new string('a', 253)));
+    }
+
     [Fact]
     public void TheSectionIsForSystemAndAdministratorsAndKosBarsCopyIsReadOnly()
     {
         using var channel = new BarChannel();
-        Assert.Equal(0u, GetSecurityInfo(channel.Section, 6, 4, IntPtr.Zero, IntPtr.Zero, out var dacl, IntPtr.Zero, out var sd)); // SE_KERNEL_OBJECT, DACL
+        Assert.Equal(0u, GetSecurityInfo(channel.Section, 6, 1 | 4, IntPtr.Zero, IntPtr.Zero, out var dacl, IntPtr.Zero, out var sd)); // SE_KERNEL_OBJECT, owner and DACL
         try
         {
-            Assert.True(ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, 4, out var text, IntPtr.Zero));
+            Assert.True(ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, 1 | 4, out var text, IntPtr.Zero));
             var sddl = Marshal.PtrToStringUni(text)!;
             LocalFree(text);
-            Assert.StartsWith("D:P", sddl); // protected: nothing inherited
+            Assert.StartsWith("O:BAD:P", sddl); // owned by Administrators (never the user, who could rewrite it), protected: nothing inherited
             Assert.Equal(new[] { "BA", "SY" }, System.Text.RegularExpressions.Regex.Matches(sddl, @"\(A;;[^;]*;;;([A-Z]+)\)").Select(m => m.Groups[1].Value).Order());
             Assert.Equal(2, sddl.Count(c => c == '('));
         }

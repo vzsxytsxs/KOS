@@ -73,10 +73,13 @@ internal sealed class BarChannel : IDisposable
     readonly IntPtr _section, _view;
     uint _sequence;
 
-    /// <summary>The unnamed section, readable and writable by SYSTEM and administrators only (the engine is one).</summary>
+    /// <summary>
+    /// The unnamed section, readable and writable by SYSTEM and administrators only (the engine is one), owned by Administrators: an owner
+    /// may rewrite the access list, so the user's own account never is one. The engine only writes it, never reads back what is in it.
+    /// </summary>
     public BarChannel()
     {
-        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW("D:P(A;;GA;;;SY)(A;;GA;;;BA)", 1, out var sd, IntPtr.Zero))
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW("O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)", 1, out var sd, IntPtr.Zero))
             throw new System.ComponentModel.Win32Exception();
         try
         {
@@ -110,24 +113,19 @@ internal sealed class BarChannel : IDisposable
     }
 
     /// <summary>
-    /// Hands KosBar (process <paramref name="pid"/>) a read-only handle: duplicated straight into its process, then posted to its own
-    /// window (found by class and checked to be that process's). False when its window isn't there yet (try again later).
+    /// Hands KosBar a read-only handle: duplicated straight into its process (<paramref name="process"/>, the handle BarHost kept since it
+    /// started it, so <paramref name="pid"/> can't be another program's yet), then posted to its own window (found by class and checked to
+    /// be that process's). False when its window isn't there yet (try again later).
     /// </summary>
-    public bool HandTo(int pid)
+    public bool HandTo(IntPtr process, int pid)
     {
         var window = Host(pid);
         if (window == IntPtr.Zero) return false;
-        var process = OpenProcess(0x0040, false, (uint)pid); // PROCESS_DUP_HANDLE
-        if (process == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
-        try
-        {
-            if (!DuplicateHandle(GetCurrentProcess(), _section, process, out var remote, 0x0004, false, 0)) // FILE_MAP_READ
-                throw new System.ComponentModel.Win32Exception();
-            if (PostMessageW(window, ChannelMessage, Cookie, remote)) return true;
-            DuplicateHandle(process, remote, IntPtr.Zero, out _, 0, false, 0x1); // DUPLICATE_CLOSE_SOURCE: not left open in KosBar
-            return false;
-        }
-        finally { CloseHandle(process); }
+        if (!DuplicateHandle(GetCurrentProcess(), _section, process, out var remote, 0x0004, false, 0)) // FILE_MAP_READ
+            throw new System.ComponentModel.Win32Exception();
+        if (PostMessageW(window, ChannelMessage, Cookie, remote)) return true;
+        DuplicateHandle(process, remote, IntPtr.Zero, out _, 0, false, 0x1); // DUPLICATE_CLOSE_SOURCE: not left open in KosBar
+        return false;
     }
 
     /// <summary>KosBar's own window in process <paramref name="pid"/> (a window of that class in another process is never it).</summary>
@@ -141,6 +139,9 @@ internal sealed class BarChannel : IDisposable
 
     /// <summary>Asks KosBar to end (WM_CLOSE to its window); false when its window isn't there.</summary>
     internal static bool AskToClose(int pid) => Host(pid) is var w && w != IntPtr.Zero && PostMessageW(w, 0x0010, 0, IntPtr.Zero);
+
+    /// <summary>KosBar's window stopped answering (Windows' own 5 s test). Its window is a child of the taskbar, so a hung KosBar can hold the taskbar up.</summary>
+    internal static bool Hung(int pid) => Host(pid) is var w && w != IntPtr.Zero && IsHungAppWindow(w);
 
     public void Dispose()
     {
@@ -159,11 +160,11 @@ internal sealed class BarChannel : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)] internal static extern IntPtr MapViewOfFile(IntPtr section, uint access, uint high, uint low, nuint bytes);
     [DllImport("kernel32.dll")] internal static extern bool UnmapViewOfFile(IntPtr view);
     [DllImport("kernel32.dll")] internal static extern bool CloseHandle(IntPtr handle);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] internal static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern bool DuplicateHandle(IntPtr sourceProcess, IntPtr source, IntPtr targetProcess, out IntPtr target, uint access, bool inherit, uint options);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string? name);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr hwnd);
     [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessageW(IntPtr hwnd, uint msg, nint w, IntPtr l);
 }

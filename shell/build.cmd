@@ -36,5 +36,5 @@ rem and hands it a read-only section. KosBarCore.dll: its block parsing, placeme
 rem The manifest declares Windows 10: without it Windows never creates a layered child window.
 if not exist "%OUT%\bar" mkdir "%OUT%\bar"
 if not exist "%OUT%\barcore" mkdir "%OUT%\barcore"
-cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
+cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
 cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" /guard:cf /link /guard:cf advapi32.lib || exit /b 1

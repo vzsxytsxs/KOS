@@ -116,4 +116,8 @@ namespace KosBar
     /// "72 %"-style battery line pieces and the CPU/memory readings are formatted by the drawing code; the title is one line:
     /// "Title — Artist", or the one that exists; empty when both are.
     std::wstring TitleLine(const std::wstring& title, const std::wstring& artist);
+
+    /// A media app's id KosBar may open through shell:AppsFolder: a packaged app's "PackageFamilyName!AppId" and nothing else (letters,
+    /// digits, '.', '-', '_' and one '!'; no path, no "..", at most 256 characters). Any app can name itself in a media session.
+    bool PackagedAppId(const std::wstring& id);
 }

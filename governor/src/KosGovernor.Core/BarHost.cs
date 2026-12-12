@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Win32;
 
 namespace KosGovernor.Core;
@@ -9,6 +8,8 @@ namespace KosGovernor.Core;
 /// <see cref="BarChannel"/> section once its window is up, and writes the block once a second (GPU load and temperatures only when the
 /// widget shows them, the batteries the tray already reads). It restarts it when it ends, at most as often as KOS Start's limit allows,
 /// then gives up with the reason in <see cref="State"/> until the switch is turned off and on. Turned off: its window is asked to close.
+/// KosBar is followed by the process handle kept since it was started (never by its pid alone, which Windows could give another program
+/// once it ended). Its window is a child of the taskbar, so a KosBar that stops answering is ended: the taskbar would wait on it.
 /// </summary>
 internal sealed class BarHost : IDisposable
 {
@@ -21,7 +22,8 @@ internal sealed class BarHost : IDisposable
     readonly ManualResetEvent _stop = new(false);
     readonly List<DateTime> _starts = new();
     Thread? _thread;
-    Process? _process;
+    IntPtr _process; // KosBar.exe, from its start until Forget
+    int _pid;
     bool _handed, _sampled;
     string? _gaveUp;
     volatile string _state = "Off";
@@ -57,21 +59,28 @@ internal sealed class BarHost : IDisposable
         var (enabled, parts) = Settings();
         if (!enabled)
         {
-            if (_process is not null) { Close(); Log.Info("KOS Bar: turned off, its window closed."); }
+            if (_process != IntPtr.Zero) { Close(); Log.Info("KOS Bar: turned off, its window closed."); }
             _gaveUp = null; // turned off and on: tried again
             if (_sampled) { _sampling(false); _sampled = false; }
             _state = "Off";
             return;
         }
         if (_gaveUp is not null) { _state = _gaveUp; return; }
-        if (_process is { HasExited: true } ended)
+        if (_process != IntPtr.Zero && UserLaunch.WaitForSingleObject(_process, 0) == 0)
         {
-            Log.Warn($"KOS Bar: KosBar.exe ended (exit {ended.ExitCode}).");
-            ended.Dispose();
-            (_process, _handed) = (null, false);
+            UserLaunch.GetExitCodeProcess(_process, out var code);
+            Log.Warn($"KOS Bar: KosBar.exe ended (exit {code}).");
+            Forget();
         }
-        if (_process is null && !Launch()) return;
-        if (!_handed) _handed = channel.Value.HandTo(_process!.Id);
+        else if (_process != IntPtr.Zero && BarChannel.Hung(_pid))
+        {
+            Log.Warn("KOS Bar: KosBar.exe stopped answering; ended so the taskbar doesn't wait on it.");
+            UserLaunch.TerminateProcess(_process, 1);
+            UserLaunch.WaitForSingleObject(_process, 2000); // gone before the next one starts (it allows one copy)
+            Forget();
+        }
+        if (_process == IntPtr.Zero && !Launch()) return;
+        if (!_handed) _handed = channel.Value.HandTo(_process, _pid);
         _state = _handed ? "On" : "Starting";
         var wantsReadings = (parts & (PartGpu | PartTemperatures)) != 0;
         if (wantsReadings != _sampled) { _sampling(wantsReadings); _sampled = wantsReadings; }
@@ -88,9 +97,10 @@ internal sealed class BarHost : IDisposable
         if (UserLaunch.ShellSession() is null) { _state = "Waiting for the desktop"; return false; } // no Explorer yet: no taskbar, no user
         if (!StartHost.MayStart(_starts, DateTime.UtcNow)) return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
         _starts.Add(DateTime.UtcNow);
-        var pid = UserLaunch.StartUnelevated(exe, "");
-        _process = Process.GetProcessById(pid);
-        _handed = false;
+        var startup = new UserLaunch.StartupInfoEx();
+        var (process, thread, pid) = UserLaunch.CreateUnelevated(exe, $"\"{exe}\"", 0, Path.GetDirectoryName(exe), ref startup);
+        BarChannel.CloseHandle(thread);
+        (_process, _pid, _handed) = (process, pid, false);
         Log.Info($"KOS Bar: KosBar.exe started (pid {pid}).");
         return true;
     }
@@ -105,18 +115,23 @@ internal sealed class BarHost : IDisposable
     /// <summary>Its window closes (KosBar ends on WM_CLOSE); still there after 3 s, it is ended.</summary>
     void Close()
     {
-        if (_process is not { } p) return;
-        (_process, _handed) = (null, false);
+        if (_process == IntPtr.Zero) return;
         try
         {
-            if (!p.HasExited)
+            if (UserLaunch.WaitForSingleObject(_process, 0) != 0)
             {
-                BarChannel.AskToClose(p.Id); // WM_CLOSE to its KosBar.Host window
-                if (!p.WaitForExit(3000)) p.Kill();
+                BarChannel.AskToClose(_pid); // WM_CLOSE to its KosBar.Host window
+                if (UserLaunch.WaitForSingleObject(_process, 3000) != 0 && !UserLaunch.TerminateProcess(_process, 1))
+                    Log.Warn("KOS Bar: ending KosBar.exe failed.");
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { Log.Warn($"KOS Bar: closing KosBar.exe failed ({ex.Message})."); }
-        finally { p.Dispose(); }
+        finally { Forget(); }
+    }
+
+    void Forget()
+    {
+        BarChannel.CloseHandle(_process);
+        (_process, _pid, _handed) = (IntPtr.Zero, 0, false);
     }
 
     /// <summary>The switch and the parts shown, as the toolbox wrote them.</summary>

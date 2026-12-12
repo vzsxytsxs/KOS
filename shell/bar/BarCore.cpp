@@ -75,6 +75,16 @@ namespace KosBar
         return s;
     }
 
+    bool PackagedAppId(const std::wstring& id)
+    {
+        if (id.empty() || id.size() > 256 || id.find(L"..") != std::wstring::npos) return false;
+        const auto bang = id.find(L'!');
+        if (bang == 0 || bang == std::wstring::npos || bang == id.size() - 1 || id.find(L'!', bang + 1) != std::wstring::npos) return false;
+        for (const auto c : id)
+            if (!((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'-' || c == L'_' || c == L'!')) return false;
+        return true;
+    }
+
     std::wstring TitleLine(const std::wstring& title, const std::wstring& artist)
     {
         if (title.empty()) return artist;
@@ -129,6 +139,8 @@ extern "C" __declspec(dllexport) void KosBarSettings(long long parts, long long 
     out[2] = s.Where == KosBar::Place::LeftEdge ? 1 : 0;
     out[3] = s.Backdrop ? 1 : 0;
 }
+
+extern "C" __declspec(dllexport) int KosBarPackagedAppId(const wchar_t* id) { return KosBar::PackagedAppId(id ? id : L"") ? 1 : 0; }
 
 extern "C" __declspec(dllexport) int KosBarTitleLine(const wchar_t* title, const wchar_t* artist, wchar_t* out, int outLength)
 {

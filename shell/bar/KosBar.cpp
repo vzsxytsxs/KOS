@@ -266,11 +266,13 @@ namespace
         if (g_engine.Written != 0 && GetTickCount64() - g_engine.Written > StaleMs) g_engine = {};
     }
 
-    /// The engine handed a read-only handle to its section: only a section mapping as such is kept.
+    /// The engine handed a read-only handle to its section: only a section mapping as such is kept. Any program of this user can post
+    /// the message, so a value that doesn't map, or the one already kept, is left alone: it may be another handle of this process.
     void TakeChannel(HANDLE handle)
     {
+        if (handle == g_section) return;
         const auto view = static_cast<const uint8_t*>(MapViewOfFile(handle, FILE_MAP_READ, 0, 0, SectionBytes));
-        if (!view) { CloseHandle(handle); return; }
+        if (!view) return;
         if (g_view) UnmapViewOfFile(g_view);
         if (g_section) CloseHandle(g_section);
         g_view = view; g_section = handle;
@@ -606,7 +608,7 @@ namespace
             SetForegroundWindow(found);
             return;
         }
-        if (app.find(L'!') != std::wstring::npos) ShellExecuteW(nullptr, nullptr, (L"shell:AppsFolder\\" + app).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        if (PackagedAppId(app)) ShellExecuteW(nullptr, nullptr, (L"shell:AppsFolder\\" + app).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
 
     Widget* Find(HWND h)
