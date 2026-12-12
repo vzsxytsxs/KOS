@@ -41,6 +41,56 @@ function New-ProtectedFolder([string]$Path) {
     Assert-NoLinkInPath $Path
 }
 
+# Makes Administrators the default owner of what this process and the ones it starts (robocopy, DISM, reg, the .cmd steps) create from
+# now on: the files, folders and registry keys the build puts in the image. Windows takes a new object's owner, and what CREATOR OWNER
+# becomes in its permissions, from the token of the process that creates it, and in some sessions (a process started through WMI) that
+# default is the user's own account: ISO 20261212b carried the build PC's account as the owner of ProgramData\TheKOS, Program Files\KOS
+# and the keys the build wrote, and the installed system's own checks (.NET runtime, KOS Engine's task) refused those folders.
+# Nothing that already exists is changed (the image's Windows folders stay TrustedInstaller's). Throws unless the token then says so.
+function Set-BuildOwner {
+    if (-not ('KosTokenOwner' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+public static class KosTokenOwner {
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int infoClass, ref IntPtr owner, int length);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    // The default owner (TokenOwner) of this process's token: only a SID the token already holds as the user or as an owner group is accepted.
+    public static void Set(string sid) {
+        var s = new SecurityIdentifier(sid);
+        var bytes = new byte[s.BinaryLength];
+        s.GetBinaryForm(bytes, 0);
+        IntPtr token;
+        IntPtr mem = Marshal.AllocHGlobal(bytes.Length);
+        try {
+            Marshal.Copy(bytes, 0, mem, bytes.Length);
+            if (!OpenProcessToken(GetCurrentProcess(), 0x0080 /* TOKEN_ADJUST_DEFAULT */, out token)) throw new Win32Exception();
+            try { if (!SetTokenInformation(token, 4 /* TokenOwner */, ref mem, IntPtr.Size)) throw new Win32Exception(); }
+            finally { CloseHandle(token); }
+        } finally { Marshal.FreeHGlobal(mem); }
+    }
+}
+'@
+    }
+    [KosTokenOwner]::Set('S-1-5-32-544')
+    $owner = [Security.Principal.WindowsIdentity]::GetCurrent().Owner.Value
+    if ($owner -ne 'S-1-5-32-544') { throw "This process creates files as $owner, not as the Administrators group: the image would carry that owner." }
+}
+
+# The build's last look at the mounted image before it is saved (the 'mark' stage, with the SOFTWARE hive loaded at $Software): nothing
+# the build put there may be owned by, or grant rights to, an account (tests\image-owners.ps1, which check-release-iso.ps1 runs on the ISO).
+function Assert-ImageOwners([string]$Mount, [string]$Software) {
+    . (Join-Path $PSScriptRoot '..\tests\image-owners.ps1')
+    $bad = @(Find-ImageOwners -Root $Mount -Src (Join-Path $PSScriptRoot '..\src') -Software $Software)
+    if ($bad) {
+        throw "The image names an account of a build PC in $($bad.Count) place(s); a base that such a build already filled can't be used, start from a clean one:`n$(($bad | Select-Object -First 10) -join "`n")"
+    }
+}
+
 # A line KOS Builder reads to split the log by stage and show progress: "##kos stage <id> start|done|skip|fail".
 function Write-StageMark([string]$Id, [string]$What) { Write-Host "##kos stage $Id $What" }
 
