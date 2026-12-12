@@ -6,19 +6,18 @@ namespace KosGovernor.Core;
 
 /// <summary>
 /// The quick panel's window: plain Windows API and GDI on the panel's own thread (<see cref="HotkeyThread"/>), made hidden in advance so
-/// a key shows it at once. KOS Start's look: dark, rounded (DWM), hover and a selected row, the open motion only while KOS's animations
-/// are on. It never takes the focus (as the engine's notices): a game in full screen loses it when another window is activated, so the game
-/// stays the active window and the panel's keys (arrows, Enter, Space, Tab, Home, End, Esc) are registered as hotkeys only while it is open.
-/// Mouse: click and wheel. Esc, its key again or another window in front closes it. What it does goes to <see cref="QuickPanelHost"/> as a
-/// <see cref="PanelCommand"/>.
+/// a key shows it at once. It covers the game's monitor: the game dimmed, the readings in big numbers, the blocks Game, Sound and Capture
+/// (<see cref="QuickPanelModel.Layout"/>, drawn by <see cref="QuickPanelPaint"/> into a 32-bit surface with per-pixel alpha). It fades in
+/// only while KOS's animations are on. It never takes the focus (as the engine's notices): a game in full screen loses it when another
+/// window is activated, so the game stays the active window and the panel's keys (arrows, Enter, Space, Tab, Shift+Tab, Home, End, Esc)
+/// are registered as hotkeys only while it is open. Mouse: click, wheel, and a click off the blocks closes it. Esc, its key again or
+/// another window in front closes it. What it does goes to <see cref="QuickPanelHost"/> as a <see cref="PanelCommand"/>.
 /// </summary>
-internal sealed class QuickPanelWindow : IDisposable
+internal sealed unsafe class QuickPanelWindow : IDisposable
 {
     const string ClassName = "KosQuickPanel";
-    // KOS Start's two colors and three shades (BGR for GDI)
-    const uint Dark = 0x000B0A0A, S1 = 0x00171515, S2 = 0x00262222, S3 = 0x00938C8C, Light = 0x00F2F2F2;
     static readonly IntPtr TimerMotion = 1, TimerRefresh = 2;
-    const int MotionMs = 120, SlidePx = 10;
+    const int MotionMs = 120;
 
     readonly WndProc _proc;
     readonly IntPtr _hwnd;
@@ -28,12 +27,13 @@ internal sealed class QuickPanelWindow : IDisposable
     PanelData _data = new();
     IReadOnlyList<string> _items = QuickPanelSettings.AllItems;
     List<PanelRow> _rows = [];
-    int _selected = -1, _hover = -1, _first, _count;
+    PanelLayout _layout = new(1, default, [], [], default);
+    int _selected = -1, _hover = -1, _dpi = 96;
     string _title = "";
-    bool _tracking, _animate;
+    bool _tracking;
     Stopwatch? _motion;
-    (int X, int Y, int W, int H) _place;
-    int _maxHeight; // logical pixels the monitor allows
+    byte _alpha = 255;
+    (int X, int Y, int W, int H) _screen; // the monitor, in pixels
     IntPtr _game;
     bool _keyWarned;
     const int KeyId = 0x100;
@@ -59,43 +59,39 @@ internal sealed class QuickPanelWindow : IDisposable
         };
         RegisterClassEx(ref cls);
         const uint exStyle = 0x00000008 | 0x00000080 | 0x00080000 | 0x08000000; // WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE
-        _hwnd = CreateWindowEx(exStyle, ClassName, "KOS quick panel", 0x80000000, 0, 0, QuickPanelModel.Width, 200, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero); // WS_POPUP
+        _hwnd = CreateWindowEx(exStyle, ClassName, "KOS quick panel", 0x80000000, 0, 0, 200, 200, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero); // WS_POPUP
         if (_hwnd == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        var round = 2; // DWMWCP_ROUND
-        DwmSetWindowAttribute(_hwnd, 33, ref round, sizeof(int));
-        SetLayeredWindowAttributes(_hwnd, 0, 255, 2); // LWA_ALPHA
     }
 
     /// <summary>Shows it over <paramref name="game"/>'s monitor with the data it has (fresh data follows through <see cref="Update"/>).</summary>
     public void Open(IntPtr game, string title, PanelData data, IReadOnlyList<string> items, bool animate, bool inCaptures, Stopwatch sinceKey)
     {
-        (_title, _data, _items, _animate) = (title, data, items, animate);
+        (_title, _data, _items) = (title, data, items);
         _rows = QuickPanelModel.Rows(data, items);
-        _selected = QuickPanelModel.Move(_rows, -1, PanelKey.Home);
-        (_hover, _first) = (-1, 0);
+        _hover = -1;
         SetWindowDisplayAffinity(_hwnd, inCaptures ? 0u : 0x11u); // WDA_EXCLUDEFROMCAPTURE: not in screenshots or the replay
         var monitor = MonitorFromWindow(game != IntPtr.Zero ? game : GetForegroundWindow(), 2); // MONITOR_DEFAULTTONEAREST
         var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
         GetMonitorInfo(monitor, ref info);
-        var dpi = GetDpiForMonitor(monitor, 0, out var dx, out _) == 0 ? (int)dx : 96;
+        _dpi = GetDpiForMonitor(monitor, 0, out var dx, out _) == 0 ? (int)dx : 96;
         var r = info.rcMonitor;
-        _maxHeight = (r.Bottom - r.Top) * 96 / dpi - 48;
-        Layout(dpi, r);
+        _screen = (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        Relayout();
+        _selected = QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home);
         IsOpen = true;
         _game = game;
         _motion = animate ? Stopwatch.StartNew() : null;
-        SetLayeredWindowAttributes(_hwnd, 0, animate ? (byte)90 : (byte)255, 2);
-        var x = _place.X + (animate ? SlidePx * dpi / 96 : 0);
-        SetWindowPos(_hwnd, (IntPtr)(-1), x, _place.Y, _place.W, _place.H, 0x0040 | 0x0010); // HWND_TOPMOST, SWP_SHOWWINDOW | SWP_NOACTIVATE
+        _alpha = animate ? (byte)0 : (byte)255;
+        Render(all: true);
+        SetWindowPos(_hwnd, (IntPtr)(-1), r.Left, r.Top, _screen.W, _screen.H, 0x0040 | 0x0010); // HWND_TOPMOST, SWP_SHOWWINDOW | SWP_NOACTIVATE
+        if (animate) SetTimer(_hwnd, TimerMotion, 15, IntPtr.Zero);
         for (var i = 0; i < Keys.Length; i++)
             if (!RegisterHotKey(_hwnd, KeyId + i, Keys[i].Mods, Keys[i].Vk) && !_keyWarned)
             {
                 _keyWarned = true; // once: another program holds that key, the mouse still works for it
                 Log.Warn($"Quick panel: key 0x{Keys[i].Vk:X2} is another program's hotkey ({Native.Win32Message(Marshal.GetLastWin32Error())}).");
             }
-        UpdateWindow(_hwnd);
         LastOpenMs = sinceKey.Elapsed.TotalMilliseconds;
-        if (animate) SetTimer(_hwnd, TimerMotion, 10, IntPtr.Zero);
         SetTimer(_hwnd, TimerRefresh, 1000, IntPtr.Zero);
     }
 
@@ -105,15 +101,13 @@ internal sealed class QuickPanelWindow : IDisposable
         if (!IsOpen) { _data = data; return; }
         var was = _selected >= 0 && _selected < _rows.Count ? _rows[_selected] : null;
         _data = data;
-        var count = _rows.Count;
         _rows = QuickPanelModel.Rows(data, _items);
-        if (was is not null)
-        {
-            var same = _rows.FindIndex(r => r.Item == was.Item && r.Id == was.Id && r.Label == was.Label);
-            _selected = same >= 0 ? same : QuickPanelModel.Move(_rows, Math.Min(_selected, _rows.Count - 1), PanelKey.Home);
-        }
-        if (_rows.Count != count) Relayout();
-        InvalidateRect(_hwnd, IntPtr.Zero, false);
+        var before = Shape(_layout);
+        Relayout();
+        _selected = was is null ? -1 : _rows.FindIndex(r => r.Item == was.Item && r.Id == was.Id && r.Label == was.Label);
+        if (_selected < 0 || !_rows[_selected].Interactive) _selected = QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home);
+        if (_hover >= _rows.Count) _hover = -1;
+        Render(all: Shape(_layout) != before); // the same places: only the cards are drawn again
     }
 
     /// <summary>Hides it and gives its keys back to the game.</summary>
@@ -125,34 +119,26 @@ internal sealed class QuickPanelWindow : IDisposable
         KillTimer(_hwnd, TimerMotion);
         KillTimer(_hwnd, TimerRefresh);
         ShowWindow(_hwnd, 0); // SW_HIDE
+        Free();
         _closed();
     }
 
-    void Layout(int dpi, Rect monitor)
-    {
-        _first = QuickPanelModel.Scroll(_rows, _first, _selected, _maxHeight);
-        var (h, n) = QuickPanelModel.Fit(_rows, _first, _maxHeight);
-        _count = n;
-        int w = QuickPanelModel.Width * dpi / 96, ph = h * dpi / 96, margin = 24 * dpi / 96;
-        _place = (monitor.Right - w - margin, monitor.Top + Math.Max(margin, (monitor.Bottom - monitor.Top - ph) / 2), w, ph);
-    }
-
+    /// <summary>Where everything is on this monitor (its size in logical pixels); the fonts follow the scale.</summary>
     void Relayout()
     {
-        var monitor = MonitorFromWindow(_hwnd, 2);
-        var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
-        GetMonitorInfo(monitor, ref info);
-        Layout((int)GetDpiForWindow(_hwnd), info.rcMonitor);
-        SetWindowPos(_hwnd, (IntPtr)(-1), _place.X, _place.Y, _place.W, _place.H, 0x0010); // SWP_NOACTIVATE
+        var layout = QuickPanelModel.Layout(_rows, _data, _screen.W * 96 / _dpi, _screen.H * 96 / _dpi);
+        if (_fonts is null || layout.Scale != _layout.Scale || _fontsDpi != _dpi) { _fonts?.Dispose(); _fonts = new QuickPanelPaint.Fonts(layout.Scale, _dpi); _fontsDpi = _dpi; }
+        _layout = layout;
     }
+
+    /// <summary>A text of every box: when it changes the whole surface is drawn again, otherwise only the cards.</summary>
+    static string Shape(PanelLayout l) => string.Join(";", l.Stats.Select(s => s.Box).Concat(l.Blocks.Select(b => b.Box)).Concat(l.Cells.Select(c => c.Box)));
 
     void Select(int row)
     {
         if (row == _selected) return;
         _selected = row;
-        var first = QuickPanelModel.Scroll(_rows, _first, _selected, _maxHeight);
-        if (first != _first) { _first = first; Relayout(); }
-        InvalidateRect(_hwnd, IntPtr.Zero, false);
+        Render(all: false);
     }
 
     void Act(PanelKey key)
@@ -180,22 +166,7 @@ internal sealed class QuickPanelWindow : IDisposable
     {
         switch (msg)
         {
-            case 0x000F: // WM_PAINT
-                {
-                    var hdc = BeginPaint(hwnd, out var ps);
-                    GetClientRect(hwnd, out var r);
-                    var mem = CreateCompatibleDC(hdc);
-                    var bitmap = CreateCompatibleBitmap(hdc, r.Right, r.Bottom);
-                    var old = SelectObject(mem, bitmap);
-                    Paint(mem, r.Right, r.Bottom, (int)GetDpiForWindow(hwnd), _title, _rows, _first, _count, _selected, _hover);
-                    BitBlt(hdc, 0, 0, r.Right, r.Bottom, mem, 0, 0, 0x00CC0020); // SRCCOPY
-                    SelectObject(mem, old);
-                    DeleteObject(bitmap);
-                    DeleteDC(mem);
-                    EndPaint(hwnd, ref ps);
-                }
-                return IntPtr.Zero;
-            case 0x0014: // WM_ERASEBKGND
+            case 0x0014: // WM_ERASEBKGND: a layered window with its own surface draws nothing here
                 return (IntPtr)1;
             case 0x0021: // WM_MOUSEACTIVATE: a click works without taking the focus from the game
                 return (IntPtr)3; // MA_NOACTIVATE
@@ -209,17 +180,19 @@ internal sealed class QuickPanelWindow : IDisposable
                         var t = new TrackMouse { cbSize = Marshal.SizeOf<TrackMouse>(), dwFlags = 2, hwndTrack = hwnd }; // TME_LEAVE
                         _tracking = TrackMouseEvent(ref t);
                     }
-                    var (row, _, _) = HitAt(l);
-                    if (row != _hover) { _hover = row; InvalidateRect(hwnd, IntPtr.Zero, false); }
+                    var (row, _, _) = HitAt((short)((long)l & 0xFFFF), (short)(((long)l >> 16) & 0xFFFF));
+                    var hover = row >= 0 && _rows[row].Interactive ? row : -1;
+                    if (hover != _hover) { _hover = hover; Render(all: false); }
                 }
                 return IntPtr.Zero;
             case 0x02A3: // WM_MOUSELEAVE
                 _tracking = false;
-                if (_hover != -1) { _hover = -1; InvalidateRect(hwnd, IntPtr.Zero, false); }
+                if (_hover != -1) { _hover = -1; Render(all: false); }
                 return IntPtr.Zero;
             case 0x0201: // WM_LBUTTONDOWN
                 {
-                    var (row, part, level) = HitAt(l);
+                    var (row, part, level) = HitAt((short)((long)l & 0xFFFF), (short)(((long)l >> 16) & 0xFFFF));
+                    if (part == PanelPart.Outside) { Close(); return IntPtr.Zero; } // off the blocks: the game again
                     if (row < 0 || part == PanelPart.None) return IntPtr.Zero;
                     Select(row);
                     var r = _rows[row];
@@ -233,19 +206,16 @@ internal sealed class QuickPanelWindow : IDisposable
                     var delta = (short)((long)w >> 16);
                     var screen = new Point { X = (short)((long)l & 0xFFFF), Y = (short)(((long)l >> 16) & 0xFFFF) };
                     ScreenToClient(hwnd, ref screen);
-                    var dpi = (int)GetDpiForWindow(hwnd);
-                    var (row, _, _) = QuickPanelModel.Hit(_rows, _first, _count, screen.X * 96 / dpi, screen.Y * 96 / dpi);
+                    var (row, _, _) = HitAt(screen.X, screen.Y);
                     if (row >= 0 && _rows[row].Kind == PanelRowKind.Slider && _rows[row].Interactive) { Select(row); Act(delta > 0 ? PanelKey.Right : PanelKey.Left); }
-                    else Select(QuickPanelModel.Move(_rows, _selected, delta > 0 ? PanelKey.Up : PanelKey.Down));
+                    else Select(QuickPanelModel.Move(_layout, _rows, _selected, delta > 0 ? PanelKey.Up : PanelKey.Down));
                 }
                 return IntPtr.Zero;
-            case 0x0113 when w == TimerMotion: // WM_TIMER
+            case 0x0113 when w == TimerMotion: // WM_TIMER: the fade in, through the whole surface's own alpha
                 {
                     var t = Math.Min(1.0, (_motion?.Elapsed.TotalMilliseconds ?? MotionMs) / MotionMs);
-                    var e = 1 - Math.Pow(1 - t, 3); // ease-out, as KOS Start's
-                    var dpi = (int)GetDpiForWindow(hwnd);
-                    SetLayeredWindowAttributes(hwnd, 0, (byte)(90 + 165 * e), 2);
-                    SetWindowPos(hwnd, IntPtr.Zero, _place.X + (int)Math.Round(SlidePx * dpi / 96.0 * (1 - e)), _place.Y, 0, 0, 0x0001 | 0x0004 | 0x0010); // NOSIZE | NOZORDER | NOACTIVATE
+                    _alpha = (byte)Math.Round(255 * (1 - Math.Pow(1 - t, 3))); // ease-out, as KOS Start's
+                    Fade();
                     if (t >= 1) KillTimer(hwnd, TimerMotion);
                 }
                 return IntPtr.Zero;
@@ -254,163 +224,124 @@ internal sealed class QuickPanelWindow : IDisposable
                 _refresh();
                 return IntPtr.Zero;
             case 0x02E0: // WM_DPICHANGED
+                _dpi = (int)((long)w & 0xFFFF);
                 Relayout();
+                Render(all: true);
                 return IntPtr.Zero;
         }
         return DefWindowProc(hwnd, msg, w, l);
     }
 
-    (int Row, PanelPart Part, int Level) HitAt(IntPtr l)
-    {
-        var dpi = (int)GetDpiForWindow(_hwnd);
-        int x = (short)((long)l & 0xFFFF), y = (short)(((long)l >> 16) & 0xFFFF);
-        return QuickPanelModel.Hit(_rows, _first, _count, x * 96 / dpi, y * 96 / dpi);
-    }
+    /// <summary>The part under a point of the window (pixels from its top left, which is the monitor's).</summary>
+    (int Row, PanelPart Part, int Level) HitAt(int x, int y) => QuickPanelModel.Hit(_layout, _rows, x * 96 / _dpi, y * 96 / _dpi);
 
     void Key(int vk, bool shift)
     {
+        var selected = _selected >= 0 && _selected < _rows.Count ? _rows[_selected] : null;
         switch (vk)
         {
             case 0x1B: Close(); break; // Esc
-            case 0x26: Select(QuickPanelModel.Move(_rows, _selected, PanelKey.Up)); break;
-            case 0x28: Select(QuickPanelModel.Move(_rows, _selected, PanelKey.Down)); break;
-            case 0x09: Select(QuickPanelModel.Move(_rows, _selected, shift ? PanelKey.Up : PanelKey.Down)); break; // Tab
-            case 0x24: Select(QuickPanelModel.Move(_rows, _selected, PanelKey.Home)); break;
-            case 0x23: Select(QuickPanelModel.Move(_rows, _selected, PanelKey.End)); break;
-            case 0x25: Act(PanelKey.Left); break;
-            case 0x27: Act(PanelKey.Right); break;
+            case 0x26: Select(QuickPanelModel.Move(_layout, _rows, _selected, PanelKey.Up)); break;
+            case 0x28: Select(QuickPanelModel.Move(_layout, _rows, _selected, PanelKey.Down)); break;
+            case 0x09: Select(QuickPanelModel.Move(_layout, _rows, _selected, shift ? PanelKey.BackTab : PanelKey.Tab)); break;
+            case 0x24: Select(QuickPanelModel.Move(_layout, _rows, _selected, PanelKey.Home)); break;
+            case 0x23: Select(QuickPanelModel.Move(_layout, _rows, _selected, PanelKey.End)); break;
+            // Left and Right change a slider or a choice; on a switch or a button they go to the tile beside it
+            case 0x25 or 0x27:
+                var key = vk == 0x25 ? PanelKey.Left : PanelKey.Right;
+                if (selected is { Steps: true }) Act(key);
+                else Select(QuickPanelModel.Move(_layout, _rows, _selected, key));
+                break;
             case 0x0D: case 0x20: Act(PanelKey.Enter); break; // Enter, Space
         }
     }
 
-    /// <summary>Draws the whole panel (also used to render it to an image without showing it).</summary>
-    internal static void Paint(IntPtr hdc, int width, int height, int dpi, string title, IReadOnlyList<PanelRow> rows, int first, int count, int selected, int hover)
+    // The surface: the monitor's size, 32 bits with alpha, made at open and freed at close.
+    QuickPanelPaint.Fonts? _fonts;
+    int _fontsDpi;
+    IntPtr _dc, _bitmap, _oldBitmap, _bits;
+    (int W, int H) _dib;
+
+    void Free()
     {
-        int S(int v) => v * dpi / 96;
-        IntPtr Font(int size, int weight) => CreateFont(-S(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI");
-        IntPtr label = Font(14, 400), bold = Font(14, 600), small = Font(12, 400), head = Font(18, 600);
-        var all = new Rect { Right = width, Bottom = height };
-        Fill(hdc, all, Dark);
-        SetBkMode(hdc, 1); // TRANSPARENT
-        var old = SelectObject(hdc, head);
-        Text(hdc, KosToolbox.Core.Text.Txt.PanelHeader, new Rect { Left = S(QuickPanelModel.Pad + 4), Top = 0, Right = S(80), Bottom = S(QuickPanelModel.HeaderHeight) }, Light, 0x0020 | 0x0004);
-        SelectObject(hdc, small);
-        Text(hdc, title, new Rect { Left = S(64), Top = 0, Right = width - S(56), Bottom = S(QuickPanelModel.HeaderHeight) }, S3, 0x0020 | 0x0004 | 0x8000);
-        Text(hdc, KosToolbox.Core.Text.Txt.PanelEscHint, new Rect { Left = width - S(56), Top = 0, Right = width - S(QuickPanelModel.Pad + 4), Bottom = S(QuickPanelModel.HeaderHeight) }, S3, 0x0020 | 0x0004 | 0x0002);
-        var top = QuickPanelModel.HeaderHeight + QuickPanelModel.Pad;
-        for (var i = first; i < first + count && i < rows.Count; i++)
+        _fonts?.Dispose();
+        _fonts = null;
+        if (_dc == IntPtr.Zero) return;
+        SelectObject(_dc, _oldBitmap); DeleteObject(_bitmap); DeleteDC(_dc);
+        (_dc, _bitmap, _bits, _dib) = (IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, (0, 0));
+    }
+
+    /// <summary>
+    /// Draws into the surface and hands it to Windows. <paramref name="all"/>: everything (at open, or when the places changed); otherwise
+    /// only the reading cards and the blocks are cleared, drawn and given their alpha again (a selection, a hover, a new reading).
+    /// </summary>
+    void Render(bool all)
+    {
+        if (!IsOpen && !all) return;
+        int w = _screen.W, h = _screen.H;
+        if (w <= 0 || h <= 0) return;
+        if (_dib != (w, h))
         {
-            var r = rows[i];
-            var h = r.Kind == PanelRowKind.Info ? QuickPanelModel.InfoHeight : QuickPanelModel.RowHeight;
-            var box = new Rect { Left = S(QuickPanelModel.Pad - 4), Top = S(top), Right = width - S(QuickPanelModel.Pad - 4), Bottom = S(top + h) };
-            if (r.Interactive && (i == selected || i == hover)) RoundFill(hdc, box, i == selected ? S2 : S1, S(10));
-            var text = new Rect { Left = S(QuickPanelModel.Pad + 4), Top = S(top), Right = S(QuickPanelModel.ValueLeft - 6), Bottom = S(top + h) };
-            var value = new Rect { Left = S(QuickPanelModel.ValueLeft), Top = S(top), Right = width - S(QuickPanelModel.Pad + 4), Bottom = S(top + h) };
-            SelectObject(hdc, i == selected ? bold : label);
-            var fore = r.Interactive || r.Kind == PanelRowKind.Info ? Light : S3;
-            switch (r.Kind)
-            {
-                case PanelRowKind.Info:
-                    SelectObject(hdc, small);
-                    Text(hdc, r.Value, new Rect { Left = S(QuickPanelModel.Pad + 4), Top = S(top), Right = width - S(QuickPanelModel.Pad + 4), Bottom = S(top + h) }, S3, 0x0020 | 0x0004 | 0x0001 | 0x8000);
-                    break;
-                case PanelRowKind.Toggle:
-                    Text(hdc, r.Label, text, fore, 0x0020 | 0x0004 | 0x8000);
-                    {
-                        int pw = S(34), ph = S(18), px = value.Right - pw, py = S(top) + (S(h) - ph) / 2;
-                        var on = r.Level == 1;
-                        RoundFill(hdc, new Rect { Left = px, Top = py, Right = px + pw, Bottom = py + ph }, on ? (r.Enabled ? Light : S3) : i == selected ? S1 : S2, ph);
-                        var k = ph - S(6);
-                        var kx = on ? px + pw - S(3) - k : px + S(3);
-                        RoundFill(hdc, new Rect { Left = kx, Top = py + S(3), Right = kx + k, Bottom = py + S(3) + k }, on ? Dark : S3, k);
-                        SelectObject(hdc, small);
-                        Text(hdc, r.Value, value with { Right = px - S(8) }, S3, 0x0020 | 0x0004 | 0x0002 | 0x8000);
-                    }
-                    break;
-                case PanelRowKind.Choice:
-                    Text(hdc, r.Label, text, fore, 0x0020 | 0x0004 | 0x8000);
-                    SelectObject(hdc, small);
-                    if (r.Enabled)
-                    {
-                        Text(hdc, "‹", value with { Right = value.Left + S(QuickPanelModel.ArrowWidth) }, S3, 0x0020 | 0x0004 | 0x0001);
-                        Text(hdc, "›", value with { Left = value.Right - S(QuickPanelModel.ArrowWidth) }, S3, 0x0020 | 0x0004 | 0x0001);
-                    }
-                    Text(hdc, r.Value, new Rect { Left = value.Left + S(QuickPanelModel.ArrowWidth), Top = value.Top, Right = value.Right - S(QuickPanelModel.ArrowWidth), Bottom = value.Bottom },
-                        r.Enabled ? Light : S3, 0x0020 | 0x0004 | 0x0001 | 0x8000);
-                    break;
-                case PanelRowKind.Slider:
-                    Text(hdc, r.Label, text, fore, 0x0020 | 0x0004 | 0x8000);
-                    {
-                        var (bl, br) = QuickPanelModel.Bar();
-                        int y = S(top) + S(h) / 2, th = Math.Max(2, S(4));
-                        RoundFill(hdc, new Rect { Left = S(bl), Top = y - th / 2, Right = S(br), Bottom = y - th / 2 + th }, i == selected ? S1 : S2, th);
-                        var level = Math.Clamp(r.Level, 0, 100);
-                        var fill = S(bl) + (S(br) - S(bl)) * level / 100;
-                        if (level > 0) RoundFill(hdc, new Rect { Left = S(bl), Top = y - th / 2, Right = fill, Bottom = y - th / 2 + th }, r.Enabled ? Light : S3, th);
-                        var knob = S(12);
-                        RoundFill(hdc, new Rect { Left = fill - knob / 2, Top = y - knob / 2, Right = fill + knob / 2, Bottom = y + knob / 2 }, r.Enabled ? Light : S3, knob);
-                        SelectObject(hdc, small);
-                        Text(hdc, r.Value, value with { Left = S(br) + S(8) }, S3, 0x0020 | 0x0004 | 0x0002);
-                    }
-                    break;
-                default: // Button
-                    Text(hdc, r.Label, text with { Right = r.Value.Length > 0 ? text.Right : value.Right }, fore, 0x0020 | 0x0004 | 0x8000);
-                    SelectObject(hdc, small);
-                    if (r.Value.Length > 0) Text(hdc, r.Value, value, S3, 0x0020 | 0x0004 | 0x0002 | 0x8000);
-                    break;
-            }
-            top += h;
+            Free();
+            var info = new QuickPanelPaint.BitmapInfoHeader { biSize = 40, biWidth = w, biHeight = -h, biPlanes = 1, biBitCount = 32 };
+            _dc = CreateCompatibleDC(IntPtr.Zero);
+            _bitmap = QuickPanelPaint.CreateDIBSection(_dc, ref info, 0, out _bits, IntPtr.Zero, 0);
+            if (_bitmap == IntPtr.Zero) { Log.Warn($"Quick panel: no surface of {w}x{h} ({Native.Win32Message(Marshal.GetLastWin32Error())})."); DeleteDC(_dc); _dc = IntPtr.Zero; return; }
+            _oldBitmap = SelectObject(_dc, _bitmap);
+            _dib = (w, h);
+            all = true;
         }
-        if (first > 0 || first + count < rows.Count)
+        if (_fonts is null) { _fonts = new QuickPanelPaint.Fonts(_layout.Scale, _dpi); _fontsDpi = _dpi; }
+        var px = new Span<uint>((void*)_bits, w * h);
+        var cards = QuickPanelPaint.Cards(_layout, _dpi).ToList();
+        if (all)
         {
-            SelectObject(hdc, small);
-            Text(hdc, KosToolbox.Core.Text.Txt.EngPanelPage(first + 1, first + count, rows.Count), new Rect { Left = 0, Top = height - S(QuickPanelModel.Pad + 2), Right = width - S(QuickPanelModel.Pad), Bottom = height }, S3, 0x0020 | 0x0004 | 0x0002);
+            px.Clear();
+            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: false);
+            QuickPanelPaint.Alpha(px, w, new Rect { Right = w, Bottom = h }, cards);
         }
-        SelectObject(hdc, old);
-        foreach (var f in new[] { label, bold, small, head }) DeleteObject(f);
+        else
+        {
+            foreach (var c in cards)
+                for (var y = Math.Max(0, c.Top); y < Math.Min(h, c.Bottom); y++)
+                {
+                    int left = Math.Clamp(c.Left, 0, w), right = Math.Clamp(c.Right, 0, w);
+                    px.Slice(y * w + left, right - left).Clear();
+                }
+            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: true);
+            foreach (var c in cards) QuickPanelPaint.Alpha(px, w, c, [c]);
+        }
+        var at = new Point { X = _screen.X, Y = _screen.Y };
+        var size = new Point { X = w, Y = h };
+        var zero = new Point();
+        var blend = new Blend { Op = 0, Flags = 0, Alpha = _alpha, Format = 1 }; // AC_SRC_OVER, AC_SRC_ALPHA
+        if (!UpdateLayeredWindow(_hwnd, IntPtr.Zero, &at, &size, _dc, &zero, 0, &blend, 2)) // ULW_ALPHA
+            Log.Warn($"Quick panel: UpdateLayeredWindow failed ({Native.Win32Message(Marshal.GetLastWin32Error())}).");
     }
 
-    static void Fill(IntPtr hdc, Rect r, uint color)
+    /// <summary>The fade: the same surface, only its overall alpha changes.</summary>
+    void Fade()
     {
-        var brush = CreateSolidBrush(color);
-        FillRect(hdc, ref r, brush);
-        DeleteObject(brush);
-    }
-
-    static void RoundFill(IntPtr hdc, Rect r, uint color, int radius)
-    {
-        var brush = CreateSolidBrush(color);
-        var pen = CreatePen(0, 1, color);
-        var oldBrush = SelectObject(hdc, brush);
-        var oldPen = SelectObject(hdc, pen);
-        RoundRect(hdc, r.Left, r.Top, r.Right, r.Bottom, radius, radius);
-        SelectObject(hdc, oldBrush);
-        SelectObject(hdc, oldPen);
-        DeleteObject(brush);
-        DeleteObject(pen);
-    }
-
-    static void Text(IntPtr hdc, string text, Rect r, uint color, uint format)
-    {
-        SetTextColor(hdc, color);
-        DrawText(hdc, text, text.Length, ref r, format | 0x0800); // NOPREFIX
+        var blend = new Blend { Op = 0, Flags = 0, Alpha = _alpha, Format = 1 };
+        UpdateLayeredWindow(_hwnd, IntPtr.Zero, null, null, IntPtr.Zero, null, 0, &blend, 2);
     }
 
     public void Dispose()
     {
+        Free();
         if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd);
     }
 
     [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int cbSize; public Rect rcMonitor, rcWork; public uint dwFlags; }
     [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct Blend { public byte Op, Flags, Alpha, Format; }
 
-    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dst, Point* at, Point* size, IntPtr src, Point* from, uint key, Blend* blend, uint flags);
     [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool UpdateWindow(IntPtr hwnd);
     [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref Point point);

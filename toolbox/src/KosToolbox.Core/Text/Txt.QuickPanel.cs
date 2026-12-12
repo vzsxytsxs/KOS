@@ -30,6 +30,15 @@ public static partial class Txt
     public static string PanelNoReplay => L("Instant replay isn't running in this engine.", "O replay instantâneo não está rodando neste Engine.");
     public static string PanelDeckGone => L("That Stream Deck button is gone (KOS Toolbox › Settings › Phone).", "Esse botão do Stream Deck não existe mais (KOS Toolbox › Configurações › Celular).");
     public static string PanelSoundGone => L("That program or output isn't playing any more.", "Esse programa ou saída não está mais tocando.");
+    // The full-screen panel's three blocks and the key hints at its foot (the key names themselves are the keyboard's)
+    public static string PanelBlockGame => L("Game", "Jogo");
+    public static string PanelBlockSound => L("Sound", "Som");
+    public static string PanelBlockCapture => L("Capture", "Captura");
+    public static string PanelKeyNextBlock => L("next block", "próximo bloco");
+    public static string PanelKeyMove => L("move", "mover");
+    public static string PanelKeyChange => L("change", "mudar");
+    public static string PanelKeyPress => L("press", "apertar");
+    public static string PanelKeyClose => L("close", "fechar");
     public static string PanelSoundRefused => L("Windows refused the sound change (see the engine's log).", "O Windows recusou a mudança de som (veja o log do Engine).");
 
     public static string PanelFps(int fps) => $"{fps} FPS";
