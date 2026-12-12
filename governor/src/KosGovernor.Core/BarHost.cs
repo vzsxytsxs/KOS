@@ -63,7 +63,8 @@ internal sealed class BarHost : IDisposable
         if (!enabled)
         {
             if (_process != IntPtr.Zero) { Close(); Log.Info("KOS Bar: turned off, its window closed."); }
-            (_gaveUp, _notBefore) = (null, default); // turned off and on: tried again at once
+            (_gaveUp, _notBefore) = (null, default); // turned off and on: tried again at once, with a fresh count of starts
+            _starts.Clear();
             if (_sampled) { _sampling(false); _sampled = false; }
             _state = Txt.Off;
             return;

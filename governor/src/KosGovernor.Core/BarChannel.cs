@@ -150,8 +150,17 @@ internal sealed class BarChannel : IDisposable
         return asked;
     }
 
-    /// <summary>KosBar's window stopped answering (Windows' own 5 s test). Its window is a child of the taskbar, so a hung KosBar can hold the taskbar up.</summary>
-    internal static bool Hung(int pid) => Host(pid) is var w && w != IntPtr.Zero && IsHungAppWindow(w);
+    /// <summary>
+    /// KosBar's window didn't answer a WM_NULL within 1 s. Its window is a child of the taskbar, so a hung KosBar can hold the taskbar up.
+    /// Windows' own hung test (IsHungAppWindow) never saw a suspended KosBar in the KOS-test VM, even with messages posted to it, so this
+    /// asks; it holds only the widget's own thread, at most 1 s.
+    /// </summary>
+    internal static bool Hung(int pid)
+    {
+        var w = Host(pid);
+        return w != IntPtr.Zero && SendMessageTimeoutW(w, 0, 0, IntPtr.Zero, 0x0002 | 0x0001, 1000, out _) == IntPtr.Zero // WM_NULL, SMTO_ABORTIFHUNG | SMTO_BLOCK
+            && Marshal.GetLastWin32Error() is 1460 or 0; // ERROR_TIMEOUT (0: aborted as hung); a window that just closed isn't hung
+    }
 
     public void Dispose()
     {
@@ -175,6 +184,6 @@ internal sealed class BarChannel : IDisposable
     internal static extern bool DuplicateHandle(IntPtr sourceProcess, IntPtr source, IntPtr targetProcess, out IntPtr target, uint access, bool inherit, uint options);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string? name);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-    [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg, nint w, IntPtr l, uint flags, uint timeoutMs, out nint result);
     [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessageW(IntPtr hwnd, uint msg, nint w, IntPtr l);
 }
