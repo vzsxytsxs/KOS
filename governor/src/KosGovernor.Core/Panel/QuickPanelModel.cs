@@ -163,9 +163,9 @@ public static class QuickPanelModel
         var step = key switch { PanelKey.Left => -1, PanelKey.Right => 1, _ => 0 };
         var enter = key == PanelKey.Enter;
         if (step == 0 && !enter) return null;
-        if (step != 0 && !row.Steps) return null; // tiles sit side by side: an arrow there moves, it never flips gamemode or the GPU profile
         switch (row.Item)
         {
+            // switches and buttons sit side by side: an arrow there moves (the window's), it never flips gamemode or the GPU profile
             case "gamemode": return enter ? new(PanelAction.Gamemode, d.Gamemode ? 0 : 1) : null;
             case "profile":
                 if (enter || d.Profiles.Length < 2) return enter && d.Profiles.Length > 1 ? new(PanelAction.Profile, (d.Profile + 1) % d.Profiles.Length) : null;
