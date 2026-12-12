@@ -281,6 +281,7 @@ public sealed class Engine
             catch (Exception ex) { Log.Warn($"Thread director failed: {ex.Message}"); }
         }
         PublishDirector(nowMs);
+        Compositor(snapshot, nowMs);
         SampleInterrupts(nowMs);
         _limiter.Tick(snapshot, p => _active.GetValueOrDefault(p.Name), _usage, nowMs);
         _extras.Tick(snapshot, p => p.SessionId == _session ? ExtrasRule(p) : null, Gamemode && Sys.PowerPlan);
@@ -307,6 +308,26 @@ public sealed class Engine
         var mode = KosToolbox.Core.Text.Txt.EngTooltipMode(Gamemode, _auto.TurnedOnByAuto ? _autoGame : null);
         var tip = $"KOS Engine\n{Current.Name} · Gamemode {mode}\nCPU {_load.CpuPercent():0}%";
         Tooltip = tip.Length > 127 ? tip[..127] : tip;
+    }
+
+    readonly CompositorMonitor _compositor = new();
+    long _watchCheckMs = long.MinValue / 2;
+    bool _compositorWatched, _compositorFailed;
+
+    /// <summary>The compositor's health: read while gamemode is on or the Stability page is open; published only while the page is open.</summary>
+    void Compositor(List<ProcessEntry> snapshot, long nowMs)
+    {
+        if (nowMs - _watchCheckMs >= CompositorMonitor.IntervalMs) (_watchCheckMs, _compositorWatched) = (nowMs, CompositorHealth.Watched(DateTime.UtcNow));
+        try
+        {
+            if (_compositor.Tick(snapshot, _session, Gamemode || _compositorWatched, nowMs) is { } r && _compositorWatched) CompositorHealth.Publish(r);
+            _compositorFailed = false;
+        }
+        catch (Exception ex)
+        {
+            if (!_compositorFailed) Log.Warn($"Compositor health: reading or publishing failed: {ex.Message}");
+            _compositorFailed = true;
+        }
     }
 
     /// <summary>The thread director's game: the one it has while it runs, else the busiest listed game of this session without a CPU rule of its own.</summary>
