@@ -93,9 +93,11 @@ public class PageStatesTests
         view.Filter = _ => false;
         Lay();
         Assert.Equal(System.Windows.Visibility.Visible, sentence.Visibility);     // every row hidden: the sentence, drawn by the mold
+        Assert.Equal(Txt.NothingMatches, System.Windows.Automation.AutomationProperties.GetHelpText(list)); // and said to a screen reader by the list
         view.Filter = null;
         Lay();
         Assert.Equal(System.Windows.Visibility.Collapsed, sentence.Visibility);
+        Assert.Equal("", System.Windows.Automation.AutomationProperties.GetHelpText(list));
     });
 
     [Fact]

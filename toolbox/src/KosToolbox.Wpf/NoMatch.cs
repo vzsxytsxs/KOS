@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 
 namespace KosToolbox.Wpf;
@@ -41,7 +42,14 @@ public static class NoMatch
     public static bool GetWhen(DependencyObject d) => (bool)d.GetValue(WhenProperty);
     public static void SetWhen(DependencyObject d, bool value) => d.SetValue(WhenProperty, value);
 
-    static void Update(ItemsControl list) => list.SetValue(ShowingKey, list.Items.IsEmpty && (GetWhen(list) || HasRows(list.ItemsSource)));
+    static void Update(ItemsControl list)
+    {
+        var showing = list.Items.IsEmpty && (GetWhen(list) || HasRows(list.ItemsSource));
+        list.SetValue(ShowingKey, showing);
+        // a list's automation peer shows only its rows, not the mold's text: a screen reader hears the sentence from the list itself
+        if (showing) AutomationProperties.SetHelpText(list, GetText(list) ?? "");
+        else list.ClearValue(AutomationProperties.HelpTextProperty);
+    }
 
     /// <summary>Whether what the list is made from has any row, shown or not.</summary>
     internal static bool HasRows(IEnumerable? source)
