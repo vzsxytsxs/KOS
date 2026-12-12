@@ -15,7 +15,7 @@ public static partial class Txt
     public static string NetUseRecommended => L("Use the recommended value", "Usar o valor recomendado");
     public static string NetNotRecommended(int n) => L($"{n} not at the recommended value", $"{n} fora do valor recomendado");
     public static string NetApplyNote => L("The connection drops for a few seconds.", "A conexão cai por alguns segundos.");
-    public static string NoAdapters => L("No network adapter found.", "Nenhum adaptador de rede encontrado.");
+    public static string NoAdapters => L("No network adapter found. Turn one on in Windows' network settings and read again (F5).", "Nenhum adaptador de rede encontrado. Ative um nas configurações de rede do Windows e leia de novo (F5).");
     public static string NoProperties => L("This adapter's driver doesn't describe any advanced properties.", "O driver deste adaptador não descreve nenhuma propriedade avançada.");
     public static string DefaultPill => L("Default", "Padrão");
     public static string DefaultTooltip => L("No value is saved, so the driver uses its default.", "Nenhum valor está salvo, então o driver usa o padrão dele.");

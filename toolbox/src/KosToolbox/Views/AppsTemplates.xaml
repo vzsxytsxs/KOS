@@ -114,7 +114,7 @@
                 </Grid>
                 <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                     <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding Programs}" SelectedItem="{Binding SelectedProgram, Mode=TwoWay}"
-                             SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabPrograms}" />
+                             SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabPrograms}" w:NoMatch.Text="{x:Static t:Txt.NothingMatches}" w:NoMatch.When="{Binding NoMatches}" />
                 </Border>
             </DockPanel>
 
@@ -138,7 +138,7 @@
                 </Grid>
                 <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                     <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp, Mode=TwoWay}"
-                             SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabStoreApps}" />
+                             SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabStoreApps}" w:NoMatch.Text="{x:Static t:Txt.NothingMatches}" w:NoMatch.When="{Binding NoMatches}" />
                 </Border>
             </DockPanel>
 
@@ -160,7 +160,7 @@
                 </Grid>
                 <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                     <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding Features}" SelectedItem="{Binding SelectedFeature, Mode=TwoWay}"
-                             SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabWindowsFeatures}" />
+                             SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabWindowsFeatures}" w:NoMatch.Text="{x:Static t:Txt.NothingMatches}" w:NoMatch.When="{Binding NoMatches}" />
                 </Border>
             </DockPanel>
 

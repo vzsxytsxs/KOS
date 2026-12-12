@@ -28,7 +28,7 @@ public static partial class Txt
     public static string BiosNotAtRecommended(int n) => n == 1 ? L("1 setting is not at the recommended value", "1 configuração está fora do valor recomendado")
         : L($"{n} settings are not at the recommended value", $"{n} configurações estão fora do valor recomendado");
     public static string BiosAllRecommended => L("Every recommended setting is in effect", "Todas as configurações recomendadas estão em vigor");
-    public static string BiosNoMatches => L("No settings match the filter.", "Nenhuma configuração corresponde ao filtro.");
+    public static string BiosNoMatches => L("No settings match the filter. Clear it to see every setting.", "Nenhuma configuração corresponde ao filtro. Limpe para ver todas.");
     public static string BiosCount(int shown, int total) => shown == total ? L($"{total} settings", $"{total} configurações") : L($"{shown} of {total} settings", $"{shown} de {total} configurações");
     public static string BiosPending(int n, int invalid) => string.Join(" · ", new[]
     {

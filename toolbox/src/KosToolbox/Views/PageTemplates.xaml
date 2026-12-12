@@ -159,7 +159,7 @@
                     </Grid>
                     <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                         <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding View}" SelectedItem="{Binding Selected, Mode=TwoWay}"
-                                 SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.PageStartup}">
+                                 SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.PageStartup}" w:NoMatch.Text="{x:Static t:Txt.NothingMatches}">
                             <ListBox.GroupStyle>
                                 <GroupStyle>
                                     <GroupStyle.HeaderTemplate>
@@ -845,7 +845,7 @@
                 </Grid>
                 <Border Grid.Row="3" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                     <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding IrqView}" SelectedItem="{Binding Selected, Mode=TwoWay}"
-                             SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabInterrupts}" />
+                             SelectionMode="Single" AutomationProperties.Name="{x:Static t:Txt.TabInterrupts}" w:NoMatch.Text="{x:Static t:Txt.NothingMatches}" />
                 </Border>
             </Grid>
 
@@ -881,7 +881,7 @@
                 </Grid>
                 <Border Grid.Row="3" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                     <ListBox Style="{StaticResource DataList}" ItemsSource="{Binding GhostView}" SelectionMode="Single"
-                             AutomationProperties.Name="{x:Static t:Txt.TabGhostDevices}">
+                             AutomationProperties.Name="{x:Static t:Txt.TabGhostDevices}" w:NoMatch.Text="{x:Static t:Txt.NothingMatches}">
                         <ListBox.GroupStyle>
                             <GroupStyle>
                                 <GroupStyle.HeaderTemplate>
@@ -1421,16 +1421,17 @@
                                        Visibility="{Binding Live, Converter={StaticResource NotEmptyToVis}}" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                    <!-- A card of results shows once there is a result (what to do first is the line under the buttons). -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding HasItems, ElementName=PadRestList, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PadRestTitle}" Margin="0,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding RestRows}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                            <ItemsControl x:Name="PadRestList" ItemsSource="{Binding RestRows}" Grid.IsSharedSizeScope="True" Focusable="False" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding HasItems, ElementName=PadResultList, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.PadTestTitle}" Margin="0,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding Results}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                            <ItemsControl x:Name="PadResultList" ItemsSource="{Binding Results}" Grid.IsSharedSizeScope="True" Focusable="False" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}">
@@ -1647,12 +1648,12 @@
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
-                        <v:DataPlot Series="{Binding Series}" StyleKind="Dots" XTitle="Call" YTitle="Sleep(1) (ms)" Height="260" />
+                        <v:DataPlot Series="{Binding Series}" StyleKind="Dots" XTitle="{x:Static t:Txt.TimerAxisCall}" YTitle="Sleep(1) (ms)" Height="260" />
                     </Border>
-                    <Border Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Card}" Visibility="{Binding HasItems, ElementName=TimerRunList, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.TimerRuns}" Margin="0,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding Runs}" Grid.IsSharedSizeScope="True" Focusable="False" />
+                            <ItemsControl x:Name="TimerRunList" ItemsSource="{Binding Runs}" Grid.IsSharedSizeScope="True" Focusable="False" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
