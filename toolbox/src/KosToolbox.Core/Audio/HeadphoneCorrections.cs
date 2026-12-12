@@ -32,10 +32,11 @@ public static partial class HeadphoneCorrections
     public const string ListSha256 = "3efd4a0876bc9422eea633970ca08cfd3eb222c5f7d85ca1706826b593455ffd";
     /// <summary>
     /// A model's file can't be pinned one by one (6032 of them), so a downloaded correction may not make anything louder: its curve,
-    /// preamp included, peaks at most this many dB (the project's own files are at or below 0 dB). A file the user imports keeps the
+    /// preamp included, peaks at most this many dB from 20 Hz up (151 of the project's files spread over its list peak at 0.6 dB at most;
+    /// below 20 Hz a real bass shelf keeps its gain, up to +13 dB there, so that range is not part of the rule). A file the user imports keeps the
     /// equalizer's own limit.
     /// </summary>
-    public const double MaxPeak = 0.5;
+    public const double MaxPeak = 1.5;
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     // "- [Sennheiser HD 600](./oratory1990/over-ear/Sennheiser%20HD%20600) by oratory1990" (crinacle and Rtings end with "on <rig>").

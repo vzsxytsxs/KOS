@@ -171,9 +171,9 @@ public sealed class HeadphoneCorrectionsTests
         Assert.Contains("louder", HeadphoneCorrections.TooLoud(Accept("Filter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
         Assert.Contains("+6", HeadphoneCorrections.TooLoud(Accept("Filter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
         Assert.Null(HeadphoneCorrections.TooLoud(Accept("Preamp: -6 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
-        Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -5 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +1 dB: over the 0.5
-        Assert.Null(HeadphoneCorrections.TooLoud(Accept("Preamp: -5.6 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));    // +0.4 dB: within
-        Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -5.4 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +0.6 dB: over
+        Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -4 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +2 dB: over the 1.5
+        Assert.Null(HeadphoneCorrections.TooLoud(Accept("Preamp: -4.6 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));    // +1.4 dB: within
+        Assert.NotNull(HeadphoneCorrections.TooLoud(Accept("Preamp: -4.4 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1").Profile!)); // +1.6 dB: over
         // where a check at 48 kHz from 20 Hz doesn't look: a shelf below 20 Hz (+37 dB at 5 Hz behind -15 dB), a band switched off
         Assert.Contains("20 Hz to 20 kHz", HeadphoneCorrections.TooLoud(Accept("Preamp: -15 dB\nFilter 1: ON LSC Fc 10 Hz Gain 30 dB Q 10").Profile!));
         Assert.Contains("20 Hz to 20 kHz", HeadphoneCorrections.TooLoud(Accept("Preamp: -1 dB\nFilter 1: OFF PK Fc 1000 Hz Gain 6 dB Q 1").Profile!));
