@@ -18,6 +18,9 @@ public sealed class DirectedThread
     public int Ideal { get; set; } = -1;
 }
 
+/// <summary>Why the thread director can't keep a core for the compositor on this PC.</summary>
+public enum CompositorRefusal { None, TooFewCores, TooManyProcessors }
+
 /// <summary>Journal of a process given default CPU sets (<see cref="Mask"/>); <see cref="Previous"/> comes back on restore (0 = none).</summary>
 public sealed class PlacedProcess
 {
@@ -60,6 +63,11 @@ public sealed class ThreadDirector(CpuTopology topo)
     (int Pid, long Create)? _game;
     string _gameName = "";
     ulong _gameCores, _gameMask;
+    /// <summary>The core kept for the compositor (<see cref="GamemodeSystemSettings.CompositorCore"/>); 0 = none.</summary>
+    ulong _compositor;
+    (int Pid, long Create)? _dwm;
+    /// <summary>Whether an image is Windows' own compositor (the tests let a stand-in process pass, so the host's dwm.exe is never placed).</summary>
+    internal Func<string?, bool> CompositorImage { get; init; } = IsWindowsCompositor;
     List<ulong> _cores = new();
     long _windowStart;
     bool _refusedLogged, _dirty, _widened;
@@ -114,10 +122,11 @@ public sealed class ThreadDirector(CpuTopology topo)
                 Log.Info($"Thread director: {_gameName} closed or is no longer the game; undoing its changes.");
                 changed |= Undo(state);
             }
-            if (game is not null) changed |= Start(state, game, Math.Clamp(s.HeavyThreads, 1, 4), s.AvoidInterrupts ? interrupts : null, nowMs);
+            if (game is not null) changed |= Start(state, game, Math.Clamp(s.HeavyThreads, 1, 4), s.AvoidInterrupts ? interrupts : null, s.CompositorCore, nowMs);
         }
         if (game is not null && _game is not null)
         {
+            if (_compositor != 0) changed |= KeepCompositor(state, snapshot, game.SessionId);
             if (nowMs - _windowStart >= WindowMs) changed |= Rebalance(state, game, threadHasRule, nowMs);
             if (s.MoveBackground) changed |= Move(state, snapshot, leaveAlone);
             if (s.NormalizePriorities) changed |= Lower(state, snapshot, leaveAlone);
@@ -136,6 +145,8 @@ public sealed class ThreadDirector(CpuTopology topo)
     public void Reset()
     {
         _game = null;
+        _compositor = 0;
+        _dwm = null;
         _cores = new();
         _last = new();
         _smooth = new();
@@ -162,7 +173,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         var s = new DirectorSnapshot { At = Now(), History = _history.ToList() };
         if (_game is not { } g) return s;
         var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
-        var mask = _widened ? topo.AllMask & ~reserved : _gameCores & ~reserved;
+        var mask = GameMask(topo.AllMask, _widened ? topo.AllMask : _gameCores, reserved, _compositor);
         var own = state?.Isolated.Where(t => t.Pid == g.Pid).ToList() ?? new();
         s.Active = true;
         s.Game = _gameName; s.Pid = g.Pid; s.Since = _since;
@@ -180,6 +191,7 @@ public sealed class ThreadDirector(CpuTopology topo)
                 var view = _threadView.Find(v => v.Tid == t.Tid);
                 core.Thread = view?.Name; core.Busy = view?.Busy ?? 0;
             }
+            else if ((_compositor & bit) != 0) core.Role = "Compositor";
             else if ((reserved & bit) != 0) core.Role = "Free";
             else if ((mask & bit) != 0) core.Role = "Game";
             else core.Role = "Other";
@@ -208,7 +220,7 @@ public sealed class ThreadDirector(CpuTopology topo)
 
     static bool Journaled(GamemodeSystemState s) => s.Isolated.Count + s.Placed.Count + s.LoweredRealtime.Count + s.LoweredThreads.Count > 0;
 
-    bool Start(GamemodeSystemState state, ProcessEntry game, int heavy, InterruptLoad? interrupts, long nowMs)
+    bool Start(GamemodeSystemState state, ProcessEntry game, int heavy, InterruptLoad? interrupts, bool compositor, long nowMs)
     {
         Reset();
         _game = (game.Pid, game.CreateTime);
@@ -224,10 +236,18 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         _gameCores = GameCores(topo, current == topo.AllMask ? 0 : current);
         _cores = Reserve(topo, _gameCores, heavy, interrupts?.CpuMs, interrupts?.InputCpus);
+        if (compositor)
+        {
+            var problem = CompositorCoreProblem(topo, (int)Native.GetActiveProcessorCount(0xFFFF));
+            _compositor = problem == CompositorRefusal.None ? CompositorCore(topo, _gameCores, _cores) : 0;
+            if (_compositor != 0) _cores = Reserve(topo, _gameCores & ~_compositor, heavy, interrupts?.CpuMs, interrupts?.InputCpus);
+            Log.Info(_compositor != 0 ? $"Thread director: CPUs {CpuSpec.FormatList(_compositor)} kept for the desktop compositor."
+                     : $"Thread director: no core kept for the desktop compositor ({(problem == CompositorRefusal.None ? "the game would keep too few cores" : problem)}).");
+        }
         _since = Now();
         _avoided = Avoided(topo, _gameCores, _cores.Aggregate(0UL, (m, c) => m | c), interrupts?.CpuMs, interrupts?.InputCpus);
         var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
-        _gameMask = _gameCores & ~reserved;
+        _gameMask = GameMask(topo.AllMask, _gameCores, reserved, _compositor);
         if (_gameMask == topo.AllMask) _gameMask = 0;
         var changed = _gameMask != current && Place(state, h, game.Pid, game.CreateTime, _gameMask, current);
         Log.Info($"Thread director: {game.Name} on CPUs {CpuSpec.FormatList(_gameCores)}"
@@ -281,10 +301,73 @@ public sealed class ThreadDirector(CpuTopology topo)
     }
 
     /// <summary>Where other programs go: off the game cores when there are others (E-cores, the other CCD), else off the busiest threads' cores.</summary>
-    internal static ulong OthersMask(ulong all, ulong gameCores, ulong reserved)
+    internal static ulong OthersMask(ulong all, ulong gameCores, ulong reserved, ulong compositor = 0)
     {
-        var rest = all & ~gameCores;
-        return rest != 0 ? rest : all & ~reserved;
+        var rest = all & ~gameCores & ~compositor;
+        return rest != 0 ? rest : all & ~reserved & ~compositor;
+    }
+
+    /// <summary>The game's CPU sets: its cores (or all of them, wide) without the busiest threads' and the compositor's.</summary>
+    internal static ulong GameMask(ulong all, ulong cores, ulong busy, ulong compositor) => all & cores & ~busy & ~compositor;
+
+    /// <summary>Windows' own compositor: System32\dwm.exe, nothing else named dwm.exe.</summary>
+    internal static bool IsWindowsCompositor(string? imagePath) =>
+        string.Equals(imagePath, Path.Combine(Environment.SystemDirectory, "dwm.exe"), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Fewer physical cores than this: no core is kept for the compositor (the KOS's own number).</summary>
+    internal const int CompositorMinCores = 6;
+    /// <summary>The game keeps at least this many whole cores of its own besides the compositor's, or none is kept.</summary>
+    const int CompositorGameCores = 3;
+
+    /// <summary>Why the compositor core can't be kept on this PC; <see cref="CompositorRefusal.None"/> = it can.</summary>
+    public static CompositorRefusal CompositorCoreProblem(CpuTopology topo, int logicalProcessors) =>
+        logicalProcessors > 64 ? CompositorRefusal.TooManyProcessors
+        : topo.Cores.Count < CompositorMinCores ? CompositorRefusal.TooFewCores
+        : CompositorRefusal.None;
+
+    /// <summary>
+    /// The physical core kept for the desktop compositor, outside the game's: on a hybrid CPU the last P-core (taken out of the game's); else
+    /// the last core outside the game's (on a two-CCD X3D, the last core of the CCD without the V-Cache); else, all cores being the game's,
+    /// the last one not given to a busy thread (<paramref name="busy"/>). 0 when the game would keep fewer than three whole cores.
+    /// </summary>
+    internal static ulong CompositorCore(CpuTopology topo, ulong game, IReadOnlyList<ulong> busy)
+    {
+        static ulong Mask(IReadOnlyList<LogicalCpu> c) => c.Aggregate(0UL, (m, l) => m | 1UL << l.Index);
+        bool Inside(ulong mask, IReadOnlyList<LogicalCpu> c) => c.All(l => (mask >> l.Index & 1) == 1);
+        var taken = busy.Aggregate(0UL, (m, c) => m | c);
+        var core = topo.IsHybrid ? topo.Cores.Where(c => Inside(topo.PCoreMask, c)).Select(Mask).LastOrDefault()
+            : topo.Cores.Where(c => c.All(l => (game >> l.Index & 1) == 0)).Select(Mask).LastOrDefault() is var outside and not 0 ? outside
+            : topo.Cores.Where(c => Inside(game, c) && (Mask(c) & taken) == 0).Select(Mask).LastOrDefault();
+        return topo.Cores.Count(c => Inside(game & ~core, c)) >= CompositorGameCores ? core : 0;
+    }
+
+    /// <summary>
+    /// The compositor goes on its core, once per dwm.exe start (a restarted one is placed again): only the session's System32\dwm.exe,
+    /// without CPU sets or an affinity of its own (what a rule with cores would have given it; the default dwm.exe rule only sets thread
+    /// priorities, so a rule alone doesn't stop it); journaled like the programs moved off the game's cores, so it gets back what it
+    /// had (no CPU sets) only while still as left. A named exception to <see cref="NeverMoved"/>, only with the option on.
+    /// </summary>
+    bool KeepCompositor(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, int session)
+    {
+        // Windows' own only, chosen by its path before anything is remembered: a program renamed dwm.exe listed first never hides it.
+        // Exactly one, as the restart picks: a second System32\dwm.exe the user started in this session is never guessed between.
+        var found = snapshot.Where(p => p.SessionId == session && p.Name.Equals("dwm.exe", StringComparison.OrdinalIgnoreCase)
+                                        && (_dwm == (p.Pid, p.CreateTime) || CompositorImage(ProcessControl.ImagePath(p.Pid)))).Take(2).ToList();
+        if (found.Count != 1) return false;
+        var dwm = found[0];
+        if (_dwm == (dwm.Pid, dwm.CreateTime)) return false;
+        _dwm = (dwm.Pid, dwm.CreateTime);
+        using var h = ProcessControl.Open(dwm.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
+        if (h is null || !Affinity.Same(h, dwm.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not 0
+            || !Native.GetProcessAffinityMask(h, out var mask, out var system) || mask != system)
+        {
+            Log.Info("Thread director: the desktop compositor can't be read or already has CPU sets or an affinity; left as it is.");
+            return false;
+        }
+        if (!Place(state, h, dwm.Pid, dwm.CreateTime, _compositor, 0)) return false;
+        Log.Info($"Thread director: the desktop compositor (pid {dwm.Pid}) is on CPUs {CpuSpec.FormatList(_compositor)}.");
+        Note($"Desktop compositor on CPU {CpuSpec.FormatList(_compositor)}"); // TODO Txt (phase 19)
+        return true;
     }
 
     /// <summary>
@@ -412,10 +495,10 @@ public sealed class ThreadDirector(CpuTopology topo)
     bool WidenOrNarrow(GamemodeSystemState state, ProcessEntry game, double used, double seconds)
     {
         var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
-        var wideMask = topo.AllMask & ~reserved;
+        var wideMask = GameMask(topo.AllMask, topo.AllMask, reserved, _compositor); // the compositor's core stays kept while wide
         if (wideMask == topo.AllMask) wideMask = 0;
         if (wideMask == _gameMask || seconds <= 0) return false; // already on every core it could get
-        var load = used / Math.Max(1, BitOperations.PopCount(_gameCores & ~reserved));
+        var load = used / Math.Max(1, BitOperations.PopCount(GameMask(topo.AllMask, _gameCores, reserved, _compositor)));
         _load = load;
         var wide = Widen(_widened, load, seconds, ref _hot, ref _cool);
         if (wide == _widened) return false;
@@ -498,7 +581,7 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// voice and capture programs, the processes in <see cref="NeverMoved"/>, and ones with CPU sets or an affinity of their own.</summary>
     bool Move(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, Func<ProcessEntry, bool> leaveAlone)
     {
-        var target = OthersMask(topo.AllMask, _gameCores, _cores.Aggregate(0UL, (m, c) => m | c));
+        var target = OthersMask(topo.AllMask, _gameCores, _cores.Aggregate(0UL, (m, c) => m | c), _compositor);
         if (target is 0 || target == topo.AllMask) return false;
         var moved = 0;
         foreach (var p in snapshot)
