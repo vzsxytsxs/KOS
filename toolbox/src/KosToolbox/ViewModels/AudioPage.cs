@@ -355,6 +355,16 @@ public sealed class AudioPageViewModel : PageViewModel
     /// </summary>
     async Task ListAsync(bool readSelected)
     {
+        // one read at a time, in order: a tab change fires a read, and an older read finishing last would put back what it saw
+        await _listing.WaitAsync();
+        try { await ListOnceAsync(readSelected); }
+        finally { _listing.Release(); }
+    }
+
+    readonly SemaphoreSlim _listing = new(1, 1);
+
+    async Task ListOnceAsync(bool readSelected)
+    {
         List<AudioDevice> list;
         try
         {

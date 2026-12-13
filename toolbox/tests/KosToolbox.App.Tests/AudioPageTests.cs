@@ -58,11 +58,17 @@ public sealed class AudioPageTests : IDisposable
             lock (_gate) { var i = Devices.FindIndex(d => d.Id == id); if (i >= 0) Devices[i] = f(Devices[i]); }
         }
 
+        /// <summary>Set: the next list read takes what is there now, then waits for it (a slow read that ends after a newer one).</summary>
+        public ManualResetEventSlim? ListGate { get; set; }
+
         public List<AudioDevice> List()
         {
             Log("list");
             if (ListError is not null) throw ListError;
-            lock (_gate) return Devices.ToList();
+            List<AudioDevice> seen;
+            lock (_gate) seen = Devices.ToList();
+            if (ListGate is { } wait) { ListGate = null; wait.Wait(TimeSpan.FromSeconds(10)); }
+            return seen;
         }
 
         public AudioDevice? Read(string id)
@@ -798,45 +804,68 @@ public sealed class AudioPageTests : IDisposable
     }
 
     [Fact]
-    public async Task EachTabShowsItsOwnDevicesAndSelectsItsDefault_ATabWithoutDevicesIsEmpty_TheTabFollowsADeviceOfTheOtherKind()
+    // On one thread with a dispatcher, as in the app: a read the page fires without waiting ends between the test's steps, never during one.
+    public void EachTabShowsItsOwnDevicesAndSelectsItsDefault_ATabWithoutDevicesIsEmpty_TheTabFollowsADeviceOfTheOtherKind() => OnStaAsync(async () =>
+    {
+            var svc = new FakeAudio();
+            var page = new AudioPageViewModel(svc);
+            await page.RefreshAsync();
+            Assert.Equal(new[] { "Speakers", "Headset" }, page.Devices.Select(d => d.Name));   // Playback
+            Assert.Same(page.Selected, page.SelectedDevice);
+            Assert.Equal("Speakers", page.Selected!.ToString());                                // what UI Automation reads for the list's item
+
+            page.SelectedTab = page.Tabs[1];                                                    // Recording: its devices, its default one
+            Assert.Equal(new[] { "Microphone" }, page.Devices.Select(d => d.Name));
+            Assert.Equal("rec-a", page.Selected?.Id);
+            await WaitUntil(() => svc.Calls.Contains("formats rec-a"));
+            Assert.False(page.IsEmpty);
+
+            page.SelectedDevice = null;                                                         // the list letting go of its item is not a choice
+            Assert.Equal("rec-a", page.Selected?.Id);
+
+            page.SelectedTab = page.Tabs[0];
+            Assert.Equal("play-a", page.Selected?.Id);
+            page.SelectedDevice = page.Devices[1];                                              // a click on the list
+            Assert.Equal("play-b", page.Selected?.Id);
+            page.SelectCommand.Execute(page.Recording.Single());                                // a device of the other kind: the tab follows it
+            Assert.Same(page.Tabs[1], page.SelectedTab);
+            Assert.Equal(new[] { "Microphone" }, page.Devices.Select(d => d.Name));
+
+            svc.Devices.RemoveAll(d => d.Flow == AudioFlow.Recording);                          // the tab's last device goes away: back to playback
+            await page.RefreshAsync();
+            Assert.Same(page.Tabs[0], page.SelectedTab);
+            Assert.Equal("play-a", page.Selected?.Id);
+
+            page.SelectedTab = page.Tabs[1];                                                    // opened without devices: empty, and it stays there
+            await page.RefreshAsync();
+            Assert.Same(page.Tabs[1], page.SelectedTab);
+            Assert.Null(page.Selected);
+            Assert.Empty(page.Devices);
+            Assert.True(page.IsEmpty);
+            page.SelectedTab = page.Tabs[0];
+            Assert.False(page.IsEmpty);
+    });
+
+    [Fact]
+    public async Task AnOlderReadOfTheDevicesNeverEndsOverANewerOne()
     {
         var svc = new FakeAudio();
         var page = new AudioPageViewModel(svc);
         await page.RefreshAsync();
-        Assert.Equal(new[] { "Speakers", "Headset" }, page.Devices.Select(d => d.Name));   // Playback
-        Assert.Same(page.Selected, page.SelectedDevice);
-        Assert.Equal("Speakers", page.Selected!.ToString());                                // what UI Automation reads for the list's item
-
-        page.SelectedTab = page.Tabs[1];                                                    // Recording: its devices, its default one
-        Assert.Equal(new[] { "Microphone" }, page.Devices.Select(d => d.Name));
-        Assert.Equal("rec-a", page.Selected?.Id);
-        await WaitUntil(() => svc.Calls.Contains("formats rec-a"));
-        Assert.False(page.IsEmpty);
-
-        page.SelectedDevice = null;                                                         // the list letting go of its item is not a choice
-        Assert.Equal("rec-a", page.Selected?.Id);
-
-        page.SelectedTab = page.Tabs[0];
+        using var slow = new ManualResetEventSlim(false);
+        svc.ForgetCalls();
+        svc.ListGate = slow;
+        page.SelectedTab = page.Tabs[1];                                  // the tab change reads the devices: this read sees the microphone, then waits
+        await WaitUntil(() => svc.Calls.Contains("list"));
+        svc.Devices.RemoveAll(d => d.Flow == AudioFlow.Recording);        // the microphone goes away meanwhile
+        var newer = page.RefreshAsync();                                  // a newer read
+        await Task.WhenAny(newer, Task.Delay(500));                       // free to, it would end first, before the older one
+        slow.Set();
+        await newer;
+        await Task.Delay(300);                                            // time for the older read to end, if it ended last
+        Assert.Empty(page.Recording);                                     // what the newest read saw, not the older one
+        Assert.Same(page.Tabs[0], page.SelectedTab);                      // the tab's last device went away: back to playback
         Assert.Equal("play-a", page.Selected?.Id);
-        page.SelectedDevice = page.Devices[1];                                              // a click on the list
-        Assert.Equal("play-b", page.Selected?.Id);
-        page.SelectCommand.Execute(page.Recording.Single());                                // a device of the other kind: the tab follows it
-        Assert.Same(page.Tabs[1], page.SelectedTab);
-        Assert.Equal(new[] { "Microphone" }, page.Devices.Select(d => d.Name));
-
-        svc.Devices.RemoveAll(d => d.Flow == AudioFlow.Recording);                          // the tab's last device goes away: back to playback
-        await page.RefreshAsync();
-        Assert.Same(page.Tabs[0], page.SelectedTab);
-        Assert.Equal("play-a", page.Selected?.Id);
-
-        page.SelectedTab = page.Tabs[1];                                                    // opened without devices: empty, and it stays there
-        await page.RefreshAsync();
-        Assert.Same(page.Tabs[1], page.SelectedTab);
-        Assert.Null(page.Selected);
-        Assert.Empty(page.Devices);
-        Assert.True(page.IsEmpty);
-        page.SelectedTab = page.Tabs[0];
-        Assert.False(page.IsEmpty);
     }
 
     [Fact]

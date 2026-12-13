@@ -11,7 +11,7 @@ public static partial class Txt
     public static string PagePeripheralsSubtitle => L("Mice, keyboards and other HID devices, over plain HID without vendor software.", "Mouses, teclados e outros dispositivos HID, por HID puro, sem software do fabricante.");
     public static string PeripheralNotSupported => L("Not supported", "Sem suporte");
     public static string PeripheralNotSupportedNote => L("The toolbox has no driver for this device yet, so it shows only what Windows reports about it; nothing is sent to the device. Copy device report puts its HID collections on the clipboard for a support request.", "O Toolbox ainda não tem driver para este dispositivo, então mostra só o que o Windows informa sobre ele; nada é enviado ao dispositivo. Copiar relatório do dispositivo coloca as coleções HID dele na área de transferência para um pedido de suporte.");
-    public static string PeripheralsNone => L("No HID device found.", "Nenhum dispositivo HID encontrado.");
+    public static string PeripheralsNone => L("No HID device found. Connect a mouse, keyboard or controller and read again (F5).", "Nenhum dispositivo HID encontrado. Conecte um mouse, teclado ou controle e leia de novo (F5).");
     public static string PeripheralInfo => "Info";
     public static string PeripheralCollections => L("HID collections", "Coleções HID");
     public static string CopyDeviceReport => L("Copy device report", "Copiar relatório do dispositivo");

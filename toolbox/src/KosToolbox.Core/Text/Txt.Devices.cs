@@ -114,5 +114,6 @@ public static partial class Txt
     public static string GhostRemoved(int removed, int total) => removed == total
         ? L($"{removed} devices removed.", $"{removed} dispositivos removidos.")
         : L($"{removed} of {total} devices removed. Details are in the log.", $"{removed} de {total} dispositivos removidos. Os detalhes estão no log.");
-    public static string GhostCount(int shown, int total) => shown == total ? L($"{total} devices", $"{total} dispositivos") : L($"{shown} of {total} devices", $"{shown} de {total} dispositivos");
+    public static string GhostCount(int shown, int total) => total == 0 ? L("No ghost device: nothing to remove.", "Nenhum dispositivo fantasma: nada a remover.")
+        : shown == total ? L($"{total} devices", $"{total} dispositivos") : L($"{shown} of {total} devices", $"{shown} de {total} dispositivos");
 }

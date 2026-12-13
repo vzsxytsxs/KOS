@@ -48,6 +48,8 @@ $BuildExtras = @()
 if (-not $StateFile) { $StateFile = "$MountDir.kos-build.json" }
 $StateFile = [IO.Path]::GetFullPath($StateFile)
 . (Join-Path $PSScriptRoot 'build-lib.ps1')
+# before anything is created: what this build puts in the image is owned by Administrators, whatever the session's default was
+Set-BuildOwner
 
 # This process and the ones above it (the prompt that opened the build) mention the mount when it comes via -MountDir: do not wait for them
 $Ancestors = @{}
@@ -283,7 +285,7 @@ function Invoke-Build([string]$Kind) {
     foreach ($s in Get-Steps 'install') { Invoke-Stage "install:$($s.Name)" { Invoke-Step $s $MountDir } }
     foreach ($s in Get-Steps 'extras') { if ($BuildExtras -contains (Get-ExtraKey $s)) { Invoke-Stage "extra:$($s.Name)" { Invoke-Step $s $MountDir } } }
     $mark = ($BuildExtras | Where-Object { $_ -ne 'esd' }) -join ','
-    Invoke-Stage 'mark' { Edit-ImageRegistry $MountDir 'SOFTWARE' { param($root) Set-BuildMarks "$root\TheKOS" $mark $BuildOptions } }
+    Invoke-Stage 'mark' { Edit-ImageRegistry $MountDir 'SOFTWARE' { param($root) Set-BuildMarks "$root\TheKOS" $mark $BuildOptions; Assert-ImageOwners $MountDir $root } }
     Invoke-Stage 'unmount' { Dismount-Install }
     Invoke-Stage 'boot' { Invoke-BootSteps }
     Invoke-Stage 'convert' { Convert-Install $(if ($BuildExtras -contains 'esd') { 'esd' } else { 'wim' }) }

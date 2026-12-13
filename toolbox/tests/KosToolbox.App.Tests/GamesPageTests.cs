@@ -828,4 +828,20 @@ public sealed class GamesPageTests : IDisposable
         Assert.NotEqual(Txt.HomeLook(0), Txt.HomeLook(1));
         Assert.Contains("2", Txt.HomeLook(2));
     }
+
+    [Fact]
+    public async Task ASearchThatHidesEveryGameSaysSo_AnEmptyLibraryKeepsItsOwnWords()
+    {
+        Assert.False(new GamesPageViewModel(new FakeHost()).NoMatches);   // no game read yet: not "nothing matches"
+        var (page, _) = await Open();
+        Assert.False(page.NoMatches);
+        var raised = new List<string?>();
+        page.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        page.SearchText = "no such game";
+        Assert.Empty(page.Tiles);
+        Assert.True(page.NoMatches);
+        Assert.Contains(nameof(GamesPageViewModel.NoMatches), raised);
+        page.SearchText = "";
+        Assert.False(page.NoMatches);
+    }
 }

@@ -589,8 +589,10 @@ public sealed class DebloatPageTests : IDisposable
         File.WriteAllText(exe, "x");
         var page = new DebloatPageViewModel(() => new[] { App("one", exe, disk.Option("o1")), App("two", exe, disk.Option("o2")) }, new DebloatHost(() => true, RunHere));
         Assert.False(page.ShowNoApps);                              // still reading: not "none is installed"
+        Assert.True(page.IsReading);                                // and the page says so (phase 18 item 6)
         await page.RefreshAsync();
         Assert.False(page.ShowNoApps);
+        Assert.False(page.IsReading);
         var reads = disk.Reads;
         foreach (var app in page.DebloatApps) app.IsExpanded = !app.IsExpanded; // what a click on a group's header does
         Assert.Empty(disk.Calls);

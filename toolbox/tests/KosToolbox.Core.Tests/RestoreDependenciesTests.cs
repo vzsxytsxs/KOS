@@ -174,4 +174,77 @@ public sealed class RestoreDependenciesTests : IDisposable
         Assert.Contains("NOT HTTPS filedep", output);
         Assert.Empty(PlacedFiles());
     }
+
+    static readonly byte[] ByHand = "the version the image needs"u8.ToArray(), Newer = "the vendor's newest release"u8.ToArray();
+
+    /// <summary>A manifest with one required entry that is placed by hand (as PowerRun is): no link, only the page and what to do.</summary>
+    void WriteByHand() => File.WriteAllText(Manifest, new JsonObject
+    {
+        ["schema"] = 2,
+        ["dependencies"] = new JsonArray
+        {
+            new JsonObject
+            {
+                ["id"] = "byhand",
+                ["download"] = new JsonObject { ["archive"] = "manual", ["page"] = "https://example.invalid/tool", ["manual"] = "place the old tool.exe with -Source" },
+                ["files"] = new JsonArray { new JsonObject { ["path"] = "src/Windows/tool.exe", ["size"] = ByHand.Length, ["sha256"] = Sha(ByHand) } },
+            },
+        },
+    }.ToJsonString());
+
+    [Fact]
+    public void AFilePlacedByHandIsNeverDownloaded_AndOnlyTheOneWithTheManifestsHashIsAccepted()
+    {
+        WriteByHand();
+        var target = Path.Combine(Image, "src", "Windows", "tool.exe");
+        var source = Path.Combine(_dir, "source");
+        Directory.CreateDirectory(Path.Combine(source, "src", "Windows"));
+
+        var (code, output) = Run("-Download");
+        Assert.True(code == 1, output); // required: missing is a problem, and nothing is fetched
+        Assert.Contains("MANUAL byhand: place the old tool.exe with -Source", output);
+        Assert.Empty(PlacedFiles());
+
+        File.WriteAllBytes(Path.Combine(source, "src", "Windows", "tool.exe"), Newer);
+        (code, output) = Run($"-Source \"{source}\"");
+        Assert.True(code == 1, output);
+        Assert.Contains("SOURCE HASH DIFFERS src/Windows/tool.exe", output);
+        Assert.Empty(PlacedFiles());
+
+        // the newer release left in the image folder (what ISO 20261212 was built with) fails the check
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.WriteAllBytes(target, Newer);
+        (code, output) = Run("-VerifyOnly", allowFile: false);
+        Assert.True(code == 1, output);
+        Assert.Contains("MISMATCH src/Windows/tool.exe", output);
+
+        File.WriteAllBytes(Path.Combine(source, "src", "Windows", "tool.exe"), ByHand);
+        (code, output) = Run($"-Source \"{source}\"");
+        Assert.True(code == 0, output);
+        Assert.Equal(ByHand, File.ReadAllBytes(target));
+        Assert.Equal(0, Run("-VerifyOnly", allowFile: false).Code);
+    }
+
+    [Fact]
+    public void ThePowerRunOfTheImageIsVersion16_PlacedByHand_Required_AndPinnedByHash()
+    {
+        // PowerRun 1.7 and later refuse command lines (ISO 20261212 shipped 1.9: every TrustedInstaller step did nothing). The vendor offers only its
+        // newest release, so the manifest must never name a download for it again: the file is placed by hand and the hash decides.
+        var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+        var entry = JsonNode.Parse(File.ReadAllText(Path.Combine(repo, "manifests", "dependencies.json")))!["dependencies"]!.AsArray().Single(d => (string?)d!["id"] == "powerrun")!;
+        Assert.Equal("1.6.0.0", (string?)entry["version"]);
+        Assert.Equal("manual", (string?)entry["download"]!["archive"]);
+        Assert.Null(entry["download"]!["url"]);
+        Assert.NotEmpty((string?)entry["download"]!["manual"] ?? "");
+        Assert.Null(entry["optional"]);
+        var file = Assert.Single(entry["files"]!.AsArray())!;
+        Assert.Equal("src/Windows/PowerRun.exe", (string?)file["path"]);
+        Assert.Equal(783016, (long)file["size"]!);
+        Assert.Equal("4c82fbafef9bab484a2fbe23e4ec8aac06e8e296d6c9e496f4a589f97fd4ab71", (string?)file["sha256"]);
+        // Where the file was put back (a build PC; it is never in Git, so not on CI): it must be that one, or the next ISO ships a PowerRun that does nothing.
+        var placed = Path.Combine(ImageImportTests.ImageRoot(), "src", "Windows", "PowerRun.exe");
+        if (File.Exists(placed))
+            Assert.True(Sha(File.ReadAllBytes(placed)) == (string?)file["sha256"],
+                $"{placed} is not PowerRun 1.6.0.0: put the right file back with scripts\\restore-dependencies.ps1 -Source <folder> -Only powerrun (THIRD-PARTY.md).");
+    }
 }
