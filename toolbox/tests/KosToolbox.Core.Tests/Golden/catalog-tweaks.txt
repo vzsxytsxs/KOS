@@ -26795,6 +26795,63 @@ tweak svc-dsmsvc
   ]
   Tab = null
   WindowsDefault = "manual"
+tweak svc-dispbrokerdesktopsvc
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "Saves Windows\u0027 display configuration: resolution, scaling and the layout of the monitors. Disabled, the full-screen scaling chosen in the graphics card\u0027s control panel or in the Toolbox doesn\u0027t stay and goes back to aspect ratio."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Display"
+  Id = "svc-dispbrokerdesktopsvc"
+  Kind = Choice
+  KosDefault = "auto"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Display Policy Service (DispBrokerDesktopSvc)"
+  NeedsAdmin = True
+  Options = [
+    TweakOption { Key = auto, Label = Automatic (Windows default) }
+    TweakOption { Key = disabled, Label = Disabled }
+  ]
+  Page = "services"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = True
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Display Policy Service (DispBrokerDesktopSvc) Saves Windows\u0027 display configuration: resolution, scaling and the layout of the monitors. Disabled, the full-screen scaling chosen in the graphics card\u0027s control panel or in the Toolbox doesn\u0027t stay and goes back to aspect ratio.  Display"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "Service DispBrokerDesktopSvc (Start)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\DispBrokerDesktopSvc \u2192 Start"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Services\\DispBrokerDesktopSvc\\Start"
+            Kind = DWord
+            MachineWide = True
+            Name = "Start"
+            Path = "SYSTEM\\CurrentControlSet\\Services\\DispBrokerDesktopSvc"
+            RequiredKey = "SYSTEM\\CurrentControlSet\\Services\\DispBrokerDesktopSvc"
+            RequiredKeyMessage = "The DispBrokerDesktopSvc service doesn\u0027t exist on this installation."
+          }
+        Targets = {
+          auto: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
+          disabled: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = null
+  WindowsDefault = "auto"
 tweak svc-acpitime
   Compatibility = null
   ConfirmationNote = null

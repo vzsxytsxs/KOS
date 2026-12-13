@@ -226,6 +226,7 @@ The Services page opens on *Options*: Windows services and drivers that KOS leav
 | Credential Manager (`VaultSvc`) | Manual / Disabled | Manual | Manual |
 | Protected Environment Authentication (`PEAUTH`) | Automatic / Manual / Disabled | Automatic | Automatic |
 | Device Setup Manager (`DsmSvc`) | Automatic / Manual / Disabled | Manual | Manual |
+| Display Policy Service (`DispBrokerDesktopSvc`) | Automatic / Disabled | Automatic | Automatic |
 | ACPI wake alarm (`acpitime`) | Manual / Disabled | Disabled | Manual |
 | ACPI processor aggregator (`acpipagr`) | Manual / Disabled | Disabled | Manual |
 | ACPI power meter (`acpipmi`) | Manual / Disabled | Disabled | Manual |

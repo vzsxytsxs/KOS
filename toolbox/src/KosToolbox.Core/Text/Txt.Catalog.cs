@@ -38,6 +38,7 @@ public static partial class Txt
         "Date and time" => "Data e hora",
         "Clipboard and capture" => "Área de transferência e captura",
         "Devices" => "Dispositivos",
+        "Display" => "Tela",
         "Audio" => "Áudio",
         "Mouse and keyboard" => "Mouse e teclado",
         "Exploit mitigations" => "Proteção contra explorações",
