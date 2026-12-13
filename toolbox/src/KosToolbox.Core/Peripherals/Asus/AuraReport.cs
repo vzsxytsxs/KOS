@@ -1,0 +1,80 @@
+using System.Text;
+using KosToolbox.Core.Peripherals.Hid;
+
+namespace KosToolbox.Core.Peripherals.Asus;
+
+/// <summary>
+/// The read-only Aura report (the probe a user runs on an ASUS board and pastes back): every HID device by VID:PID and name, the ASUS
+/// collections' caps, and on each <see cref="AuraLink.IsCandidate"/> collection the raw replies to the two read requests with what they
+/// seem to say. Nothing else is sent; no device path or serial is printed.
+/// </summary>
+public static class AuraReport
+{
+    public const string ExpectedFirmwarePrefix = "AULA3-";
+
+    public static string Build(IReadOnlyList<HidDevice> devices, Func<HidCollection, IHidTransport> open, string board, IReadOnlyList<string> asusSoftware)
+    {
+        var body = new StringBuilder();
+        void Say(string line = "") => body.AppendLine(line);
+        var found = new List<string>();
+
+        Say("== All HID devices (VID:PID, name)");
+        foreach (var d in devices) Say($"  {d.VendorId:X4}:{d.ProductId:X4} {d.Product}");
+
+        var asus = devices.Where(d => d.VendorId == AuraLink.AsusVendorId).ToList();
+        Say();
+        Say($"== ASUS (0B05) devices: {asus.Count}");
+        foreach (var d in asus)
+        {
+            Say($"-- {d.VendorId:X4}:{d.ProductId:X4} rev {d.Version:X4} '{d.Product}'");
+            foreach (var c in d.Collections)
+                Say($"   MI {c.Interface,2} col {c.Collection,2} page {c.UsagePage:X4} usage {c.Usage:X4} in {c.InputLength} out {c.OutputLength} feature {c.FeatureLength}"
+                    + (AuraLink.IsCandidate(c) ? "  <- Aura candidate" : ""));
+        }
+
+        foreach (var c in asus.SelectMany(d => d.Collections).Where(AuraLink.IsCandidate))
+        {
+            Say();
+            Say($"== Reads on {c.VendorId:X4}:{c.ProductId:X4} MI {c.Interface} col {c.Collection} (sent: EC 82 and EC B0 only)");
+            try
+            {
+                var transport = open(c);
+                try
+                {
+                    var fw = AuraLink.Request(transport, AuraLink.FirmwareRequest);
+                    Say($"  firmware reply: {(fw is null ? "no reply" : Hex(fw))}");
+                    var name = fw is null ? null : AuraLink.Firmware(fw);
+                    if (name is not null) Say($"  firmware name:  '{name}'");
+                    var tb = AuraLink.Request(transport, AuraLink.ConfigRequest);
+                    Say($"  table reply:    {(tb is null ? "no reply" : Hex(tb))}");
+                    if (tb is not null && AuraLink.Table(tb) is { } table)
+                    {
+                        Say("  table (60 bytes from reply[4], offset: 6 bytes):");
+                        for (var i = 0; i < AuraLink.TableLength; i += 6) Say($"    {i:X2}: {Hex(table.Bytes.AsSpan(i, 6))}");
+                        Say($"  decoded (tentative): ARGB headers [02] = {table.ArgbHeaders}; mainboard LEDs [1B] = {table.MainboardLeds}, of which 12 V RGB headers [1D] = {table.RgbHeaders}"
+                            + $" (raw {table.Bytes[0x1D]}), onboard = {table.MainboardLeds - table.RgbHeaders}");
+                        Say("  per-header ARGB LED counts: not in the table (the controller doesn't report how many LEDs a fan has)");
+                        found.Add($"{c.ProductId:X4} '{name}' ARGB {table.ArgbHeaders}, mainboard LEDs {table.MainboardLeds} (12 V headers {table.RgbHeaders})");
+                    }
+                    else found.Add($"{c.ProductId:X4} '{name}' without a configuration table");
+                }
+                finally { (transport as IDisposable)?.Dispose(); }
+            }
+            catch (Exception ex) { Say($"  failed: {ex.GetType().Name}: {ex.Message}"); }
+        }
+
+        var head = new StringBuilder();
+        head.AppendLine($"Board: {board}");
+        head.AppendLine("ASUS software running: " + (asusSoftware.Count == 0 ? "none" : string.Join(", ", asusSoftware)));
+        head.AppendLine("RESULT: " + Summary(found));
+        head.AppendLine();
+        return head.Append(body).ToString();
+    }
+
+    /// <summary>The one line at the top: what was found and whether it is what the driver expects.</summary>
+    public static string Summary(IReadOnlyList<string> found) => found.Count == 0
+        ? "NO Aura USB controller answered. The board's lights may be on SMBus (not controllable without a kernel driver)."
+        : string.Join("; ", found) + (found.All(f => f.Contains($"'{ExpectedFirmwarePrefix}")) ? "" : $". UNEXPECTED firmware (not {ExpectedFirmwarePrefix}...)");
+
+    static string Hex(ReadOnlySpan<byte> b) => string.Join(' ', b.ToArray().Select(x => x.ToString("X2")));
+}
