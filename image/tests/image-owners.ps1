@@ -34,15 +34,20 @@ function Find-ImageOwners {
     $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\')
     $seen = @{}
     # one path, once: a link is a finding and is not read
+    # A junction or symbolic link. Not every reparse point: the files of a DISM-mounted image are reparse points of the mount itself.
+    $isLink = {
+        param([string]$Path)
+        if (-not ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+        (Get-Item -LiteralPath $Path -Force).LinkType -in 'Junction', 'SymbolicLink'
+    }
     $look = {
         param([string]$Path, [string[]]$Owners)
         if ($seen.ContainsKey($Path)) { return }
         $seen[$Path] = $true
-        if ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) { "$($Path.Substring($Root.Length)): a link"; return }
+        if (& $isLink $Path) { "$($Path.Substring($Root.Length)): a link"; return }
         try { $problems = @(Get-OwnerProblems (Get-Acl -LiteralPath $Path) $Owners) } catch { $problems = @("not read ($($_.Exception.Message))") }
         foreach ($p in $problems) { "$($Path.Substring($Root.Length)): $p" }
     }
-    $isLink = { param([string]$Path) [bool]([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) }
     foreach ($tree in 'ProgramData\TheKOS', 'Program Files\KOS') {
         $top = Join-Path $Root $tree
         if (-not (Test-Path -LiteralPath $top -PathType Container)) { "\${tree}: not in the image"; continue }
@@ -56,7 +61,7 @@ function Find-ImageOwners {
         while ($dirs.Count) {
             foreach ($item in Get-ChildItem -LiteralPath $dirs.Pop() -Force) {
                 & $look $item.FullName 'S-1-5-18', 'S-1-5-32-544'
-                if ($item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $dirs.Push($item.FullName) }
+                if ($item.PSIsContainer -and -not (& $isLink $item.FullName)) { $dirs.Push($item.FullName) }
             }
         }
     }
