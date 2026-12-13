@@ -1040,6 +1040,8 @@ public sealed class PeripheralsPageTests : IDisposable
         p.Field3 = "100";
         Assert.False(p.Invalid);
         Assert.Equal("#FF0000", row.ColorText);                             // 360 is red again
+        row.ColorText = "#12";                                              // half typed: the picker shows the device's color meanwhile
+        Assert.Equal(("120", "100", "100"), (p.Field1, p.Field2, p.Field3));
         row.ColorText = "#12345G";
         await Run(row.ApplyColorCommand);
         Assert.Contains(Txt.PeripheralColorInvalid, row.Result);

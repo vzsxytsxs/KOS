@@ -89,6 +89,12 @@ public sealed class OnReleaseTests
             Assert.True(square.Nudge(Key.Down, 5));
             Assert.Equal((0d, 0d), (square.Hue, square.Saturation));
             Assert.False(square.Nudge(Key.Tab, 1));                                       // another key is not the square's
+            square.MoveTo(new Point(1000, -50));                                          // past the right and top edges
+            Assert.Equal((360d, 1d), (square.Hue, square.Saturation));
+            square.Nudge(Key.Right, 10);                                                  // not past 360 or full saturation
+            square.Nudge(Key.Up, 10);
+            Assert.Equal((360d, 1d), (square.Hue, square.Saturation));
+            square.MoveTo(new Point(-5, 400));
             Assert.Equal(0, released.Runs);                                               // moving is not letting go
             square.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent });
             square.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Right) { RoutedEvent = Keyboard.KeyUpEvent });
