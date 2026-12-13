@@ -183,6 +183,16 @@ public sealed class AuraDriverTests : IDisposable
         Assert.Empty(AuraDriver.Layout(Friend(), Col(0x18F3), "AULA3-AR32-0207", new AuraTable(odd)));
         odd[0x02] = 8;
         Assert.Equal(9, AuraDriver.Layout(Friend(), Col(0x18F3), "AULA3-AR32-0207", new AuraTable(odd)).Count);
+        odd[0x1B] = 0;                                                      // no mainboard LEDs: the headers start at channel 0 and LED 0 (OpenRGB's layout)
+        var headers = AuraDriver.Layout(Friend(), Col(0x18F3), "AULA3-6K75-0222", new AuraTable(odd)).Cast<AuraDriver>().ToList();
+        Assert.Equal((8, 0, 0, false), (headers.Count, (int)headers[0].EffectChannel, headers[0].FirstLed, headers[0].IsMainboard));
+    }
+
+    [Fact]
+    public void ASavedColorOutOfRangeIsDroppedButTheEffectStays()
+    {
+        File.WriteAllText(_store, """{ "AULA3-6K75-0222#0#0": { "Effect": 1, "Color": 16777216 } }""");
+        Assert.Equal(new PeripheralLighting(LightingEffect.Static, null, LastSetByKos: true), FriendChannels()[0].Read().Lighting);
     }
 
     [Theory]

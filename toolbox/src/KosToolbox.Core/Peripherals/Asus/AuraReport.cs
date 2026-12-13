@@ -95,8 +95,9 @@ public static class AuraReport
             + (problems.Count > 0 ? $". Also: {string.Join("; ", problems)}" : "");
     }
 
-    /// <summary>Device text with control characters shown as ? (a pasted report stays one line per device).</summary>
-    public static string Printable(string? s) => new((s ?? "").Select(ch => char.IsControl(ch) ? '?' : ch).ToArray());
+    /// <summary>Device text with control, format (bidi overrides) and line-separator characters shown as ? (a pasted report reads as printed).</summary>
+    public static string Printable(string? s) => new((s ?? "").Select(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.Format
+        or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator ? '?' : ch).ToArray());
 
     static string Hex(ReadOnlySpan<byte> b) => string.Join(' ', b.ToArray().Select(x => x.ToString("X2")));
 }

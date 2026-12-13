@@ -981,4 +981,18 @@ public sealed class PeripheralsPageTests : IDisposable
         await Run(row.ApplyColorCommand);                                   // the slider's release
         Assert.Equal(["SetLighting Static," + 0x12FF00], driver.Setters);
     }
+
+    [Fact]
+    public void ADeviceWhoseChannelsCantBeReadIsListedAsItself_TheOthersStay() => AudioPageTests.OnStaAsync(async () =>
+    {
+        var bad = Device("bad", 7, "Odd controller");
+        var good = Device("good", 8, "Mouse G");
+        PeripheralsPageViewModel.Source = () => [bad, good];
+        PeripheralsPageViewModel.Channels = d => d == bad ? throw new InvalidOperationException("odd") : [];
+        PeripheralsPageViewModel.Claim = d => d == good ? new FakeDriver(d, model: "Mouse G") : null;
+        var page = new PeripheralsPageViewModel();
+        await page.RefreshAsync();
+        Assert.Null(page.LoadError);
+        Assert.Equal(["Mouse G", "Odd controller"], page.Devices.Select(r => r.Name));
+    });
 }
