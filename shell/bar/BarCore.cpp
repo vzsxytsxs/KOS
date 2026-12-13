@@ -89,7 +89,7 @@ namespace KosBar
     {
         if (title.empty()) return artist;
         if (artist.empty()) return title;
-        return title + L" — " + artist;
+        return title + L" \u2014 " + artist;
     }
 }
 

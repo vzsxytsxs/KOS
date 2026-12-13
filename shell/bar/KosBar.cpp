@@ -356,11 +356,11 @@ namespace
     {
         switch (kind)
         {
-        case Glyph::Mouse: return L"";
-        case Glyph::Headset: return L"";
-        case Glyph::Keyboard: return L"";
-        case Glyph::Controller: return L"";
-        default: return L"";
+        case Glyph::Mouse: return L"\uE962";
+        case Glyph::Headset: return L"\uE7F6";
+        case Glyph::Keyboard: return L"\uE765";
+        case Glyph::Controller: return L"\uE7FC";
+        default: return L"\uE83F";
         }
     }
 
@@ -453,9 +453,9 @@ namespace
             if (!media.Cover.empty()) pieces.push_back({ Zone::Title, 0, L"", nullptr, 22, Ink(), true });
             const auto title = TitleLine(media.Title, media.Artist);
             pieces.push_back({ Zone::Title, 0, title, text.get(), std::min<float>(TitleMaxDip, TextWidth(text.get(), title)), Ink(), false });
-            pieces.push_back({ Zone::Previous, 0, L"", icons.get(), 22, Ink(media.CanPrevious ? 1.0f : 0.35f), false });
-            pieces.push_back({ Zone::Toggle, 0, media.Playing ? L"" : L"", icons.get(), 22, Ink(media.CanToggle ? 1.0f : 0.35f), false });
-            pieces.push_back({ Zone::Next, 0, L"", icons.get(), 22, Ink(media.CanNext ? 1.0f : 0.35f), false });
+            pieces.push_back({ Zone::Previous, 0, L"\uE892", icons.get(), 22, Ink(media.CanPrevious ? 1.0f : 0.35f), false });
+            pieces.push_back({ Zone::Toggle, 0, media.Playing ? L"\uE769" : L"\uE768", icons.get(), 22, Ink(media.CanToggle ? 1.0f : 0.35f), false });
+            pieces.push_back({ Zone::Next, 0, L"\uE893", icons.get(), 22, Ink(media.CanNext ? 1.0f : 0.35f), false });
         }
         std::wstring readings;
         auto add = [&](const std::wstring& label, int value, const wchar_t* unit) {
@@ -466,7 +466,7 @@ namespace
         if (g_settings.Show & Cpu) add(L"CPU", g_cpu, L"%");
         if (g_settings.Show & Memory) add(L"RAM", g_memory, L"%");
         if (g_settings.Show & Gpu) add(L"GPU", g_engine.GpuLoad, L"%");
-        if (g_settings.Show & Temperatures) { add(L"CPU", g_engine.CpuTemp, L"°"); add(L"GPU", g_engine.GpuTemp, L"°"); }
+        if (g_settings.Show & Temperatures) { add(L"CPU", g_engine.CpuTemp, L"\u00B0"); add(L"GPU", g_engine.GpuTemp, L"\u00B0"); }
         if (!readings.empty()) pieces.push_back({ Zone::Readings, 0, readings, label.get(), TextWidth(label.get(), readings), Ink(), false });
         if (g_settings.Show & Batteries)
             for (const auto& b : g_engine.Batteries)
@@ -474,7 +474,7 @@ namespace
                 // Red is the only colour: at or under the device's warning level. Asleep = dimmed. Charging = a bolt after the level.
                 const auto color = b.Low && !b.Charging ? D2D1::ColorF(0.93f, 0.26f, 0.26f, 1) : Ink(b.Asleep ? 0.4f : 1.0f);
                 pieces.push_back({ Zone::Battery, b.Id, GlyphFor(b.Kind), icons.get(), 18, color, false });
-                const auto level = std::to_wstring(b.Percent) + L"%" + (b.Charging ? L"⚡" : L"");
+                const auto level = std::to_wstring(b.Percent) + L"%" + (b.Charging ? L"\u26A1" : L"");
                 pieces.push_back({ Zone::Battery, b.Id, level, label.get(), TextWidth(label.get(), level), color, false });
             }
         if (pieces.empty()) { ShowWindow(w.Window, SW_HIDE); w.Drawn = described; return; }
